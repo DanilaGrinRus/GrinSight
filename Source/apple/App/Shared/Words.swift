@@ -45,6 +45,13 @@ enum Words {
 
     static func say(_ key: String) -> String { bundle?.localizedString(forKey: key, value: key, table: "Localizable") ?? key }
 
+    /// For a table: the day and the time without a zone, in UTC.
+    static func utc(_ date: Date) -> String {
+        let clock = ISO8601DateFormatter()
+        clock.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate, .withSpaceBetweenDateAndTime]
+        return clock.string(from: date)
+    }
+
     static func date(_ date: Date, time: Bool) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: time ? .shortened : .omitted, locale: Locale(identifier: language.folder)))
     }
@@ -193,6 +200,24 @@ enum Say {
         case "transfer_exchange_unreadable": return L("The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it.")
         case "transfer_limit": return L("The profile exceeds the 64 MiB limit. No file was saved.")
         case "transfer_pending": return L("Resolve the pending operation before saving the profile.")
+        case "till_full": return L("The point of sale holds 5,000 orders and takes no more.")
+        case "till_wallet_silent", "deal_wallet_silent": return L("The wallet did not answer. Try again.")
+        case "deal_unavailable": return L("The deals could not be read. The wallet and the board work.")
+        case "deal_not_saved": return L("The deal could not be saved.")
+        case "deal_full": return L("2,000 deals are kept and no more are taken.")
+        case "deal_other": return L("This payment belongs to another deal.")
+        case "deal_other_sum": return L("The sum of this payment is not the sum of the deal.")
+        case "deal_no_payment": return L("The wallet has no such payment.")
+        case "deal_settled": return L("This deal already has its payment or is closed.")
+        case "board_direct_relays": return L("No relays are configured for direct classifieds.")
+        case "board_private_reference": return L("Remove your wallet address and messaging key. Share contact details with a private contact card.")
+        case "board_reply_length": return L("Reply is too long. Shorten the text.")
+        case "board_listings_full": return L("The active listings limit has been reached.")
+        case "board_favorites_full": return L("The saved listings limit has been reached.")
+        case "board_hidden_full": return L("The hidden list is full. Unhide an author to make room.")
+        case "board_bookmarks_full": return L("Remove a bookmark to save another listing.")
+        case "board_storage", "exchange_storage": return L("The module could not read its saved data.")
+        case "own_point_save_unconfirmed": return L("Could not confirm that the wallet saved its starting point. Check Details and try again.")
         case "refused": return why(reason)
         default: return L("The wallet refused")
         }

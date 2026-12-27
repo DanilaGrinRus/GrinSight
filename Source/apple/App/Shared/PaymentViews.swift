@@ -71,11 +71,14 @@ struct SendView: View {
 
     var body: some View {
         Panel(title: L("Send")) {
+            if let deal = start.deal { Hint(L("Deal {}", String(deal.number)) + " · " + Say.sum(deal) + (deal.terms.isEmpty ? "" : " · " + deal.terms)) }
             if replacing != nil { Hint(L("The payment cut short is cancelled first, then the same sum goes to the same contact.")) }
             Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil)
             recipient.disabled(replacing != nil)
+            // the sum of a deal is paid as it was agreed on
             TextField(L("Amount, GRIN"), text: $typedAmount)
                 .textFieldStyle(.roundedBorder)
+                .disabled(start.deal != nil)
                 .onChange(of: typedAmount) { _, typed in
                     let limited = Rules.limited(typed: typed)
                     if limited != typed { typedAmount = limited }
@@ -85,8 +88,8 @@ struct SendView: View {
                     Button(percent + " %") { share(percent) }.controlSize(.small)
                 }
             }
-            .disabled(usesMemo)
-            Toggle(L("Fee from amount"), isOn: $includesFee).disabled(usesMemo)
+            .disabled(usesMemo || start.deal != nil)
+            Toggle(L("Fee from amount"), isOn: $includesFee).disabled(usesMemo || start.deal != nil)
             if way == .contact && !overTor { Toggle(L("Confirm the reply automatically"), isOn: $confirmsItself) }
             if !model.concealed, let reserved = session.home.balance?.reservedText { Hint(L("In reserve: {} GRIN, held by unfinished payments.", reserved)) }
             if let price, priced == form {
@@ -100,7 +103,7 @@ struct SendView: View {
             DisclosureGroup(L("Choose the outputs to pay with"), isExpanded: $choosing) {
                 CoinPicker(coins: coins, picked: $picked, spendKept: $spendKept).padding(.top, 8)
             }
-            if way != .contact && replacing == nil { exchangeMemo }
+            if way != .contact && replacing == nil && start.deal == nil { exchangeMemo }
             if !session.home.ready && !session.home.soon { Hint(Say.wait(session.home.wait)) }
             ErrorLine(text: error)
             Button(sending ? L("Sending…") : L("Send")) { Task { await send() } }
@@ -195,7 +198,7 @@ struct SendView: View {
         if chosen.contains(where: \.kept) && !spendKept { return nil }
         // a sum with a MEMO goes exactly as typed or not at all
         if usesMemo && (includesFee || !Rules.isMemo(memo, of: typedAmount)) { return nil }
-        return Wallet.SendForm(amount: amount, includesFee: includesFee, lowerToFit: !usesMemo, recipient: recipient,
+        return Wallet.SendForm(amount: amount, includesFee: includesFee, lowerToFit: !usesMemo && start.deal == nil, recipient: recipient,
                                inputs: chosen.map(\.commit).sorted(), spendKept: spendKept,
                                confirmsItself: way == .contact && !overTor && confirmsItself)
     }
@@ -297,10 +300,18 @@ struct SendView: View {
             await session.wallet.acknowledge(op: op)
         case .prepared(let op, let slate, let slateID, let tor):
             Troubles.command("payment", failed: false, now: Date())
+            if let deal = start.deal, fits(deal, form) { session.paid(deal, op: op) }
             show(form, op: op, slate: slate, slateID: slateID, tor: tor)
             await session.wallet.acknowledge(op: op)
         }
         session.refresh()
+    }
+
+    /// Another person chosen in this window is not the one of the deal.
+    private func fits(_ deal: Deal, _ form: Wallet.SendForm) -> Bool {
+        guard form.amount.nano == deal.amount.nano else { return false }
+        if case .contact(let contact) = form.recipient, let expected = start.contact { return contact.key == expected }
+        return true
     }
 
     private func show(_ form: Wallet.SendForm, op: String, slate: String, slateID: String?, tor: Result<Void, HostError>?) {

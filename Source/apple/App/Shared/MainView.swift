@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pages of an open wallet.
 enum Page: String, CaseIterable, Identifiable {
-    case home, payments, people, board, till, exchange, copies, connection, settings
+    case home, payments, people, board, till, payouts, exchange, copies, connection, settings
     var id: Self { self }
 
     @MainActor var title: String {
@@ -13,6 +13,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .people: return L("People")
         case .board: return L("Board")
         case .till: return L("Point of sale")
+        case .payouts: return L("Miner payouts")
         case .exchange: return L("Exchange")
         case .copies: return L("Copies")
         case .connection: return L("Connection")
@@ -27,6 +28,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .people: return "person.2"
         case .board: return "pin"
         case .till: return "cart"
+        case .payouts: return "tray.and.arrow.down"
         case .exchange: return "arrow.left.arrow.right"
         case .copies: return "externaldrive"
         case .connection: return "network"
@@ -43,7 +45,7 @@ struct MainView: View {
     var body: some View {
         @Bindable var session = session
         NavigationSplitView {
-            List(Page.allCases, selection: $session.page) { page in
+            List(session.pages, selection: $session.page) { page in
                 Label(page.title, systemImage: page.symbol)
                     .badge(page == .people ? session.unreadTotal + session.groups.unread : 0)
                     .tag(page)
@@ -72,6 +74,7 @@ struct MainView: View {
         case .people: PeopleView()
         case .board: BoardView()
         case .till: TillView()
+        case .payouts: PayoutsView()
         case .exchange: ExchangeView()
         case .copies: CopiesView()
         case .connection: ConnectionView()
@@ -151,6 +154,8 @@ struct SheetView: View {
         case .mail(let contact): MailView(contact: contact)
         case .mailOffer(let contact, let card): MailOffer(from: contact, invitation: card)
         case .move: MoveView()
+        case .otherCoins: OtherCoinsView()
+        case .points: PointsView()
         }
     }
 }
@@ -176,6 +181,7 @@ struct HomeView: View {
                 }
                 .controlSize(.large)
                 TroubleLine()
+                PointRows()
                 if session.needsEmpty { Hint(L("Nothing waits for you.")) } else { waiting }
                 latest
             }
@@ -474,12 +480,10 @@ struct PaymentsView: View {
     /// right only: the chain tells the block, one a minute.
     private func save() async {
         let head = [L("Block"), L("About when (UTC)"), L("Direction"), L("With whom"), L("Sum, GRIN"), L("Fee, GRIN"), L("State"), L("Payment ID")]
-        let clock = ISO8601DateFormatter()
-        clock.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate, .withSpaceBetweenDateAndTime]
         let rows = shown.map { payment in
-            [(payment.block ?? payment.byBlock).map { String($0) } ?? "", payment.around.map { clock.string(from: $0) } ?? "", payment.incoming ? L("Incoming") : L("Outgoing"),
+            [(payment.block ?? payment.byBlock).map { String($0) } ?? "", payment.around.map { Words.utc($0) } ?? "", payment.incoming ? L("Incoming") : L("Outgoing"),
              Say.who(payment), payment.amountText, payment.feeText ?? "", Say.state(payment), payment.op ?? payment.slate]
         }
-        do { error = await Platform.save(Data(try Rules.table([head] + rows, sums: [4, 5]).utf8), name: "grinsight-payments.csv") ?? "" } catch { self.error = Say.error(error) }
+        await saveTable([head] + rows, sums: [4, 5], name: "grinsight-payments.csv", error: $error)
     }
 }

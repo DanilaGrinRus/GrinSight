@@ -138,11 +138,14 @@ public struct Wallet: Sendable {
         public var auto: Bool?
         /// Payments straight to the address, waiting for a yes or a no.
         public var asks: [Approval] = []
-        /// The same payments by their sum, in nanogrin, for the till.
-        public var askSums: [String: UInt64] = [:]
+        /// The same payments by their number and sum, for the till.
+        public var waiting: JSONValue = []
         public var torFailed: [String] = []
-        public var tillAuto: Bool?
-        public var payoutsOn: Bool?
+        public var taking: Taking?
+        /// What a block costs the network; `nil` while the chain is not checked.
+        public var difficulty: UInt64?
+        /// `nil`: the chain process was not asked or did not answer.
+        public var points: Points?
         public var unread: [String: UInt64] = [:]
         /// What was answered, for the rules that look for troubles.
         var answers: [String: JSONValue] = [:]
@@ -158,6 +161,10 @@ public struct Wallet: Sendable {
         var args: [String: JSONValue] = ["now": .unsigned(clock), "memory": memory, "chain": chain ?? .null, "status": status?.raw ?? .null]
         if !first {
             args["checkpoint"] = (try? await host.call("paycore.chain.checkpoint_control", ["request": ["action": "status", "peer_addresses": true]])) ?? .null
+        }
+        look.difficulty = args["checkpoint"]?["mining"]["difficulty"].uint
+        if let point = args["checkpoint"], point.isObject {
+            look.points = (try? Rules.call("point.view", ["checkpoint": point, "status": status?.raw ?? .null])).map(Points.init)
         }
         args["search"] = (try? await host.call("paycore.search.status")) ?? .null
         look.home = Home((try? Rules.call("view.home", .object(args))) ?? .null)
@@ -181,12 +188,12 @@ public struct Wallet: Sendable {
                 guard let id = ask["id"].uint, let slate = ask["slate"].filled else { return nil }
                 return Approval(way: .tor(id), slate: slate, from: nil)
             }
-            for ask in onion["asks"].array {
-                if let id = ask["id"].uint, let sum = ask["amount"].filled { look.askSums[sum] = id }
-            }
+            look.waiting = .array(onion["asks"].array.compactMap { ask in
+                guard let id = ask["id"].uint, let sum = ask["amount"].filled else { return nil }
+                return ["id": .unsigned(id), "amount": .string(sum)]
+            })
             look.torFailed = onion["sends"].array.filter { $0["state"].string == "failed" }.compactMap { $0["op"].filled }
-            look.payoutsOn = onion["payouts"]["on"].bool
-            look.tillAuto = onion["payouts"]["till"].bool
+            look.taking = Taking(onion["payouts"])
         }
         if let summary = try? await host.call("paycore.messages.summary") {
             for row in summary["conversations"].array {
@@ -204,7 +211,7 @@ public struct Wallet: Sendable {
         return History(try Rules.call("view.history", [
             "history": full, "contacts": .array(contacts.map(\.asArgument)), "tor_failed": .array(torFailed.map(JSONValue.string)),
             "catching_up": .bool(catchingUp), "hidden": .unsigned(hidden), "now": .unsigned(Self.seconds(now)),
-        ]))
+        ]), raw: full)
     }
 
     /// Joins the pages of a list. A cursor that comes twice, or a page without
@@ -852,80 +859,35 @@ public struct Wallet: Sendable {
         public let payment: String?
         /// A signed GlauxMail invitation.
         public let invitation: String?
+        /// A request for GRIN, with what became of it.
+        public let ask: ChatAsk?
     }
 
-    public func messages(with contact: Contact) async throws -> [Message] {
+    /// `history` tells whether a request in the conversation may be paid already.
+    public func messages(with contact: Contact, history: History) async throws -> [Message] {
         let rows = try await host.call("paycore.messages.list", ["key": .string(contact.key)])["messages"].array
         let shown = Rules.clean(rows.map { $0["text"].string ?? "" }, as: .message)
+        let asks = Rules.asks(rows, with: contact, history: history, now: Date())
         return zip(rows, shown).enumerated().compactMap { index, pair -> Message? in
             let (row, shown) = pair
             let raw = row["text"].string ?? ""
             let read = Rules.recognise(raw)
-            // a message of a group stands in the group
-            if read.kind == .group { return nil }
+            // a message of a group stands in the group, an answer on its request
+            let card = asks.indices.contains(index) ? asks[index] : JSONValue.null
+            if read.kind == .group || card.bool == false { return nil }
+            var ask: ChatAsk?
+            if let amount = card["amount_text"].filled {
+                ask = ChatAsk(amountText: amount, exact: card["exact"].string ?? "", stand: card["stand"].string ?? "", link: raw)
+            }
             return Message(id: row["id"].filled ?? "\(index)", mine: row["dir"].string == "out",
                            at: Date(timeIntervalSince1970: TimeInterval(row["at"].uint ?? 0)), text: shown.text,
                            state: row["state"].string ?? "", payment: read.kind == .payment ? read.text : nil,
-                           invitation: Mail.isInvitation(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ? raw : nil)
+                           invitation: Mail.isInvitation(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ? raw : nil, ask: ask)
         }
     }
 
     public func send(message: String, to contact: Contact) async throws {
         _ = try await host.call("paycore.messages.send", ["key": .string(contact.key), "text": .string(message)])
-    }
-
-    // ----- the till
-
-    public struct Order: Sendable, Equatable, Identifiable {
-        public let id: String
-        public let number: UInt64
-        public let amount: String
-        public let amountText: String
-        public let comment: String
-        public let at: Date
-        public let slateID: String?
-        public let cancelled: Bool
-
-        init?(_ value: JSONValue) {
-            guard let id = value["id"].filled, let number = value["number"].uint, let amount = value["amount"].string,
-                  let text = Rules.amountText(value["amount"]) else { return nil }
-            self.id = id
-            self.number = number
-            self.amount = amount
-            amountText = text
-            comment = Rules.clean(value["comment"].string ?? "", as: .line).text
-            at = Date(timeIntervalSince1970: TimeInterval(value["at"].uint ?? 0))
-            slateID = value["slate_id"].filled
-            cancelled = value["cancelled"].isTrue
-        }
-    }
-
-    public func orders() async throws -> [Order] {
-        var rows: [Order] = []
-        var before: JSONValue = .null
-        var seen: [JSONValue] = []
-        while true {
-            let page = try await host.call("host.till.list", ["before": before])
-            rows += page["orders"].array.compactMap(Order.init)
-            before = page["next"]
-            if before.isNull || seen.contains(before) { return rows }
-            seen.append(before)
-        }
-    }
-
-    public func openOrder(_ amount: Rules.Amount, comment: String) async throws {
-        _ = try await host.call("host.till.open", ["amount": .string(amount.nano), "comment": .string(comment), "worth": ""])
-    }
-
-    public func closeOrder(_ order: Order) async throws { _ = try await host.call("host.till.cancel", ["order": .string(order.id)]) }
-
-    /// Opens an order again whose payment did not come through.
-    public func reopenOrder(_ order: Order) async throws { _ = try await host.call("host.till.release", ["order": .string(order.id)]) }
-
-    /// Takes a payment that waits at the address into its order. The wallet
-    /// itself holds the sum of one against the other.
-    public func acceptOrder(_ order: Order, ask: UInt64) async throws {
-        _ = try await host.call("host.till.accept", ["order": .string(order.id), "ask": .unsigned(ask)], wait: .sign)
     }
 
     // ----- the board
@@ -942,7 +904,17 @@ public struct Wallet: Sendable {
         public let archived: Bool
         public let bookmarked: Bool
         public let pending: Bool
+        /// No relay took it yet: it can be sent again as it is.
+        public let retryable: Bool
+        /// Replies to an own listing call for the owner.
+        public let notifies: Bool
         public let unseen: UInt64
+        /// The author's hashtags, by spaces.
+        public let tags: String
+        /// In seconds.
+        public let created: UInt64
+        /// The price in nanogrin, to sort by.
+        public let price: UInt64?
 
         init?(_ value: JSONValue) {
             guard let id = value["id"].filled, id.utf8.count == 64 else { return nil }
@@ -958,7 +930,12 @@ public struct Wallet: Sendable {
             archived = value["archived"].isTrue || value["expired"].isTrue
             bookmarked = value["bookmarked"].isTrue
             pending = value["publication_pending"].isTrue || value["publication_working"].isTrue
+            retryable = value["retryable_publication"].isTrue
+            notifies = value["notifications"].isTrue
             unseen = value["unseen"].uint ?? 0
+            tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
+            created = value["created_at"].uint ?? 0
+            price = value["price"].filled.flatMap { try? Rules.amount(typed: $0) }.flatMap { UInt64($0.nano) }
         }
     }
 
@@ -1036,6 +1013,8 @@ public struct Wallet: Sendable {
         public var category = "sell"
         public var price: Rules.Amount?
         public var place = ""
+        public var tags: [String] = []
+        var icon = ""
         public init() {}
     }
 
@@ -1043,7 +1022,7 @@ public struct Wallet: Sendable {
         _ = try await host.call("host.board.publish", [
             "title": .string(draft.title), "text": .string(draft.text), "category": .string(draft.category),
             "price": JSONValue(draft.price?.text.replacingOccurrences(of: "\u{202F}", with: "")), "location": draft.place.isEmpty ? .null : .string(draft.place),
-            "tags": [], "locale": .string(language), "direct_confirmed": .bool(agreed), "notifications": true, "icon": "",
+            "tags": .array(draft.tags.map(JSONValue.string)), "locale": .string(language), "direct_confirmed": .bool(agreed), "notifications": true, "icon": .string(draft.icon),
         ])
     }
 
@@ -1052,35 +1031,63 @@ public struct Wallet: Sendable {
             public let id: String
             public let mine: Bool
             public let text: String
-            /// A card or an invitation this window does not open yet.
-            public let isCard: Bool
+            /// `text`, `contact_card`, `glaux_offer`.
+            public let kind: String
             public let accepted: Bool?
+            /// A card that was accepted or declined.
+            public let reviewed: Bool
+            public let unseen: Bool
         }
         public let id: String
         public let name: String
         public let lines: [Line]
+        /// The key of the person whose card was accepted here.
+        public let person: String?
+        /// Older messages stand before this one.
+        public let older: UInt64?
+    }
+
+    /// The conversations about a listing, and who waits to be let in.
+    public struct Dialogs: Sendable, Equatable {
+        public let list: [Dialog]
+        public let waiting: UInt64
+        /// Some replies may not have been kept.
+        public let overflow: Bool
+        /// The message by which the next person is let in.
+        public let next: String?
+        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil)
     }
 
     /// The conversations about a listing. The wallet gives the messages of one
     /// at a time: of `selected`, or of the first.
-    public func dialogs(_ listing: Listing, selected: String?) async throws -> [Dialog] {
+    public func dialogs(_ listing: Listing, selected: String?, before: UInt64? = nil, network: Network) async throws -> Dialogs {
         var params: [String: JSONValue] = ["id": .string(listing.id)]
         if let selected { params["thread"] = .string(selected) }
-        return try await host.call("host.board.thread", .object(params))["threads"].array.compactMap { thread in
+        if let before { params["before"] = .unsigned(before) }
+        let read = try await host.call("host.board.thread", .object(params))
+        let list = read["threads"].array.compactMap { thread -> Dialog? in
             guard let id = thread["id"].filled else { return nil }
-            let lines = thread["messages"].array.compactMap(Self.line)
-            return Dialog(id: id, name: Rules.clean(thread["name"].string ?? "", as: .name).text, lines: lines)
+            var person: String?
+            if let card = thread["card"].filled, case .plain(let read)? = try? Rules.card(card, network: network) { person = read.key }
+            return Dialog(id: id, name: Rules.clean(thread["name"].string ?? "", as: .name).text, lines: thread["messages"].array.compactMap { Self.line($0, network: network) },
+                          person: person, older: thread["before"].uint)
         }
+        return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled)
     }
 
-    private static func line(_ row: JSONValue) -> Dialog.Line? {
+    private static func line(_ row: JSONValue, network: Network) -> Dialog.Line? {
         guard let id = row["id"].filled else { return nil }
-        let isText = row["kind"].string == "text"
+        let kind = row["kind"].string ?? ""
+        let raw = row["text"].string ?? ""
+        var text = kind == "text" ? Rules.clean(raw, as: .message).text : ""
+        if kind == "contact_card", case .plain(let card)? = try? Rules.card(raw, network: network) {
+            text = [card.name, card.address?.full, card.npub].compactMap { $0 }.joined(separator: "\n")
+        }
         var accepted: Bool?
         if row["delivery"].string == "accepted" { accepted = true }
         if row["delivery"].string == "refused" { accepted = false }
-        return Dialog.Line(id: id, mine: !row["incoming"].isTrue, text: isText ? Rules.clean(row["text"].string ?? "", as: .message).text : "",
-                           isCard: !isText, accepted: accepted)
+        return Dialog.Line(id: id, mine: !row["incoming"].isTrue, text: text, kind: kind, accepted: accepted, reviewed: row["reviewed"].isTrue,
+                           unseen: row["incoming"].isTrue && row["unseen"].isTrue)
     }
 
     public func reply(_ text: String, listing: Listing, dialog: Dialog, agreed: Bool) async throws {

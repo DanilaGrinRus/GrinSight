@@ -1,0 +1,537 @@
+import GrinSightKit
+import SwiftUI
+
+extension Say {
+    static func board(_ error: any Error) -> String {
+        if case .timeout? = error as? HostError { return L("The wallet did not answer in time. Look at the board before trying again.") }
+        if (error as? RuleError)?.code == "deal_terms" { return L("The terms are longer than 500 characters.") }
+        if case .refused("invalid_params", _, _)? = error as? HostError { return L("Check the listing title, price and tags.") }
+        return Say.error(error)
+    }
+
+    static func kind(_ kind: String) -> String {
+        switch kind {
+        case "sell": return L("Selling")
+        case "buy": return L("Buying")
+        case "trade": return L("Trading")
+        case "services": return L("Services")
+        case "jobs": return L("Jobs")
+        default: return ""
+        }
+    }
+
+    static func search(_ search: BoardSearch) -> String { [search.words, kind(search.category), search.place].filter { !$0.isEmpty }.joined(separator: " · ") }
+}
+
+private let kinds = ["sell", "buy", "trade", "services", "jobs"]
+
+struct BoardView: View {
+    enum Order { case newest, cheapest, dearest }
+
+    @Environment(AppModel.self) private var model
+    @Environment(Session.self) private var session
+    @State private var board: Wallet.Board?
+    @State private var shelf = Wallet.Shelf.all
+    @State private var others = false
+    @State private var rows: [Wallet.Listing] = []
+    @State private var chosen: String?
+    /// The conversation a deal was opened from.
+    @State private var thread: String?
+    @State private var search = BoardSearch(words: "", place: "", category: "")
+    @State private var order = Order.newest
+    @State private var writing: StoredDraft?
+    @State private var showsDeals = false
+    @State private var showsHidden = false
+    @State private var error = ""
+
+    private var shown: [Wallet.Listing] {
+        let fitting = rows.filter { search.fits($0) }
+        switch order {
+        case .newest: return fitting.sorted { $0.created > $1.created }
+        // without a price: after all that have one
+        case .cheapest: return fitting.sorted { ($0.price ?? .max) < ($1.price ?? .max) }
+        case .dearest: return fitting.sorted { ($0.price ?? 0) > ($1.price ?? 0) }
+        }
+    }
+
+    private var isWriting: Binding<Bool> { Binding(get: { writing != nil }, set: { if !$0 { writing = nil } }) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let board {
+                if !board.available {
+                    Hint(L("This copy of the program has no board."))
+                } else if !board.enabled {
+                    off(board)
+                } else {
+                    head(board)
+                    if shelf == .all { finding }
+                    SideBySide {
+                        list(board)
+                        if let listing = rows.first(where: { $0.id == chosen }) {
+                            ListingView(listing: listing, board: board, start: thread, again: { writing = StoredDraft(again: listing) }, reload: { await read(refresh: false) }).id(listing.id)
+                        } else {
+                            Text(L("Choose a listing")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                }
+            } else if error.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            ErrorLine(text: error)
+        }
+        .padding(16)
+        .task(id: "\(shelf.rawValue)\(others)") { await follow() }
+        .task { await session.readDeals() }
+        .sheet(isPresented: isWriting) { if let board, let writing { DraftView(board: board, language: model.language.rawValue, stored: writing) } }
+        .sheet(isPresented: $showsHidden) { HiddenAuthorsView() }
+        .sheet(isPresented: $showsDeals) { AllDealsView(open: open) }
+    }
+
+    private func list(_ board: Wallet.Board) -> some View {
+        List(shown, selection: $chosen) { row in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).lineLimit(1)
+                Text([row.priceText.map { $0 + " GRIN" }, Say.kind(row.kind), row.place, session.dealBook?.sold.contains(row.id) == true ? L("Sold") : nil]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .badge(Int(clamping: row.unseen))
+            .tag(row.id)
+        }
+        .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(.secondary) } }
+        .frame(minWidth: 240)
+    }
+
+    private func head(_ board: Wallet.Board) -> some View {
+        HStack {
+            Picker(L("Show"), selection: $shelf) {
+                Text(L("All")).tag(Wallet.Shelf.all)
+                Text(L("Mine")).tag(Wallet.Shelf.mine)
+                Text(L("Saved")).tag(Wallet.Shelf.bookmarks)
+                Text(L("Replies")).tag(Wallet.Shelf.dialogs)
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+            if shelf == .all { Toggle(L("Other programs too"), isOn: $others) }
+            Spacer()
+            if let deals = session.dealBook?.deals, !deals.isEmpty { Button(L("All deals") + " · " + String(deals.count)) { showsDeals = true } }
+            Button(L("New listing")) { writing = session.dealBook?.draft ?? StoredDraft() }.disabled(board.phase != "ready" || board.agreement == nil)
+            Button(L("Hidden authors")) { showsHidden = true }
+            WorkButton(L("Refresh"), prominent: false) { await read(refresh: true) }
+        }
+    }
+
+    // ----- looking for something
+
+    private var kept: Int? { session.dealBook?.searches.firstIndex { $0.isSame(search) } }
+
+    @ViewBuilder private var finding: some View {
+        HStack {
+            TextField(L("Find"), text: $search.words).textFieldStyle(.roundedBorder)
+            TextField(L("Place"), text: $search.place).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
+            Picker(L("Category"), selection: $search.category) {
+                Text(L("All")).tag("")
+                ForEach(kinds, id: \.self) { Text(Say.kind($0)).tag($0) }
+            }
+            .fixedSize()
+            Picker(L("Order of listings"), selection: $order) {
+                Text(L("Newest first")).tag(Order.newest)
+                Text(L("Lowest price")).tag(Order.cheapest)
+                Text(L("Highest price")).tag(Order.dearest)
+            }
+            .labelsHidden().fixedSize()
+        }
+        if let book = session.dealBook, !others {
+            HStack {
+                ForEach(book.searches, id: \.self) { one in
+                    let fresh = one.fresh(rows)
+                    Button(Say.search(one) + (fresh.count > 0 ? " · +" + String(min(fresh.count, 99)) : "")) { use(one, newest: fresh.newest) }.controlSize(.small)
+                }
+                if let kept {
+                    Button(L("Forget this search")) { keep(book.searches.enumerated().filter { $0.offset != kept }.map(\.element)) }.controlSize(.small)
+                } else if !Say.search(search).isEmpty && book.searches.count < 20 {
+                    Button(L("Remember this search")) { remember(book) }.controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func trimmed(_ text: String) -> String { String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)) }
+
+    private func remember(_ book: DealBook) {
+        var one = BoardSearch(words: trimmed(search.words), place: trimmed(search.place), category: search.category)
+        guard !book.searches.contains(where: { $0.isSame(one) }) else { return }
+        // what is on the screen now has been seen
+        one.seen = one.fresh(rows).newest
+        search = one
+        keep(book.searches + [one])
+    }
+
+    private func use(_ one: BoardSearch, newest: UInt64) {
+        search = one
+        guard let book = session.dealBook else { return }
+        keep(book.searches.map { $0.isSame(one) ? BoardSearch(words: $0.words, place: $0.place, category: $0.category, seen: newest) : $0 })
+    }
+
+    private func keep(_ searches: [BoardSearch]) {
+        Task {
+            do { try await session.wallet.keep(searches: searches) } catch { self.error = Say.board(error) }
+            await session.readDeals()
+        }
+    }
+
+    private func open(_ deal: Deal) {
+        thread = deal.thread
+        chosen = deal.listing
+        guard !rows.contains(where: { $0.id == deal.listing }) else { return }
+        // it stands among the own listings or among the conversations
+        Task {
+            for shelf in [Wallet.Shelf.mine, .dialogs, .bookmarks] {
+                if let read = try? await session.wallet.listings(shelf, others: false, refresh: false), read.contains(where: { $0.id == deal.listing }) { return self.shelf = shelf }
+            }
+            error = L("The listing is no longer on the board.")
+        }
+    }
+
+    // ----- the board itself
+
+    /// What is said before the board is turned on is what is agreed to.
+    private func direct(_ board: Wallet.Board) -> Bool { board.route == "direct" || session.connection?.isDirect == true }
+
+    private func off(_ board: Wallet.Board) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("the board is off")).font(.title3.bold())
+            if direct(board) { Hint(L("Relays will see the address of this computer.")) }
+            WorkButton(L("Turn on the board")) {
+                do {
+                    if let now = try await session.wallet.turn(.board, on: true, direct: direct(board), from: session.connection) { session.changed(now) }
+                    error = ""
+                } catch { self.error = Say.error(error) }
+                await read(refresh: true)
+            }
+        }
+    }
+
+    private func follow() async {
+        rows = []
+        var refresh = true
+        while !Task.isCancelled && !session.ended {
+            await read(refresh: refresh)
+            refresh = false
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
+    private func read(refresh: Bool) async {
+        do {
+            let now = try await session.wallet.board()
+            board = now
+            error = ""
+            guard now.enabled else { return }
+            let read = try await session.wallet.listings(shelf, others: others, refresh: refresh)
+            if !Task.isCancelled, read != rows { rows = read }
+        } catch { if board == nil { self.error = Say.error(error) } }
+    }
+}
+
+private struct HiddenAuthorsView: View {
+    @Environment(Session.self) private var session
+    @State private var authors: [Wallet.HiddenAuthor]?
+    @State private var error = ""
+
+    var body: some View {
+        Panel(title: L("Hidden authors")) {
+            if authors?.isEmpty == true { Hint(L("No hidden authors")) }
+            ForEach(authors ?? []) { author in
+                HStack {
+                    Text(author.title).lineLimit(1)
+                    Spacer()
+                    WorkButton(L("Unhide"), prominent: false) { await run { try await session.wallet.unhide(author) } }
+                }
+            }
+            ErrorLine(text: error)
+        }
+        .task { await run {} }
+    }
+
+    private func run(_ action: @MainActor () async throws -> Void) async {
+        do {
+            try await action()
+            authors = try await session.wallet.hiddenAuthors()
+            error = ""
+        } catch { self.error = Say.board(error) }
+    }
+}
+
+struct ListingView: View {
+    @Environment(Session.self) private var session
+    let listing: Wallet.Listing
+    let board: Wallet.Board
+    /// The conversation to show first.
+    let start: String?
+    let again: () -> Void
+    let reload: @MainActor () async -> Void
+    @State private var dialogs = Wallet.Dialogs.none
+    @State private var older: [Wallet.Dialog.Line] = []
+    @State private var olderBefore: UInt64?
+    @State private var dialog: String?
+    @State private var draft = ""
+    @State private var error = ""
+    @State private var note = ""
+    @State private var agreed = false
+    @State private var sharing = false
+    @State private var cardName = ""
+
+    private var isSold: Bool { session.dealBook?.sold.contains(listing.id) == true }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(listing.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                if let price = listing.priceText { Text(price + " GRIN").font(.title3) }
+                Hint([Say.kind(listing.kind), listing.place, listing.tags].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(listing.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if listing.pending { Hint(L("The publication is under way.")) }
+                if board.route == "direct" { Toggle(L("Send directly: relays see the address of this computer"), isOn: $agreed) }
+                if listing.own { ownActions } else { othersActions }
+                Hint(L("We don't check listings or people.") + " " + L("The board holds no money and takes no part in the deal."))
+                Divider()
+                conversation
+                if !note.isEmpty { Hint(note) }
+                ErrorLine(text: error)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minWidth: 320)
+        .onAppear { if dialog == nil { dialog = start } }
+        .task(id: dialog) { await follow() }
+    }
+
+    private var othersActions: some View {
+        HStack {
+            WorkButton(listing.bookmarked ? L("Remove from saved") : L("Save"), prominent: false) { await act { try await session.wallet.bookmark(listing, !listing.bookmarked) } }
+            WorkButton(L("Hide this author"), prominent: false) { await act { try await session.wallet.hide(listing) } }
+        }
+    }
+
+    @ViewBuilder private var ownActions: some View {
+        if listing.archived {
+            Hint(isSold ? L("Sold. The listing is no longer on the board.") : L("The listing is no longer on the board."))
+            Button(L("Publish again"), action: again).disabled(board.phase != "ready")
+        } else {
+            HStack {
+                WorkButton(listing.retryable ? L("Send again") : L("Extend for 30 days"), prominent: false) { await act { try await session.wallet.renew(listing, agreed: agreement) } }
+                WorkButton(L("Withdraw"), prominent: false) { await act { try await session.wallet.withdraw(listing, agreed: agreement) } }
+                if ["sell", "buy", "trade"].contains(listing.kind) {
+                    WorkButton(listing.kind == "buy" ? L("Bought: take it off the board") : L("Sold: take it off the board"), prominent: false) {
+                        await act {
+                            try await session.wallet.withdraw(listing, agreed: agreement)
+                            // the mark follows a withdrawal the wallet took
+                            try await session.wallet.mark(listing, sold: true)
+                        }
+                        await session.readDeals()
+                    }
+                }
+            }
+            .disabled(!mayPublish)
+            Toggle(L("Reply notifications"), isOn: Binding(get: { listing.notifies }, set: { on in Task { await act { try await session.wallet.notify(listing, on) } } }))
+            Hint(L("Turning notifications off keeps replies in this listing’s conversation."))
+        }
+    }
+
+    // ----- the conversation
+
+    @ViewBuilder private var conversation: some View {
+        if dialogs.waiting > 0 { Hint(L("Messages waiting for a new conversation — {}", String(dialogs.waiting))) }
+        if dialogs.overflow { Hint(L("The queue filled up. Some replies may not have been saved.")) }
+        if let next = dialogs.next {
+            WorkButton(L("Open next conversation"), prominent: false) {
+                await act { if let admitted = try await session.wallet.admit(next, to: listing) { dialog = admitted } }
+            }
+        }
+        if dialogs.list.count > 1 {
+            Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { choose($0) })) {
+                ForEach(Array(dialogs.list.enumerated()), id: \.element.id) { index, one in
+                    Text(one.name.isEmpty ? L("Conversation") + " " + String(index + 1) : one.name).tag(Optional(one.id))
+                }
+            }
+        }
+        if let current {
+            DealPanel(listing: listing, dialog: current) { line in draft = draft.isEmpty ? line : draft + " " + line }
+            if olderBefore != nil || (older.isEmpty && current.older != nil) {
+                WorkButton(L("Load older replies"), prominent: false) { await loadOlder(current) }
+            }
+            ForEach(older) { bubble($0, current) }
+            ForEach(current.lines) { bubble($0, current) }
+            if !listing.external { reply(current) }
+        }
+    }
+
+    private func bubble(_ line: Wallet.Dialog.Line, _ dialog: Wallet.Dialog) -> some View {
+        HStack {
+            if line.mine { Spacer(minLength: 40) }
+            VStack(alignment: .leading, spacing: 4) {
+                if line.kind == "contact_card" { Text(L("Contact card")).font(.callout.bold()) }
+                if line.kind == "glaux_offer" { Text(line.mine ? L("You offered GlauxMail") : L("Contact offers GlauxMail")).font(.callout.bold()) }
+                if !line.text.isEmpty { Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if line.mine, line.accepted != true { Text(line.accepted == false ? L("Relay refused the reply") : L("Relay acknowledgement is missing")).font(.caption2).foregroundStyle(.secondary) }
+                if !line.mine && line.kind == "contact_card" && !line.reviewed {
+                    HStack {
+                        WorkButton(L("Accept")) { await accept(line, dialog) }
+                        WorkButton(L("Decline"), prominent: false) { await act { try await session.wallet.declineCard(line, listing: listing, dialog: dialog) } }
+                    }
+                }
+            }
+            .padding(8)
+            .background(line.mine ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            if !line.mine { Spacer(minLength: 40) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func reply(_ dialog: Wallet.Dialog) -> some View {
+        TextField(L("Reply"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
+        HStack {
+            WorkButton(L("Send")) { await send(dialog) }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !mayPublish)
+            Button(L("Share my contact")) {
+                sharing.toggle()
+                Task {
+                    guard cardName.isEmpty else { return }
+                    let name = session.cardName
+                    let own = try? await session.wallet.myCard(publicly: false)
+                    cardName = name.isEmpty ? own?.name ?? "" : name
+                }
+            }
+            .disabled(dialog.lines.isEmpty)
+        }
+        if sharing {
+            HStack {
+                TextField(L("Name on the card"), text: $cardName).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                WorkButton(L("Send my card"), prominent: false) {
+                    await act {
+                        try await session.wallet.sendCard(name: cardName.trimmingCharacters(in: .whitespaces), listing: listing, dialog: dialog, agreed: agreement)
+                        sharing = false
+                    }
+                }
+                .disabled(cardName.trimmingCharacters(in: .whitespaces).isEmpty || !mayPublish)
+            }
+        }
+    }
+
+    private var current: Wallet.Dialog? { dialogs.list.first { $0.id == dialog } ?? dialogs.list.first }
+
+    /// A direct publication needs the owner's word; over Tor none is given.
+    private var mayPublish: Bool { board.phase == "ready" && (board.route == "tor" || (board.agreement == true && agreed)) }
+    private var agreement: Bool { board.agreement == true && agreed }
+
+    private func choose(_ id: String?) {
+        dialog = id
+        older = []
+        olderBefore = nil
+        draft = ""
+        note = ""
+    }
+
+    private func follow() async {
+        while !Task.isCancelled && !session.ended {
+            await read()
+            // everything read here is on the screen: the owner has seen it
+            if let current, current.lines.contains(where: \.unseen) { try? await session.wallet.seen(current, of: listing) }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
+    private func read() async {
+        guard let read = try? await session.wallet.dialogs(listing, selected: dialog, network: session.network), read != dialogs else { return }
+        dialogs = read
+    }
+
+    private func loadOlder(_ current: Wallet.Dialog) async {
+        guard let before = olderBefore ?? current.older else { return }
+        do {
+            let page = try await session.wallet.dialogs(listing, selected: current.id, before: before, network: session.network).list.first { $0.id == current.id }
+            let known = Set((older + current.lines).map(\.id))
+            older = (page?.lines ?? []).filter { !known.contains($0.id) } + older
+            olderBefore = page?.older
+        } catch { self.error = Say.board(error) }
+    }
+
+    private func accept(_ line: Wallet.Dialog.Line, _ dialog: Wallet.Dialog) async {
+        await act {
+            if let name = try await session.wallet.acceptCard(line, listing: listing, dialog: dialog) {
+                note = L("You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay.", Rules.clean(name, as: .name).text)
+            } else { note = L("Saved. Compare the six check words with this person before you pay.") }
+        }
+        session.refresh()
+    }
+
+    private func send(_ dialog: Wallet.Dialog) async {
+        await act {
+            try await session.wallet.reply(draft.trimmingCharacters(in: .whitespacesAndNewlines), listing: listing, dialog: dialog, agreed: agreement)
+            draft = ""
+        }
+    }
+
+    private func act(_ action: @MainActor () async throws -> Void) async {
+        error = ""
+        note = ""
+        do { try await action() } catch { self.error = Say.board(error) }
+        await reload()
+        await read()
+    }
+}
+
+struct DraftView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    let board: Wallet.Board
+    let language: String
+    @State private var draft: StoredDraft
+    @State private var published = false
+    @State private var agreed = false
+    @State private var error = ""
+
+    init(board: Wallet.Board, language: String, stored: StoredDraft) {
+        self.board = board
+        self.language = language
+        _draft = State(initialValue: stored)
+    }
+
+    var body: some View {
+        Panel(title: L("New listing")) {
+            Picker(L("Category"), selection: $draft.category) { ForEach(kinds, id: \.self) { Text(Say.kind($0)).tag($0) } }
+            TextField(L("Listing title"), text: $draft.title).textFieldStyle(.roundedBorder)
+            TextField(L("Description"), text: $draft.text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
+            TextField(L("Price, GRIN (optional)"), text: $draft.price).textFieldStyle(.roundedBorder)
+            TextField(L("Place (optional)"), text: $draft.place).textFieldStyle(.roundedBorder)
+            TextField(L("Your own hashtags"), text: $draft.tags).textFieldStyle(.roundedBorder)
+            Hint(L("Everyone can read a listing. Do not write your words, passwords or your home address in it."))
+            Hint(L("What you have typed is kept on this computer until you publish it."))
+            if board.route == "direct" { Toggle(L("Send directly: relays see the address of this computer"), isOn: $agreed) }
+            ErrorLine(text: error)
+            WorkButton(L("Publish")) { await publish() }.disabled(draft.isEmpty || draft.title.isEmpty || draft.text.isEmpty || (board.route == "direct" && !agreed))
+        }
+        .onDisappear { keep() }
+    }
+
+    /// An empty form erases what was kept; a published one too.
+    private func keep() {
+        let kept = published ? nil : draft
+        guard kept != session.dealBook?.draft else { return }
+        Task {
+            try? await session.wallet.keep(draft: kept)
+            await session.readDeals()
+        }
+    }
+
+    private func publish() async {
+        error = ""
+        do {
+            try await session.wallet.publish(draft.listing(), language: language, agreed: board.agreement == true && agreed)
+            // the wallet has the listing now and can send it again itself
+            published = true
+            dismiss()
+        } catch { self.error = Say.board(error) }
+    }
+}

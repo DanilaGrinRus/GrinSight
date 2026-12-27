@@ -27,6 +27,8 @@ final class Session {
         /// People saved by a signed card.
         case people
         case move
+        case otherCoins
+        case points
         case groups
         case troubles
         case peers
@@ -52,6 +54,8 @@ final class Session {
             case .requests: return "requests"
             case .people: return "people"
             case .move: return "move"
+            case .otherCoins: return "other-coins"
+            case .points: return "points"
             case .groups: return "groups"
             case .troubles: return "troubles"
             case .peers: return "peers"
@@ -67,6 +71,8 @@ final class Session {
         var amount = ""
         /// The payment cut short that this one takes the place of.
         var replacing: String?
+        /// The deal this payment is for: its sum is not changed.
+        var deal: Deal?
     }
 
     /// A text to pass on, and what may come back for it.
@@ -115,9 +121,19 @@ final class Session {
     private(set) var requests = Requests.none
     /// The last answer about requests is missing: nothing is acted on.
     private(set) var requestsStale = false
-    private(set) var tillAuto: Bool?
-    /// The payments that wait at the address, by their exact sum.
-    private(set) var tillAsks: [String: UInt64] = [:]
+    /// What is taken without a press; `nil` while the wallet has not said it.
+    private(set) var taking: Taking?
+    /// The payments that wait at the address, by number and sum.
+    private(set) var waiting: JSONValue = []
+    private(set) var difficulty: UInt64?
+    private(set) var points = Points.none
+    /// A new starting point was made in this session: it is not offered again.
+    var pointMade = false
+    /// The folder of an old starting point the owner has read about.
+    var retiredTaken: String?
+    private(set) var dealBook: DealBook?
+    /// Payments made for a deal and not linked to it yet: the deal and the payment.
+    private(set) var made: [String: String] = [:]
     private(set) var chain = Part.absent
     private(set) var transport = Part.absent
     private(set) var onion = Part.absent
@@ -207,8 +223,11 @@ final class Session {
         onion = look.onion
         address = look.address ?? address
         npub = look.npub ?? npub
-        tillAuto = look.tillAuto
-        tillAsks = look.askSums
+        // a reading that failed says nothing: what was known before stays
+        taking = look.taking ?? taking
+        waiting = look.waiting
+        difficulty = look.difficulty ?? difficulty
+        points = look.points ?? points
         receiving = Receiving.of(connection: connection, torOff: torOff, onion: onion, transport: transport, hasKey: npub != nil, auto: look.auto)
         for (key, count) in look.unread { unread[key] = count > (seen[key] ?? 0) ? count - (seen[key] ?? 0) : 0 }
         delivered = Self.updated(delivered, [])
@@ -233,7 +252,54 @@ final class Session {
         } catch {
             if !ended { historyStale = true }
         }
+        await linkMade()
         judge(look, contacts: people != nil)
+    }
+
+    /// The pages of this wallet. The till and the payouts are there when the
+    /// owner chose them, and while either takes payments by itself.
+    var pages: [Page] {
+        Page.allCases.filter { page in
+            switch page {
+            case .till: return settings["till"] == "on" || taking?.till == true
+            case .payouts: return settings["miner"] == "on" || taking?.payouts == true
+            default: return true
+            }
+        }
+    }
+
+    // ----- deals
+
+    func readDeals() async {
+        guard !ended, let read = try? await wallet.deals(history: history), !ended else { return }
+        made = made.filter { deal, op in !read.deals.contains { $0.id == deal && $0.payment == op } }
+        if read != dealBook { dealBook = read }
+    }
+
+    /// The send window made this payment for the deal it was opened from.
+    func paid(_ deal: Deal, op: String) {
+        made[deal.id] = op
+        refresh()
+    }
+
+    /// Links what was paid once the wallet lists it. An answer that is lost is
+    /// asked for again; the deal does not offer to pay once more meanwhile.
+    private func linkMade() async {
+        for (deal, op) in made where history.payments.contains(where: { $0.op == op }) {
+            do {
+                try await wallet.link(deal: deal, payment: op)
+                made[deal] = nil
+            } catch let error as HostError where ["timeout", "deal_wallet_silent", "deal_not_saved", "busy"].contains(error.name) {
+                continue
+            } catch {
+                guard !ended else { return }
+                // it may have been linked by the time before this one
+                await readDeals()
+                if made.removeValue(forKey: deal) != nil { note = Say.error(error) }
+            }
+            guard !ended else { return }
+            await readDeals()
+        }
     }
 
     /// Names what is wrong. A trouble that has just begun goes to the log once.
@@ -303,6 +369,10 @@ final class Session {
         sheet = nil
         home = .empty
         history = .empty
+        waiting = []
+        taking = nil
+        dealBook = nil
+        made = [:]
         troubles = .none
         Troubles.reset()
         contacts = []
@@ -427,6 +497,9 @@ final class Session {
     var detailed: Bool { settings["view"] == "detailed" }
     /// Said once to those who come from a version with one view.
     var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["welcome"] == "done") }
+
+    /// The name of the owner's own card, as it was given last.
+    var cardName: String { personal["card-name"] ?? "" }
 
     var confirmsItself: Bool { settings["auto-finalize-contacts"] != "off" }
 

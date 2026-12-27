@@ -15,6 +15,22 @@ struct SettingsView: View {
         var id: String { rawValue }
     }
 
+    /// A page that takes payments by itself is hidden only with that turned
+    /// off: a refusal leaves the page with its button.
+    private func part(_ key: String, end: @escaping @MainActor () async throws -> Void) -> Binding<Bool> {
+        Binding(get: { session.settings[key] == "on" }, set: { on in
+            session.save(key, on ? "on" : "off")
+            guard !on, key == "till" ? session.taking?.till == true : session.taking?.payouts == true else { return }
+            Task {
+                do { try await end() } catch {
+                    session.save(key, "on")
+                    self.error = Say.taking(error)
+                }
+                session.refresh()
+            }
+        })
+    }
+
     var body: some View {
         Form {
             Section(L("Wallet view")) {
@@ -56,6 +72,20 @@ struct SettingsView: View {
                     Button(L("Hide finished payments from the list")) { session.hideHistory(through: tip) }
                 }
                 if !session.detailed { Button(more ? L("Fewer settings") : L("More settings")) { more.toggle() } }
+            }
+            Section(L("For sellers")) {
+                Toggle(L("Turn on point of sale mode"), isOn: part("till") { try await session.wallet.endTillByItself() })
+                if session.pages.contains(.till) { Button(L("Open the point of sale")) { session.show(.till) } }
+            }
+            Section(L("For miners")) {
+                Toggle(L("Show the page of miner payouts"), isOn: part("miner") { try await session.wallet.endPayoutsByThemselves() })
+                if session.pages.contains(.payouts) { Button(L("Open miner payouts")) { session.show(.payouts) } }
+            }
+            if all || session.settings["other-coins"] == "on" {
+                Section(L("Other networks")) {
+                    Toggle(L("Show addresses for other networks"), isOn: Binding(get: { session.settings["other-coins"] == "on" }, set: { session.save("other-coins", $0 ? "on" : "off") }))
+                    if session.settings["other-coins"] == "on" { Button(L("Receive other coins")) { session.sheet = .otherCoins } }
+                }
             }
             Section(L("Security")) {
                 if session.shortPassword { Hint(L("The password is short. A longer one protects the wallet's files better.")) }

@@ -90,6 +90,8 @@ public struct Payment: Sendable, Equatable, Identifiable {
     public let back: String?
     public let torFailed: Bool
     public let sumText: String
+    /// The amount in nanogrin; empty where a line is no payment of its own.
+    let nano: String
     public let amountText: String
     public let feeText: String?
     public let reservedText: String?
@@ -132,6 +134,7 @@ public struct Payment: Sendable, Equatable, Identifiable {
         guard let id = value["id"].filled, let sum = value["sum_text"].string else { return nil }
         self.id = id
         sumText = sum
+        nano = value["nano"].string ?? ""
         kind = value["kind"].string ?? ""
         who = value["who"].string ?? ""
         op = value["op"].filled
@@ -194,8 +197,12 @@ public struct History: Sendable, Equatable {
     public let wentText: String
     public let hidden: UInt64
     public let tip: UInt64?
+    /// As the wallet answered: for the rules that look for the payment of
+    /// something else, an order, a deal or a payout.
+    let raw: JSONValue
 
-    init(_ value: JSONValue) {
+    init(_ value: JSONValue, raw: JSONValue = .null) {
+        self.raw = raw
         payments = value["rows"].array.compactMap(Payment.init)
         needs = value["needs"].array.compactMap(Need.init)
         cameText = value["came_text"].string ?? ""

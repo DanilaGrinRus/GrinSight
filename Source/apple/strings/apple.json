@@ -19,16 +19,6 @@
     "tr": "Slatepack, ödeme isteği, fatura ya da adres. Cüzdan onu okur ve siz izin vermeden önce ödemeyi gösterir.",
     "zh": "Slatepack、付款请求、账单或地址。钱包会先读取并显示付款，之后才由您批准。"
   },
-  "A contact card. Open it in the previous version of the window for now.": {
-    "de": "Eine Kontaktkarte. Öffnen Sie sie vorerst in der bisherigen Version des Fensters.",
-    "es": "Una tarjeta de contacto. Ábrela por ahora en la versión anterior de la ventana.",
-    "fr": "Une carte de contact. Ouvrez-la pour l’instant dans la version précédente de la fenêtre.",
-    "ja": "連絡先カード。当面は以前のバージョンのウィンドウで開いてください。",
-    "ko": "연락처 카드입니다. 당분간 이전 버전의 창에서 여세요.",
-    "ru": "Визитка. Пока откройте её в прежней версии окна.",
-    "tr": "Bir kişi kartı. Şimdilik pencerenin önceki sürümünde açın.",
-    "zh": "联系人名片。目前请在旧版窗口中打开。"
-  },
   "A payment confirmed now waits until Tor works again. To send it now, choose another connection for the wallet first.": {
     "de": "Eine jetzt genehmigte Zahlung wartet, bis Tor wieder funktioniert. Um sie sofort zu senden, wählen Sie zuerst eine andere Verbindung für die Wallet.",
     "es": "Un pago autorizado ahora espera a que Tor vuelva a funcionar. Para enviarlo ya, elige antes otra conexión para el monedero.",
@@ -649,6 +639,16 @@
     "tr": "Cüzdan açılıyor…",
     "zh": "正在打开钱包…"
   },
+  "Order of listings": {
+    "de": "Reihenfolge der Anzeigen",
+    "es": "Orden de los anuncios",
+    "fr": "Ordre des annonces",
+    "ja": "並び順",
+    "ko": "정렬 순서",
+    "ru": "Порядок объявлений",
+    "tr": "İlan sırası",
+    "zh": "排序方式"
+  },
   "OrkoSwap will see the address of this computer.": {
     "de": "OrkoSwap sieht dann die Adresse dieses Computers.",
     "es": "OrkoSwap verá la dirección de este ordenador.",
@@ -768,6 +768,16 @@
     "ru": "Сохранить платежи в файл",
     "tr": "Ödemeleri dosyaya kaydet",
     "zh": "将付款保存到文件"
+  },
+  "Saved. Compare the six check words with this person before you pay.": {
+    "de": "Gespeichert. Vergleiche vor dem Bezahlen die sechs Prüfwörter mit dieser Person.",
+    "es": "Guardado. Antes de pagar, compare con esta persona las seis palabras de control.",
+    "fr": "Enregistré. Comparez les six mots de contrôle avec cette personne avant de payer.",
+    "ja": "保存しました。支払う前に、この人と6つの確認用の単語を照合してください。",
+    "ko": "저장했습니다. 결제하기 전에 이 사람과 여섯 개의 확인 단어를 비교하세요.",
+    "ru": "Сохранено. Перед оплатой сверьте с этим человеком шесть слов.",
+    "tr": "Kaydedildi. Ödemeden önce altı kontrol sözcüğünü bu kişiyle karşılaştırın.",
+    "zh": "已保存。付款前请与此人核对六个校验词。"
   },
   "Send directly: relays see the address of this computer": {
     "de": "Direkt senden: Relays sehen die Adresse dieses Computers",
@@ -899,16 +909,6 @@
     "tr": "Tutar en az yatırma tutarının altında.",
     "zh": "金额低于最低充值额。"
   },
-  "The buyer pays to your address over Tor. It is not ready now.": {
-    "de": "Der Käufer zahlt über Tor an Ihre Adresse. Sie ist gerade nicht bereit.",
-    "es": "El comprador paga a tu dirección por Tor. Ahora no está lista.",
-    "fr": "L’acheteur paie à votre adresse par Tor. Elle n’est pas prête pour le moment.",
-    "ja": "購入者は Tor 経由であなたのアドレスに支払います。今は準備ができていません。",
-    "ko": "구매자는 Tor로 내 주소에 결제합니다. 지금은 준비되지 않았습니다.",
-    "ru": "Покупатель платит на ваш адрес через Tor. Сейчас он не готов.",
-    "tr": "Alıcı adresinize Tor üzerinden öder. Adres şu anda hazır değil.",
-    "zh": "买家通过 Tor 向您的地址付款。目前尚未就绪。"
-  },
   "The connection was changed elsewhere. Look at it and choose again.": {
     "de": "Die Verbindung wurde an anderer Stelle geändert. Sehen Sie nach und wählen Sie erneut.",
     "es": "La conexión se cambió en otro lugar. Revísala y elige de nuevo.",
@@ -1018,16 +1018,6 @@
     "ru": "Сначала отменится прерванный платёж, затем та же сумма уйдёт тому же контакту.",
     "tr": "Önce yarıda kalan ödeme iptal edilir, sonra aynı tutar aynı kişiye gider.",
     "zh": "会先取消中断的付款，然后向同一联系人发送相同金额。"
-  },
-  "The payment is here: accept it": {
-    "de": "Die Zahlung ist da: Nehmen Sie sie an",
-    "es": "El pago ha llegado: acéptalo",
-    "fr": "Le paiement est là : acceptez-le",
-    "ja": "支払いが届きました。受け入れてください",
-    "ko": "결제가 왔습니다. 수락하세요",
-    "ru": "Платёж пришёл: примите его",
-    "tr": "Ödeme geldi: kabul edin",
-    "zh": "付款已到：请接受"
   },
   "The payments could not be read. The wallet tries again.": {
     "de": "Die Zahlungen konnten nicht gelesen werden. Die Wallet versucht es erneut.",
@@ -1548,6 +1538,16 @@
     "ru": "Кошелёк № {}",
     "tr": "Cüzdan {}",
     "zh": "钱包 {}"
+  },
+  "What you have typed is kept on this computer until you publish it.": {
+    "de": "Das Eingegebene bleibt auf diesem Computer gespeichert, bis du es veröffentlichst.",
+    "es": "Lo que ha escrito se guarda en este ordenador hasta que lo publique.",
+    "fr": "Ce que vous avez saisi est conservé sur cet ordinateur jusqu’à la publication.",
+    "ja": "入力した内容は、公開するまでこのコンピューターに保存されます。",
+    "ko": "입력한 내용은 게시할 때까지 이 컴퓨터에 보관됩니다.",
+    "ru": "Набранное хранится на этом компьютере, пока вы его не опубликуете.",
+    "tr": "Yazdıklarınız, siz yayımlayana kadar bu bilgisayarda saklanır.",
+    "zh": "您输入的内容会保存在这台电脑上，直到您发布为止。"
   },
   "What you were looking at has changed. Read it again.": {
     "de": "Was Sie angesehen haben, hat sich geändert. Lesen Sie es erneut.",

@@ -135,6 +135,8 @@ struct ConversationView: View {
                 if let invitation = message.invitation {
                     Text(L("A GlauxMail invitation"))
                     if !message.mine { Button(L("Review…")) { session.sheet = .mailOffer(contact, invitation) } }
+                } else if let ask = message.ask {
+                    card(ask, mine: message.mine)
                 } else {
                     Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
@@ -146,6 +148,36 @@ struct ConversationView: View {
             if !message.mine { Spacer(minLength: 60) }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// A request for GRIN. It is paid in the ordinary send window.
+    @ViewBuilder private func card(_ ask: ChatAsk, mine: Bool) -> some View {
+        Text(mine ? L("You asked for {} GRIN", ask.amountText) : L("Asks you for {} GRIN", ask.amountText)).fontWeight(.semibold)
+        switch ask.stand {
+        case "open":
+            if mine {
+                Hint(L("waiting for payment"))
+                WorkButton(L("Cancel the request"), prominent: false) { await answer(ask, "cancelled") }
+            } else {
+                HStack {
+                    Button(L("Pay")) { session.sheet = .send(Session.SendStart(contact: contact.key, amount: ask.exact)) }.disabled(!contact.active || contact.leftAddress)
+                    WorkButton(L("Decline"), prominent: false) { await answer(ask, "declined") }
+                }
+            }
+        case "cancelled": Hint(L("cancelled"))
+        case "declined": Hint(L("declined"))
+        case "matched": Hint(L("Matching transfer confirmed"))
+        case "archived": Hint(L("from the archive"))
+        default: Hint(L("Review payment"))
+        }
+    }
+
+    private func answer(_ ask: ChatAsk, _ said: String) async {
+        do {
+            try await session.wallet.answer(ask, said, to: contact)
+            error = ""
+        } catch { self.error = Say.error(error) }
+        messages = (try? await session.wallet.messages(with: contact, history: session.history)) ?? messages
     }
 
     private func state(_ message: Wallet.Message) -> String {
@@ -160,7 +192,7 @@ struct ConversationView: View {
 
     private func follow() async {
         while !Task.isCancelled && !session.ended {
-            if let read = try? await session.wallet.messages(with: contact) {
+            if let read = try? await session.wallet.messages(with: contact, history: session.history) {
                 if read != messages { messages = read }
                 session.read(messagesOf: contact)
             }
@@ -173,7 +205,7 @@ struct ConversationView: View {
         guard !text.isEmpty else { return }
         error = ""
         // the answer to the same words was lost: they may be there already
-        if let unanswered, unanswered.text == text, let read = try? await session.wallet.messages(with: contact),
+        if let unanswered, unanswered.text == text, let read = try? await session.wallet.messages(with: contact, history: session.history),
            read.contains(where: { $0.mine && $0.text == text && $0.at >= unanswered.since.addingTimeInterval(-60) }) {
             messages = read
             draft = ""
@@ -186,7 +218,7 @@ struct ConversationView: View {
             Troubles.command("message", failed: false, now: Date())
             draft = ""
             unanswered = nil
-            messages = (try? await session.wallet.messages(with: contact)) ?? messages
+            messages = (try? await session.wallet.messages(with: contact, history: session.history)) ?? messages
         } catch HostError.timeout {
             Troubles.command("message", failed: true, now: Date())
             unanswered = (text, unanswered?.text == text ? unanswered?.since ?? pressed : pressed)

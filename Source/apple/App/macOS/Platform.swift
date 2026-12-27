@@ -49,6 +49,23 @@ enum Platform {
         return await panel.begin() == .OK ? panel.url?.path : nil
     }
 
+    static func chooseFolder() async -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        return await panel.begin() == .OK ? panel.url?.path : nil
+    }
+
+    /// Shows a folder of the wallet in the Finder; nothing outside its profile.
+    static func open(folder: String, inside profile: String) -> Bool {
+        let folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath()
+        let profile = URL(fileURLWithPath: profile).resolvingSymlinksInPath()
+        guard folder.path.hasPrefix(profile.path + "/"), folder.pathComponents.contains("retired-points-v1") else { return false }
+        return NSWorkspace.shared.open(folder)
+    }
+
     /// Where a new file goes. The wallet writes it itself and never over
     /// another file: one that is there is refused by it.
     static func chooseDestination(name: String) async -> String? {
