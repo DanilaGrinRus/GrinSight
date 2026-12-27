@@ -314,6 +314,23 @@ pub fn order_part(funds: &str, percent: i32, price: &str, buy: bool) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// A price in GRIN by the last trade, in the quote asset: at most eight places,
+/// cut. Empty when either is not a number.
+pub fn worth(price: &str, rate: &str) -> String {
+    let count = || {
+        let rate = safe_decimal(rate)?;
+        let (whole, fraction) = rate.split_once('.').unwrap_or((rate, ""));
+        let coefficient = format!("{whole}{fraction}").parse::<u128>().ok()?;
+        let product = u128::from(fly_safe_display::parse_amount(price).ok()?).checked_mul(coefficient)?;
+        let places = fraction.len().saturating_add(9);
+        let digits = format!("{product:0width$}", width = places.saturating_add(1));
+        let (whole, fraction) = digits.split_at_checked(digits.len().saturating_sub(places))?;
+        let shown = fraction.get(..fraction.len().min(8))?.trim_end_matches('0');
+        Some(if shown.is_empty() { whole.to_owned() } else { format!("{whole}.{shown}") })
+    };
+    count().unwrap_or_default()
+}
+
 /// Whether a book read at `checked_at` may still be shown: a minute between
 /// two reads, and time for a slow answer.
 pub fn fresh_book(detail: &Value, now: u64) -> bool {

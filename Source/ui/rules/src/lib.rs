@@ -17,6 +17,7 @@
 )]
 
 pub mod approval;
+pub mod asks;
 pub mod chain;
 pub mod channel;
 pub mod commands;
@@ -26,9 +27,11 @@ pub mod group;
 pub mod launch;
 pub mod mail;
 pub mod market;
+pub mod mining;
 pub mod payment;
 pub mod peers;
 pub mod recognise;
+pub mod sale;
 pub mod send;
 pub mod steps;
 pub mod table;

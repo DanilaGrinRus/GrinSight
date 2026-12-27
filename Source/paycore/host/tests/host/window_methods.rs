@@ -54,7 +54,7 @@ fn methods_of_the_swift_window(dir: &Path, found: &mut std::collections::BTreeSe
             if !path.ends_with("Tests") { methods_of_the_swift_window(&path, found)?; }
         } else if path.extension().is_some_and(|e| e == "swift") {
             let text = std::fs::read_to_string(&path).checked()?;
-            for prefix in ["\"host.", "\"paycore."] {
+            for prefix in ["\"host.", "\"paycore.", "\"other_coins."] {
                 found.extend(text.split(prefix).skip(1).filter_map(|rest| rest.split('"').next())
                     .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'))
                     .map(|name| format!("{}{name}", prefix.trim_start_matches('"'))));

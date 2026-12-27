@@ -1,6 +1,7 @@
 //! Times and dates, notices and plaques, read marks and the lines of a conversation.
 
 use super::*;
+use fly_ui_rules::asks::{self, Stand};
 
 /// Seconds of this computer's clock, for showing times only.
 pub(crate) fn unix_now() -> u64 {
@@ -337,71 +338,34 @@ pub(super) fn day_words(at: u64, now: u64) -> String {
 /// The whole conversation for the screen (O75): the messages, the payments
 /// to the contact among them by time, and a line for each day.
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
-    // The answers to requests are not lines of their own: the card
-    // of the request says them. Only the payer declines, only the asker cancels.
-    let answers: Vec<(bool, String, &str)> = lines.iter()
-        .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
-    // A request brought back from a contact book may have been paid long ago by
-    // a wallet this one knows nothing of. One such copy, wherever it stands,
-    // takes the Pay button off every request with its number.
-    let archived: std::collections::BTreeSet<(bool, String)> = lines.iter()
-        .filter(|(_, _, _, state)| state == "archived")
-        .filter_map(|(out, _, words, _)| payment_request::read_ask(words).map(|ask| (*out, ask.id))).collect();
-    let mut requests = std::collections::BTreeMap::new();
-    let mut matches = std::collections::BTreeMap::new();
-    let mut review = std::collections::BTreeSet::new();
+    // The answers to requests are not lines of their own: the card of the
+    // request says them.
+    let said: Vec<asks::Line<'_>> = lines.iter()
+        .map(|(out, at, words, state)| asks::Line { mine: *out, at: *at, text: words, archived: state == "archived" }).collect();
+    let paid: Vec<asks::Transfer> = pays.iter()
+        .map(|p| asks::Transfer { at: p.at, value: p.value, incoming: p.incoming, confirmed: p.confirmed }).collect();
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
-    for (out, at, words, state) in lines {
-        if payment_request::read_answer(words).is_some() { continue; }
-        // A group's message is shown in the group, not here
-        if super::groups::is_group(words) { continue; }
-        let Some(ask) = payment_request::read_ask(words) else {
-            events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
-            continue;
-        };
-        // A replay must not add another Pay button for the same request.
-        match requests.entry((*out, ask.id.clone())) {
-            std::collections::btree_map::Entry::Vacant(slot) => { slot.insert((ask.value, events.len())); }
-            std::collections::btree_map::Entry::Occupied(slot) => {
-                let &(value, index) = slot.get();
-                if value != ask.value { review.insert(index); }
+    for ((out, at, words, state), shown) in lines.iter().zip(asks::shown(&said, &paid)) {
+        let (ask, stand) = match shown {
+            asks::Shown::Hidden => continue,
+            asks::Shown::Card(ask, stand) => (ask, stand),
+            // A group's message is shown in the group, not here
+            asks::Shown::Text => {
+                if !super::groups::is_group(words) { events.push((*at, chat_line(*out, *at, words, state, now, glaux))); }
                 continue;
             }
-        }
-        let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
-        // Chat requests have no transaction ID. A matching transfer is a
-        // reason to check history, never a receipt for a specific request.
-        let mut possible = pays.iter().filter(|p| {
-            p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
-        });
-        let (kind, said, warn) = if answered("cancelled") {
-            (5, tr("cancelled", "отменён"), false)
-        } else if answered("declined") {
-            (5, tr("declined", "отклонён"), false)
-        } else if let Some(payment) = possible.next() {
-            let previous = matches.insert((*out, ask.value), events.len());
-            if let Some(index) = previous { review.insert(index); }
-            if previous.is_none() && possible.next().is_none() && payment.confirmed && payment.at >= *at {
-                (5, tr("Matching transfer confirmed", "Перевод на эту сумму подтверждён"), false)
-            } else {
-                (5, tr("Review payment", "Проверить платёж"), true)
-            }
-        } else if archived.contains(&(*out, ask.id.clone())) {
-            (5, tr("from the archive", "из архива"), false)
-        } else {
-            (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" }, false)
+        };
+        let (kind, said, warn) = match stand {
+            Stand::Cancelled => (5, tr("cancelled", "отменён"), false),
+            Stand::Declined => (5, tr("declined", "отклонён"), false),
+            Stand::Matched => (5, tr("Matching transfer confirmed", "Перевод на эту сумму подтверждён"), false),
+            Stand::Review => (5, tr("Review payment", "Проверить платёж"), true),
+            Stand::Archived => (5, tr("from the archive", "из архива"), false),
+            Stand::Open => (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" }, false),
         };
         let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
             else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
         events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into() }));
-    }
-    // A later request can make an earlier match ambiguous in either delivery order.
-    for index in review {
-        if let Some((_, row)) = events.get_mut(index) {
-            row.kind = 5;
-            row.state = tr("Review payment", "Проверить платёж").into();
-            row.warn = true;
-        }
     }
     for p in pays {
         events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));

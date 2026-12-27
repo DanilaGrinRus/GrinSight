@@ -4,24 +4,7 @@
 use super::table::{csv, plain, save_table};
 use super::*;
 use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace, SavedSearch};
-
-/// More payments than this are not offered for one deal.
-const OFFERED: usize = 6;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Deal {
-    id: String,
-    number: u32,
-    listing: String,
-    thread: String,
-    title: String,
-    terms: String,
-    amount: u64,
-    pays: bool,
-    at: u64,
-    payment: Option<String>,
-    closed: bool,
-}
+use fly_ui_rules::sale::{given_up, pays_by, Deal, Standing};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Search {
@@ -29,24 +12,6 @@ struct Search {
     place: String,
     category: String,
     seen: u64,
-}
-
-impl Deal {
-    fn read(v: &Value) -> Option<Self> {
-        Some(Self {
-            id: text(v, "id")?,
-            number: u32::try_from(v.get("number")?.as_u64()?).ok()?,
-            listing: text(v, "listing")?,
-            thread: text(v, "thread")?,
-            title: foreign_line(&text(v, "title").unwrap_or_default(), 200).text,
-            terms: foreign_line(&text(v, "terms").unwrap_or_default(), 500).text,
-            amount: v.get("amount")?.as_str()?.parse().ok()?,
-            pays: v.get("pays")?.as_bool()?,
-            at: v.get("at").and_then(Value::as_u64).unwrap_or_default(),
-            payment: text(v, "payment"),
-            closed: v.get("closed")?.as_bool()?,
-        })
-    }
 }
 
 /// The owner opened the send window from a deal. Only the payment prepared in
@@ -131,45 +96,22 @@ fn close_form(m: &Marketplace<'_>) {
 /// confirmations in the chain and of nothing less: not of a message, not of
 /// a delivery.
 fn stage(deal: &Deal, wallet: &Wallet) -> (i32, String) {
-    if deal.closed { return (4, tr("Closed with no payment", "Закрыт без оплаты").into()); }
-    let Some(payment) = &deal.payment else { return (0, tr("No payment linked yet", "Платёж ещё не привязан").into()) };
-    let (height, failed) = if deal.pays {
-        let Some(row) = wallet.sends.iter().find(|row| &row.op == payment) else { return unread() };
-        if row.kernel_height.is_none() && row.state == "contested" {
-            // It may have been paid while the wallet was away.
-            return (5, tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно.").into());
-        }
-        (row.kernel_height, given_up(row))
-    } else {
-        let Some(row) = wallet.incoming.iter().find(|row| &row.slate_id == payment) else { return unread() };
-        if let (None, Some(by)) = (row.kernel_height, row.found_by) {
-            return if row.found_settled {
-                (3, fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]))
-            } else {
-                (2, tr("In a block, being checked", "В блоке, проверяется").into())
-            };
-        }
-        (row.kernel_height, row.abandoned || row.key_reused || row.session_expired)
+    let standing = deal.standing(&wallet.sends, &wallet.incoming, wallet.tip, wallet.k_conf);
+    let words = match standing {
+        Standing::Closed => tr("Closed with no payment", "Закрыт без оплаты").into(),
+        Standing::Open => tr("No payment linked yet", "Платёж ещё не привязан").into(),
+        // The wallet's list does not hold the payment now: nothing is claimed of it.
+        Standing::Reading => tr("The wallet is reading this payment", "Кошелёк читает этот платёж").into(),
+        // It may have been paid while the wallet was away.
+        Standing::Contested => tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно.").into(),
+        Standing::Failed => tr("The linked payment did not come through. Unlink it.", "Привязанный платёж не состоялся. Отвяжите его.").into(),
+        Standing::OnItsWay => tr("The payment is on its way, not in a block yet", "Платёж в пути, в блоке его ещё нет").into(),
+        Standing::PaidBy(by) => fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]),
+        Standing::Paid(height) => fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)]),
+        Standing::Gaining(have, need) => fill(tr("In a block · confirmations: {} of {}", "В блоке · подтверждений: {} из {}"), &[&have.to_string(), &need.to_string()]),
+        Standing::Checking => tr("In a block, being checked", "В блоке, проверяется").into(),
     };
-    let Some(height) = height else {
-        return if failed {
-            (5, tr("The linked payment did not come through. Unlink it.", "Привязанный платёж не состоялся. Отвяжите его.").into())
-        } else {
-            (1, tr("The payment is on its way, not in a block yet", "Платёж в пути, в блоке его ещё нет").into())
-        };
-    };
-    match confirmations(Some(height), wallet.tip) {
-        Some(have) if wallet.k_conf > 0 && have >= wallet.k_conf =>
-            (3, fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)])),
-        Some(have) => (2, fill(tr("In a block · confirmations: {} of {}", "В блоке · подтверждений: {} из {}"),
-            &[&have.to_string(), &wallet.k_conf.to_string()])),
-        None => (2, tr("In a block, being checked", "В блоке, проверяется").into()),
-    }
-}
-
-/// The wallet's list does not hold the payment now: nothing is claimed of it.
-fn unread() -> (i32, String) {
-    (1, tr("The wallet is reading this payment", "Кошелёк читает этот платёж").into())
+    (standing.state(), words)
 }
 
 fn row(deal: &Deal, wallet: &Wallet) -> DealRow {
@@ -199,10 +141,6 @@ fn shown(deal: &Deal, page: &Page) -> DealRow {
 
 fn being_linked() -> &'static str {
     tr("The payment is made and is being linked to the deal. Do not pay again.", "Платёж создан и привязывается к сделке. Не платите повторно.")
-}
-
-fn given_up(row: &SendRow) -> bool {
-    matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested")
 }
 
 /// The send window hands its payment over to the wallet: whether it is made
@@ -334,30 +272,15 @@ fn ask(app: &App, id: &str) {
 /// The payments of this wallet that could be the one of the deal: the same
 /// direction, exactly the same sum, not given up and of no other deal.
 fn offers(deal: &Deal, deals: &[Deal], wallet: &Wallet) -> Vec<DealOffer> {
-    let free = |id: &str| !id.is_empty() && !deals.iter().any(|other| other.payment.as_deref() == Some(id));
-    let when = |made: Option<u64>, height: Option<u64>| match (height, made) {
-        (Some(height), _) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
-        (None, Some(made)) => fill(tr("made at block {}, not in a block yet", "создан на блоке {}, в блоке ещё нет"), &[&crate::sync::spaced(made)]),
-        (None, None) => tr("not in a block yet", "в блоке ещё нет").into(),
-    };
-    let mut found: Vec<(u64, DealOffer)> = if deal.pays {
-        wallet.sends.iter().filter(|row| row.amount == deal.amount && free(&row.op)
-            && !given_up(row))
-            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.op.clone(), when(row.made, row.kernel_height)))
-            .map(offer).collect()
-    } else {
-        wallet.incoming.iter().filter(|row| row.value == deal.amount && free(&row.slate_id)
-            && (row.in_chain() || !row.abandoned && !row.key_reused))
-            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.slate_id.clone(), when(row.made, row.kernel_height.or(row.found_by))))
-            .map(offer).collect()
-    };
-    found.sort_by_key(|(made, _)| std::cmp::Reverse(*made));
-    found.into_iter().take(OFFERED).map(|(_, offer)| offer).collect()
-}
-
-fn offer((made, id, words): (u64, String, String)) -> (u64, DealOffer) {
-    let short: String = id.chars().take(8).collect();
-    (made, DealOffer { words: format!("{words} · {short}…").into(), id: id.into() })
+    deal.offers(deals, &wallet.sends, &wallet.incoming).into_iter().map(|offer| {
+        let words = match (offer.block, offer.made) {
+            (Some(height), _) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
+            (None, Some(made)) => fill(tr("made at block {}, not in a block yet", "создан на блоке {}, в блоке ещё нет"), &[&crate::sync::spaced(made)]),
+            (None, None) => tr("not in a block yet", "в блоке ещё нет").into(),
+        };
+        let short: String = offer.id.chars().take(8).collect();
+        DealOffer { words: format!("{words} · {short}…").into(), id: offer.id.into() }
+    }).collect()
 }
 
 fn paint(app: &App) {
@@ -619,15 +542,6 @@ fn listing(m: &Marketplace<'_>, id: &str) -> Option<Listing> {
     use slint::Model;
     [m.get_personal(), m.get_feed(), m.get_bookmarks(), m.get_dialogs()].iter()
         .find_map(|rows| rows.iter().find(|row| row.id == id))
-}
-
-/// Who pays by the kind of the listing: the side that offers goods or work
-/// for GRIN is paid. For a trade the owner chooses.
-fn pays_by(category: &str, own: bool) -> bool {
-    match category {
-        "buy" | "jobs" => own,
-        _ => !own,
-    }
 }
 
 /// The agreement as a line for the other side, sent only by the owner's press.

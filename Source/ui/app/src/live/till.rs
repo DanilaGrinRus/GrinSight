@@ -4,43 +4,11 @@
 use super::table::{csv, plain, save_table};
 use super::*;
 use crate::ui::{Till, TillOrder};
+use fly_ui_rules::sale::{in_grin, Order, Standing};
 
 const SHEET: i32 = 29;
 /// More rows than this are only in the file.
 const SHOWN: usize = 100;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Order {
-    id: String,
-    number: u32,
-    amount: u64,
-    asked: u64,
-    comment: String,
-    at: u64,
-    worth: String,
-    slate_id: Option<String>,
-    cancelled: bool,
-    /// Payments the order was given up on; each may still have come.
-    earlier: Vec<String>,
-}
-
-impl Order {
-    fn read(v: &Value) -> Option<Self> {
-        Some(Self {
-            id: text(v, "id")?,
-            number: u32::try_from(v.get("number")?.as_u64()?).ok()?,
-            amount: v.get("amount")?.as_str()?.parse().ok()?,
-            asked: v.get("asked")?.as_str()?.parse().ok()?,
-            comment: foreign_line(&text(v, "comment").unwrap_or_default(), 200).text,
-            at: v.get("at")?.as_u64()?,
-            worth: foreign_line(&text(v, "worth").unwrap_or_default(), 200).text,
-            slate_id: text(v, "slate_id"),
-            cancelled: v.get("cancelled")?.as_bool()?,
-            earlier: v.get("earlier").and_then(Value::as_array).into_iter().flatten()
-                .filter_map(|id| id.as_str().map(str::to_owned)).collect(),
-        })
-    }
-}
 
 /// What the wallet said last, kept to show the orders again after an action.
 #[derive(Default)]
@@ -88,25 +56,6 @@ pub(super) fn clear(app: &App) {
     }
 }
 
-/// A price in another money as GRIN, by the last trade of the exchange. The
-/// sum is rounded up to what a buyer can type by hand: 0.01 GRIN, or 0.0001
-/// for less than one GRIN.
-fn in_grin(typed: &str, rate: &str) -> Option<u64> {
-    let part = |text: &str| -> Option<(u128, u32)> {
-        let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
-        if (whole.is_empty() && fraction.is_empty()) || whole.len() > 12 || fraction.len() > 12
-            || !whole.bytes().chain(fraction.bytes()).all(|b| b.is_ascii_digit()) { return None; }
-        Some((format!("0{whole}{fraction}").parse().ok()?, u32::try_from(fraction.len()).ok()?))
-    };
-    let (price, price_places) = part(&typed.trim().replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], ""))?;
-    let (rate, rate_places) = part(rate)?;
-    if price == 0 || rate == 0 { return None; }
-    let above = price.checked_mul(1_000_000_000)?.checked_mul(10u128.checked_pow(rate_places)?)?;
-    let nano = above.div_ceil(rate.checked_mul(10u128.checked_pow(price_places)?)?);
-    let step = if nano >= 1_000_000_000 { 10_000_000 } else { 100_000 };
-    u64::try_from(nano.div_ceil(step).checked_mul(step)?).ok()
-}
-
 /// The sum in GRIN of what the seller typed, and the words about its rate.
 /// A rate older than a quarter of an hour is not used.
 fn worth(typed: &str, unit: &str, quotes: &slint::ModelRc<crate::ui::ExchangeQuote>) -> Option<(u64, String)> {
@@ -121,47 +70,25 @@ pub(crate) fn counted(typed: &str, unit: &str, quotes: &slint::ModelRc<crate::ui
 }
 
 /// The state of an order and its words. "Paid" is said of confirmations in
-/// the chain and of nothing less.
+/// the chain and of nothing less; which state it is in the shared rule says.
 fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
-    if order.cancelled { return (4, tr("Closed with no payment", "Закрыт без оплаты").into()); }
-    let Some(slate_id) = &order.slate_id else { return (0, tr("Waiting for the payment", "Ждём платёж").into()) };
-    let Some(row) = wallet.incoming.iter().find(|row| &row.slate_id == slate_id) else {
-        return (1, tr("The payment is being taken", "Платёж принимается").into());
+    let standing = order.standing(&wallet.incoming, wallet.tip, wallet.k_conf);
+    let words = match standing {
+        Standing::Closed => tr("Closed with no payment", "Закрыт без оплаты").into(),
+        Standing::Open => tr("Waiting for the payment", "Ждём платёж").into(),
+        Standing::Reading => tr("The payment is being taken", "Платёж принимается").into(),
+        Standing::Failed | Standing::Contested => tr("The payment did not come through.", "Платёж не состоялся.").into(),
+        Standing::PaidBy(by) => fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]),
+        Standing::OnItsWay => tr("Accepted. Waiting for the buyer's wallet to confirm and send it", "Принят. Ждём, пока кошелёк покупателя подтвердит и отправит его").into(),
+        Standing::Paid(height) => fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)]),
+        Standing::Gaining(have, need) => fill(tr("In a block · confirmations: {} of {}", "В блоке · подтверждений: {} из {}"), &[&have.to_string(), &need.to_string()]),
+        Standing::Checking => tr("In a block, being checked", "В блоке, проверяется").into(),
     };
-    if row.value != order.amount {
-        // a record of another sum never pays this order
-        return (5, tr("The payment did not come through.", "Платёж не состоялся.").into());
-    }
-    let Some(height) = row.kernel_height else {
-        // Its block passed while the wallet was away, and the search found the money.
-        if let Some(by) = row.found_by {
-            return if row.found_settled {
-                (3, fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]))
-            } else {
-                (2, tr("In a block, being checked", "В блоке, проверяется").into())
-            };
-        }
-        return if row.abandoned || row.key_reused || row.session_expired || row.signature_unknown {
-            (5, tr("The payment did not come through.", "Платёж не состоялся.").into())
-        } else {
-            (1, tr("Accepted. Waiting for the buyer's wallet to confirm and send it", "Принят. Ждём, пока кошелёк покупателя подтвердит и отправит его").into())
-        };
-    };
-    // a payment that was given up and came late is settled without that word
-    if row.status == "confirmed" || row.found_settled {
-        return (3, fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)]));
-    }
-    match confirmations(Some(height), wallet.tip) {
-        Some(have) if have < wallet.k_conf => (2, fill(tr("In a block · confirmations: {} of {}", "В блоке · подтверждений: {} из {}"), &[&have.to_string(), &wallet.k_conf.to_string()])),
-        _ => (2, tr("In a block, being checked", "В блоке, проверяется").into()),
-    }
+    (standing.state(), words)
 }
 
 /// A payment the order was given up on that is in the chain after all.
-fn late<'a>(order: &Order, wallet: &'a Wallet) -> Option<&'a IncomingRow> {
-    order.earlier.iter().find_map(|id| wallet.incoming.iter()
-        .find(|row| &row.slate_id == id && (row.kernel_height.is_some() || row.found_by.is_some())))
-}
+fn late<'a>(order: &Order, wallet: &'a Wallet) -> Option<&'a IncomingRow> { order.late(&wallet.incoming) }
 
 /// The state with a word about money that came besides the payment of the
 /// order: the seller has to know of it to give it back.
@@ -194,10 +121,7 @@ fn row(order: &Order, wallet: &Wallet) -> TillOrder {
 }
 
 /// The payment that waits for exactly this order.
-fn ask_of(order: &Order, wallet: &Wallet) -> Option<u64> {
-    (order.slate_id.is_none() && !order.cancelled)
-        .then(|| wallet.waiting.iter().find(|(_, sum)| *sum == order.amount).map(|(id, _)| *id)).flatten()
-}
+fn ask_of(order: &Order, wallet: &Wallet) -> Option<u64> { order.ask(&wallet.waiting) }
 
 fn paint(app: &App) {
     let till = app.global::<Till>();

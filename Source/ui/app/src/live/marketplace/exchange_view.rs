@@ -114,21 +114,8 @@ pub(super) fn show_market(app: &App) {
 }
 
 pub(super) fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
-    let rate = safe_decimal(&quote.rate)?;
-    let (whole, fraction) = rate.split_once('.').unwrap_or((rate, ""));
-    let coefficient = format!("{whole}{fraction}").parse::<u128>().ok()?;
-    let listing = u128::from(parse_amount(&price.replace('\u{202f}', "")).ok()?);
-    let product = listing.checked_mul(coefficient)?;
-    let places = fraction.len().saturating_add(9);
-    let digits = format!("{product:0width$}", width = places.saturating_add(1));
-    let (whole, fraction) = digits.split_at_checked(digits.len().saturating_sub(places))?;
-    let shown = fraction.get(..fraction.len().min(8))?.trim_end_matches('0');
-    let sum = if shown.is_empty() {
-        whole.to_owned()
-    } else {
-        format!("{whole}.{shown}")
-    };
-    Some(format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
+    let sum = fly_ui_rules::market::worth(&price.replace('\u{202f}', ""), &quote.rate);
+    (!sum.is_empty()).then(|| format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
 }
 
 fn exchange_operation(value: &Value) -> &'static str {

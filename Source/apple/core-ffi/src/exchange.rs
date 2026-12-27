@@ -22,12 +22,25 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             let percent = said("percent").parse::<i32>().map_err(|_| "bad_call")?;
             Ok(json!(market::order_part(said("funds"), percent, said("price"), flag(args, "buy"))))
         }
+        "rate" => rate(args),
+        "worth" => Ok(json!(market::worth(&said("price").replace('\u{202f}', ""), said("rate")))),
         "number" => number(text(args, "text")?),
         "grin" => grin(text(args, "text")?),
         "share" => share(said("available"), said("percent")),
         "code" => Ok(json!(code(text(args, "text")?))),
         _ => Err("unknown_call"),
     }
+}
+
+/// The price of the last trade of a market, when it is from the last quarter of
+/// an hour; an older one is not used to count a price.
+fn rate(args: &Value) -> Answer {
+    let detail = args.get("status").and_then(|status| status.get("market")).ok_or("no_rate")?;
+    let now = seconds(args, "now").ok_or("bad_call")?;
+    let at = seconds(detail, "traded_at").filter(|at| *at > 0 && *at <= now && now.saturating_sub(*at) <= 900).ok_or("no_rate")?;
+    if field(detail, "market") != text(args, "market")? || field(detail, "status") != "recent" { return Err("no_rate"); }
+    let price = safe_decimal(field(detail, "price")).filter(|n| n.bytes().any(|b| matches!(b, b'1'..=b'9'))).ok_or("no_rate")?;
+    Ok(json!({ "rate": price, "at": at }))
 }
 
 /// A price or a quantity as typed: a comma is a point, spaces are nothing.
