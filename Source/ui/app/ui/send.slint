@@ -179,6 +179,16 @@ export component SendSheet inherits Sheet {
     }
     private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
     private property <bool> nostr-direct: root.contact-chosen && !root.over-tor && !root.contact-glaux && Lamps.nostr-payment-route == "direct";
+    // Who learns this device's IP address from this payment, in one line; empty when nobody does
+    private property <string> ip-line: root.nostr-direct ? @tr("The relay sees your IP address.")
+        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "direct" ? @tr("This contact sees your IP address.")
+        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "auto" && !Glaux.i2p-ready ? @tr("This contact may see your IP address.") : "";
+    // Tor instead, for this payment only: offered when it works right now, silent otherwise
+    private property <bool> tor-once: root.ip-line != "" && !root.retrying && !root.by-hand
+        && root.saved-address != "" && root.tor-address && root.address-up;
+    private property <string> way-line: root.over-tor ? @tr("The recipient's wallet must be open now.")
+        : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
+        : @tr("The payment waits for the recipient for up to 7 days.");
     private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
         && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
     private property <bool> known-person: root.to < ContactRoutes.rows.length
@@ -495,13 +505,20 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if (root.on1 || root.on2) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
+    if (root.on1 || root.on2 || (root.stepped && root.step == 3)) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
         spacing: 4px;
         way-note := Muted {
-            text: root.over-tor ? @tr("The recipient's wallet must be open now.")
-                : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
-                : @tr("The payment waits for the recipient for up to 7 days.") + (root.nostr-direct ? " " + @tr("The relay sees your IP address.") : "");
+            text: root.way-line + (root.ip-line != "" ? " " + root.ip-line : "");
             wrap: word-wrap;
+        }
+        if root.tor-once: HorizontalLayout {
+            alignment: start;
+            tor-this-time := Btn {
+                size: S; kind: BtnKind.text; link-arrow: false;
+                text: @tr("Send this one over Tor");
+                enabled: !root.busy;
+                clicked => { root.over-tor = true; }
+            }
         }
         if !root.known-person && !root.check-code-mismatch: Muted {
             text: @tr("You have not compared the six words with this contact yet. Do it before a large payment.");

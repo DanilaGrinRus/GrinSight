@@ -6496,3 +6496,12 @@ msgstr "Занято платежами в пути. Вернётся, если 
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "В резерве {} GRIN: занято платежами в пути."
+
+msgid "This contact sees your IP address."
+msgstr "Этот контакт видит ваш IP-адрес."
+
+msgid "This contact may see your IP address."
+msgstr "Этот контакт может увидеть ваш IP-адрес."
+
+msgid "Send this one over Tor"
+msgstr "Отправить этот через Tor"

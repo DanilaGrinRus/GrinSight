@@ -12464,3 +12464,12 @@ msgstr "進行中の支払いが使っています。取り消すと戻ります
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "確保中：{} GRIN（進行中の支払いが使っています）。"
+
+msgid "This contact sees your IP address."
+msgstr "この連絡先にあなたのIPアドレスが見えます。"
+
+msgid "This contact may see your IP address."
+msgstr "この連絡先にあなたのIPアドレスが見えることがあります。"
+
+msgid "Send this one over Tor"
+msgstr "この支払いだけTorで送る"

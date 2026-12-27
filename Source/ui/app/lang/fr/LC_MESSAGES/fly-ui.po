@@ -12464,3 +12464,12 @@ msgstr "Retenu par des paiements en route. Il revient si vous les annulez."
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "En réserve : {} GRIN, retenus par des paiements en route."
+
+msgid "This contact sees your IP address."
+msgstr "Ce contact voit votre adresse IP."
+
+msgid "This contact may see your IP address."
+msgstr "Ce contact peut voir votre adresse IP."
+
+msgid "Send this one over Tor"
+msgstr "Envoyer celui-ci par Tor"

@@ -12464,3 +12464,12 @@ msgstr "被途中的付款占用。取消后会退回。"
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "预留：{} GRIN，被途中的付款占用。"
+
+msgid "This contact sees your IP address."
+msgstr "此联系人会看到您的 IP 地址。"
+
+msgid "This contact may see your IP address."
+msgstr "此联系人可能会看到您的 IP 地址。"
+
+msgid "Send this one over Tor"
+msgstr "这一笔通过 Tor 发送"

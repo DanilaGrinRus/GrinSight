@@ -12464,3 +12464,12 @@ msgstr "진행 중인 결제에 묶여 있습니다. 취소하면 돌아옵니�
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "예약됨: {} GRIN, 진행 중인 결제에 묶여 있습니다."
+
+msgid "This contact sees your IP address."
+msgstr "이 연락처가 내 IP 주소를 볼 수 있습니다."
+
+msgid "This contact may see your IP address."
+msgstr "이 연락처가 내 IP 주소를 보게 될 수 있습니다."
+
+msgid "Send this one over Tor"
+msgstr "이 결제만 Tor로 보내기"

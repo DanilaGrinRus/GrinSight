@@ -12464,3 +12464,12 @@ msgstr "Yoldaki ödemeler için ayrıldı. İptal ederseniz geri gelir."
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "Ayrılan: {} GRIN, yoldaki ödemeler için."
+
+msgid "This contact sees your IP address."
+msgstr "Bu kişi IP adresinizi görür."
+
+msgid "This contact may see your IP address."
+msgstr "Bu kişi IP adresinizi görebilir."
+
+msgid "Send this one over Tor"
+msgstr "Bunu Tor ile gönder"

@@ -12464,3 +12464,12 @@ msgstr "Von laufenden Zahlungen belegt. Kommt zurück, wenn Sie sie abbrechen."
 
 msgid "In reserve: {} GRIN, held by payments on their way."
 msgstr "In Reserve: {} GRIN, von laufenden Zahlungen belegt."
+
+msgid "This contact sees your IP address."
+msgstr "Dieser Kontakt sieht Ihre IP-Adresse."
+
+msgid "This contact may see your IP address."
+msgstr "Dieser Kontakt kann Ihre IP-Adresse sehen."
+
+msgid "Send this one over Tor"
+msgstr "Diese über Tor senden"

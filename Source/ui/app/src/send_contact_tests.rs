@@ -176,6 +176,67 @@ fn picking_a_person_inside_send_goes_on_to_the_amount_without_sending() -> Resul
     Ok(())
 }
 
+/// Paying a contact directly shows who sees the IP address, also on the last
+/// step, and one press takes this payment over Tor. The setting stays as it was,
+/// and the next contact starts from it again.
+#[test]
+fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
+    let screen = Screen::new()?;
+    for (phone, w, h) in [(true, 360, 810), (false, 1280, 960)] {
+        let app = screen.show(phone, w, h)?;
+        crate::set_language(&app, "en");
+        app.set_nostr_on(true);
+        app.set_tor_address(true);
+        app.set_addr_good(true);
+        app.set_contact_names(crate::model(vec!["Ada".into(), "Boris".into()]));
+        app.set_glaux_contacts(crate::model(vec![false, false]));
+        app.set_send_quote_ready(true);
+        app.set_send_amount("1.25".into());
+        let lamps = app.global::<Lamps>();
+        lamps.set_nostr_tone(1);
+        lamps.set_nostr_configured("direct".into());
+        lamps.set_nostr_route("direct".into());
+        let row = ContactEndpoint {
+            key: "a".into(), peer: -1, nostr: true, verified: true, address_verified: true, pay_ready: true,
+            address: crate::SAMPLE_ADDRESS.into(), ..Default::default()
+        };
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), ..row }]));
+        let before = crate::ui_preferences(&app);
+        app.set_send_to(0);
+        screen.draw(w, h);
+        let note = || element(&app, "SendSheet::way-note").ok().and_then(|it| it.accessible_label()).unwrap_or_default();
+        assert!(note().contains("The relay sees your IP address."), "{w}: {}", note());
+        // Tor not ready: no button and no alarm
+        app.set_addr_good(false);
+        screen.draw(w, h);
+        assert!(element(&app, "SendSheet::tor-this-time").is_err());
+        app.set_addr_good(true);
+        for _ in 0..2 {
+            if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
+            if let Ok(next) = element(&app, "SendSheet::send-check") { next.invoke_accessible_default_action(); }
+            screen.draw(w, h);
+        }
+        assert!(note().contains("The relay sees your IP address."), "{w}: said on the last step too");
+        element(&app, "SendSheet::tor-this-time")?.invoke_accessible_default_action();
+        screen.draw(w, h);
+        assert!(note().contains("must be open now") && !note().contains("IP address"), "{w}: {}", note());
+        assert!(element(&app, "SendSheet::tor-this-time").is_err());
+        assert_eq!(crate::ui_preferences(&app), before, "no setting changes");
+        assert_eq!(app.global::<Lamps>().get_nostr_payment_route(), "direct");
+        app.set_send_to(1);
+        // the change of the person is handled by the event loop
+        screen.draw(w, h);
+        slint::platform::update_timers_and_animations();
+        screen.draw(w, h);
+        if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
+        screen.draw(w, h);
+        assert!(note().contains("The relay sees your IP address."), "{w}: the next payment starts from the setting: {}", note());
+        app.hide()?;
+    }
+    Ok(())
+}
+
 #[test]
 fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes};
