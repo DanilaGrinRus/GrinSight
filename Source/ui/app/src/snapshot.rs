@@ -1703,6 +1703,98 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The screens of a phone in English for a post about the wallet, on sample data.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_post() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    window.set_size(PhysicalSize::new(824, 1824));
+    let market = app.global::<ui::Marketplace>();
+    let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
+        id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+        price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+    };
+    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey)] {
+        fill_sample(&app);
+        fill_sample_sheets(&app);
+        app.global::<Theme>().set_tint(tint);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name("Main".into());
+        app.set_network("Testnet".into());
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_verified_good(true);
+        app.set_active_problems(0);
+        app.set_tor_on(true);
+        app.set_addr_good(true);
+        app.set_addr_tone(1);
+        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }]));
+        app.set_all_ops(model([("Boris", "+12.00"), ("Anna", "−1.50"), ("Vera", "+0.75"), ("Coffee shop", "−0.12")].into_iter().map(|(who, amount)| ui::OpLine {
+            who: who.into(), sub: "In a block".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Today".into(), ..Default::default()
+        }).collect()));
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_board_route("tor".into());
+        market.set_feed_state("ready".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(true);
+        market.set_exchange_ready(true);
+        market.set_exchange_phase("ready".into());
+        market.set_exchange_route("tor".into());
+        market.set_signed_in(true);
+        market.set_can_trade(true);
+        market.set_can_order(true);
+        market.set_can_deposit(true);
+        market.set_can_withdraw(true);
+        sample_market(&market);
+        let shot = |what: &str| {
+            for _ in 0..6 {
+                slint::platform::update_timers_and_animations();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            draw(&window, &dir.join(format!("post-{name}-{what}.bmp")))
+        };
+        app.set_page(1);
+        shot("1-main")?;
+        for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+            app.set_sheet(sheet);
+            shot(what)?;
+            app.set_sheet(0);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+        }
+        app.set_chat_index(0);
+        app.set_page(4);
+        shot("4-chat")?;
+        app.set_page(1);
+        market.set_feed(model(vec![
+            listing("02", "Desk lamp", "Adjustable arm, warm light. Works well.", "sell", "0.50", "Lisbon"),
+            listing("03", "Bicycle repair", "I come to you with my own tools.", "services", "12", "Berlin"),
+            listing("04", "Vinyl for books", "A box of jazz records for science fiction.", "trade", "", "Prague"),
+        ]));
+        market.set_modules_open(true);
+        market.set_modules_view(1);
+        market.set_tab(1);
+        shot("5-board")?;
+        market.set_tab(0);
+        market.set_modules_open(false);
+        market.set_exchange_open(true);
+        shot("6-exchange")?;
+        market.set_exchange_open(false);
+    }
+    Ok(())
+}
+
 /// The details window names what an owner reads; the numbers of the
 /// proofs and the checkpoint files wait behind a button each.
 #[cfg(all(test, feature = "layout-audit"))]
