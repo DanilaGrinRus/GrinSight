@@ -1299,6 +1299,16 @@
     "tr": "Bu ödemenin son metni.",
     "zh": "这笔付款的最终文本。"
   },
+  "The group or your contacts changed. Look at it again.": {
+    "de": "Die Gruppe oder Ihre Kontakte haben sich geändert. Sehen Sie noch einmal nach.",
+    "es": "El grupo o tus contactos han cambiado. Míralo de nuevo.",
+    "fr": "Le groupe ou vos contacts ont changé. Regardez à nouveau.",
+    "ja": "グループまたは連絡先が変わりました。もう一度確認してください。",
+    "ko": "그룹이나 연락처가 바뀌었습니다. 다시 확인하세요.",
+    "ru": "Группа или ваши контакты изменились. Посмотрите ещё раз.",
+    "tr": "Grup veya kişileriniz değişti. Yeniden bakın.",
+    "zh": "群组或您的联系人已更改。请重新查看。"
+  },
   "The guard notices when the wallet's files were replaced by an older copy. Open this copy only if you put it here yourself: a payment made after that copy may be unknown to it.": {
     "de": "Der Schutz erkennt, wenn die Dateien der Wallet durch eine ältere Kopie ersetzt wurden. Öffnen Sie diese Kopie nur, wenn Sie sie selbst hierher gelegt haben: Eine spätere Zahlung ist ihr womöglich nicht bekannt.",
     "es": "La protección detecta si los archivos del monedero se sustituyeron por una copia anterior. Abre esta copia solo si la pusiste tú: puede desconocer un pago hecho después.",

@@ -44,7 +44,7 @@ struct MainView: View {
         NavigationSplitView {
             List(Page.allCases, selection: $session.page) { page in
                 Label(page.title, systemImage: page.symbol)
-                    .badge(page == .people ? session.unreadTotal : 0)
+                    .badge(page == .people ? session.unreadTotal + session.groups.unread : 0)
                     .tag(page)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -118,6 +118,7 @@ struct SheetView: View {
         case .myCard: MyCardView()
         case .requests: RequestsView()
         case .people: SavedPeopleView()
+        case .groups: GroupsView()
         case .move: MoveView()
         }
     }

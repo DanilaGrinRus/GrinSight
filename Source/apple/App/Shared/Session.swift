@@ -27,6 +27,7 @@ final class Session {
         /// People saved by a signed card.
         case people
         case move
+        case groups
 
         var id: String {
             switch self {
@@ -45,6 +46,7 @@ final class Session {
             case .requests: return "requests"
             case .people: return "people"
             case .move: return "move"
+            case .groups: return "groups"
             }
         }
     }
@@ -86,6 +88,7 @@ final class Session {
     @ObservationIgnored private let updates: Updates
     /// The check of the connection, for this wallet only.
     @ObservationIgnored private(set) lazy var tor = TorSetup(self)
+    let groups = GroupBook()
 
     private(set) var home = Home.empty
     private(set) var history = History.empty
@@ -206,6 +209,8 @@ final class Session {
             } else { requestsStale = true }
         }
         if let people = try? await wallet.contacts(now: Date()), !ended { contacts = people }
+        await groups.read(self)
+        guard !ended else { return }
         do {
             let read = try await wallet.history(contacts: contacts, torFailed: look.torFailed, catchingUp: !(home.good || home.calm),
                                                 hidden: UInt64(personal["history-hidden"] ?? "") ?? 0, now: Date())

@@ -803,10 +803,12 @@ public struct Wallet: Sendable {
     public func messages(with contact: Contact) async throws -> [Message] {
         let rows = try await host.call("paycore.messages.list", ["key": .string(contact.key)])["messages"].array
         let shown = Rules.clean(rows.map { $0["text"].string ?? "" }, as: .message)
-        return zip(rows, shown).enumerated().map { index, pair in
+        return zip(rows, shown).enumerated().compactMap { index, pair -> Message? in
             let (row, shown) = pair
             let raw = row["text"].string ?? ""
             let read = Rules.recognise(raw)
+            // a message of a group stands in the group
+            if read.kind == .group { return nil }
             return Message(id: row["id"].filled ?? "\(index)", mine: row["dir"].string == "out",
                            at: Date(timeIntervalSince1970: TimeInterval(row["at"].uint ?? 0)), text: shown.text,
                            state: row["state"].string ?? "", payment: read.kind == .payment ? read.text : nil)

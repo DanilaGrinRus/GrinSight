@@ -45,6 +45,7 @@ struct PeopleView: View {
                     ErrorLine(text: error)
                     HStack {
                         Button(L("Add a contact")) { adding = true }
+                        Button(L("Groups") + (session.groups.unread > 0 ? " · " + String(session.groups.unread) : "")) { session.sheet = .groups }
                         Menu(L("More")) {
                             Button(L("My contact card")) { session.sheet = .myCard }.disabled(session.npub == nil)
                             Button(L("Chat requests")) { session.sheet = .requests }.disabled(session.npub == nil)
