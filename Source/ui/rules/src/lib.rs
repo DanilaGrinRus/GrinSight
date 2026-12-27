@@ -21,13 +21,17 @@ pub mod chain;
 pub mod channel;
 pub mod commands;
 pub mod coverage;
+pub mod errors;
 pub mod group;
 pub mod launch;
+pub mod mail;
 pub mod market;
 pub mod payment;
+pub mod peers;
 pub mod recognise;
 pub mod send;
 pub mod steps;
+pub mod trouble;
 
 use serde_json::Value;
 

@@ -190,6 +190,9 @@ fn dispatch(name: &str, args: &Value) -> Answer {
             Some(place) => crate::place::answer(place, args),
             None => match name.split_once('.') {
                 Some(("group", rest)) => crate::group::answer(rest, args),
+                Some(("mail", rest)) => crate::mail::answer(rest, args),
+                Some(("peers", rest)) => crate::peers::answer(rest, args),
+                Some(("trouble", rest)) => crate::trouble::answer(rest, args),
                 Some(("network", rest)) => crate::network::answer(rest, args),
                 Some(("exchange", rest)) => crate::exchange::answer(rest, args),
                 Some(("card", rest)) => crate::card::answer(rest, args),

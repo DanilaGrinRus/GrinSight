@@ -46,10 +46,13 @@ mod card;
 mod exchange;
 mod group;
 mod helper;
+mod mail;
 mod network;
+mod peers;
 mod place;
 mod release;
 mod tor_check;
+mod trouble;
 mod view;
 
 use zeroize::Zeroize;
