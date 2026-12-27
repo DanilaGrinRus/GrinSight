@@ -101,6 +101,7 @@ enum Say {
         case "no_amount": return L("The payment names no amount")
         case "network_unknown": return L("Wallet network unavailable")
         case "settings_unreadable": return L("Network settings could not be read")
+        case "nodes_unreadable": return L("The file with your nodes could not be read.")
         case "not_saved", "busy": return L("The settings could not be saved.")
         case "no_host": return L("A part of the program is missing. Install it again.")
         case "layout": return L("The wallet storage could not be opened. Close other copies of GrinSight and try again.")

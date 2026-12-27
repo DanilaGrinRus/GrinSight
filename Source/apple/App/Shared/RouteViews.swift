@@ -1,0 +1,228 @@
+import GrinSightKit
+import SwiftUI
+
+/// Which part goes over Tor and which past it. Either is a good answer: going
+/// directly is said once, with what it shows to others, and never as a fault.
+struct RoutesView: View {
+    @Environment(Session.self) private var session
+    let connection: Connection
+    @State private var board: Bool?
+    @State private var exchange: Bool?
+    @State private var asking: Change?
+    @State private var working = false
+    @State private var error = ""
+
+    enum Change: Equatable {
+        case blocks(overTor: Bool)
+        case messages(direct: Bool)
+        case service(Service, ServiceRoute)
+
+        /// Something will see the address of this computer that did not before.
+        var isDirect: Bool {
+            switch self {
+            case .blocks(let overTor): return !overTor
+            case .messages(let direct): return direct
+            case .service(_, let route): return route == .direct
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !connection.isDirect {
+                picker(L("Blocks"), connection.syncOverTor ? .tor : .direct, [.tor, .direct]) { .blocks(overTor: $0 == .tor) }
+                picker(L("Messages"), connection.nostrDirect ? .direct : .tor, [.tor, .direct]) { .messages(direct: $0 == .direct) }
+            }
+            if let board { picker(L("Board"), board ? connection.route(.board) : .off, options) { .service(.board, $0) } }
+            if let exchange { picker("OrkoSwap", exchange ? connection.route(.exchange) : .off, options) { .service(.exchange, $0) } }
+            if let asking {
+                Hint(asking == .messages(direct: true) || asking == .blocks(overTor: false)
+                    ? L("Direct connections reveal your IP to the selected nodes or relays.") : L("The service will see the address of this computer."))
+                HStack {
+                    WorkButton(L("Confirm the choice")) { await change(asking) }
+                    Button(L("Back")) { self.asking = nil }
+                }
+            }
+            ErrorLine(text: error)
+        }
+        .disabled(working)
+        .task(id: connection.revision) { await read() }
+    }
+
+    /// Without Tor there is no Tor to choose for one service.
+    private var options: [ServiceRoute] { connection.isDirect ? [.off, .direct] : [.off, .tor, .direct] }
+
+    private func picker(_ name: String, _ now: ServiceRoute, _ options: [ServiceRoute], _ change: @escaping (ServiceRoute) -> Change) -> some View {
+        Picker(name, selection: Binding(get: { now }, set: { chosen in
+            guard chosen != now else { return }
+            let wanted = change(chosen)
+            if wanted.isDirect { asking = wanted } else { Task { await self.change(wanted) } }
+        })) {
+            ForEach(options, id: \.self) { route in Text(title(route)).tag(route) }
+        }
+    }
+
+    private func title(_ route: ServiceRoute) -> String {
+        switch route {
+        case .off: return L("Off")
+        case .tor: return L("through Tor")
+        case .direct: return L("Directly")
+        }
+    }
+
+    private func read() async {
+        if let read = try? await session.wallet.board() { board = read.available ? read.enabled : nil }
+        if let read = try? await session.wallet.exchange(market: "", query: nil, now: Date()) { exchange = read.available ? read.enabled : nil }
+    }
+
+    private func change(_ change: Change) async {
+        guard !working else { return }
+        working = true
+        error = ""
+        defer {
+            working = false
+            asking = nil
+        }
+        do {
+            let wallet = session.wallet
+            switch change {
+            case .blocks(let overTor): session.changed(try await wallet.chooseBlocks(overTor: overTor, from: connection))
+            case .messages(let direct): session.changed(try await wallet.chooseMessages(direct: direct, from: connection))
+            case .service(let service, let route): session.changed(try await wallet.choose(service, route, from: connection))
+            }
+        } catch let error as HostError where error.name == "connection_changed" {
+            self.error = L("The connection was changed elsewhere. Look at it and choose again.")
+        } catch { self.error = Say.error(error) }
+        session.refresh()
+        await read()
+    }
+}
+
+/// The servers of messages, and whether messages go at all.
+struct RelaysView: View {
+    @Environment(Session.self) private var session
+    @State private var relays: Relays?
+    @State private var payments = ""
+    @State private var chats = ""
+    @State private var error = ""
+    @State private var note = ""
+    @State private var asking = false
+
+    private var on: Bool { session.settings["nostr"] != "off" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(on ? L("Messages are on") : L("Messages are off"))
+                Spacer()
+                if on { Button(L("Switch off")) { asking = true } } else { WorkButton(L("Switch on"), prominent: false) { await turn(on: true) } }
+            }
+            if asking {
+                Hint(L("Switch Nostr off? This pauses Nostr messages and payments to saved contacts."))
+                HStack {
+                    WorkButton(L("Switch off")) {
+                        await turn(on: false)
+                        asking = false
+                    }
+                    Button(L("Cancel")) { asking = false }
+                }
+            }
+            if let relays {
+                if relays.unreadable { Hint(L("Relay settings could not be read. Check the address and save again.")) }
+                field(L("Payment relays"), L("Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."), $payments)
+                field(L("Chat relays"), L("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."), $chats)
+                if session.connection.map({ $0.isDirect || $0.nostrDirect }) == true { Hint(L("Direct connections show your IP to the relay.")) }
+                WorkButton(L("Save")) { await save(relays) }
+            }
+            if !note.isEmpty { Hint(note) }
+            ErrorLine(text: error)
+        }
+        .onAppear(perform: read)
+    }
+
+    private func field(_ name: String, _ help: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name)
+            TextField(text: text, prompt: Text(verbatim: "wss://"), axis: .vertical) { Text(name) }.labelsHidden().lineLimit(1...5).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            Hint(help)
+        }
+    }
+
+    private func read() {
+        do { show(try session.place.relays()) } catch { self.error = Say.relays(error) }
+    }
+
+    private func show(_ read: Relays) {
+        relays = read
+        payments = read.payments.joined(separator: ", ")
+        chats = read.chats.joined(separator: ", ")
+    }
+
+    private func save(_ old: Relays) async {
+        error = ""
+        note = ""
+        do {
+            let saved = try session.place.save(old, payments: payments, chats: chats)
+            show(saved)
+            if on { try await session.wallet.apply(messages: true, saved) }
+            note = L("Saved")
+        } catch { self.error = Say.relays(error) }
+        session.refresh()
+    }
+
+    /// The choice is on disk first: the wallet process follows it.
+    private func turn(on: Bool) async {
+        error = ""
+        note = ""
+        session.save("nostr", on ? "on" : "off")
+        guard self.on == on else { return }
+        do { try await session.wallet.apply(messages: on, try session.place.relays()) } catch { self.error = Say.relays(error) }
+        session.refresh()
+    }
+}
+
+/// The owner's own nodes. They are asked first and get transactions first, and
+/// never count as an independent voice.
+struct NodesView: View {
+    @Environment(Session.self) private var session
+    @State private var text = ""
+    @State private var error = ""
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Hint(L("Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."))
+            TextField(text: $text, prompt: Text(verbatim: "https://node.example.org:3413"), axis: .vertical) { Text(L("Own nodes")) }.labelsHidden().lineLimit(2...4).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            Button(L("Save")) {
+                do {
+                    text = try session.place.save(nodes: text, profile: session.profile)
+                    note = L("Saved. It takes effect at the next unlock.")
+                    error = ""
+                } catch {
+                    note = ""
+                    self.error = Say.relays(error)
+                }
+            }
+            if !note.isEmpty { Hint(note) }
+            ErrorLine(text: error)
+        }
+        .onAppear { do { text = try session.place.nodes() } catch { self.error = Say.relays(error) } }
+    }
+}
+
+extension Say {
+    static func relays(_ error: any Error) -> String {
+        if let error = error as? HostError, case .refused = error { return L("Nostr settings could not be applied. Try again.") }
+        guard let error = error as? RuleError else { return Say.error(error) }
+        switch error.code {
+        case "relay": return L("Check the relay addresses.")
+        case "changed": return L("Nostr settings changed in another window. Reopen the editor and try again.")
+        case "relays_not_applied": return L("Nostr settings could not be applied. Try again.")
+        case "too_many_nodes": return L("At most 4 nodes")
+        case "node": return L("Each line is one address starting with https://")
+        case "nodes_unreadable": return L("The file with your nodes could not be read.")
+        case "not_written": return L("The file could not be written")
+        default: return Say.error(error)
+        }
+    }
+}

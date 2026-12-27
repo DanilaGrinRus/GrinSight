@@ -267,7 +267,7 @@ private struct ExchangeStart: View {
             Hint(L("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."))
             if direct { Hint(L("OrkoSwap will see the address of this computer.")) }
             ErrorLine(text: model.error)
-            WorkButton(L("Turn on the exchange")) { await model.act(session) { try await session.wallet.enableExchange(true, direct: direct) } }
+            WorkButton(L("Turn on the exchange")) { await model.act(session) { if let now = try await session.wallet.turn(.exchange, on: true, direct: direct, from: session.connection) { session.changed(now) } } }
         }
         .frame(maxWidth: 560, alignment: .leading)
     }
@@ -755,7 +755,7 @@ private struct AccountPart: View {
                 Hint(L("Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it."))
                 HStack {
                     WorkButton(L("Turn the exchange off")) {
-                        await model.act(session) { try await session.wallet.enableExchange(false, direct: false) }
+                        await model.act(session) { if let now = try await session.wallet.turn(.exchange, on: false, direct: false, from: session.connection) { session.changed(now) } }
                         turningOff = false
                     }
                     Button(L("Back")) { turningOff = false }

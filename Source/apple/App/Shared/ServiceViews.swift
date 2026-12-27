@@ -163,13 +163,16 @@ struct BoardView: View {
         }
     }
 
+    /// What is said before the board is turned on is what is agreed to.
+    private func direct(_ board: Wallet.Board) -> Bool { board.route == "direct" || session.connection?.isDirect == true }
+
     private func off(_ board: Wallet.Board) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("the board is off")).font(.title3.bold())
-            if board.route == "direct" { Hint(L("Relays will see the address of this computer.")) }
+            if direct(board) { Hint(L("Relays will see the address of this computer.")) }
             WorkButton(L("Turn on the board")) {
                 do {
-                    try await session.wallet.enableBoard(true, direct: board.route == "direct")
+                    if let now = try await session.wallet.turn(.board, on: true, direct: direct(board), from: session.connection) { session.changed(now) }
                     error = ""
                 } catch { self.error = Say.error(error) }
                 await read(refresh: true)

@@ -144,6 +144,11 @@ struct ConnectionView: View {
                     BridgesView()
                 }
             }
+            if let connection = session.connection, !connection.isPending {
+                Section(L("Each part by itself")) { RoutesView(connection: connection) }
+                Section(L("Nostr relays")) { RelaysView() }
+            }
+            Section(L("Own nodes")) { NodesView() }
             Section(L("State")) {
                 LabeledContent(L("Grin network"), value: Say.mark(session.home) + (Say.markDetail(session.home).isEmpty ? "" : " · " + Say.markDetail(session.home)))
                 LabeledContent(L("Your address"), value: receiving(session.receiving.address))

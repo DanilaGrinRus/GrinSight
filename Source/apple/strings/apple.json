@@ -209,6 +209,16 @@
     "tr": "Denetle ve kullan",
     "zh": "检查并使用"
   },
+  "Check the relay addresses.": {
+    "de": "Prüfen Sie die Relay-Adressen.",
+    "es": "Revisa las direcciones de los relés.",
+    "fr": "Vérifiez les adresses des relais.",
+    "ja": "リレーのアドレスを確認してください。",
+    "ko": "릴레이 주소를 확인하세요.",
+    "ru": "Проверьте адреса реле.",
+    "tr": "Röle adreslerini kontrol edin.",
+    "zh": "请检查中继地址。"
+  },
   "Check the words": {
     "de": "Wörter prüfen",
     "es": "Comprobar las palabras",
@@ -428,6 +438,16 @@
     "ru": "Подробный",
     "tr": "Ayrıntılı",
     "zh": "详细"
+  },
+  "Each part by itself": {
+    "de": "Jeder Teil einzeln",
+    "es": "Cada parte por separado",
+    "fr": "Chaque partie séparément",
+    "ja": "部分ごとに個別",
+    "ko": "부분별로 따로",
+    "ru": "Каждая часть отдельно",
+    "tr": "Her parça ayrı ayrı",
+    "zh": "各部分单独设置"
   },
   "Everyone can read a listing. Do not write your words, passwords or your home address in it.": {
     "de": "Eine Anzeige kann jeder lesen. Schreiben Sie keine Wörter, Passwörter oder Ihre Wohnadresse hinein.",
@@ -708,6 +728,26 @@
     "ru": "Рынок",
     "tr": "Piyasa",
     "zh": "市场"
+  },
+  "Messages are off": {
+    "de": "Nachrichten sind ausgeschaltet",
+    "es": "Los mensajes están desactivados",
+    "fr": "Les messages sont désactivés",
+    "ja": "メッセージはオフ",
+    "ko": "메시지가 꺼져 있음",
+    "ru": "Сообщения выключены",
+    "tr": "Mesajlar kapalı",
+    "zh": "消息已关闭"
+  },
+  "Messages are on": {
+    "de": "Nachrichten sind eingeschaltet",
+    "es": "Los mensajes están activados",
+    "fr": "Les messages sont activés",
+    "ja": "メッセージはオン",
+    "ko": "메시지가 켜져 있음",
+    "ru": "Сообщения включены",
+    "tr": "Mesajlar açık",
+    "zh": "消息已开启"
   },
   "More settings": {
     "de": "Weitere Einstellungen",
@@ -1289,6 +1329,16 @@
     "tr": "En hızlı yol. Düğümler, relays ve hizmetler bu bilgisayarın adresini görür. Ödemeler kişiler üzerinden ya da metinle yapılır.",
     "zh": "最快的方式。节点、relays 和服务能看到这台电脑的地址。付款通过联系人或文本进行。"
   },
+  "The file with your nodes could not be read.": {
+    "de": "Die Datei mit Ihren Knoten konnte nicht gelesen werden.",
+    "es": "No se pudo leer el archivo de tus nodos.",
+    "fr": "Le fichier de vos nœuds n’a pas pu être lu.",
+    "ja": "自分のノードのファイルを読み取れませんでした。",
+    "ko": "내 노드 파일을 읽지 못했습니다.",
+    "ru": "Файл с вашими узлами не удалось прочитать.",
+    "tr": "Düğümlerinizin dosyası okunamadı.",
+    "zh": "无法读取您的节点文件。"
+  },
   "The final text of this payment.": {
     "de": "Der endgültige Text dieser Zahlung.",
     "es": "El texto final de este pago.",
@@ -1458,6 +1508,16 @@
     "ru": "Кошелёк отправителя уже не ждёт ответа. Платёж не состоялся; попросите отправить ещё раз",
     "tr": "Gönderenin cüzdanı artık yanıt beklemiyor. Ödeme yapılmadı; yeniden göndermesini isteyin",
     "zh": "付款人的钱包不再等待答复。付款没有成立，请对方重新发送"
+  },
+  "The service will see the address of this computer.": {
+    "de": "Der Dienst sieht dann die Adresse dieses Computers.",
+    "es": "El servicio verá la dirección de este ordenador.",
+    "fr": "Le service verra l’adresse de cet ordinateur.",
+    "ja": "サービスにこのコンピューターのアドレスが見えるようになります。",
+    "ko": "서비스가 이 컴퓨터의 주소를 보게 됩니다.",
+    "ru": "Сервис увидит адрес этого компьютера.",
+    "tr": "Hizmet bu bilgisayarın adresini görecek.",
+    "zh": "该服务将看到这台电脑的地址。"
   },
   "The settings could not be saved.": {
     "de": "Die Einstellungen konnten nicht gespeichert werden.",
