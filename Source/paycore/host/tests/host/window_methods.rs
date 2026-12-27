@@ -45,6 +45,56 @@ fn every_host_method_of_the_window_is_known() -> TestResult {
     Ok(())
 }
 
+/// The method names written in the Swift sources of the macOS window. A quote
+/// inside a Swift text can be escaped, so names are looked for, not split.
+fn methods_of_the_swift_window(dir: &Path, found: &mut std::collections::BTreeSet<String>) -> TestResult {
+    for entry in std::fs::read_dir(dir).checked()? {
+        let path = entry.checked()?.path();
+        if path.is_dir() {
+            if !path.ends_with("Tests") { methods_of_the_swift_window(&path, found)?; }
+        } else if path.extension().is_some_and(|e| e == "swift") {
+            let text = std::fs::read_to_string(&path).checked()?;
+            for prefix in ["\"host.", "\"paycore."] {
+                found.extend(text.split(prefix).skip(1).filter_map(|rest| rest.split('"').next())
+                    .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'))
+                    .map(|name| format!("{}{name}", prefix.trim_start_matches('"'))));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every method written in the SwiftUI window is known to the real host. There
+/// is no compiler for Swift on Windows, so this is the first check its calls
+/// get. The wallet is open: a closed one answers "locked" to every `paycore.`
+/// name, known or not.
+#[test]
+fn every_method_of_the_swiftui_window_is_known() -> TestResult {
+    let t = Temp::new("swift-methods")?;
+    let mut methods = std::collections::BTreeSet::new();
+    methods_of_the_swift_window(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apple"), &mut methods)?;
+    // what the wallet says by itself, not what it is asked
+    methods.remove("paycore.event");
+    methods.remove("host.events_dropped");
+    assert!(methods.len() > 60, "only {} methods were found", methods.len());
+    let mut host = Proc::start(HOST_TEST, &t.0, "shop", None)?;
+    create(&mut host, PASS, &[])?;
+    host.ok("host.unlock", json!({"password": PASS}))?;
+    for wrong in ["host.no_such_method", "paycore.no_such_method"] {
+        assert!(unknown(&host.call(wrong, json!({}))?), "{wrong}");
+    }
+    let mut lost = Vec::new();
+    for method in &methods {
+        // asked with nothing in it: a known method refuses that or does no harm here
+        if unknown(&host.call(method, json!({}))?) { lost.push(method.clone()); }
+        if *host.ok("host.status", json!({}))?.get_or_null("profile") != "unlocked" {
+            host.ok("host.unlock", json!({"password": PASS}))?;
+        }
+    }
+    assert_eq!(lost, Vec::<String>::new(), "the SwiftUI window asks for methods the host does not know");
+    Ok(())
+}
+
 /// An order is made, paid through Tor for its exact sum, accepted into the
 /// order and still there after the wallet was closed and opened again.
 #[test]
