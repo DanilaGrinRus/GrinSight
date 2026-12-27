@@ -32,8 +32,10 @@ final class CoinTests: XCTestCase {
         let result = await wallet.collect(collection)
         XCTAssertEqual(result, .unknown, "a lost answer is not a refusal")
         XCTAssertEqual(host.params("paycore.outputs.collect"), [["inputs": ["a", "b"], "plan": true], ["inputs": ["a", "b"], "quote": plan]], "asked once")
+        // that wallet has ended; one that answers with a plan for two when one is chosen
+        let other = Wallet(host: await connected(FakeHost { _, _ in .result(plan) }))
         do {
-            _ = try await wallet.planCollection(Array(coins.list.prefix(1)))
+            _ = try await other.planCollection(Array(coins.list.prefix(1)))
             XCTFail("the plan is for two")
         } catch { XCTAssertEqual(error as? RuleError, RuleError("no_plan")) }
     }
@@ -45,6 +47,8 @@ final class CoinTests: XCTestCase {
     }
 
     func testATableHasPlainSums() throws {
-        XCTAssertEqual(try Rules.table([["a", "1\u{202f}000.00"]], sums: [1]), "\u{feff}\"a\";\"1000.00\"\r\n")
+        let file = try Rules.table([["Блок", "1\u{202f}000.00"]], sums: [1])
+        // the mark once, then the text
+        XCTAssertEqual([UInt8](file), [0xEF, 0xBB, 0xBF] + Array("\"Блок\";\"1000.00\"\r\n".utf8))
     }
 }

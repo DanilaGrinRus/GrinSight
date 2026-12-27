@@ -310,5 +310,5 @@ struct TillView: View {
 /// Saves a table where the owner says; `error` gets the words of a failure.
 @MainActor
 func saveTable(_ rows: [[String]], sums: [UInt64], name: String, error: Binding<String>) async {
-    do { error.wrappedValue = await Platform.save(Data(try Rules.table(rows, sums: sums).utf8), name: name) ?? "" } catch let failure { error.wrappedValue = Say.error(failure) }
+    do { error.wrappedValue = await Platform.save(try Rules.table(rows, sums: sums), name: name) ?? "" } catch let failure { error.wrappedValue = Say.error(failure) }
 }

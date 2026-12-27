@@ -104,10 +104,16 @@ public enum Rules {
     public static func amount(_ typed: String, memo: String) -> String { (try? call("amount.memo", ["text": .string(typed), "memo": .string(memo)]))?.string ?? "" }
     public static func isMemo(_ memo: String, of amount: String) -> Bool { (try? call("amount.memo_matches", ["text": .string(amount), "memo": .string(memo)]))?.isTrue ?? false }
 
-    /// A table as the text of a file; `sums`: the columns whose thousands stand together.
-    public static func table(_ rows: [[String]], sums: [UInt64]) throws -> String {
+    /// A table as a file; `sums`: the columns whose thousands stand together.
+    /// The file begins with the mark of UTF-8, without which a table program can
+    /// read other alphabets wrongly. The system drops that mark when it reads an
+    /// answer of the rules, so it is put here, once.
+    public static func table(_ rows: [[String]], sums: [UInt64]) throws -> Data {
         guard let text = try call("table.csv", ["rows": .array(rows.map { .array($0.map(JSONValue.string)) }), "sums": .array(sums.map(JSONValue.unsigned))]).string else { throw RuleError("internal") }
-        return text
+        let mark: Unicode.Scalar = "\u{FEFF}"
+        var body = String.UnicodeScalarView()
+        body.append(contentsOf: text.unicodeScalars.drop { $0 == mark })
+        return Data([0xEF, 0xBB, 0xBF]) + Data(String(body).utf8)
     }
 
     public static func clean(_ text: String, as kind: TextKind) -> Shown {
