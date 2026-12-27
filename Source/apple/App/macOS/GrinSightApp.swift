@@ -26,6 +26,9 @@ struct WalletCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Button(L("Help")) { model.session?.sheet = .help }.disabled(model.phase != .open)
+        }
         CommandGroup(replacing: .newItem) {
             Button(L("Send")) { model.session?.sheet = .send(Session.SendStart()) }
                 .keyboardShortcut("n")
@@ -35,6 +38,9 @@ struct WalletCommands: Commands {
                 .disabled(model.phase != .open)
             Button(L("Paste a text")) { model.session?.sheet = .read(Platform.pasted() ?? "") }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(model.phase != .open)
+            Button(L("Find or do")) { model.session?.sheet = .commands }
+                .keyboardShortcut("f")
                 .disabled(model.phase != .open)
             Divider()
             Button(model.concealed ? L("Show balance") : L("Hide balance")) { model.concealed.toggle() }

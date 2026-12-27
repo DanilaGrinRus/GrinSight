@@ -36,92 +36,51 @@ pub(crate) struct Place {
     pub(crate) id: &'static str,
     pub(crate) title: &'static str,
     pub(crate) note: &'static str,
-    words: &'static [&'static str],
 }
 
-fn place(id: &'static str, title: &'static str, note: &'static str, words: &'static [&'static str]) -> Place {
-    Place { id, title, note, words }
+fn place(id: &'static str, title: &'static str, note: &'static str) -> Place {
+    Place { id, title, note }
 }
 
-/// Every place, in the order the line shows them when they fit alike. The
-/// words are beginnings, in Russian and English; the titles count too.
+/// Every place with its title; which words point to it the shared rule says.
 fn every_place() -> Vec<Place> {
     vec![
-        place("send", tr("Send", "Отправить"), tr("a payment to a contact or by Slatepack", "платёж контакту или через Slatepack"),
-            &["отправ", "заплат", "оплат", "перевед", "перевод", "платеж", "send", "pay", "transfer"]),
-        place("receive", tr("Receive", "Получить"), tr("your address and an invoice", "ваш адрес и счёт"),
-            &["получ", "принят", "адрес", "receive", "address", "qr"]),
-        place("invoice", tr("Invoice", "Выставить счёт"), tr("ask for a sum", "попросить сумму"),
-            &["счет", "выстав", "запрос", "invoice", "request", "bill"]),
-        place("contacts", tr("Contacts", "Контакты"), tr("the people you pay and write to", "кому вы платите и пишете"),
-            &["контакт", "люди", "друз", "contact", "people", "friend"]),
-        place("my-contact", tr("My contact card", "Моя визитка"), tr("what you give to others", "что вы даёте другим"),
-            &["визит", "карточ", "реквизит", "card", "details"]),
-        place("message-key", tr("Message key", "Ключ сообщений"), tr("the key of your conversations", "ключ вашей переписки"),
-            &["ключ", "key", "шифр", "encrypt"]),
-        place("till", tr("Point of sale", "Касса"), tr("take payments for orders", "принимать оплату заказов"),
-            &["касс", "till", "point of sale", "pos", "checkout", "cashier", "продаж", "sale", "заказ", "order", "магазин", "shop"]),
-        place("miner", tr("Miner payouts", "Выплаты майнера"), tr("receive payouts from a mining pool", "принимать выплаты от пула"),
-            &["майн", "выплат", "пул", "miner", "mining", "payout", "pool", "asic"]),
-        place("glaux", tr("GlauxMail", "GlauxMail"), tr("how messages are delivered", "как доставляются сообщения"),
-            &["glaux", "глаукс", "почт", "mail", "достав", "deliver"]),
-        place("relays", tr("Relays", "Релеи"), tr("servers for messages and the board", "серверы для сообщений и доски"),
-            &["реле", "релей", "relay", "nostr", "ностр", "сервер", "server"]),
-        place("tor", tr("Tor and bridges", "Tor и мосты"), tr("obfs4, snowflake, your own Tor", "obfs4, snowflake, свой Tor"),
-            &["tor", "тор", "мост", "bridge", "obfs", "snowflake", "webtunnel", "meek", "onion", "онион", "аноним", "anonym"]),
-        place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки"),
-            &["подключ", "соедин", "связь", "connect", "сеть", "network", "напрям", "direct", "прокси", "proxy", "интернет", "internet", "блокиров"]),
-        place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы"),
-            &["синхр", "sync", "провер", "check", "verif", "цепоч", "chain", "узел", "узлы", "node", "заголов", "header", "блок", "block", "zerorisk", "квитанц", "receipt", "статус", "status", "догоня"]),
-        place("view", tr("Wallet view", "Вид кошелька"), tr("simple or detailed", "простой или подробный"),
-            &["прост", "simple", "подробн", "detail", "вид кош", "wallet view"]),
-        place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language, font", "тема, цвет, язык, шрифт"),
-            &["тема", "темн", "theme", "цвет", "color", "colour", "язык", "language", "шрифт", "font", "вид", "appear", "оформ", "dark", "светл", "light"]),
-        place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита"),
-            &["безопас", "security", "скрин", "screenshot", "защит", "protect"]),
-        place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова"),
-            &["парол", "password", "слова", "words", "seed", "сид", "фраз", "phrase", "мнемон", "mnemonic", "backup", "бэкап", "резерв"]),
-        place("payments", tr("Payments", "Платежи"), tr("by hand, confirming replies by itself", "вручную, автоподтверждение ответов"),
-            &["платеж", "payment", "вручн", "hand", "slatepack", "слейтпак", "автопод", "auto", "подпис", "sign"]),
-        place("recovery", tr("Recovery", "Восстановление"), tr("the message key and the contact book", "ключ сообщений и книга контактов"),
-            &["восстанов", "recover", "restore", "книг", "book", "экспорт", "export", "импорт", "import"]),
-        place("updates", tr("Updates", "Обновления"), tr("the version and new releases", "версия и новые выпуски"),
-            &["обнов", "update", "верси", "version", "выпуск", "release"]),
-        place("coins", tr("My coins", "Мои монеты"), tr("the outputs of the wallet", "выходы кошелька"),
-            &["монет", "coin", "output", "выход", "utxo"]),
-        place("find-coins", tr("Find coins", "Найти монеты"), tr("look through the chain for lost coins", "поиск потерянных монет в цепочке"),
-            &["найти", "найди", "монет", "поиск", "искать", "scan", "скан", "find", "потер", "lost"]),
-        place("board", tr("Board", "Доска объявлений"), tr("listings and the address book", "объявления и адресная книга"),
-            &["доск", "объявл", "board", "listing", "classified", "продат", "купит", "sell", "buy"]),
-        place("exchange", tr("Exchange", "Биржа"), tr("GRIN for BTC and USDT", "GRIN за BTC и USDT"),
-            &["бирж", "exchange", "orko", "орко", "обмен", "swap", "своп", "btc", "usdt", "биткоин", "bitcoin"]),
-        place("problems", tr("Problems", "Проблемы"), tr("what went wrong and how to fix it", "что не так и как исправить"),
-            &["проблем", "problem", "ошибк", "error", "issue", "сбой", "неполад"]),
-        place("settings", tr("All settings", "Все настройки"), tr("every setting in one window", "все настройки в одном окне"),
-            &["настро", "settings", "параметр", "option", "prefer"]),
-        place("lock", tr("Lock the wallet", "Заблокировать кошелёк"), tr("or switch to another one", "или перейти на другой"),
-            &["заблок", "lock", "выйти", "logout", "закры", "кошел", "wallet"]),
+        place("send", tr("Send", "Отправить"), tr("a payment to a contact or by Slatepack", "платёж контакту или через Slatepack")),
+        place("receive", tr("Receive", "Получить"), tr("your address and an invoice", "ваш адрес и счёт")),
+        place("invoice", tr("Invoice", "Выставить счёт"), tr("ask for a sum", "попросить сумму")),
+        place("contacts", tr("Contacts", "Контакты"), tr("the people you pay and write to", "кому вы платите и пишете")),
+        place("my-contact", tr("My contact card", "Моя визитка"), tr("what you give to others", "что вы даёте другим")),
+        place("message-key", tr("Message key", "Ключ сообщений"), tr("the key of your conversations", "ключ вашей переписки")),
+        place("till", tr("Point of sale", "Касса"), tr("take payments for orders", "принимать оплату заказов")),
+        place("miner", tr("Miner payouts", "Выплаты майнера"), tr("receive payouts from a mining pool", "принимать выплаты от пула")),
+        place("glaux", tr("GlauxMail", "GlauxMail"), tr("how messages are delivered", "как доставляются сообщения")),
+        place("relays", tr("Relays", "Релеи"), tr("servers for messages and the board", "серверы для сообщений и доски")),
+        place("tor", tr("Tor and bridges", "Tor и мосты"), tr("obfs4, snowflake, your own Tor", "obfs4, snowflake, свой Tor")),
+        place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки")),
+        place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы")),
+        place("view", tr("Wallet view", "Вид кошелька"), tr("simple or detailed", "простой или подробный")),
+        place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language, font", "тема, цвет, язык, шрифт")),
+        place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита")),
+        place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова")),
+        place("payments", tr("Payments", "Платежи"), tr("by hand, confirming replies by itself", "вручную, автоподтверждение ответов")),
+        place("recovery", tr("Recovery", "Восстановление"), tr("the message key and the contact book", "ключ сообщений и книга контактов")),
+        place("updates", tr("Updates", "Обновления"), tr("the version and new releases", "версия и новые выпуски")),
+        place("coins", tr("My coins", "Мои монеты"), tr("the outputs of the wallet", "выходы кошелька")),
+        place("find-coins", tr("Find coins", "Найти монеты"), tr("look through the chain for lost coins", "поиск потерянных монет в цепочке")),
+        place("board", tr("Board", "Доска объявлений"), tr("listings and the address book", "объявления и адресная книга")),
+        place("exchange", tr("Exchange", "Биржа"), tr("GRIN for BTC and USDT", "GRIN за BTC и USDT")),
+        place("problems", tr("Problems", "Проблемы"), tr("what went wrong and how to fix it", "что не так и как исправить")),
+        place("settings", tr("All settings", "Все настройки"), tr("every setting in one window", "все настройки в одном окне")),
+        place("lock", tr("Lock the wallet", "Заблокировать кошелёк"), tr("or switch to another one", "или перейти на другой")),
     ]
-}
-
-fn fits(word: &str, keys: &[&str]) -> bool {
-    keys.iter().any(|key| key.starts_with(word) || (key.chars().count() >= 3 && word.starts_with(key)))
 }
 
 /// The places a few words point to, the best first; a sum or a lone
 /// letter points to nothing.
 pub(crate) fn places(text: &str) -> Vec<Place> {
-    let asked = fly_ui_rules::commands::search_words(text);
-    if asked.is_empty() {
-        return Vec::new();
-    }
-    let mut found: Vec<(usize, usize, Place)> = every_place().into_iter().enumerate().filter_map(|(i, p)| {
-        let title = fly_paycore_board_pipe::lower(p.title).replace('ё', "е");
-        let score = asked.iter().filter(|w| fits(w, p.words) || (w.chars().count() >= 3 && title.contains(*w))).count();
-        (score > 0).then_some((score, i, p))
-    }).collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    found.into_iter().map(|(_, _, p)| p).collect()
+    let all = every_place();
+    let titles: Vec<(&str, &str)> = all.iter().map(|place| (place.id, place.title)).collect();
+    fly_ui_rules::commands::places(text, &titles).into_iter().filter_map(|id| all.iter().find(|place| place.id == id).cloned()).collect()
 }
 
 #[cfg(test)]

@@ -278,12 +278,11 @@ fn theme_word(name: ThemeName) -> &'static str {
 // Old spellings stay readable in the settings and in a transfer file. Versions
 // up to 0.6.5 skip "forest" and "day" and open in Aurora.
 fn saved_tint(word: &str) -> Option<ui::Tint> {
-    match word {
-        "forest" | "emerald" | "cyan" | "ice" => Some(ui::Tint::Forest),
-        "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
+    match fly_ui_rules::launch::tint(word)? {
+        "forest" => Some(ui::Tint::Forest),
+        "honey" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
-        "day" => Some(ui::Tint::Day),
-        _ => None,
+        _ => Some(ui::Tint::Day),
     }
 }
 

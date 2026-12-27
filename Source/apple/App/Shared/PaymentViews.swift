@@ -114,7 +114,7 @@ struct SendView: View {
             if !session.home.ready && !session.home.soon { Hint(Say.wait(session.home.wait)) }
             ErrorLine(text: error)
             Button(sending ? L("Sending…") : L("Send")) { Task { await send() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
                 .controlSize(.large)
                 .disabled(sending || price == nil || priced != form)
                 .keyboardShortcut(.defaultAction)
@@ -380,7 +380,7 @@ struct ConfirmView: View {
                 if !unsure {
                     HStack {
                         Button(working ? L("Confirming…") : L("Confirm and send")) { Task { await confirm() } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.main)
                             .controlSize(.large)
                             .disabled(working || !session.home.ready)
                         if review.canCancel { WorkButton(L("Cancel the payment"), prominent: false) { await cancel() }.disabled(working) }
@@ -489,7 +489,7 @@ struct PassOnView: View {
             }
             .frame(maxHeight: 130)
             .padding(8)
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .carded(radius: 8)
             HStack {
                 CopyButton(text: text.text)
                 Button(L("Save to a file")) { Task { await save() } }
@@ -674,7 +674,7 @@ struct BillView: View {
     var body: some View {
         Panel(title: bill.isRequest ? L("Payment request") : L("Pay the invoice")) {
             if let address = bill.address {
-                Text(L("Recipient")).foregroundStyle(.secondary)
+                Text(L("Recipient")).foregroundStyle(Paint.muted)
                 AddressView(address: address)
             }
             Line(L("The recipient gets"), bill.amountText + " GRIN")
@@ -691,7 +691,7 @@ struct BillView: View {
                 ErrorLine(text: error)
                 if !unsure {
                     Button(working ? L("Confirming…") : L("Confirm the payment")) { Task { await pay() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.main)
                         .controlSize(.large)
                         .disabled(working || !session.home.ready)
                 }
@@ -782,7 +782,7 @@ struct StepsView: View {
             ForEach(Array(way.steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: symbol(step.stand)).foregroundStyle(color(step.stand)).accessibilityLabel(stand(step.stand))
-                    Text(Say.step(step, detailed: session.detailed)).foregroundStyle(step.stand == .ahead ? Color.secondary : Color.primary)
+                    Text(Say.step(step, detailed: session.detailed)).foregroundStyle(step.stand == .ahead ? Paint.muted : Paint.text)
                         .fontWeight(step.stand == .yours ? .semibold : .regular)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -801,11 +801,11 @@ struct StepsView: View {
         }
     }
 
-    private func color(_ stand: Payment.Way.Step.Stand) -> Color {
+    private func color(_ stand: Payment.Way.Step.Stand) -> Paint {
         switch stand {
-        case .ahead, .waiting: return Color.secondary
-        case .done: return Color.green
-        case .yours, .stopped: return Color.orange
+        case .ahead, .waiting: return Paint.muted
+        case .done: return Paint.ok
+        case .yours, .stopped: return Paint.warn
         }
     }
 
@@ -862,7 +862,7 @@ struct PaymentView: View {
     @ViewBuilder private func actions(_ payment: Payment) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if payment.actions.contains("confirm"), let op = payment.op {
-                Button(L("Review and confirm")) { session.sheet = .confirm(op: op, reply: nil) }.buttonStyle(.borderedProminent)
+                Button(L("Review and confirm")) { session.sheet = .confirm(op: op, reply: nil) }.buttonStyle(.main)
             }
             if payment.actions.contains("show_request"), let op = payment.op {
                 WorkButton(L("Show the Slatepack text"), prominent: false) { await session.passOnAgain(op: op) }

@@ -28,6 +28,8 @@ struct RootView: View {
         }
         // the words are not observed one by one: another language redraws all
         .id(model.language)
+        .background(Backdrop())
+        .themed(model.tint)
         .task { await model.start() }
     }
 }
@@ -64,7 +66,7 @@ struct LoginView: View {
                 PasswordField(L("Password"), text: $password) { unlock() }
                 HStack {
                     Button(L("Unlock")) { unlock() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.main)
                         .disabled(password.isEmpty || model.busy)
                     if model.busy { ProgressView().controlSize(.small) }
                 }
@@ -74,7 +76,7 @@ struct LoginView: View {
                 Text(L("There is no wallet on this computer yet."))
                 ErrorLine(text: model.loginError)
                 HStack {
-                    Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.borderedProminent)
+                    Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
                     Button(L("Restore from words")) { model.startRestore() }
                 }
                 .disabled(model.busy)
@@ -120,7 +122,7 @@ struct LoginView: View {
             Button(L("Open with a new guard")) { unlock(newGuard: true) }.disabled(!newGuard || password.isEmpty || model.busy)
         }
         .padding(12)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .carded(radius: 10)
         .onChange(of: password) { newGuard = false }
     }
 
@@ -315,7 +317,7 @@ struct BackupView: View {
         Front(title: L("Write down the recovery words")) {
             Hint(L("These words are the wallet. Whoever has them has the money. Write them on paper, in this order, and keep it away from other people. They are not copied to the clipboard."))
             WordsGrid(words: backup.words)
-            Button(L("I wrote the words down")) { written = true }.buttonStyle(.borderedProminent)
+            Button(L("I wrote the words down")) { written = true }.buttonStyle(.main)
         }
     }
 

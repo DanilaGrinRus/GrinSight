@@ -3,7 +3,6 @@ import SwiftUI
 
 struct PeopleView: View {
     @Environment(Session.self) private var session
-    @State private var chosen: String?
     @State private var search = ""
     @State private var adding = false
     @State private var error = ""
@@ -13,16 +12,17 @@ struct PeopleView: View {
     }
 
     var body: some View {
+        @Bindable var session = session
         SideBySide {
             VStack(spacing: 0) {
-                List(shown, selection: $chosen) { contact in
+                List(shown, selection: $session.chosenContact) { contact in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
                                 Text(contact.name.text).lineLimit(1)
-                                if contact.checked { Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).accessibilityLabel(L("checked")) }
+                                if contact.checked { Image(systemName: "checkmark.seal.fill").foregroundStyle(Paint.ok).accessibilityLabel(L("checked")) }
                             }
-                            Text(contact.isGlaux ? "GlauxMail" : "Nostr").font(.caption).foregroundStyle(.secondary)
+                            Text(contact.isGlaux ? "GlauxMail" : "Nostr").font(.caption).foregroundStyle(Paint.muted)
                         }
                         Spacer()
                         if let count = session.unread[contact.key], count > 0 { Text(verbatim: String(count)).font(.caption.bold()) }
@@ -62,10 +62,10 @@ struct PeopleView: View {
                 .padding(12)
             }
             .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
-            if let contact = session.contact(chosen) {
+            if let contact = session.contact(session.chosenContact) {
                 ConversationView(contact: contact).id(contact.key)
             } else {
-                Text(session.contacts.isEmpty ? L("No contacts yet.") : L("Choose a contact")).foregroundStyle(.secondary)
+                Text(session.contacts.isEmpty ? L("No contacts yet.") : L("Choose a contact")).foregroundStyle(Paint.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -141,10 +141,10 @@ struct ConversationView: View {
                     Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 if let payment = message.payment { WorkButton(L("Look"), prominent: false) { await session.open(text: payment) } }
-                Text(Words.date(message.at, time: true) + state(message)).font(.caption2).foregroundStyle(.secondary)
+                Text(Words.date(message.at, time: true) + state(message)).font(.caption2).foregroundStyle(Paint.muted)
             }
             .padding(10)
-            .background(message.mine ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            .background(message.mine ? Paint.mine : Paint.card, in: RoundedRectangle(cornerRadius: 12))
             if !message.mine { Spacer(minLength: 60) }
         }
         .accessibilityElement(children: .contain)

@@ -292,7 +292,7 @@ struct SetupCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .carded(radius: 12)
     }
 
     private func again() async {

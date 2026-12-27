@@ -29,6 +29,16 @@
     "tr": "Şimdi izin verilen ödeme Tor yeniden çalışana kadar bekler. Hemen göndermek için önce cüzdana başka bir bağlantı seçin.",
     "zh": "现在批准的付款会等到 Tor 恢复工作。若要立即发送，请先为钱包选择其他连接。"
   },
+  "A payment waits for you: accept or decline it": {
+    "de": "Eine Zahlung wartet auf dich: annehmen oder ablehnen",
+    "es": "Un pago le espera: acéptelo o rechácelo",
+    "fr": "Un paiement vous attend : acceptez-le ou refusez-le",
+    "ja": "支払いがあなたを待っています。受け取るか断るかを選んでください",
+    "ko": "결제가 기다리고 있습니다: 수락하거나 거절하세요",
+    "ru": "Платёж ждёт вас: примите его или отклоните",
+    "tr": "Bir ödeme sizi bekliyor: kabul edin veya reddedin",
+    "zh": "有一笔付款等待您：接受或拒绝"
+  },
   "A short password is easy to guess for whoever gets a copy of the wallet's files.": {
     "de": "Ein kurzes Passwort ist leicht zu erraten, wenn jemand eine Kopie der Wallet-Dateien erhält.",
     "es": "Una contraseña corta es fácil de adivinar para quien consiga una copia de los archivos del monedero.",
@@ -539,6 +549,26 @@
     "tr": "Kurtarma kelimelerim yazılı ve nerede olduklarını biliyorum",
     "zh": "我已写下恢复词，并且能找到它们"
   },
+  "New message": {
+    "de": "Neue Nachricht",
+    "es": "Mensaje nuevo",
+    "fr": "Nouveau message",
+    "ja": "新しいメッセージ",
+    "ko": "새 메시지",
+    "ru": "Новое сообщение",
+    "tr": "Yeni mesaj",
+    "zh": "新消息"
+  },
+  "New replies on the board": {
+    "de": "Neue Antworten am Brett",
+    "es": "Respuestas nuevas en el tablón",
+    "fr": "Nouvelles réponses sur le tableau",
+    "ja": "掲示板に新しい返信があります",
+    "ko": "게시판에 새 답글이 있습니다",
+    "ru": "Новые отклики на доске",
+    "tr": "Panoda yeni yanıtlar var",
+    "zh": "公告板有新回复"
+  },
   "Next way": {
     "de": "Nächster Weg",
     "es": "Siguiente vía",
@@ -608,6 +638,36 @@
     "ru": "Ещё не выбрано",
     "tr": "Henüz seçilmedi",
     "zh": "尚未选择"
+  },
+  "Nothing came yet.": {
+    "de": "Noch ist nichts gekommen.",
+    "es": "Todavía no ha llegado nada.",
+    "fr": "Rien n’est encore arrivé.",
+    "ja": "まだ何も届いていません。",
+    "ko": "아직 온 것이 없습니다.",
+    "ru": "Пока ничего не приходило.",
+    "tr": "Henüz bir şey gelmedi.",
+    "zh": "还没有任何通知。"
+  },
+  "Notices": {
+    "de": "Hinweise",
+    "es": "Avisos",
+    "fr": "Avis",
+    "ja": "お知らせ",
+    "ko": "알림",
+    "ru": "Уведомления",
+    "tr": "Bildirimler",
+    "zh": "通知"
+  },
+  "Notifications of the system": {
+    "de": "Mitteilungen des Systems",
+    "es": "Notificaciones del sistema",
+    "fr": "Notifications du système",
+    "ja": "システムの通知",
+    "ko": "시스템 알림",
+    "ru": "Уведомления системы",
+    "tr": "Sistem bildirimleri",
+    "zh": "系统通知"
   },
   "Now": {
     "de": "Jetzt",
@@ -839,6 +899,16 @@
     "tr": "512 kişi gösteriliyor.",
     "zh": "显示 512 个联系人。"
   },
+  "Shown when the window is not in front. They name no person, no sum and no message.": {
+    "de": "Erscheinen, wenn das Fenster nicht vorn ist. Sie nennen weder Person noch Betrag noch Nachricht.",
+    "es": "Se muestran cuando la ventana no está delante. No nombran a nadie, ni sumas, ni mensajes.",
+    "fr": "Affichées quand la fenêtre n’est pas au premier plan. Elles ne citent ni personne, ni somme, ni message.",
+    "ja": "ウィンドウが前面にないときに表示されます。人名、金額、メッセージの内容は含まれません。",
+    "ko": "창이 앞에 있지 않을 때 표시됩니다. 사람, 금액, 메시지 내용은 나오지 않습니다.",
+    "ru": "Появляются, когда окно не на переднем плане. В них нет ни имён, ни сумм, ни текста сообщений.",
+    "tr": "Pencere önde değilken gösterilir. Kişi, tutar veya mesaj içeriği yazılmaz.",
+    "zh": "窗口不在最前面时显示。其中不包含姓名、金额或消息内容。"
+  },
   "Sign in to move funds.": {
     "de": "Melden Sie sich an, um Guthaben zu bewegen.",
     "es": "Inicia sesión para mover fondos.",
@@ -858,6 +928,16 @@
     "ru": "Вы вошли в OrkoSwap",
     "tr": "OrkoSwap oturumu açık",
     "zh": "已登录 OrkoSwap"
+  },
+  "Something in the wallet waits for you": {
+    "de": "In der Wallet wartet etwas auf dich",
+    "es": "Algo le espera en el monedero",
+    "fr": "Quelque chose vous attend dans le portefeuille",
+    "ja": "ウォレットであなたの対応を待っているものがあります",
+    "ko": "지갑에서 확인을 기다리는 일이 있습니다",
+    "ru": "В кошельке что-то ждёт вас",
+    "tr": "Cüzdanda sizi bekleyen bir şey var",
+    "zh": "钱包中有事项等待您处理"
   },
   "Starting the wallet…": {
     "de": "Wallet wird gestartet…",
@@ -1089,6 +1169,16 @@
     "tr": "Borsanın durumu okunamadı. Cüzdan yeniden deniyor.",
     "zh": "无法读取交易所状态。钱包正在重试。"
   },
+  "The system does not allow GrinSight to show notifications. Allow it in System Settings.": {
+    "de": "Das System erlaubt GrinSight keine Mitteilungen. Erlaube sie in den Systemeinstellungen.",
+    "es": "El sistema no permite que GrinSight muestre notificaciones. Permítalo en Ajustes del Sistema.",
+    "fr": "Le système n’autorise pas GrinSight à afficher des notifications. Autorisez-le dans les Réglages Système.",
+    "ja": "システムがGrinSightの通知を許可していません。システム設定で許可してください。",
+    "ko": "시스템이 GrinSight의 알림 표시를 허용하지 않습니다. 시스템 설정에서 허용하세요.",
+    "ru": "Система не разрешает GrinSight показывать уведомления. Разрешите это в Системных настройках.",
+    "tr": "Sistem, GrinSight'ın bildirim göstermesine izin vermiyor. Sistem Ayarları'nda izin verin.",
+    "zh": "系统不允许 GrinSight 显示通知。请在系统设置中允许。"
+  },
   "The wallet checks the amount and the fee in the reply, then confirms by itself while it is open.": {
     "de": "Die Wallet prüft Betrag und Gebühr in der Antwort und genehmigt selbst, solange sie geöffnet ist.",
     "es": "El monedero comprueba el importe y la comisión en la respuesta y autoriza solo mientras está abierto.",
@@ -1258,6 +1348,16 @@
     "ru": "Контактов с рабочим каналом пока нет. Добавьте контакт в разделе «Люди».",
     "tr": "Çalışan kanalı olan kişi henüz yok. “Kişiler” bölümünden ekleyin.",
     "zh": "尚无可用通道的联系人。请在“联系人”中添加。"
+  },
+  "There is news in the wallet": {
+    "de": "In der Wallet gibt es Neues",
+    "es": "Hay novedades en el monedero",
+    "fr": "Il y a du nouveau dans le portefeuille",
+    "ja": "ウォレットに新しいお知らせがあります",
+    "ko": "지갑에 새로운 소식이 있습니다",
+    "ru": "В кошельке есть новости",
+    "tr": "Cüzdanda yeni bir şey var",
+    "zh": "钱包中有新消息"
   },
   "These words are the wallet. Whoever has them has the money. Write them on paper, in this order, and keep it away from other people. They are not copied to the clipboard.": {
     "de": "Diese Wörter sind die Wallet. Wer sie hat, hat das Geld. Schreiben Sie sie in dieser Reihenfolge auf Papier und bewahren Sie es vor anderen geschützt auf. In die Zwischenablage werden sie nicht kopiert.",

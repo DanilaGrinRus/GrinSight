@@ -91,7 +91,7 @@ struct ConnectionView: View {
             VStack(alignment: .leading, spacing: 14) {
                 FourStates()
                 HStack {
-                    if broken { Button(L("Fix it")) { everything = true }.buttonStyle(.borderedProminent) }
+                    if broken { Button(L("Fix it")) { everything = true }.buttonStyle(.main) }
                     Button(L("All details")) { everything = true }
                     Button(L("Problems") + (session.troubles.active > 0 ? " · " + String(session.troubles.active) : "")) { session.sheet = .troubles }
                 }
@@ -174,7 +174,7 @@ struct ConnectionView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .themedForm()
     }
 
     private func button(_ title: String, _ route: Wallet.Route) -> some View {
@@ -206,7 +206,7 @@ struct ConnectionView: View {
 
     @ViewBuilder private func trouble(_ words: String, _ part: Part) -> some View {
         Text(words).fixedSize(horizontal: false, vertical: true)
-        if !part.problem.isEmpty { Text(part.problem).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+        if !part.problem.isEmpty { Text(part.problem).font(.caption).foregroundStyle(Paint.muted).textSelection(.enabled) }
     }
 }
 
@@ -222,7 +222,7 @@ struct FourStates: View {
             Line(L("Privacy"), privacy)
         }
         .padding(14)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .carded(radius: 12)
     }
 
     private var address: String {

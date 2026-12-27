@@ -518,7 +518,7 @@ struct SavedPeopleView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(person.name).lineLimit(1)
-                            Text(person.id).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(person.id).font(.caption).foregroundStyle(Paint.muted).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
                         WorkButton(L("Look"), prominent: false) { await open(person.id) }.disabled(password.isEmpty)

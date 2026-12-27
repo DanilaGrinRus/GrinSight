@@ -71,7 +71,7 @@ struct BoardView: View {
                         if let listing = rows.first(where: { $0.id == chosen }) {
                             ListingView(listing: listing, board: board, start: thread, again: { writing = StoredDraft(again: listing) }, reload: { await read(refresh: false) }).id(listing.id)
                         } else {
-                            Text(L("Choose a listing")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            Text(L("Choose a listing")).foregroundStyle(Paint.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                 }
@@ -94,12 +94,12 @@ struct BoardView: View {
                 Text(row.title).lineLimit(1)
                 Text([row.priceText.map { $0 + " GRIN" }, Say.kind(row.kind), row.place, session.dealBook?.sold.contains(row.id) == true ? L("Sold") : nil]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Paint.muted)
             }
             .badge(Int(clamping: row.unseen))
             .tag(row.id)
         }
-        .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(.secondary) } }
+        .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(Paint.muted) } }
         .frame(minWidth: 240)
     }
 
@@ -375,7 +375,7 @@ struct ListingView: View {
                 if line.kind == "contact_card" { Text(L("Contact card")).font(.callout.bold()) }
                 if line.kind == "glaux_offer" { Text(line.mine ? L("You offered GlauxMail") : L("Contact offers GlauxMail")).font(.callout.bold()) }
                 if !line.text.isEmpty { Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-                if line.mine, line.accepted != true { Text(line.accepted == false ? L("Relay refused the reply") : L("Relay acknowledgement is missing")).font(.caption2).foregroundStyle(.secondary) }
+                if line.mine, line.accepted != true { Text(line.accepted == false ? L("Relay refused the reply") : L("Relay acknowledgement is missing")).font(.caption2).foregroundStyle(Paint.muted) }
                 if !line.mine && line.kind == "contact_card" && !line.reviewed {
                     HStack {
                         WorkButton(L("Accept")) { await accept(line, dialog) }
@@ -384,7 +384,7 @@ struct ListingView: View {
                 }
             }
             .padding(8)
-            .background(line.mine ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(line.mine ? Paint.mine : Paint.card, in: RoundedRectangle(cornerRadius: 10))
             if !line.mine { Spacer(minLength: 40) }
         }
         .accessibilityElement(children: .contain)

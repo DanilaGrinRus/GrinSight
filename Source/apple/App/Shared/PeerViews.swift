@@ -81,13 +81,13 @@ struct PeersView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(peer.address).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                Text(peer.way == "onion" ? "Tor · .onion" : peer.way == "tor" ? "Tor · IP" : "IP").font(.caption).foregroundStyle(.secondary)
+                Text(peer.way == "onion" ? "Tor · .onion" : peer.way == "tor" ? "Tor · IP" : "IP").font(.caption).foregroundStyle(Paint.muted)
                 Spacer()
                 Text(verbatim: "↓ " + peer.down + "  ↑ " + peer.up).font(.callout).monospacedDigit()
             }
             Text([state(peer.state), role(peer.role), peer.delay.map { String($0) + " " + L("ms") } ?? "—", L("Height") + " " + (peer.height.map { String($0) } ?? "—"), L("Uptime") + " " + Say.span(peer.age)]
                 .joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Paint.muted)
         }
         .accessibilityElement(children: .combine)
     }

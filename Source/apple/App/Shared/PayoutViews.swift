@@ -89,10 +89,10 @@ private struct ReceivedPayouts: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.amountText + " GRIN").monospacedDigit()
-                    Text(state(row)).font(.caption).foregroundStyle(.secondary)
+                    Text(state(row)).font(.caption).foregroundStyle(Paint.muted)
                 }
                 Spacer()
-                if let around = row.around { Text(verbatim: "≈ " + Words.date(around, time: false)).font(.caption).foregroundStyle(.secondary) }
+                if let around = row.around { Text(verbatim: "≈ " + Words.date(around, time: false)).font(.caption).foregroundStyle(Paint.muted) }
             }
             .accessibilityElement(children: .combine)
         }
@@ -145,7 +145,7 @@ private struct CopyRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.caption).foregroundStyle(.secondary)
+                Text(name).font(.caption).foregroundStyle(Paint.muted)
                 Text(value).font(.system(.callout, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -304,13 +304,13 @@ private struct IncomePage: View {
     private func estimate(_ told: MiningIncome) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("Estimate")).font(.headline)
-            if told.wrong { Text(L("Enter numbers, for example 36 or 0.1.")).foregroundStyle(.red) } else if told.day.isEmpty { Hint(L("Enter the speed to see the result.")) }
+            if told.wrong { Text(L("Enter numbers, for example 36 or 0.1.")).foregroundStyle(Paint.failure) } else if told.day.isEmpty { Hint(L("Enter the speed to see the result.")) }
             if !told.day.isEmpty { Text(L("In a day: {} GRIN · in 30 days: {} GRIN", told.day, told.month)).fontWeight(.semibold) }
             if !told.power.isEmpty { Text(L("Electricity in a day: {}", told.power)) }
             if !told.breakEven.isEmpty { Text(L("Mining pays off while 1 GRIN costs more than {}.", told.breakEven)) }
             if !told.result.isEmpty {
                 Text(told.isLoss ? L("Loss in a day: {}", told.result) : L("Left in a day after electricity: {}", told.result))
-                    .fontWeight(.semibold).foregroundStyle(told.isLoss ? Color.red : Color.green)
+                    .fontWeight(.semibold).foregroundStyle(told.isLoss ? Paint.failure : Paint.ok)
             }
             if let network = told.network { Hint(L("The whole network: about {} graphs per second, by the chain this wallet has checked.", spaced(network))) }
         }

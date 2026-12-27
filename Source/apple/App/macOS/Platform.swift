@@ -37,6 +37,9 @@ enum Platform {
     /// Shows a page in the browser of the system. Only after a press.
     static func open(_ page: URL) { NSWorkspace.shared.open(page) }
 
+    /// The owner looks at the window: nothing has to call for them.
+    static var isInFront: Bool { NSApplication.shared.isActive }
+
     static func pasted() -> String? { NSPasteboard.general.string(forType: .string) }
 
     private static func kind(_ ending: String) -> UTType { UTType(filenameExtension: ending) ?? .data }
@@ -87,13 +90,22 @@ enum Platform {
 
     /// A text file the owner chose, no longer than any text the wallet reads.
     static func readText() async -> String? {
+        if case .text(let text) = await readText(most: 128 * 1024) { return text }
+        return nil
+    }
+
+    enum FileText { case text(String), cancelled, unreadable }
+
+    /// A longer file is not cut: it is not read.
+    static func readText(most: Int) async -> FileText {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard await panel.begin() == .OK, let url = panel.url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard await panel.begin() == .OK, let url = panel.url else { return .cancelled }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return .unreadable }
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 128 * 1024) else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard let data = try? handle.read(upToCount: most + 1), data.count <= most, let text = String(data: data, encoding: .utf8) else { return .unreadable }
+        return .text(text)
     }
 }
 

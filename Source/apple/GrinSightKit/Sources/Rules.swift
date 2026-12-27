@@ -116,6 +116,35 @@ public enum Rules {
         return Data([0xEF, 0xBB, 0xBF]) + Data(String(body).utf8)
     }
 
+    /// Which of the four themes the saved words stand for: `aurora`, `forest`, `day`, `honey`.
+    public static func theme(_ settings: [String: String]) -> String {
+        (try? call("tint", .object(settings.filter { $0.key == "tint" || $0.key == "look" }.mapValues(JSONValue.string))))?.string ?? "aurora"
+    }
+
+    /// The places of the wallet a few words point to, the best first. `titles`:
+    /// each place by its name in the owner's language.
+    public static func places(_ text: String, titles: [String: String]) -> [String] {
+        (try? call("command.places", ["text": .string(text), "titles": .object(titles.mapValues(JSONValue.string))]))?.array.compactMap(\.string) ?? []
+    }
+
+    /// What a line of plain words asks for. It never does it: a window opens.
+    public struct Command: Sendable, Equatable {
+        public let place: String
+        /// The contact it names, by its place in the list.
+        public let contact: Int?
+        public let amount: String
+    }
+
+    public static func command(_ text: String, names: [String]) -> Command? {
+        guard let read = try? call("command.read", ["text": .string(text), "names": .array(names.map(JSONValue.string))]), let place = read["place"].filled else { return nil }
+        return Command(place: place, contact: read["contact"].uint.flatMap { Int(exactly: $0) }.flatMap { names.indices.contains($0) ? $0 : nil }, amount: read["amount"].string ?? "")
+    }
+
+    /// The contact the words name, when they name exactly one.
+    public static func named(_ text: String, names: [String]) -> Int? {
+        (try? call("command.named", ["text": .string(text), "names": .array(names.map(JSONValue.string))]))?.uint.flatMap { Int(exactly: $0) }.flatMap { names.indices.contains($0) ? $0 : nil }
+    }
+
     public static func clean(_ text: String, as kind: TextKind) -> Shown {
         clean([text], as: kind).first ?? Shown(.null)
     }

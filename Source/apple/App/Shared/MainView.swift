@@ -47,20 +47,23 @@ struct MainView: View {
         NavigationSplitView {
             List(session.pages, selection: $session.page) { page in
                 Label(page.title, systemImage: page.symbol)
-                    .badge(page == .people ? session.unreadTotal + session.groups.unread : 0)
+                    .badge(page == .people ? session.unreadTotal + session.groups.unread : page == .board ? Int(clamping: session.boardUnseen) : 0)
                     .tag(page)
             }
+            .scrollContentBackground(.hidden)
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
             .safeAreaInset(edge: .bottom) { foot }
         } detail: {
             VStack(spacing: 0) {
                 if !session.note.isEmpty { noteLine }
+                NoticeBar()
                 if session.connection?.isPending == true, session.connection?.asked == false {
                     ConnectionChoice()
                 } else {
                     detail
                 }
             }
+            .background(Backdrop())
             .navigationTitle((session.page ?? .home).title)
         }
         .sheet(item: $session.sheet) { SheetView(sheet: $0) }
@@ -87,7 +90,13 @@ struct MainView: View {
             if let others = model.others, !others.isEmpty {
                 Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.accessibilityLabel(L("Wallet"))
             } else { Text(model.currentTitle).font(.callout.bold()).lineLimit(1) }
-            if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(.orange) }
+            if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(Paint.warn) }
+            HStack {
+                Button { session.sheet = .notices } label: { Label(session.notices.unread > 0 ? String(session.notices.unread) : L("Notices"), systemImage: "bell") }
+                    .accessibilityLabel(L("Notification history") + " · " + String(session.notices.unread))
+                Button { session.sheet = .help } label: { Label(L("Help"), systemImage: "questionmark.circle") }
+            }
+            .buttonStyle(.borderless)
             Button(L("Lock the wallet")) { Task { await model.lock() } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,7 +110,7 @@ struct MainView: View {
             Button(L("Close")) { session.note = "" }
         }
         .padding(12)
-        .background(Color.secondary.opacity(0.12))
+        .background(Paint.card)
     }
 }
 
@@ -116,7 +125,7 @@ private struct SwitchView: View {
         Panel(title: model.title(slot)) {
             Hint(L("The open wallet locks first. Then this one opens with its password."))
             PasswordField(L("Password"), text: $password) { open() }
-            Button(L("Open")) { open() }.buttonStyle(.borderedProminent).disabled(password.isEmpty)
+            Button(L("Open")) { open() }.buttonStyle(.main).disabled(password.isEmpty)
         }
     }
 
@@ -156,6 +165,10 @@ struct SheetView: View {
         case .move: MoveView()
         case .otherCoins: OtherCoinsView()
         case .points: PointsView()
+        case .notices: NoticesView()
+        case .help: HelpView()
+        case .commands: CommandView()
+        case .ask(let contact, let amount): ReceiveView(payer: contact, amount: amount)
         }
     }
 }
@@ -172,10 +185,14 @@ struct HomeView: View {
                 UpdateLine()
                 if session.connection?.isPending == true { SetupCard() }
                 if session.viewIsNew { viewNews }
+                Button { session.sheet = .commands } label: {
+                    Label(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), systemImage: "magnifyingglass").frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(Paint.muted).carded()
                 balance
                 HStack {
                     Button { session.sheet = .send(Session.SendStart()) } label: { Label(L("Send"), systemImage: "arrow.up.right") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.main)
                     Button { session.sheet = .receive } label: { Label(L("Receive"), systemImage: "arrow.down.left") }
                     Button { session.sheet = .read("") } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
                 }
@@ -220,7 +237,7 @@ struct HomeView: View {
                     Button { partsOpen.toggle() } label: {
                         HStack(spacing: 8) {
                             amount(money)
-                            Image(systemName: partsOpen ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+                            Image(systemName: partsOpen ? "chevron.up" : "chevron.down").foregroundStyle(Paint.muted)
                         }
                         .contentShape(Rectangle())
                     }
@@ -249,10 +266,10 @@ struct HomeView: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: session.home.good || session.home.calm ? "checkmark.circle.fill" : "clock")
-                    .foregroundStyle(session.home.good || session.home.calm ? Color.green : Color.secondary)
+                    .foregroundStyle(session.home.good || session.home.calm ? Paint.ok : Paint.muted)
                     .accessibilityHidden(true)
                 Text(Say.mark(session.home))
-                Text(Say.markDetail(session.home)).foregroundStyle(.secondary)
+                Text(Say.markDetail(session.home)).foregroundStyle(Paint.muted)
             }
             .font(.callout)
             .accessibilityElement(children: .combine)
@@ -360,7 +377,7 @@ struct NeedRow: View {
             }
             Spacer()
             switch need.code {
-            case "confirm": Button(L("Review and confirm")) { session.sheet = .confirm(op: need.op, reply: nil) }.buttonStyle(.borderedProminent)
+            case "confirm": Button(L("Review and confirm")) { session.sheet = .confirm(op: need.op, reply: nil) }.buttonStyle(.main)
             case "reply":
                 WorkButton(L("Paste the reply")) { await session.passOnAgain(op: need.op) }
                 WorkButton(L("Cancel"), prominent: false) { await session.cancel(op: need.op) }
@@ -386,7 +403,7 @@ struct Card<Content: View>: View {
         HStack(alignment: .center, spacing: 12) { content }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            .carded(radius: 12)
     }
 }
 
@@ -394,18 +411,18 @@ struct PaymentRow: View {
     @Environment(Session.self) private var session
     let payment: Payment
 
-    private var color: Color {
+    private var color: Paint {
         switch payment.tone {
-        case .plain: return .secondary
-        case .good: return .green
-        case .open: return .orange
+        case .plain: return .muted
+        case .good: return .ok
+        case .open: return .warn
         }
     }
 
     var body: some View {
         Button { session.sheet = .payment(payment.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: payment.incoming ? "arrow.down.left" : "arrow.up.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: payment.incoming ? "arrow.down.left" : "arrow.up.right").foregroundStyle(Paint.muted).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Say.who(payment)).lineLimit(1)
                     Text(Say.state(payment)).font(.callout).foregroundStyle(color).lineLimit(2)
@@ -413,7 +430,7 @@ struct PaymentRow: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(payment.sumText + " GRIN").monospacedDigit().strikethrough(payment.cancelled)
-                    if let around = payment.around { Text(Words.date(around, time: false)).font(.caption).foregroundStyle(.secondary) }
+                    if let around = payment.around { Text(Words.date(around, time: false)).font(.caption).foregroundStyle(Paint.muted) }
                 }
             }
             .contentShape(Rectangle())
@@ -456,7 +473,7 @@ struct PaymentsView: View {
                 Picker(L("Show"), selection: $filter) { ForEach(Filter.allCases) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 320)
                 Spacer()
-                Text(L("30 days: +{} · −{} GRIN", session.history.cameText, session.history.wentText)).font(.callout).foregroundStyle(.secondary)
+                Text(L("30 days: +{} · −{} GRIN", session.history.cameText, session.history.wentText)).font(.callout).foregroundStyle(Paint.muted)
             }
             if session.historyStale { Hint(L("The payments could not be read. The wallet tries again.")) }
             if session.history.hidden > 0 {
@@ -470,7 +487,7 @@ struct PaymentsView: View {
                 ErrorLine(text: error)
             }
             List(shown) { PaymentRow(payment: $0) }
-                .overlay { if shown.isEmpty { Text(L("No payments yet")).foregroundStyle(.secondary) } }
+                .overlay { if shown.isEmpty { Text(L("No payments yet")).foregroundStyle(Paint.muted) } }
         }
         .padding(16)
         .searchable(text: $search, prompt: Text(L("Find")))

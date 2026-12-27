@@ -29,6 +29,10 @@ final class Session {
         case move
         case otherCoins
         case points
+        case notices
+        case help
+        case commands
+        case ask(String?, String)
         case groups
         case troubles
         case peers
@@ -56,6 +60,10 @@ final class Session {
             case .move: return "move"
             case .otherCoins: return "other-coins"
             case .points: return "points"
+            case .notices: return "notices"
+            case .help: return "help"
+            case .commands: return "commands"
+            case .ask: return "ask"
             case .groups: return "groups"
             case .troubles: return "troubles"
             case .peers: return "peers"
@@ -126,6 +134,12 @@ final class Session {
     /// The payments that wait at the address, by number and sum.
     private(set) var waiting: JSONValue = []
     private(set) var difficulty: UInt64?
+    let notices = Notices()
+    private(set) var peersConnected: UInt64?
+    /// Replies on the board the owner has not seen.
+    private(set) var boardUnseen: UInt64 = 0
+    /// The conversation the page of people shows.
+    var chosenContact: String?
     private(set) var points = Points.none
     /// A new starting point was made in this session: it is not offered again.
     var pointMade = false
@@ -228,6 +242,7 @@ final class Session {
         waiting = look.waiting
         difficulty = look.difficulty ?? difficulty
         points = look.points ?? points
+        peersConnected = look.peers ?? peersConnected
         receiving = Receiving.of(connection: connection, torOff: torOff, onion: onion, transport: transport, hasKey: npub != nil, auto: look.auto)
         for (key, count) in look.unread { unread[key] = count > (seen[key] ?? 0) ? count - (seen[key] ?? 0) : 0 }
         delivered = Self.updated(delivered, [])
@@ -252,8 +267,25 @@ final class Session {
         } catch {
             if !ended { historyStale = true }
         }
+        if first == false, let board = try? await wallet.board(), !ended { boardUnseen = board.enabled ? board.unseen : 0 }
         await linkMade()
         judge(look, contacts: people != nil)
+        // from the second look on: the first one has not asked for everything
+        if !ended && !first { notices.look(self) }
+    }
+
+    /// Notices are kept and call for nobody.
+    var muted: Bool { settings["notices"] == "off" }
+    /// The owner asked for notices of the system, for this wallet.
+    var systemNotices: Bool { personal["system-notices"] == "on" }
+
+    func turn(systemNotices on: Bool) async {
+        guard let scope else { return }
+        if on, !(await SystemNotices.ask()) { return note = L("The system does not allow GrinSight to show notifications. Allow it in System Settings.") }
+        if !on { SystemNotices.clear() }
+        do {
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["system-notices": on ? "on" : nil])
+        } catch { note = Say.error(error) }
     }
 
     /// The pages of this wallet. The till and the payouts are there when the
@@ -318,6 +350,14 @@ final class Session {
     /// An error that was shown on a page.
     func note(error: String) { Troubles.note(source: page?.title ?? "", error, now: Date()) }
 
+    /// The window of the settings to open there.
+    var settingsWindow: SettingsView.Window?
+
+    func setting(_ window: SettingsView.Window) {
+        show(.settings)
+        settingsWindow = window
+    }
+
     /// Closes the window over the page and turns to another page.
     func show(_ page: Page) {
         sheet = nil
@@ -373,6 +413,7 @@ final class Session {
         taking = nil
         dealBook = nil
         made = [:]
+        notices.forget()
         troubles = .none
         Troubles.reset()
         contacts = []
@@ -521,6 +562,9 @@ final class Session {
     func save(_ key: String, _ value: String?) {
         do { settings = try place.settings([key: value]) } catch { note = Say.error(error) }
     }
+
+    /// The same file was changed for the whole window.
+    func took(settings: [String: String]) { self.settings = settings }
 
     func hideHistory(through block: UInt64?) {
         guard let scope else { return }

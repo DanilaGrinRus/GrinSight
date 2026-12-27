@@ -183,14 +183,14 @@ struct TroublesView: View {
             HStack {
                 Text(said.title).fontWeight(entry.open ? .semibold : .regular)
                 Spacer()
-                Text(entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(.secondary)
+                Text(entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(Paint.muted)
             }
             if entry.open {
                 Hint(said.help)
                 if entry.kind == "offline_connection" { Button(L("Connection")) { session.show(.connection) } }
                 if entry.restart { WorkButton(L("Restart the wallet"), prominent: false) { await model.restart() } }
             }
-            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Paint.muted).textSelection(.enabled) }
         }
         .panelled()
     }

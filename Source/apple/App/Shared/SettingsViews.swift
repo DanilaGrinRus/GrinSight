@@ -6,7 +6,6 @@ struct SettingsView: View {
     @Environment(Session.self) private var session
     @State private var name = ""
     @State private var error = ""
-    @State private var window: Window?
     /// Simple view: settings rarely needed wait behind one press.
     @State private var more = false
 
@@ -39,6 +38,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        @Bindable var session = session
         Form {
             Section(L("Wallet view")) {
                 Picker(L("Wallet view"), selection: Binding(get: { session.detailed }, set: { session.save("view", $0 ? "detailed" : "simple") })) {
@@ -48,6 +48,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented).labelsHidden()
                 Hint(L("This changes only what the windows show. No setting is switched on or off."))
             }
+            Section(L("Colour")) { ThemePicker() }
             Section(L("Wallet")) {
                 HStack {
                     TextField(L("Name"), text: $name)
@@ -57,7 +58,7 @@ struct SettingsView: View {
                     ForEach(Language.allCases) { Text($0.title).tag($0) }
                 }
                 LabeledContent(L("Version"), value: Platform.version)
-                Button(L("Updates")) { window = .updates }
+                Button(L("Updates")) { session.settingsWindow = .updates }
             }
             Section(L("Payments")) {
                 if all || session.byHandOnly {
@@ -78,11 +79,17 @@ struct SettingsView: View {
                         ForEach(Self.confirmations(with: session.settings["received"]), id: \.self) { Text(verbatim: $0).tag($0) }
                     }
                 }
-                if all { Button(L("My coins")) { window = .coins } }
+                if all { Button(L("My coins")) { session.settingsWindow = .coins } }
                 if all, let tip = session.history.tip, session.history.hidden == 0 {
                     Button(L("Hide finished payments from the list")) { session.hideHistory(through: tip) }
                 }
                 if !session.detailed { Button(more ? L("Fewer settings") : L("More settings")) { more.toggle() } }
+            }
+            Section(L("Notices")) {
+                Toggle(L("Notices on"), isOn: Binding(get: { !session.muted }, set: { session.save("notices", $0 ? nil : "off") }))
+                Hint(session.muted ? L("Notices are off: they are kept in the journals, no counters") : L("Notices are on"))
+                Toggle(L("Notifications of the system"), isOn: Binding(get: { session.systemNotices }, set: { on in Task { await session.turn(systemNotices: on) } }))
+                Hint(L("Shown when the window is not in front. They name no person, no sum and no message."))
             }
             Section(L("For sellers")) {
                 Toggle(L("Turn on point of sale mode"), isOn: part("till") { try await session.wallet.endTillByItself() })
@@ -101,16 +108,16 @@ struct SettingsView: View {
             Section(L("Security")) {
                 if session.shortPassword { Hint(L("The password is short. A longer one protects the wallet's files better.")) }
                 if session.storageShared { Hint(L("Other users of this computer can read the wallet's folder.")) }
-                Button(L("Change the password")) { window = .password }
-                Button(L("Show the recovery words")) { window = .words }
-                Button(L("Message key")) { window = .key }
-                Button(L("Delete the wallet")) { window = .delete }
+                Button(L("Change the password")) { session.settingsWindow = .password }
+                Button(L("Show the recovery words")) { session.settingsWindow = .words }
+                Button(L("Message key")) { session.settingsWindow = .key }
+                Button(L("Delete the wallet")) { session.settingsWindow = .delete }
             }
             ErrorLine(text: error)
         }
-        .formStyle(.grouped)
+        .themedForm()
         .onAppear { name = model.wallets?.list.first { $0.number == model.current }?.name ?? "" }
-        .sheet(item: $window) { window in
+        .sheet(item: $session.settingsWindow) { window in
             switch window {
             case .password: PasswordChangeView()
             case .words: ShowWordsView()
@@ -300,13 +307,13 @@ struct CoinsView: View {
         Panel(title: L("Manage coins")) {
             Hint(L("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."))
             ErrorLine(text: error)
-            if loaded && coins.list.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(.secondary) }
+            if loaded && coins.list.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(Paint.muted) }
             ForEach(coins.list) { coin in
                 HStack {
                     Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coin.amountText + " GRIN").monospacedDigit()
-                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "")).font(.caption).foregroundStyle(.secondary)
+                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "")).font(.caption).foregroundStyle(Paint.muted)
                         }
                     }
                     .disabled(!coin.canBeSpent || coin.kept || plan != nil)
@@ -433,7 +440,7 @@ struct CopiesView: View {
                 WorkButton(L("Check"), prominent: false) { await check() }
             }
         }
-        .formStyle(.grouped)
+        .themedForm()
     }
 
     private var lastCopy: String {

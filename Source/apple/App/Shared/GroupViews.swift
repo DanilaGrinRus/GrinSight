@@ -148,11 +148,11 @@ struct GroupsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(session.title(of: group)).lineLimit(1)
-                            Text(session.names(group.members)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(session.names(group.members)).font(.caption).foregroundStyle(Paint.muted).lineLimit(1)
                         }
                         Spacer()
                         if book.unread(group) > 0 { Text(verbatim: String(book.unread(group))).font(.caption.bold()) }
-                        if let last = group.lines.last { Text(Words.date(last.at, time: true)).font(.caption).foregroundStyle(.secondary) }
+                        if let last = group.lines.last { Text(Words.date(last.at, time: true)).font(.caption).foregroundStyle(Paint.muted) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -187,7 +187,7 @@ private struct GroupChatView: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(session.title(of: group)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Text(session.names(group.members)).font(.caption).foregroundStyle(.secondary)
+                Text(session.names(group.members)).font(.caption).foregroundStyle(Paint.muted)
             }
             Spacer()
             if !group.leaving {
@@ -240,17 +240,17 @@ private struct GroupChatView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if !line.mine { Text(session.name(of: line.from)).font(.caption.bold()) }
                     Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    Text(Words.date(line.at, time: true) + state(line)).font(.caption2).foregroundStyle(.secondary)
+                    Text(Words.date(line.at, time: true) + state(line)).font(.caption2).foregroundStyle(Paint.muted)
                 }
                 .padding(10)
-                .background(line.mine ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                .background(line.mine ? Paint.mine : Paint.card, in: RoundedRectangle(cornerRadius: 12))
                 if !line.mine { Spacer(minLength: 60) }
             }
             .onAppear { session.groups.display(line, of: group) }
         } else {
             let who = line.mine ? L("You") : session.name(of: line.from)
             Text((line.kind == "left" ? L("{} left the group", who) : L("{} changed the name or the members of the group", who)) + " · " + Words.date(line.at, time: true))
-                .font(.caption).italic().foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                .font(.caption).italic().foregroundStyle(Paint.muted).frame(maxWidth: .infinity)
                 .onAppear { session.groups.display(line, of: group) }
         }
     }

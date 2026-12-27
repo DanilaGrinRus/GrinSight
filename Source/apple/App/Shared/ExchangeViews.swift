@@ -219,7 +219,7 @@ struct ExchangeView: View {
         HStack {
             Picker(L("Show"), selection: $part) { ForEach(Part.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
             Spacer()
-            Text(phase(status)).font(.callout).foregroundStyle(.secondary)
+            Text(phase(status)).font(.callout).foregroundStyle(Paint.muted)
             Button(L("Refresh exchange data")) { model.refresh() }.disabled(status.phase != "ready")
         }
         if let retry = status.retry { Hint(L("Next possible request") + ": " + Say.span(retry)) }
@@ -515,9 +515,9 @@ private struct TradePart: View {
     @ViewBuilder private var book: some View {
         if let book = status.book {
             Hint(L("Tap a price to put it into the order."))
-            Text(L("Asks")).font(.caption.bold()).foregroundStyle(.red)
+            Text(L("Asks")).font(.caption.bold()).foregroundStyle(Paint.failure)
             ForEach(Array(book.asks.enumerated()), id: \.offset) { _, level in row(level) }
-            Text(L("Bids")).font(.caption.bold()).foregroundStyle(.green)
+            Text(L("Bids")).font(.caption.bold()).foregroundStyle(Paint.ok)
             ForEach(Array(book.bids.enumerated()), id: \.offset) { _, level in row(level) }
         } else { Hint(L("The order book has not been read yet.")) }
     }
@@ -528,7 +528,7 @@ private struct TradePart: View {
                 Text(level.price).monospacedDigit()
                 Spacer()
                 Text(level.qty + " GRIN").monospacedDigit()
-                Text(level.sum).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 90, alignment: .trailing)
+                Text(level.sum).monospacedDigit().foregroundStyle(Paint.muted).frame(minWidth: 90, alignment: .trailing)
             }
             .font(.callout)
             .contentShape(Rectangle())
@@ -548,8 +548,8 @@ private struct TradeRow: View {
 
     var body: some View {
         HStack {
-            Text(Words.date(trade.time, time: true)).foregroundStyle(.secondary)
-            Text(Say.side(trade.buy)).foregroundStyle(trade.buy ? Color.green : Color.red)
+            Text(Words.date(trade.time, time: true)).foregroundStyle(Paint.muted)
+            Text(Say.side(trade.buy)).foregroundStyle(trade.buy ? Paint.ok : Paint.failure)
             if withMarket { Text(trade.market) }
             Spacer()
             Text(trade.qty + " GRIN").monospacedDigit()
@@ -574,7 +574,7 @@ private struct MinePart: View {
                     if orders.isEmpty { Hint(L("No open orders.")) }
                     ForEach(orders) { order in
                         HStack {
-                            Text(Say.side(order.buy)).foregroundStyle(order.buy ? Color.green : Color.red)
+                            Text(Say.side(order.buy)).foregroundStyle(order.buy ? Paint.ok : Paint.failure)
                             Text(order.market)
                             Spacer()
                             Text(L("Remaining") + " " + order.left + " GRIN").monospacedDigit()
@@ -812,6 +812,6 @@ private struct AccountPart: View {
 extension View {
     /// The frame of something that waits for the owner.
     func panelled() -> some View {
-        padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        padding(14).frame(maxWidth: .infinity, alignment: .leading).carded(radius: 12)
     }
 }

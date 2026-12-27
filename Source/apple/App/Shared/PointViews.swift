@@ -312,7 +312,7 @@ private struct SharePoints: View {
             HStack {
                 Text(L("GSZKR checkpoints")).font(.headline)
                 Spacer()
-                if let state { Text(state.tor ? "Tor" : L("Direct")).foregroundStyle(.secondary) }
+                if let state { Text(state.tor ? "Tor" : L("Direct")).foregroundStyle(Paint.muted) }
             }
             if let state { controls(state) } else if error.isEmpty { Hint(L("Checking availability…")) }
             ErrorLine(text: error)
@@ -345,7 +345,7 @@ private struct SharePoints: View {
                 if state.canShare { if drafting { address } else { Button(L("Share checkpoints")) { drafting = true } } }
             }
         }
-        Text(Say.share(state)).font(.callout.bold()).foregroundStyle(state.warns ? Color.orange : Color.primary).fixedSize(horizontal: false, vertical: true)
+        Text(Say.share(state)).font(.callout.bold()).foregroundStyle(state.warns ? Paint.warn : Paint.text).fixedSize(horizontal: false, vertical: true)
         if let candidate = state.candidate { Hint(L("Candidate height") + " · " + spaced(candidate)) }
         Line("M3 + M5", number(state.height))
         Line("M5.1", number(state.history))

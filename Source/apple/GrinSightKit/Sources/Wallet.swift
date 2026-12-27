@@ -146,6 +146,8 @@ public struct Wallet: Sendable {
         public var difficulty: UInt64?
         /// `nil`: the chain process was not asked or did not answer.
         public var points: Points?
+        /// Grin nodes the wallet is connected to.
+        public var peers: UInt64?
         public var unread: [String: UInt64] = [:]
         /// What was answered, for the rules that look for troubles.
         var answers: [String: JSONValue] = [:]
@@ -164,6 +166,7 @@ public struct Wallet: Sendable {
         }
         look.difficulty = args["checkpoint"]?["mining"]["difficulty"].uint
         if let point = args["checkpoint"], point.isObject {
+            look.peers = point["peer_discovery"]["connected"].uint
             look.points = (try? Rules.call("point.view", ["checkpoint": point, "status": status?.raw ?? .null])).map(Points.init)
         }
         args["search"] = (try? await host.call("paycore.search.status")) ?? .null

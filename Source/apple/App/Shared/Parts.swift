@@ -11,7 +11,7 @@ struct ErrorLine: View {
     var body: some View {
         if !text.isEmpty {
             Label(text, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red)
+                .foregroundStyle(Paint.failure)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
                 .onAppear { session?.note(error: text) }
@@ -26,7 +26,7 @@ struct Hint: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.callout).foregroundStyle(Paint.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -58,7 +58,7 @@ struct WorkButton: View {
             }
         }
         .disabled(working)
-        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+        if prominent { button.buttonStyle(.main) } else { button.buttonStyle(.bordered) }
     }
 }
 
@@ -67,6 +67,7 @@ struct Panel<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -84,6 +85,8 @@ struct Panel<Content: View>: View {
             }
         }
         .frame(minWidth: 440, idealWidth: 520, minHeight: 360, idealHeight: 560)
+        .foregroundStyle(palette.text)
+        .background(Backdrop())
     }
 }
 
@@ -101,7 +104,7 @@ struct Line: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(name).foregroundStyle(.secondary)
+            Text(name).foregroundStyle(Paint.muted)
             Spacer(minLength: 16)
             Text(value).fontWeight(strong ? .semibold : .regular).multilineTextAlignment(.trailing).textSelection(.enabled)
         }
@@ -218,7 +221,7 @@ struct WordsGrid: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading, spacing: 8) {
             ForEach(Array(words.enumerated()), id: \.offset) { index, word in
                 HStack(spacing: 6) {
-                    Text(verbatim: "\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
+                    Text(verbatim: "\(index + 1).").foregroundStyle(Paint.muted).monospacedDigit()
                     Text(word).fontWeight(.medium)
                 }
                 .accessibilityElement(children: .combine)

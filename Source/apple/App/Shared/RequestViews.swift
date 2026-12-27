@@ -44,7 +44,7 @@ struct RequestsRow: View {
         Card {
             Text(L("Chat requests") + " · " + String(count)).fontWeight(.semibold)
             Spacer()
-            Button(L("Look")) { session.sheet = .requests }.buttonStyle(.borderedProminent)
+            Button(L("Look")) { session.sheet = .requests }.buttonStyle(.main)
         }
     }
 }
@@ -111,7 +111,7 @@ struct RequestsView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .carded(radius: 12)
     }
 
     @ViewBuilder private func blocked(_ requests: Requests) -> some View {

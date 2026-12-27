@@ -187,6 +187,55 @@ pub fn search_words(text: &str) -> Vec<String> {
         .filter(|w| w.chars().count() >= 2 && amount(w).is_none() && !STOP.contains(&w.as_str())).collect()
 }
 
+/// The places of the wallet and the beginnings of the words that point to each,
+/// in Russian and English, in the order they are shown when they fit alike.
+pub const PLACES: &[(&str, &[&str])] = &[
+    ("send", &["отправ", "заплат", "оплат", "перевед", "перевод", "платеж", "send", "pay", "transfer"]),
+    ("receive", &["получ", "принят", "адрес", "receive", "address", "qr"]),
+    ("invoice", &["счет", "выстав", "запрос", "invoice", "request", "bill"]),
+    ("contacts", &["контакт", "люди", "друз", "contact", "people", "friend"]),
+    ("my-contact", &["визит", "карточ", "реквизит", "card", "details"]),
+    ("message-key", &["ключ", "key", "шифр", "encrypt"]),
+    ("till", &["касс", "till", "point of sale", "pos", "checkout", "cashier", "продаж", "sale", "заказ", "order", "магазин", "shop"]),
+    ("miner", &["майн", "выплат", "пул", "miner", "mining", "payout", "pool", "asic"]),
+    ("glaux", &["glaux", "глаукс", "почт", "mail", "достав", "deliver"]),
+    ("relays", &["реле", "релей", "relay", "nostr", "ностр", "сервер", "server"]),
+    ("tor", &["tor", "тор", "мост", "bridge", "obfs", "snowflake", "webtunnel", "meek", "onion", "онион", "аноним", "anonym"]),
+    ("connection", &["подключ", "соедин", "связь", "connect", "сеть", "network", "напрям", "direct", "прокси", "proxy", "интернет", "internet", "блокиров"]),
+    ("sync", &["синхр", "sync", "провер", "check", "verif", "цепоч", "chain", "узел", "узлы", "node", "заголов", "header", "блок", "block", "zerorisk", "квитанц", "receipt", "статус", "status", "догоня"]),
+    ("view", &["прост", "simple", "подробн", "detail", "вид кош", "wallet view"]),
+    ("appearance", &["тема", "темн", "theme", "цвет", "color", "colour", "язык", "language", "шрифт", "font", "вид", "appear", "оформ", "dark", "светл", "light"]),
+    ("security", &["безопас", "security", "скрин", "screenshot", "защит", "protect"]),
+    ("password", &["парол", "password", "слова", "words", "seed", "сид", "фраз", "phrase", "мнемон", "mnemonic", "backup", "бэкап", "резерв"]),
+    ("payments", &["платеж", "payment", "вручн", "hand", "slatepack", "слейтпак", "автопод", "auto", "подпис", "sign"]),
+    ("recovery", &["восстанов", "recover", "restore", "книг", "book", "экспорт", "export", "импорт", "import"]),
+    ("updates", &["обнов", "update", "верси", "version", "выпуск", "release"]),
+    ("coins", &["монет", "coin", "output", "выход", "utxo"]),
+    ("find-coins", &["найти", "найди", "монет", "поиск", "искать", "scan", "скан", "find", "потер", "lost"]),
+    ("board", &["доск", "объявл", "board", "listing", "classified", "продат", "купит", "sell", "buy"]),
+    ("exchange", &["бирж", "exchange", "orko", "орко", "обмен", "swap", "своп", "btc", "usdt", "биткоин", "bitcoin"]),
+    ("problems", &["проблем", "problem", "ошибк", "error", "issue", "сбой", "неполад"]),
+    ("settings", &["настро", "settings", "параметр", "option", "prefer"]),
+    ("lock", &["заблок", "lock", "выйти", "logout", "закры", "кошел", "wallet"]),
+];
+
+fn fits(word: &str, keys: &[&str]) -> bool {
+    keys.iter().any(|key| key.starts_with(word) || (key.chars().count() >= 3 && word.starts_with(key)))
+}
+
+/// The places a few words point to, the best first; a sum or a lone letter
+/// points to nothing. `titles`: each place by its name in the owner's language.
+pub fn places(text: &str, titles: &[(&str, &str)]) -> Vec<&'static str> {
+    let asked = search_words(text);
+    let mut found: Vec<(usize, usize, &'static str)> = PLACES.iter().enumerate().filter_map(|(at, (id, keys))| {
+        let title = titles.iter().find(|(known, _)| known == id).map(|(_, title)| crate::lower(title).replace('ё', "е")).unwrap_or_default();
+        let score = asked.iter().filter(|w| fits(w, keys) || (w.chars().count() >= 3 && title.contains(*w))).count();
+        (score > 0).then_some((score, at, *id))
+    }).collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    found.into_iter().map(|(_, _, id)| id).collect()
+}
+
 /// The contact the words name, when one of them names exactly one.
 pub fn named(text: &str, names: &[String]) -> Option<usize> {
     contact_in(&words(text), names).map(|(i, _)| i)

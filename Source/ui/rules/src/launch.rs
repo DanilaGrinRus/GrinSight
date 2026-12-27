@@ -43,6 +43,18 @@ pub fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_off: bool
     out
 }
 
+/// The theme a saved word stands for: one of the four, also by the words that
+/// earlier versions wrote.
+pub fn tint(word: &str) -> Option<&'static str> {
+    match word {
+        "forest" | "emerald" | "cyan" | "ice" => Some("forest"),
+        "honey" | "vivid" | "mono" => Some("honey"),
+        "aurora" => Some("aurora"),
+        "day" => Some("day"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

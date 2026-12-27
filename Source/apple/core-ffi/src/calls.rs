@@ -188,6 +188,18 @@ fn dispatch(name: &str, args: &Value) -> Answer {
             Ok(json!({ "kind": what(recognise::what(given)), "text": recognise::pack(given) }))
         }
         "command.read" => command(args),
+        // `titles`: the name of each place in the owner's language, by its id
+        "command.places" => {
+            let titles: Vec<(&str, &str)> = args.get("titles").and_then(Value::as_object).into_iter().flatten()
+                .filter_map(|(id, title)| Some((id.as_str(), title.as_str()?))).collect();
+            Ok(json!(commands::places(text(args, "text")?, &titles)))
+        }
+        "command.named" => {
+            let names: Vec<String> = list(args, "names").iter().filter_map(Value::as_str).map(str::to_owned).collect();
+            Ok(json!(commands::named(text(args, "text")?, &names)))
+        }
+        // the word this version writes for a saved theme; the present one before the old one
+        "tint" => Ok(json!(["tint", "look"].iter().find_map(|key| args.get(*key).and_then(Value::as_str).and_then(fly_ui_rules::launch::tint)).unwrap_or("aurora"))),
         "send.quote" => quote(args),
         "send.failure" => {
             let (name, reason) = (text(args, "name")?, args.get("reason").and_then(Value::as_str).unwrap_or_default());
@@ -261,6 +273,12 @@ mod tests {
         assert_eq!(ask("recognise", json!({"text":format!("for you: {pack} bye")})), Ok(json!({"kind":"payment", "text":pack})));
         assert_eq!(ask("command.read", json!({"text":"pay Anna 1.5", "names":["Anna"]})), Ok(json!({"place":"send", "contact":0, "amount":"1.5"})));
         assert_eq!(ask("command.read", json!({"text":"hello", "names":[]})), Ok(Value::Null));
+        assert_eq!(ask("command.places", json!({"text":"tor bridges", "titles":{}})), Ok(json!(["tor"])));
+        assert_eq!(ask("command.places", json!({"text":"Kasse", "titles":{"till":"Kasse"}})), Ok(json!(["till"])));
+        assert_eq!(ask("command.named", json!({"text":"Anna", "names":["Bob", "Anna"]})), Ok(json!(1)));
+        for (saved, is) in [(json!({"tint":"honey", "look":"ice"}), "honey"), (json!({"look":"ice"}), "forest"), (json!({}), "aurora"), (json!({"tint":"new"}), "aurora")] {
+            assert_eq!(ask("tint", saved), Ok(json!(is)));
+        }
         let cleaned = ask("text.clean", json!({"kind":"name", "texts":["An\u{202E}na", 7]}));
         assert_eq!(cleaned.map(|v| (v[0]["text"].clone(), v[0]["changed"].clone(), v[1]["text"].clone())), Ok((json!("Anna"), json!(true), json!(""))));
     }

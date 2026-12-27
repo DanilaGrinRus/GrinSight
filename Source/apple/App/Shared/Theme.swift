@@ -1,0 +1,195 @@
+import GrinSightKit
+import SwiftUI
+
+/// The four themes, with the colours of the Slint window. The owner chooses
+/// one; nothing changes it by the time of day or by the system.
+enum Tint: String, CaseIterable, Identifiable {
+    case aurora, forest, day, honey
+    var id: String { rawValue }
+
+    /// By the words both windows save, those of earlier versions too.
+    init(saved settings: [String: String]) {
+        self = Tint(rawValue: Rules.theme(settings)) ?? .aurora
+    }
+
+    @MainActor var title: String {
+        switch self {
+        case .aurora: return L("Aurora")
+        case .forest: return L("Forest")
+        case .day: return L("Day")
+        case .honey: return L("B/W and Honey")
+        }
+    }
+}
+
+struct Palette: Sendable {
+    let isLight: Bool
+    let bg, card, line, strong, text, muted, accent, low, high, disabled: Color
+    /// The main button: its fill, its words and its edge.
+    let fill, onFill, edge: Color
+    let ok, warn, failure: Color
+    /// The middle of the page behind the cards.
+    let backdrop: [Gradient.Stop]
+    let swatch: [Gradient.Stop]
+
+    private static func hex(_ value: UInt32) -> Color {
+        Color(.sRGB, red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+
+    private static func stops(_ colors: [(UInt32, CGFloat)]) -> [Gradient.Stop] { colors.map { Gradient.Stop(color: hex($0.0), location: $0.1) } }
+
+    private init(bg: UInt32, card: UInt32, line: UInt32, strong: UInt32, text: UInt32, muted: UInt32, accent: UInt32, ink: UInt32, low: UInt32, high: UInt32, disabled: UInt32,
+                 light: Bool = false, backdrop: [(UInt32, CGFloat)]? = nil, swatch: [(UInt32, CGFloat)]? = nil) {
+        isLight = light
+        self.bg = Self.hex(bg)
+        self.card = Self.hex(card)
+        self.line = Self.hex(line)
+        self.strong = Self.hex(strong)
+        self.text = Self.hex(text)
+        self.muted = Self.hex(muted)
+        self.accent = Self.hex(accent)
+        self.low = Self.hex(low)
+        self.high = Self.hex(high)
+        self.disabled = Self.hex(disabled)
+        fill = Self.hex(light ? 0xF99D1B : accent)
+        onFill = Self.hex(light ? 0x0B2F40 : ink)
+        edge = light ? Self.hex(0xA86200) : .clear
+        // the colours of a state are the same in every dark theme
+        ok = Self.hex(light ? 0x0A6E44 : 0x3DDC97)
+        warn = Self.hex(light ? 0xA84400 : 0xFF8A3D)
+        failure = Self.hex(light ? 0xB3262F : 0xFF9A9E)
+        self.backdrop = Self.stops(backdrop ?? [(low, 0), (bg, 0.4), (bg, 0.65), (high, 1)])
+        self.swatch = Self.stops(swatch ?? [(low, 0), (card, 0.35), (accent, 1)])
+    }
+
+    static let aurora = Palette(bg: 0x0E1723, card: 0x192536, line: 0x3A4B61, strong: 0x748BA6, text: 0xF4F7FF, muted: 0xBECDE0, accent: 0xFFC61A, ink: 0x1A1300,
+                                low: 0x10433F, high: 0x473368, disabled: 0x6C798B,
+                                backdrop: [(0x10433F, 0), (0x11353A, 0.18), (0x101E2E, 0.43), (0x151A2C, 0.61), (0x2D2549, 0.83), (0x473368, 1)],
+                                swatch: [(0x26CFAA, 0), (0x4C9CBB, 0.42), (0x9772F1, 0.78), (0xC4A3FF, 1)])
+    static let forest = Palette(bg: 0x0B1F1D, card: 0x112F2C, line: 0x28514C, strong: 0x5A978E, text: 0xF6F3E6, muted: 0xA9C4BD, accent: 0xD6B43E, ink: 0x1D1700,
+                                low: 0x143A2C, high: 0x3A3413, disabled: 0x6A8881)
+    static let day = Palette(bg: 0xF5ECC2, card: 0xFFFAF0, line: 0xDCCF9F, strong: 0x8A7F5A, text: 0x0B2F40, muted: 0x4D6069, accent: 0x064F6E, ink: 0xFFFAF0,
+                             low: 0xEFE3AD, high: 0xFBDCA8, disabled: 0x717C7E, light: true)
+    static let honey = Palette(bg: 0x0E0F10, card: 0x1B1C1E, line: 0x303236, strong: 0x4D5055, text: 0xF5F6F7, muted: 0xADB0B5, accent: 0xFFBF32, ink: 0x211500,
+                               low: 0x1D180E, high: 0x2A2212, disabled: 0x4D4E51)
+
+    static func of(_ tint: Tint) -> Palette {
+        switch tint {
+        case .aurora: return aurora
+        case .forest: return forest
+        case .day: return day
+        case .honey: return honey
+        }
+    }
+}
+
+private struct PaletteKey: EnvironmentKey {
+    static let defaultValue = Palette.aurora
+}
+
+extension EnvironmentValues {
+    var palette: Palette {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
+    }
+}
+
+/// A colour by what it is for. Which one that is, the chosen theme says.
+enum Paint: ShapeStyle {
+    case text, muted, accent, card, line, soft, mine, ok, warn, failure
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let palette = environment.palette
+        switch self {
+        case .text: return palette.text
+        case .muted: return palette.muted
+        case .accent: return palette.accent
+        case .card: return palette.card
+        case .line: return palette.line
+        case .soft: return palette.accent.opacity(0.12)
+        // what the owner said, in a conversation
+        case .mine: return palette.accent.opacity(palette.isLight ? 0.16 : 0.2)
+        case .ok: return palette.ok
+        case .warn: return palette.warn
+        case .failure: return palette.failure
+        }
+    }
+}
+
+/// The one button of a page that does what the page is for.
+struct MainButtonStyle: ButtonStyle {
+    @Environment(\.palette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var size
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(isEnabled ? palette.onFill : palette.disabled)
+            .padding(.horizontal, size == .large ? 18 : 12)
+            .padding(.vertical, size == .large ? 9 : 5)
+            .background(isEnabled ? palette.fill : palette.card, in: shape)
+            .overlay(shape.strokeBorder(isEnabled ? palette.edge : palette.line))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(shape)
+    }
+}
+
+extension ButtonStyle where Self == MainButtonStyle {
+    static var main: MainButtonStyle { MainButtonStyle() }
+}
+
+/// The page behind the cards, from corner to corner.
+struct Backdrop: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        LinearGradient(stops: palette.backdrop, startPoint: .bottomLeading, endPoint: .topTrailing).ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// A form of settings: its page is the one of the theme.
+    func themedForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden).background(Backdrop()) }
+
+    /// A thing of its own on the page.
+    func carded(radius: CGFloat = 12) -> some View {
+        background(Paint.card, in: RoundedRectangle(cornerRadius: radius)).overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Paint.line))
+    }
+
+    /// The whole window in one theme, whatever the system has.
+    func themed(_ tint: Tint) -> some View {
+        let palette = Palette.of(tint)
+        return foregroundStyle(palette.text)
+            .tint(palette.accent)
+            .environment(\.palette, palette)
+            .preferredColorScheme(palette.isLight ? .light : .dark)
+    }
+}
+
+/// The four themes as they look.
+struct ThemePicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(Tint.allCases) { tint in
+                let chosen = model.tint == tint
+                Button { model.save(tint: tint) } label: {
+                    VStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(LinearGradient(stops: Palette.of(tint).swatch, startPoint: .bottomLeading, endPoint: .topTrailing))
+                            .frame(width: 84, height: 48)
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chosen ? Paint.accent : Paint.line, lineWidth: chosen ? 3 : 1))
+                        Text(tint.title).font(.caption).multilineTextAlignment(.center).frame(width: 90)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tint.title)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+    }
+}

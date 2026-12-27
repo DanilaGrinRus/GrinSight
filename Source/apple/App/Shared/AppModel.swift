@@ -32,6 +32,7 @@ final class AppModel {
     var concealed = false
     private(set) var busy = false
     private(set) var language = Language.en
+    private(set) var tint = Tint.aurora
     /// The rollback guard was refused: the page offers a new one.
     private(set) var guardRefused = false
     var loginError = ""
@@ -68,7 +69,9 @@ final class AppModel {
             // an old folder can be moved to its present name here: off the window's thread
             let place = try await Task.detached { try Place.open(programs: programs) }.value
             self.place = place
-            if let saved = try? place.settings()["lang"], let language = Language(rawValue: saved) { use(language) }
+            let saved = (try? place.settings()) ?? [:]
+            if let language = saved["lang"].flatMap(Language.init(rawValue:)) { use(language) }
+            tint = Tint(saved: saved)
             loginNote = notice(place.notice)
             let list = try place.wallets()
             wallets = list
@@ -382,6 +385,15 @@ final class AppModel {
     func use(_ language: Language) {
         Words.use(language)
         self.language = language
+    }
+
+    func save(tint: Tint) {
+        self.tint = tint
+        do {
+            guard let place else { return }
+            let saved = try place.settings(["tint": tint.rawValue])
+            session?.took(settings: saved)
+        } catch { session?.note = Say.error(error) }
     }
 
     func save(language: Language) {

@@ -173,7 +173,7 @@ struct TillView: View {
 
     @ViewBuilder private func order(_ order: TillOrder) -> some View {
         VStack(spacing: 12) {
-            Text(L("Order {}", String(order.number)) + (order.comment.isEmpty ? "" : " · " + order.comment)).foregroundStyle(.secondary)
+            Text(L("Order {}", String(order.number)) + (order.comment.isEmpty ? "" : " · " + order.comment)).foregroundStyle(Paint.muted)
             Text(order.amountText + " GRIN").font(.system(size: 40, weight: .bold)).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
             if !order.worth.isEmpty { Hint(order.worth) }
             if let ask = order.ask {
@@ -188,7 +188,7 @@ struct TillView: View {
                 .controlSize(.large)
             } else {
                 Text(Say.order(order)).font(order.standing.isPaid ? .title2.bold() : .body.bold())
-                    .foregroundStyle(order.standing.isPaid ? Color.green : Color.primary).multilineTextAlignment(.center)
+                    .foregroundStyle(order.standing.isPaid ? Paint.ok : Paint.text).multilineTextAlignment(.center)
             }
             if order.standing.code == "open" && order.ask == nil, let address = session.address {
                 QRCode(text: address.full).frame(width: 280, height: 280)
@@ -210,7 +210,7 @@ struct TillView: View {
                     error = ""
                     note = ""
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
             }
         }
         .frame(maxWidth: .infinity)
@@ -219,7 +219,7 @@ struct TillView: View {
     // ----- the sales
 
     @ViewBuilder private var sales: some View {
-        if loaded && orders.isEmpty { Text(L("No orders yet.")).foregroundStyle(.secondary) }
+        if loaded && orders.isEmpty { Text(L("No orders yet.")).foregroundStyle(Paint.muted) }
         ForEach(orders.prefix(50)) { order in
             Button {
                 shown = order.id
@@ -230,12 +230,12 @@ struct TillView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Order {}", String(order.number)) + (order.comment.isEmpty ? "" : " · " + order.comment)).lineLimit(1)
-                        Text(Say.order(order)).font(.caption).foregroundStyle(.secondary)
+                        Text(Say.order(order)).font(.caption).foregroundStyle(Paint.muted)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(order.amountText + " GRIN").monospacedDigit()
-                        Text(Words.date(order.at, time: false)).font(.caption).foregroundStyle(.secondary)
+                        Text(Words.date(order.at, time: false)).font(.caption).foregroundStyle(Paint.muted)
                     }
                 }
                 .contentShape(Rectangle())

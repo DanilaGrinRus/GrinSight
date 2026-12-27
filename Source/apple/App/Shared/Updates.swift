@@ -62,7 +62,7 @@ struct UpdateLine: View {
                 Button(L("Details")) { open = true }
             }
             .padding(12)
-            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            .background(Paint.soft, in: RoundedRectangle(cornerRadius: 12))
             .sheet(isPresented: $open) { UpdatesView() }
         }
     }
@@ -78,7 +78,7 @@ struct UpdatesView: View {
             Text(news.version.isEmpty ? L("Installed {}", Platform.version) : L("Installed {}, available v{}", Platform.version, news.version))
             if !news.version.isEmpty { Hint(L("Download v{} from the release page and install it over this version.", news.version)) }
             HStack {
-                if let page = news.page { Button(L("Open release page")) { Platform.open(page) }.buttonStyle(.borderedProminent) }
+                if let page = news.page { Button(L("Open release page")) { Platform.open(page) }.buttonStyle(.main) }
                 if !news.version.isEmpty {
                     Button(L("Hide until the next version")) {
                         model.updates.dismiss()
