@@ -97,6 +97,19 @@ public enum Rules {
         return shown.count == texts.count ? shown : texts.map { _ in Shown(.null) }
     }
 
+    /// The sum of the ticked coins.
+    public static func sum(_ coins: [Wallet.Coin]) -> String { (try? call("amount.sum", ["nano": .array(coins.map { .string($0.nano) })]))?.string ?? "—" }
+
+    /// The amount with an exchange's MEMO as its decimals; empty when it cannot be.
+    public static func amount(_ typed: String, memo: String) -> String { (try? call("amount.memo", ["text": .string(typed), "memo": .string(memo)]))?.string ?? "" }
+    public static func isMemo(_ memo: String, of amount: String) -> Bool { (try? call("amount.memo_matches", ["text": .string(amount), "memo": .string(memo)]))?.isTrue ?? false }
+
+    /// A table as the text of a file; `sums`: the columns whose thousands stand together.
+    public static func table(_ rows: [[String]], sums: [UInt64]) throws -> String {
+        guard let text = try call("table.csv", ["rows": .array(rows.map { .array($0.map(JSONValue.string)) }), "sums": .array(sums.map(JSONValue.unsigned))]).string else { throw RuleError("internal") }
+        return text
+    }
+
     public static func clean(_ text: String, as kind: TextKind) -> Shown {
         clean([text], as: kind).first ?? Shown(.null)
     }

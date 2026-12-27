@@ -148,6 +148,22 @@ fn dispatch(name: &str, args: &Value) -> Answer {
         "amount.parse" => parse_amount(text(args, "text")?).map(|n| json!({ "nano": n.to_string(), "text": amount(n) })).map_err(amount_error),
         "amount.format" => Ok(json!(amount(nano(args, "nano")?))),
         "amount.limit" => Ok(json!(send::limit_precision(text(args, "text")?))),
+        "amount.memo_matches" => Ok(json!(send::memo_matches(text(args, "text")?, text(args, "memo")?))),
+        // the coins the owner ticked, together
+        "amount.sum" => {
+            let mut sum = 0_u64;
+            for nano in list(args, "nano") { sum = nano.as_str().and_then(|n| n.parse::<u64>().ok()).and_then(|n| sum.checked_add(n)).ok_or("bad_call")?; }
+            Ok(json!(amount(sum)))
+        }
+        "table.csv" => {
+            let plain: Vec<usize> = list(args, "sums").iter().filter_map(Value::as_u64).filter_map(|n| usize::try_from(n).ok()).collect();
+            Ok(json!(fly_ui_rules::table::csv(list(args, "rows").iter().map(|row| {
+                row.as_array().into_iter().flatten().enumerate().map(|(at, cell)| {
+                    let said = cell.as_str().unwrap_or_default();
+                    if plain.contains(&at) { fly_ui_rules::table::plain(said) } else { said.to_owned() }
+                }).collect::<Vec<_>>()
+            }))))
+        }
         "amount.memo" => Ok(json!(send::memo_amount(text(args, "text")?, text(args, "memo")?))),
         "amount.share" => {
             let share = parse_amount(text(args, "percent")?).map_err(amount_error)?;
@@ -184,6 +200,7 @@ fn dispatch(name: &str, args: &Value) -> Answer {
         "view.home" => crate::view::home(args),
         "view.history" => crate::view::history(args),
         "view.contacts" => crate::view::contacts(args, testnet(args)?),
+        "view.collect" => crate::view::collect(args),
         "view.outputs" => crate::view::outputs(args),
         "approvals.update" => crate::view::approvals(args),
         _ => match name.strip_prefix("place.") {

@@ -252,6 +252,56 @@ final class AppModel {
         await run(current)
     }
 
+    /// The other wallets of this computer that can be opened.
+    var others: [Place.Slot]? { wallets?.list.filter { $0.number != current && $0.network != nil } }
+
+    /// Locks this wallet and opens another with its password. When that fails
+    /// the page of the other wallet stays, with the reason; this one is locked.
+    func switchTo(_ number: UInt64, password: SecretBytes) async {
+        await lock()
+        guard phase == .locked, !busy else { return password.wipe() }
+        await choose(number)
+        guard phase == .locked, current == number else { return password.wipe() }
+        await unlock(password)
+    }
+
+    // ----- wallets that are not in the list yet
+
+    func archived() -> [Place.Archived] { (try? place?.archived()) ?? [] }
+
+    /// What came of it, in words.
+    func bringBack(_ wallets: [Place.Archived]) async -> String {
+        guard phase == .locked, !busy, let place else { return "" }
+        do {
+            let done = try place.bringBack(wallets)
+            self.wallets = try? place.wallets()
+            return done.failed == 0 ? L("Wallets brought back: {}.", String(done.brought))
+                : L("Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use).", String(done.brought), String(done.failed))
+        } catch { return Say.error(error) }
+    }
+
+    /// Looking through folders can take a while: off the window's thread.
+    func search() async throws -> [Place.Found] {
+        guard let place else { return [] }
+        return try await Task.detached { try place.search() }.value
+    }
+
+    /// The wallet process ends first: it holds the folder it runs in. Then the
+    /// place is found anew, by the choice that was just remembered.
+    func take(_ found: Place.Found) async -> String {
+        guard phase == .locked, !busy, let place else { return "" }
+        await stop()
+        var why = ""
+        do { try await Task.detached { try place.take(found) }.value } catch let error as RuleError where error.code == "other_copy" {
+            why = L("Close other copies of GrinSight and try again.")
+        } catch { why = L("Could not open this profile. Search again.") }
+        self.place = nil
+        phase = .starting
+        await start()
+        if !why.isEmpty { loginError = why }
+        return why
+    }
+
     private func close() {
         session?.end()
         session = nil

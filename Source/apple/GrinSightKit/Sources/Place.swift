@@ -86,3 +86,54 @@ public struct Place: Sendable, Equatable {
         }, free: value["free"].uint)
     }
 }
+
+/// Wallets that are on this computer and not in the list yet.
+extension Place {
+    /// One a clean installation put aside.
+    public struct Archived: Sendable, Equatable, Identifiable {
+        public let path: String
+        public let network: Network?
+        public let changed: Date
+        public let archive: String
+        public var id: String { path }
+
+        init?(_ row: JSONValue) {
+            guard let path = row["path"].filled else { return nil }
+            self.path = path
+            network = row["network"].string.flatMap(Network.init(rawValue:))
+            changed = Date(timeIntervalSince1970: TimeInterval(row["changed"].uint ?? 0))
+            archive = row["archive"].string ?? ""
+        }
+    }
+
+    /// A folder of wallets of another installation.
+    public struct Found: Sendable, Equatable, Identifiable {
+        public let path: String
+        public let network: String?
+        /// `ready` to be moved in, `collected` already, `guard_missing`, `ambiguous`, `unavailable`.
+        public let state: String
+        public let current: Bool
+        public var id: String { path }
+    }
+
+    public func archived() throws -> [Archived] { try Rules.call("place.archived", ["first": .string(first)]).array.compactMap(Archived.init) }
+
+    /// Moves the ticked ones into free places. No wallet process may run then.
+    public func bringBack(_ wallets: [Archived]) throws -> (brought: UInt64, failed: UInt64, left: [Archived]) {
+        let done = try Rules.call("place.bring_back", ["first": .string(first), "paths": .array(wallets.map { .string($0.path) })])
+        return (brought: done["brought"].uint ?? 0, failed: done["failed"].uint ?? 0, left: done["left"].array.compactMap(Archived.init))
+    }
+
+    public func search() throws -> [Found] {
+        try Rules.call("place.search", ["first": .string(first)]).array.compactMap { row in
+            guard let path = row["path"].filled else { return nil }
+            return Found(path: path, network: row["network"].filled, state: row["state"].string ?? "unavailable", current: row["current"].isTrue)
+        }
+    }
+
+    /// Takes a found folder for the wallets of this window, moved in first when
+    /// it lies elsewhere. The place has to be opened anew after it.
+    public func take(_ found: Found) throws {
+        _ = try Rules.call("place.take", ["first": .string(first), "path": .string(found.path), "move": .bool(found.state == "ready")])
+    }
+}

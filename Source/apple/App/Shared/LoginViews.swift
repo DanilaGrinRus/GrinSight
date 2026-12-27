@@ -83,6 +83,8 @@ struct LoginView: View {
                 ForEach(Language.allCases) { Text($0.title).tag($0) }
             }
             .frame(maxWidth: 260)
+            ArchivedWallets()
+            FoundWallets()
         }
     }
 
@@ -129,6 +131,99 @@ struct LoginView: View {
         self.newGuard = false
         let secret = taken($password)
         Task { await model.unlock(secret, newGuard: confirmed) }
+    }
+}
+
+/// Wallets a clean installation put aside, offered to be brought back.
+private struct ArchivedWallets: View {
+    @Environment(AppModel.self) private var model
+    @State private var list: [Place.Archived] = []
+    @State private var picked = Set<String>()
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !list.isEmpty {
+                Text(L("From the archive: {}", String(list.count))).fontWeight(.semibold)
+                Hint(L("A clean installation put these wallets aside. Tick the ones to bring back; they become wallets of this device again."))
+                ForEach(list) { wallet in
+                    Toggle(Words.date(wallet.changed, time: true) + (wallet.network == .test ? " · Testnet" : "") + " · " + wallet.archive,
+                           isOn: Binding(get: { picked.contains(wallet.id) }, set: { on in if on { picked.insert(wallet.id) } else { picked.remove(wallet.id) } }))
+                }
+                HStack {
+                    WorkButton(L("Bring back the ticked")) { await bring(list.filter { picked.contains($0.id) }) }.disabled(picked.isEmpty)
+                    WorkButton(L("Bring back all"), prominent: false) { await bring(list) }
+                }
+                .disabled(model.busy)
+            }
+            if !note.isEmpty { Hint(note) }
+        }
+        .onAppear { list = model.archived() }
+    }
+
+    private func bring(_ wallets: [Place.Archived]) async {
+        note = await model.bringBack(wallets)
+        list = model.archived()
+        picked = []
+    }
+}
+
+/// Wallets of other installations. Moving one takes its protection along and
+/// is asked about once more.
+private struct FoundWallets: View {
+    @Environment(AppModel.self) private var model
+    @State private var found: [Place.Found]?
+    @State private var asking: String?
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WorkButton(L("Find profiles"), prominent: false) { await search() }.disabled(model.busy)
+            if let found {
+                if found.isEmpty { Hint(L("No profiles were found in the known folders.")) }
+                ForEach(found) { one in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(one.path).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        Hint((one.network.map { $0 + " · " } ?? "") + state(one))
+                        if one.state == "collected" && !one.current { WorkButton(L("Choose this profile"), prominent: false) { await take(one) } }
+                        if one.state == "ready" {
+                            if asking == one.id {
+                                Hint(L("Move this wallet and its protection into the new folder?"))
+                                HStack {
+                                    WorkButton(L("Move")) { await take(one) }
+                                    Button(L("Cancel")) { asking = nil }
+                                }
+                            } else { Button(L("Move profile")) { asking = one.id } }
+                        }
+                    }
+                }
+            }
+            if !note.isEmpty { Hint(note) }
+        }
+    }
+
+    private func state(_ one: Place.Found) -> String {
+        switch one.state {
+        case "ready": return L("Ready to move")
+        case "collected": return one.current ? L("Currently selected") : L("In the new folder")
+        case "guard_missing": return L("Wallet protection was not found")
+        case "ambiguous": return L("Several copies were found")
+        default: return L("This profile is unavailable")
+        }
+    }
+
+    private func search() async {
+        asking = nil
+        do {
+            found = try await model.search()
+            note = ""
+        } catch { note = L("Could not search for profiles.") }
+    }
+
+    private func take(_ one: Place.Found) async {
+        note = await model.take(one)
+        found = nil
+        asking = nil
     }
 }
 

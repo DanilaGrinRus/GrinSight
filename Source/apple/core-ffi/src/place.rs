@@ -30,6 +30,12 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             wallets::choose(&first(args)?, slot(args)?).map_err(|_| "not_saved")?;
             wallet_list(args)
         }
+        // the wallets a clean installation put aside
+        "archived" => Ok(archived(&first(args)?)),
+        "bring_back" => bring_back(args),
+        // wallets of other installations, and one of them moved in or chosen
+        "search" => search(args),
+        "take" => take(args),
         "name" => {
             wallets::rename(&first(args)?, slot(args)?, text(args, "name")?).map_err(|_| "not_saved")?;
             wallet_list(args)
@@ -107,6 +113,57 @@ fn wallet_list(args: &Value) -> Answer {
         "number": slot.number, "network": slot.network, "name": names.get(&slot.number),
     })).collect();
     Ok(json!({ "chosen": wallets::chosen(&first), "wallets": list, "free": wallets::free(&first) }))
+}
+
+fn archived(first: &Path) -> Value {
+    Value::Array(wallets::archived(first).into_iter().map(|wallet| json!({
+        "path": shown(&wallet.path), "network": wallet.network, "changed": wallet.changed, "archive": wallet.archive,
+    })).collect())
+}
+
+/// `paths`: the ones the owner ticked in the list. Each is renamed into the
+/// next free place; nothing is copied, and one that cannot be stays there.
+fn bring_back(args: &Value) -> Answer {
+    let first = first(args)?;
+    let offered = wallets::archived(&first);
+    let (mut brought, mut failed) = (0_u64, 0_u64);
+    for path in args.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        let known = offered.iter().find(|wallet| wallet.path == Path::new(path));
+        if known.is_some_and(|wallet| wallets::bring_back(&first, &wallet.path).is_ok()) { brought = brought.saturating_add(1); } else { failed = failed.saturating_add(1); }
+    }
+    Ok(json!({ "brought": brought, "failed": failed, "left": archived(&first) }))
+}
+
+fn discover(args: &Value) -> Result<app_layout::ProfileSearch, &'static str> {
+    let first = first(args)?;
+    app_layout::ProfileSearch::discover(std::env::consts::OS, first.parent()).map_err(|_| "search")
+}
+
+fn search(args: &Value) -> Answer {
+    use app_layout::profile_collection::ProfileStatus as Status;
+    let here = first(args)?.parent().map(Path::to_path_buf);
+    Ok(Value::Array(discover(args)?.candidates.iter().map(|found| json!({
+        "path": shown(&found.data), "network": found.network, "current": here.as_ref() == Some(&found.data),
+        "state": match found.status {
+            Status::Ready => "ready", Status::Collected => "collected", Status::GuardMissing => "guard_missing",
+            Status::Ambiguous => "ambiguous", Status::Unavailable => "unavailable",
+        },
+    })).collect()))
+}
+
+/// Looks again and takes the folder the owner chose by its path, so that a
+/// folder which changed meanwhile is judged anew. No wallet process may run.
+fn take(args: &Value) -> Answer {
+    let wanted = path(args, "path")?;
+    let search = discover(args)?;
+    let index = search.candidates.iter().position(|found| found.data == wanted).ok_or("search_again")?;
+    let moved = args.get("move").and_then(Value::as_bool) == Some(true);
+    let refused = |error: io::Error| if error.kind() == io::ErrorKind::WouldBlock { "other_copy" } else { "search_again" };
+    let selected = if moved { search.collect(index) } else { search.select(index) }.map_err(refused)?;
+    // the first wallet of that folder; a number saved on an earlier visit must not win
+    wallets::choose(&selected.profile, 1).map_err(refused)?;
+    search.remember(&selected.profile).map_err(refused)?;
+    Ok(Value::Null)
 }
 
 /// The arguments of the wallet process for one wallet, with the owner's saved
@@ -332,6 +389,23 @@ mod tests {
         assert_eq!((mark("pending"), mark("begin"), mark("pending")), (Ok(json!(false)), Ok(json!(true)), Ok(json!(true))));
         assert_eq!(mark("begin"), Err("not_saved"), "one change at a time");
         assert_eq!((mark("clear"), mark("pending")), (Ok(json!(false)), Ok(json!(false))));
+        Ok(())
+    }
+
+    #[test]
+    fn a_wallet_put_aside_comes_back_only_from_the_list() -> Res {
+        let dir = tempfile::tempdir()?;
+        let first = dir.path().join("GrinSight").join("profile");
+        wallet(&first, "main")?;
+        let aside = dir.path().join("GrinSight-old-20261201-101010").join("GrinSight").join("profile");
+        wallet(&aside, "test")?;
+        let found = ask("place.archived", json!({ "first": first }))?;
+        assert_eq!((found[0]["network"].as_str(), found[0]["path"].as_str()), (Some("test"), Some(shown(&aside).as_str())));
+        let bring = |path: &str| ask("place.bring_back", json!({ "first": first, "paths": [path] }));
+        assert_eq!(bring(&shown(&first))?["failed"], 1, "not one that was put aside");
+        let done = bring(&shown(&aside))?;
+        assert_eq!((&done["brought"], &done["failed"], &done["left"]), (&json!(1), &json!(0), &json!([])));
+        assert_eq!(ask("place.wallets", json!({ "first": first }))?["wallets"].as_array().map(Vec::len), Some(2));
         Ok(())
     }
 }

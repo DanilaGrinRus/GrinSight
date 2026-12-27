@@ -703,16 +703,62 @@ public struct Wallet: Sendable {
         /// `spendable`, `reserved`, `immature`, `held`.
         public let state: String
         public let kept: Bool
+        /// Nanogrin, as digits: only the rules add them up.
+        let nano: String
+        /// `false`: on a path other wallets do not look at.
+        public let standard: Bool?
         public var id: String { commit }
+        public var canBeSpent: Bool { state == "spendable" }
     }
 
-    public func coins() async throws -> [Coin] {
-        let read = try Rules.call("view.outputs", ["outputs": await host.call("paycore.outputs.list")["outputs"]])
-        return read.array.compactMap { row in
+    public struct Coins: Sendable, Equatable {
+        public let list: [Coin]
+        /// The wallet knows enough to move coins to the standard paths.
+        public let standardReady: Bool
+        public static let none = Coins(list: [], standardReady: false)
+    }
+
+    public func coins() async throws -> Coins {
+        let all = try await host.call("paycore.outputs.list")
+        let list = try Rules.call("view.outputs", ["outputs": all["outputs"]]).array.compactMap { row -> Coin? in
             guard let commit = row["commit"].filled else { return nil }
             return Coin(commit: commit, amountText: row["amount_text"].string ?? "", height: row["height"].uint,
-                        state: row["state"].string ?? "held", kept: row["kept"].isTrue)
+                        state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool)
         }
+        return Coins(list: list, standardReady: all["standard_ready"].isTrue)
+    }
+
+    /// What several coins into one comes to. The wallet is held to it.
+    public struct Collection: Sendable, Equatable {
+        public let count: UInt64
+        public let amountText: String
+        public let feeText: String
+        let quote: JSONValue
+        let inputs: [String]?
+    }
+
+    /// `coins`: the ticked ones, or `nil` for all that can be spent.
+    public func planCollection(_ coins: [Coin]?) async throws -> Collection {
+        let inputs = coins.map { $0.map(\.commit).sorted() }
+        var params: [String: JSONValue] = ["plan": true]
+        if let inputs { params["inputs"] = .array(inputs.map(JSONValue.string)) }
+        let plan = try await host.call("paycore.outputs.collect", .object(params))
+        let read = try Rules.call("view.collect", ["plan": plan, "chosen": inputs.map { .unsigned(UInt64($0.count)) } ?? .null])
+        guard let count = read["count"].uint, let amount = read["amount_text"].filled, let fee = read["fee_text"].filled else { throw RuleError("no_plan") }
+        return Collection(count: count, amountText: amount, feeText: fee, quote: plan, inputs: inputs)
+    }
+
+    /// One payment of the wallet to itself, for exactly the plan that was shown.
+    public func collect(_ collection: Collection) async -> Confirmation {
+        var params: [String: JSONValue] = ["quote": collection.quote]
+        if let inputs = collection.inputs { params["inputs"] = .array(inputs.map(JSONValue.string)) }
+        do {
+            _ = try await host.call("paycore.outputs.collect", .object(params), wait: .sign)
+            return .done
+        } catch let error as HostError {
+            if case .refused(let name, _, _) = error, name != "unknown_outcome" { return Rules.waitsForChain(error) ? .waits : .refused(error) }
+            return .unknown
+        } catch { return .unknown }
     }
 
     public func keep(_ commit: String, _ on: Bool) async throws { _ = try await host.call("paycore.outputs.keep", ["commit": .string(commit), "on": .bool(on)]) }

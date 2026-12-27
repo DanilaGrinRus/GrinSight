@@ -57,7 +57,15 @@ struct SendView: View {
     /// Tor instead of the contact's channel, for this payment only.
     @State private var overTor = false
     @State private var replacing: String?
+    /// The owner's own choice of coins; off: the wallet chooses.
+    @State private var choosing = false
+    @State private var coins: [Wallet.Coin] = []
+    @State private var picked = Set<String>()
+    @State private var spendKept = false
+    /// What an exchange tells deposits apart by.
+    @State private var memo = ""
 
+    private var usesMemo: Bool { way != .contact && !memo.isEmpty }
     private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress } }
     private var withoutTor: Bool { session.torOff || session.connection?.isDirect == true }
 
@@ -77,7 +85,8 @@ struct SendView: View {
                     Button(percent + " %") { share(percent) }.controlSize(.small)
                 }
             }
-            Toggle(L("Fee from amount"), isOn: $includesFee)
+            .disabled(usesMemo)
+            Toggle(L("Fee from amount"), isOn: $includesFee).disabled(usesMemo)
             if way == .contact && !overTor { Toggle(L("Confirm the reply automatically"), isOn: $confirmsItself) }
             if !model.concealed, let reserved = session.home.balance?.reservedText { Hint(L("In reserve: {} GRIN, held by unfinished payments.", reserved)) }
             if let price, priced == form {
@@ -88,6 +97,10 @@ struct SendView: View {
             } else if !priceNote.isEmpty {
                 Hint(priceNote)
             }
+            DisclosureGroup(L("Choose the outputs to pay with"), isExpanded: $choosing) {
+                CoinPicker(coins: coins, picked: $picked, spendKept: $spendKept).padding(.top, 8)
+            }
+            if way != .contact && replacing == nil { exchangeMemo }
             if !session.home.ready && !session.home.soon { Hint(Say.wait(session.home.wait)) }
             ErrorLine(text: error)
             Button(sending ? L("Sending…") : L("Send")) { Task { await send() } }
@@ -98,7 +111,33 @@ struct SendView: View {
         }
         .onAppear { fill() }
         .task(id: form) { await ask() }
+        .task(id: choosing) {
+            guard choosing else { return picked = [] }
+            do { coins = try await session.wallet.coins().list } catch { self.error = Say.error(error) }
+        }
         .interactiveDismissDisabled(sending)
+    }
+
+    /// An exchange that takes everybody's GRIN at one address knows whose it is
+    /// by the decimals of the sum, so nothing may change that sum.
+    private var exchangeMemo: some View {
+        DisclosureGroup(L("How to send to Gate (MEMO)")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Hint(L("Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."))
+                TextField(L("Your MEMO on Gate"), text: $memo).textFieldStyle(.roundedBorder)
+                    .onChange(of: memo) {
+                        let sum = Rules.amount(typedAmount, memo: memo)
+                        if !sum.isEmpty { typedAmount = sum }
+                        if usesMemo { includesFee = false }
+                    }
+                if usesMemo {
+                    Hint(Rules.isMemo(memo, of: typedAmount) ? L("The decimals of {} GRIN are your MEMO.", typedAmount)
+                        : L("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."))
+                }
+                Hint(L("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."))
+            }
+            .padding(.top, 8)
+        }
     }
 
     @ViewBuilder private var recipient: some View {
@@ -152,7 +191,12 @@ struct SendView: View {
     /// The whole form when it can be priced. The price belongs to exactly it.
     private var form: Wallet.SendForm? {
         guard let amount = try? Rules.amount(typed: typedAmount), let recipient = try? readRecipient() else { return nil }
-        return Wallet.SendForm(amount: amount, includesFee: includesFee, lowerToFit: true, recipient: recipient,
+        let chosen = choosing ? coins.filter { picked.contains($0.commit) } : []
+        if chosen.contains(where: \.kept) && !spendKept { return nil }
+        // a sum with a MEMO goes exactly as typed or not at all
+        if usesMemo && (includesFee || !Rules.isMemo(memo, of: typedAmount)) { return nil }
+        return Wallet.SendForm(amount: amount, includesFee: includesFee, lowerToFit: !usesMemo, recipient: recipient,
+                               inputs: chosen.map(\.commit).sorted(), spendKept: spendKept,
                                confirmsItself: way == .contact && !overTor && confirmsItself)
     }
 

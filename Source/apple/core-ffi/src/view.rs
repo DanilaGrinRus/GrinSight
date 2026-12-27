@@ -472,9 +472,20 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
 }
 
 /// `outputs`: `paycore.outputs.list`.
+/// What gathering coins into one comes to: `plan` of `paycore.outputs.collect`,
+/// `chosen` how many the owner ticked, or null for all of them.
+pub(crate) fn collect(args: &Value) -> Answer {
+    let plan = args.get("plan").ok_or("bad_call")?;
+    let chosen = number(args, "chosen");
+    let (count, into, fee) = (number(plan, "inputs").ok_or("no_plan")?, nano(plan, "amount").map_err(|_| "no_plan")?, nano(plan, "fee").map_err(|_| "no_plan")?);
+    if into == 0 || count < if chosen.is_some() { 1 } else { 2 } || chosen.is_some_and(|chosen| chosen != count) { return Err("no_plan"); }
+    Ok(json!({ "count": count, "amount_text": amount(into), "fee_text": amount(fee) }))
+}
+
 pub(crate) fn outputs(args: &Value) -> Answer {
     Ok(Value::Array(list(args, "outputs").iter().map(|out| json!({
         "commit": out.get("commit").and_then(Value::as_str).unwrap_or_default(),
+        "nano": nano(out, "amount").unwrap_or(0).to_string(), "main_account": out.get("main_account").and_then(Value::as_bool), "path": number(out, "key_index"),
         "amount_text": amount(nano(out, "amount").unwrap_or(0)), "height": number(out, "height"),
         "state": match out.get("state").and_then(Value::as_str) {
             Some(state @ ("spendable" | "reserved" | "immature")) => state,
@@ -630,5 +641,15 @@ mod tests {
         assert!(rows[0]["address"]["full"].as_str().is_some_and(|a| a.starts_with("tgrin1")));
         let outs = ask("view.outputs", json!({"outputs":[{"commit":"x", "amount":"5", "state":"tomorrow"}]})).unwrap_or(Value::Null);
         assert_eq!(outs[0]["state"].as_str(), Some("held"));
+    }
+
+    #[test]
+    fn a_plan_for_other_coins_is_no_plan() {
+        let plan = |chosen: Value, inputs: u64| ask("view.collect", json!({"plan": {"inputs": inputs, "amount": "5000000000", "fee": "20000000"}, "chosen": chosen}));
+        assert_eq!(plan(json!(2), 2).map(|read| read["fee_text"].clone()), Ok(json!("0.02")));
+        assert_eq!((plan(json!(2), 3), plan(Value::Null, 1)), (Err("no_plan"), Err("no_plan")));
+        assert_eq!(ask("amount.sum", json!({"nano": ["1000000000", "500000000"]})), Ok(json!("1.50")));
+        assert_eq!(ask("amount.sum", json!({"nano": [u64::MAX.to_string(), "1"]})), Err("bad_call"));
+        assert_eq!(ask("table.csv", json!({"rows": [["a", "1\u{202f}000.00"]], "sums": [1]})), Ok(json!("\u{feff}\"a\";\"1000.00\"\r\n")));
     }
 }

@@ -38,6 +38,7 @@ enum Page: String, CaseIterable, Identifiable {
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
+    @State private var switching: Place.Slot?
 
     var body: some View {
         @Bindable var session = session
@@ -61,6 +62,7 @@ struct MainView: View {
             .navigationTitle((session.page ?? .home).title)
         }
         .sheet(item: $session.sheet) { SheetView(sheet: $0) }
+        .sheet(item: $switching) { SwitchView(slot: $0) }
     }
 
     @ViewBuilder private var detail: some View {
@@ -79,7 +81,9 @@ struct MainView: View {
 
     private var foot: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(model.currentTitle).font(.callout.bold()).lineLimit(1)
+            if let others = model.others, !others.isEmpty {
+                Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.accessibilityLabel(L("Wallet"))
+            } else { Text(model.currentTitle).font(.callout.bold()).lineLimit(1) }
             if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(.orange) }
             Button(L("Lock the wallet")) { Task { await model.lock() } }
         }
@@ -95,6 +99,29 @@ struct MainView: View {
         }
         .padding(12)
         .background(Color.secondary.opacity(0.12))
+    }
+}
+
+/// Another wallet, with its password: the open one is locked first.
+private struct SwitchView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let slot: Place.Slot
+    @State private var password = ""
+
+    var body: some View {
+        Panel(title: model.title(slot)) {
+            Hint(L("The open wallet locks first. Then this one opens with its password."))
+            PasswordField(L("Password"), text: $password) { open() }
+            Button(L("Open")) { open() }.buttonStyle(.borderedProminent).disabled(password.isEmpty)
+        }
+    }
+
+    private func open() {
+        guard !password.isEmpty else { return }
+        let secret = taken($password)
+        dismiss()
+        Task { await model.switchTo(slot.number, password: secret) }
     }
 }
 
@@ -396,6 +423,7 @@ struct PaymentsView: View {
     @Environment(Session.self) private var session
     @State private var filter = Filter.all
     @State private var search = ""
+    @State private var error = ""
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, incoming, outgoing
@@ -431,10 +459,27 @@ struct PaymentsView: View {
                     Button(L("Show them again")) { session.hideHistory(through: nil) }
                 }
             }
+            HStack {
+                WorkButton(L("Save the payments to a file"), prominent: false) { await save() }.disabled(shown.isEmpty || session.historyStale)
+                ErrorLine(text: error)
+            }
             List(shown) { PaymentRow(payment: $0) }
                 .overlay { if shown.isEmpty { Text(L("No payments yet")).foregroundStyle(.secondary) } }
         }
         .padding(16)
         .searchable(text: $search, prompt: Text(L("Find")))
+    }
+
+    /// What is on the screen, as a file for a table program. The time is about
+    /// right only: the chain tells the block, one a minute.
+    private func save() async {
+        let head = [L("Block"), L("About when (UTC)"), L("Direction"), L("With whom"), L("Sum, GRIN"), L("Fee, GRIN"), L("State"), L("Payment ID")]
+        let clock = ISO8601DateFormatter()
+        clock.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate, .withSpaceBetweenDateAndTime]
+        let rows = shown.map { payment in
+            [(payment.block ?? payment.byBlock).map { String($0) } ?? "", payment.around.map { clock.string(from: $0) } ?? "", payment.incoming ? L("Incoming") : L("Outgoing"),
+             Say.who(payment), payment.amountText, payment.feeText ?? "", Say.state(payment), payment.op ?? payment.slate]
+        }
+        do { error = await Platform.save(Data(try Rules.table([head] + rows, sums: [4, 5]).utf8), name: "grinsight-payments.csv") ?? "" } catch { self.error = Say.error(error) }
     }
 }

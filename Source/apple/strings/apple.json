@@ -19,16 +19,6 @@
     "tr": "Slatepack, ödeme isteği, fatura ya da adres. Cüzdan onu okur ve siz izin vermeden önce ödemeyi gösterir.",
     "zh": "Slatepack、付款请求、账单或地址。钱包会先读取并显示付款，之后才由您批准。"
   },
-  "A coin marked “not to be spent” is left alone by payments.": {
-    "de": "Ein als „nicht ausgeben“ markierter Coin wird von Zahlungen nicht angerührt.",
-    "es": "Los pagos no usan una moneda marcada como «no gastar».",
-    "fr": "Une pièce marquée « à ne pas dépenser » n’est pas utilisée par les paiements.",
-    "ja": "「使わない」と印を付けたコインは支払いに使われません。",
-    "ko": "“쓰지 않음”으로 표시한 코인은 결제에 사용되지 않습니다.",
-    "ru": "Монету с пометкой «не тратить» платежи не трогают.",
-    "tr": "“Harcanmasın” diye işaretlenen coine ödemeler dokunmaz.",
-    "zh": "标记为“不花费”的币不会被用于付款。"
-  },
   "A contact card. Open it in the previous version of the window for now.": {
     "de": "Eine Kontaktkarte. Öffnen Sie sie vorerst in der bisherigen Version des Fensters.",
     "es": "Una tarjeta de contacto. Ábrela por ahora en la versión anterior de la ventana.",
@@ -229,6 +219,16 @@
     "tr": "Yarıda kalan ödemeyi kapat",
     "zh": "关闭中断的付款"
   },
+  "Collected. The money is on its way to one output.": {
+    "de": "Gesammelt. Das Geld ist unterwegs zu einem Output.",
+    "es": "Reunido. El dinero va camino de una sola salida.",
+    "fr": "Rassemblé. L’argent est en route vers une seule sortie.",
+    "ja": "まとめました。お金は一つのアウトプットに向かっています。",
+    "ko": "모았습니다. 돈이 하나의 출력으로 이동 중입니다.",
+    "ru": "Собрано. Деньги в пути на один выход.",
+    "tr": "Toplandı. Para tek bir çıktıya doğru yolda.",
+    "zh": "已归集。资金正在转入一个输出。"
+  },
   "Comes back": {
     "de": "Kommt zurück",
     "es": "Vuelve",
@@ -289,6 +289,16 @@
     "tr": "Yazışmak ve kişilerden ödeme almak için bir mesaj anahtarı oluşturun.",
     "zh": "创建消息密钥，即可与人通信并接收联系人的付款。"
   },
+  "Direction": {
+    "de": "Richtung",
+    "es": "Dirección",
+    "fr": "Sens",
+    "ja": "方向",
+    "ko": "방향",
+    "ru": "Направление",
+    "tr": "Yön",
+    "zh": "方向"
+  },
   "Each part by itself": {
     "de": "Jeder Teil einzeln",
     "es": "Cada parte por separado",
@@ -318,6 +328,16 @@
     "ru": "Комиссия биржи",
     "tr": "Borsa ücreti",
     "zh": "交易所手续费"
+  },
+  "Fee, GRIN": {
+    "de": "Gebühr, GRIN",
+    "es": "Comisión, GRIN",
+    "fr": "Frais, GRIN",
+    "ja": "手数料、GRIN",
+    "ko": "수수료, GRIN",
+    "ru": "Комиссия, GRIN",
+    "tr": "Ücret, GRIN",
+    "zh": "手续费，GRIN"
   },
   "Hidden payments: {}": {
     "de": "Ausgeblendete Zahlungen: {}",
@@ -738,6 +758,16 @@
     "ru": "Маршрут",
     "tr": "Yol",
     "zh": "路由"
+  },
+  "Save the payments to a file": {
+    "de": "Zahlungen in eine Datei speichern",
+    "es": "Guardar los pagos en un archivo",
+    "fr": "Enregistrer les paiements dans un fichier",
+    "ja": "支払いをファイルに保存",
+    "ko": "결제를 파일로 저장",
+    "ru": "Сохранить платежи в файл",
+    "tr": "Ödemeleri dosyaya kaydet",
+    "zh": "将付款保存到文件"
   },
   "Send directly: relays see the address of this computer": {
     "de": "Direkt senden: Relays sehen die Adresse dieses Computers",
@@ -1548,6 +1578,16 @@
     "ru": "Приходят ли платежи на адрес, пока неизвестно.",
     "tr": "Adrese ödeme gelip gelmediği henüz bilinmiyor.",
     "zh": "尚不清楚发往该地址的付款能否到达。"
+  },
+  "With whom": {
+    "de": "Mit wem",
+    "es": "Con quién",
+    "fr": "Avec qui",
+    "ja": "相手",
+    "ko": "상대",
+    "ru": "С кем",
+    "tr": "Kiminle",
+    "zh": "对方"
   },
   "You can change this later under Connection.": {
     "de": "Das können Sie später unter „Verbindung“ ändern.",

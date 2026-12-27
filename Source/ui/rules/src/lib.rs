@@ -31,6 +31,7 @@ pub mod peers;
 pub mod recognise;
 pub mod send;
 pub mod steps;
+pub mod table;
 pub mod trouble;
 
 use serde_json::Value;

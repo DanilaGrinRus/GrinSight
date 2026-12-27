@@ -201,33 +201,36 @@ struct DeleteView: View {
     }
 }
 
-struct CoinsView: View {
-    @Environment(Session.self) private var session
-    @State private var coins: [Wallet.Coin] = []
-    @State private var error = ""
-    @State private var loaded = false
+/// The coins to pay with, ticked by the owner.
+struct CoinPicker: View {
+    let coins: [Wallet.Coin]
+    @Binding var picked: Set<String>
+    @Binding var spendKept: Bool
+
+    private var chosen: [Wallet.Coin] { coins.filter { picked.contains($0.commit) } }
 
     var body: some View {
-        Panel(title: L("My coins")) {
-            Hint(L("A coin marked “not to be spent” is left alone by payments."))
-            ErrorLine(text: error)
-            if loaded && coins.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 8) {
+            if coins.isEmpty { Hint(L("The wallet has no outputs yet")) }
             ForEach(coins) { coin in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(coin.amountText + " GRIN").monospacedDigit()
-                        Text(state(coin)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle(L("Not to be spent"), isOn: Binding(get: { coin.kept }, set: { keep(coin, $0) })).toggleStyle(.switch)
+                Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
+                    Text(coin.amountText + " GRIN · " + Say.coin(coin) + (coin.kept ? " · " + L("marked “not to be spent”") : ""))
                 }
+                .disabled(!coin.canBeSpent)
+            }
+            if !chosen.isEmpty { Text(L("Chosen: ") + Rules.sum(chosen) + " GRIN").font(.callout.bold()) }
+            if chosen.contains(where: \.kept) {
+                Hint(L("You chose an output you marked “not to be spent”. It is spent only if you say so here, for this payment."))
+                Toggle(L("Spend it in this payment"), isOn: $spendKept)
             }
         }
-        .task { await read() }
+        // the word is for one choice: another choice needs it again
+        .onChange(of: picked) { spendKept = false }
     }
+}
 
-    private func state(_ coin: Wallet.Coin) -> String {
-        let block = coin.height.map { L("block {}", spaced($0)) } ?? ""
+extension Say {
+    static func coin(_ coin: Wallet.Coin) -> String {
         let words: String
         switch coin.state {
         case "spendable": words = L("Available")
@@ -235,20 +238,113 @@ struct CoinsView: View {
         case "immature": words = L("a block reward that cannot be spent yet")
         default: words = L("cannot be spent now")
         }
-        return block.isEmpty ? words : block + " · " + words
+        return (coin.height.map { L("block {}", spaced($0)) + " · " } ?? "") + words
+    }
+}
+
+/// The coins of the wallet: the owner's marks, and several made one.
+struct CoinsView: View {
+    @Environment(Session.self) private var session
+    @State private var coins = Wallet.Coins.none
+    @State private var picked = Set<String>()
+    @State private var plan: Wallet.Collection?
+    @State private var error = ""
+    @State private var done = ""
+    @State private var loaded = false
+
+    private var hidden: Int { coins.list.filter { $0.standard == false }.count }
+    private var ticked: [Wallet.Coin] { coins.list.filter { picked.contains($0.commit) && $0.canBeSpent && !$0.kept } }
+
+    var body: some View {
+        Panel(title: L("Manage coins")) {
+            Hint(L("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."))
+            ErrorLine(text: error)
+            if loaded && coins.list.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(.secondary) }
+            ForEach(coins.list) { coin in
+                HStack {
+                    Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(coin.amountText + " GRIN").monospacedDigit()
+                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(!coin.canBeSpent || coin.kept || plan != nil)
+                    Spacer()
+                    Toggle(L("Not to be spent"), isOn: Binding(get: { coin.kept }, set: { keep(coin, $0) })).toggleStyle(.switch).disabled(plan != nil)
+                }
+            }
+            Divider()
+            Text(L("Many small outputs")).font(.headline)
+            Hint(L("Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."))
+            if !done.isEmpty { Hint(done) }
+            if let plan { confirm(plan) } else { ask }
+        }
+        .task { await read() }
+        .onChange(of: picked) { plan = nil }
+    }
+
+    @ViewBuilder private var ask: some View {
+        if hidden > 0 {
+            Hint(L("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", String(hidden)))
+            if !coins.standardReady { Hint(L("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.")) }
+        }
+        if !ticked.isEmpty {
+            WorkButton(L("Move the selected to the standard wallet paths (m/0/0/n)"), prominent: false) { await prepare(ticked) }.disabled(!coins.standardReady)
+        } else if hidden > 0 {
+            WorkButton(L("Move to the standard wallet paths (m/0/0/n)"), prominent: false) { await prepare(coins.list.filter { $0.standard == false && $0.canBeSpent && !$0.kept }) }
+                .disabled(!coins.standardReady)
+        }
+        WorkButton(L("Collect all into one"), prominent: false) { await prepare(nil) }
+    }
+
+    private func confirm(_ plan: Wallet.Collection) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Collect {} outputs into one of {} GRIN? The fee is {} GRIN. It is one transaction: whoever looks at the chain sees that these outputs had one owner, and that cannot be taken back. Marked outputs are left alone.",
+                   String(plan.count), plan.amountText, plan.feeText))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                WorkButton(L("Collect")) { await collect(plan) }
+                Button(L("Cancel")) { self.plan = nil }
+            }
+        }
+        .panelled()
+    }
+
+    private func prepare(_ chosen: [Wallet.Coin]?) async {
+        done = ""
+        do {
+            plan = try await session.wallet.planCollection(chosen)
+            error = ""
+        } catch let error as RuleError where error.code == "no_plan" {
+            self.error = L("The wallet did not return a collection plan.")
+        } catch { self.error = Say.error(error) }
+    }
+
+    private func collect(_ collection: Wallet.Collection) async {
+        error = ""
+        switch await session.wallet.collect(collection) {
+        case .done: done = L("Collected. The money is on its way to one output.")
+        case .waits: error = Say.wait("catch_up")
+        case .refused(let why): error = Say.error(why)
+        case .unknown: error = L("The wallet did not answer in time, so the result is unknown. Look at the payment's state before trying again.")
+        }
+        plan = nil
+        picked = []
+        await read()
+        session.refresh()
     }
 
     private func read() async {
         do {
             coins = try await session.wallet.coins()
             loaded = true
-            error = ""
         } catch { self.error = Say.error(error) }
     }
 
     private func keep(_ coin: Wallet.Coin, _ on: Bool) {
         Task {
             do { try await session.wallet.keep(coin.commit, on) } catch { self.error = Say.error(error) }
+            picked.remove(coin.commit)
             await read()
             session.refresh()
         }
