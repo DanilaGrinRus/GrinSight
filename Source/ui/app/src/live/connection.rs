@@ -1749,7 +1749,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         // owner's existing private bridge lines just as a foreground recheck does.
         let bridge = choice.clone().or_else(|| {
             if saved.is_some() { return None; }
-            bridge_choice().filter(|(mode, _)| kind != CheckKind::Setup || matches!(mode, Mode::Own | Mode::WebTunnel))
+            bridge_choice()
         });
         let keep_partial = saved.as_ref().filter(|_| status.using_builtin_fallback()
             && matches!(kind, CheckKind::Setup | CheckKind::Foreground)).map(|(mode, _)| *mode);
@@ -1766,7 +1766,8 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
             let mut planned = plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
                 blocked, with(|f| f.tor_program));
             planned.retain(|attempt| ticked(ways, attempt.mode));
-            planned
+            // `bridge` is what was saved for a wallet without a route in use
+            fly_ui_rules::route::saved_first(planned.into(), |attempt| attempt.mode, Mode::Direct, bridge.as_ref().map(|(mode, _)| *mode)).into()
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.bridge_program_failed = false;

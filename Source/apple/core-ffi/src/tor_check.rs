@@ -156,7 +156,7 @@ impl Route {
 
 /// The ways to try, in order. The owner's own lines are the only way when they
 /// are the chosen one: private bridges are never replaced by bare Tor.
-fn plan(saved: Option<Mode>, blocked: bool, ticked: &[Mode]) -> VecDeque<Mode> {
+fn plan(saved: Option<Mode>, blocked: bool, ticked: &[Mode]) -> Vec<Mode> {
     if saved == Some(Mode::Own) { return [Mode::Own].into(); }
     [Mode::Direct, Mode::WebTunnel, Mode::Obfs4, Mode::Snowflake, Mode::Meek].into_iter()
         .filter(|mode| ticked.contains(mode) && !(blocked && *mode == Mode::Direct)).collect()
@@ -249,16 +249,16 @@ fn start(args: &Value) -> Answer {
     if let Some((mode @ (Mode::Own | Mode::WebTunnel), lines)) = &chosen {
         if !(*mode == Mode::WebTunnel && lines.trim().is_empty()) { tor::check_own(lines, *mode).map_err(code)?; }
     }
-    // a private file waiting for its first receipt must not start a bare Tor
+    // bridges saved for a wallet without a route in use must not start a bare Tor
     let kept = if chosen.is_none() && route.mode.is_none() {
         crate::place::path(args, "profile").ok().and_then(|profile| tor::file(&profile)).filter(|file| file.is_file())
-            .map(|file| tor::load(&file)).filter(|(mode, _)| matches!(mode, Mode::Own | Mode::WebTunnel))
+            .map(|file| tor::load(&file)).filter(|(mode, _)| *mode != Mode::Direct)
     } else { None };
     let ways = match (&chosen, &kept) {
         (Some((mode, _)), _) => [*mode].into(),
-        (None, Some((mode, _))) if *mode == Mode::Own || ticked.contains(mode) => [*mode].into(),
-        (None, Some(_)) => VecDeque::new(),
-        (None, None) => plan(route.mode, flag(args, "blocked"), &ticked),
+        // private lines are the only way
+        (None, Some((mode @ (Mode::Own | Mode::WebTunnel), _))) => if *mode == Mode::Own || ticked.contains(mode) { [*mode].into() } else { VecDeque::new() },
+        (None, saved) => fly_ui_rules::route::saved_first(plan(route.mode, flag(args, "blocked"), &ticked), |mode| *mode, Mode::Direct, saved.as_ref().map(|(mode, _)| *mode)).into(),
     };
     if ways.is_empty() { return Err("no_ways"); }
     let check = Check {
@@ -801,6 +801,12 @@ mod tests {
         let mut wrong = args.clone();
         wrong["choice"] = json!({"way": "own", "lines": "hello"});
         assert_eq!(ask("tor.start", wrong), Err("not_a_bridge"));
+        // saved built-in bridges: with only bare Tor ticked there is no way left
+        ask("tor.keep", json!({"profile": first, "bridges": tor::file_text(Mode::Obfs4, "").map_err(|_| "obfs4")?}))?;
+        let mut only = args.clone();
+        only["ways"] = json!(["tor"]);
+        only["profile"] = json!(first);
+        assert_eq!(ask("tor.start", only), Err("no_ways"));
         ask("tor.start", args)?;
         let began = Instant::now();
         while ask("tor.state", json!({}))?["phase"] == "running" && began.elapsed() < Duration::from_secs(20) { std::thread::sleep(Duration::from_millis(20)); }
