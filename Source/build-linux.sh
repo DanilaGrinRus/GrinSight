@@ -126,7 +126,7 @@ done
 say "building (glibc 2.28)"
 # The builder lock remains held through packaging. Keep Cargo artifacts
 # separate from the temporary source tree and package staging.
-CHROOT_CACHE=/root/grinsight-cargo
+CHROOT_CACHE=${GRINSIGHT_LINUX_CACHE:-/root/grinsight-cargo} # a path inside the Debian 10 root
 CACHE="$OLD$CHROOT_CACHE"
 mkdir -p "$CACHE"
 unset FORCE_SKIA_BUILD FORCE_SKIA_BINARIES_DOWNLOAD DOCS_RS SKIA_DEBUG \
@@ -154,29 +154,49 @@ if [[ $PHASE == all ]]; then
 fi
 core_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" core)
 ui_jobs=$(python3 "$SOURCE/tools-release/build-jobs.py" ui)
-say "Cargo jobs: core=$core_jobs ui=$ui_jobs"
+lanes=$(python3 "$SOURCE/tools-release/build-jobs.py" lanes)
+[[ $lanes == 1 ]] || core_jobs=4
+say "Cargo jobs: core=$core_jobs in $lanes lanes, ui=$ui_jobs"
 chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR="$7/target"
   build_dir=$2
   export CARGO_BUILD_JOBS="$5"
   b() {
     local t=$SECONDS
     (cd "$build_dir/src/$1" && shift && cargo build --release --locked --offline --timings -q "$@")
-    echo "  built in $((SECONDS - t)) s"
+    echo "  $1 built in $((SECONDS - t)) s"
+  }
+  # Each lane keeps its own folder, see tools-release/build-lanes.ps1. Their programs are copied to the first one.
+  lane() { # number, then the function that builds it
+    export CARGO_TARGET_DIR="$CARGO_TARGET_DIR-$1"
+    "$2"
   }
   flags=()
   [[ -z "$3" ]] || flags+=(--features "$3")
-  b paycore/host --bin fly-paycore-host "${flags[@]}"
-  if [[ $1 != check-ui ]]; then
-    b chain/fly-chain --bin fly-chain
-    b transport/mailbox-nostr --bin fly-mailbox
-    b transport/board-nostr --bin fly-board
-    if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
-    b onion --bin fly-onion
+  phase=$1 exchange=$4 lanes=$8
+  first() {
+    b paycore/host --bin fly-paycore-host "${flags[@]}"
+    if [[ $phase != check-ui && $exchange == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
+  }
+  second() { b chain/fly-chain --bin fly-chain; b transport/board-nostr --bin fly-board; }
+  third() { b transport/mailbox-nostr --bin fly-mailbox; b onion --bin fly-onion; }
+  if [[ $phase == check-ui ]]; then first
+  elif [[ $lanes == 1 ]]; then first; (lane 1 second); (lane 2 third)
+  else
+    (first) & p0=$!
+    (lane 1 second) & p1=$!
+    (lane 2 third) & p2=$!
+    failed=0
+    for p in $p0 $p1 $p2; do wait $p || failed=1; done
+    [[ $failed == 0 ]] || exit 1
+  fi
+  if [[ $phase != check-ui ]]; then
+    cp "$CARGO_TARGET_DIR-1/release/fly-chain" "$CARGO_TARGET_DIR-1/release/fly-board" \
+       "$CARGO_TARGET_DIR-2/release/fly-mailbox" "$CARGO_TARGET_DIR-2/release/fly-onion" "$CARGO_TARGET_DIR/release/"
   fi
   if [[ $1 == core ]]; then exit 0; fi
   b ui/app --jobs "$6" --features qa-tools --bin fly-ui
   cp "$7/target/release/fly-ui" "$build_dir/qa-compat"
-  b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
+  b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE" "$lanes"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
 layout_check="$SRC/ui/app/layout/check.py"

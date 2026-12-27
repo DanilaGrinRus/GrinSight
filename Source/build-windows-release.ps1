@@ -12,6 +12,7 @@ $source = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 . (Join-Path $source 'tools-release\windows-crt.ps1')
 . (Join-Path $source 'tools-release\windows-skia.ps1')
+. (Join-Path $source 'tools-release\build-lanes.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $windowsTarget = 'x86_64-pc-windows-msvc'
@@ -24,14 +25,15 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE -and $Phase -ne 'Core') {
 $hostFeatures = @()
 if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($WithExchange) { $hostFeatures += 'exchange-orkoswap' }
-$jobs = @(
-    @{crate='paycore\host'; target='target-core'; bin='fly-paycore-host'; features=$hostFeatures},
-    @{crate='chain\fly-chain'; target='target-core'; bin='fly-chain'},
-    @{crate='onion'; target='target-core'; bin='fly-onion'},
-    @{crate='transport\mailbox-nostr'; target='target-core'; bin='fly-mailbox'},
-    @{crate='transport\board-nostr'; target='target-core'; bin='fly-board'})
-if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='target-core'; bin='fly-exchange'} }
-if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-core'; bin='fly-ui'} }
+$programs = @(
+    @{crate='paycore\host'; bin='fly-paycore-host'; features=$hostFeatures; lane=0},
+    @{crate='chain\fly-chain'; bin='fly-chain'; lane=1},
+    @{crate='transport\mailbox-nostr'; bin='fly-mailbox'; lane=2},
+    @{crate='onion'; bin='fly-onion'; lane=2},
+    @{crate='transport\board-nostr'; bin='fly-board'; lane=1})
+if ($WithExchange) { $programs += @{crate='transport\exchange-orkoswap'; bin='fly-exchange'; lane=0} }
+# The window uses the CRT differently. In a shared folder both sides would discard each other's libraries.
+$jobs = if ($Phase -ne 'Core') { @(@{crate='ui\app'; target='target-ui'; bin='fly-ui'}) } else { @() }
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $previousNativeFlags = $env:_CL_
@@ -58,16 +60,21 @@ try {
     $env:_CL_ = ($previousNativeFlags + ' ' + (ConvertFrom-Json -InputObject $native)).Trim()
     $skiaEnvironment = $null
     try {
+        $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=+crt-static')) -join $flagSeparator
+        Invoke-GrinSightLanes -Target (Join-Path $cargoRoot 'target-core') -Triple $windowsTarget -Logs $cargoRoot -Builds @(
+            $programs | ForEach-Object {
+                $extra = @('--bin', $_.bin)
+                if ($_.features) { $extra += '--features', ($_.features -join ',') }
+                @{name=$_.bin; dir=(Join-Path $source $_.crate); bin="$($_.bin).exe"; cargo=$extra; lane=$_.lane}
+            })
         foreach ($job in $jobs) {
             Push-Location (Join-Path $source $job.crate)
             try {
                 $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
-                $features = if ($job.features) { @('--features', ($job.features -join ',')) } else { @() }
+                $features = @()
                 $ui = $job.bin -eq 'fly-ui'
-                $crt = if ($ui) { '-crt-static' } else { '+crt-static' }
-                $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', "target-feature=$crt")) -join $flagSeparator
-                $kind = if ($ui) { 'ui' } else { 'core' }
-                $limit = & py -3 "$source\tools-release\build-jobs.py" $kind
+                $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=-crt-static')) -join $flagSeparator
+                $limit = & py -3 "$source\tools-release\build-jobs.py" ui
                 if ($LASTEXITCODE -ne 0 -or $limit -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
                 if ($ui) {
                     Copy-GrinSightCrt -Destination $stage
@@ -101,7 +108,7 @@ try {
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
         OutputDir=$stage
-        WindowExe="$cargoRoot\target-core\$windowsTarget\release\fly-ui.exe"
+        WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
         HostExe="$cargoRoot\target-core\$windowsTarget\release\fly-paycore-host.exe"
         ChainExe="$cargoRoot\target-core\$windowsTarget\release\fly-chain.exe"
         MailboxExe="$cargoRoot\target-core\$windowsTarget\release\fly-mailbox.exe"

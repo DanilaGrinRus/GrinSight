@@ -147,17 +147,18 @@ if ($env:GRINSIGHT_WITH_EXCHANGE -and $env:GRINSIGHT_WITH_EXCHANGE -notin '0','1
 $hostFeatures = @()
 if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
-$hostFlags = '--bin fly-paycore-host'
-if ($hostFeatures) { $hostFlags += ' --features ' + ($hostFeatures -join ',') }
-$chainFlags = if ($M51Acceptance) { '--features m51-acceptance' } else { '' }
+$hostFlags = @('--bin', 'fly-paycore-host')
+if ($hostFeatures) { $hostFlags += '--features', ($hostFeatures -join ',') }
+$chainFlags = if ($M51Acceptance) { @('--features', 'm51-acceptance') } else { @() }
+. (Join-Path $core 'tools-release\build-lanes.ps1')
 $coreJobs = @(
-    @{name='host'; dir="$core\paycore\host"; flags=$hostFlags},
-    @{name='chain'; dir="$core\chain\fly-chain"; flags=$chainFlags},
-    @{name='mailbox'; dir="$core\transport\mailbox-nostr"; flags='--bin fly-mailbox'},
-    @{name='onion'; dir="$core\onion"; flags='--bin fly-onion'},
-    @{name='board'; dir="$core\transport\board-nostr"; flags='--bin fly-board'}
+    @{name='host'; dir="$core\paycore\host"; bin='fly-paycore-host'; cargo=$hostFlags; lane=0},
+    @{name='chain'; dir="$core\chain\fly-chain"; bin='fly-chain'; cargo=$chainFlags; lane=1},
+    @{name='mailbox'; dir="$core\transport\mailbox-nostr"; bin='fly-mailbox'; cargo=@('--bin', 'fly-mailbox'); lane=2},
+    @{name='onion'; dir="$core\onion"; bin='fly-onion'; cargo=@('--bin', 'fly-onion'); lane=2},
+    @{name='board'; dir="$core\transport\board-nostr"; bin='fly-board'; cargo=@('--bin', 'fly-board'); lane=1}
 )
-if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; flags='--bin fly-exchange'} }
+if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; bin='fly-exchange'; cargo=@('--bin', 'fly-exchange'); lane=0} }
 $pathCheck = Join-Path $core 'tools-release\build-paths.py'
 if (-not $NoBuild) {
     $encoded = & py -3 $pathCheck json $root
@@ -167,20 +168,7 @@ if (-not $NoBuild) {
     $env:CARGO_ENCODED_RUSTFLAGS = ($releaseFlags + @('-L', "native=$stub")) -join [char]31
     foreach ($t in $targets) {
         $triple = $t.triple
-        $workers = & py -3 "$core\tools-release\build-jobs.py" core
-        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
-        foreach ($job in $coreJobs) {
-            $name, $dir, $extra = $job.name, $job.dir, $job.flags
-            $env:CARGO_TARGET_DIR = $coreTarget
-            $started = Get-Date
-            $part = Join-Path $out "build-$name-$triple.log"
-            Push-Location $dir
-            cmd /c "cargo build --release --locked --offline --jobs $workers --timings --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
-            $code = $LASTEXITCODE
-            Pop-Location
-            Say "$name $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
-            if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
-        }
+        Invoke-GrinSightLanes -Target $coreTarget -Triple $triple -Logs $out -Builds $coreJobs 6>&1 | ForEach-Object { Say "$_" }
         if ($CoreOnly) { continue }
         # Both Cargo and the pinned Skia binary input are offline.
         $workers = & py -3 "$core\tools-release\build-jobs.py" ui

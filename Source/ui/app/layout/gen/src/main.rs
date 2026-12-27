@@ -297,7 +297,12 @@ impl Division {
             new.push_str(&format!("{n} = {{ incremental = false, debug = 0{units} }}\n"));
         }
         new.push_str("\n[profile.release.package]\n");
-        names.iter().for_each(|n| new.push_str(&format!("{n} = {{ opt-level = \"z\" }}\n")));
+        // One unit each keeps the copies of shared code that every crate gets few: smaller and not
+        // slower, as the crates already run beside each other. The main window is waited for alone.
+        for n in &names {
+            let units = if n == "fly-ui-window-app" { "" } else { ", codegen-units = 1" };
+            new.push_str(&format!("{n} = {{ opt-level = \"z\"{units} }}\n"));
+        }
         write(workspace, &(new + TO + tail))?;
         println!("the division has changed: Cargo.lock follows with `cargo metadata --offline`");
         Ok(())

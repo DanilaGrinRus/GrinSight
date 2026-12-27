@@ -150,61 +150,61 @@ fly-ui-windows = { incremental = false, debug = 0 }
 fly-ui-layout = { incremental = false, debug = 0 }
 
 [profile.release.package]
-fly-ui-base = { opt-level = "z" }
-fly-ui-part-activityblock = { opt-level = "z" }
-fly-ui-part-activityjournal = { opt-level = "z" }
-fly-ui-part-bearbridges = { opt-level = "z" }
-fly-ui-part-bearrelays = { opt-level = "z" }
-fly-ui-part-boardcompose = { opt-level = "z" }
-fly-ui-part-boardpanel = { opt-level = "z" }
-fly-ui-part-boardthread = { opt-level = "z" }
-fly-ui-part-bookrow = { opt-level = "z" }
-fly-ui-part-chatbox = { opt-level = "z" }
-fly-ui-part-chatpage = { opt-level = "z" }
-fly-ui-part-choice = { opt-level = "z" }
-fly-ui-part-connectionsetupcard = { opt-level = "z" }
-fly-ui-part-contactcardface = { opt-level = "z" }
-fly-ui-part-contactissuev2 = { opt-level = "z" }
-fly-ui-part-contactmovev2 = { opt-level = "z" }
-fly-ui-part-contactpreviewv2 = { opt-level = "z" }
-fly-ui-part-contactscard = { opt-level = "z" }
-fly-ui-part-contactsheet = { opt-level = "z" }
-fly-ui-part-contactssheet = { opt-level = "z" }
-fly-ui-part-createpage = { opt-level = "z" }
-fly-ui-part-dashboard = { opt-level = "z" }
-fly-ui-part-dealssheet = { opt-level = "z" }
-fly-ui-part-exchangesheet = { opt-level = "z" }
-fly-ui-part-formerror = { opt-level = "z" }
-fly-ui-part-fundingsteps = { opt-level = "z" }
-fly-ui-part-glauxofferconfirmation = { opt-level = "z" }
-fly-ui-part-glauxsheet = { opt-level = "z" }
-fly-ui-part-linkcard = { opt-level = "z" }
-fly-ui-part-listingcard = { opt-level = "z" }
-fly-ui-part-login = { opt-level = "z" }
-fly-ui-part-minersheet = { opt-level = "z" }
-fly-ui-part-moduleswindow = { opt-level = "z" }
-fly-ui-part-newwalletsheet = { opt-level = "z" }
-fly-ui-part-onboardingwindow = { opt-level = "z" }
-fly-ui-part-peoplepage = { opt-level = "z" }
-fly-ui-part-placepicker = { opt-level = "z" }
-fly-ui-part-receivesheet = { opt-level = "z" }
-fly-ui-part-relayoptions = { opt-level = "z" }
-fly-ui-part-requisitescard = { opt-level = "z" }
-fly-ui-part-securitysheet = { opt-level = "z" }
-fly-ui-part-sendcontactpicker = { opt-level = "z" }
-fly-ui-part-settingssheet = { opt-level = "z" }
-fly-ui-part-switchrow = { opt-level = "z" }
-fly-ui-part-syncsheet = { opt-level = "z" }
-fly-ui-part-textbox = { opt-level = "z" }
-fly-ui-part-tillsheet = { opt-level = "z" }
-fly-ui-part-walletactions = { opt-level = "z" }
-fly-ui-part-welcomesheet = { opt-level = "z" }
-fly-ui-window-addressbookwindow = { opt-level = "z" }
+fly-ui-base = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-activityblock = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-activityjournal = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-bearbridges = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-bearrelays = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-boardcompose = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-boardpanel = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-boardthread = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-bookrow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-chatbox = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-chatpage = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-choice = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-connectionsetupcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactcardface = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactissuev2 = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactmovev2 = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactpreviewv2 = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactscard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-contactssheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-createpage = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-dashboard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-dealssheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-formerror = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-fundingsteps = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-glauxofferconfirmation = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-glauxsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-linkcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-listingcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-login = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-minersheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-moduleswindow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-newwalletsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-onboardingwindow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-placepicker = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-receivesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-relayoptions = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-requisitescard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-securitysheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-sendcontactpicker = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-settingssheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-switchrow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-syncsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-tillsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-walletactions = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-welcomesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-window-addressbookwindow = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-app = { opt-level = "z" }
-fly-ui-window-chatwindow = { opt-level = "z" }
-fly-ui-window-modulesapart = { opt-level = "z" }
-fly-ui-windows = { opt-level = "z" }
-fly-ui-layout = { opt-level = "z" }
+fly-ui-window-chatwindow = { opt-level = "z", codegen-units = 1 }
+fly-ui-window-modulesapart = { opt-level = "z", codegen-units = 1 }
+fly-ui-windows = { opt-level = "z", codegen-units = 1 }
+fly-ui-layout = { opt-level = "z", codegen-units = 1 }
 # fly-ui-gen writes to here
 
 # Daily UI validation only. Use the development profile's split codegen.
