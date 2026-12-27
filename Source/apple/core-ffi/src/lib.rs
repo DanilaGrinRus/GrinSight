@@ -32,8 +32,12 @@ mod wallets;
 #[allow(dead_code)]
 #[path = "../../../ui/app/src/tor.rs"]
 mod tor;
+#[allow(dead_code)]
+#[path = "../../../ui/app/src/contact_card.rs"]
+mod contact_card;
 
 mod calls;
+mod card;
 mod helper;
 mod place;
 mod release;

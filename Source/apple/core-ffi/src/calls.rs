@@ -189,6 +189,7 @@ fn dispatch(name: &str, args: &Value) -> Answer {
         _ => match name.strip_prefix("place.") {
             Some(place) => crate::place::answer(place, args),
             None => match name.split_once('.') {
+                Some(("card", rest)) => crate::card::answer(rest, args),
                 Some(("release", rest)) => crate::release::answer(rest, args),
                 Some(("tor", rest)) => crate::tor_check::answer(rest, args),
                 _ => Err("unknown_call"),
