@@ -12507,3 +12507,15 @@ msgstr "Sizin değiştirdikleriniz"
 
 msgid "Detailed view"
 msgstr "Ayrıntılı görünüm"
+
+msgid "Ready in {}"
+msgstr "Hazır: {}"
+
+msgid "Switch to Tor"
+msgstr "Tor'a geç"
+
+msgid "Switch to a direct connection"
+msgstr "Doğrudan bağlantıya geç"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Tor üzerinden IP adresiniz görünmez, ancak her şey daha yavaş yüklenir."

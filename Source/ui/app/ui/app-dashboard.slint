@@ -520,7 +520,10 @@ export component Dashboard inherits Rectangle {
                             }
                             flow-status := Rectangle {
                                 min-width: 72px;
-                                preferred-width: root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px;
+                                private property <bool> timed: root.one-good && !Gauge.timing && Gauge.clock != "";
+                                // the time of the check is never cut off
+                                preferred-width: max(root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px,
+                                    self.timed ? status-line.preferred-width : 0px);
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
                                 border-color: Theme.accent;
@@ -528,11 +531,11 @@ export component Dashboard inherits Rectangle {
                                 accessible-role: button;
                                 // The same one word as on a phone; how long the check took is
                                 // said only while nothing is wrong
-                                private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
+                                private property <string> status: self.timed
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
                                 accessible-action-default => { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); }
-                                HorizontalLayout {
+                                status-line := HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
                                     spacing: 6px;
@@ -543,8 +546,10 @@ export component Dashboard inherits Rectangle {
                                         border-radius: 4px;
                                         background: root.one-good ? Theme.state-ok : root.active-problems > 0 ? Theme.warn : Theme.muted;
                                     } }
-                                    Text {
-                                        text: root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
+                                    status-text := Text {
+                                        // beside the green mark a short word is enough; in a narrow window the time alone
+                                        text: flow-status.timed ? (root.width < 980px ? Gauge.clock : @tr("Ready in {}", Gauge.clock))
+                                            : root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
                                         color: root.one-good || root.active-problems > 0 ? Theme.text : Theme.muted;
                                         font-size: root.width < 980px ? 12px : 13px;
                                         vertical-alignment: center;

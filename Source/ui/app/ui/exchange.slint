@@ -1391,7 +1391,7 @@ export component ExchangePanel inherits Card {
         alignment: start;
         HorizontalLayout {
             spacing: 8px;
-            MarketHeading { text: "OrkoSwap"; vertical-alignment: center; }
+            MarketHeading { text: "OrkoSwap"; vertical-alignment: center; horizontal-stretch: 1; }
             if Marketplace.exchange-enabled: ModuleRoute { service: 2; }
             if Marketplace.exchange-enabled && Marketplace.can-snapshot: IconBtn {
                 sign: Deal.refresh;

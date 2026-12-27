@@ -385,7 +385,14 @@ fn dispatch(action: impl FnOnce(&Marketplace<'_>)) {
 fn forward(window: &ModulesApart) {
     let view = window.global::<Marketplace>();
     view.on_open_apart(|| dispatch(|m| m.invoke_open_apart()));
-    // The main window alone handles route changes and direct consent.
+    // The question about Tor is asked where its button is. The main window alone
+    // keeps the consent and changes the route.
+    let check = window.global::<ConnectionCheck>();
+    check.on_remember_ip(|on| { if let Some(app) = main_app() { app.global::<ConnectionCheck>().invoke_remember_ip(on); } sync(); });
+    check.on_set_module_route(|id, direct, accepted| {
+        if let Some(app) = main_app() { app.global::<ConnectionCheck>().invoke_set_module_route(id, direct, accepted); }
+        sync();
+    });
     view.on_network_center(|service| with_main(|m| m.invoke_network_center(service)));
     view.on_reload_board(|| dispatch(|m| m.invoke_reload_board()));
     view.on_ask_relays(|| dispatch(|m| m.invoke_ask_relays()));
@@ -1276,6 +1283,16 @@ mod tests {
             assert!(window.window().is_visible());
             assert_eq!(a.get_thread_draft(), "unsent");
         }
+        // the question is asked in this window, the main one makes the change
+        let switched = Rc::new(RefCell::new(Vec::new()));
+        let seen = switched.clone();
+        check.on_set_module_route(move |id, direct, accepted| seen.borrow_mut().push((id, direct, accepted)));
+        let here = window.global::<ConnectionCheck>();
+        here.invoke_ask_module(5, false);
+        assert!(here.get_reviewing() && !check.get_reviewing() && switched.borrow().is_empty());
+        here.invoke_cancel_review();
+        here.invoke_set_module_route(5, false, false);
+        assert_eq!(switched.take(), vec![(5, false, false)]);
         app.invoke_cover(true);
         a.invoke_network_center(2);
         assert!(!check.get_center_open() && !called.get());

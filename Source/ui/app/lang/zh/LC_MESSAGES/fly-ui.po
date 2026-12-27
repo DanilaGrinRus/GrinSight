@@ -12507,3 +12507,15 @@ msgstr "您更改过的设置"
 
 msgid "Detailed view"
 msgstr "详细视图"
+
+msgid "Ready in {}"
+msgstr "用时 {}"
+
+msgid "Switch to Tor"
+msgstr "切换到 Tor"
+
+msgid "Switch to a direct connection"
+msgstr "切换到直连"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "经由 Tor 时您的 IP 不可见，但加载会更慢。"

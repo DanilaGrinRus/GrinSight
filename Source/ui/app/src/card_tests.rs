@@ -2817,8 +2817,8 @@ fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box
         Ok(())
     };
     review(&|| check.invoke_choose_nostr(true), "Direct connection", "nostr")?;
-    review(&|| check.invoke_choose_module(5, true), "Apply", "5")?;
-    review(&|| check.invoke_choose_module(2, true), "Apply", "2")?;
+    review(&|| check.invoke_ask_module(5, true), "Switch to a direct connection", "5")?;
+    review(&|| check.invoke_ask_module(2, true), "Switch to a direct connection", "2")?;
     market.set_exchange_enabled(false);
     check.set_exchange_wants_direct(true);
     market.invoke_network_center(2);

@@ -12507,3 +12507,15 @@ msgstr "Von Ihnen geändert"
 
 msgid "Detailed view"
 msgstr "Ausführliche Ansicht"
+
+msgid "Ready in {}"
+msgstr "Fertig in {}"
+
+msgid "Switch to Tor"
+msgstr "Zu Tor wechseln"
+
+msgid "Switch to a direct connection"
+msgstr "Zur Direktverbindung wechseln"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Über Tor ist Ihre IP nicht sichtbar, aber alles lädt langsamer."

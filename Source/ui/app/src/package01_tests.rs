@@ -859,6 +859,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.set_files_path(r"C:\sample\wallet".into());
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_guard_path(r"C:\sample\guard".into());
     for page in [1, 4, 5] {
         app.set_page(page);
@@ -1084,6 +1085,7 @@ fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error
     app.set_live(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 1440));
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_checkpoint_export_result("Save cancelled.".into());
     button(&app, "Settings")?.invoke_accessible_default_action();
     button(&app, "Recovery")?.invoke_accessible_default_action();
@@ -1108,6 +1110,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.global::<ReleaseNews>().set_version("0.5.2".into());
     app.show()?;
     const WIDTH: usize = 1280;

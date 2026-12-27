@@ -12507,3 +12507,15 @@ msgstr "変更した設定"
 
 msgid "Detailed view"
 msgstr "詳細表示"
+
+msgid "Ready in {}"
+msgstr "{} で完了"
+
+msgid "Switch to Tor"
+msgstr "Tor に切り替える"
+
+msgid "Switch to a direct connection"
+msgstr "直接接続に切り替える"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Tor 経由では IP は見えませんが、読み込みは遅くなります。"

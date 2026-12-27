@@ -1536,6 +1536,9 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             market.set_modules_view(1);
             market.set_tab(1);
             shot("5-board")?;
+            check.invoke_ask_module(5, false);
+            shot("9-ask-tor")?;
+            check.invoke_cancel_review();
             market.set_tab(0);
             market.set_modules_open(false);
             market.set_exchange_open(true);

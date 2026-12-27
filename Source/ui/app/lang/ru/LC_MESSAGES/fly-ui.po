@@ -6535,3 +6535,15 @@ msgstr "Вы изменили"
 
 msgid "Detailed view"
 msgstr "Подробный вид"
+
+msgid "Ready in {}"
+msgstr "Готово за {}"
+
+msgid "Switch to Tor"
+msgstr "Переключить на Tor"
+
+msgid "Switch to a direct connection"
+msgstr "Переключить на прямое соединение"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Через Tor ваш IP не виден, но всё загружается медленнее."

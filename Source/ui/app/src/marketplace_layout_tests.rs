@@ -327,11 +327,26 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     check.set_uses_tor(true);
     m.set_board_search("unsent".into());
     paint();
-    button(&app, "Network center · Classifieds · Directly")?.invoke_accessible_default_action();
-    paint();
-    assert!(check.get_center_open() && !check.get_reviewing());
+    // the way is switched where its button is: a question, and nothing before the answer
+    let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = switched.clone();
+    check.on_set_module_route(move |id, direct, accepted| seen.borrow_mut().push((id, direct, accepted)));
+    for (route, name, answer, sent) in [("direct", "Directly", "Switch to Tor", (5, false, false)),
+        ("tor", "via Tor", "Switch to a direct connection", (5, true, true))] {
+        m.set_board_route(route.into());
+        paint();
+        for agrees in [false, true] {
+            button(&app, &format!("Connection · Classifieds · {name}"))?.invoke_accessible_default_action();
+            paint();
+            assert!(check.get_reviewing() && !check.get_center_open() && switched.borrow().is_empty(), "{route}");
+            button(&app, if agrees { answer } else { "Cancel" })?.invoke_accessible_default_action();
+            paint();
+            assert!(!check.get_reviewing(), "{route}");
+            assert_eq!(switched.take(), if agrees { vec![sent] } else { vec![] }, "{route}");
+        }
+    }
+    m.set_board_route("direct".into());
     assert!(configured.borrow().is_empty());
-    check.set_center_open(false);
     paint();
     assert_eq!(m.get_board_search(), "unsent");
     m.set_modules_open(false);
@@ -865,7 +880,7 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     m.set_exchange_ready(true);
     m.set_exchange_route("direct".into());
     paint();
-    button(&app, "Network center · Exchange · Directly")?.invoke_accessible_default_action();
+    button(&app, "Connection · Exchange · Directly")?.invoke_accessible_default_action();
     paint();
     assert_eq!(requested.get(), 2);
     assert!(m.get_exchange_open() && configured.borrow().is_empty());

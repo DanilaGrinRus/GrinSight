@@ -12507,3 +12507,15 @@ msgstr "Modifié par vous"
 
 msgid "Detailed view"
 msgstr "Vue détaillée"
+
+msgid "Ready in {}"
+msgstr "Prêt en {}"
+
+msgid "Switch to Tor"
+msgstr "Passer par Tor"
+
+msgid "Switch to a direct connection"
+msgstr "Passer en connexion directe"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Via Tor, votre IP est masquée, mais tout se charge plus lentement."

@@ -455,7 +455,7 @@ export component SettingsSheet inherits Sheet {
         // Cache the moving content, never the scroll viewport or an unbounded list.
         cache-rendering-hint: !Device.phone && self.height > root.height
             && self.width <= 1024phx && self.height <= 2048phx;
-        spacing: root.narrow ? 12px : 18px;
+        spacing: !root.full ? 0px : root.narrow ? 12px : 18px;
         // The phone grid leaves room for translated category names.
         VerticalLayout {
             row: 0;

@@ -349,6 +349,11 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
             let text: slint::SharedString = slint::platform::Key::Back.into();
             app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
             app.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            // the windows answer, the newest one is chosen, and it goes back
+            for _ in 0..5 {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                slint::platform::update_timers_and_animations();
+            }
             crate::keys_tests::draw(&window);
             assert_eq!(app.get_sheet(), 16, "{width}: {name} leads back to the settings");
             assert!(row("theme").is_ok(), "{width}: {name}");
@@ -371,9 +376,12 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
         assert!(by_id("SettingsSheet::category-button").is_some() && row("theme").is_err(), "{width}");
         settings.set_detailed(false);
         app.set_sheet(0);
+        crate::keys_tests::draw(&window);
         // a search opens the section it has found
         app.global::<Commands>().set_settings_pane(3);
         app.set_sheet(16);
+        // tall enough for the whole section: what is scrolled away is not looked for
+        window.set_size(slint::PhysicalSize::new(width, 2000));
         crate::keys_tests::draw(&window);
         assert!(shows("Always send by hand"), "{width}");
         assert!(by_id("SettingsSheet::category-button").is_some(), "{width}: the sections");
@@ -395,6 +403,87 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
         assert!(fresh.global::<Settings>().invoke_save(), "{start}");
     }
     assert!(std::fs::read_to_string(dir.path().join("new.txt"))?.lines().any(|line| line == "view=simple"));
+    app.hide()?;
+    Ok(())
+}
+
+/// The time the check took stands in the header whole, in every language and
+/// window: it was once cut off in Russian.
+#[test]
+fn the_time_of_the_check_is_never_cut_off() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_time_of_the_check_is_never_cut_off");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.set_wallet_name("A rather long wallet name".into());
+    app.set_verified_good(true);
+    app.show()?;
+    let gauge = app.global::<crate::ui::Gauge>();
+    gauge.set_timing(false);
+    for language in ["en", "ru", "de", "fr", "es", "tr", "ja", "ko", "zh"] {
+        crate::set_language(&app, language);
+        for seconds in [7, 274, 3599, 43_199] {
+            let clock = crate::live::span_words(seconds);
+            gauge.set_clock(clock.as_str().into());
+            let width_at = |width: u32| -> Result<f32, Box<dyn std::error::Error>> {
+                window.set_size(slint::PhysicalSize::new(width, 860));
+                crate::keys_tests::draw(&window);
+                let text = ElementHandle::find_by_element_type_name(&app, "Text")
+                    .find(|text| text.id().is_some_and(|id| id.ends_with("::status-text"))).ok_or("no state in the header")?;
+                let words = text.accessible_label().unwrap_or_default();
+                assert!(words.contains(&clock), "{language}/{width}: {words:?} does not tell {clock:?}");
+                Ok(text.size().width)
+            };
+            for (whole, windows) in [(1900, vec![980, 1000, 1280]), (979, vec![780, 900])] {
+                let needs = width_at(whole)?;
+                for width in windows {
+                    let has = width_at(width)?;
+                    assert!(has + 0.5 >= needs, "{language}/{width}: {clock:?} has {has} of {needs}");
+                }
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// People who have published their contact are a tab of the board, beside the
+/// listings, and its name fits in every language.
+#[test]
+fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::people_are_a_tab_of_the_board");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    let tab = |name: &str| ElementHandle::find_by_element_id(&app, &format!("BoardTabs::board-{name}")).next().ok_or_else(|| format!("no tab {name}"));
+    for (width, phone) in [(360u32, true), (1280, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(slint::PhysicalSize::new(width, 860));
+        for language in ["en", "ru", "de", "fr", "es", "tr", "ja", "ko", "zh"] {
+            crate::set_language(&app, language);
+            market.invoke_open_service(1);
+            crate::keys_tests::draw(&window);
+            let (feed, people) = (tab("feed")?, tab("people")?);
+            assert_eq!((feed.accessible_checked(), people.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
+            assert!(people.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
+            people.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(market.get_people() && market.get_tab() == 1, "{language}/{width}");
+            assert_eq!(tab("people")?.accessible_checked(), Some(true), "{language}/{width}");
+            tab("feed")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!market.get_people(), "{language}/{width}");
+        }
+        market.set_modules_open(false);
+        crate::keys_tests::draw(&window);
+    }
     app.hide()?;
     Ok(())
 }

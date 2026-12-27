@@ -758,8 +758,16 @@ export component ModuleRoute inherits Btn {
     text: !root.on ? @tr("Off") : root.path-name == "direct" ? @tr("Directly")
         : root.path-name == "tor" ? (root.unavailable ? @tr("Tor unavailable") : @tr("via Tor"))
         : @tr("Offline");
-    accessible-label: @tr("Network center") + " · " + (root.board ? @tr("Classifieds") : @tr("Exchange")) + " · " + self.text;
-    clicked => { Marketplace.network-center(root.service); }
+    accessible-label: @tr("Connection") + " · " + (root.board ? @tr("Classifieds") : @tr("Exchange")) + " · " + self.text;
+    // Working, it is switched here and now. Off, being set up, or in a wallet that
+    // works without Tor there is nothing to switch to: the network center tells why.
+    private property <bool> switchable: root.on && ConnectionCheck.uses-tor && !ConnectionCheck.pending
+        && (root.path-name == "direct" || root.path-name == "tor");
+    horizontal-stretch: 0;
+    clicked => {
+        if root.switchable { ConnectionCheck.ask-module(root.service, root.path-name == "tor"); }
+        else { Marketplace.network-center(root.service); }
+    }
 }
 
 export component ModuleSettings inherits VerticalLayout {
@@ -1130,30 +1138,38 @@ component ListingCard inherits Rectangle {
 
 // One navigation model for the main window, detached board and phone.
 component BoardTabs inherits GridLayout {
+    // three tabs above two; the signs would leave too little for the words
     in property <bool> compact;
     spacing: 5px;
-    Segment {
-        row: 0; col: 0;
-        text: @tr("Feed"); leading-icon: Icons.announce;
+    board-feed := Segment {
+        row: 0; col: 0; colspan: root.compact ? 2 : 1;
+        text: @tr("Feed"); leading-icon: root.compact ? "" : Icons.announce;
         selected: Marketplace.tab == 1 && !Marketplace.people;
         clicked => { Marketplace.people = false; Marketplace.pick(1); }
     }
+    // those who have published their contact, to be found
+    board-people := Segment {
+        row: 0; col: root.compact ? 2 : 1; colspan: root.compact ? 2 : 1;
+        text: @tr("People"); leading-icon: root.compact ? "" : Icons.person;
+        selected: Marketplace.tab == 1 && Marketplace.people;
+        clicked => { Marketplace.people = true; Marketplace.pick(1); }
+    }
     Segment {
-        row: 0; col: 1;
-        text: @tr("Bookmarks"); leading-icon: "M5 3 H19 V21 L12 16 L5 21 Z";
+        row: 0; col: root.compact ? 4 : 2; colspan: root.compact ? 2 : 1;
+        text: @tr("Bookmarks"); leading-icon: root.compact ? "" : "M5 3 H19 V21 L12 16 L5 21 Z";
         selected: Marketplace.tab == 3;
         clicked => { Marketplace.pick(3); }
     }
     Segment {
-        row: root.compact ? 1 : 0; col: root.compact ? 0 : 2;
-        text: @tr("Mine"); leading-icon: Icons.file-text;
+        row: root.compact ? 1 : 0; col: root.compact ? 0 : 3; colspan: root.compact ? 3 : 1;
+        text: @tr("Mine"); leading-icon: root.compact ? "" : Icons.file-text;
         selected: Marketplace.tab == 2;
         clicked => { Marketplace.pick(2); }
     }
     Segment {
-        row: root.compact ? 1 : 0; col: root.compact ? 1 : 3;
+        row: root.compact ? 1 : 0; col: root.compact ? 3 : 4; colspan: root.compact ? 3 : 1;
         text: @tr("Replies") + Marketplace.board-count;
-        leading-icon: "M3 4 H21 V16 H12 L6 21 V16 H3 Z M7 9 H17 M7 12 H13";
+        leading-icon: root.compact ? "" : "M3 4 H21 V16 H12 L6 21 V16 H3 Z M7 9 H17 M7 12 H13";
         selected: Marketplace.tab == 4;
         clicked => { Marketplace.pick(4); }
     }
@@ -1381,10 +1397,6 @@ export component BoardPanel inherits Card {
                 vertical-alignment: center; horizontal-stretch: 1;
             }
             if !root.stacked: ModuleRoute { service: 5; }
-            if Device.phone: IconBtn {
-                sign: Icons.person; says: @tr("People");
-                clicked => { Marketplace.people = true; Marketplace.pick(1); }
-            }
             if root.stacked && Marketplace.board-available: IconBtn {
                 sign: Icons.eye-off; says: @tr("Hidden authors");
                 enabled: !Marketplace.board-requesting;
@@ -1412,7 +1424,6 @@ export component BoardPanel inherits Card {
                 clicked => { Marketplace.board-action("hidden", "", false); }
             }
         }
-        if Marketplace.board-enabled && Marketplace.people: MarketHeading { text: @tr("People"); }
         if Marketplace.board-enabled && Marketplace.board-wait != "" && Marketplace.board-phase != "consent": MarketText {
             text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
         }
@@ -1908,16 +1919,19 @@ export component BoardListingSheet inherits Sheet {
 // The acknowledgement belongs to this window and this route revision.
 export component RouteConfirmation inherits Sheet {
     private property <RouteChange> action: ConnectionCheck.request;
-    private property <bool> direct: root.action != RouteChange.enable-board && root.action != RouteChange.enable-exchange;
+    private property <bool> to-tor: root.action == RouteChange.board-tor || root.action == RouteChange.exchange-tor;
+    private property <bool> to-direct: root.action == RouteChange.board-route || root.action == RouteChange.exchange-route;
+    private property <bool> direct: !root.to-tor && root.action != RouteChange.enable-board && root.action != RouteChange.enable-exchange;
     private property <bool> enable-board: root.action == RouteChange.enable-board || root.action == RouteChange.enable-board-direct;
     private property <bool> enable-exchange: root.action == RouteChange.enable-exchange || root.action == RouteChange.enable-exchange-direct;
-    private property <bool> board: root.enable-board || root.action == RouteChange.board-route || root.action == RouteChange.allow-board;
-    private property <bool> exchange: root.enable-exchange || root.action == RouteChange.exchange-route || root.action == RouteChange.allow-exchange;
+    private property <bool> board: root.enable-board || root.action == RouteChange.board-route || root.action == RouteChange.board-tor || root.action == RouteChange.allow-board;
+    private property <bool> exchange: root.enable-exchange || root.action == RouteChange.exchange-route || root.action == RouteChange.exchange-tor || root.action == RouteChange.allow-exchange;
     private property <bool> address: root.action == RouteChange.address;
     private property <bool> custom: root.action == RouteChange.custom;
     private property <bool> resume-glaux: root.action == RouteChange.glaux-resume;
     title: root.enable-board ? @tr("Enable classifieds")
         : root.enable-exchange ? @tr("Enable exchange via OrkoSwap")
+        : root.to-tor || root.to-direct ? (root.board ? @tr("Classifieds") : @tr("Exchange")) + " · " + (root.to-tor ? @tr("Directly") : @tr("via Tor"))
         : root.exchange ? @tr("Reach the exchange without Tor")
         : root.board ? @tr("Allow direct classifieds")
         : root.address ? @tr("Address payments only")
@@ -1939,6 +1953,7 @@ export component RouteConfirmation inherits Sheet {
         text: root.action == RouteChange.enable-board-direct || root.action == RouteChange.enable-exchange-direct
             ? @tr("Direct connection") : ConnectionCheck.pending ? @tr("Off") : @tr("through Tor");
     }
+    if root.to-tor: MarketText { text: @tr("Through Tor your IP is hidden, but everything loads more slowly."); }
     if root.resume-glaux: MarketText {
         text: @tr("If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.");
         color: Theme.warn;
@@ -1950,12 +1965,13 @@ export component RouteConfirmation inherits Sheet {
             : @tr("Direct connections reveal your IP to the selected nodes or relays.");
         color: Theme.warn;
     }
-    if root.direct: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
+    if root.direct && !(root.to-direct && ConnectionCheck.ip-acknowledged): MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
     HorizontalLayout {
         spacing: 8px;
         Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.cancel-review(); } }
         Btn {
-            text: root.action == RouteChange.nostr ? @tr("Direct connection") : @tr("Apply");
+            text: root.to-tor ? @tr("Switch to Tor") : root.to-direct ? @tr("Switch to a direct connection")
+                : root.action == RouteChange.nostr ? @tr("Direct connection") : @tr("Apply");
             wrap-label: true;
             kind: BtnKind.primary;
             enabled: ConnectionCheck.review-current && !ConnectionCheck.busy

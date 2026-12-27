@@ -12507,3 +12507,15 @@ msgstr "직접 바꾼 설정"
 
 msgid "Detailed view"
 msgstr "자세히 보기"
+
+msgid "Ready in {}"
+msgstr "{} 만에 완료"
+
+msgid "Switch to Tor"
+msgstr "Tor로 전환"
+
+msgid "Switch to a direct connection"
+msgstr "직접 연결로 전환"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Tor를 거치면 IP가 드러나지 않지만 모든 것이 더 느리게 불러와집니다."
