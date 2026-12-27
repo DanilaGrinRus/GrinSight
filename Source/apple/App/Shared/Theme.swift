@@ -39,7 +39,7 @@ struct Palette: Sendable {
     private static func stops(_ colors: [(UInt32, CGFloat)]) -> [Gradient.Stop] { colors.map { Gradient.Stop(color: hex($0.0), location: $0.1) } }
 
     private init(bg: UInt32, card: UInt32, line: UInt32, strong: UInt32, text: UInt32, muted: UInt32, accent: UInt32, ink: UInt32, low: UInt32, high: UInt32, disabled: UInt32,
-                 light: Bool = false, backdrop: [(UInt32, CGFloat)]? = nil, swatch: [(UInt32, CGFloat)]? = nil) {
+                 light: Bool = false, button: UInt32? = nil, backdrop: [(UInt32, CGFloat)]? = nil, swatch: [(UInt32, CGFloat)]? = nil) {
         isLight = light
         self.bg = Self.hex(bg)
         self.card = Self.hex(card)
@@ -51,7 +51,7 @@ struct Palette: Sendable {
         self.low = Self.hex(low)
         self.high = Self.hex(high)
         self.disabled = Self.hex(disabled)
-        fill = Self.hex(light ? 0xF99D1B : accent)
+        fill = Self.hex(light ? 0xF99D1B : button ?? accent)
         onFill = Self.hex(light ? 0x0B2F40 : ink)
         edge = light ? Self.hex(0xA86200) : .clear
         // the colours of a state are the same in every dark theme
@@ -66,8 +66,8 @@ struct Palette: Sendable {
                                 low: 0x10433F, high: 0x473368, disabled: 0x6C798B,
                                 backdrop: [(0x10433F, 0), (0x11353A, 0.18), (0x101E2E, 0.43), (0x151A2C, 0.61), (0x2D2549, 0.83), (0x473368, 1)],
                                 swatch: [(0x26CFAA, 0), (0x4C9CBB, 0.42), (0x9772F1, 0.78), (0xC4A3FF, 1)])
-    static let forest = Palette(bg: 0x0B1F1D, card: 0x112F2C, line: 0x28514C, strong: 0x5A978E, text: 0xF6F3E6, muted: 0xA9C4BD, accent: 0xD6B43E, ink: 0x1D1700,
-                                low: 0x143A2C, high: 0x3A3413, disabled: 0x6A8881)
+    static let forest = Palette(bg: 0x0A1F15, card: 0x113021, line: 0x28543B, strong: 0x57996F, text: 0xF3F7EE, muted: 0xA8C6B1, accent: 0xA9D68C, ink: 0x0B2110,
+                                low: 0x0F3D2B, high: 0x1D4D2A, disabled: 0x678A74, button: 0x7CC576)
     static let day = Palette(bg: 0xF5ECC2, card: 0xFFFAF0, line: 0xDCCF9F, strong: 0x8A7F5A, text: 0x0B2F40, muted: 0x4D6069, accent: 0x064F6E, ink: 0xFFFAF0,
                              low: 0xEFE3AD, high: 0xFBDCA8, disabled: 0x717C7E, light: true)
     static let honey = Palette(bg: 0x0E0F10, card: 0x1B1C1E, line: 0x303236, strong: 0x4D5055, text: 0xF5F6F7, muted: 0xADB0B5, accent: 0xFFBF32, ink: 0x211500,
