@@ -12,7 +12,7 @@ def release_fixture(ver):
     base = f"{build.BASE}/releases"
     prefix = f"{base}/download/v{ver}/"
     names = [f"GrinSight-{ver}-{suffix}" for suffix in build.SUFFIXES] + ["PKGBUILD"]
-    if ver == "0.5.6":
+    if build.version(ver) >= (0, 5, 6, ""):
         names += [f"GrinSight-{ver}-linux-compat-{suffix}"
                   for suffix in ("amd64.deb", "x86_64.rpm", "x86_64.tar.gz")]
         names.append("PKGBUILD.compat")
@@ -44,6 +44,35 @@ class Downloads(unittest.TestCase):
                 self.assertEqual("PKGBUILD.compat" in html, ver == "0.5.6")
                 for name, (digest, _) in packages.items():
                     self.assertEqual(html.count(f'/download/v{ver}/{name}" data-sha="{digest}"'), 1)
+
+    def test_release_without_mac(self):
+        def checked(ver, mac):
+            release, files = release_fixture(ver)
+            if not mac:
+                name = f"GrinSight-{ver}-{build.MAC}"
+                release["assets"] = [a for a in release["assets"] if a["name"] != name]
+            with patch.object(build, "authenticate"):
+                return release, build.verified(release, lambda url, limit: files[url])[1]
+
+        with self.assertRaisesRegex(ValueError, "Missing or invalid asset"):
+            checked("0.6.5", False)
+        fresh, packages = checked("0.6.5T", False)
+        older, former = checked("0.6.5", True)
+        oldest, _ = checked("0.6.4", True)
+        self.assertEqual(len(packages), 11)
+        self.assertIs(build.newest_with_mac([fresh, oldest, older], "0.6.5T"), older)
+        with self.assertRaisesRegex(ValueError, "No earlier release"):
+            build.newest_with_mac([fresh], "0.6.5T")
+        digest, size = former[f"GrinSight-0.6.5-{build.MAC}"]
+        for page in ["index.html", "en/index.html"]:
+            source = (build.SITE / page).read_text(encoding="utf-8")
+            html = build.render(source, "0.6.5T", packages, page == "index.html", ("0.6.5", digest, size))
+            self.assertEqual(html.count(f'/download/v0.6.5/GrinSight-0.6.5-{build.MAC}" data-sha="{digest}"'), 1)
+            self.assertNotIn(f"GrinSight-0.6.5T-{build.MAC}", html)
+            self.assertEqual(html.count('class="asset"'), 12)
+            self.assertEqual(html.count(f'{build.BASE}/releases/tag/v0.6.5"'), 1)
+            with self.assertRaisesRegex(ValueError, "one source expected"):
+                build.render(source, "0.6.5T", packages, page == "index.html")
 
     def test_incomplete_or_mismatched_compat_files(self):
         for name in ["GrinSight-0.5.6-linux-compat-amd64.deb", "PKGBUILD.compat"]:

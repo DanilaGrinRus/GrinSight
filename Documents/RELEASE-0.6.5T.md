@@ -42,6 +42,8 @@
 
 ### Обновление
 
+Пакета для Mac в этом выпуске нет: окно для Mac мы пишем заново, оно выйдет отдельно. Пользуйтесь версией 0.6.5.
+
 Профиль 0.6.5 открывается как есть, и его можно снова открыть в 0.6.5. Формат профиля не менялся. Темы «Лес» и «День» прежняя версия не знает и покажет «Сияние».
 
 ### Проверка и ограничения
@@ -89,6 +91,8 @@ Four themes: Aurora, the dark green Forest, the light Day and the former B/W and
 - A long conversation in a minimised Android window no longer pushes out a payment request.
 
 ### Updating
+
+This release has no Mac package: we are writing a new window for the Mac, and it will come out separately. Keep using 0.6.5.
 
 A 0.6.5 profile opens as it is and can be opened in 0.6.5 again. The profile format has not changed. The former version does not know the Forest and Day themes and shows Aurora.
 
