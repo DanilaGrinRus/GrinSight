@@ -830,6 +830,7 @@ private struct AccountPart: View {
                 Hint(L("Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it."))
                 HStack {
                     WorkButton(L("Turn the exchange off")) {
+                        session.forgetExchangeWish()
                         await model.act(session) { if let now = try await session.wallet.turn(.exchange, on: false, direct: false, from: session.connection) { session.changed(now) } }
                         turningOff = false
                     }

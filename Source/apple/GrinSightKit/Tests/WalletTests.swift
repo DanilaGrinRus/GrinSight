@@ -140,6 +140,7 @@ final class WalletTests: XCTestCase {
                 // the reserve of the old payment counts only when that payment is named
                 case "paycore.send.quote": return params["expired_contact_op"] == "old" ? .result(Self.quote) : .refusal("insufficient_funds")
                 case "paycore.send.intent": return .result(["intent_id": .string(Self.op)])
+                case "paycore.wallet.chain_status": return .result(["state": "at_tip", "signing_wait": nil])
                 case "paycore.send.cancel": return cancelled
                 default: return .refusal("insufficient_funds")
                 }
@@ -158,6 +159,31 @@ final class WalletTests: XCTestCase {
             case .refused: XCTAssertEqual(prepares, 0)
             default: XCTFail("\(made)")
             }
+        }
+    }
+
+    func testTheOldPaymentStandsWhileTheNewOneCannotBeMade() async throws {
+        let form = Wallet.SendForm(amount: try Rules.amount(typed: "1,5"), includesFee: false, lowerToFit: true, recipient: .contact(try person("1", "grin1a", left: false)))
+        let cases: [(JSONValue, JSONValue, String)] = [
+            (["state": "unknown"], [:], "refused"),
+            (["state": "behind", "signing_wait": "preliminary"], [:], "refused"),
+            (["state": "at_tip"], ["transport": ["configured": true, "phase": "starting"]], "transport_starting"),
+        ]
+        for (chain, status, why) in cases {
+            let host = FakeHost { method, _ in
+                switch method {
+                case "paycore.send.quote": return .result(Self.quote)
+                case "paycore.send.intent": return .result(["intent_id": .string(Self.op)])
+                case "paycore.wallet.chain_status": return .result(chain)
+                case "host.status": return .result(status)
+                default: return .refusal("unexpected")
+                }
+            }
+            let wallet = Wallet(host: await connected(host))
+            let price = try await wallet.price(form, replacing: "old")
+            guard case .refused(let error) = await wallet.submit(form, price: price, replacing: "old") else { return XCTFail(why) }
+            XCTAssertEqual(error.name, why)
+            XCTAssertFalse(host.asked.contains("paycore.send.cancel"), why)
         }
     }
 

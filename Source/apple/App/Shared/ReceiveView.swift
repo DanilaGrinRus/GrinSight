@@ -97,7 +97,7 @@ struct ReceiveView: View {
                 session.note = L("The request is sent. It is in the conversation with this contact.")
             } else if let contact = session.contact(payer), let address = contact.address {
                 let request = try await session.wallet.issueRequest(amount, payer: address)
-                session.turn(from: window, to: .passOn(Session.PassOn(title: L("Payment request"), note: L("Send this request to the payer. Paste their payment text in Receive."), text: request)))
+                session.turn(from: window, to: .passOn(Session.PassOn(title: L("Payment request"), note: L("Send this request to the payer. Paste their payment text in Receive."), text: request, isKept: false)))
             } else {
                 let invoice = try await session.wallet.issueInvoice(amount)
                 session.turn(from: window, to: .passOn(Session.PassOn(title: L("Invoice for {} GRIN", amount.text),

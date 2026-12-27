@@ -357,6 +357,8 @@ public struct Wallet: Sendable {
             return .refused(error as? HostError ?? .gone)
         }
         if let replacing {
+            // what would refuse the new payment anyway is found out while the old one still stands
+            do { try await readyToReplace(for: form.recipient) } catch { return .refused(error as? HostError ?? .gone) }
             do { try await cancel(op: replacing) } catch {
                 // a lost answer may have cancelled it: the payments say so
                 return .refused(error as? HostError ?? .gone)
@@ -402,6 +404,16 @@ public struct Wallet: Sendable {
             }
         }
         return .prepared(op: op, slate: slate, slateID: id, tor: tor)
+    }
+
+    private func readyToReplace(for recipient: Recipient) async throws {
+        let chain = try await host.call("paycore.wallet.chain_status")
+        if chain["state"] == "unknown" || chain["signing_wait"] == "preliminary" || chain["signing_wait"] == "comparison" {
+            throw HostError.refused(name: "refused", code: 0, reason: "waiting for verified chain history before reserving inputs")
+        }
+        guard case .contact(let contact) = recipient, !contact.isGlaux else { return }
+        let channel = try await status().transport
+        if channel.configured, ["starting", "down"].contains(channel.phase) { throw HostError.refused(name: "transport_starting", code: 0, reason: "") }
     }
 
     /// The window has shown the payment: its receipt is not offered again.

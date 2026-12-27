@@ -322,6 +322,14 @@ public struct Connection: Sendable, Equatable {
         raw = value
     }
 
+    /// A reading begun before a choice may come after it: an older record of
+    /// the connection never takes the place of a newer one.
+    public static func latest(_ known: Connection?, _ read: Connection?) -> Connection? {
+        guard let read else { return known }
+        if let before = known?.revision, let now = read.revision, now < before { return known }
+        return read
+    }
+
     public var isPending: Bool { way == "pending" }
     public var isDirect: Bool { way == "direct" }
 }

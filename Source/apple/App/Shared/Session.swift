@@ -106,6 +106,8 @@ final class Session {
         var torOp: String?
         /// The payer's own text can be shown next to the reply.
         var senderSlateID: String?
+        /// The payments can show it again.
+        var isKept = true
     }
 
     let wallet: Wallet
@@ -205,6 +207,7 @@ final class Session {
         for _ in 0..<10 {
             if ended { return false }
             await read(first: true)
+            if ended { return false }
             if home.balance != nil {
                 loop = Task { [weak self] in await self?.follow() }
                 return true
@@ -234,7 +237,7 @@ final class Session {
         guard !ended else { return }
         home = look.home
         if let status = look.status {
-            connection = status.connection ?? connection
+            connection = Connection.latest(connection, status.connection)
             chain = status.chain
             transport = status.transport
             torOff = status.torOff
@@ -375,6 +378,7 @@ final class Session {
         if sheet?.id == window { return sheet = next }
         switch next {
         case nil: break
+        case .passOn(let text)? where !text.isKept: note = L("The request was ready while another window was open and is not kept. Create it again.")
         case .passOn(let text)?: note = L("Ready while another window was open: {}. Look for it in the payments.", text.title)
         default: note = L("Another window was opened meanwhile. Open the text once more.")
         }
@@ -482,7 +486,7 @@ final class Session {
                 turn(from: window, to: .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply)))
             case .payment:
                 if pack.hasPrefix("GRINSIGHT-REQUEST-1:") {
-                    try await open(bill: pack, isRequest: true)
+                    try await open(bill: pack, isRequest: true, from: window)
                 } else {
                     try await open(slate: pack, approval: nil)
                 }
@@ -532,7 +536,7 @@ final class Session {
         case "S1":
             turn(from: window, to: .incoming(read, approval))
         case "I1" where approval == nil:
-            try await open(bill: slate, isRequest: false)
+            try await open(bill: slate, isRequest: false, from: window)
         case "I1":
             note = L("This is an invoice. It is paid by its text: “Receive”, then paste the text.")
         case "S2" where approval == nil:
@@ -552,8 +556,7 @@ final class Session {
         }
     }
 
-    private func open(bill text: String, isRequest: Bool) async throws {
-        let window = sheet?.id
+    private func open(bill text: String, isRequest: Bool, from window: String?) async throws {
         let bill = try await wallet.reviewBill(text, isRequest: isRequest)
         if !isRequest, let op = bill.recordedOp {
             // paid before: its reply is given again, and nothing is paid twice
@@ -615,11 +618,14 @@ final class Session {
 
     func wish(directServices: Bool) { servicesWished = directServices ? Wallet.Wishes() : nil }
 
+    /// The owner turns the exchange off: the word given with the route is over.
+    func forgetExchangeWish() { servicesWished?.exchange = false }
+
     private func allowServices() async {
         // while the route is being checked the wish waits
         guard let wishes = servicesWished, let connection, !connection.isPending else { return }
         guard connection.isDirect || connection.profile == 2 else { return servicesWished = nil }
-        let left = await wallet.allowServicesDirectly(wishes)
+        let left = await wallet.allowServicesDirectly(wishes) { [weak self] in self?.servicesWished?.exchange == true }
         // another choice made meanwhile has its own wish
         if servicesWished == wishes { servicesWished = left.isEmpty ? nil : left }
     }

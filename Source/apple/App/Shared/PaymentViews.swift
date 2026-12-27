@@ -272,6 +272,9 @@ struct SendView: View {
     }
 
     private func ask() async {
+        // a price on the screen does not change under the owner's hand: a new
+        // block is no reason, a refusal takes it away before asking
+        if price != nil, priced == form { return }
         price = nil
         priceNote = ""
         guard let form else {

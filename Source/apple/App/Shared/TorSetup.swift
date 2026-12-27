@@ -338,7 +338,7 @@ struct SetupCard: View {
                     Button(L("Enter a new bridge…")) { session.page = .connection }
                     WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
                 }
-                Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."))
+                Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.") + " " + Say.servicesToo)
             }
             ErrorLine(text: error)
         }

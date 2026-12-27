@@ -1239,6 +1239,16 @@
     "tr": "Yayımlanıyor.",
     "zh": "正在发布。"
   },
+  "The request was ready while another window was open and is not kept. Create it again.": {
+    "de": "Die Anforderung war fertig, während ein anderes Fenster offen war, und wird nicht aufbewahrt. Erstellen Sie sie erneut.",
+    "es": "La solicitud estuvo lista mientras había otra ventana abierta y no se guarda. Créela de nuevo.",
+    "fr": "La demande était prête pendant qu’une autre fenêtre était ouverte et n’est pas conservée. Créez-la à nouveau.",
+    "ja": "別のウィンドウが開いている間に依頼が作成されましたが、保存されていません。もう一度作成してください。",
+    "ko": "다른 창이 열려 있는 동안 요청이 준비되었지만 저장되지 않았습니다. 다시 만드세요.",
+    "ru": "Запрос был готов, пока было открыто другое окно, и не сохранён. Создайте его ещё раз.",
+    "tr": "İstek başka bir pencere açıkken hazırlandı ve saklanmadı. Yeniden oluşturun.",
+    "zh": "在另一个窗口打开时请求已准备好，但未保存。请重新创建。"
+  },
   "The reserve is released and the recipient's reply will no longer be taken.": {
     "de": "Die Reserve wird freigegeben und die Antwort des Empfängers nicht mehr angenommen.",
     "es": "Se libera la reserva y ya no se aceptará la respuesta del destinatario.",

@@ -54,7 +54,8 @@ final class AppModel {
     @ObservationIgnored private var profile = ""
     @ObservationIgnored private var notes: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var locking = false
+    /// The latest unlocking. One that a lock has overtaken changes nothing more.
+    @ObservationIgnored private var attempt = 0
     /// The wallets made since the program started, by their folders.
     @ObservationIgnored private var made = Set<String>()
 
@@ -230,10 +231,13 @@ final class AppModel {
         guardRefused = false
         isUnlocking = true
         openingCancelled = false
+        attempt += 1
+        let mine = attempt
         defer {
-            isUnlocking = false
-            // a lock that follows a cancel goes on by itself
-            if !locking { busy = false }
+            if mine == attempt {
+                isUnlocking = false
+                busy = false
+            }
         }
         do {
             let opened = try await wallet.unlock(password: password, newGuard: newGuard)
@@ -289,12 +293,13 @@ final class AppModel {
     /// process says when it is locked, and one that does not is ended.
     func lock() async {
         guard session != nil else { return }
+        attempt += 1
+        isUnlocking = false
+        busy = false
         close()
         phase = .locked
         guard let wallet else { return }
         busy = true
-        locking = true
-        defer { locking = false }
         do {
             try await wallet.lock()
             busy = false
@@ -332,8 +337,8 @@ final class AppModel {
         guard phase == .locked, !busy, let place else { return "" }
         // The process holds the present place, which may be the empty one a
         // wallet comes back to: it ends first and is started on what is there.
-        await stop()
         busy = true
+        await stop()
         let moved = Result { try place.bringBack(wallets) }
         await run(current)
         do {
@@ -356,12 +361,14 @@ final class AppModel {
     func take(_ found: Place.Found) async -> String {
         let programs = Self.programs
         guard phase == .locked || choiceGone, !busy, let place = place ?? (try? Place.open(programs: programs, usual: true)) else { return "" }
+        busy = true
         await stop()
         var why = ""
         do { try await Task.detached { try place.take(found) }.value } catch let error as RuleError where error.code == "other_copy" {
             why = L("Close other copies of GrinSight and try again.")
         } catch { why = L("Could not open this profile. Search again.") }
         self.place = nil
+        busy = false
         phase = .starting
         await start()
         if !why.isEmpty {

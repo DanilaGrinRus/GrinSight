@@ -231,8 +231,10 @@ extension Wallet {
     /// The board and the exchange work directly too once the owner chose that,
     /// having read that they see this computer's address. What is off stays
     /// off. Gives what is still wanted: a service asks only once it has left
-    /// its old route, so the next round looks again.
-    public func allowServicesDirectly(_ wishes: Wishes) async -> Wishes {
+    /// its old route, so the next round looks again. The exchange takes the
+    /// permission only together with "on": `exchangeWanted` is asked right before,
+    /// so that it is not turned on again after the owner has turned it off.
+    public func allowServicesDirectly(_ wishes: Wishes, exchangeWanted: @MainActor @Sendable () -> Bool) async -> Wishes {
         var left = wishes
         if wishes.board, let board = try? await host.call("host.board.status") {
             let step = Self.step(on: board["available"].bool != false && board["enabled"].isTrue,
@@ -244,7 +246,7 @@ extension Wallet {
             let step = Self.step(on: exchange["available"].bool != false && exchange["enabled"].isTrue,
                                  allowed: exchange["route"].string == "direct", asks: exchange["reason"].string == "exchange_direct_consent")
             left.exchange = step.wait
-            if step.give {
+            if step.give, await exchangeWanted() {
                 left.exchange = (try? await host.call("host.exchange.configure", ["enabled": true, "confirmed": true, "direct_allowed": true])) == nil
             }
         }

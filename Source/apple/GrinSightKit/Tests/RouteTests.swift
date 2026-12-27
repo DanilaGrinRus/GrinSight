@@ -69,17 +69,29 @@ final class RouteTests: XCTestCase {
             }
         }
         let wallet = Wallet(host: await connected(host))
-        let left = await wallet.allowServicesDirectly(Wallet.Wishes())
+        let left = await wallet.allowServicesDirectly(Wallet.Wishes()) { true }
         XCTAssertEqual([left.board, left.exchange], [false, true], "the exchange has not left its old route yet")
         XCTAssertEqual(host.params("host.board.configure"), [["direct_allowed": true, "confirmed": true]])
         XCTAssertFalse(host.asked.contains("host.exchange.configure"))
         let off = FakeHost { _, _ in .result(["available": true, "enabled": false, "phase": "consent", "reason": "exchange_direct_consent"]) }
-        let none = await Wallet(host: await connected(off)).allowServicesDirectly(Wallet.Wishes())
+        let none = await Wallet(host: await connected(off)).allowServicesDirectly(Wallet.Wishes()) { true }
         XCTAssertTrue(none.isEmpty)
         XCTAssertFalse(off.asked.contains { $0.hasSuffix("configure") }, "what is off stays off")
         let refused = FakeHost { method, _ in method.hasSuffix("configure") ? .refusal("busy") : .result(["enabled": true, "phase": "consent", "reason": "exchange_direct_consent"]) }
-        let kept = await Wallet(host: await connected(refused)).allowServicesDirectly(Wallet.Wishes())
+        let kept = await Wallet(host: await connected(refused)).allowServicesDirectly(Wallet.Wishes()) { true }
         XCTAssertEqual(kept, Wallet.Wishes(), "asked again in the next round")
+        let late = FakeHost { _, _ in .result(["enabled": true, "phase": "ready", "reason": "exchange_direct_consent"]) }
+        _ = await Wallet(host: await connected(late)).allowServicesDirectly(Wallet.Wishes()) { false }
+        XCTAssertFalse(late.asked.contains("host.exchange.configure"), "turned off meanwhile")
+    }
+
+    func testAnOlderRecordNeverReplacesANewerOne() throws {
+        let old = try now()
+        let new = try XCTUnwrap(Connection(Self.connection(["revision": 8, "way": "direct"])))
+        XCTAssertEqual(Connection.latest(new, old), new)
+        XCTAssertEqual(Connection.latest(old, new), new)
+        XCTAssertEqual(Connection.latest(old, nil), old)
+        XCTAssertEqual(Connection.latest(nil, old), old)
     }
 
     func testBareTorStartsOnlyForWhoNeedsNoBridges() throws {
