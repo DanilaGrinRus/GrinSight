@@ -65,7 +65,7 @@ def main():
     record = actions.add_parser("record", help="Record packages produced by this build.")
     record.add_argument("version")
     record.add_argument("target", choices=("windows-x64", "linux-x86_64", "android-arm64",
-                                         "android-x86_64", "macos-universal", "macos-arm64", "source"))
+                                         "android-x86_64", "macos-universal", "macos-arm64", "macos-x64", "source"))
     record.add_argument("assets", nargs="+", type=Path)
     args = parser.parse_args()
     try:
