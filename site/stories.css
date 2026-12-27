@@ -82,6 +82,8 @@
 .grin-history.mining .story-intro{background:radial-gradient(ellipse at 18% 70%,#155252,transparent 50%),linear-gradient(130deg,#172c40,#11172e 70%,#222446)}
 .grin-history.mining .label,.grin-history.mining .dub-link{color:#7ef4d0}
 .mining .grin-reading p{margin:16px 0;max-width:82ch}
+.grin-feature.coins-feature{background:#ece7f8;border-color:#c9bde6}
+.grin-feature.coins-feature:hover{border-color:#9582c8}
 .grin-feature.practical-feature{background:#ffe9d7;border-color:#e1b998}
 .grin-history.practical .story-intro{background:radial-gradient(ellipse at 18% 80%,#784024,transparent 47%),linear-gradient(125deg,#192f4a,#111629 66%,#3d2033)}
 .practical .story-intro h1{max-width:17ch}
