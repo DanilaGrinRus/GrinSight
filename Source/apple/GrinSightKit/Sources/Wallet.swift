@@ -1032,13 +1032,6 @@ public struct Wallet: Sendable {
         ])
     }
 
-    // ----- the exchange: only whether it is on
-
-    public func exchangeOn() async throws -> Bool? {
-        let status = try await host.call("host.exchange.status")
-        return status["available"].bool == false ? nil : status["enabled"].bool
-    }
-
     // ----- copies
 
     /// Saves everything but the coins into a file of its own password.

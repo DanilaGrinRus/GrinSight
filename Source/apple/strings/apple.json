@@ -439,6 +439,16 @@
     "tr": "İlanı herkes okuyabilir. Kelimelerinizi, parolalarınızı ya da ev adresinizi yazmayın.",
     "zh": "任何人都能阅读公告。请勿写入恢复词、密码或家庭住址。"
   },
+  "Exchange fee": {
+    "de": "Gebühr der Börse",
+    "es": "Comisión del intercambio",
+    "fr": "Frais de l’échange",
+    "ja": "取引所の手数料",
+    "ko": "거래소 수수료",
+    "ru": "Комиссия биржи",
+    "tr": "Borsa ücreti",
+    "zh": "交易所手续费"
+  },
   "Fewer settings": {
     "de": "Weniger Einstellungen",
     "es": "Menos ajustes",
@@ -549,6 +559,16 @@
     "tr": "Kişiler ve mesajlar içeren bir aktarım dosyam var",
     "zh": "我有包含联系人和消息的迁移文件"
   },
+  "I know that the exchange may take a fee that is not shown here": {
+    "de": "Mir ist klar, dass die Börse eine hier nicht gezeigte Gebühr erheben kann",
+    "es": "Entiendo que el intercambio puede cobrar una comisión que no se muestra aquí",
+    "fr": "Je sais que l’échange peut prélever des frais non affichés ici",
+    "ja": "ここに表示されない手数料を取引所が取る場合があることを理解しています",
+    "ko": "여기에 표시되지 않은 수수료를 거래소가 받을 수 있음을 압니다",
+    "ru": "Я понимаю, что биржа может взять комиссию, которая здесь не показана",
+    "tr": "Borsanın burada gösterilmeyen bir ücret alabileceğini biliyorum",
+    "zh": "我了解交易所可能收取此处未显示的手续费"
+  },
   "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient.": {
     "de": "Wenn die Zahlung schon genehmigt wurde, von Ihnen oder automatisch von der Wallet, kann jeder, der sie besitzt, sie auch nach Freigabe der Reserve an das Netzwerk senden. Das Geld wird dann ausgegeben. Geben Sie die Reserve nur frei, wenn Sie sicher sind, dass weder Sie noch die Wallet sie genehmigt haben, oder nach Rücksprache mit dem Empfänger.",
     "es": "Si liberas la reserva y el pago ya estaba autorizado, por ti o automáticamente por el monedero, quien lo tenga aún puede enviarlo a la red, y el dinero saldrá de todos modos. Libérala solo si sabes que ni tú ni el monedero lo autorizasteis, o después de preguntar al destinatario.",
@@ -649,6 +669,16 @@
     "tr": "Satır {}:",
     "zh": "第 {} 行："
   },
+  "Look at the state on this page and at OrkoSwap before you try again.": {
+    "de": "Sehen Sie sich den Stand auf dieser Seite und bei OrkoSwap an, bevor Sie es erneut versuchen.",
+    "es": "Mira el estado en esta página y en OrkoSwap antes de volver a intentarlo.",
+    "fr": "Regardez l’état sur cette page et sur OrkoSwap avant de réessayer.",
+    "ja": "再試行の前に、このページと OrkoSwap で状態を確認してください。",
+    "ko": "다시 시도하기 전에 이 페이지와 OrkoSwap에서 상태를 확인하세요.",
+    "ru": "Прежде чем пробовать снова, посмотрите состояние на этой странице и на OrkoSwap.",
+    "tr": "Yeniden denemeden önce bu sayfadaki ve OrkoSwap’taki duruma bakın.",
+    "zh": "重试前请查看此页面和 OrkoSwap 上的状态。"
+  },
   "Look-alike or hidden letters in this name: compare the address.": {
     "de": "Ähnliche oder versteckte Buchstaben in diesem Namen: Vergleichen Sie die Adresse.",
     "es": "Hay letras parecidas u ocultas en este nombre: compara la dirección.",
@@ -668,6 +698,16 @@
     "ru": "Ищет в цепи монеты этих слов, о которых кошелёк ещё не знает.",
     "tr": "Bu kelimelere ait olup cüzdanın henüz bilmediği coinleri zincirde arar.",
     "zh": "在链中查找属于这些词但此钱包尚不知道的币。"
+  },
+  "Market": {
+    "de": "Markt",
+    "es": "Mercado",
+    "fr": "Marché",
+    "ja": "市場",
+    "ko": "시장",
+    "ru": "Рынок",
+    "tr": "Piyasa",
+    "zh": "市场"
   },
   "More settings": {
     "de": "Weitere Einstellungen",
@@ -809,6 +849,16 @@
     "tr": "İzin verdikten sonra ödeme iptal edilemez. Yanıtı faturayı düzenleyene iletirsiniz; ödemeyi o tamamlar ve ağa gönderir.",
     "zh": "批准后付款无法取消。您把回复交给开具账单的人，由对方完成付款并发送到网络。"
   },
+  "Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it.": {
+    "de": "Offene Aufträge und Guthaben bleiben bei OrkoSwap. Nur diese Wallet spricht nicht mehr mit ihr.",
+    "es": "Las órdenes abiertas y los fondos siguen en OrkoSwap. Solo este monedero deja de comunicarse.",
+    "fr": "Les ordres ouverts et les fonds restent sur OrkoSwap. Seul ce portefeuille cesse de lui parler.",
+    "ja": "未約定の注文と資金は OrkoSwap に残ります。このウォレットが通信をやめるだけです。",
+    "ko": "미체결 주문과 자금은 OrkoSwap에 남습니다. 이 지갑만 통신을 멈춥니다.",
+    "ru": "Открытые заявки и средства останутся на OrkoSwap. Этот кошелёк лишь перестанет к ней обращаться.",
+    "tr": "Açık emirler ve para OrkoSwap’ta kalır. Yalnızca bu cüzdan onunla iletişimi keser.",
+    "zh": "未完成的订单和资金仍留在 OrkoSwap。只是此钱包不再与其通信。"
+  },
   "Opening the wallet…": {
     "de": "Wallet wird geöffnet…",
     "es": "Abriendo el monedero…",
@@ -819,15 +869,15 @@
     "tr": "Cüzdan açılıyor…",
     "zh": "正在打开钱包…"
   },
-  "Orders, deposits and withdrawals on OrkoSwap are made in the previous version of the window for now. Your account and your orders are not changed. The version with the previous window opens the same wallet.": {
-    "de": "Aufträge, Einzahlungen und Auszahlungen auf OrkoSwap erfolgen vorerst in der bisherigen Version des Fensters. Ihr Konto und Ihre Aufträge sind unverändert. Die Version mit dem bisherigen Fenster öffnet dieselbe Wallet.",
-    "es": "Las órdenes, los depósitos y las retiradas en OrkoSwap se hacen por ahora en la versión anterior de la ventana. Tu cuenta y tus órdenes no cambian. La versión con la ventana anterior abre el mismo monedero.",
-    "fr": "Les ordres, dépôts et retraits sur OrkoSwap se font pour l’instant dans la version précédente de la fenêtre. Votre compte et vos ordres ne changent pas. La version avec l’ancienne fenêtre ouvre le même portefeuille.",
-    "ja": "OrkoSwap の注文、入金、出金は、当面は以前のバージョンのウィンドウで行います。アカウントと注文は変わりません。以前のウィンドウの版でも同じウォレットが開きます。",
-    "ko": "OrkoSwap의 주문, 입금, 출금은 당분간 이전 버전의 창에서 합니다. 계정과 주문은 그대로입니다. 이전 창이 있는 버전은 같은 지갑을 엽니다.",
-    "ru": "Заявки, пополнения и выводы на OrkoSwap пока делаются в прежней версии окна. Ваш аккаунт и заявки не изменились. Версия с прежним окном открывает этот же кошелёк.",
-    "tr": "OrkoSwap emirleri, yatırma ve çekme işlemleri şimdilik pencerenin önceki sürümünde yapılır. Hesabınız ve emirleriniz değişmedi. Önceki pencereli sürüm aynı cüzdanı açar.",
-    "zh": "OrkoSwap 上的订单、充值和提现目前仍在旧版窗口中进行。您的账户和订单没有变化。带旧窗口的版本可打开同一个钱包。"
+  "OrkoSwap will see the address of this computer.": {
+    "de": "OrkoSwap sieht dann die Adresse dieses Computers.",
+    "es": "OrkoSwap verá la dirección de este ordenador.",
+    "fr": "OrkoSwap verra l’adresse de cet ordinateur.",
+    "ja": "OrkoSwap にこのコンピューターのアドレスが見えるようになります。",
+    "ko": "OrkoSwap이 이 컴퓨터의 주소를 보게 됩니다.",
+    "ru": "OrkoSwap увидит адрес этого компьютера.",
+    "tr": "OrkoSwap bu bilgisayarın adresini görecek.",
+    "zh": "OrkoSwap 将看到这台电脑的地址。"
   },
   "Other programs too": {
     "de": "Auch aus anderen Programmen",
@@ -1079,6 +1129,26 @@
     "tr": "512 kişi gösteriliyor.",
     "zh": "显示 512 个联系人。"
   },
+  "Sign in to move funds.": {
+    "de": "Melden Sie sich an, um Guthaben zu bewegen.",
+    "es": "Inicia sesión para mover fondos.",
+    "fr": "Connectez-vous pour déplacer des fonds.",
+    "ja": "資金を動かすにはサインインしてください。",
+    "ko": "자금을 옮기려면 로그인하세요.",
+    "ru": "Войдите, чтобы вводить и выводить средства.",
+    "tr": "Para taşımak için oturum açın.",
+    "zh": "登录后即可转移资金。"
+  },
+  "Signed in to OrkoSwap": {
+    "de": "Bei OrkoSwap angemeldet",
+    "es": "Sesión iniciada en OrkoSwap",
+    "fr": "Connecté à OrkoSwap",
+    "ja": "OrkoSwap にサインイン済み",
+    "ko": "OrkoSwap에 로그인됨",
+    "ru": "Вы вошли в OrkoSwap",
+    "tr": "OrkoSwap oturumu açık",
+    "zh": "已登录 OrkoSwap"
+  },
   "Simple": {
     "de": "Einfach",
     "es": "Sencilla",
@@ -1128,6 +1198,16 @@
     "ru": "Монеты Testnet ничего не стоят: эта сеть для проб.",
     "tr": "Testnet coinlerinin değeri yoktur: bu ağ deneme içindir.",
     "zh": "Testnet 的币没有价值：该网络仅用于试用。"
+  },
+  "The amount is below the minimum deposit.": {
+    "de": "Der Betrag liegt unter der Mindesteinzahlung.",
+    "es": "El importe es inferior al depósito mínimo.",
+    "fr": "Le montant est inférieur au dépôt minimum.",
+    "ja": "金額が最低入金額を下回っています。",
+    "ko": "금액이 최소 입금액보다 적습니다.",
+    "ru": "Сумма меньше минимальной для ввода.",
+    "tr": "Tutar en az yatırma tutarının altında.",
+    "zh": "金额低于最低充值额。"
   },
   "The buyer pays to your address over Tor. It is not ready now.": {
     "de": "Der Käufer zahlt über Tor an Ihre Adresse. Sie ist gerade nicht bereit.",
@@ -1189,26 +1269,6 @@
     "tr": "Bu ödemenin alışverişi yarıda kaldı. Yeni bir Slatepack başlatmadan önce asıl ödemeyi kontrol edin.",
     "zh": "这笔付款的交换已中断。开始新的 Slatepack 前请检查原付款。"
   },
-  "The exchange is not in this window yet.": {
-    "de": "Die Börse gibt es in diesem Fenster noch nicht.",
-    "es": "El intercambio aún no está en esta ventana.",
-    "fr": "L’échange n’est pas encore dans cette fenêtre.",
-    "ja": "このウィンドウにはまだ取引所がありません。",
-    "ko": "이 창에는 아직 거래소가 없습니다.",
-    "ru": "Биржи в этом окне пока нет.",
-    "tr": "Borsa henüz bu pencerede yok.",
-    "zh": "此窗口暂无交易所。"
-  },
-  "The exchange module of this wallet is on.": {
-    "de": "Das Börsenmodul dieser Wallet ist eingeschaltet.",
-    "es": "El módulo de intercambio de este monedero está activado.",
-    "fr": "Le module d’échange de ce portefeuille est activé.",
-    "ja": "このウォレットの取引所モジュールはオンです。",
-    "ko": "이 지갑의 거래소 모듈이 켜져 있습니다.",
-    "ru": "Биржа в этом кошельке включена.",
-    "tr": "Bu cüzdanın borsa modülü açık.",
-    "zh": "此钱包的交易所模块已启用。"
-  },
   "The exchange was cut short. Check this payment before starting a new Slatepack.": {
     "de": "Der Austausch wurde unterbrochen. Prüfen Sie diese Zahlung, bevor Sie ein neues Slatepack beginnen.",
     "es": "El intercambio se interrumpió. Revisa este pago antes de iniciar un nuevo Slatepack.",
@@ -1258,6 +1318,26 @@
     "ru": "Оплата счёта завершена, платёж уходит в сеть. Отправку и подтверждения сети можно проверить в операциях.",
     "tr": "Fatura ödemesi tamamlandı ve ağa gidiyor. Gönderimini ve blok onaylarını Ödemeler bölümünden izleyin.",
     "zh": "账单付款已完成，正在发送到网络。可在“付款”中查看发送情况和区块确认数。"
+  },
+  "The market has not been read yet.": {
+    "de": "Der Markt wurde noch nicht gelesen.",
+    "es": "Aún no se ha leído el mercado.",
+    "fr": "Le marché n’a pas encore été lu.",
+    "ja": "市場はまだ読み込まれていません。",
+    "ko": "아직 시장을 읽지 않았습니다.",
+    "ru": "Рынок ещё не прочитан.",
+    "tr": "Piyasa henüz okunmadı.",
+    "zh": "尚未读取市场。"
+  },
+  "The offer of the exchange has run out. Nothing was signed.": {
+    "de": "Das Angebot der Börse ist abgelaufen. Es wurde nichts signiert.",
+    "es": "La oferta del intercambio ha caducado. No se firmó nada.",
+    "fr": "L’offre de l’échange a expiré. Rien n’a été signé.",
+    "ja": "取引所の提示は期限切れです。何も署名されていません。",
+    "ko": "거래소의 제안이 만료되었습니다. 아무것도 서명되지 않았습니다.",
+    "ru": "Срок предложения биржи истёк. Ничего не подписано.",
+    "tr": "Borsanın teklifi sona erdi. Hiçbir şey imzalanmadı.",
+    "zh": "交易所的报价已过期。未签署任何内容。"
   },
   "The password is short. A longer one protects the wallet's files better.": {
     "de": "Das Passwort ist kurz. Ein längeres schützt die Wallet-Dateien besser.",
@@ -1378,6 +1458,16 @@
     "ru": "Настройки не удалось сохранить.",
     "tr": "Ayarlar kaydedilemedi.",
     "zh": "无法保存设置。"
+  },
+  "The state of the exchange could not be read. The wallet tries again.": {
+    "de": "Der Stand der Börse konnte nicht gelesen werden. Die Wallet versucht es erneut.",
+    "es": "No se pudo leer el estado del intercambio. El monedero lo intenta de nuevo.",
+    "fr": "L’état de l’échange n’a pas pu être lu. Le portefeuille réessaie.",
+    "ja": "取引所の状態を読み取れませんでした。ウォレットが再試行します。",
+    "ko": "거래소 상태를 읽지 못했습니다. 지갑이 다시 시도합니다.",
+    "ru": "Состояние биржи не удалось прочитать. Кошелёк пробует снова.",
+    "tr": "Borsanın durumu okunamadı. Cüzdan yeniden deniyor.",
+    "zh": "无法读取交易所状态。钱包正在重试。"
   },
   "The wallet checks the amount and the fee in the reply, then confirms by itself while it is open.": {
     "de": "Die Wallet prüft Betrag und Gebühr in der Antwort und genehmigt selbst, solange sie geöffnet ist.",
@@ -1669,6 +1759,16 @@
     "tr": "Programın bu kopyasında ilan panosu yok.",
     "zh": "此程序副本没有公告板。"
   },
+  "This copy of the program has no exchange.": {
+    "de": "Diese Kopie des Programms hat keine Börse.",
+    "es": "Esta copia del programa no tiene intercambio.",
+    "fr": "Cette copie du programme n’a pas d’échange.",
+    "ja": "このプログラムには取引所がありません。",
+    "ko": "이 프로그램 사본에는 거래소가 없습니다.",
+    "ru": "В этой копии программы нет биржи.",
+    "tr": "Programın bu kopyasında borsa yok.",
+    "zh": "此程序副本没有交易所。"
+  },
   "This invoice would take too many small outputs at once.": {
     "de": "Diese Rechnung bräuchte zu viele kleine Outputs auf einmal.",
     "es": "Esta factura necesitaría demasiadas salidas pequeñas a la vez.",
@@ -1839,6 +1939,26 @@
     "tr": "Otomatik almayı aç",
     "zh": "开启自动接收"
   },
+  "Turn on the exchange": {
+    "de": "Börse einschalten",
+    "es": "Activar el intercambio",
+    "fr": "Activer l’échange",
+    "ja": "取引所をオンにする",
+    "ko": "거래소 켜기",
+    "ru": "Включить биржу",
+    "tr": "Borsayı aç",
+    "zh": "开启交易所"
+  },
+  "Turn the exchange off": {
+    "de": "Börse ausschalten",
+    "es": "Desactivar el intercambio",
+    "fr": "Désactiver l’échange",
+    "ja": "取引所をオフにする",
+    "ko": "거래소 끄기",
+    "ru": "Выключить биржу",
+    "tr": "Borsayı kapat",
+    "zh": "关闭交易所"
+  },
   "Type 12, 18 or 24 words separated by spaces. Capital letters and extra spaces do not matter.": {
     "de": "Geben Sie 12, 18 oder 24 Wörter mit Leerzeichen getrennt ein. Großbuchstaben und zusätzliche Leerzeichen spielen keine Rolle.",
     "es": "Escribe 12, 18 o 24 palabras separadas por espacios. Las mayúsculas y los espacios de más no importan.",
@@ -1968,6 +2088,16 @@
     "ru": "Что сейчас нельзя потратить",
     "tr": "Şu anda harcanamayanlar",
     "zh": "目前无法使用的部分"
+  },
+  "What you were looking at has changed. Read it again.": {
+    "de": "Was Sie angesehen haben, hat sich geändert. Lesen Sie es erneut.",
+    "es": "Lo que estabas viendo ha cambiado. Léelo de nuevo.",
+    "fr": "Ce que vous regardiez a changé. Relisez-le.",
+    "ja": "表示していた内容が変わりました。もう一度確認してください。",
+    "ko": "보고 있던 내용이 바뀌었습니다. 다시 읽어 보세요.",
+    "ru": "То, что вы читали, изменилось. Прочитайте ещё раз.",
+    "tr": "Baktığınız içerik değişti. Yeniden okuyun.",
+    "zh": "您查看的内容已更改。请重新阅读。"
   },
   "When the wallet at this address answers, the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, pass this same text by hand.": {
     "de": "Wenn die Wallet an dieser Adresse antwortet, erscheint die Zahlung unter „Wartet auf Sie“ und Sie genehmigen sie dort. Erreicht Tor sie nicht, geben Sie denselben Text von Hand weiter.",
@@ -2099,6 +2229,16 @@
     "tr": "ağa gidiyor",
     "zh": "正在发送到网络"
   },
+  "none, according to OrkoSwap": {
+    "de": "keine, laut OrkoSwap",
+    "es": "ninguna, según OrkoSwap",
+    "fr": "aucuns, selon OrkoSwap",
+    "ja": "なし（OrkoSwap による）",
+    "ko": "없음(OrkoSwap 기준)",
+    "ru": "нет, по данным OrkoSwap",
+    "tr": "yok, OrkoSwap’a göre",
+    "zh": "无（据 OrkoSwap）"
+  },
   "not delivered": {
     "de": "nicht zugestellt",
     "es": "no entregado",
@@ -2118,6 +2258,16 @@
     "ru": "пока неизвестно",
     "tr": "henüz bilinmiyor",
     "zh": "尚不清楚"
+  },
+  "not told by OrkoSwap": {
+    "de": "von OrkoSwap nicht angegeben",
+    "es": "OrkoSwap no la indica",
+    "fr": "non indiqués par OrkoSwap",
+    "ja": "OrkoSwap から示されていません",
+    "ko": "OrkoSwap이 알려 주지 않음",
+    "ru": "OrkoSwap её не сообщает",
+    "tr": "OrkoSwap bildirmiyor",
+    "zh": "OrkoSwap 未告知"
   },
   "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved": {
     "de": "von {} GRIN wurde vor der Wiederherstellung der Wallet aus einer älteren Kopie vorbereitet — sie kann nicht genehmigt werden, das Geld ist reserviert",
@@ -2228,6 +2378,16 @@
     "ru": "идёт",
     "tr": "sürüyor",
     "zh": "进行中"
+  },
+  "waiting for the connection": {
+    "de": "wartet auf die Verbindung",
+    "es": "esperando la conexión",
+    "fr": "en attente de la connexion",
+    "ja": "接続を待っています",
+    "ko": "연결 대기 중",
+    "ru": "ждёт подключения",
+    "tr": "bağlantı bekleniyor",
+    "zh": "等待连接"
   },
   "waiting for you to confirm": {
     "de": "wartet auf Ihre Genehmigung",

@@ -331,21 +331,3 @@ struct DraftView: View {
         } catch { self.error = Say.error(error) }
     }
 }
-
-/// The exchange has not come to this window yet. What it was set to stays.
-struct ExchangeView: View {
-    @Environment(Session.self) private var session
-    @State private var on: Bool?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("The exchange is not in this window yet.")).font(.title3.bold())
-            Hint(L("Orders, deposits and withdrawals on OrkoSwap are made in the previous version of the window for now. Your account and your orders are not changed. The version with the previous window opens the same wallet."))
-            if on == true { Hint(L("The exchange module of this wallet is on.")) }
-        }
-        .padding(24)
-        .frame(maxWidth: 560, maxHeight: .infinity, alignment: .topLeading)
-        .frame(maxWidth: .infinity)
-        .task { on = try? await session.wallet.exchangeOn() }
-    }
-}

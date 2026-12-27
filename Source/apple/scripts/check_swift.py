@@ -35,6 +35,16 @@ def code(text):
     return "\n".join("" if line.lstrip().startswith("//") else re.sub(r"(?<![:\"])//[^\"]*$", "", line) for line in text.split("\n"))
 
 
+def silent(sources):
+    """Functions that give nothing back. A name that also gives something
+    somewhere is left out: the text alone does not tell the two apart."""
+    nothing, something = set(), set()
+    for text in sources:
+        for name, tail in re.findall(r"\bfunc (\w+)(?:<[^>]*>)?(\([^{]*)\{", text):
+            (something if "->" in tail.rsplit(")", 1)[1] else nothing).add(name)
+    return nothing - something
+
+
 def balanced(text):
     """Brackets outside of strings close in the order they open."""
     pairs, stack = {")": "(", "]": "[", "}": "{"}, []
@@ -74,6 +84,7 @@ def balanced(text):
 def check(root=HERE):
     found = []
     sources = sorted(path for folder in ("App", "GrinSightKit/Sources", "GrinSightKit/Tests") for path in (root / folder).rglob("*.swift"))
+    quiet = silent([code(source.read_text(encoding="utf8")) for source in sources])
     for source in sources:
         name = source.relative_to(root).as_posix()
         text = code(source.read_text(encoding="utf8"))
@@ -85,6 +96,9 @@ def check(root=HERE):
                 continue
             for match in re.finditer(pattern, text, re.M):
                 found.append(f"{name}:{text.count(chr(10), 0, match.start()) + 1}: {why}: {match[0].strip()}")
+        for match in re.finditer(r"\blet \w+ = try\? await [\w.]*?(\w+)\(", text):
+            if match[1] in quiet:
+                found.append(f"{name}:{text.count(chr(10), 0, match.start()) + 1}: {match[1]}() gives nothing to keep: {match[0]}")
         broken = balanced(text)
         if broken:
             found.append(f"{name}:{broken}: a bracket or a quote does not close")
