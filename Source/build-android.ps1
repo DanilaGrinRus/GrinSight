@@ -11,8 +11,8 @@
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
 # Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
-# The default (also -StagedLayout for old callers) builds four UI stages
-# with a memory-based job limit. -MonolithicLayout is only for local comparisons.
+# The window code is generated first and built with a memory-based job limit.
+# -StagedLayout changes nothing and stays for old callers.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; .build\android by default.
 # The Android SDK and Skia come from GRINSIGHT_TOOLS, see tools-release\tools-root.ps1.
@@ -21,12 +21,9 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { Join-Path (Split-Path -Parent $PSScriptRoot) '.build\android' }),
-      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout, [switch]$MonolithicLayout)
-if (($StagedLayout -or $MonolithicLayout) -and ($NoBuild -or $CoreOnly)) {
+      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout)
+if ($StagedLayout -and ($NoBuild -or $CoreOnly)) {
     throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
-}
-if ($MonolithicLayout -and ($StagedLayout -or $UnsignedCandidate -or $env:GRINSIGHT_RELEASE_SOURCE_TREE)) {
-    throw 'MonolithicLayout is only for local comparison builds. Omit -StagedLayout.'
 }
 if ($M51Acceptance -and !$LocalXT) {
     throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
@@ -150,17 +147,18 @@ if ($env:GRINSIGHT_WITH_EXCHANGE -and $env:GRINSIGHT_WITH_EXCHANGE -notin '0','1
 $hostFeatures = @()
 if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
-$hostFlags = '--bin fly-paycore-host'
-if ($hostFeatures) { $hostFlags += ' --features ' + ($hostFeatures -join ',') }
-$chainFlags = if ($M51Acceptance) { '--features m51-acceptance' } else { '' }
+$hostFlags = @('--bin', 'fly-paycore-host')
+if ($hostFeatures) { $hostFlags += '--features', ($hostFeatures -join ',') }
+$chainFlags = if ($M51Acceptance) { @('--features', 'm51-acceptance') } else { @() }
+. (Join-Path $core 'tools-release\build-lanes.ps1')
 $coreJobs = @(
-    @{name='host'; dir="$core\paycore\host"; flags=$hostFlags},
-    @{name='chain'; dir="$core\chain\fly-chain"; flags=$chainFlags},
-    @{name='mailbox'; dir="$core\transport\mailbox-nostr"; flags='--bin fly-mailbox'},
-    @{name='onion'; dir="$core\onion"; flags='--bin fly-onion'},
-    @{name='board'; dir="$core\transport\board-nostr"; flags='--bin fly-board'}
+    @{name='host'; dir="$core\paycore\host"; bin='fly-paycore-host'; cargo=$hostFlags; lane=0},
+    @{name='chain'; dir="$core\chain\fly-chain"; bin='fly-chain'; cargo=$chainFlags; lane=1},
+    @{name='mailbox'; dir="$core\transport\mailbox-nostr"; bin='fly-mailbox'; cargo=@('--bin', 'fly-mailbox'); lane=2},
+    @{name='onion'; dir="$core\onion"; bin='fly-onion'; cargo=@('--bin', 'fly-onion'); lane=2},
+    @{name='board'; dir="$core\transport\board-nostr"; bin='fly-board'; cargo=@('--bin', 'fly-board'); lane=1}
 )
-if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; flags='--bin fly-exchange'} }
+if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; bin='fly-exchange'; cargo=@('--bin', 'fly-exchange'); lane=0} }
 $pathCheck = Join-Path $core 'tools-release\build-paths.py'
 if (-not $NoBuild) {
     $encoded = & py -3 $pathCheck json $root
@@ -170,20 +168,7 @@ if (-not $NoBuild) {
     $env:CARGO_ENCODED_RUSTFLAGS = ($releaseFlags + @('-L', "native=$stub")) -join [char]31
     foreach ($t in $targets) {
         $triple = $t.triple
-        $workers = & py -3 "$core\tools-release\build-jobs.py" core
-        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
-        foreach ($job in $coreJobs) {
-            $name, $dir, $extra = $job.name, $job.dir, $job.flags
-            $env:CARGO_TARGET_DIR = $coreTarget
-            $started = Get-Date
-            $part = Join-Path $out "build-$name-$triple.log"
-            Push-Location $dir
-            cmd /c "cargo build --release --locked --offline --jobs $workers --timings --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
-            $code = $LASTEXITCODE
-            Pop-Location
-            Say "$name $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
-            if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
-        }
+        Invoke-GrinSightLanes -Target $coreTarget -Triple $triple -Logs $out -Builds $coreJobs 6>&1 | ForEach-Object { Say "$_" }
         if ($CoreOnly) { continue }
         # Both Cargo and the pinned Skia binary input are offline.
         $workers = & py -3 "$core\tools-release\build-jobs.py" ui
@@ -192,18 +177,17 @@ if (-not $NoBuild) {
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
         Push-Location "$core\ui\app"
-        $uiFlags = if ($MonolithicLayout) { '--no-default-features' } else { '' }
-        cmd /c "cargo build --release --locked --offline --jobs $workers --timings --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
+        & py -3 "$core\ui\app\layout\generate.py" --target $triple --locked | ForEach-Object { Say "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "Generating the window code failed for $triple." }
+        cmd /c "cargo rustc --release --locked --offline --jobs $workers --timings --lib --crate-type cdylib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
         Say "ui $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
-        if (!$MonolithicLayout) {
-            & py -3 "$core\ui\app\layout\stages\check.py" --dep-info "$uiTarget\$triple\release\libfly_ui.d"
-            if ($LASTEXITCODE -ne 0) { throw "Slint layout check failed for $triple." }
-        }
+        & py -3 "$core\ui\app\layout\check.py" --dep-info "$uiTarget\$triple\release\libfly_ui.d"
+        if ($LASTEXITCODE -ne 0) { throw "Slint layout check failed for $triple." }
     }
-    if (!$CoreOnly -and !$LocalXT -and !$MonolithicLayout) {
+    if (!$CoreOnly -and !$LocalXT) {
         foreach ($t in $targets) {
             $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
             $library = Join-Path $uiTarget "$($t.triple)\release\libfly_ui.so"

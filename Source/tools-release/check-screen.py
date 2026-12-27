@@ -32,6 +32,9 @@ if __name__ == "__main__":
         if not url.startswith("file://") or "\n" in url:
             sys.exit("Expected a local Skia archive URL")
         os.environ["SKIA_BINARIES_URL"] = url
+    code = subprocess.call([sys.executable, root.parent / "ui/app/layout/generate.py"])
+    if code:
+        sys.exit(code)
     limit = subprocess.check_output([sys.executable, root / "build-jobs.py", "ui"], text=True).strip()
     sys.exit(subprocess.call(
         ["cargo", "check", "--locked", "--offline", "--profile", "screen",

@@ -3931,27 +3931,6 @@ dependencies = [
 name = "fly-ui-base"
 version = "0.1.0"
 dependencies = [
- "i-slint-compiler",
- "proc-macro2",
- "quote",
- "slint",
- "slint-build",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "fly-ui-controls"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-forms"
-version = "0.1.0"
-dependencies = [
- "fly-ui-controls",
  "slint",
 ]
 
@@ -3959,16 +3938,631 @@ dependencies = [
 name = "fly-ui-layout"
 version = "0.1.0"
 dependencies = [
- "fly-ui-sheets",
+ "fly-ui-windows",
  "slint",
- "slint-build",
 ]
 
 [[package]]
-name = "fly-ui-panels"
+name = "fly-ui-part-activityblock"
 version = "0.1.0"
 dependencies = [
- "fly-ui-forms",
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-switchrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-activityjournal"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bearbridges"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bearrelays"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearbridges",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardcompose"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-listingcard",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardpanel"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-listingcard",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-publishbtn",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardthread"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bookrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-chatbox"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-chatpage"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-textbox",
+ "fly-ui-part-walletactions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-choice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-connectionsetupcard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactcardface"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactissuev2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactmovev2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactpreviewv2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactscard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearbridges",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactssheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-createpage"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-securitysheet",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-dashboard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-activityblock",
+ "fly-ui-part-bearbridges",
+ "fly-ui-part-bearrelays",
+ "fly-ui-part-boardpanel",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-choice",
+ "fly-ui-part-connectionsetupcard",
+ "fly-ui-part-contactscard",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fourstates",
+ "fly-ui-part-heldparts",
+ "fly-ui-part-heldtoggle",
+ "fly-ui-part-linkcard",
+ "fly-ui-part-listingcard",
+ "fly-ui-part-peoplepage",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-requisitescard",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-viewnews",
+ "fly-ui-part-walletactions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-dealssheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-exchangesheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-formerror"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fourstates"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-listingcard",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fundingsteps"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-glauxofferconfirmation"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-securitysheet",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-glauxsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-heldparts"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-heldtoggle"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-linkcard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "fly-ui-part-heldparts",
+ "fly-ui-part-heldtoggle",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-requisitescard",
+ "fly-ui-part-walletactions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-listingcard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-login"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-contactmovev2",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-walletactions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-minersheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-moduleswindow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-boardpanel",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-requisitescard",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-newwalletsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-securitysheet",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-onboardingwindow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactmovev2",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-peoplepage"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-placepicker"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-publishbtn"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-receivesheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-connectionsetupcard",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-receivestate",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-receivestate"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-relayoptions"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-connectionsetupcard",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-formerror",
+ "fly-ui-part-listingcard",
+ "fly-ui-part-requisitescard",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-requisitescard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-switchrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-securitysheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-sendcontactpicker"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-textbox",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-settingssheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-formerror",
+ "fly-ui-part-securitysheet",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-viewchoice",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-switchrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-syncsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-textbox"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-tillsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "fly-ui-part-placepicker",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-viewchoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-viewnews"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-walletactions"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-welcomesheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "fly-ui-part-linkcard",
  "slint",
 ]
 
@@ -3981,18 +4575,105 @@ dependencies = [
 ]
 
 [[package]]
-name = "fly-ui-screens"
+name = "fly-ui-window-addressbookwindow"
 version = "0.1.0"
 dependencies = [
- "fly-ui-panels",
+ "fly-ui-base",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-formerror",
+ "fly-ui-part-switchrow",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-sheets"
+name = "fly-ui-window-app"
 version = "0.1.0"
 dependencies = [
- "fly-ui-screens",
+ "fly-ui-base",
+ "fly-ui-part-activityjournal",
+ "fly-ui-part-boardcompose",
+ "fly-ui-part-boardthread",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-chatpage",
+ "fly-ui-part-choice",
+ "fly-ui-part-connectionsetupcard",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-contactissuev2",
+ "fly-ui-part-contactmovev2",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-contactscard",
+ "fly-ui-part-contactsheet",
+ "fly-ui-part-contactssheet",
+ "fly-ui-part-createpage",
+ "fly-ui-part-dashboard",
+ "fly-ui-part-dealssheet",
+ "fly-ui-part-exchangesheet",
+ "fly-ui-part-formerror",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-glauxofferconfirmation",
+ "fly-ui-part-glauxsheet",
+ "fly-ui-part-linkcard",
+ "fly-ui-part-login",
+ "fly-ui-part-minersheet",
+ "fly-ui-part-moduleswindow",
+ "fly-ui-part-newwalletsheet",
+ "fly-ui-part-onboardingwindow",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-receivesheet",
+ "fly-ui-part-relayoptions",
+ "fly-ui-part-requisitescard",
+ "fly-ui-part-securitysheet",
+ "fly-ui-part-sendcontactpicker",
+ "fly-ui-part-settingssheet",
+ "fly-ui-part-switchrow",
+ "fly-ui-part-syncsheet",
+ "fly-ui-part-textbox",
+ "fly-ui-part-tillsheet",
+ "fly-ui-part-walletactions",
+ "fly-ui-part-welcomesheet",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-window-chatwindow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-chatpage",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-window-modulesapart"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-boardcompose",
+ "fly-ui-part-boardthread",
+ "fly-ui-part-choice",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-dealssheet",
+ "fly-ui-part-formerror",
+ "fly-ui-part-glauxofferconfirmation",
+ "fly-ui-part-moduleswindow",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-relayoptions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-windows"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-window-addressbookwindow",
+ "fly-ui-window-app",
+ "fly-ui-window-chatwindow",
+ "fly-ui-window-modulesapart",
  "slint",
 ]
 
@@ -5257,7 +5938,6 @@ dependencies = [
  "i-slint-common",
  "icu_normalizer",
  "icu_properties",
- "image",
  "indexmap 2.15.0",
  "itertools 0.15.0",
  "lyon_extra",
@@ -5266,16 +5946,11 @@ dependencies = [
  "once_cell",
  "proc-macro2",
  "quote",
- "rayon",
- "resvg",
  "rowan",
- "rspolib",
  "serde",
  "serde_json",
- "skrifa 0.44.0",
  "smol_str 0.3.7",
  "strum 0.28.0",
- "swash",
  "syn 3.0.10",
  "typed-index-collections",
  "unicode-segmentation",
@@ -9930,19 +10605,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "slint-build"
-version = "1.19.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4f942e3dff10848c7027e465ecdde27297cff5f8db597800d61922e8c083931"
-dependencies = [
- "derive_more",
- "fontique",
- "i-slint-compiler",
- "spin_on",
- "toml_edit 0.25.22+spec-1.1.0",
-]
-
-[[package]]
 name = "slint-macros"
 version = "1.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10871,7 +11533,6 @@ dependencies = [
  "indexmap 2.15.0",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
- "toml_writer",
  "winnow 1.0.5",
 ]
 
