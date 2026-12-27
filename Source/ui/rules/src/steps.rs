@@ -1,6 +1,6 @@
 //! The way of one payment as steps: what is done, what is happening now and
-//! whose move it is. The same rules as `payment_steps.rs` of the Slint window,
-//! as codes instead of words. Where the record cannot say a step is done, the
+//! whose move it is, as codes: `payment_steps.rs` of the Slint window and the
+//! SwiftUI window say them in words. Where the record cannot say a step is done, the
 //! step is not shown as done; where the state asks for a check, there are no
 //! steps at all.
 
