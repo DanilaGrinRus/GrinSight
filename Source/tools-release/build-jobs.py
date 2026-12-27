@@ -32,9 +32,11 @@ def available():
 
 
 def jobs(free, cores, ui, cap):
-    # Leave room for the desktop and for one large generated Slint module.
-    reserve = 5120 + (6144 if ui else 0)
-    return max(1, min(8, cores, cap, (free - reserve) // 2048))
+    # Leave room for the desktop. Release builds of the window were measured with 7 jobs:
+    # the compilers took 7.1 GiB together at most, the largest one 2.8 GiB.
+    free -= 5120
+    fit = 1 + (free - 3072) // 1024 if ui else free // 2048
+    return max(1, min(8, cores, cap, fit))
 
 
 if __name__ == "__main__":

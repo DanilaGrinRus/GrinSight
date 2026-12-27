@@ -8,7 +8,9 @@ description = "The interface of GrinSight (Slint). Holds no keys: it talks to pa
 
 [lib]
 name = "fly_ui"
-crate-type = ["rlib", "cdylib"]
+# build-android.ps1 asks for a cdylib. Here it would also be linked for the desktop, unused,
+# and would keep this crate waiting for the whole code of the windows.
+crate-type = ["rlib"]
 
 [[bin]]
 name = "fly-ui"

@@ -191,7 +191,7 @@ if (-not $NoBuild) {
         Push-Location "$core\ui\app"
         & py -3 "$core\ui\app\layout\generate.py" --target $triple --locked | ForEach-Object { Say "$_" }
         if ($LASTEXITCODE -ne 0) { throw "Generating the window code failed for $triple." }
-        cmd /c "cargo build --release --locked --offline --jobs $workers --timings --lib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
+        cmd /c "cargo rustc --release --locked --offline --jobs $workers --timings --lib --crate-type cdylib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
         Say "ui $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
