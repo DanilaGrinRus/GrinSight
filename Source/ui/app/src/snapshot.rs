@@ -1732,7 +1732,10 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Settings>().set_first_steps_hidden(true);
         app.set_wallet_name("Main".into());
         app.set_network("Testnet".into());
-        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        // nobody holds this key, and it is an address of the test network: no reader can lose coins to a picture
+        let address = fly_safe_display::address(&fly_safe_display::address_of_key(&[7; 32], true)).map_err(|e| format!("{e:?}"))?;
+        app.set_address_groups(model(address.groups.iter().map(|group| group.as_str().into()).collect()));
+        app.set_address_full(address.full.as_str().into());
         app.set_verified_good(true);
         app.set_active_problems(0);
         app.set_tor_on(true);
@@ -1774,6 +1777,11 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
         }
         app.set_chat_index(0);
+        app.set_chat_lines(model(app.get_chat_lines().iter().filter(|line| !line.warn).map(|mut line| {
+            if line.text.contains("https") { line.text = "Hi! Can you send 0.5 for lunch?".into(); }
+            if line.state.contains("waiting") { line.state = "Relay accepted the message".into(); }
+            line
+        }).collect()));
         app.set_page(4);
         shot("4-chat")?;
         app.set_page(1);
