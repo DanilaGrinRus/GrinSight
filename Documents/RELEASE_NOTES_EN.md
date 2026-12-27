@@ -4,7 +4,7 @@
 
 ## GrinSight 0.6.5T
 
-The wallet is simpler: what matters is in view, rare rows are under “More settings”, and payment states are in plain words. On Android a minimised wallet keeps its connection, and missed blocks download faster. There are the Forest and Day themes, the meek bridge, and sending a single payment over Tor. This release has no Mac package; the Mac version is still 0.6.5. [Details](RELEASE-0.6.5T.md#en)
+The wallet is simpler: what matters is in view, rare rows are under “More settings”, and payment states are in plain words. On Android a minimised wallet keeps its connection, and missed blocks download faster. There are the Forest and Day themes, the meek bridge, and sending a single payment over Tor. The Mac window is written anew in SwiftUI and needs Apple silicon and macOS 14 or later. [Details](RELEASE-0.6.5T.md#en)
 
 ## GrinSight 0.6.5
 

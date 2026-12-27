@@ -10,9 +10,9 @@ Links point to the original tags, commits and changes between versions. Counts i
 
 [Заметки к выпуску](Documents/RELEASE-0.6.5T.md#ru) · [Release notes](Documents/RELEASE-0.6.5T.md#en) · [v0.6.5 → v0.6.5T](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5...v0.6.5T)
 
-Кошелёк стал проще: главное на виду, редкое под «Ещё настройки», состояния платежа написаны обычными словами. На Android свёрнутый кошелёк не теряет связь, а пропущенные блоки загружаются быстрее. Появились темы «Лес» и «День», мост meek и отправка одного платежа через Tor. Пакета для Mac в этом выпуске нет, для него пока версия 0.6.5.
+Кошелёк стал проще: главное на виду, редкое под «Ещё настройки», состояния платежа написаны обычными словами. На Android свёрнутый кошелёк не теряет связь, а пропущенные блоки загружаются быстрее. Появились темы «Лес» и «День», мост meek и отправка одного платежа через Tor. Окно для Mac написано заново на SwiftUI, ему нужны Apple silicon и macOS 14 или новее.
 
-The wallet is simpler: what matters is in view, rare rows are under “More settings”, and payment states are in plain words. On Android a minimised wallet keeps its connection, and missed blocks download faster. There are the Forest and Day themes, the meek bridge, and sending a single payment over Tor. This release has no Mac package; the Mac version is still 0.6.5.
+The wallet is simpler: what matters is in view, rare rows are under “More settings”, and payment states are in plain words. On Android a minimised wallet keeps its connection, and missed blocks download faster. There are the Forest and Day themes, the meek bridge, and sending a single payment over Tor. The Mac window is written anew in SwiftUI and needs Apple silicon and macOS 14 or later.
 
 ## 0.6.5 · Безопасность и Linux / Security and Linux
 
