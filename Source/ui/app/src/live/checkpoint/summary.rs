@@ -691,7 +691,7 @@ mod tests {
     #[test]
     fn waypoint_reports_the_verified_height_in_each_state() {
         for (state, label, tone) in [("waiting","Waiting for block",0),("matched","Matched at block",1),
-            ("conflict","Automatic signing is paused",2)] {
+            ("conflict","not confirmed automatically for now",2)] {
             let model=Summary::read(&json!({"waypoint":state,"waypoint_height":720}));
             assert!(model.rows().iter().any(|r|r.tone==tone && r.value.contains(label) && r.value.contains("720")));
         }

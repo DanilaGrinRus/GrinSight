@@ -12455,3 +12455,12 @@ msgstr "지금은 주소로 보낸 결제가 도착하지 않습니다."
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "연결 중… Tor가 준비되면 주소로 보낸 결제가 도착합니다."
+
+msgid "What cannot be spent now"
+msgstr "지금 쓸 수 없는 금액"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "진행 중인 결제에 묶여 있습니다. 취소하면 돌아옵니다."
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "예약됨: {} GRIN, 진행 중인 결제에 묶여 있습니다."

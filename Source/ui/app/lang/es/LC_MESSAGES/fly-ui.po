@@ -12455,3 +12455,12 @@ msgstr "Ahora mismo no llegan pagos a la dirección."
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "Conectando… Los pagos a la dirección llegarán cuando Tor esté listo."
+
+msgid "What cannot be spent now"
+msgstr "Lo que no se puede gastar ahora"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "Retenido por pagos en camino. Vuelve si los cancelas."
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "En reserva: {} GRIN, retenidos por pagos en camino."

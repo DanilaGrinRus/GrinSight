@@ -12455,3 +12455,12 @@ msgstr "Şu anda adrese ödeme gelmiyor."
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "Bağlanılıyor… Tor hazır olunca adrese ödemeler gelecek."
+
+msgid "What cannot be spent now"
+msgstr "Şu anda harcanamayanlar"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "Yoldaki ödemeler için ayrıldı. İptal ederseniz geri gelir."
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "Ayrılan: {} GRIN, yoldaki ödemeler için."

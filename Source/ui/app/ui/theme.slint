@@ -283,6 +283,9 @@ export global Money {
     in-out property <bool> has-reserved;
     in-out property <bool> has-maturing;
     in-out property <bool> has-kept;
+    // The parts that cannot be spent now, opened by a press on the amount (simple view)
+    in-out property <bool> parts-open;
+    out property <bool> has-parts: root.known && !root.concealed && (root.has-reserved || root.has-maturing || root.has-kept);
 }
 
 // A text the command line recognised, on its way to the window that

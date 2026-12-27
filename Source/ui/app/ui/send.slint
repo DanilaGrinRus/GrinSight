@@ -1,7 +1,7 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { PaymentMethods, PayRoute } from "people.slint";
-import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted, Money } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
 global PaymentContactRoute {
@@ -560,6 +560,11 @@ export component SendSheet inherits Sheet {
     if root.on2 && !root.retrying && root.tight-shares: Muted {
         text: @tr("Available ") + root.spendable + " GRIN";
         font-size: 12px;
+    }
+    // Money held by other payments is the usual reason of a shortage: said at once
+    if root.on2 && !root.retrying && Money.has-parts && Money.has-reserved: held-note := Muted {
+        text: @tr("In reserve: {} GRIN, held by payments on their way.", Money.reserved);
+        font-size: 12px; wrap: word-wrap;
     }
     if root.on2 && (!root.retrying): HorizontalLayout {
         spacing: 6px;

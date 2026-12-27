@@ -12455,3 +12455,12 @@ msgstr "現在、アドレスへの支払いは届きません。"
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "接続中… Torの準備ができると、アドレスへの支払いが届くようになります。"
+
+msgid "What cannot be spent now"
+msgstr "今は使えない分"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "進行中の支払いが使っています。取り消すと戻ります。"
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "確保中：{} GRIN（進行中の支払いが使っています）。"

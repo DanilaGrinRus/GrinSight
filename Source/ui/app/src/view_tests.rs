@@ -57,6 +57,8 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
     crate::package01_tests::own_process!("view_tests::simple_receive_is_one_screen_with_the_real_state");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::live::wire_qr(&app);
     app.set_page(1);
     app.set_address_full(fly_safe_display::address_of_key(&[7; 32], true).into());
     app.global::<InvoiceFor>().set_name("".into());
@@ -86,7 +88,8 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
             app.set_addr_tone(tone);
             crate::keys_tests::draw(&window);
             for (at, state) in STATES.iter().enumerate() {
-                assert_eq!(has(state), at == says, "{width}/{on}/{ready}/{tone}: {state}");
+                let shown = || ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|text| text.accessible_label()).collect::<Vec<_>>();
+                assert_eq!(has(state), at == says, "{width}/{on}/{ready}/{tone}: {state}: {:?}", shown());
             }
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 for (tint, language) in [(Tint::Aurora, "ru"), (Tint::Day, "de")] {
@@ -153,5 +156,82 @@ fn payments_are_confirmed_and_cards_are_signed() -> Result<(), Box<dyn std::erro
         }
     }
     assert!(about_cards >= 10, "cards, invitations and moves are still signed: {about_cards}");
+    Ok(())
+}
+
+/// The simple main screen: money that cannot be spent waits behind the
+/// amount, an empty «Waiting for you» is one line, and neither a payment that
+/// asks for a decision nor the end of the chain check moves the two buttons.
+#[test]
+fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_simple_main_screen_is_calm");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.set_balance("7.50".into());
+    app.show()?;
+    let money = app.global::<crate::ui::Money>();
+    let settings = app.global::<Settings>();
+    let shows = |part: &str| ElementHandle::find_by_element_type_name(&app, "Text")
+        .filter_map(|text| text.accessible_label()).any(|label| label.contains(part));
+    let place = |name: &str| -> Result<(i32, i32), Box<dyn std::error::Error>> {
+        let at = crate::package01_tests::button(&app, name)?.absolute_position();
+        #[allow(clippy::cast_possible_truncation)]
+        Ok((at.x.round() as i32, at.y.round() as i32))
+    };
+    for width in [360u32, 1280] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        settings.set_detailed(false);
+        money.set_concealed(false);
+        money.set_parts_open(false);
+        crate::live::show_money(&app, Some((7_500_000_000, 2_000_000_000, 0, 0, false)));
+        app.set_waiting(crate::model(Vec::new()));
+        app.set_verified_good(false);
+        crate::keys_tests::draw(&window);
+        assert!(shows("Nothing waits for you.") && !shows("Waiting for you"), "{width}: one line");
+        assert!(!shows("in reserve"), "{width}: the reserve waits behind the amount");
+        let still = (place("Send")?, place("Receive")?);
+        app.set_waiting(crate::model(vec![crate::ui::Waiting {
+            who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
+        }]));
+        crate::keys_tests::draw(&window);
+        assert!(shows("Waiting for you") && shows("has sent you a payment"));
+        assert_eq!((place("Send")?, place("Receive")?), still, "{width}: a decision moved the buttons");
+        for good in [true, false, true] {
+            app.set_verified_good(good);
+            crate::keys_tests::draw(&window);
+            assert_eq!((place("Send")?, place("Receive")?), still, "{width}: the chain check moved the buttons");
+        }
+        let toggle = || ElementHandle::find_by_element_id(&app, "HeldToggle::held-toggle").next();
+        toggle().ok_or("nothing opens the reserve")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(shows("in reserve 2") && shows("It comes back if you cancel them"), "{width}");
+        money.set_concealed(true);
+        crate::keys_tests::draw(&window);
+        assert!(!shows("in reserve 2") && toggle().is_none(), "{width}: the eye hides the opened lines too");
+        money.set_concealed(false);
+        settings.set_detailed(true);
+        crate::keys_tests::draw(&window);
+        assert!(shows("in reserve") && toggle().is_none(), "{width}: the detailed view shows it at once");
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            for (tint, language, detailed, open) in [(Tint::Aurora, "ru", false, false), (Tint::Aurora, "ru", false, true), (Tint::Day, "de", false, true), (Tint::Aurora, "ru", true, false)] {
+                app.global::<Theme>().set_tint(tint);
+                crate::set_language(&app, language);
+                settings.set_detailed(detailed);
+                money.set_parts_open(open);
+                crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("main-{language}-{width}-{detailed}-{open}.bmp")))?;
+            }
+            app.global::<Theme>().set_tint(Tint::Aurora);
+            crate::set_language(&app, "en");
+        }
+        // without a reserve there is nothing to open
+        settings.set_detailed(false);
+        crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
+        crate::keys_tests::draw(&window);
+        assert!(toggle().is_none());
+    }
+    app.hide()?;
     Ok(())
 }

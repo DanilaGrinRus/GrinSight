@@ -12455,3 +12455,12 @@ msgstr "目前发往地址的付款无法到达。"
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "正在连接… Tor 就绪后即可收到发往地址的付款。"
+
+msgid "What cannot be spent now"
+msgstr "目前无法使用的部分"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "被途中的付款占用。取消后会退回。"
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "预留：{} GRIN，被途中的付款占用。"

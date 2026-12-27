@@ -12455,3 +12455,12 @@ msgstr "Zahlungen an die Adresse kommen gerade nicht an."
 
 msgid "Connecting… Payments to the address will arrive once Tor is ready."
 msgstr "Verbindung wird aufgebaut… Zahlungen an die Adresse kommen an, sobald Tor bereit ist."
+
+msgid "What cannot be spent now"
+msgstr "Was jetzt nicht ausgegeben werden kann"
+
+msgid "Held by payments on their way. It comes back if you cancel them."
+msgstr "Von laufenden Zahlungen belegt. Kommt zurück, wenn Sie sie abbrechen."
+
+msgid "In reserve: {} GRIN, held by payments on their way."
+msgstr "In Reserve: {} GRIN, von laufenden Zahlungen belegt."

@@ -25,7 +25,7 @@ import { Marketplace, CommunicationTabs, BoardPanel, BoardStart } from "marketpl
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
-import { ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
+import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
@@ -80,14 +80,15 @@ component HomeTiles inherits VerticalLayout {
             border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.line; border-radius: 14px;
             height: review-box.preferred-height;
             review-box := VerticalLayout {
-                padding: 12px; spacing: 6px;
+                private property <bool> quiet: root.pending == 0 && !Settings.detailed;
+                padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { text: @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                    Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                     if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
                     if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
                 }
-                Text {
+                if !review-box.quiet: Text {
                     text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
                     color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
                 }
@@ -578,16 +579,18 @@ export component Dashboard inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 VerticalLayout { alignment: center; flow-unit := GrinSign { size: 34px; tint: Theme.muted; } }
+                                HeldToggle {}
                             }
                             HorizontalLayout {
                                 min-height: 24px; spacing: 14px;
                                 alignment: start;
                                 if !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
-                                if Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
-                                if Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
-                                if root.incoming != "": Chip { fg: Theme.muted; fill: Theme.text.with-alpha(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
+                                if Settings.detailed && Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
+                                if Settings.detailed && Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
+                                if root.incoming != "" && (Settings.detailed || !Money.has-parts): Chip { fg: Theme.muted; fill: Theme.text.with-alpha(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
                                 if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
                             }
+                            if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
                             if Money.known && Money.searching: Muted {
                                 text: @tr("The search for your money is still running: the amount can grow.");
                                 color: Theme.muted;
@@ -1021,16 +1024,6 @@ export component Dashboard inherits Rectangle {
                             details => { root.phone-details = !root.phone-details; }
                         }
                         PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
-                        // A finished check is said once, by the word above the card
-                        phone-sync-place := BalanceSync {
-                            // the row stays one element, so it comes back in place when the check starts again
-                            height: root.settled && !Money.searching ? 0px : 32px;
-                            visible: !root.settled || Money.searching;
-                            search-progress: root.search-progress;
-                            verified: root.settled;
-                            status: root.sync-readiness;
-                            details => { root.open(15); }
-                        }
                         if root.phone-details: RequisitesCard {
                             public-only: true;
                             narrow: true;
@@ -1049,6 +1042,17 @@ export component Dashboard inherits Rectangle {
                             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
                             Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
+                        }
+                        // A finished check is said once, by the word above the card.
+                        // The row stands under the buttons: neither its end nor its return moves them
+                        phone-sync-place := BalanceSync {
+                            // the row stays one element, so it comes back in place when the check starts again
+                            height: root.settled && !Money.searching ? 0px : 32px;
+                            visible: !root.settled || Money.searching;
+                            search-progress: root.search-progress;
+                            verified: root.settled;
+                            status: root.sync-readiness;
+                            details => { root.open(15); }
                         }
                     }
                 }
