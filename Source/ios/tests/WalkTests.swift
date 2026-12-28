@@ -107,7 +107,8 @@ final class WalkTests: XCTestCase {
         keep("09-back")
         type(password + "\n", into: app.secureTextFields["Password"], app)
         expect(app.buttons["Receive"], 90)
-        press(app.buttons["Receive"], app)
+        // one stands among the first steps, one under the balance: both open the same page
+        press(app.buttons["Receive"].firstMatch, app)
         keep("10-receive")
     }
 }
