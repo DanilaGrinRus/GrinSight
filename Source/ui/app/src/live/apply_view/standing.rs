@@ -42,7 +42,7 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
         }
         app.set_balance_note(note.into());
         with(|f| f.spendable = spendable);
-    } else if searching || looks_for_money(view, checked_once) {
+    } else if (searching && !connection::explicitly_offline()) || looks_for_money(view, checked_once) {
         // nothing found yet: a zero, with the words and the face that say the search goes on
         app.set_balance(amount(0).into());
         app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
@@ -231,7 +231,7 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     scene.set_peers(view.sync.peer_discovery.as_ref().map_or(0, |p| i32::try_from(p.connected).unwrap_or(i32::MAX)));
     // the first check of this opening, or a search for money: not a new block
     let money = app.global::<crate::ui::Money>();
-    let looking = searching || looks_for_money(view, settled);
+    let looking = (searching && !connection::explicitly_offline()) || looks_for_money(view, settled);
     if money.get_looking() && !looking && good {
         // only a finished check is a reason to be glad, not one that was given up
         scene.set_found_turn(scene.get_found_turn().wrapping_add(1));

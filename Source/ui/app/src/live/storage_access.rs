@@ -114,7 +114,7 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_check_storage(move || {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_busy() || app.get_storage_checking() || !matches!(app.get_page(), 0 | 1) {
+        if app.get_busy() || app.get_storage_checking() || !matches!(app.get_page(), 0 | 1 | 4 | 5) {
             return;
         }
         let Some(client) = client() else { return };

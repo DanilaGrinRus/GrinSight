@@ -122,7 +122,7 @@ pub(crate) fn home(args: &Value) -> Answer {
     let configured = flag(layer, "configured");
     let ready = configured && layer.get("phase").and_then(Value::as_str) == Some("ready");
     let since_checked = memory.checked_at.map(|at| now.saturating_duration_since(at));
-    let steady = memory.synced && (coming || chain::between_checks(&said, ready, covers(said.selected), since_checked));
+    let steady = memory.synced && (coming || chain::between_checks(&said, ready, covers(said.selected), since_checked, wait));
     let current = status.is_some() && status_answered && ready && said.at_tip() && covers(said.selected);
 
     let fresh = answer.get("balance").and_then(read_parts);

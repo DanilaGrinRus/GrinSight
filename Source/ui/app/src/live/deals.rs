@@ -156,7 +156,9 @@ pub(super) fn pays_now(value: u64, to: Option<&str>) -> bool {
 
 fn fits(paying: &Paying, value: u64, to: Option<&str>) -> bool {
     // by hand, or to an address, the window names no contact
-    paying.amount == value && (paying.to.is_none() || to.is_none() || paying.to.as_deref() == to)
+    paying.amount == value && (paying.to.is_none() || to.is_none() || paying.to.as_deref() == to
+        // the other channel of the same person
+        || to.is_some_and(|to| with(|f| f.links.get(to).cloned()) == paying.to))
 }
 
 /// Nothing was prepared and the window is still open: the owner may try again.

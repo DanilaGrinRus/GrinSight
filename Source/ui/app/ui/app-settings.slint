@@ -437,7 +437,10 @@ export component SettingsSheet inherits Sheet {
     // A setting that the owner has changed stays in sight
     private property <bool> changed-any: Settings.by-hand || !Settings.auto-finalize-contacts || !Settings.compare-new || Settings.notices-muted
         || (Settings.screenshots-switch && !Settings.screenshots-allowed) || ConnectionCheck.blocked || Settings.renderer-software
+        || ConnectionCheck.ip-acknowledged || root.checkpoint-asks
         || (root.live && (Settings.till-enabled || Settings.miner-enabled || Settings.other-coins-enabled));
+    // a comparison point that disagrees stops the payments, and the words about it lead here
+    private property <bool> checkpoint-asks: root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry);
     private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
@@ -515,12 +518,14 @@ export component SettingsSheet inherits Sheet {
                     simple-copy := LinkRow { title: @tr("Save a copy"); detail: root.copy-note; clicked => { if !root.book-busy { root.open(28); } } }
                 }
                 RowGroup {
-                    simple-connection := LinkRow { title: @tr("Connection"); value: root.direct ? @tr("Directly") : "Tor"; clicked => { root.network-center(); } }
+                    simple-connection := LinkRow { title: @tr("Connection"); value: ConnectionCheck.pending ? @tr("Offline") : !root.direct ? "Tor" : ConnectionCheck.uses-tor ? @tr("By service") : @tr("Directly"); clicked => { root.network-center(); } }
                     if ReleaseNews.available: RowLine { }
                     if ReleaseNews.available: simple-updates := LinkRow { title: @tr("Updates"); value: ReleaseNews.enabled ? @tr("On") : @tr("Off"); clicked => { root.page = SimplePage.updates; } }
                 }
                 if root.changed-any: RowGroup {
                     caption: @tr("Changed by you");
+                    if root.checkpoint-asks: simple-checkpoint := LinkRow { title: @tr("Checkpoint"); clicked => { root.category = SettingsCategory.recovery; root.asked = true; } }
+                    if ConnectionCheck.ip-acknowledged: LinkRow { title: @tr("Ask again before connecting directly"); clicked => { ConnectionCheck.remember-ip(false); } }
                     if root.live && Settings.till-enabled: LinkRow { title: @tr("Open the point of sale"); clicked => { root.open(29); } }
                     if root.live && Settings.miner-enabled: LinkRow { title: @tr("Open miner payouts"); clicked => { root.open(30); } }
                     if root.live && Settings.other-coins-enabled: LinkRow { title: @tr("Receive other coins"); clicked => { root.open(24); } }

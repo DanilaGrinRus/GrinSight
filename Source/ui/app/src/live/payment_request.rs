@@ -353,11 +353,39 @@ pub(super) fn answer(app: &App, key: String, link: &str, said: &'static str) {
     });
 }
 
+thread_local! {
+    /// The request whose second Pay is on the owner's word.
+    static ASKED_TWICE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether the wallet has a payment of this sum that the conversation cannot
+/// show: by hand, over Tor or through the other channel of the same person,
+/// made within the last week.
+fn paid_another_way(key: &str, value: u64) -> bool {
+    const WEEK: u64 = 7 * 1440;
+    with(|f| {
+        let other = f.links.get(key);
+        let since = f.history_tip.map(|tip| tip.saturating_sub(WEEK));
+        f.history_cache.as_ref().is_some_and(|history| history.sends.iter().any(|row| row.amount == value
+            && !matches!(row.state.as_str(), "cancelled" | "expired")
+            && row.made.is_none_or(|made| since.is_none_or(|since| made >= since))
+            && (row.to.is_none() || row.to.as_ref() == other)))
+    })
+}
+
 /// The payer agrees: the ordinary send window opens on the contact with
 /// the amount; the payment is checked and signed there as any other.
 pub(super) fn pay(app: &App, key: &str, link: &str) {
     let Some(ask) = read_ask(link) else { return };
     if app.get_sheet() != 0 || app.get_sheet_busy() { return; }
+    let word = format!("{key} {}", ask.id);
+    if paid_another_way(key, ask.value) && ASKED_TWICE.replace(Some(word.clone())).as_ref() != Some(&word) {
+        app.set_chat_error(tr("The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more.",
+            "В кошельке уже есть платёж на эту сумму. Если он за этот запрос, второй раз не платите. Если нет, нажмите «Оплатить» ещё раз.").into());
+        return;
+    }
+    ASKED_TWICE.set(None);
+    app.set_chat_error(SharedString::new());
     let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok()) else { return };
     app.set_page(1);
     app.invoke_contact_pay(index);

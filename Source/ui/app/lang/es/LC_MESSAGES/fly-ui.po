@@ -4521,9 +4521,6 @@ msgstr "El resultado de la orden es desconocido"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap conoce tu cuenta, correo, importes y salida en la cadena. Si retiras a una dirección grin1, también conoce esa dirección."
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap necesita Tor. El mercado no está disponible en este momento."
-
 msgid "Others, from other apps"
 msgstr "Otros, de otras aplicaciones"
 
@@ -12572,3 +12569,7 @@ msgstr "Animaciones"
 
 msgid "The bear beside the balance, the falling block and the paper plane."
 msgstr "El oso junto al saldo, el bloque que cae y el avión de papel."
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "El monedero ya tiene un pago por este importe. Si era para esta solicitud, no pague otra vez. Si no, pulse Pagar de nuevo."

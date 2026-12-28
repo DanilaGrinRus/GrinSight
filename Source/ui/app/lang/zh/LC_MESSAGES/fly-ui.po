@@ -4521,9 +4521,6 @@ msgstr "委托结果未知"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap 需要 Tor。交易所当前不可用。"
-
 msgid "Others, from other apps"
 msgstr "其他应用的公告"
 
@@ -12572,3 +12569,7 @@ msgstr "动态效果"
 
 msgid "The bear beside the balance, the falling block and the paper plane."
 msgstr "余额旁的小熊、新区块和付款的动态效果。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "钱包中已有一笔相同金额的付款。如果是为此请求支付的，请不要再次付款。如果不是，请再按一次“支付”。"

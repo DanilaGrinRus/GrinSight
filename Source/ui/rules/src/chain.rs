@@ -247,13 +247,14 @@ pub fn new_block(watch: &mut BlockWatch, said: &Standing, now: Instant) -> bool 
 /// the wallet gave no answer in this round, or it stands at the tip and only
 /// the kernels of the newest block are still being compared. `chain_ready`:
 /// the chain process works; `covered`: its proofs reach the tip.
-pub fn between_checks(said: &Standing, chain_ready: bool, covered: bool, since_checked: Option<Duration>) -> bool {
+pub fn between_checks(said: &Standing, chain_ready: bool, covered: bool, since_checked: Option<Duration>, wait: SigningWait) -> bool {
     let within = |hold: Duration| since_checked.is_some_and(|age| age <= hold);
     match said.state.as_deref() {
         None => within(CHAIN_HOLD),
         Some("at_tip") => within(BLOCK_HOLD) && chain_ready && said.at_tip() && !covered,
         // busy with the block: soon after a finished check that is no news for the owner
-        Some("unknown") => within(BLOCK_HOLD) && chain_ready,
+        // but a reason of its own not to sign is news, however soon it comes
+        Some("unknown") => within(BLOCK_HOLD) && chain_ready && matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection),
         Some(_) => false,
     }
 }
@@ -472,6 +473,13 @@ mod tests {
         let mut late = said("unknown", None, None);
         steady(&mut last, &mut late, start.checked_add(CHAIN_HOLD).and_then(|t| t.checked_add(CHAIN_HOLD)).unwrap_or(start));
         assert_eq!(late.state.as_deref(), Some("unknown"));
+    }
+
+    #[test]
+    fn a_busy_wallet_is_calm_and_one_that_refuses_to_sign_is_not() {
+        let calm = |wait| between_checks(&said("unknown", Some(5), None), true, true, Some(Duration::from_secs(9)), wait);
+        for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] { assert!(calm(wait), "{wait:?}"); }
+        for wait in [SigningWait::Comparison, SigningWait::Preliminary, SigningWait::Time, SigningWait::Recovery] { assert!(!calm(wait), "{wait:?}"); }
     }
 
     #[test]

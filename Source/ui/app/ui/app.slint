@@ -517,11 +517,12 @@ export component App inherits Window {
             ? root.invoice-detail-index(root.inv-recorded-op) : -1;
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
+            // The ways to a person (115) are a question: once answered, it is not asked again.
             // The text of a payment (2), its signing (3) and an incoming
             // payment (5) are the next step of a payment, put there by the wallet,
             // not a window opened from another: closed, they do not bring the
             // form before them back (a sent payment looked as if it had not gone)
-            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 ? 0 : root.sheet-was;
+            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 || root.sheet-was == 115 ? 0 : root.sheet-was;
             root.sheet-was = root.sheet;
         } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
             root.sheet-was = 0;
@@ -937,6 +938,7 @@ export component App inherits Window {
             return true;
         }
         if Settings.choose-language { Settings.choose-language = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.worth-open { Marketplace.worth-open = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
         if root.clear-asking >= 0 { root.clear-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
@@ -1539,7 +1541,8 @@ export component App inherits Window {
                 && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);
             tor-address: root.tor-on && root.tor-address;
             spendable: root.balance;
-            if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy
+            // working without Tor is a choice of the owner, not a fault to be mended here
+            if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy && !ConnectionCheck.direct-active
                 && (!root.tor-on || (root.nostr-on && !Settings.direct-chat && Settings.chat-proxy == "" && root.tor-tone == 2) || root.addr-tone == 2): VerticalLayout {
                 spacing: 6px;
                 Muted {

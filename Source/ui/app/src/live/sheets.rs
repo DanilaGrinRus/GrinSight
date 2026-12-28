@@ -577,6 +577,8 @@ pub(super) fn wire_sheets(app: &App) {
                         app.set_out_note(TOR_SENT_NOTE().into());
                         app.set_out_waiting(true);
                         with(|f| f.tor_wait = Some(op));
+                        // a look begun before this still tells of the refusal before
+                        refresh(app);
                     }
                     Err(e) => sheet_error(app, say_tor(&e)),
                 }

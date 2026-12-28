@@ -352,6 +352,8 @@ export global Marketplace {
     in-out property <string> pending-id;
     in-out property <string> thread-listing;
     in-out property <string> thread-id;
+    // its place among the conversations; new ones can change it
+    in-out property <int> thread-at: -1;
     in-out property <string> thread-draft;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
@@ -2206,6 +2208,7 @@ export component BoardThread inherits Sheet {
     if Marketplace.thread-choices.length > 1: FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
             text: option;
+            selected: index == Marketplace.thread-at;
             clicked => { Marketplace.thread-choose(index); }
         }
     }
