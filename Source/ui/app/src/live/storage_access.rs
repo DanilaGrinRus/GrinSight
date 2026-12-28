@@ -119,6 +119,7 @@ pub(super) fn wire(app: &App) {
         }
         let Some(client) = client() else { return };
         app.set_storage_checking(true);
+        app.global::<crate::ui::Settings>().set_place_error("".into());
         app.set_storage_check_open(true);
         app.set_storage_check_rows(model(Vec::<StorageAccessRow>::new()));
         app.set_storage_check_result(tr("Checking access…", "Проверяем доступ…").into());

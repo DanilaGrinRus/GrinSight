@@ -90,6 +90,8 @@ struct ConversationView: View {
     @State private var editing = false
     /// The same words wait for the wallet's answer: they are not sent twice.
     @State private var sending = false
+    /// The request whose second Pay is on the owner's word.
+    @State private var warned: String?
     @State private var unanswered: (text: String, since: Date)?
 
     var body: some View {
@@ -151,6 +153,24 @@ struct ConversationView: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// The card finds a payment by the channel it went through. One made by hand, over
+    /// Tor or through the person's other channel is told of before a second one is made.
+    private func pay(_ ask: ChatAsk) {
+        let week = Date().addingTimeInterval(-7 * 86_400)
+        let other = session.history.payments.contains { payment in
+            !payment.incoming && payment.op != nil && !payment.cancelled && payment.amountText == ask.amountText
+                && (payment.contact == nil || payment.contact == contact.linkedKey) && (payment.around ?? .distantFuture) >= week
+        }
+        if other && warned != ask.link {
+            warned = ask.link
+            error = L("The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more.")
+            return
+        }
+        warned = nil
+        error = ""
+        session.sheet = .send(Session.SendStart(contact: contact.key, amount: ask.exact))
+    }
+
     /// A request for GRIN. It is paid in the ordinary send window.
     @ViewBuilder private func card(_ ask: ChatAsk, mine: Bool) -> some View {
         Text(mine ? L("You asked for {} GRIN", ask.amountText) : L("Asks you for {} GRIN", ask.amountText)).fontWeight(.semibold)
@@ -161,7 +181,7 @@ struct ConversationView: View {
                 WorkButton(L("Cancel the request"), prominent: false) { await answer(ask, "cancelled") }
             } else {
                 HStack {
-                    Button(L("Pay")) { session.sheet = .send(Session.SendStart(contact: contact.key, amount: ask.exact)) }.disabled(!contact.active || contact.leftAddress)
+                    Button(L("Pay")) { pay(ask) }.disabled(!contact.active || contact.leftAddress)
                     WorkButton(L("Decline"), prominent: false) { await answer(ask, "declined") }
                 }
             }
@@ -352,7 +372,10 @@ struct ContactView: View {
             try await session.wallet.markChecked(contact, on)
             words = []
             if on { dismiss() } else { error = L("The words differ: do not pay to this address. Ask the contact for their card again, another way.") }
-        } catch { self.error = Say.error(error) }
+        } catch {
+            // the warning about the address does not depend on whether the mark could be taken off
+            self.error = (on ? "" : L("The words differ: do not pay to this address. Ask the contact for their card again, another way.") + " ") + Say.error(error)
+        }
         session.refresh()
     }
 

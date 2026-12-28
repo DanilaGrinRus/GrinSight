@@ -881,6 +881,7 @@ fn end_session(app: Option<&App>) {
         connection.set_back_to_center(false);
         connection.set_error(SharedString::new());
         connection.set_error_target(SharedString::new());
+        app.global::<crate::ui::Settings>().set_place_error(SharedString::new());
         groups::forget(app);
         chat_requests::forget(app);
         notices::forget(app);

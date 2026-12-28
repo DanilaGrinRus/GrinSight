@@ -47,6 +47,14 @@
 - «Подтвердить сейчас» обещало несколько секунд, даже когда блок задерживался на минуты. Теперь в таком случае сказано, чего ждёт кошелёк.
 - Окно Mac: когда на объявление отвечал новый человек, открытая беседа могла смениться, а черновик оставался. Теперь беседа остаётся на месте.
 - Окно Mac: двойное нажатие Return отправляло сообщение дважды.
+- Запрос GRIN в переписке предупреждает, если платёж на ту же сумму уже ушёл другим путём: через Tor, вручную или через GlauxMail.
+- После автоматической отправки контакту больше не открывается снова вопрос «Как отправить GRIN».
+- Визитку, на которую не ответили, можно отправить ещё раз, даже если ваши или его данные с тех пор изменились.
+- Посторонний не может спрятать объявления доски за потоком мусора: кошелёк читает дальше, до настоящих.
+- «Назад» в отправке закрывает список контактов или возвращает на шаг, введённая сумма не теряется.
+- Работа без Tor больше не показана в отправке как неисправность.
+- Окно Mac: сделка, оплаченная другим каналом того же человека, привязывается к платежу, а уведомление «Вы получили» приходит, когда деньги уже в блоке.
+- Окно Mac: объявление с недопустимой меткой не исчезает вместе с вашим текстом.
 - Значок программы больше не меняется после нажатий на медведя.
 
 ### Обновление
@@ -106,6 +114,14 @@ A bear lives beside the balance. During the first check it shows what the wallet
 - “Confirm now” promised a few seconds even when the block was minutes late. In that case the window now says what the wallet waits for.
 - Mac window: when a new person replied to a listing, the open conversation could change while the draft stayed. The conversation now stays in place.
 - Mac window: pressing Return twice sent a message twice.
+- A request for GRIN in a conversation warns you when a payment of the same sum has already gone another way: over Tor, by hand or through GlauxMail.
+- After an automatic payment to a contact, the question “How to send GRIN” no longer opens again.
+- A contact card that got no answer can be sent once more, even if your details or theirs have changed since.
+- A stranger cannot hide the board's listings behind a flood of junk: the wallet reads on until it reaches the real ones.
+- Back in the send window closes the list of contacts or returns one step, and the amount you typed is kept.
+- Working without Tor is no longer shown as a fault in the send window.
+- Mac window: a deal paid through the same person's other channel is linked to its payment, and “You received” is announced once the money is in a block.
+- Mac window: a listing with a tag the board does not allow no longer disappears together with your text.
 - The program's icon no longer changes after pressing the bear.
 
 ### Updating

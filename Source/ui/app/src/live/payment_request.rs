@@ -375,23 +375,23 @@ fn paid_another_way(key: &str, value: u64) -> bool {
 
 /// The payer agrees: the ordinary send window opens on the contact with
 /// the amount; the payment is checked and signed there as any other.
-pub(super) fn pay(app: &App, key: &str, link: &str) {
-    let Some(ask) = read_ask(link) else { return };
-    if app.get_sheet() != 0 || app.get_sheet_busy() { return; }
+/// What it gives back is said in the window where Pay was pressed.
+pub(super) fn pay(app: &App, key: &str, link: &str) -> &'static str {
+    let Some(ask) = read_ask(link) else { return "" };
+    if app.get_sheet() != 0 || app.get_sheet_busy() { return ""; }
     let word = format!("{key} {}", ask.id);
     if paid_another_way(key, ask.value) && ASKED_TWICE.replace(Some(word.clone())).as_ref() != Some(&word) {
-        app.set_chat_error(tr("The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more.",
-            "В кошельке уже есть платёж на эту сумму. Если он за этот запрос, второй раз не платите. Если нет, нажмите «Оплатить» ещё раз.").into());
-        return;
+        return tr("The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more.",
+            "В кошельке уже есть платёж на эту сумму. Если он за этот запрос, второй раз не платите. Если нет, нажмите «Оплатить» ещё раз.");
     }
     ASKED_TWICE.set(None);
-    app.set_chat_error(SharedString::new());
-    let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok()) else { return };
+    let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok()) else { return "" };
     app.set_page(1);
     app.invoke_contact_pay(index);
     if app.get_sheet() == 1 {
         app.set_send_amount(exact(ask.value).into());
     }
+    ""
 }
 
 pub(super) fn wire_asks(app: &App) {
@@ -411,7 +411,8 @@ pub(super) fn wire_asks(app: &App) {
     app.global::<crate::ui::PayRequest>().on_pay(move |link| {
         let Some(app) = weak.upgrade() else { return };
         let Some(key) = with(|f| f.chat.clone()) else { return };
-        pay(&app, &key, &link);
+        let said = pay(&app, &key, &link);
+        app.set_chat_error(said.into());
     });
     let weak = app.as_weak();
     app.global::<crate::ui::PayRequest>().on_decline(move |link| {

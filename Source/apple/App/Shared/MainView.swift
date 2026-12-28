@@ -253,7 +253,12 @@ struct HomeView: View {
         return Text(text)
             .font(.system(size: 40, weight: .bold, design: .rounded))
             .monospacedDigit()
-            .accessibilityLabel(covered ? L("Available") + " · " + L("the balance is hidden") : money?.visible == true ? L("Available") + " " + text : money == nil ? L("Balance unavailable") : L("Looking for your GRIN"))
+            .accessibilityLabel(covered ? L("Available") + " · " + L("the balance is hidden") : money?.visible == true ? L("Available") + " " + text : money != nil && isLooking ? L("Looking for your GRIN") : L("Balance unavailable"))
+    }
+
+    /// The first check is under way: not offline by choice, and the program of the chain is there.
+    private var isLooking: Bool {
+        session.home.mark != "no_chain" && !(session.connection?.isPending == true && session.connection?.asked == true)
     }
 
     private var balance: some View {
@@ -291,7 +296,7 @@ struct HomeView: View {
                     if let kept = money.keptText { Line(L("not to be spent"), kept + " GRIN") }
                 }
             }
-            if let money, !money.visible { Hint(L("Looking for your GRIN")) }
+            if let money, !money.visible { Hint(isLooking ? L("Looking for your GRIN") : L("Balance unavailable")) }
             HStack(spacing: 8) {
                 Image(systemName: session.home.good || session.home.calm ? "checkmark.circle.fill" : "clock")
                     .foregroundStyle(session.home.good || session.home.calm ? Paint.ok : Paint.muted)
