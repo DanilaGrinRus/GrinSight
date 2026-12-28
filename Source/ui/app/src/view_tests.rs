@@ -736,6 +736,30 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
 }
 
 #[test]
+fn the_size_of_the_window_outlives_a_restart() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_size_of_the_window_outlives_a_restart");
+    crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    let settings = app.global::<Settings>();
+    assert_eq!(settings.get_window_size(), "", "the first start");
+    settings.set_window_size("1000x900".into());
+    assert!(settings.invoke_save());
+    let again = App::new()?;
+    crate::wire_settings(&again, Some(path.clone()));
+    assert_eq!(again.global::<Settings>().get_window_size(), "1000x900");
+    // a damaged line gives the first size again and is not kept
+    std::fs::write(&path, "lang=en\nview=simple\nwindow=1x9999999\n")?;
+    let odd = App::new()?;
+    crate::wire_settings(&odd, Some(path.clone()));
+    assert_eq!(odd.global::<Settings>().get_window_size(), "");
+    Ok(())
+}
+
+#[test]
 fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
     let window = crate::keys_tests::window()?;

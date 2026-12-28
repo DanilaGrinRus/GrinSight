@@ -521,6 +521,8 @@ export global Settings {
     in-out property <bool> side-open: false;
     // the right part is hidden or shown now: the window takes the width of what is left
     callback side-turned(bool);
+    // the size of the main window, as src/side_window.rs writes it down
+    in-out property <string> window-size;
     // the price of GRIN on the main page is turned to BTC
     in-out property <bool> rate-btc: false;
     // An earlier version was here: the main screen says once that the view is simpler now

@@ -369,7 +369,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked", "view", "side", "rate",
+    "copy-checked", "view", "side", "rate", "window",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -591,6 +591,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
     if settings.get_side_open() { values.insert("side", "open".into()); }
     if settings.get_rate_btc() { values.insert("rate", "btc".into()); }
+    #[cfg(not(target_os = "android"))]
+    if let Some(size) = side_window::kept_word(settings.get_window_size().as_str()) { values.insert("window", size); }
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -960,6 +962,10 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "view=detailed" => app.global::<Settings>().set_detailed(true),
                 "side=open" => app.global::<Settings>().set_side_open(true),
                 "rate=btc" => app.global::<Settings>().set_rate_btc(true),
+                #[cfg(not(target_os = "android"))]
+                word if word.starts_with("window=") => {
+                    if let Some(size) = side_window::kept_word(&word["window=".len()..]) { app.global::<Settings>().set_window_size(size.into()); }
+                }
                 "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
@@ -1818,12 +1824,16 @@ fn run_window(args: &Args) {
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            side_window::remember(&app);
             main_window_closing(&app);
         }
         live::apart::close_all();
         end_within(CLOSE_GRACE);
         slint::CloseRequestResponse::HideWindow
     });
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    side_window::open(&app);
     let shown = app.show();
     let ran = shown.and_then(|()| {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
