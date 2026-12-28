@@ -2264,6 +2264,7 @@ fn wire_exchange(app: &App) {
         }
     });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
+    m.on_book_sweep(|market, asset, buy, amount, _| exchange_view::book_sweep(&market, &asset, buy, &amount));
     m.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     m.on_order_total(|price, quantity, asset| {
         view::order_total(&price, &quantity, &asset).into()

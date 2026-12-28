@@ -12531,3 +12531,24 @@ msgstr "GRIN の価値"
 
 msgid "All your GRIN"
 msgstr "すべての GRIN"
+
+msgid "Calculator"
+msgstr "計算"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "最新の板情報がありません。取引所のデータを更新してください。"
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "板には {} GRIN しかありません。以下の数字はそのすべてについてのものです。"
+
+msgid "Average price"
+msgstr "1 GRIN あたりの価格"
+
+msgid "The price will rise to"
+msgstr "価格の上がる先"
+
+msgid "The price will fall to"
+msgstr "価格の下がる先"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "現在の板による計算です。取引所の手数料は含みません。"

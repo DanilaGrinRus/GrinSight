@@ -227,6 +227,63 @@ pub fn book(detail: &Value, asset: &str) -> Option<Book> {
     })
 }
 
+/// What buying or selling this many GRIN at once takes from the book.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sweep {
+    /// The book has as many GRIN as asked. Otherwise the rest is said of what it has.
+    pub enough: bool,
+    /// GRIN on that side of the book.
+    pub held: String,
+    /// Paid when buying, received when selling, in the quote asset, before fees.
+    pub total: String,
+    /// The mean price of one GRIN.
+    pub average: String,
+    /// The price of the last level it reaches.
+    pub last: String,
+    /// How far that is from the best price, in percent; empty when it is the best.
+    pub shift: String,
+}
+
+/// Units taken up to a whole step of `keep` places.
+fn raised(units: u128, keep: usize) -> Option<u128> {
+    let step = 10u128.checked_pow(u32::try_from(PLACES.checked_sub(keep)?).ok()?)?;
+    units.checked_add(step.checked_sub(1)?)?.checked_div(step)?.checked_mul(step)
+}
+
+/// Walks the whole book that was read, not only the levels on the screen: the
+/// asks when buying, the bids when selling. A cost is never told too low and
+/// proceeds never too high. `None` without a quantity or without that side.
+pub fn sweep(detail: &Value, asset: &str, buy: bool, amount: &str) -> Option<Sweep> {
+    let asked = fly_safe_display::parse_amount(amount).ok().map(u128::from)?.checked_mul(1_000)?;
+    let side = levels(detail, if buy { "asks" } else { "bids" });
+    let best = side.first()?.0;
+    let held = total(&side);
+    let (mut left, mut sum, mut last) = (asked, 0u128, best);
+    for (price, qty) in &side {
+        if left == 0 { break; }
+        let taken = left.min(*qty);
+        let product = price.checked_mul(taken)?;
+        sum = sum.checked_add(if buy { product.checked_add(SCALE - 1)? } else { product }.checked_div(SCALE)?)?;
+        left = left.checked_sub(taken)?;
+        last = *price;
+    }
+    let taken = asked.checked_sub(left)?;
+    let mean = sum.checked_mul(SCALE)?.checked_div(taken)?;
+    let places = if asset == "BTC" { 8 } else { 4 };
+    let shown = if buy { raised(sum, places)? } else { sum };
+    let moved = last.abs_diff(best).checked_mul(1_000)?.checked_div(best)?;
+    Some(Sweep {
+        enough: left == 0,
+        held: quantity(held),
+        total: fixed(shown, places, true),
+        average: fixed(mean, price_places(asset, [mean].into_iter()).saturating_add(2).min(PLACES), false),
+        last: fixed(last, price_places(asset, [last].into_iter()), false),
+        shift: if moved == 0 { String::new() } else {
+            format!("{}{}.{}%", if buy { "+" } else { "−" }, moved.checked_div(10)?, moved.checked_rem(10)?)
+        },
+    })
+}
+
 fn line(prices: &[u128]) -> Vec<(u128, u128)> {
     let (Some(low), Some(high)) = (prices.iter().min(), prices.iter().max()) else { return Vec::new() };
     let Some(steps) = u128::try_from(prices.len()).ok().and_then(|count| count.checked_sub(1)).filter(|steps| *steps > 0) else { return Vec::new() };
@@ -364,6 +421,33 @@ mod tests {
         assert_eq!(order_total("0.00000028", "289.285714", "BTC"), "0.00008100");
         assert_eq!((order_part("1", 101, "", false), order_part("x", 50, "", false)), (String::new(), String::new()));
         for odd in ["", ".5", "1.", "-1", "1e3", "1,5", "0.1234567890123"] { assert_eq!(order_total(odd, "1", "BTC"), "", "{odd}"); }
+    }
+
+    #[test]
+    fn a_sweep_walks_the_whole_book_and_says_when_it_is_too_thin() -> Result<(), Box<dyn std::error::Error>> {
+        let detail = json!({
+            "asks": [{"price": "0.00000020", "qty": "400"}, {"price": "0.00000030", "qty": "100"}, {"price": "0.00000050", "qty": "1000"}],
+            "bids": [{"price": "0.00000018", "qty": "100"}, {"price": "0.00000009", "qty": "100"}],
+        });
+        let one = sweep(&detail, "BTC", true, "450").ok_or("a sweep")?;
+        // 400 * 20 + 50 * 30 = 9500 satoshi
+        assert_eq!((one.enough, one.total.as_str(), one.last.as_str(), one.shift.as_str()), (true, "0.00009500", "0.00000030", "+50.0%"));
+        assert_eq!(one.average, "0.0000002111");
+        let first = sweep(&detail, "BTC", true, "0,5").ok_or("a sweep")?;
+        assert_eq!((first.total.as_str(), first.shift.as_str(), first.average.as_str()), ("0.00000010", "", "0.0000002000"));
+        // a cost goes up to a whole satoshi, proceeds are cut
+        assert_eq!(sweep(&detail, "BTC", true, "0.01").ok_or("a sweep")?.total, "0.00000001");
+        assert_eq!(sweep(&detail, "BTC", false, "0.01").ok_or("a sweep")?.total, "0.00000000");
+        let thin = sweep(&detail, "BTC", false, "500").ok_or("a sweep")?;
+        assert_eq!((thin.enough, thin.held.as_str(), thin.total.as_str(), thin.shift.as_str()), (false, "200.000", "0.00002700", "−50.0%"));
+        assert_eq!(sweep(&detail, "BTC", false, "200").map(|it| it.enough), Some(true), "all there is, and no more");
+        for odd in ["", "0", "x", "-1", "1e3", "99999999999999999999"] { assert_eq!(sweep(&detail, "BTC", true, odd), None, "{odd}"); }
+        assert_eq!(sweep(&json!({"asks": [], "bids": []}), "BTC", true, "1"), None);
+        // more levels than the screen shows
+        let deep = json!({"asks": (1..=40).map(|i| json!({"price": format!("0.{i:02}"), "qty": "1"})).collect::<Vec<_>>()});
+        let deep = sweep(&deep, "USDT", true, "40").ok_or("a sweep")?;
+        assert_eq!((deep.enough, deep.total.as_str(), deep.last.as_str()), (true, "8.2000", "0.4000"));
+        Ok(())
     }
 
     #[test]

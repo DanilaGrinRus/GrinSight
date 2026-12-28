@@ -6,7 +6,7 @@ import { Divider, Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, 
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
 import { Field, Sheet } from "flows.slint";
-import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
+import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, BookSweep, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
 global Deal {
     out property <color> buy: Theme.state-ok;
@@ -1237,6 +1237,71 @@ component MarketPane inherits Card {
     }
 }
 
+component SideTab inherits Segment {
+    in property <color> tint;
+    background: root.selected ? root.tint.with-alpha(0.14) : root.hovered ? Theme.soft : transparent;
+    foreground: root.selected ? root.tint : Theme.muted;
+    horizontal-stretch: 1;
+}
+
+// The calculator under the book: an amount at a price, and what the same
+// amount takes from the orders that stand in the book now. It sends nothing.
+component ExchangeCalculator inherits Card {
+    private property <ExchangeQuote> quote: Marketplace.chosen;
+    private property <string> amount: "100";
+    private property <string> price;
+    private property <bool> own-price;
+    private property <bool> buying: true;
+    private property <string> result: Marketplace.worth-words(root.amount, root.price, root.quote.asset);
+    private property <BookSweep> sweep: Marketplace.book-sweep(root.quote.market, root.quote.asset, root.buying, root.amount, Marketplace.book-turn);
+    private property <string> pair: root.quote.market;
+    private property <string> last: root.quote.last;
+    // another pair has another price: what was typed for the first is not kept
+    changed pair => { root.own-price = false; root.price = root.quote.last; }
+    changed last => { if !root.own-price { root.price = root.quote.last; } }
+    init => { root.price = root.quote.last; }
+    min-width: 0px;
+    VerticalLayout {
+        padding: Device.phone ? 12px : 16px;
+        spacing: 9px;
+        alignment: start;
+        MarketHeading { text: @tr("Calculator"); }
+        HorizontalLayout {
+            spacing: 8px;
+            calc-amount := Field { horizontal-stretch: 1; plain: true; input-height: 44px; input-label: @tr("Amount in GRIN"); suffix: "GRIN"; text <=> root.amount; }
+            MarketText { text: "×"; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 0; }
+            calc-price := Field {
+                horizontal-stretch: 1; plain: true; input-height: 44px;
+                input-label: @tr("Price") + ", " + root.quote.asset; suffix: root.quote.asset;
+                text <=> root.price;
+                filter-edit(value) => { root.own-price = true; return value; }
+            }
+        }
+        calc-sum := FundsRow { label: @tr("Sum"); quiet: true; value: root.result == "" ? "—" : root.result + " " + root.quote.asset; }
+        Divider {}
+        Segmented {
+            Row {
+                calc-buy := SideTab { text: @tr("Buy"); tint: Deal.buy; selected: root.buying; clicked => { root.buying = true; } }
+                calc-sell := SideTab { text: @tr("Sell"); tint: Deal.sell; selected: !root.buying; clicked => { root.buying = false; } }
+            }
+        }
+        if root.sweep.state == 3: MarketText { text: @tr("There is no fresh order book. Refresh the exchange data."); color: Theme.warn; font-size: 13px; }
+        if root.sweep.state == 2: calc-thin := MarketText {
+            text: @tr("The order book has only {} GRIN. The numbers below are for all of them.", root.sweep.held);
+            color: Theme.warn; font-size: 13px;
+        }
+        calc-total := FundsRow { label: root.buying ? @tr("Cost") : @tr("Proceeds"); value: root.counted ? root.sweep.total + " " + root.quote.asset : "—"; }
+        calc-average := FundsRow { label: @tr("Average price"); quiet: true; value: root.counted ? root.sweep.average + " " + root.quote.asset : "—"; }
+        calc-last := FundsRow {
+            label: root.buying ? @tr("The price will rise to") : @tr("The price will fall to");
+            quiet: true;
+            value: !root.counted ? "—" : root.sweep.last + " " + root.quote.asset + (root.sweep.shift == "" ? "" : " (" + root.sweep.shift + ")");
+        }
+        MarketText { text: @tr("By the order book as it stands now, before exchange fees."); color: Theme.muted; font-size: 12px; }
+    }
+    private property <bool> counted: root.sweep.state == 1 || root.sweep.state == 2;
+}
+
 component SideCell inherits VerticalLayout {
     in property <bool> buy;
     in property <string> market;
@@ -1502,13 +1567,6 @@ export component ExchangePanel inherits Card {
     }
 }
 
-component SideTab inherits Segment {
-    in property <color> tint;
-    background: root.selected ? root.tint.with-alpha(0.14) : root.hovered ? Theme.soft : transparent;
-    foreground: root.selected ? root.tint : Theme.muted;
-    horizontal-stretch: 1;
-}
-
 export component ExchangeSheet inherits Sheet {
     in property <string> wallet;
     title: @tr("Exchange service") + " · OrkoSwap";
@@ -1622,6 +1680,7 @@ export component ExchangeSheet inherits Sheet {
         spacing: 14px;
         if root.wide || root.part == 1: VerticalLayout {
             alignment: start;
+            spacing: 14px;
             horizontal-stretch: 4;
             MarketPane {
                 trades <=> root.trades;
@@ -1633,6 +1692,7 @@ export component ExchangeSheet inherits Sheet {
                     if !root.wide { root.rewind-body(); }
                 }
             }
+            if root.quote.asset != "": exchange-calculator := ExchangeCalculator {}
         }
         if root.wide || root.part == 0: VerticalLayout {
             alignment: start;

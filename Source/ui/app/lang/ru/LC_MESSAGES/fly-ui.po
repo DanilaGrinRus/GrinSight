@@ -6559,3 +6559,24 @@ msgstr "Сколько стоят ваши GRIN"
 
 msgid "All your GRIN"
 msgstr "Все ваши GRIN"
+
+msgid "Calculator"
+msgstr "Калькулятор"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "Свежего стакана нет. Обновите данные биржи."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "В стакане только {} GRIN. Числа ниже посчитаны для них всех."
+
+msgid "Average price"
+msgstr "Средняя цена"
+
+msgid "The price will rise to"
+msgstr "Цена поднимется до"
+
+msgid "The price will fall to"
+msgstr "Цена опустится до"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "По нынешнему стакану, без учёта комиссии биржи."

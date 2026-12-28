@@ -116,6 +116,17 @@ export struct ExchangeQuote {
 }
 
 // One price level of the order book.
+// What buying or selling an amount at once takes from the order book.
+export struct BookSweep {
+    // 0 nothing to count, 1 counted, 2 the book has fewer GRIN than asked, 3 no fresh book
+    state: int,
+    held: string,
+    total: string,
+    average: string,
+    last: string,
+    shift: string,
+}
+
 export struct BookLevel {
     price: string,
     qty: string,
@@ -442,6 +453,10 @@ export global Marketplace {
     in-out property <[BookLevel]> book-asks;
     in-out property <[BookLevel]> book-bids;
     in-out property <int> book-buy-share;
+    // grows with every reading of the book, so that what is counted from it is counted again
+    in-out property <int> book-turn;
+    // market, asset, buying, GRIN, book-turn
+    pure callback book-sweep(string, string, bool, string, int) -> BookSweep;
     in-out property <[MarketTrade]> tape;
     in-out property <string> tape-line;
     // GRIN and the quote asset of the market held at the exchange

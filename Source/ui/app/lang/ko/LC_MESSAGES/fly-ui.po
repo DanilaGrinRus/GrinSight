@@ -12531,3 +12531,24 @@ msgstr "내 GRIN의 가치"
 
 msgid "All your GRIN"
 msgstr "내 모든 GRIN"
+
+msgid "Calculator"
+msgstr "계산"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "최신 호가창이 없습니다. 거래소 데이터를 새로 고치세요."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "호가창에는 {} GRIN만 있습니다. 아래 숫자는 그 전체에 대한 것입니다."
+
+msgid "Average price"
+msgstr "1 GRIN당 가격"
+
+msgid "The price will rise to"
+msgstr "가격 상승"
+
+msgid "The price will fall to"
+msgstr "가격 하락"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "현재 호가창 기준이며 거래소 수수료는 포함되지 않습니다."

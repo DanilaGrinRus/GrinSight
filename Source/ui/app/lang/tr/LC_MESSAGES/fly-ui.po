@@ -12531,3 +12531,24 @@ msgstr "GRIN'lerinizin değeri"
 
 msgid "All your GRIN"
 msgstr "Tüm GRIN'leriniz"
+
+msgid "Calculator"
+msgstr "Hesap makinesi"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "Güncel emir defteri yok. Borsa verilerini yenileyin."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "Emir defterinde yalnızca {} GRIN var. Aşağıdaki sayılar bunların tümü içindir."
+
+msgid "Average price"
+msgstr "Ortalama fiyat"
+
+msgid "The price will rise to"
+msgstr "Fiyat şuna yükselir"
+
+msgid "The price will fall to"
+msgstr "Fiyat şuna düşer"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "Şu anki emir defterine göre, borsa ücretleri hariç."

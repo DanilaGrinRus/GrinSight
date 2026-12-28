@@ -12531,3 +12531,24 @@ msgstr "La valeur de vos GRIN"
 
 msgid "All your GRIN"
 msgstr "Tous vos GRIN"
+
+msgid "Calculator"
+msgstr "Calculatrice"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "Pas de carnet d'ordres à jour. Actualisez les données de la bourse."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "Le carnet d'ordres ne contient que {} GRIN. Les chiffres ci-dessous portent sur leur totalité."
+
+msgid "Average price"
+msgstr "Prix moyen"
+
+msgid "The price will rise to"
+msgstr "Le prix montera à"
+
+msgid "The price will fall to"
+msgstr "Le prix baissera à"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "Selon le carnet d'ordres actuel, hors frais de la bourse."
