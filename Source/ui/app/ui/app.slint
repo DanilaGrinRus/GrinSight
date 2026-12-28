@@ -1024,6 +1024,7 @@ export component App inherits Window {
                         return root.back-pressed() ? accept : reject;
                     }
                     if Commands.open { Commands.open = false; return accept; }
+                    if Marketplace.worth-open { Marketplace.worth-open = false; return accept; }
                     return reject;
                 }
                 // Keep editing shortcuts inside the foreground network panel.

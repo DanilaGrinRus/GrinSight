@@ -12525,3 +12525,9 @@ msgstr "사이드 패널 열기"
 
 msgid "Fold the side panel"
 msgstr "사이드 패널 접기"
+
+msgid "What your GRIN is worth"
+msgstr "내 GRIN의 가치"
+
+msgid "All your GRIN"
+msgstr "내 모든 GRIN"

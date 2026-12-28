@@ -303,6 +303,16 @@ export global Marketplace {
     in-out property <string> price-line;
     // the same price in BTC, the other side of that tile; empty without that market
     in-out property <string> price-btc;
+    // the same last prices as bare numbers, and when the first was traded
+    in-out property <string> last-usdt;
+    in-out property <string> last-btc;
+    in-out property <string> last-at;
+    // the card with the worth of the balance, the fee and the calculator
+    in-out property <bool> worth-open;
+    // a payment with one input, two outputs and one kernel at the network's lowest fee
+    out property <string> usual-fee: "0.023";
+    // an amount of GRIN at a price, in digits for a person; empty when it cannot be counted
+    pure callback worth-words(string, string, string) -> string;
     in-out property <bool> others;
     in-out property <int> external-count: -1;
     in-out property <string> category;

@@ -136,6 +136,7 @@ fly-ui-part-onboardingwindow = { incremental = false, debug = 0 }
 fly-ui-part-peoplepage = { incremental = false, debug = 0 }
 fly-ui-part-placepicker = { incremental = false, debug = 0 }
 fly-ui-part-publishbtn = { incremental = false, debug = 0 }
+fly-ui-part-ratecard = { incremental = false, debug = 0 }
 fly-ui-part-receivesheet = { incremental = false, debug = 0 }
 fly-ui-part-receivestate = { incremental = false, debug = 0 }
 fly-ui-part-relayoptions = { incremental = false, debug = 0 }
@@ -202,6 +203,7 @@ fly-ui-part-onboardingwindow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-placepicker = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-publishbtn = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-ratecard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-receivesheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-receivestate = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-relayoptions = { opt-level = "z", codegen-units = 1 }

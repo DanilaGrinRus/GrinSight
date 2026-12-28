@@ -12525,3 +12525,9 @@ msgstr "Yan paneli aç"
 
 msgid "Fold the side panel"
 msgstr "Yan paneli kapat"
+
+msgid "What your GRIN is worth"
+msgstr "GRIN'lerinizin değeri"
+
+msgid "All your GRIN"
+msgstr "Tüm GRIN'leriniz"

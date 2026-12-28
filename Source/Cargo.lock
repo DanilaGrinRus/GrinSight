@@ -4190,6 +4190,7 @@ dependencies = [
  "fly-ui-part-listingcard",
  "fly-ui-part-peoplepage",
  "fly-ui-part-placepicker",
+ "fly-ui-part-ratecard",
  "fly-ui-part-requisitescard",
  "fly-ui-part-sidehandle",
  "fly-ui-part-switchrow",
@@ -4396,6 +4397,15 @@ dependencies = [
 
 [[package]]
 name = "fly-ui-part-publishbtn"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-formerror",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-ratecard"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",

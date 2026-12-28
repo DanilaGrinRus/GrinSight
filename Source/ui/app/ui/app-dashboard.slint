@@ -33,6 +33,7 @@ import { GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
 import { PayoutsOn } from "miner.slint";
+import { RateCard } from "rate.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -700,8 +701,8 @@ export component Dashboard inherits Rectangle {
                                 VerticalLayout { alignment: center; flow-unit := GrinSign { size: 34px; tint: Theme.muted; } }
                                 HeldToggle {}
                             }
-                            HorizontalLayout {
-                                min-height: 24px; spacing: 14px;
+                            rate-row := HorizontalLayout {
+                                min-height: 24px; spacing: 8px;
                                 alignment: start;
                                 if !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
                                 if Settings.detailed && Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
@@ -748,6 +749,31 @@ export component Dashboard inherits Rectangle {
                                         mouse-cursor: pointer;
                                         clicked => { flow-rate.turn-over(); }
                                     }
+                                }
+                                if Marketplace.price-line != "": rate-more := Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    border-radius: Theme.corner(8px);
+                                    border-width: more-keys.has-focus ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                    background: Marketplace.worth-open || more-touch.has-hover ? Theme.soft : transparent;
+                                    accessible-role: button;
+                                    accessible-label: @tr("What your GRIN is worth");
+                                    accessible-expandable: true;
+                                    accessible-expanded: Marketplace.worth-open;
+                                    accessible-action-default => { Marketplace.worth-open = !Marketplace.worth-open; }
+                                    Icon {
+                                        x: 6px; y: 4px; size: 16px;
+                                        sign: "M 6 3 H 18 Q 19.5 3 19.5 4.5 V 19.5 Q 19.5 21 18 21 H 6 Q 4.5 21 4.5 19.5 V 4.5 Q 4.5 3 6 3 Z M 8 7.5 H 16 M 8.5 12 V 12.3 M 12 12 V 12.3 M 15.5 12 V 12.3 M 8.5 16.5 V 16.8 M 12 16.5 V 16.8 M 15.5 16.5 V 16.8";
+                                        tint: Marketplace.worth-open ? Theme.accent : Theme.muted;
+                                    }
+                                    more-keys := FocusScope {
+                                        key-pressed(event) => {
+                                            if event.text == " " || event.text == "\n" { Marketplace.worth-open = !Marketplace.worth-open; return accept; }
+                                            reject
+                                        }
+                                    }
+                                    more-touch := TouchArea { mouse-cursor: pointer; clicked => { Marketplace.worth-open = !Marketplace.worth-open; } }
                                 }
                             }
                             if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
@@ -1110,6 +1136,15 @@ export component Dashboard inherits Rectangle {
             x: flow-command.absolute-position.x - root.absolute-position.x;
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
             width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
+        }
+        if Marketplace.worth-open && Marketplace.price-line != "": TouchArea { clicked => { Marketplace.worth-open = false; } }
+        if Marketplace.worth-open && Marketplace.price-line != "": worth-card := RateCard {
+            drop-shadow-blur: 28px;
+            drop-shadow-color: Theme.cast-panel;
+            x: min(rate-row.absolute-position.x - root.absolute-position.x, root.width - self.width - 16px);
+            y: rate-row.absolute-position.y - root.absolute-position.y + rate-row.height + 6px;
+            width: 470px;
+            height: self.preferred-height;
         }
         if !Settings.detailed: side-handle := SideHandle {
             x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width / 2;

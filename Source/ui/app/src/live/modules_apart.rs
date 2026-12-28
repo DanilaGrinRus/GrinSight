@@ -64,6 +64,9 @@ shared_fields!(Board {
     modules_view: i32 => get_modules_view, set_modules_view;
     price_line: SharedString => get_price_line, set_price_line;
     price_btc: SharedString => get_price_btc, set_price_btc;
+    last_usdt: SharedString => get_last_usdt, set_last_usdt;
+    last_btc: SharedString => get_last_btc, set_last_btc;
+    last_at: SharedString => get_last_at, set_last_at;
     others: bool => get_others, set_others;
     external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
@@ -442,6 +445,7 @@ fn forward(window: &ModulesApart) {
     view.on_exchange_pick(|market| dispatch(|m| m.invoke_exchange_pick(market)));
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
     view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
+    view.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     view.on_order_total(|price, quantity, asset| {
         with_main(|m| m.invoke_order_total(price, quantity, asset))
     });

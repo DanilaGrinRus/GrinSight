@@ -1496,6 +1496,11 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     sample_market(&market);
     market.set_price_line("0.0139 USDT".into());
     market.set_price_btc("0.00000018 BTC".into());
+    market.set_last_usdt("0.0139".into());
+    market.set_last_btc("0.00000018".into());
+    market.set_last_at("05:16 UTC".into());
+    market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
         price: price.into(), place: place.into(), search: title.into(), ..Default::default()
@@ -1524,6 +1529,9 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             app.global::<ui::Settings>().set_rate_btc(true);
             for _ in 0..6 { shot("1-main-btc")?; }
             app.global::<ui::Settings>().set_rate_btc(false);
+            market.set_worth_open(true);
+            shot("1-main-worth")?;
+            market.set_worth_open(false);
             app.set_chat_picked_at_start(0);
             app.global::<ui::Settings>().set_side_open(true);
             shot("1-main-open")?;

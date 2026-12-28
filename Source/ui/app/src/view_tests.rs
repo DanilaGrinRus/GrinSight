@@ -586,6 +586,85 @@ fn a_press_turns_the_price_from_usdt_to_btc() -> Result<(), Box<dyn std::error::
 }
 
 #[test]
+fn the_worth_of_the_balance_and_the_calculator() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_worth_of_the_balance_and_the_calculator");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    // one input, two outputs and one kernel, by the weights of the network
+    assert_eq!(fly_safe_display::parse_amount(&market.get_usual_fee()).ok(), Some((1 + 2 * 21 + 3) * 500_000));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let words = |id: &str| by_id(id).and_then(|it| it.accessible_label()).map(|label| label.to_string());
+    let draw = || crate::keys_tests::draw(&window);
+    window.set_size(slint::PhysicalSize::new(1280, 900));
+    draw();
+    assert!(by_id("Dashboard::rate-more").is_none(), "no price: nothing to count with");
+    market.set_price_line("0.0139 USDT".into());
+    market.set_price_btc("0.00000018 BTC".into());
+    market.set_last_usdt("0.0139".into());
+    market.set_last_btc("0.00000018".into());
+    crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
+    draw();
+    by_id("Dashboard::rate-more").ok_or("no sign")?.invoke_accessible_default_action();
+    draw();
+    assert_eq!(words("RateCard::worth-usdt").as_deref(), Some("≈ 0.335 USDT"));
+    assert_eq!(words("RateCard::worth-btc").as_deref(), Some("≈ 0.00000434 BTC"));
+    assert_eq!(words("RateCard::worth-fee").as_deref(), Some("0.023 GRIN ≈ 0.000319 USDT"));
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("0.0139 USDT"), "one GRIN at the price of the market");
+    // the price follows the market until a person writes their own
+    market.set_last_usdt("0.02".into());
+    draw();
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("0.02 USDT"));
+    // the amount is chosen when the card opens: what is typed takes its place
+    for key in ["2", "5", "0"] { app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.into() }); }
+    draw();
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("5 USDT"), "250 at 0.02");
+    // the sign stands after the words of the price, on both sides of it
+    for btc in [false, true] {
+        app.global::<Settings>().set_rate_btc(btc);
+        for _ in 0..30 { slint::platform::update_timers_and_animations(); draw(); std::thread::sleep(std::time::Duration::from_millis(20)); }
+        let (text, sign) = (by_id("Dashboard::rate-text").ok_or("no words")?, by_id("Dashboard::rate-more").ok_or("no sign")?);
+        assert!(text.size().width > 120. && text.absolute_position().x + text.size().width <= sign.absolute_position().x, "{btc}: the sign is over the price");
+    }
+    app.global::<Settings>().set_rate_btc(false);
+    // a concealed balance is not told by its worth
+    app.global::<crate::ui::Money>().set_concealed(true);
+    draw();
+    for id in ["RateCard::worth-usdt", "RateCard::worth-btc"] { assert!(words(id).is_some_and(|it| it.contains("••••••") && !it.contains("0.")), "{id}"); }
+    app.global::<crate::ui::Money>().set_concealed(false);
+    crate::live::show_money(&app, None);
+    draw();
+    assert_eq!(words("RateCard::worth-usdt").as_deref(), Some("—"), "an unknown balance is not zero");
+    // every language and width: the card is inside the window and its rows inside the card
+    crate::live::show_money(&app, Some((99_999_999_123_456_789, 0, 0, 0, false)));
+    for code in ["", "ru", "de", "fr", "es", "tr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(code)?;
+        for (width, height) in [(780, 620), (1280, 860)] {
+            window.set_size(slint::PhysicalSize::new(width, height));
+            draw();
+            let card = by_id("Dashboard::worth-card").ok_or("no card")?;
+            let (left, top) = (card.absolute_position().x, card.absolute_position().y);
+            let (right, bottom) = (left + card.size().width, top + card.size().height);
+            assert!(left >= 0. && right <= width as f32 && bottom <= height as f32, "{code} {width}: {left} {right} {bottom}");
+            for id in ["RateCard::worth-usdt", "RateCard::worth-btc", "RateCard::worth-fee", "RateCard::worth-result"] {
+                let row = by_id(id).ok_or(id.to_owned())?;
+                assert!(row.absolute_position().x >= left && row.absolute_position().x + row.size().width <= right, "{code} {width} {id}");
+            }
+        }
+    }
+    slint::select_bundled_translation("")?;
+    app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+    draw();
+    assert!(!market.get_worth_open() && by_id("Dashboard::worth-card").is_none(), "Escape closes it");
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
     let window = crate::keys_tests::window()?;

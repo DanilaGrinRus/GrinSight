@@ -331,6 +331,22 @@ pub fn worth(price: &str, rate: &str) -> String {
     count().unwrap_or_default()
 }
 
+/// What an amount of GRIN is worth, for a person to read: two places from one
+/// unit up and three digits that count below it. BTC keeps its eight places.
+pub fn worth_words(amount: &str, rate: &str, asset: &str) -> String {
+    let plain = |text: &str| text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".");
+    let amount = plain(amount);
+    if amount.contains('0') && amount.chars().all(|c| matches!(c, '0' | '.')) { return "0".into(); }
+    let sum = worth(&amount, &plain(rate));
+    if sum == "0" { return "< 0.00000001".into(); }
+    let Some((whole, fraction)) = sum.split_once('.') else { return if sum.is_empty() { sum } else { grouped(&sum) } };
+    let places = if asset == "BTC" { fraction.len() }
+        else if whole != "0" { 2 }
+        else { fraction.len().saturating_sub(fraction.trim_start_matches('0').len()).saturating_add(3) };
+    let shown = fraction.get(..places.min(fraction.len())).unwrap_or(fraction).trim_end_matches('0');
+    if shown.is_empty() { grouped(whole) } else { format!("{}.{shown}", grouped(whole)) }
+}
+
 /// Whether a book read at `checked_at` may still be shown: a minute between
 /// two reads, and time for a slow answer.
 pub fn fresh_book(detail: &Value, now: u64) -> bool {
@@ -348,6 +364,19 @@ mod tests {
         assert_eq!(order_total("0.00000028", "289.285714", "BTC"), "0.00008100");
         assert_eq!((order_part("1", 101, "", false), order_part("x", 50, "", false)), (String::new(), String::new()));
         for odd in ["", ".5", "1.", "-1", "1e3", "1,5", "0.1234567890123"] { assert_eq!(order_total(odd, "1", "BTC"), "", "{odd}"); }
+    }
+
+    #[test]
+    fn worth_is_said_in_digits_that_count() {
+        for (amount, rate, asset, words) in [
+            ("24.137", "0.0139", "USDT", "0.335"), ("0.023", "0.0139", "USDT", "0.000319"), ("1", "0.0139", "USDT", "0.0139"),
+            ("1\u{202f}000", "0,0139", "USDT", "13.9"), ("100000000", "0.0139", "USDT", "1\u{202f}390\u{202f}000"),
+            ("24.137", "0.00000018", "BTC", "0.00000434"), ("0.001", "0.00000018", "BTC", "< 0.00000001"),
+            ("0", "0.0139", "USDT", "0"), ("0.00", "0.0139", "USDT", "0"),
+        ] { assert_eq!(worth_words(amount, rate, asset), words, "{amount} {rate}"); }
+        for (amount, rate) in [("", "1"), ("x", "1"), ("1", ""), ("1", "-2"), ("1", "1e9"), (".", "1"), ("99999999999999999999", "1")] {
+            assert_eq!(worth_words(amount, rate, "USDT"), "", "{amount} {rate}");
+        }
     }
 
     #[test]

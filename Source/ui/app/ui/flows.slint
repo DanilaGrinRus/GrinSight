@@ -72,6 +72,8 @@ export component Field inherits VerticalLayout {
     filter-edit(value) => { value }
     spacing: 4px;
     public function focus-it() { ti.focus(); }
+    // the next key replaces what is there
+    public function select-it() { ti.focus(); ti.select-all(); }
     public function clear() { root.text = ""; }
     if root.label != "": HorizontalLayout {
         spacing: 6px;

@@ -12525,3 +12525,9 @@ msgstr "サイドパネルを開く"
 
 msgid "Fold the side panel"
 msgstr "サイドパネルをたたむ"
+
+msgid "What your GRIN is worth"
+msgstr "GRIN の価値"
+
+msgid "All your GRIN"
+msgstr "すべての GRIN"

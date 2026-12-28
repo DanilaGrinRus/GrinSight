@@ -481,6 +481,10 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     let (tile, other) = if enabled { price_sides(&quotes) } else { Default::default() };
     m.set_price_line(tile.into());
     m.set_price_btc(other.into());
+    let last = |asset: &str| quotes.iter().find(|quote| enabled && quote.asset == asset && !quote.last.is_empty());
+    m.set_last_usdt(last("USDT").map(|quote| quote.last.clone()).unwrap_or_default());
+    m.set_last_btc(last("BTC").map(|quote| quote.last.clone()).unwrap_or_default());
+    m.set_last_at(last("USDT").or_else(|| last("BTC")).map(|quote| quote.at.clone()).unwrap_or_default());
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     let held: Vec<ExchangeLine> = balances

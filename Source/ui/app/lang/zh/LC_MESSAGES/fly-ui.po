@@ -12525,3 +12525,9 @@ msgstr "展开"
 
 msgid "Fold the side panel"
 msgstr "收起"
+
+msgid "What your GRIN is worth"
+msgstr "您的 GRIN 价值"
+
+msgid "All your GRIN"
+msgstr "您的全部 GRIN"

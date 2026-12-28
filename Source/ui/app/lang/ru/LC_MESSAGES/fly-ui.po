@@ -6553,3 +6553,9 @@ msgstr "Открыть боковую панель"
 
 msgid "Fold the side panel"
 msgstr "Свернуть боковую панель"
+
+msgid "What your GRIN is worth"
+msgstr "Сколько стоят ваши GRIN"
+
+msgid "All your GRIN"
+msgstr "Все ваши GRIN"

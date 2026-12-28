@@ -12525,3 +12525,9 @@ msgstr "Ouvrir le panneau latéral"
 
 msgid "Fold the side panel"
 msgstr "Replier le panneau latéral"
+
+msgid "What your GRIN is worth"
+msgstr "La valeur de vos GRIN"
+
+msgid "All your GRIN"
+msgstr "Tous vos GRIN"

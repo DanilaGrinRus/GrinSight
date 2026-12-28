@@ -12525,3 +12525,9 @@ msgstr "Seitenbereich öffnen"
 
 msgid "Fold the side panel"
 msgstr "Seitenbereich einklappen"
+
+msgid "What your GRIN is worth"
+msgstr "Was Ihre GRIN wert sind"
+
+msgid "All your GRIN"
+msgstr "Alle Ihre GRIN"
