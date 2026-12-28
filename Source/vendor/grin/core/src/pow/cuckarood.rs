@@ -134,6 +134,10 @@ impl PoWContext for CuckaroodContext {
 			if i == 0 {
 				break;
 			}
+			// a walk that never comes back to its start would go on for ever
+			if n >= size {
+				return Err(Error::Verification("cycle does not close".to_owned()));
+			}
 		}
 		if n == size {
 			Ok(())

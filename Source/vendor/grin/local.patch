@@ -96,6 +96,20 @@ diff -ruN a2/grin/core/src/libtx/reward.rs b2/grin/core/src/libtx/reward.rs
  	let proof = proof::create(keychain, builder, value, key_id, switch, commit, None)?;
  
  	let output = Output::new(OutputFeatures::Coinbase, commit, proof);
+diff -ruN a2/grin/core/src/pow/cuckarood.rs b2/grin/core/src/pow/cuckarood.rs
+--- a2/grin/core/src/pow/cuckarood.rs
++++ b2/grin/core/src/pow/cuckarood.rs
+@@ -134,6 +134,10 @@
+ 			if i == 0 {
+ 				break;
+ 			}
++			// a walk that never comes back to its start would go on for ever
++			if n >= size {
++				return Err(Error::Verification("cycle does not close".to_owned()));
++			}
+ 		}
+ 		if n == size {
+ 			Ok(())
 diff -ruN a2/grin/core/src/ser.rs b2/grin/core/src/ser.rs
 --- a2/grin/core/src/ser.rs
 +++ b2/grin/core/src/ser.rs

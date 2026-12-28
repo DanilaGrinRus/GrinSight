@@ -32,7 +32,7 @@ impl From<rules::Reject> for GenesisError {
     }
 }
 
-fn genesis(net: Net) -> BlockHeader {
+pub(crate) fn genesis(net: Net) -> BlockHeader {
     net.enter();
     match net {
         Net::Main => grin_core::genesis::genesis_main(),

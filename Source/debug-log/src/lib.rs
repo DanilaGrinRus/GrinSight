@@ -39,7 +39,7 @@
 use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -230,14 +230,63 @@ fn open(sink: &mut Sink) {
     if sink.file.is_some() {
         return;
     }
+    let chosen = std::env::var_os("GRINSIGHT_LOG_DIR").is_some_and(|dir| !dir.is_empty());
     let dir = folder();
-    if std::fs::create_dir_all(&dir).is_err() {
+    if make_folder(&dir).is_err() {
         return;
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (year, month, day, ..) = civil(now);
-    let name = format!("{}-{year:04}{month:02}{day:02}-{}.log", program(), std::process::id());
-    sink.file = OpenOptions::new().create(true).append(true).open(dir.join(name)).ok();
+    let name = format!("{}-{year:04}{month:02}{day:02}-{}", program(), std::process::id());
+    sink.file = new_file(&dir, &name, chosen);
+}
+
+/// The folder of the logs; one made here is for this user alone.
+fn make_folder(dir: &Path) -> std::io::Result<()> {
+    let mut make = std::fs::DirBuilder::new();
+    make.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
+    make.create(dir)
+}
+
+/// A file that was not there before: a link somebody left under its name is
+/// never followed. `chosen`: the owner named the folder. The common temporary
+/// folder is open to every user of the computer, so there the log goes only
+/// into a folder of this user's own.
+fn new_file(dir: &Path, name: &str, chosen: bool) -> Option<File> {
+    for again in 1..=20 {
+        let path = dir.join(if again == 1 { format!("{name}.log") } else { format!("{name}-{again}.log") });
+        let mut open = OpenOptions::new();
+        open.create_new(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+        match open.open(&path) {
+            Ok(file) if chosen || own_folder(dir, &file) => return Some(file),
+            Ok(_) => {
+                let _ = std::fs::remove_file(&path);
+                return None;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// Whether the folder is a real one, belongs to the user who has just made
+/// `file` in it, and nobody else may write there.
+#[cfg(unix)]
+fn own_folder(dir: &Path, file: &File) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(folder), Ok(file)) = (std::fs::symlink_metadata(dir), file.metadata()) else { return false };
+    folder.is_dir() && folder.uid() == file.uid() && folder.mode() & 0o022 == 0
+}
+
+/// Elsewhere the temporary folder is the user's own already.
+#[cfg(not(unix))]
+fn own_folder(_: &Path, _: &File) -> bool {
+    true
 }
 
 /// Characters that are never drawn: they change direction, hide, join, tag
@@ -325,8 +374,60 @@ macro_rules! dlog {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// A place of its own for one test, gone at its end.
+    struct Place(PathBuf);
+    impl Place {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("grinsight-log-test-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for Place {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_there_is_left_alone() {
+        let place = Place::new("again");
+        let dir = place.0.join("logs");
+        make_folder(&dir).unwrap();
+        std::fs::write(dir.join("a.log"), "older").unwrap();
+        assert!(new_file(&dir, "a", false).is_some());
+        assert_eq!(std::fs::read_to_string(dir.join("a.log")).unwrap(), "older");
+        assert!(dir.join("a-2.log").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_or_a_folder_open_to_others_takes_no_log() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let place = Place::new("shared");
+        let dir = place.0.join("logs");
+        make_folder(&dir).unwrap();
+        // a link under the name of the log: its target is not written
+        let target = place.0.join("target");
+        std::fs::write(&target, "precious").unwrap();
+        symlink(&target, dir.join("a.log")).unwrap();
+        assert!(new_file(&dir, "a", false).is_some());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
+        // the folder itself is a link
+        let link = place.0.join("link");
+        symlink(&dir, &link).unwrap();
+        assert!(new_file(&link, "b", false).is_none());
+        assert!(!dir.join("b.log").exists(), "nothing is left behind");
+        assert!(new_file(&link, "b", true).is_some(), "a folder the owner named is the owner's choice");
+        // others may write there
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(new_file(&dir, "c", false).is_none());
+    }
 
     #[test]
     fn records_never_interpret_terminal_or_direction_controls() {
