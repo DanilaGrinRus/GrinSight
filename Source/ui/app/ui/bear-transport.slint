@@ -334,6 +334,11 @@ export component BearBridges inherits VerticalLayout {
             title: @tr("Start with bridges where Tor is blocked"); on: ConnectionCheck.blocked;
             toggled(v) => { ConnectionCheck.choose(v, false); }
         }
+        SwitchRow {
+            title: @tr("Find another way by itself when Tor stops answering"); on: Settings.tor-search;
+            detail: @tr("Only ways of Tor that you allowed. Your own bridges are not replaced.");
+            toggled(v) => { Settings.tor-search = v; Settings.save(); }
+        }
     }
     Divider {}
     HorizontalLayout {

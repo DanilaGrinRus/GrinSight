@@ -306,6 +306,22 @@ export global Scene {
     out property <color> fur-shade: #83501f;
     out property <color> fur-light: #ecc899;
     out property <color> fur-dark: #2b1a08;
+    // and so have the things around it while Tor is looked for (tor-scene.slint)
+    out property <color> water: #5aa9e6;
+    out property <color> onion-skin: #6b3a86;
+    out property <color> onion-mid: #8f5bab;
+    out property <color> onion-pale: #b78bcd;
+    out property <color> onion-heart: #e6d3ef;
+    out property <color> board: #c99a5b;
+    out property <color> board-edge: #96703c;
+    out property <color> board-ink: #4a3414;
+    out property <color> hat: #23262e;
+    out property <color> lens: #15171c;
+    out property <color> flake: #6fb4e8;
+    out property <color> feather: #3a3a42;
+    out property <color> ostrich: #c98f76;
+    out property <color> sand: #d9b777;
+    out property <color> fleece: #ffffff;
     out property <color> paper: #fffdf5;
     out property <color> paper-edge: #8a93a3;
     out property <color> paper-line: #a9b1bf;
@@ -371,6 +387,8 @@ export global InvoiceFor {
 // working, 2 needs attention) and a word.
 export global Lamps {
     in-out property <int> tor-tone: 2;
+    // Tor in use cannot connect at all
+    in-out property <bool> tor-lost;
     in-out property <string> tor;
     in-out property <int> nostr-tone: 2;
     in-out property <string> nostr;
@@ -580,6 +598,8 @@ export global Settings {
     in-out property <bool> compare-new: true;
     // the scenes beside the balance
     in-out property <bool> animations: true;
+    // Tor that stopped answering is replaced by another way of Tor without asking
+    in-out property <bool> tor-search: true;
     // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;

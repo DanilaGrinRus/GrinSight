@@ -6,7 +6,7 @@ import { Theme, Money, Scene, Settings } from "theme.slint";
 import { Icon, Icons } from "parts.slint";
 
 // On two legs and the same from both sides: every renderer draws it, also one that cannot turn things.
-component Bear inherits Rectangle {
+export component Bear inherits Rectangle {
     in property <int> step;
     in property <bool> runs;
     // running away it shows its back
@@ -201,7 +201,7 @@ component WallScene inherits Rectangle {
     }
 }
 
-component BearHead inherits Rectangle {
+export component BearHead inherits Rectangle {
     width: 14px; height: 13px;
     for x in [0px, 9px]: Rectangle { x: x; y: 0px; width: 5px; height: 5px; border-radius: 2.5px; background: Scene.fur-shade; }
     Rectangle { x: 1px; y: 1px; width: 12px; height: 12px; border-radius: 6px; background: Scene.fur; }

@@ -118,6 +118,10 @@ export global ConnectionCheck {
         return root.error != "" && root.error-target == target;
     }
     in property <string> attempt;
+    // what the picture beside the check shows (tor-scene.slint), 0 for none, and the relays of Nostr
+    in property <int> scene;
+    in property <int> relays-asked;
+    in property <int> relays-answered;
     in property <string> elapsed;
     in property <string> result;
     in property <string> status;

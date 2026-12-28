@@ -27,6 +27,23 @@ const MAX_PROBE_RELAYS: usize = 10;
 const RECEIPT_GRACE: Duration = Duration::from_secs(2);
 const STABILITY_GAP: Duration = Duration::from_secs(10);
 const RECHECK_SECONDS: u64 = 90;
+/// A way that Tor itself calls stuck gives up its turn after this long. Tor says
+/// so only after a minute and several attempts of its own. A way that goes
+/// through volunteers or a cloud is given more.
+const STUCK: Duration = Duration::from_secs(20);
+const STUCK_SLOW: Duration = Duration::from_secs(75);
+/// With nothing to show for this long, the next way is tried beside it.
+const QUIET: Duration = Duration::from_secs(25);
+const QUIET_SLOW: Duration = Duration::from_secs(60);
+/// Tor in use that says nothing for this long is taken for lost; one that is
+/// still starting is given more.
+const LOST: Duration = Duration::from_secs(4 * 60);
+const LOST_STARTING: Duration = Duration::from_secs(7 * 60);
+/// The pause after a search that found nothing; it doubles, up to two hours.
+const RECOVERY_PAUSE: Duration = Duration::from_secs(15 * 60);
+/// Tor has not reached anything yet while it is no further than this above where
+/// it began: a directory kept from the last time begins far up.
+const REACHED: u8 = 7;
 // The host expires the temporary chain-only grant after 120s without a window.
 const RENEW_SYNC_EVERY: Duration = Duration::from_secs(30);
 
@@ -294,21 +311,29 @@ fn answering_relays(relays: &[String], mask: u16) -> Vec<String> {
 struct ProbeChild {
     child: Child,
     receipt: PathBuf,
-    node: bool,
+    /// Only the node probe says how Tor comes up.
+    progress: Option<PathBuf>,
     done: Option<u16>,
 }
 
 impl ProbeChild {
-    fn start(program: &Path, args: &[&std::ffi::OsStr], input: Stdio, receipt: PathBuf, node: bool) -> io::Result<Self> {
+    fn start(program: &Path, args: &[&std::ffi::OsStr], input: Stdio, receipt: PathBuf, progress: Option<PathBuf>) -> io::Result<Self> {
         let mut command = Command::new(program);
-        command.args(args).stdin(input).stdout(std::fs::File::create(&receipt)?).stderr(Stdio::null());
+        let told = match &progress { Some(path) => Stdio::from(std::fs::File::create(path)?), None => Stdio::null() };
+        command.args(args).stdin(input).stdout(std::fs::File::create(&receipt)?).stderr(told);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
         let child = command.spawn()?;
-        Ok(Self { child, receipt, node, done: None })
+        Ok(Self { child, receipt, progress, done: None })
+    }
+
+    fn progress(&self) -> Option<(u8, Trouble)> {
+        let mut text = String::new();
+        std::fs::File::open(self.progress.as_ref()?).ok()?.take(64 * 1024).read_to_string(&mut text).ok()?;
+        tor_line(&text)
     }
 
     fn poll(&mut self) -> Result<Option<u16>, ProbeError> {
@@ -327,7 +352,7 @@ impl ProbeChild {
         let mut receipt = String::new();
         std::fs::File::open(&self.receipt).ok()?.take(32).read_to_string(&mut receipt).ok()?;
         let receipt = receipt.strip_suffix('\n')?.trim_end_matches('\r');
-        if self.node { (receipt == "node-ready").then_some(1) } else { relay_receipt(receipt) }
+        if self.progress.is_some() { (receipt == "node-ready").then_some(1) } else { relay_receipt(receipt) }
     }
 }
 
@@ -340,8 +365,80 @@ impl Drop for ProbeChild {
     }
 }
 
+/// Why Tor does not come up, as far as it knows itself.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Trouble { #[default] None, Offline, Filtered, Clock, Other }
+
+impl Trouble {
+    fn read(word: &str) -> Self {
+        match word {
+            "offline" => Self::Offline,
+            "filtering" => Self::Filtered,
+            "clock" => Self::Clock,
+            "tor-unreachable" => Self::Other,
+            // a directory that does not load yet is no reason to give up
+            _ => Self::None,
+        }
+    }
+}
+
+/// The last line the node probe wrote about its Tor: `tor 45 offline`.
+fn tor_line(text: &str) -> Option<(u8, Trouble)> {
+    let whole = text.rfind('\n').and_then(|end| text.get(..end))?;
+    let line = whole.lines().rev().find_map(|line| line.trim_end().strip_prefix("tor "))?;
+    let (percent, reason) = line.split_once(' ')?;
+    Some((percent.parse::<u8>().ok().filter(|n| *n <= 100)?, Trouble::read(reason)))
+}
+
+fn goes_slowly(mode: Mode) -> bool { matches!(mode, Mode::Snowflake | Mode::Meek) }
+
+/// How the Tor of one attempt is coming up.
+#[derive(Clone, Copy, Debug)]
+struct Climb {
+    began: Instant,
+    percent: u8,
+    // the first percentage heard
+    base: Option<u8>,
+    trouble: Trouble,
+    // since when Tor has named the same kind of trouble without a break
+    since: Option<Instant>,
+}
+
+impl Climb {
+    fn new(began: Instant) -> Self { Self { began, percent: 0, base: None, trouble: Trouble::None, since: None } }
+
+    fn hear(&mut self, percent: u8, trouble: Trouble, now: Instant) {
+        self.percent = percent;
+        self.base.get_or_insert(percent);
+        if trouble == Trouble::None { self.since = None; } else { self.since.get_or_insert(now); }
+        self.trouble = trouble;
+    }
+
+    fn stuck_for(&self, now: Instant) -> Duration {
+        self.since.map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
+    }
+
+    /// The whole time of the way would not help any more.
+    fn hopeless(&self, mode: Mode, now: Instant) -> bool {
+        self.stuck_for(now) >= if goes_slowly(mode) { STUCK_SLOW } else { STUCK }
+    }
+
+    /// Nothing yet: worth trying another way beside this one.
+    fn quiet(&self, mode: Mode, now: Instant) -> bool {
+        let patience = if goes_slowly(mode) { QUIET_SLOW } else { QUIET };
+        now.saturating_duration_since(self.began) >= patience && (!self.reached() || self.since.is_some())
+    }
+
+    fn reached(&self) -> bool {
+        self.percent == 100 || self.base.is_some_and(|base| self.percent >= base.saturating_add(REACHED))
+    }
+}
+
 struct Probe {
     attempt: Attempt,
+    climb: Arc<Mutex<Climb>>,
+    // an answer taken from `reply` while this probe ran beside another one
+    early: Option<Result<Evidence, ProbeError>>,
     // A starred single bridge cannot certify the whole configured bridge pool.
     priority_only: bool,
     download_budget: Duration,
@@ -363,6 +460,14 @@ impl Probe {
             .saturating_add(STABILITY_GAP)
             .saturating_add(Duration::from_secs(self.attempt.seconds.min(RECHECK_SECONDS)))
             .saturating_add(RECEIPT_GRACE.saturating_mul(2))
+    }
+
+    fn climbing(&self) -> Climb {
+        self.climb.lock().map_or_else(|_| Climb::new(self.began), |climb| *climb)
+    }
+
+    fn answer(&mut self) -> Result<Result<Evidence, ProbeError>, mpsc::TryRecvError> {
+        self.early.take().map_or_else(|| self.reply.try_recv(), Ok)
     }
 
     fn fetching(&self) -> bool {
@@ -421,7 +526,7 @@ impl Targets {
 
     fn probe(
         &self, state: &Path, cache: &Path, bridge: &Path, budget: ProbeBudget,
-        cancelled: &AtomicBool, node_ready: &AtomicBool,
+        cancelled: &AtomicBool, node_ready: &AtomicBool, mode: Mode, climb: &Mutex<Climb>,
     ) -> Result<Evidence, ProbeError> {
         use std::ffi::OsStr;
         let ProbeBudget { seconds, deadline } = budget;
@@ -439,7 +544,7 @@ impl Targets {
             let input = Stdio::from(std::fs::File::open(list).ok()?);
             ProbeChild::start(&self.chain, &[
                 OsStr::new("probe-node"), OsStr::new(self.network), chain_dir.as_os_str(), bridge.as_os_str(), OsStr::new(&seconds),
-            ], input, state.join("node.receipt"), true).ok()
+            ], input, state.join("node.receipt"), Some(state.join("node.progress"))).ok()
         })();
         let Some(mut node) = node else { return Err(ProbeStart) };
         let mut relay = self.transport.as_ref().filter(|_| self.nostr && !self.relays.is_empty()).and_then(|program| {
@@ -448,11 +553,21 @@ impl Targets {
             let input = Stdio::from(std::fs::File::open(list).ok()?);
             let command = if self.quick_relays { "probe-relays-fast" } else { "probe-relays" };
             ProbeChild::start(program, &[OsStr::new(command), relay_dir.as_os_str(), bridge.as_os_str(), OsStr::new(&seconds)],
-                input, state.join("relay.receipt"), false).ok()
+                input, state.join("relay.receipt"), None).ok()
         });
         let mut failed_at = None;
+        let mut listened = Instant::now();
         loop {
             if cancelled.load(Ordering::Acquire) { return Ok(Evidence::default()); }
+            let now = Instant::now();
+            if now.saturating_duration_since(listened) >= Duration::from_millis(500) {
+                listened = now;
+                if let (Some((percent, trouble)), Ok(mut climb)) = (node.progress(), climb.lock()) {
+                    climb.hear(percent, trouble, now);
+                    // the end of the time would say the same, minutes later
+                    if node.done.is_none() && climb.hopeless(mode, now) { return Ok(Evidence::default()); }
+                }
+            }
             let node_ok = node.poll()?;
             if node_ok == Some(1) { node_ready.store(true, Ordering::Release); }
             let relay_ok = relay.as_mut().map_or(Ok(Some(0)), ProbeChild::poll)?;
@@ -471,7 +586,11 @@ impl Targets {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CheckKind { Foreground, Setup, Return, Payments }
+enum CheckKind {
+    Foreground, Setup, Return, Payments,
+    /// Tor has been silent for minutes and the wallet looks for another way.
+    Recover,
+}
 
 struct Check {
     targets: Targets,
@@ -486,7 +605,72 @@ struct Check {
     keep_partial: Option<Mode>,
     remaining: VecDeque<Attempt>,
     probing: Option<Probe>,
+    /// The next way, tried beside one that has nothing to show yet.
+    second: Option<Probe>,
+    /// What the ways that failed said of themselves.
+    troubles: Vec<Trouble>,
     stopped: bool,
+}
+
+impl Check {
+    /// What all the failures together mean for the owner.
+    fn verdict(&self) -> Outcome {
+        if self.troubles.contains(&Trouble::Clock) {
+            Outcome::WrongClock
+        } else if !self.troubles.is_empty() && self.troubles.iter().all(|one| *one == Trouble::Offline) {
+            Outcome::NoInternet
+        } else {
+            Outcome::NoReply
+        }
+    }
+
+    /// Whether another way may be started now. Never beside a bridge the owner
+    /// marked, and never while a route in use waits only for its relays.
+    fn wants_second(&self, now: Instant) -> bool {
+        self.second.is_none() && !self.stopped && self.keep_partial.is_none() && self.preferred.is_none() && !self.remaining.is_empty()
+            && self.probing.as_ref().is_some_and(|probe| {
+                !probe.priority_only && !probe.cancelled.load(Ordering::Acquire) && !probe.node_ready.load(Ordering::Acquire)
+                    && if probe.fetching() { now.saturating_duration_since(probe.began) >= QUIET }
+                       else { probe.climbing().quiet(probe.attempt.mode, now) }
+            })
+    }
+
+    /// The answer of the way beside: a good one takes the place of the first.
+    /// `true`: the program for bridges cannot be started.
+    fn hear_second(&mut self, now: Instant) -> bool {
+        let Some(second) = &mut self.second else { return false };
+        if second.early.is_some() { return false; }
+        let heard = match second.reply.try_recv() {
+            Ok(answer) => Some(answer),
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(ProbeStart)),
+            Err(mpsc::TryRecvError::Empty) =>
+                (now.saturating_duration_since(second.began) >= second.maximum()).then(|| Ok(Evidence::default())),
+        };
+        match heard {
+            None => false,
+            Some(Ok(evidence)) if evidence.node => {
+                let relays = evidence.mask != 0;
+                second.early = Some(Ok(evidence));
+                // the first already has relays and is being looked at again: a way
+                // without any only waits in case that one fails
+                let better = self.targets.nostr && !relays
+                    && self.probing.as_ref().is_some_and(|probe| probe.first_answers.load(Ordering::Acquire) > 0);
+                if !better { self.probing = self.second.take(); }
+                false
+            }
+            Some(answer) => {
+                if !matches!(answer, Err(ProbeError::Download)) { self.troubles.push(second.climbing().trouble); }
+                self.second = None;
+                matches!(answer, Err(BridgeProgramFailed))
+            }
+        }
+    }
+
+    fn drop_bridges(&mut self) {
+        let plain = |mode| matches!(mode, Mode::Direct | Mode::Own);
+        self.remaining.retain(|attempt| plain(attempt.mode));
+        if self.second.as_ref().is_some_and(|probe| !plain(probe.attempt.mode)) { self.second = None; }
+    }
 }
 
 struct Success {
@@ -502,7 +686,13 @@ struct Success {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome { Applying, ApplyFailed, DownloadFailed, TimedOut, Verified(Mode, usize, usize), NodeOnly(Mode), NoReply, SetupError, ConfirmDirect }
+enum Outcome {
+    Applying, ApplyFailed, DownloadFailed, TimedOut, Verified(Mode, usize, usize), NodeOnly(Mode), NoReply, SetupError, ConfirmDirect,
+    /// No way could open a single connection.
+    NoInternet,
+    /// Tor's certificates are out of date for the clock of this device.
+    WrongClock,
+}
 
 // Every one-shot probe owns its own cancellation flag. A late callback cannot
 // clear the next probe's progress or publish a result in another profile.
@@ -571,8 +761,48 @@ fn tick_bridges(app: &App, now: Instant) {
     }
 }
 
+/// When the wallet looks for another way by itself.
+#[derive(Debug, Default)]
+struct Watch {
+    lost_since: Option<Instant>,
+    looked: Option<Instant>,
+    not_before: Option<Instant>,
+    failed: u32,
+    /// The wallet left plain Tor by itself, so plain Tor may be tried again.
+    from_plain: bool,
+    /// What was allowed when the search began: ways, "Tor is blocked".
+    basis: Option<([bool; 5], bool)>,
+}
+
+impl Watch {
+    /// `lost`: how long this state of Tor may last, `None` while Tor works.
+    fn due(&mut self, lost: Option<Duration>, now: Instant) -> bool {
+        // a computer that slept saw nothing: the time is counted anew
+        let slept = self.looked.replace(now).is_some_and(|last| now.saturating_duration_since(last) > Duration::from_secs(60));
+        if slept { self.lost_since = None; }
+        let Some(patience) = lost else {
+            self.forget();
+            return false;
+        };
+        let since = *self.lost_since.get_or_insert(now);
+        now.saturating_duration_since(since) >= patience && self.not_before.is_none_or(|at| now >= at)
+    }
+
+    fn forget(&mut self) {
+        *self = Self { looked: self.looked, from_plain: self.from_plain, ..Self::default() };
+    }
+
+    /// A search found nothing: the next one waits, counted from here.
+    fn ended(&mut self, now: Instant) {
+        self.basis = None;
+        self.not_before = now.checked_add(RECOVERY_PAUSE.saturating_mul(1 << self.failed.min(3)));
+        self.failed = self.failed.saturating_add(1);
+    }
+}
+
 #[derive(Default)]
 struct State {
+    watch: Watch,
     bridge_program_failed: bool,
     last_bridge_check: Option<(Mode, String, Duration)>,
     check: Option<Check>,
@@ -1330,6 +1560,8 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     let second_round = confirming.clone();
     let first_answers = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let answered = first_answers.clone();
+    let climb = Arc::new(Mutex::new(Climb::new(began)));
+    let heard = climb.clone();
     let fetched = Arc::new(Mutex::new(None));
     let found = fetched.clone();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
@@ -1341,11 +1573,12 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
                 return;
             };
             if let Ok(mut slot) = found.lock() { *slot = Some(Arc::from(text)); }
+            if let Ok(mut climb) = heard.lock() { climb.began = Instant::now(); }
         }
         let sample = |seconds| {
             let now = Instant::now();
             let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
-            targets.probe(state.path(), &cache, &bridge, ProbeBudget { seconds, deadline }, &worker, &node_seen)
+            targets.probe(state.path(), &cache, &bridge, ProbeBudget { seconds, deadline }, &worker, &node_seen, attempt.mode, &heard)
         };
         let result = sample(attempt.seconds).and_then(|first| {
             if !first.node || worker.load(Ordering::Acquire) { return Ok(Evidence::default()); }
@@ -1362,11 +1595,12 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
         });
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, priority_only: false, download_budget, bridges, fetched, began, cancelled, node_ready, first_answers, confirming, reply })
+    Ok(Probe { attempt, climb, early: None, priority_only: false, download_budget, bridges, fetched, began, cancelled, node_ready, first_answers, confirming, reply })
 }
 
-fn start_next(state: &mut State) {
-    let Some(check) = &mut state.check else { return };
+/// The next way that can be started. `true`: one could not.
+fn launch(check: &mut Check) -> (Option<Probe>, bool) {
+    let mut failed = false;
     while let Some(attempt) = check.remaining.pop_front() {
         // An explicit priority is scoped to this check. Never change transports
         // or permit an unbridged fallback when the preferred bridge fails.
@@ -1384,15 +1618,32 @@ fn start_next(state: &mut State) {
         match tried {
             Ok(mut probe) => {
                 probe.priority_only = preferred.is_some();
-                check.probing = Some(probe);
-                state.outcome = None;
-                return;
+                return (Some(probe), failed);
             }
-            Err(_) => state.outcome = Some(Outcome::SetupError),
+            Err(_) => failed = true,
         }
     }
+    (None, failed)
+}
+
+fn start_next(state: &mut State) {
+    let Some(check) = &mut state.check else { return };
+    // the way already under way beside the one that ended
+    if let Some(second) = check.second.take() {
+        check.probing = Some(second);
+        state.outcome = None;
+        return;
+    }
+    let (probe, failed) = launch(check);
+    if failed { state.outcome = Some(Outcome::SetupError); }
+    if let Some(probe) = probe {
+        check.probing = Some(probe);
+        state.outcome = None;
+        return;
+    }
+    let verdict = check.verdict();
     state.check = None;
-    state.outcome.get_or_insert(Outcome::NoReply);
+    state.outcome.get_or_insert(verdict);
 }
 
 /// A result of a check that runs in the background, shown to the
@@ -1473,7 +1724,8 @@ fn fail_setup(app: &App, interrupted: bool) {
     // Carry the actual failure across revocation of temporary sync. Cancelling
     // the probe or receiving a status update clears the transient UI outcome.
     let failure = STATE.with(|s| match s.borrow().outcome {
-        Some(reason @ (Outcome::SetupError | Outcome::DownloadFailed | Outcome::ApplyFailed | Outcome::TimedOut)) => reason,
+        Some(reason @ (Outcome::SetupError | Outcome::DownloadFailed | Outcome::ApplyFailed | Outcome::TimedOut
+            | Outcome::NoInternet | Outcome::WrongClock)) => reason,
         _ => Outcome::NoReply,
     });
     cancel_checks();
@@ -1767,6 +2019,9 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
                 blocked, with(|f| f.tor_program));
             planned.retain(|attempt| ticked(ways, attempt.mode));
             // `bridge` is what was saved for a wallet without a route in use
+            if kind == CheckKind::Recover && status.route != Route::Tor(Mode::Direct) && !(state.watch.from_plain && !blocked) {
+                planned.retain(|attempt| attempt.mode != Mode::Direct);
+            }
             fly_ui_rules::route::saved_first(planned.into(), |attempt| attempt.mode, Mode::Direct, bridge.as_ref().map(|(mode, _)| *mode)).into()
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
@@ -1775,7 +2030,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         let preferred = if kind == CheckKind::Foreground && saved.is_none() && remaining.len() == 1 {
             remaining.front().and_then(|a| bear_transport::preferred(app, a.mode, &own))
         } else { None };
-        state.check = Some(Check { targets, own, preferred, saved, expected, revision, kind, keep_partial, remaining, probing: None, stopped: false });
+        state.check = Some(Check { targets, own, preferred, saved, expected, revision, kind, keep_partial, remaining, probing: None, second: None, troubles: Vec::new(), stopped: false });
         start_next(&mut state);
         true
     });
@@ -1836,6 +2091,7 @@ pub(super) fn leave(app: Option<&App>) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.unlocked = false;
+        state.watch = Watch::default();
         state.last_bridge_check = None;
         state.bridge_draft = None;
         state.center_draft = None;
@@ -1855,7 +2111,7 @@ fn cancel_checks() {
         if let Some(check) = &mut state.check {
             check.remaining.clear();
             check.stopped = true;
-            if let Some(probe) = &check.probing {
+            for probe in check.probing.iter().chain(&check.second) {
                 probe.cancelled.store(true, Ordering::Release);
             }
         }
@@ -1900,6 +2156,8 @@ pub(super) fn update(app: &App, status: HostStatus) {
     {
         cancel_lookups(Some(app));
         cancel_checks();
+        // a way chosen a moment ago gets its whole time
+        STATE.with(|state| state.borrow_mut().watch.forget());
     } else if STATE.with(|state| state.borrow().status.as_ref().is_some_and(|old| old.revision != status.revision)) {
         // An in-flight receipt also checks the revision. Do not interrupt
         // unrelated bridge requests and NIP-05 lookups on the same route.
@@ -1966,6 +2224,8 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
     let Some(host) = client() else { show_error(app); return };
     let global = app.global::<ConnectionCheck>();
     if global.get_busy() { return; }
+    let recovery = proof.as_ref().is_some_and(|proof| proof.kind == CheckKind::Recover);
+    let left_plain = proof.as_ref().is_some_and(|proof| proof.expected == Route::Tor(Mode::Direct));
     global.set_busy(true);
     global.set_error("".into());
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Applying));
@@ -1998,7 +2258,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                     state.setup = None;
                 }
                 if let Some(proof) = proof {
-                    state.outcome = Some(proof.outcome());
+                    state.outcome = (!recovery).then(|| proof.outcome());
                     if proof.kind == CheckKind::Setup {
                         state.setup = Some(SetupStage::Success);
                         state.setup_result = Some((proof.mode, proof.relays.len(), if proof.nostr { proof.relay_total } else { 0 }));
@@ -2012,7 +2272,23 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 check.set_open(false);
                 super::marketplace::allow_direct(app);
             }
+            STATE.with(|state| {
+                let from_plain = recovery && (left_plain || state.borrow().watch.from_plain);
+                state.borrow_mut().watch = Watch { from_plain, ..Watch::default() };
+            });
+            if recovery {
+                let way = STATE.with(|state| state.borrow().status.as_ref().and_then(|status| match status.route { Route::Tor(mode) => Some(mode_name(mode)), _ => None }));
+                if let Some(way) = way {
+                    crate::event_log::note(app, "Tor", &fill(tr("Tor stopped answering. The wallet found another way by itself: {}.", "Tor перестал отвечать. Кошелёк сам нашёл другой путь: {}."), &[way]));
+                }
+            }
             if app.get_page() != 0 { refresh(app); }
+        } else if recovery {
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                state.outcome = None;
+                state.watch.ended(Instant::now());
+            });
         } else {
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ApplyFailed));
             if STATE.with(|state| state.borrow().setup == Some(SetupStage::Running)) {
@@ -2251,8 +2527,17 @@ fn advance(state: &mut State) -> Step { advance_at(state, Instant::now()) }
 
 fn advance_at(state: &mut State, now: Instant) -> Step {
     let Some(check) = &mut state.check else { return Step::Idle };
-    let Some(probe) = &check.probing else { return Step::Idle };
-    let result = match probe.reply.try_recv() {
+    if check.hear_second(now) {
+        state.bridge_program_failed = true;
+        check.drop_bridges();
+    }
+    if check.wants_second(now) {
+        (check.second, _) = launch(check);
+    }
+    let Some(probe) = &mut check.probing else { return Step::Idle };
+    let answer = probe.answer();
+    let (mut no_program, mut not_begun) = (false, false);
+    let result = match answer {
         Ok(result) if !probe.cancelled.load(Ordering::Acquire) && !check.stopped => match result {
             Ok(evidence) => evidence,
             Err(ProbeStart) => {
@@ -2261,11 +2546,12 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
             }
             Err(ProbeError::Download) => {
                 state.outcome = Some(Outcome::DownloadFailed);
+                not_begun = true;
                 Evidence::default()
             }
             Err(BridgeProgramFailed) => {
                 state.bridge_program_failed = true;
-                check.remaining.retain(|attempt| matches!(attempt.mode, Mode::Direct | Mode::Own));
+                no_program = true;
                 Evidence::default()
             }
         },
@@ -2285,6 +2571,16 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
         state.check = None;
         return Step::Refresh;
     }
+    let trouble = probe.climbing().trouble;
+    if no_program { check.drop_bridges(); }
+    // a way that never came to starting its Tor says nothing about the network
+    if !result.node && !not_begun { check.troubles.push(trouble); }
+    // a search of the wallet's own does not go through every way without a network
+    if check.kind == CheckKind::Recover && check.troubles.len() >= 2 && check.verdict() == Outcome::NoInternet {
+        check.remaining.clear();
+        check.second = None;
+    }
+    let Some(probe) = &check.probing else { return Step::Idle };
     if let Some(active) = check.keep_partial {
         if result.node && result.mask == 0 && !probe.priority_only {
             check.probing = None;
@@ -2310,13 +2606,75 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
         return Step::Success(success);
     }
     let setup = check.kind == CheckKind::Setup;
+    let quiet = check.kind == CheckKind::Recover;
     check.probing = None;
     start_next(state);
+    // nobody asked for this search, so nobody is told that it found nothing
+    if quiet && state.check.is_none() {
+        state.outcome = None;
+        state.watch.ended(now);
+    }
     if setup && state.check.is_none() { Step::Failed } else { Step::Refresh }
 }
 
+/// WebTunnel lines that the wallet asked for itself, all of them. Others were
+/// brought by the owner.
+fn fetched_webtunnel(bridges: &str, fetched: Option<&str>) -> bool {
+    let own = tor::read_text(bridges).1;
+    let known: Vec<&str> = fetched.unwrap_or_default().lines().map(str::trim).collect();
+    !own.trim().is_empty() && own.lines().all(|line| known.contains(&line.trim()))
+}
+
+/// Tor in use has been silent for minutes: the other ways the owner allowed are
+/// tried behind the scenes, and one that answers takes its place. Only ways of
+/// Tor, never a direct connection; bridges the owner brought stay; and after
+/// bridges the bare Tor is not tried, for the provider would see it.
+fn watch_route(app: &App, now: Instant) {
+    let lamps = app.global::<crate::ui::Lamps>();
+    let lost = if lamps.get_tor_lost() { Some(LOST) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
+    let check = app.global::<ConnectionCheck>();
+    // nothing the owner is in the middle of: a new route restarts the services
+    let free = app.global::<Settings>().get_tor_search() && !check.get_open() && !check.get_center_open()
+        && app.get_page() == 1 && app.get_sheet() == 0 && check.get_try_any();
+    let basis = (ticked_ways(app), check.get_blocked());
+    let (due, off) = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let due = state.watch.due(lost, now);
+        // Tor came back, the owner took over, or changed what is allowed
+        let off = state.check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover)
+            && (lost.is_none() || !free || state.watch.basis != Some(basis));
+        if !due || !free || check.get_busy() || off { return (false, off); }
+        let may = state.unlocked && state.check.is_none() && state.setup.is_none() && state.startup.is_none();
+        let route = state.status.as_ref().and_then(|status| match status.route {
+            Route::Tor(Mode::WebTunnel) => Some((Mode::WebTunnel, status.bridges.clone())),
+            Route::Tor(mode) if mode != Mode::Own => Some((mode, status.bridges.clone())),
+            _ => None,
+        });
+        (may && route.is_some_and(|(mode, bridges)| mode != Mode::WebTunnel || {
+            let kept = preference_path().and_then(|path| cached_text(&webtunnel_cache(crate::settings_directory(&path)), 64 * 1024));
+            fetched_webtunnel(&bridges, kept.as_deref())
+        }), false)
+    });
+    if off {
+        cancel_checks();
+        STATE.with(|state| state.borrow_mut().watch.basis = None);
+        show(app);
+    }
+    if due {
+        STATE.with(|state| state.borrow_mut().watch.basis = Some(basis));
+        run(app, check.get_blocked(), CheckKind::Recover, None);
+        // nothing could be started: not tried again at every look
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            if state.check.is_none() { state.outcome = None; state.watch.ended(now); }
+        });
+    }
+}
+
 pub(super) fn tick(app: &App) {
-    tick_at(app, Instant::now());
+    let now = Instant::now();
+    watch_route(app, now);
+    tick_at(app, now);
 }
 
 fn tick_at(app: &App, now: Instant) {
@@ -2359,7 +2717,7 @@ fn tick_at(app: &App, now: Instant) {
             end_setup_without_check(app);
             return;
         }
-        if success.kind != CheckKind::Payments && !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
+        if !matches!(success.kind, CheckKind::Payments | CheckKind::Recover) && !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
             refresh_webtunnel(app, success.mode, &success.bridges);
         }
     }
@@ -2368,12 +2726,21 @@ fn tick_at(app: &App, now: Instant) {
         Step::Refresh => show(app),
         Step::Failed => fail_setup(app, false),
         // An unchecked payment route still needs its first actual receipt.
-        Step::Success(success) if success.kind == CheckKind::Foreground && STATE.with(|state| state.borrow().status.as_ref()
+        Step::Success(success) if matches!(success.kind, CheckKind::Foreground | CheckKind::Recover) && STATE.with(|state| state.borrow().status.as_ref()
             .is_some_and(|status| status.checked.is_some() && success.matches_status(status, app.get_testnet())
                 && status.route == Route::Tor(success.mode) && status.bridges.as_ref() == success.bridges.as_str()
                 && (!success.nostr || status.verified_relays.as_ref() == Some(&success.relays)))) =>
         {
-            STATE.with(|state| state.borrow_mut().outcome = Some(success.outcome()));
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if success.kind == CheckKind::Recover {
+                    // the way in use answers to a new client: nothing better was found
+                    state.outcome = None;
+                    state.watch.ended(now);
+                } else {
+                    state.outcome = Some(success.outcome());
+                }
+            });
             show(app);
         }
         Step::Success(success) if success.apply_immediately() => activate(app, success),
@@ -2432,7 +2799,12 @@ pub(super) fn show(app: &App) {
             let max = probe.maximum();
             let elapsed = probe.began.elapsed().min(max);
             global.set_stage(ConnectionStage::Running);
-            global.set_progress(elapsed.div_duration_f32(max));
+            let climb = probe.climbing();
+            // Tor tells how far it is; the time only fills the gaps
+            let climbed = if probe.confirming.load(Ordering::Acquire) { 0.9 }
+                else if probe.node_ready.load(Ordering::Acquire) { 0.85 }
+                else if climb.reached() { f32::from(climb.percent) * 0.008 } else { 0.0 };
+            global.set_progress(elapsed.div_duration_f32(max).max(climbed));
             let attempt = if probe.fetching() {
                 tr("WebTunnel: asking the Tor Project for bridges…", "WebTunnel: запрашиваю мосты у Tor Project…").into()
             } else if probe.confirming.load(Ordering::Acquire) {
@@ -2444,7 +2816,11 @@ pub(super) fn show(app: &App) {
             } else if probe.node_ready.load(Ordering::Acquire) && state.check.as_ref().is_some_and(|check| check.targets.nostr) {
                 tr("Nostr relays", "Релеи Nostr").into()
             } else {
-                fill(tr("Trying: {}", "Пробуем: {}"), &[mode_name(probe.attempt.mode)])
+                let ways = state.check.as_ref().and_then(|check| check.second.as_ref())
+                    .map_or_else(|| mode_name(probe.attempt.mode).to_owned(), |second| format!("{} + {}", mode_name(probe.attempt.mode), mode_name(second.attempt.mode)));
+                let mut line = fill(tr("Trying: {}", "Пробуем: {}"), &[&ways]);
+                if climb.reached() { line.push_str(&format!(" · Tor {} %", climb.percent)); }
+                line
             };
             let attempt = if probe.priority_only {
                 format!("★ {} · {attempt}", tr("Priority bridge", "Приоритетный мост"))
@@ -2452,6 +2828,17 @@ pub(super) fn show(app: &App) {
             global.set_attempt(attempt.into());
             global.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &[&elapsed.as_secs().to_string(), &max.as_secs().to_string()]).into());
             global.set_skipping(probe.cancelled.load(Ordering::Acquire));
+            // two ways at once take turns in the picture
+            let second = state.check.as_ref().and_then(|check| check.second.as_ref())
+                .filter(|_| elapsed.as_secs().checked_div(10).unwrap_or_default() % 2 == 1);
+            let mode = second.map_or(probe.attempt.mode, |other| other.attempt.mode);
+            let nostr = state.check.as_ref().filter(|check| check.targets.nostr);
+            global.set_scene(if second.map_or_else(|| probe.fetching(), Probe::fetching) { 6 }
+                else if probe.confirming.load(Ordering::Acquire) { 8 }
+                else if probe.node_ready.load(Ordering::Acquire) && nostr.is_some() { 7 }
+                else { match mode { Mode::Direct => 1, Mode::WebTunnel => 2, Mode::Obfs4 | Mode::Own => 3, Mode::Snowflake => 4, Mode::Meek => 5 } });
+            global.set_relays_asked(nostr.map_or(0, |check| i32::try_from(check.targets.relays.len()).unwrap_or_default()));
+            global.set_relays_answered(i32::try_from(probe.first_answers.load(Ordering::Acquire)).unwrap_or_default());
         } else {
             let (stage, result) = match state.outcome {
                 Some(Outcome::ConfirmDirect) => (ConnectionStage::ConfirmDirect, String::new()),
@@ -2465,6 +2852,14 @@ pub(super) fn show(app: &App) {
                     tr("Tor via {} · Grin confirmed twice; no Nostr relay confirmed twice",
                        "Tor через {} · Grin ответил дважды. Ни один релей Nostr не ответил в обеих проверках."),
                     &[mode_name(mode)])),
+                Some(Outcome::NoInternet) => (ConnectionStage::Failed, tr(
+                    "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge.",
+                    "Ни один способ не смог открыть ни одного соединения. Проверьте, работает ли интернет на этом устройстве. Если работает, сеть блокирует Tor: возьмите свежий мост.",
+                ).into()),
+                Some(Outcome::WrongClock) => (ConnectionStage::Failed, tr(
+                    "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again.",
+                    "Похоже, на устройстве сбиты часы, а с неверным временем Tor не работает. Исправьте дату, время и часовой пояс и повторите.",
+                ).into()),
                 Some(Outcome::NoReply) if state.bridge_program_failed => (ConnectionStage::Failed, tr(
                     "The Tor bridge program could not start on this device.",
                     "Не удалось запустить программу мостов Tor на этом устройстве.",
@@ -2487,6 +2882,7 @@ pub(super) fn show(app: &App) {
             global.set_stage(stage);
             global.set_result(result.into());
             global.set_attempt("".into());
+            global.set_scene(0);
         }
         if setup == SetupStage::Running && state.check.is_none() {
             if let Some(started) = state.setup_started {

@@ -12579,3 +12579,45 @@ msgstr "단어를 복사할 수 없습니다. 다른 앱이 클립보드를 사�
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "키를 복사할 수 없습니다. 다른 앱이 클립보드를 사용하고 있습니다. 버튼을 다시 누르세요."
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "Tor에 연결하는 중: 연결은 세 단계로 보호됩니다."
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "상자에 숨어 지나가는 중: WebTunnel은 일반 웹사이트처럼 보입니다."
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "변장하는 중: 브리지를 사용하면 연결이 무작위 데이터처럼 보입니다."
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "Snowflake 사용 중: 전 세계 자원봉사자가 연결을 전달합니다."
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "meek 사용 중: 연결이 큰 웹 서비스 뒤에 숨습니다."
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "Tor Project에서 새 브리지를 찾는 중입니다."
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor가 시작되었습니다. Nostr 릴레이를 부르는 중입니다."
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "응답이 왔습니다. 브리지가 안정적인지 확인하는 중입니다."
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Tor가 응답하지 않으면 자동으로 다른 경로 찾기"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "허용한 Tor 경로만 사용합니다. 직접 입력한 브리지는 바꾸지 않습니다."
+
+#. runtime
+msgid "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge."
+msgstr "어떤 방법으로도 연결을 하나도 열 수 없었습니다. 이 기기에서 인터넷이 작동하는지 확인하세요. 작동한다면 네트워크가 Tor를 차단하는 것입니다. 새 브리지를 받으세요."
+
+#. runtime
+msgid "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again."
+msgstr "이 기기의 시계가 잘못된 것 같습니다. 시계가 잘못되면 Tor가 작동하지 않습니다. 날짜, 시간, 시간대를 설정한 후 다시 시도하세요."
+
+#. runtime
+msgid "Tor stopped answering. The wallet found another way by itself: {}."
+msgstr "Tor가 응답하지 않아 지갑이 자동으로 다른 경로를 찾았습니다: {}."

@@ -63,6 +63,8 @@ pub fn probe_node_checked(net: Net, directory: &Path, bridges: &Path, peers: Vec
     let Some(deadline) = Instant::now().checked_add(within) else { return Ok(false) };
     let Ok(parsed) = fly_chain_tor::TorBridges::parse(&chosen) else { return Ok(false) };
     parsed.check_installed_program()?;
+    // for the window that started this probe: a percentage and a coarse reason, nothing else
+    fly_chain_tor::report_progress(|percent, reason| eprintln!("tor {percent} {reason}"));
     let setup = accept::Setup::of(net, directory);
     let candidates = candidates(net, peers, setup.sources);
     if candidates.is_empty() { return Ok(false); }

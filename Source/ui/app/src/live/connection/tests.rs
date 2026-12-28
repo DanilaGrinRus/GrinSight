@@ -902,6 +902,8 @@ fn test_attempt(nostr: bool, cancelled: bool, stopped: bool) -> (mpsc::SyncSende
         remaining: VecDeque::new(),
         probing: Some(Probe {
             attempt: Attempt { mode: Mode::Direct, seconds: 60 },
+            climb: Arc::new(Mutex::new(Climb::new(Instant::now()))),
+            early: None,
             priority_only: false,
             download_budget: Duration::ZERO,
             bridges: "".into(),
@@ -913,9 +915,201 @@ fn test_attempt(nostr: bool, cancelled: bool, stopped: bool) -> (mpsc::SyncSende
             confirming: Arc::new(AtomicBool::new(false)),
             reply,
         }),
+        second: None,
+        troubles: Vec::new(),
         stopped,
     };
     (send, State { check: Some(check), ..Default::default() })
+}
+
+#[test]
+fn what_tor_says_of_itself_is_read_line_by_line() {
+    assert_eq!(tor_line("tor 0 undetermined\ntor 12 offline\n"), Some((12, Trouble::Offline)));
+    // a line still being written is not read, and other words are not Tor's
+    assert_eq!(tor_line("tor 12 offline\ntor 10"), Some((12, Trouble::Offline)));
+    assert_eq!(tor_line("tor 45 directory\nprobe-node: something\n"), Some((45, Trouble::None)));
+    for text in ["", "tor", "tor 12 offline", "tor 200 offline\n", "tor x offline\n", "tor 5\n"] {
+        assert_eq!(tor_line(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn a_stuck_way_gives_up_and_a_moving_one_does_not() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut climb = Climb::new(start);
+    assert!(!climb.quiet(Mode::Direct, at(24)) && climb.quiet(Mode::Direct, at(25)));
+    assert!(!climb.quiet(Mode::Snowflake, at(59)) && climb.quiet(Mode::Snowflake, at(60)));
+    assert!(!climb.hopeless(Mode::Direct, at(500)), "silence alone is no verdict");
+    climb.hear(0, Trouble::Offline, at(60));
+    climb.hear(0, Trouble::Filtered, at(70));
+    assert!(!climb.hopeless(Mode::Direct, at(79)) && climb.hopeless(Mode::Direct, at(80)));
+    assert!(!climb.hopeless(Mode::Meek, at(134)) && climb.hopeless(Mode::Meek, at(135)));
+    // the trouble has passed: counted anew
+    climb.hear(30, Trouble::None, at(81));
+    assert!(!climb.hopeless(Mode::Direct, at(400)) && !climb.quiet(Mode::Direct, at(400)));
+    climb.hear(30, Trouble::Offline, at(401));
+    assert!(!climb.hopeless(Mode::Direct, at(420)) && climb.hopeless(Mode::Direct, at(421)));
+
+    // a directory kept from the last time is no connection yet
+    let mut kept = Climb::new(start);
+    kept.hear(85, Trouble::None, at(1));
+    assert!(!kept.reached() && kept.quiet(Mode::Direct, at(25)));
+    kept.hear(92, Trouble::None, at(26));
+    assert!(kept.reached() && !kept.quiet(Mode::Direct, at(27)));
+}
+
+#[test]
+fn webtunnel_lines_of_the_owner_are_told_from_fetched_ones() -> TestResult {
+    let recipe = tor::file_text(Mode::WebTunnel, WEBTUNNEL).map_err(|_| "recipe").checked()?;
+    assert!(fetched_webtunnel(&recipe, Some(&format!("{WEBTUNNEL}\ncountry=ru\n"))));
+    assert!(!fetched_webtunnel(&recipe, None) && !fetched_webtunnel(&recipe, Some("country=ru\n")));
+    assert!(!fetched_webtunnel("", Some(WEBTUNNEL)));
+    Ok(())
+}
+
+/// A second probe beside the first one of `state`.
+fn beside(state: &mut State, mode: Mode) -> TestResult<mpsc::SyncSender<Result<Evidence, ProbeError>>> {
+    let (send, mut other) = test_attempt(true, false, false);
+    let mut probe = other.check.as_mut().checked()?.probing.take().checked()?;
+    probe.attempt.mode = mode;
+    state.check.as_mut().checked()?.second = Some(probe);
+    Ok(send)
+}
+
+#[test]
+fn the_first_of_two_ways_to_answer_is_taken_and_the_other_is_stopped() -> TestResult {
+    let (_slow, mut state) = test_attempt(true, false, false);
+    let first = state.check.as_ref().checked()?.probing.as_ref().checked()?.cancelled.clone();
+    let fast = beside(&mut state, Mode::Obfs4)?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(state.check.as_ref().checked()?.second.is_some(), "both are still under way");
+    fast.send(Ok(Evidence { node: true, mask: 3 })).checked()?;
+    assert!(matches!(advance(&mut state), Step::Success(found) if found.mode == Mode::Obfs4 && found.relays.len() == 2));
+    assert!(first.load(Ordering::Acquire) && state.check.is_none());
+
+    // one of the two fails: the other goes on alone, whichever it was
+    let (only, mut state) = test_attempt(true, false, false);
+    beside(&mut state, Mode::Obfs4)?.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(state.check.as_ref().checked()?.second.is_none() && state.outcome.is_none());
+    let fast = beside(&mut state, Mode::Snowflake)?;
+    only.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert_eq!(state.check.as_ref().checked()?.probing.as_ref().checked()?.attempt.mode, Mode::Snowflake);
+    assert!(state.outcome.is_none());
+    fast.send(Ok(Evidence { node: true, mask: 1 })).checked()?;
+    assert!(matches!(advance(&mut state), Step::Success(found) if found.mode == Mode::Snowflake));
+    Ok(())
+}
+
+#[test]
+fn another_way_joins_only_a_quiet_one() -> TestResult {
+    let (_send, mut state) = test_attempt(true, false, false);
+    let check = state.check.as_mut().checked()?;
+    let later = check.probing.as_ref().checked()?.began + Duration::from_secs(40);
+    assert!(!check.wants_second(later), "nothing is left to try");
+    check.remaining.push_back(Attempt { mode: Mode::Obfs4, seconds: 60 });
+    assert!(check.wants_second(later) && !check.wants_second(later - Duration::from_secs(20)));
+    check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, Trouble::None, later);
+    check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(40, Trouble::None, later);
+    assert!(!check.wants_second(later), "Tor is on its way up");
+    check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(40, Trouble::Filtered, later);
+    assert!(check.wants_second(later));
+    check.keep_partial = Some(Mode::Direct);
+    assert!(!check.wants_second(later), "a route in use waits only for its relays");
+    check.keep_partial = None;
+    check.probing.as_mut().checked()?.priority_only = true;
+    assert!(!check.wants_second(later), "the bridge the owner marked is tried alone");
+    Ok(())
+}
+
+#[test]
+fn a_wrong_clock_and_no_internet_are_named_when_every_way_failed() -> TestResult {
+    use Trouble::{Clock, Filtered, None as Nothing, Offline};
+    for (earlier, last, expected) in [
+        (vec![Offline, Offline], Offline, Outcome::NoInternet),
+        (vec![Offline, Filtered], Offline, Outcome::NoReply),
+        (vec![Offline], Nothing, Outcome::NoReply),
+        (vec![Nothing, Clock], Offline, Outcome::WrongClock),
+    ] {
+        let (send, mut state) = test_attempt(true, false, false);
+        let check = state.check.as_mut().checked()?;
+        check.troubles = earlier;
+        check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, last, Instant::now());
+        send.send(Ok(Evidence::default())).checked()?;
+        assert!(matches!(advance(&mut state), Step::Refresh));
+        assert_eq!(state.outcome, Some(expected));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_silent_tor_is_replaced_after_a_while_and_searches_grow_rare() -> TestResult {
+    let start = Instant::now();
+    let at = |minutes: u64| start + Duration::from_secs(minutes * 60);
+    // looked at every minute, as the window does and more often
+    let due_at = |watch: &mut Watch, from: u64, until: u64| (from..=until).find(|minute| watch.due(Some(LOST), at(*minute)));
+    let mut watch = Watch { from_plain: true, ..Watch::default() };
+    assert_eq!(due_at(&mut watch, 0, 30), Some(4));
+    let mut now = 4;
+    for pause in [15, 30, 60, 120, 120] {
+        watch.ended(at(now));
+        assert_eq!(due_at(&mut watch, now, now + 200), Some(now + pause));
+        now += pause;
+    }
+    // Tor works again: everything is forgotten but where the wallet came from
+    assert!(!watch.due(None, at(now)) && watch.from_plain);
+    assert_eq!(due_at(&mut watch, now, now + 30), Some(now + 4));
+    // the computer slept for an hour
+    assert!(!watch.due(Some(LOST), at(now + 64)));
+    assert_eq!(due_at(&mut watch, now + 65, now + 90), Some(now + 68));
+
+    // a search nobody asked for ends without a word
+    let (send, mut state) = test_attempt(true, false, false);
+    state.check.as_mut().checked()?.kind = CheckKind::Recover;
+    send.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(state.check.is_none() && state.outcome.is_none() && state.watch.not_before.is_some());
+
+    // and does not go on through every way when there is no network
+    let (send, mut state) = test_attempt(true, false, false);
+    let check = state.check.as_mut().checked()?;
+    check.kind = CheckKind::Recover;
+    check.troubles = vec![Trouble::Offline];
+    check.remaining.push_back(Attempt { mode: Mode::Meek, seconds: 60 });
+    check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, Trouble::Offline, Instant::now());
+    send.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(state.check.is_none());
+    Ok(())
+}
+
+#[test]
+fn relays_already_found_are_not_given_up_for_a_way_without_any() -> TestResult {
+    let (first, mut state) = test_attempt(true, false, false);
+    state.check.as_ref().checked()?.probing.as_ref().checked()?.first_answers.store(2, Ordering::Release);
+    beside(&mut state, Mode::Obfs4)?.send(Ok(Evidence { node: true, mask: 0 })).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(state.check.as_ref().checked()?.second.is_some());
+    // it waits, and serves when the first one fails after all
+    first.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert!(matches!(advance(&mut state), Step::Success(found) if found.mode == Mode::Obfs4 && found.relays.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn a_download_that_failed_says_nothing_about_the_network() -> TestResult {
+    let (send, mut state) = test_attempt(true, false, false);
+    let check = state.check.as_mut().checked()?;
+    check.troubles = vec![Trouble::Offline];
+    let (_other, mut second) = test_attempt(true, false, false);
+    check.second = second.check.as_mut().checked()?.probing.take();
+    send.send(Err(ProbeError::Download)).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert_eq!(state.check.as_ref().checked()?.troubles, [Trouble::Offline]);
+    Ok(())
 }
 
 #[test]

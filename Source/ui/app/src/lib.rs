@@ -369,7 +369,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
-    "copy-checked", "view", "side", "rate", "window",
+    "copy-checked", "view", "side", "rate", "window", "torsearch",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -598,6 +598,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if !settings.get_animations() { values.insert("anim", "off".into()); }
+    if !settings.get_tor_search() { values.insert("torsearch", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
@@ -957,6 +958,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "anim=off" => app.global::<Settings>().set_animations(false),
+                "torsearch=off" => app.global::<Settings>().set_tor_search(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),
@@ -1162,6 +1164,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     let (tone, words, hint) = sync::tor_lamp(facts);
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
     lamps.set_tor_tone(tone);
+    lamps.set_tor_lost(sync::tor_lost(facts));
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
     let (tone, words, hint) = sync::nostr_lamp(facts);

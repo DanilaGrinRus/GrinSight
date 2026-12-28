@@ -12579,3 +12579,45 @@ msgstr "Die Wörter konnten nicht kopiert werden: Ein anderes Programm verwendet
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "Der Schlüssel konnte nicht kopiert werden: Ein anderes Programm verwendet die Zwischenablage. Drücken Sie die Schaltfläche noch einmal."
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "Die Zwiebel wird geschält: Tor hüllt die Verbindung in drei Schichten."
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "Im Karton vorbeigeschlichen: WebTunnel sieht aus wie eine gewöhnliche Website."
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "Gut verkleidet: Mit Brücken sieht die Verbindung wie Rauschen aus."
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "Eine Schneeflocke fangen: Freiwillige auf der ganzen Welt reichen die Verbindung weiter."
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "Mitten in der Herde: meek versteckt sich hinter einem großen Webdienst."
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "Frische Brücken angeln beim Tor Project."
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor läuft. Die Nostr-Relays werden gerufen."
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "Eine Antwort ist da. Ein Sprung auf die Brücke zeigt, ob sie hält."
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Selbst einen anderen Weg suchen, wenn Tor nicht mehr antwortet"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "Nur Tor-Wege, die Sie erlaubt haben. Ihre eigenen Brücken werden nicht ersetzt."
+
+#. runtime
+msgid "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge."
+msgstr "Kein Weg konnte auch nur eine Verbindung öffnen. Prüfen Sie, ob das Internet auf diesem Gerät funktioniert. Wenn ja, blockiert das Netz Tor: Holen Sie eine frische Brücke."
+
+#. runtime
+msgid "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again."
+msgstr "Die Uhr dieses Geräts geht anscheinend falsch, und mit einer falschen Uhr funktioniert Tor nicht. Stellen Sie Datum, Uhrzeit und Zeitzone ein und versuchen Sie es erneut."
+
+#. runtime
+msgid "Tor stopped answering. The wallet found another way by itself: {}."
+msgstr "Tor antwortete nicht mehr. Das Wallet hat selbst einen anderen Weg gefunden: {}."

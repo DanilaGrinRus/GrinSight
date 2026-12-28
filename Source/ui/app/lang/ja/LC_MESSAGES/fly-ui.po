@@ -12579,3 +12579,45 @@ msgstr "単語をコピーできませんでした。ほかのアプリがクリ
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "鍵をコピーできませんでした。ほかのアプリがクリップボードを使用しています。もう一度ボタンを押してください。"
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "Tor に接続しています。接続は 3 重に保護されます。"
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "箱に隠れて通ります。WebTunnel は普通のウェブサイトに見えます。"
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "変装しています。ブリッジを使うと接続はランダムなデータのように見えます。"
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "Snowflake を使っています。世界中のボランティアが接続を中継します。"
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "群れの中を歩いています。meek は大きなウェブサービスの後ろに隠れます。"
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "Tor Project で新しいブリッジを探しています。"
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor が起動しました。Nostr リレーを呼んでいます。"
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "応答がありました。ブリッジが安定しているか確認しています。"
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Tor が応答しなくなったら別の経路を自動で探す"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "許可した Tor の経路だけを使います。自分で入力したブリッジは置き換えません。"
+
+#. runtime
+msgid "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge."
+msgstr "どの方法でも接続を 1 つも開けませんでした。この端末でインターネットが使えるか確認してください。使える場合は、ネットワークが Tor を遮断しています。新しいブリッジを入手してください。"
+
+#. runtime
+msgid "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again."
+msgstr "この端末の時計が正しくないようです。時計が正しくないと Tor は動作しません。日付、時刻、タイムゾーンを設定して、もう一度お試しください。"
+
+#. runtime
+msgid "Tor stopped answering. The wallet found another way by itself: {}."
+msgstr "Tor が応答しなくなったため、ウォレットが別の経路を自動で見つけました: {}。"

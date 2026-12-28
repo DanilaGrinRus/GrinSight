@@ -2,6 +2,7 @@ import { Theme, Lamps } from "theme.slint";
 import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
+import { TorScene } from "tor-scene.slint";
 
 import { ConnectionCheck, ConnectionStage, SetupStage } from "connection-state.slint";
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -118,6 +119,7 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.running: Heading {
             text: @tr("Checking the connection…") + " " + ConnectionCheck.elapsed; wrap: word-wrap;
         }
+        if ConnectionCheck.setup-stage == SetupStage.running && !ConnectionCheck.open: TorScene {}
         if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; }
         if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
             spacing: 8px;
@@ -250,6 +252,7 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.running: VerticalLayout {
         spacing: 8px;
+        TorScene {}
         Muted { text: ConnectionCheck.attempt; }
         Rectangle {
             height: 6px;

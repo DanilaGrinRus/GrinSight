@@ -1582,6 +1582,28 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 scene.set_frozen(pose);
                 shot(&format!("idle-{pose:03}"))?;
             }
+            let check = app.global::<ui::ConnectionCheck>();
+            let (stage, attempt, time) = (check.get_stage(), check.get_attempt(), check.get_elapsed());
+            check.set_stage(ui::ConnectionStage::Running);
+            check.set_attempt(format!("{} · Tor 45 %", fill(tr("Trying: {}", "Пробуем: {}"), &["WebTunnel"])).into());
+            check.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &["37", "180"]).into());
+            check.set_progress(0.36);
+            check.set_relays_asked(5);
+            check.set_relays_answered(3);
+            check.set_open(true);
+            for (picture, steps) in [(1, [10, 30, 58]), (2, [16, 44, 80]), (3, [8, 28, 64]), (4, [12, 34, 60]),
+                (5, [20, 60, 90]), (6, [20, 56, 78]), (7, [4, 40, 70]), (8, [6, 27, 70])] {
+                check.set_scene(picture);
+                for step in steps {
+                    scene.set_frozen(step);
+                    shot(&format!("tor-{picture}-{step:02}"))?;
+                }
+            }
+            check.set_open(false);
+            check.set_scene(0);
+            check.set_stage(stage);
+            check.set_attempt(attempt);
+            check.set_elapsed(time);
             scene.set_frozen_act(0);
             scene.set_frozen(-1);
             app.global::<ui::Money>().set_looking(false);

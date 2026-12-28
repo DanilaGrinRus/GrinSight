@@ -1078,6 +1078,13 @@ fn no_answer() -> Lamp {
 
 /// Only report Tor as working after observing a listener or a connection
 /// through Tor. Starting the service alone is insufficient.
+/// What the two services that use Tor say: the address and the messages.
+fn tor_users(f: &Facts) -> (&str, &str) {
+    let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
+    (if f.onion.configured { f.onion.phase.as_str() } else { "none" },
+     if messages_over_tor { f.transport.phase.as_str() } else { "none" })
+}
+
 pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if f.tor_off {
         return (0, tr("switched off", "выключен"),
@@ -1087,9 +1094,7 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if !f.answered {
         return no_answer();
     }
-    let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
-    let onion = if f.onion.configured { f.onion.phase.as_str() } else { "none" };
-    let messages = if messages_over_tor { f.transport.phase.as_str() } else { "none" };
+    let (onion, messages) = tor_users(f);
     let service_failed = onion == "failed" || messages == "down" || not_sent(f).is_some();
     if service_failed && (matches!(onion, "listening" | "up") || messages == "ready") {
         return (2, tr("hindered", "с помехами"),
@@ -1120,6 +1125,12 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     (0, tr("not started", "не запущен"),
      tr("Nothing uses Tor yet. It starts when your address or the messages need it.",
         "Tor пока ничем не занят. Он запустится, когда понадобится вашему адресу или сообщениям."))
+}
+
+/// Tor in use cannot connect at all: not a trouble of one service while Tor runs.
+pub(crate) fn tor_lost(f: &Facts) -> bool {
+    let (onion, messages) = tor_users(f);
+    !f.tor_off && f.answered && tor_lamp(f).0 == 2 && !matches!(onion, "listening" | "up") && messages != "ready"
 }
 
 /// Delivery status for messages and contact payments on the selected Nostr route.

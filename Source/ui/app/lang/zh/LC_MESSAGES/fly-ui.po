@@ -12579,3 +12579,45 @@ msgstr "无法复制恢复词：其他应用正在使用剪贴板。请再次点
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "无法复制密钥：其他应用正在使用剪贴板。请再次点击按钮。"
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "正在连接 Tor：连接受到三层加密保护。"
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "藏在箱子里通过：WebTunnel 看起来像普通网站。"
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "正在伪装：使用网桥时，连接看起来像随机数据。"
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "正在使用 Snowflake：世界各地的用户帮助转发连接。"
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "meek 隐藏在大型网络服务后面。"
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "正在向 Tor Project 获取新的网桥。"
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor 已启动。正在联系 Nostr 中继。"
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "已收到响应。正在检查网桥是否稳定。"
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Tor 停止响应时自动寻找其他路径"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "仅使用您允许的 Tor 路径。不会替换您自己的网桥。"
+
+#. runtime
+msgid "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge."
+msgstr "所有方式都无法建立任何连接。请检查此设备的网络是否正常。如果正常，说明网络屏蔽了 Tor：请获取新的网桥。"
+
+#. runtime
+msgid "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again."
+msgstr "此设备的时间似乎不正确，时间不正确时 Tor 无法工作。请设置日期、时间和时区，然后重试。"
+
+#. runtime
+msgid "Tor stopped answering. The wallet found another way by itself: {}."
+msgstr "Tor 停止响应。钱包已自动找到其他路径：{}。"

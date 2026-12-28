@@ -3984,6 +3984,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-bearhead"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-bearlog"
 version = "0.1.0"
 dependencies = [
@@ -4059,6 +4067,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-boxscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearhead",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bridgescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
@@ -4091,6 +4118,7 @@ dependencies = [
  "fly-ui-part-communicationtabs",
  "fly-ui-part-placepicker",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torscene",
  "fly-ui-part-walletactions",
  "slint",
 ]
@@ -4207,6 +4235,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-disguisescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-exchangepanel"
 version = "0.1.0"
 dependencies = [
@@ -4229,6 +4267,34 @@ dependencies = [
  "fly-ui-part-placepicker",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fishingscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fleece"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearhead",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-flockscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-fleece",
  "slint",
 ]
 
@@ -4340,6 +4406,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-onionscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-outputssheet"
 version = "0.1.0"
 dependencies = [
@@ -4421,6 +4497,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-relayscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-releasesheet"
 version = "0.1.0"
 dependencies = [
@@ -4476,6 +4562,7 @@ dependencies = [
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torscene",
  "fly-ui-part-walletactions",
  "fly-ui-part-walletguide",
  "slint",
@@ -4507,6 +4594,16 @@ name = "fly-ui-part-sheetheader"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-snowscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4551,6 +4648,25 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-torscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-bearhead",
+ "fly-ui-part-boxscene",
+ "fly-ui-part-bridgescene",
+ "fly-ui-part-disguisescene",
+ "fly-ui-part-fishingscene",
+ "fly-ui-part-flockscene",
+ "fly-ui-part-onionscene",
+ "fly-ui-part-relayscene",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-togglechip",
  "slint",
 ]
 

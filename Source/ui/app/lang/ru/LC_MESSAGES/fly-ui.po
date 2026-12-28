@@ -6598,3 +6598,33 @@ msgstr "Не удалось скопировать слова: буфер обм
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "Не удалось скопировать ключ: буфер обмена занят другой программой. Нажмите кнопку ещё раз."
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "Чистим лук: Tor заворачивает соединение в три слоя."
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "Крадёмся в коробке: WebTunnel выглядит как обычный сайт."
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "Маскируемся: с мостами соединение похоже на шум."
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "Ловим снежинку: соединение передают добровольцы по всему миру."
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "Идём в стаде: meek прячется за большим веб-сервисом."
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "Удим свежие мосты у Tor Project."
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor поднялся. Зовём релеи Nostr."
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "Ответ пришёл. Прыгаем по мосту: выдержит ли?"
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Самому искать другой путь, когда Tor перестал отвечать"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "Только пути Tor, которые вы разрешили. Ваши собственные мосты не заменяются."
