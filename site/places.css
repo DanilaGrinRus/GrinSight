@@ -1,0 +1,18 @@
+/* The page "Where GRIN is accepted" */
+.places h1{font-size:clamp(38px,5vw,72px);margin:12px 0 20px;max-width:14ch}
+.places .lead{max-width:62ch;font-size:clamp(17px,1.4vw,20px)}
+.places h2{font-size:clamp(28px,2.8vw,42px);margin:58px 0 8px}
+.places h2+p{max-width:66ch;color:var(--muted);margin-bottom:22px}
+.places a:not(.brand):not(.btn){text-decoration:underline;text-underline-offset:3px}
+.place-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.place{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:24px}
+.place h3{font-size:25px;margin-bottom:10px}
+.place p{margin-top:10px}
+.place .state{display:inline-block;border-radius:9px;padding:5px 11px;font-size:13px;font-weight:800;background:#dff3e6;color:#14532d}
+.place .state.said{background:#fff0c4;color:#5c4300}
+.place .state.care{background:#ffe3d3;color:#7a2e0c}
+.place small{display:block;margin-top:14px;color:var(--muted);font-size:14px}
+.places ul{padding-left:20px;max-width:70ch}
+.places li{margin-top:8px}
+.places .btn{background:var(--yellow);margin-top:22px}
+@media(max-width:760px){.place-list{grid-template-columns:1fr}.place{padding:20px 18px}}
