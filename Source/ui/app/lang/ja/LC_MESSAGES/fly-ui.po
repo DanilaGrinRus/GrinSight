@@ -12552,3 +12552,9 @@ msgstr "価格の下がる先"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "現在の板による計算です。取引所の手数料は含みません。"
+
+msgid "Without an address: a Slatepack text"
+msgstr "アドレスなし：Slatepack のテキスト"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "テキストはお好きなチャットでご自身で送り、返信をここに貼り付けます。"

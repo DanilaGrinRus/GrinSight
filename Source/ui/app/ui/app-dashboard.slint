@@ -477,6 +477,7 @@ export component Dashboard inherits Rectangle {
     // The simple view keeps the right part folded until it is opened, or until a
     // conversation or the contact card needs it.
     private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && !root.flow-chat;
+    changed side-folded => { if !root.narrow { Settings.side-turned(root.side-folded); } }
     private property <length> side-width: root.side-folded ? 0px : root.people-width;
     private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
     function turn-side() {

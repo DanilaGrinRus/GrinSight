@@ -6580,3 +6580,9 @@ msgstr "Цена опустится до"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "По нынешнему стакану, без учёта комиссии биржи."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Без адреса: текст Slatepack"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Текст вы передаёте сами, в любом чате, а ответ вставляете сюда."

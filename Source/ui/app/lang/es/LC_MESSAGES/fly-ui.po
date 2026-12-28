@@ -12552,3 +12552,9 @@ msgstr "El precio bajará a"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "Según el libro de órdenes actual, sin las comisiones del mercado."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Sin dirección: un texto Slatepack"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Usted mismo pasa el texto, en cualquier chat, y pega aquí la respuesta."

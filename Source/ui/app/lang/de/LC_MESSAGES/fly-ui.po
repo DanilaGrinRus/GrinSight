@@ -12552,3 +12552,9 @@ msgstr "Der Preis fällt auf"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "Nach dem jetzigen Orderbuch, ohne Börsengebühren."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Ohne Adresse: ein Slatepack-Text"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Sie geben den Text selbst weiter, in einem beliebigen Chat, und fügen die Antwort hier ein."

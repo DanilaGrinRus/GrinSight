@@ -146,6 +146,8 @@ export component SendSheet inherits Sheet {
         if !root.advance { root.go-on(); }
     }
     private property <bool> advance;
+    // the text was chosen by its own line: the change of the way does not lead back to the first step
+    private property <bool> as-text;
     function go-on() {
         if root.stepped && root.selected-delivery && !root.check-code-mismatch { root.step = 2; }
     }
@@ -209,6 +211,7 @@ export component SendSheet inherits Sheet {
         root.sign-automatically = Settings.auto-finalize-contacts;
         if root.stepped { root.step = 1; }
         if root.advance { root.advance = false; root.go-on(); }
+        if root.as-text { root.as-text = false; root.step = 2; }
         if root.to >= 0 { root.whom-line = ""; }
     }
     in property <bool> retrying;
@@ -298,7 +301,9 @@ export component SendSheet inherits Sheet {
     }
     private property <bool> on1: !root.stepped || root.step == 1;
     private property <bool> on2: !root.stepped || root.step == 2;
-    private property <bool> whom-ready: (root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || (root.to == -1 && !root.unread);
+    // nobody is named yet: the way without a name stands in sight as a line of its own
+    private property <bool> nobody: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line == "";
+    private property <bool> whom-ready: !root.nobody && ((root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || (root.to == -1 && !root.unread));
     // the one field holds a text that is neither a contact nor a whole address:
     // it must not turn into a payment by hand without a word
     private property <bool> unread: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line != "";
@@ -364,6 +369,19 @@ export component SendSheet inherits Sheet {
                 TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { root.pick-person(i); } }
             }
         }
+    }
+    if root.on1 && root.nobody && !root.picker-open: slatepack-way := Btn {
+        kind: outline;
+        text: @tr("Without an address: a Slatepack text");
+        leading-icon: Icons.file-text;
+        link-arrow: true;
+        wrap-label: true;
+        enabled: !root.busy;
+        clicked => { root.as-text = root.to != -1; root.to = -1; root.step = 2; }
+    }
+    if root.on1 && root.nobody && !root.picker-open: Muted {
+        text: @tr("You pass the text on yourself, in any chat, and paste the reply here.");
+        font-size: 12px;
     }
     if root.on1 && !root.retrying && (root.ways-open || !root.one-field): route-bar := Segmented {
         route-contact := Segment {
@@ -527,7 +545,7 @@ export component SendSheet inherits Sheet {
         }
     }
     // how it goes, said in a line while the ways are folded
-    if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing: Muted {
+    if !root.nobody && (root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing): Muted {
         text: root.to == -2 ? @tr("How it goes: to the address, over Tor. The wallet there must be open.")
             : @tr("How it goes: by hand. You pass the payment text to the recipient yourself.");
         wrap: word-wrap;

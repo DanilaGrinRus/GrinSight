@@ -12552,3 +12552,9 @@ msgstr "价格将降至"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "按当前订单簿计算，未计交易所费用。"
+
+msgid "Without an address: a Slatepack text"
+msgstr "无需地址：Slatepack 文本"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "您自己通过任意聊天发送文本，然后把回复粘贴到这里。"

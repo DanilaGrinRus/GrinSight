@@ -12552,3 +12552,9 @@ msgstr "가격 하락"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "현재 호가창 기준이며 거래소 수수료는 포함되지 않습니다."
+
+msgid "Without an address: a Slatepack text"
+msgstr "주소 없이: Slatepack 텍스트"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "텍스트는 원하는 채팅으로 직접 보내고, 답장을 여기에 붙여넣습니다."

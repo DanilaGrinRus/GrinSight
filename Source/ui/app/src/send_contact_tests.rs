@@ -646,18 +646,43 @@ fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::er
     app.set_send_to(-1);
     screen.draw(width, height);
     let next = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::send-next")?.accessible_enabled());
-    assert_eq!(next(&app)?, Some(true), "by hand needs no name");
-    let whom = ElementHandle::find_by_accessible_label(&app, "Whom")
-        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
-        .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")))?;
-    whom.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
+    // nobody is named: the way without a name has a line of its own
+    assert_eq!(next(&app)?, Some(false), "nobody is named yet");
+    for code in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", ""] {
+        slint::select_bundled_translation(code)?;
+        screen.draw(width, height);
+        let way = element(&app, "SendSheet::slatepack-way")?;
+        assert!(way.absolute_position().x >= 0. && way.absolute_position().x + way.size().width <= width as f32, "{code}");
+    }
+    whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
     screen.draw(width, height);
     assert_eq!(next(&app)?, Some(false), "a cut address");
+    assert!(element(&app, "SendSheet::slatepack-way").is_err(), "the line does not stand beside what was typed");
     // chosen by its name, the way by hand is open again
     app.set_send_ways_open(true);
     screen.draw(width, height);
     assert_eq!(next(&app)?, Some(true));
+    app.set_send_ways_open(false);
+    whom_field(&app)?.set_accessible_value("");
+    // the way left from the last time does not matter while nobody is named
+    for left in [-1, -2] {
+        app.set_send_to(left);
+        screen.draw(width, height);
+        assert_eq!(next(&app)?, Some(false), "{left}");
+        element(&app, "SendSheet::slatepack-way")?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert_eq!(app.get_send_to(), -1, "to nobody by name");
+        element(&app, "SendSheet::send-amount-field")?;
+        element(&app, "SendSheet::send-back")?.invoke_accessible_default_action();
+        screen.draw(width, height);
+    }
     Ok(())
+}
+
+fn whom_field(app: &App) -> Result<ElementHandle, Box<dyn std::error::Error>> {
+    ElementHandle::find_by_accessible_label(app, "Whom")
+        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")).into())
 }
 
 #[test]

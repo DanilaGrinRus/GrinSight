@@ -76,6 +76,8 @@ mod language;
 mod alt_codes;
 #[cfg(windows)]
 mod window_bounds;
+#[cfg(not(target_os = "android"))]
+mod side_window;
 mod last_ui_failure;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod desktop_renderer;
@@ -1828,6 +1830,8 @@ fn run_window(args: &Args) {
         renderer.shown(&app);
         #[cfg(windows)]
         window_bounds::fit_on_open(app.window());
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        side_window::follow(&app);
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
         if _live.is_some() {
