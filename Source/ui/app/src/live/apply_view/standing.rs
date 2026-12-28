@@ -1,6 +1,12 @@
 //! The balance, the address, the chain line and the connection, as one `View` has them.
 
 use super::*;
+use fly_ui_rules::chain::Parts;
+
+/// The first check of this opening is under way. A round in which nobody answered knows nothing of the setup.
+fn looks_for_money(view: &View, checked_once: bool) -> bool {
+    !checked_once && (view.sync.chain.configured || !view.sync.answered) && !connection::explicitly_offline()
+}
 
 /// Returns whether the balance is of the current chain, and whether the search for money still runs.
 pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool) {
@@ -11,14 +17,18 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
     // these observations; neither one alone may end the search indicator.
     let searching = matches!(view.balance, Some((_, _, _, true)))
         || view.sync.search.as_ref().is_some_and(|search| search.state == "reading");
-    // Only hide the amount. Keep the search indicator, holds and reservations.
-    // A round without an answer about the money, soon after a finished check, keeps it.
-    let balance = view.balance.or_else(|| with(|f| f.checked_balance).filter(|_| steady && !searching));
-    let visible_balance = balance.filter(|&(n, _, _, _)| visible_amount(n, current_balance, steady, searching));
+    // The amount never leaves the screen of an open wallet. A block being checked,
+    // a round without an answer or a search begun anew keep the one last known.
+    let said = view.balance.map(|(spendable, reserved, immature, incomplete)| Parts { spendable, reserved, immature, kept: view.kept, incomplete });
+    let balance = fly_ui_rules::chain::money_shown(said, with(|f| f.known_balance), current_balance);
+    let checked_once = with(|f| f.synced_after.is_some());
+    let visible_balance = balance.filter(|parts| parts.any()
+        || visible_amount(0, current_balance, steady || checked_once, searching));
     if current_balance && !searching && view.balance.is_some() {
-        with(|f| { f.checked_at = Some(Instant::now()); f.checked_balance = view.balance; });
+        with(|f| f.checked_at = Some(Instant::now()));
     }
-    if let Some((spendable, reserved, immature, _)) = visible_balance {
+    if visible_balance.is_some() { with(|f| f.known_balance = visible_balance); }
+    if let Some(Parts { spendable, reserved, immature, .. }) = visible_balance {
         app.set_balance(amount(spendable).into());
         let mut note = fill(tr("spendable · reserved {} · maturing {}", "можно тратить · в резерве {} · созревает {}"), &[&amount(reserved), &amount(immature)]);
         if !current_balance {
@@ -32,17 +42,23 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
         }
         app.set_balance_note(note.into());
         with(|f| f.spendable = spendable);
+    } else if (searching && !connection::explicitly_offline()) || looks_for_money(view, checked_once) {
+        // nothing found yet: a zero, with the words and the face that say the search goes on
+        app.set_balance(amount(0).into());
+        app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
+        with(|f| f.spendable = 0);
     } else {
-        app.set_balance("—".into());
+        // nobody looks: offline, or without the program of the chain
+        app.set_balance(if view.balance.is_some() { amount(0) } else { "—".into() }.into());
         app.set_balance_note(tr("Balance unavailable", "Баланс недоступен").into());
         with(|f| f.spendable = 0);
     }
-    show_money(app, visible_balance.map(|(spendable, reserved, immature, _)| (spendable, reserved, immature, view.kept, searching)));
+    show_money(app, visible_balance.map(|p| (p.spendable, p.reserved, p.immature, p.kept, searching)));
     // A zero balance can be hidden while discovery runs. Its progress belongs
     // to the current snapshot, independently of the amount we can display.
     app.global::<crate::ui::Money>().set_searching(searching);
     // money that is the wallet's and cannot be spent now is said in a line of its own
-    let held = balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
+    let held = balance.map(|p| held_line(p.reserved, p.immature, p.kept)).unwrap_or_default();
     let changed = with(|f| {
         let before = f.picked.len();
         // what is gone or held meanwhile is not chosen any more
@@ -108,6 +124,43 @@ fn balance_stage(facts: &crate::sync::Facts, searching: bool, coming: bool, chip
     }
 }
 
+/// The scene for what the first check is busy with; the same order as [`balance_stage`].
+fn scene_stage(facts: &crate::sync::Facts, searching: bool) -> i32 {
+    const WALLET: i32 = 6;
+    if searching && (facts.search.as_ref().is_some_and(|s| s.state == "reading" && s.pieces > 0)
+        || facts.state.as_deref() == Some("at_tip")) {
+        return WALLET;
+    }
+    if facts.chain.phase != "ready" || facts.peer_discovery.as_ref().is_some_and(|p| p.connected == 0) { return 1; }
+    match facts.sync_steps.as_ref().and_then(|steps| steps.marks.iter().position(Option::is_none)) {
+        Some(step @ 0..=5) => i32::try_from(step).map_or(WALLET, |step| step.saturating_add(1)),
+        _ if facts.status_answered && (facts.selected_height.is_none() || facts.confirmed_time.is_none()) => 5,
+        _ => WALLET,
+    }
+}
+
+#[test]
+fn every_stage_has_its_scene() {
+    use crate::sync::{Facts, Part, PeerDiscovery, Search, Steps};
+    let at = |done: usize| Facts {
+        answered: true,
+        chain: Part { configured: true, phase: "ready".into(), ..Part::default() },
+        sync_steps: Some(Steps { marks: std::array::from_fn(|i| (i < done).then_some(1)), now_ms: Some(9) }),
+        ..Facts::default()
+    };
+    for done in 0..6 { assert_eq!(scene_stage(&at(done), false), i32::try_from(done).unwrap_or(9) + 1); }
+    assert_eq!(scene_stage(&at(6), false), 6);
+    let mut alone = at(3);
+    alone.peer_discovery = Some(PeerDiscovery { connected: 0, known: 9, pending: 0, resolving: false, tor: false, last_failure: None, addresses: Vec::new() });
+    assert_eq!(scene_stage(&alone, false), 1, "without nodes the torch comes out again");
+    let mut found = at(3);
+    found.search = Some(Search { state: "reading".into(), pieces: 4, ..Search::default() });
+    assert_eq!(scene_stage(&found, true), 6);
+    let mut unnamed = at(6);
+    unnamed.status_answered = true;
+    assert_eq!(scene_stage(&unnamed, false), 5, "the tip is not agreed on yet");
+}
+
 #[test]
 fn balance_sync_follows_the_chain_until_the_archive_is_available() {
     use crate::sync::{Facts, Part, Search, Steps};
@@ -164,6 +217,26 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     show_gauge(app, scale, calm);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
+    // a block that has found its place: said by the scene beside the amount, and by nothing else
+    if good && settled && !searching {
+        let seen = view.sync.selected_height;
+        let before = with(|f| std::mem::replace(&mut f.block_seen, seen));
+        if before.is_some() && seen > before {
+            let scene = app.global::<crate::ui::Scene>();
+            scene.set_block_turn(scene.get_block_turn().wrapping_add(1));
+        }
+    }
+    let scene = app.global::<crate::ui::Scene>();
+    scene.set_stage(scene_stage(&view.sync, searching));
+    scene.set_peers(view.sync.peer_discovery.as_ref().map_or(0, |p| i32::try_from(p.connected).unwrap_or(i32::MAX)));
+    // the first check of this opening, or a search for money: not a new block
+    let money = app.global::<crate::ui::Money>();
+    let looking = (searching && !connection::explicitly_offline()) || looks_for_money(view, settled);
+    if money.get_looking() && !looking && good {
+        // only a finished check is a reason to be glad, not one that was given up
+        scene.set_found_turn(scene.get_found_turn().wrapping_add(1));
+    }
+    money.set_looking(looking);
     // A block being added after the first finished check changes nothing for
     // the owner: the word of the header and the row under the balance stay.
     app.set_verified_calm(calm && settled && !searching);

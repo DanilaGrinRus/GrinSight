@@ -76,6 +76,8 @@ mod language;
 mod alt_codes;
 #[cfg(windows)]
 mod window_bounds;
+#[cfg(not(target_os = "android"))]
+mod side_window;
 mod last_ui_failure;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod desktop_renderer;
@@ -366,8 +368,8 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked", "view",
+    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
+    "copy-checked", "view", "side", "rate", "window",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -587,10 +589,15 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
     values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
+    if settings.get_side_open() { values.insert("side", "open".into()); }
+    if settings.get_rate_btc() { values.insert("rate", "btc".into()); }
+    #[cfg(not(target_os = "android"))]
+    if let Some(size) = side_window::kept_word(settings.get_window_size().as_str()) { values.insert("window", size); }
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
+    if !settings.get_animations() { values.insert("anim", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
@@ -613,6 +620,15 @@ fn screenshots_choice(saved: Option<&str>, phone: bool) -> bool {
 /// "off" is not taken for "never asked".
 fn screenshots_word(allowed: bool, phone: bool) -> Option<&'static str> {
     phone.then_some(if allowed { "on" } else { "off" })
+}
+
+/// Writes the size of the window and nothing else.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn save_window_size(path: &Path, word: &str) -> std::io::Result<()> {
+    let _lock = lock_ui_preferences(path)?;
+    let mut latest = read_ui_preferences(path)?;
+    latest.insert("window", word.into());
+    sync_settings_directory(&replace_ui_preferences(path, latest)?)
 }
 
 /// Merge this window's changed fields against the latest settings on disk.
@@ -940,6 +956,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
+                "anim=off" => app.global::<Settings>().set_animations(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),
@@ -954,6 +971,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "side=open" => app.global::<Settings>().set_side_open(true),
+                "rate=btc" => app.global::<Settings>().set_rate_btc(true),
+                #[cfg(not(target_os = "android"))]
+                word if word.starts_with("window=") => {
+                    if let Some(size) = side_window::kept_word(&word["window=".len()..]) { app.global::<Settings>().set_window_size(size.into()); }
+                }
                 "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
@@ -1080,7 +1103,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.5T";
+pub const APP_VERSION: &str = "0.6.6";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1812,18 +1835,24 @@ fn run_window(args: &Args) {
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            side_window::remember(&app);
             main_window_closing(&app);
         }
         live::apart::close_all();
         end_within(CLOSE_GRACE);
         slint::CloseRequestResponse::HideWindow
     });
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    side_window::open(&app);
     let shown = app.show();
     let ran = shown.and_then(|()| {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         renderer.shown(&app);
         #[cfg(windows)]
         window_bounds::fit_on_open(app.window());
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        side_window::follow(&app, settings_path(args));
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
         if _live.is_some() {

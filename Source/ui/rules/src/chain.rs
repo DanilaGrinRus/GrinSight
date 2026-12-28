@@ -17,7 +17,7 @@ pub const CHAIN_HOLD: Duration = Duration::from_secs(20);
 /// a state of its own, a calm one - and so is the moment the wallet is too
 /// busy with that block to answer. A lost agreement or a lost time is not
 /// a new block and is said at once.
-pub const BLOCK_HOLD: Duration = Duration::from_secs(120);
+pub const BLOCK_HOLD: Duration = Duration::from_secs(300);
 /// How many blocks behind still count as a new block on its way in.
 pub const BLOCK_NEAR: u64 = 3;
 
@@ -29,7 +29,8 @@ pub const BLOCK_NEAR: u64 = 3;
 /// and only when a block higher than that tip is seen, it is the same calm
 /// state; longer, or on the block it stood on, it is said as it is: a tip
 /// or a time lost without a new block is not a new block.
-pub const BLOCK_SETTLE: Duration = Duration::from_secs(15);
+/// Over a slow connection the public nodes name the new tip a minute or two later.
+pub const BLOCK_SETTLE: Duration = Duration::from_secs(180);
 
 /// What the wallet waits for before it signs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -195,6 +196,20 @@ pub fn settling(watch: &BlockWatch, said: &Standing, now: Instant) -> bool {
     higher && watch.tip.is_some_and(|seen| now.saturating_duration_since(seen) <= BLOCK_SETTLE)
 }
 
+/// How long after the tip a signature is still promised "in a few seconds".
+/// The calm words stay longer than that over a slow connection; the promise
+/// does not: an agreement given now would run out before the block is in.
+const SOON: Duration = Duration::from_secs(120);
+/// The same while the new tip has no name or no time yet.
+const SOON_SETTLE: Duration = Duration::from_secs(15);
+
+/// Whether the block on its way in ([`new_block`]) is one the owner can be told to wait for.
+pub fn signing_soon(watch: &BlockWatch, said: &Standing, now: Instant) -> bool {
+    let within = |hold: Duration| watch.tip.is_some_and(|seen| now.saturating_duration_since(seen) <= hold);
+    let named = said.time.is_some() && said.selected.zip(said.wallet).is_some_and(|(tip, at)| tip > at);
+    within(SOON_SETTLE) || (within(SOON) && (named || said.state.as_deref() == Some("unknown")))
+}
+
 /// Whether a new block is on its way in, as opposed to a chain to catch up with.
 pub fn new_block(watch: &mut BlockWatch, said: &Standing, now: Instant) -> bool {
     let within = |seen: Option<Instant>, hold: Duration| seen.is_some_and(|seen| now.saturating_duration_since(seen) <= hold);
@@ -232,11 +247,14 @@ pub fn new_block(watch: &mut BlockWatch, said: &Standing, now: Instant) -> bool 
 /// the wallet gave no answer in this round, or it stands at the tip and only
 /// the kernels of the newest block are still being compared. `chain_ready`:
 /// the chain process works; `covered`: its proofs reach the tip.
-pub fn between_checks(said: &Standing, chain_ready: bool, covered: bool, since_checked: Option<Duration>) -> bool {
+pub fn between_checks(said: &Standing, chain_ready: bool, covered: bool, since_checked: Option<Duration>, wait: SigningWait) -> bool {
     let within = |hold: Duration| since_checked.is_some_and(|age| age <= hold);
     match said.state.as_deref() {
         None => within(CHAIN_HOLD),
         Some("at_tip") => within(BLOCK_HOLD) && chain_ready && said.at_tip() && !covered,
+        // busy with the block: soon after a finished check that is no news for the owner
+        // but a reason of its own not to sign is news, however soon it comes
+        Some("unknown") => within(BLOCK_HOLD) && chain_ready && matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection),
         Some(_) => false,
     }
 }
@@ -338,6 +356,43 @@ pub fn gauge(start: u64, at: u64, tip: u64) -> (u64, u64, f32) {
     (from, tip, share)
 }
 
+/// The wallet's money in one answer, in nanogrin. The parts belong together:
+/// what is held on the screen is held whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    /// Can be spent now.
+    pub spendable: u64,
+    /// Held by unfinished payments.
+    pub reserved: u64,
+    /// Waits for more blocks.
+    pub immature: u64,
+    /// Marked "not to be spent" by the owner; not a part of `spendable`.
+    pub kept: u64,
+    /// The search for earlier money still runs.
+    pub incomplete: bool,
+}
+
+impl Parts {
+    /// Whether there is any money at all.
+    pub fn any(self) -> bool { self.total() != 0 }
+    /// All of it.
+    pub fn total(self) -> u64 {
+        self.spendable.saturating_add(self.reserved).saturating_add(self.immature).saturating_add(self.kept)
+    }
+}
+
+/// The money the window shows: what the wallet says now, and while it says
+/// nothing, or a zero it has not checked, what it said before. A block that is
+/// being checked does not take the money off the screen. Words only: what can
+/// be spent is asked of the wallet itself.
+pub fn money_shown(said: Option<Parts>, before: Option<Parts>, at_tip: bool) -> Option<Parts> {
+    match (said, before) {
+        (Some(now), Some(before)) if !now.any() && before.any() && (!at_tip || now.incomplete) => Some(before),
+        (Some(now), _) => Some(now),
+        (None, before) => before,
+    }
+}
+
 /// A zero is said only of a checked chain. Once it was, the block that comes
 /// next does not take the zero off the screen.
 pub fn visible_amount(available: u64, at_tip: bool, steady: bool, searching: bool) -> bool {
@@ -391,8 +446,20 @@ mod tests {
         assert!(!new_block(&mut watch, &said("at_tip", Some(100), Some(100)), start));
         assert!(new_block(&mut watch, &said("behind", Some(100), Some(101)), after(6)));
         assert!(!new_block(&mut watch, &said("behind", Some(100), Some(104)), after(7)));
-        assert!(!new_block(&mut watch, &said("behind", Some(100), Some(101)), after(121)));
+        // the block is applied and the public nodes have not named the new tip yet: a slow connection
+        let unnamed = Standing { selected: None, ..said("behind", Some(101), None) };
+        assert!(new_block(&mut watch, &unnamed, after(120)) && !new_block(&mut watch, &unnamed, after(181)));
+        // the same without a new block is a lost agreement, and it is said at once
+        let lost = Standing { selected: None, ..said("behind", Some(100), None) };
+        assert!(!new_block(&mut watch, &lost, after(5)));
+        assert!(new_block(&mut watch, &said("behind", Some(100), Some(101)), after(290)));
+        assert!(!new_block(&mut watch, &said("behind", Some(100), Some(101)), after(301)));
         assert!(!calm_block(true, SigningWait::Comparison, true) && calm_block(true, SigningWait::CatchUp, false));
+        // the calm words stay for minutes, the promise of a signature in seconds does not
+        let next = said("behind", Some(100), Some(101));
+        assert!(signing_soon(&watch, &next, after(119)) && !signing_soon(&watch, &next, after(121)));
+        assert!(signing_soon(&watch, &unnamed, after(14)) && !signing_soon(&watch, &unnamed, after(16)));
+        assert!(!signing_soon(&BlockWatch::default(), &next, after(1)));
     }
 
     #[test]
@@ -406,6 +473,29 @@ mod tests {
         let mut late = said("unknown", None, None);
         steady(&mut last, &mut late, start.checked_add(CHAIN_HOLD).and_then(|t| t.checked_add(CHAIN_HOLD)).unwrap_or(start));
         assert_eq!(late.state.as_deref(), Some("unknown"));
+    }
+
+    #[test]
+    fn a_busy_wallet_is_calm_and_one_that_refuses_to_sign_is_not() {
+        let calm = |wait| between_checks(&said("unknown", Some(5), None), true, true, Some(Duration::from_secs(9)), wait);
+        for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] { assert!(calm(wait), "{wait:?}"); }
+        for wait in [SigningWait::Comparison, SigningWait::Preliminary, SigningWait::Time, SigningWait::Recovery] { assert!(!calm(wait), "{wait:?}"); }
+    }
+
+    #[test]
+    fn money_stays_on_the_screen_until_a_checked_answer() {
+        let parts = |spendable, reserved| Parts { spendable, reserved, ..Parts::default() };
+        let (held, zero, partial) = (parts(5, 1), Parts::default(), Parts { incomplete: true, ..Parts::default() });
+        assert_eq!(money_shown(None, Some(held), false), Some(held), "no answer");
+        assert_eq!(money_shown(Some(zero), Some(held), false), Some(held), "a zero nobody checked");
+        assert_eq!(money_shown(Some(partial), Some(held), true), Some(held), "a search that has only begun");
+        assert_eq!(money_shown(Some(zero), Some(held), true), Some(zero), "really spent");
+        assert_eq!(money_shown(Some(parts(0, 6)), Some(held), false), Some(parts(0, 6)), "all of it in a payment");
+        assert_eq!(money_shown(Some(parts(7, 0)), Some(held), false), Some(parts(7, 0)));
+        let marked = Parts { kept: 6, ..Parts::default() };
+        assert_eq!(money_shown(Some(marked), Some(held), false), Some(marked), "marked not to be spent: counted once");
+        assert_eq!(money_shown(None, Some(marked), false).map(Parts::total), Some(6), "and held with the rest");
+        assert_eq!((money_shown(None, None, true), money_shown(Some(zero), None, false)), (None, Some(zero)));
     }
 
     #[test]

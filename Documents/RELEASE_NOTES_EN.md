@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.5T](RELEASE-0.6.5T.md#en) · [Compare source](../CHANGELOG.md) · [0.6.5T guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.6](RELEASE-0.6.6.md#en) · [Compare source](../CHANGELOG.md) · [0.6.6 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.6
+
+The main window is narrower and calmer: the balance stays when a block arrives, the right part folds, and there is a calculator beside the price. A payment can start from the list of contacts or without an address. The board has a People tab, and the exchange window counts along the order book. The Mac now needs macOS 26, with packages for Apple silicon and Intel. [Details](RELEASE-0.6.6.md#en)
 
 ## GrinSight 0.6.5T
 

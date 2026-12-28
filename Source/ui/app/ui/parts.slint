@@ -1,7 +1,7 @@
 import { Theme, Glyphs, Device, Help, Settings, OpCancel } from "theme.slint";
 
 export component Card inherits Rectangle {
-    in property <color> edge: Theme.line;
+    in property <color> edge: Theme.frame;
     background: Theme.card;
     border-radius: Theme.corner(18px);
     border-width: 1px;
@@ -55,7 +55,7 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.accent.with-alpha(0.15);
+    out property <color> tonal-bg: Theme.wash(0.15);
     out property <color> tonal-text: Theme.link;
     out property <color> danger: Theme.danger-text;
     out property <color> danger-border: Theme.danger-line;
@@ -235,11 +235,11 @@ export component Btn inherits Rectangle {
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
         : root.kind == BtnKind.danger && root.danger-filled ? Theme.danger-fill
         : root.interactive && touch.has-hover ? Theme.soft
-        : root.kind == BtnKind.outline && root.raised ? Theme.card : transparent;
+        : root.kind == BtnKind.outline ? (root.raised ? Theme.button-raised : Theme.button-fill) : transparent;
     border-color: focus.has-focus && root.interactive ? Theme.accent
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
-        : root.kind == BtnKind.outline ? (Theme.line-strong) : root.kind == BtnKind.primary ? Theme.fill-edge : transparent;
+        : root.kind == BtnKind.outline ? Theme.button-edge : root.kind == BtnKind.primary ? Theme.fill-edge : transparent;
 
     face := BtnFace {
         x: 0px;
@@ -302,7 +302,7 @@ export component Btn inherits Rectangle {
 }
 
 export component Segmented inherits Rectangle {
-    background: Theme.text.with-alpha(0.055);
+    background: Theme.veil(0.055);
     border-radius: Theme.corner(12px);
     GridLayout {
         padding: 3px;
@@ -336,7 +336,7 @@ export component Segment inherits Btn {
     size: S;
     inset: 6px;
     border-radius: Theme.corner(8px);
-    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
+    border-color: root.focused ? Theme.accent : root.selected ? Theme.frame : transparent;
     background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
     foreground: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.accent
         : root.hovered ? Theme.text : Theme.muted;
@@ -352,9 +352,9 @@ export component FilterChip inherits Segment {
     horizontal-stretch: 0;
     min-height: Device.phone ? 44px : 34px;
     border-radius: 17px;
-    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line-strong;
+    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.button-edge;
     background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.accent
-        : root.hovered ? Theme.soft : transparent;
+        : root.hovered ? Theme.soft : Theme.button-fill;
     foreground: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.on-accent
         : Theme.text;
 }
@@ -496,7 +496,7 @@ export component ContactPeerHint inherits Rectangle {
     callback dismiss();
     border-radius: Theme.corner(10px);
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     background: Theme.bg;
     VerticalLayout {
         padding: 10px;
@@ -620,6 +620,9 @@ export component StepBar inherits HorizontalLayout {
 export global BearMark {
     in-out property <bool> classic: false;
     out property <image> current: root.classic ? @image-url("../images/icon-classic.png") : @image-url("../images/icon.png");
+    // Slint keeps a picture it has drawn only in the memory of the graphics card and can no
+    // longer make the icon of a window of it. The window-*.png are never drawn in a window.
+    out property <image> window: root.classic ? @image-url("../images/window-classic.png") : @image-url("../images/window.png");
 }
 
 export component Logo inherits Image {
@@ -753,7 +756,7 @@ export component IconBtn inherits Rectangle {
     border-radius: Theme.corner(12px);
     border-width: 1px;
     out property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
-    border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
+    border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.frame;
     background: root.highlighted ? Theme.soft : Theme.card;
     private property <bool> raised: root.enabled && root.border-width > 0px;
     if root.raised: SoftDepth {
@@ -871,7 +874,7 @@ component LineButton inherits Rectangle {
     height: Device.phone ? 40px : 30px;
     border-radius: Theme.corner(8px);
     border-width: 1px;
-    border-color: root.danger ? ButtonColors.danger : Theme.line;
+    border-color: root.danger ? ButtonColors.danger : Theme.frame;
     background: touch.pressed || touch.has-hover ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;

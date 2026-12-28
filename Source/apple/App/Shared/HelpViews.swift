@@ -104,6 +104,8 @@ struct HelpView: View {
 /// The line of plain words. It says what it understood and opens the window
 /// that checks it: nothing is sent from here.
 struct CommandView: View {
+    /// Why the pasted text could not be opened.
+    @State private var said = ""
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
     @State private var text = ""
@@ -134,6 +136,7 @@ struct CommandView: View {
                 .buttonStyle(.plain)
             }
             if text.isEmpty { guide } else if hits.isEmpty { Hint(L("Nothing found")) }
+            ErrorLine(text: said)
         }
         .onAppear { focused = true }
     }
@@ -240,7 +243,13 @@ struct CommandView: View {
     private func pick(_ id: String) {
         let typed = text
         if id == "paste" {
-            Task { await session.open(text: typed) }
+            Task {
+                session.note = ""
+                let window = session.sheet?.id
+                await session.open(text: typed)
+                // a refusal is said here, not under this window
+                if session.sheet?.id == window { said = session.note }
+            }
             return
         }
         if id == "run" { return run(typed) }

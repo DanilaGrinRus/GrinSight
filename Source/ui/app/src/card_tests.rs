@@ -1012,7 +1012,7 @@ fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() ->
         // the advice is still there for the owner who opens the window
         app.set_sheet(19);
         screen.paint(width);
-        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check access").is_ok(), "{width}");
+        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check files").is_ok(), "{width}");
         app.set_sheet(0);
         // the owner's choice to stay offline is named, not counted, and pressing it offers the way back
         journal.note(15, &[trouble(Kind::OfflineConnection)]);
@@ -2037,7 +2037,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         app.set_storage_shared(true);
         app.set_short_password(true);
         screen.paint(width);
-        assert!(button(&app, "Проверить доступ").is_err());
+        assert!(button(&app, "Проверить файлы").is_err());
         app.set_page(1);
         let weak = app.as_weak();
         let reported_path = path.clone();
@@ -2052,7 +2052,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         });
         screen.paint(width);
 
-        assert!(button(&app, "Проверить доступ").is_err());
+        assert!(button(&app, "Проверить файлы").is_err());
         problems_button(&app)?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 19);
@@ -2061,7 +2061,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         } else {
             "StorageWarning::wide-caption"
         })?;
-        let warning = button(&app, "Проверить доступ")?;
+        let warning = button(&app, "Проверить файлы")?;
         let warning_x = warning.absolute_position().x;
         assert!(warning.size().width >= 120.);
         assert!(warning_x >= 0. && warning_x + warning.size().width <= f32::from(width));
@@ -2496,6 +2496,7 @@ fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<()
     let screen = Screen::new()?;
     let app = screen.open(1040)?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_side_open(true);
     let theme = app.global::<crate::ui::Theme>();
     theme.set_name(crate::ui::ThemeName::Instrument);
     app.set_contacts(crate::model(["A", "B", "C", "D", "E", "F", "G"].into_iter()
@@ -2817,8 +2818,8 @@ fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box
         Ok(())
     };
     review(&|| check.invoke_choose_nostr(true), "Direct connection", "nostr")?;
-    review(&|| check.invoke_choose_module(5, true), "Apply", "5")?;
-    review(&|| check.invoke_choose_module(2, true), "Apply", "2")?;
+    review(&|| check.invoke_ask_module(5, true), "Switch to a direct connection", "5")?;
+    review(&|| check.invoke_ask_module(2, true), "Switch to a direct connection", "2")?;
     market.set_exchange_enabled(false);
     check.set_exchange_wants_direct(true);
     market.invoke_network_center(2);
@@ -3468,6 +3469,7 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
         let theme = app.global::<crate::ui::Theme>();
         theme.set_name(crate::ui::ThemeName::Instrument);
         app.set_active_problems(12);
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.set_network("MAINNET".into());
         app.set_wallet_name("Wallet with a very long name to exercise compact headers".into());
         app.set_verified_chip("Waiting for the public nodes".into());
@@ -3671,6 +3673,7 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
         screen.window.set_size(PhysicalSize::new(u32::from(width), if width == 360 { 780 } else { 900 }));
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.set_sheet(16);
         screen.paint(width);
         let capture = |colour: &str, name: &str| -> Result<(), String> {
@@ -3876,6 +3879,7 @@ fn an_empty_list_of_people_offers_to_be_found_and_to_look_around() -> Result<(),
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
         crate::set_language(&app, "en");
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.set_contacts(crate::model(Vec::new()));
         app.set_contact_names(crate::model(Vec::new()));
         app.set_live(true);

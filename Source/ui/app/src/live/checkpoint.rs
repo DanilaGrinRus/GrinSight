@@ -165,7 +165,6 @@ fn export_picked(app: &App, picked: Result<String, ExportOutcome>, method: &'sta
 
 #[cfg(not(target_os = "android"))]
 fn open_retired_folder(profile: &Path, displayed: &str) -> bool {
-    use std::process::{Command, Stdio};
     let Ok(profile) = profile.canonicalize() else { return false };
     let Ok(folder) = Path::new(displayed).canonicalize() else { return false };
     let Some(parent) = folder.parent() else { return false };
@@ -177,6 +176,13 @@ fn open_retired_folder(profile: &Path, displayed: &str) -> bool {
     {
         return false;
     }
+    open_folder(folder)
+}
+
+/// Shows an existing folder in the system's own file manager.
+#[cfg(not(target_os = "android"))]
+pub(super) fn open_folder(folder: std::path::PathBuf) -> bool {
+    use std::process::{Command, Stdio};
     #[cfg(windows)]
     let (program, folder) = {
         let Some(system) = std::env::var_os("SystemRoot") else { return false };
@@ -189,7 +195,13 @@ fn open_retired_folder(profile: &Path, displayed: &str) -> bool {
     };
     #[cfg(not(windows))]
     let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "/usr/bin/xdg-open" };
-    Command::new(program).arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+    let mut command = Command::new(program);
+    // the Explorer reads a comma outside quotes as the end of the path, and Rust quotes only spaces
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::raw_arg(&mut command, format!("\"{}\"", folder.display()));
+    #[cfg(not(windows))]
+    command.arg(folder);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().is_ok()
 }
 

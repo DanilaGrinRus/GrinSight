@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -21,7 +22,7 @@ def load(name):
 
 skia = load("stage-skia")
 prepare = load("prepare-macos")
-LINUX, ARM, INTEL = skia.TARGETS
+LINUX, = skia.TARGETS
 
 
 class LinuxLauncher(unittest.TestCase):
@@ -75,23 +76,21 @@ class OfflineSkia(unittest.TestCase):
         with self.assertRaises(ValueError):
             skia.stage(self.cache, self.stage, [LINUX], self.root / "other")
 
-    def test_mac_receipt_records_only_built_architectures(self):
-        for targets in ([ARM], [ARM, INTEL]):
-            record = self.root / f"inputs-{len(targets)}"
-            url = skia.stage(self.cache, self.stage, targets, receipt=record)
-            self.assertEqual(url, skia.stage(self.cache, self.stage, targets))
-            self.assertEqual(record.read_text().splitlines(), [
-                f'{hashlib.sha256(t.encode()).hexdigest()}  {self.tag}/{self.inputs[t].name}' for t in targets
-            ])
+    def test_receipt_records_the_archive(self):
+        record = self.root / "inputs"
+        url = skia.stage(self.cache, self.stage, [LINUX], receipt=record)
+        self.assertEqual(url, skia.stage(self.cache, self.stage, [LINUX]))
+        self.assertEqual(record.read_text().splitlines(), [
+            f'{hashlib.sha256(LINUX.encode()).hexdigest()}  {self.tag}/{self.inputs[LINUX].name}'])
 
     def test_bad_input_stops_cache_reuse(self):
-        skia.stage(self.cache, self.stage, [ARM])
-        self.inputs[ARM].write_bytes(b"x" * len(ARM))
+        skia.stage(self.cache, self.stage, [LINUX])
+        self.inputs[LINUX].write_bytes(b"x" * len(LINUX))
         with self.assertRaisesRegex(ValueError, "checksum"):
-            skia.stage(self.cache, self.stage, [ARM])
-        self.inputs[ARM].unlink()
+            skia.stage(self.cache, self.stage, [LINUX])
+        self.inputs[LINUX].unlink()
         with self.assertRaises(FileNotFoundError):
-            skia.stage(self.cache, self.stage, [ARM])
+            skia.stage(self.cache, self.stage, [LINUX])
 
     def test_changed_or_linked_stage_is_rejected(self):
         skia.stage(self.cache, self.stage, [LINUX])
@@ -106,16 +105,15 @@ class OfflineSkia(unittest.TestCase):
         with self.assertRaises(ValueError):
             skia.stage(self.cache, self.stage, ["unknown"])
 
-    def test_prepare_uses_selected_mac_archives_only(self):
-        for version, processor, archs in (("macos-arm64", "", ["aarch64"]), ("macos-arm64", "x86_64", ["x86_64"]),
-                                          ("macos-universal", "", ["aarch64", "x86_64"])):
-            with (patch.object(subprocess, "check_output", return_value=version), patch.object(prepare, "fetch") as fetch,
-                  patch.dict(prepare.os.environ, {"GRINSIGHT_MAC_ARCH": processor})):
+    def test_prepare_fetches_only_tor_for_the_processor_of_the_builder(self):
+        for machine, name in (("arm64", "macos-aarch64"), ("x86_64", "macos-x86_64")):
+            with self.subTest(machine=machine), \
+                    patch.object(subprocess, "check_output", return_value="macos-arm64"), \
+                    patch.object(prepare.platform, "machine", return_value=machine), \
+                    patch.object(prepare, "fetch") as fetch, patch.object(sys, "argv", ["prepare-macos.py"]):
                 prepare.main()
-            self.assertEqual(fetch.call_count, 2 * len(archs))
-            for arch, sk, tor in zip(archs, fetch.call_args_list[::2], fetch.call_args_list[1::2]):
-                self.assertIn(arch + "-apple-darwin", sk.args[2])
-                self.assertIn("macos-" + arch, tor.args[2])
+                self.assertEqual(fetch.call_count, 1)
+                self.assertIn(name, fetch.call_args.args[2])
 
 
 if __name__ == "__main__":

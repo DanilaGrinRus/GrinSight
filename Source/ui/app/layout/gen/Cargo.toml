@@ -1,0 +1,19 @@
+[package]
+name = "fly-ui-gen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+description = "Splits the generated Slint code into crates along its real dependencies"
+
+[dependencies]
+slint-build = "=1.19.1"
+i-slint-compiler = { version = "=1.19.1", default-features = false, features = ["rust"] }
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[profile.release]
+debug = 0
+
+[workspace]

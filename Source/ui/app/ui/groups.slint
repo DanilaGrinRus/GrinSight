@@ -105,7 +105,7 @@ export component GroupsSheet inherits Sheet {
                 padding-right: 8px;
                 spacing: 12px;
                 VerticalLayout { alignment: center; Rectangle {
-                    width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.07);
+                    width: 36px; height: 36px; border-radius: 18px; background: Theme.veil(0.07);
                     Icon { x: 9px; y: 9px; size: 18px; sign: "M 9 11 C 10.7 11 12 9.7 12 8 C 12 6.3 10.7 5 9 5 C 7.3 5 6 6.3 6 8 C 6 9.7 7.3 11 9 11 Z M 3 19 C 3 16 5.7 14 9 14 C 12.3 14 15 16 15 19 M 16 11 C 17.4 11 18.5 9.9 18.5 8.5 C 18.5 7.1 17.4 6 16 6 M 17 14 C 19.4 14.3 21 16.1 21 19"; tint: Theme.muted; }
                 } }
                 VerticalLayout {
@@ -157,7 +157,7 @@ export component GroupsSheet inherits Sheet {
         if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); }
         for key in Groups.unknown: Rectangle {
             border-radius: Theme.corner(12px);
-            background: Theme.text.with-alpha(0.07);
+            background: Theme.veil(0.07);
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
@@ -216,9 +216,9 @@ export component GroupsSheet inherits Sheet {
                     if !line.notice: Rectangle {
                         max-width: 420px;
                         border-radius: 14px;
-                        background: line.mine ? Theme.text.with-alpha(0.09) : Theme.card;
+                        background: line.mine ? Theme.veil(0.09) : Theme.card;
                         border-width: line.mine ? 0px : 1px;
-                        border-color: Theme.line;
+                        border-color: Theme.frame;
                         VerticalLayout {
                             padding: 10px;
                             spacing: 2px;

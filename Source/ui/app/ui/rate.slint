@@ -1,0 +1,84 @@
+// What the GRIN of this wallet is worth: opened by the sign beside the price.
+// Everything is counted here from prices the exchange page already has;
+// nothing is asked from the network and nothing is sent.
+import { Theme, Money } from "theme.slint";
+import { Card, Muted, Heading } from "parts.slint";
+import { Field } from "flows.slint";
+import { Marketplace } from "marketplace.slint";
+
+export component RateCard inherits Card {
+    // the price in the calculator follows the market until it is changed by hand
+    private property <string> asset: Marketplace.last-usdt != "" ? "USDT" : "BTC";
+    private property <string> market-price: Marketplace.last-usdt != "" ? Marketplace.last-usdt : Marketplace.last-btc;
+    private property <string> price;
+    private property <string> amount: "1";
+    private property <bool> own-price;
+    private property <string> result: Marketplace.worth-words(root.amount, root.price, root.asset);
+    // a price written for one money is not a price in another
+    changed asset => { root.own-price = false; root.price = root.market-price; }
+    // coins of the test network are worth nothing
+    in property <bool> testnet;
+    changed market-price => { if !root.own-price { root.price = root.market-price; } }
+    init => { root.price = root.market-price; amount-field.select-it(); }
+    function sum-in(rate: string, asset: string) -> string {
+        return !Money.known ? "—" : "≈ " + Money.display(Marketplace.worth-words(Money.total, rate, asset)) + " " + asset;
+    }
+    background: Theme.card;
+    accessible-role: groupbox;
+    accessible-label: @tr("What your GRIN is worth");
+    TouchArea { }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        if !root.testnet: HorizontalLayout {
+            spacing: 12px;
+            Muted { text: @tr("All your GRIN"); horizontal-stretch: 1; min-width: 0px; }
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 0;
+                if Marketplace.last-usdt != "": worth-usdt := Text {
+                    text: root.sum-in(Marketplace.last-usdt, "USDT");
+                    color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: right;
+                }
+                if Marketplace.last-btc != "": worth-btc := Text {
+                    text: root.sum-in(Marketplace.last-btc, "BTC");
+                    color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: right;
+                }
+            }
+        }
+        if Marketplace.last-usdt != "": HorizontalLayout {
+            spacing: 12px;
+            Muted { text: @tr("Network fee"); horizontal-stretch: 1; min-width: 0px; }
+            worth-fee := Text {
+                text: Marketplace.usual-fee + " GRIN ≈ " + Marketplace.worth-words(Marketplace.usual-fee, Marketplace.last-usdt, "USDT") + " USDT";
+                color: Theme.text; font-size: 13px; horizontal-alignment: right; horizontal-stretch: 0;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 6px;
+            amount-field := Field {
+                width: 126px; plain: true; input-height: 40px;
+                input-label: @tr("Amount in GRIN"); suffix: "GRIN";
+                text <=> root.amount;
+            }
+            Muted { text: "×"; vertical-alignment: center; }
+            price-field := Field {
+                width: 134px; plain: true; input-height: 40px;
+                input-label: @tr("Price") + ", " + root.asset; suffix: root.asset;
+                text <=> root.price;
+                filter-edit(value) => { root.own-price = true; return value; }
+            }
+            Muted { text: "="; vertical-alignment: center; }
+            worth-result := Text {
+                text: root.result == "" ? "—" : root.result + " " + root.asset;
+                color: Theme.text; font-size: 15px; font-weight: 700;
+                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+            }
+        }
+        Muted {
+            text: "OrkoSwap" + (Marketplace.last-at != "" ? " · " + @tr("Last trade at {}", Marketplace.last-at) : "");
+            font-size: 12px;
+        }
+    }
+}

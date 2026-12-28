@@ -163,7 +163,8 @@ def render(html, ver, packages, ru, mac=None):
     if version(old) < LINUX_COMPAT_FROM <= version(ver):
         html = linux_variants(html)
     if f"GrinSight-{ver}-{INTEL}" in packages:
-        title = "macOS 11 и новее · Intel" if ru else "macOS 11+ · Intel"
+        least = 26 if version(ver) >= (0, 6, 6, "") else 11
+        title = f"macOS {least} и новее · Intel" if ru else f"macOS {least}+ · Intel"
         html, count = re.subn(r'<div class="package"><a class="asset" href="[^"]*-macos-arm64\.dmg".*?</a></div>',
                               lambda m: f'{m[0]}<h3>{title}</h3>{m[0].replace(MAC, INTEL)}', html, flags=re.S)
         require(count == 1, "Missing Mac download block")

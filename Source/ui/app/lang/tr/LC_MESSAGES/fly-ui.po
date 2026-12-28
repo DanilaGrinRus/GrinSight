@@ -3484,8 +3484,8 @@ msgstr "GrinSight’ın diğer kopyalarını kapatıp yeniden deneyin."
 msgid "Could not open this profile. Search again."
 msgstr "Bu profil açılamadı. Yeniden arayın."
 
-msgid "Check access"
-msgstr "Erişimi kontrol et"
+msgid "Check files"
+msgstr "Dosyaları denetle"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Sohbeti açmak için bir kişi seçin."
@@ -4520,9 +4520,6 @@ msgstr "Emrin sonucu bilinmiyor"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap hesabınızı, e-postanızı, tutarları ve zincirdeki çıktınızı öğrenir. Bir grin1 adresine çekerseniz o adresi de öğrenir."
-
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap için Tor gerekir. Borsa şu anda kullanılamıyor."
 
 msgid "Others, from other apps"
 msgstr "Diğerleri, başka uygulamalardan"
@@ -12496,11 +12493,83 @@ msgstr "Düzelt"
 msgid "All details"
 msgstr "Tüm ayrıntılar"
 
-msgid "More settings"
-msgstr "Diğer ayarlar"
-
-msgid "Fewer settings"
-msgstr "Daha az ayar"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "Yanıt gelince cüzdan ödemeye kendisi izin verir. Bundan sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun."
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Changed by you"
+msgstr "Sizin değiştirdikleriniz"
+
+msgid "Detailed view"
+msgstr "Ayrıntılı görünüm"
+
+msgid "Ready in {}"
+msgstr "Hazır: {}"
+
+msgid "Switch to Tor"
+msgstr "Tor'a geç"
+
+msgid "Switch to a direct connection"
+msgstr "Doğrudan bağlantıya geç"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Tor üzerinden IP adresiniz görünmez, ancak her şey daha yavaş yüklenir."
+
+msgid "Open the side panel"
+msgstr "Yan paneli aç"
+
+msgid "Fold the side panel"
+msgstr "Yan paneli kapat"
+
+msgid "What your GRIN is worth"
+msgstr "GRIN'lerinizin değeri"
+
+msgid "All your GRIN"
+msgstr "Tüm GRIN'leriniz"
+
+msgid "Calculator"
+msgstr "Hesap makinesi"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "Güncel emir defteri yok. Borsa verilerini yenileyin."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "Emir defterinde yalnızca {} GRIN var. Aşağıdaki sayılar bunların tümü içindir."
+
+msgid "Average price"
+msgstr "Ortalama fiyat"
+
+msgid "The price will rise to"
+msgstr "Fiyat şuna yükselir"
+
+msgid "The price will fall to"
+msgstr "Fiyat şuna düşer"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "Şu anki emir defterine göre, borsa ücretleri hariç."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Adres olmadan: Slatepack metni"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Metni herhangi bir sohbette kendiniz iletir, yanıtı buraya yapıştırırsınız."
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "GRIN'leriniz aranıyor"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "Klasör açılamadı."
+
+msgid "Animations"
+msgstr "Animasyonlar"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "Bakiyenin yanındaki ayı, düşen blok ve kâğıt uçak."
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "Cüzdanda bu tutarda bir ödeme zaten var. Bu istek içinse yeniden ödemeyin. Değilse Öde düğmesine bir kez daha basın."

@@ -37,7 +37,7 @@ export component ContactPaymentCard inherits Card {
     in property <ContactPayment> payment;
     callback action(string, int);
     private property <bool> asking: CancelQuestion.asked != "" && CancelQuestion.asked == root.payment.op;
-    edge: root.payment.warning == "" ? Theme.line : Theme.warn;
+    edge: root.payment.warning == "" ? Theme.frame : Theme.warn;
     VerticalLayout {
         padding: 14px;
         spacing: 8px;

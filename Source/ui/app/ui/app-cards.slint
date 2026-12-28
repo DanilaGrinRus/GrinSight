@@ -21,7 +21,7 @@ component SectionGlyph inherits Rectangle {
     width: 28px;
     height: 28px;
     border-radius: 9px;
-    background: Theme.text.with-alpha(0.07);
+    background: Theme.veil(0.07);
     Icon { sign: root.sign; size: 18px; tint: Theme.muted; }
 }
 
@@ -317,7 +317,7 @@ export component ContactsCard inherits Card {
             height: self.visible ? 64px : 0px;
             clip: true;
             border-radius: Theme.corner(10px);
-            background: row.has-hover ? Theme.text.with-alpha(0.07) : transparent;
+            background: row.has-hover ? Theme.veil(0.07) : transparent;
             row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { Marketplace.tab = 0; root.chat(i); } }
             HorizontalLayout {
                 spacing: 10px;
@@ -446,7 +446,7 @@ export component ConversationCard inherits Card {
                     width: 52px;
                     height: 52px;
                     border-radius: Theme.corner(26px);
-                    background: Theme.text.with-alpha(0.07);
+                    background: Theme.veil(0.07);
                     Icon { x: 14px; y: 14px; sign: Icons.send; size: 24px; tint: Theme.muted; }
                 }
             }
@@ -511,7 +511,7 @@ export component ConversationCard inherits Card {
                     }
                     if root.compact-empty: fold-chat-name := Rectangle {
                         border-radius: Theme.corner(8px);
-                        background: hit.has-hover || focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
+                        background: hit.has-hover || focus.has-focus ? Theme.wash(0.08) : transparent;
                         accessible-role: button;
                         accessible-label: @tr("Collapse {}", root.thread-state.name);
                         accessible-action-default => { root.fold-chat(); }
@@ -572,7 +572,7 @@ export component ConversationCard inherits Card {
                     background: Theme.card.mix(Theme.bg, 0.45);
                     border-radius: Theme.corner(12px);
                     border-width: 1px;
-                    border-color: Theme.line;
+                    border-color: Theme.frame;
                     VerticalLayout {
                         padding: 6px;
                         spacing: 4px;
@@ -1052,7 +1052,7 @@ export component ContactsSheet inherits Sheet {
         border-radius: Theme.corner(12px);
         background: book-row.has-hover ? Theme.soft : Theme.bg;
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         clip: true;
         book-row := TouchArea {
             enabled: !root.working && root.asking != i;
@@ -1337,7 +1337,7 @@ export component LinkCard inherits Card {
                 border-radius: Theme.corner(14px);
                 background: Theme.card;
                 border-width: 1px;
-                border-color: Lamps.tor-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.line;
+                border-color: Lamps.tor-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.frame;
                 accessible-role: groupbox;
                 accessible-label: "Tor · " + Lamps.tor + ". " + Lamps.tor-hint;
                 VerticalLayout {
@@ -1383,7 +1383,7 @@ export component LinkCard inherits Card {
                 border-radius: Theme.corner(14px);
                 background: Theme.card;
                 border-width: 1px;
-                border-color: Lamps.nostr-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.line;
+                border-color: Lamps.nostr-tone == 2 ? Theme.state-alert.with-alpha(0.6) : Theme.frame;
                 accessible-role: groupbox;
                 accessible-label: "Nostr · " + Lamps.nostr + ". " + Lamps.nostr-hint;
                 VerticalLayout {
@@ -1467,7 +1467,7 @@ export component LinkCard inherits Card {
             border-radius: Theme.corner(14px);
             background: Theme.card;
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.frame;
             VerticalLayout {
                 padding: root.compact ? 12px : 14px;
                 spacing: root.compact ? 6px : 8px;
@@ -1480,7 +1480,7 @@ export component LinkCard inherits Card {
                 if root.search-progress >= 0: search-meter := Rectangle {
                     height: 6px;
                     border-radius: 3px;
-                    background: Theme.text.with-alpha(0.07);
+                    background: Theme.veil(0.07);
                     accessible-role: progress-indicator;
                     accessible-label: root.readiness;
                     accessible-value: root.search-progress;
@@ -1529,7 +1529,7 @@ export component LinkCard inherits Card {
             border-radius: Theme.corner(14px);
             background: Theme.card;
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.frame;
             VerticalLayout {
                 padding: 12px;
                 ModuleSettings {}

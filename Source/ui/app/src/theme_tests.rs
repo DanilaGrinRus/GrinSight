@@ -25,7 +25,9 @@ fn words_read_on_every_surface() -> Result<(), Box<dyn std::error::Error>> {
     let mut poor = Vec::new();
     for tint in [Tint::Aurora, Tint::Forest, Tint::Day, Tint::Honey] {
         theme.set_tint(tint);
-        let surfaces = [("bg", theme.get_bg()), ("card", theme.get_card()), ("low", theme.get_page_low()), ("high", theme.get_page_high())];
+        let mut surfaces = vec![("bg", theme.get_bg()), ("card", theme.get_card()), ("low", theme.get_page_low()), ("high", theme.get_page_high())];
+        // the light theme fills its buttons and chosen rows with one warm colour
+        if tint == Tint::Day { surfaces.push(("button", theme.get_button_fill())); }
         let words = [
             ("text", theme.get_text()), ("muted", theme.get_muted()), ("accent", theme.get_accent()),
             ("state-ok", theme.get_state_ok()), ("state-busy", theme.get_state_busy()), ("state-alert", theme.get_state_alert()),

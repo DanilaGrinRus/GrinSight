@@ -72,6 +72,8 @@ export component Field inherits VerticalLayout {
     filter-edit(value) => { value }
     spacing: 4px;
     public function focus-it() { ti.focus(); }
+    // the next key replaces what is there
+    public function select-it() { ti.focus(); ti.select-all(); }
     public function clear() { root.text = ""; }
     if root.label != "": HorizontalLayout {
         spacing: 6px;
@@ -516,7 +518,7 @@ export component AddressLine inherits Rectangle {
 
 component SheetTool inherits IconBtn {
     border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     ink: root.highlighted ? Theme.accent : Theme.muted;
     background: root.highlighted ? Theme.soft : transparent;
 }
@@ -528,6 +530,8 @@ component SheetHeader inherits Rectangle {
     in property <bool> phone-sheet;
     in property <string> title;
     in property <string> title-icon;
+    // The mark of a service in its own colours, in place of the drawn icon
+    in property <image> title-picture;
     in property <string> back-label;
     in property <string> help-title;
     in property <string> help-text;
@@ -566,8 +570,16 @@ component SheetHeader inherits Rectangle {
                 height: 34px;
                 border-radius: Theme.corner(9px);
                 border-width: 1px;
-                border-color: Theme.line-strong;
+                border-color: Theme.frame-strong;
                 Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.text; }
+            }
+        }
+        if root.title-picture.width > 0 && root.back-label == "": VerticalLayout {
+            alignment: center;
+            title-mark := Image {
+                width: root.width < 480px ? 28px : 32px;
+                height: self.width;
+                source: root.title-picture;
             }
         }
         title-text := Heading {
@@ -657,6 +669,8 @@ export component Sheet inherits Rectangle {
     out property <length> scroll-height: body-scroll.visible-height;
     in property <string> title;
     in property <string> title-icon;
+    // The mark of a service in its own colours, in place of the drawn icon
+    in property <image> title-picture;
     in property <bool> stable-height;
     in property <length> card-width: 560px;
     in property <bool> full-page;
@@ -722,6 +736,7 @@ export component Sheet inherits Rectangle {
             phone-sheet: root.phone-sheet;
             title: root.title;
             title-icon: root.title-icon;
+            title-picture: root.title-picture;
             back-label: root.back-label;
             help-title: root.help-title;
             help-text: root.help-text;
@@ -1098,27 +1113,10 @@ export component CreatePage inherits Rectangle {
                 }
             }
             if step == 1 && root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if step == 1 && Device.phone: WalletCheckBox {
+            if step == 1: WalletCheckBox {
                 text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
                 checked <=> root.written;
-            }
-            if step == 1 && !Device.phone: HorizontalLayout {
-                alignment: center;
-                spacing: 10px;
-                Rectangle {
-                    width: 22px;
-                    height: 22px;
-                    border-radius: Theme.corner(6px);
-                    border-width: 2px;
-                    border-color: root.written ? Theme.accent : Theme.line;
-                    background: root.written ? Theme.accent : transparent;
-                    accessible-role: checkbox;
-                    accessible-checked: root.written;
-                    accessible-label: @tr("I wrote the words down");
-                    TouchArea { clicked => { root.written = !root.written; } }
-                }
-                Text { text: @tr("I wrote down all the words"); color: Theme.text; font-size: 14px; vertical-alignment: center; }
             }
             if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
 

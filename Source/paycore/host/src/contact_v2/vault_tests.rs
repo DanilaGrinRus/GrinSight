@@ -160,11 +160,22 @@ fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()
         Ok((id, own))
     })?;
     let sent = apply(a, false, |_, d| d.outgoing()?.pop().ok_or("no request"))?;
-    assert!(apply(a, false, |me, d| {
-        let public = d.issue(me, channels()?, Audience::Public, 16)?;
-        d.request(public, &card(8)?)
-    })
-    .is_err());
+    // An unanswered request gives way to a card with other fields: what leaves is what was
+    // approved now, once, under a new number. The error at the end discards the trial.
+    let trial = apply(a, false, |me, d| {
+        let same = d.issue(me, channels()?, Audience::Personal, 16)?;
+        assert_eq!(d.request(same, &card(8)?)?, request, "the same fields: the same request again");
+        let public = d.issue(me, channels()?, Audience::Public, 17)?;
+        let other = d.request(public.clone(), &card(8)?)?;
+        assert_ne!(other, request);
+        let mut leaving = d.outgoing()?;
+        let only = leaving.pop().ok_or("no request")?;
+        assert!(leaving.is_empty() && only.id == other);
+        let said = Introduction::envelope(&only.bytes, public.network, public.channels().nostr)?;
+        assert!(said.sender().channels() == public.channels());
+        Err::<(), _>("a trial")
+    });
+    assert_eq!(trial.err(), Some("a trial"));
     assert_eq!(sent.id, request);
     assert_eq!(
         fs::read(a.join(profile::FILE)).map_err(|_| "profile")?,

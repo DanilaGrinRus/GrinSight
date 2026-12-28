@@ -646,18 +646,109 @@ fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::er
     app.set_send_to(-1);
     screen.draw(width, height);
     let next = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::send-next")?.accessible_enabled());
-    assert_eq!(next(&app)?, Some(true), "by hand needs no name");
-    let whom = ElementHandle::find_by_accessible_label(&app, "Whom")
-        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
-        .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")))?;
-    whom.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
+    // nobody is named: the way without a name has a line of its own
+    assert_eq!(next(&app)?, Some(false), "nobody is named yet");
+    for code in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", ""] {
+        slint::select_bundled_translation(code)?;
+        screen.draw(width, height);
+        let way = element(&app, "SendSheet::slatepack-way")?;
+        assert!(way.absolute_position().x >= 0. && way.absolute_position().x + way.size().width <= width as f32, "{code}");
+    }
+    whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
     screen.draw(width, height);
     assert_eq!(next(&app)?, Some(false), "a cut address");
+    assert!(element(&app, "SendSheet::slatepack-way").is_err(), "the line does not stand beside what was typed");
     // chosen by its name, the way by hand is open again
     app.set_send_ways_open(true);
     screen.draw(width, height);
     assert_eq!(next(&app)?, Some(true));
+    app.set_send_ways_open(false);
+    whom_field(&app)?.set_accessible_value("");
+    // the way left from the last time does not matter while nobody is named
+    for left in [-1, -2] {
+        app.set_send_to(left);
+        screen.draw(width, height);
+        assert_eq!(next(&app)?, Some(false), "{left}");
+        element(&app, "SendSheet::slatepack-way")?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert_eq!(app.get_send_to(), -1, "to nobody by name");
+        element(&app, "SendSheet::send-amount-field")?;
+        element(&app, "SendSheet::send-back")?.invoke_accessible_default_action();
+        screen.draw(width, height);
+    }
     Ok(())
+}
+
+/// An address typed for one person never goes along with a payment text for another.
+#[test]
+fn a_text_made_for_a_person_forgets_the_address_typed_before() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes};
+    let screen = Screen::new()?;
+    let app = screen.show(true, 360, 810)?;
+    slint::select_bundled_translation("")?;
+    crate::live::wire_commands(&app);
+    app.set_nostr_on(false);
+    app.set_contact_names(crate::model(vec!["Bob".into()]));
+    app.global::<ContactRoutes>().set_rows(crate::model(vec![ContactEndpoint { key: "b".into(), peer: -1, ..Default::default() }]));
+    app.set_send_ways_open(false);
+    app.set_send_to(-1);
+    let said = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = said.clone();
+    app.on_send_prepare(move |_, to, address, _| log.borrow_mut().push((to, address.to_string())));
+    app.set_sheet(1);
+    screen.draw(360, 810);
+    whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS);
+    screen.draw(360, 810);
+    ElementHandle::find_by_accessible_label(&app, "Bob").find(|it| it.accessible_role() == Some(AccessibleRole::Button))
+        .ok_or("no pill of the person")?.invoke_accessible_default_action();
+    screen.draw(360, 810);
+    ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
+        .find(|it| it.accessible_label().is_some_and(|label| label.starts_with("Manual text")))
+        .ok_or("no way by hand")?.invoke_accessible_default_action();
+    screen.draw(360, 810);
+    app.set_send_quote_ready(true);
+    screen.draw(360, 810);
+    screen.submit(&app)?;
+    assert_eq!(*said.borrow(), [(-1, String::new())]);
+    Ok(())
+}
+
+#[test]
+fn the_list_of_contacts_opens_from_the_line_of_whom() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    for (width, height, phone) in [(360, 800, true), (890, 960, false)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        crate::live::wire_commands(&app);
+        app.set_send_ways_open(false);
+        app.set_send_to(-1);
+        screen.draw(width, height);
+        let sign = || element(&app, "SendSheet::whom-contacts");
+        let (at, size) = (sign()?.absolute_position(), sign()?.size());
+        assert!(size.width >= 44. && size.height >= 44. && at.x + size.width <= f32::from(width), "{width}");
+        assert_eq!(sign()?.accessible_label().as_deref(), Some("Choose a payment contact"));
+        let open = || ElementHandle::find_by_element_type_name(&app, "SendContactPicker").next().is_some();
+        assert!(!open(), "{width}");
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(open(), "{width}: the list is open");
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(!open(), "{width}: and put away again");
+        // with nobody in the book the same sign leads to adding somebody
+        app.set_contact_names(slint::ModelRc::default());
+        screen.draw(width, height);
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(ElementHandle::find_by_accessible_label(&app, "Add a contact").next().is_some(), "{width}: an empty book");
+    }
+    Ok(())
+}
+
+fn whom_field(app: &App) -> Result<ElementHandle, Box<dyn std::error::Error>> {
+    ElementHandle::find_by_accessible_label(app, "Whom")
+        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")).into())
 }
 
 #[test]

@@ -11,7 +11,7 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
@@ -55,7 +55,7 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -87,7 +87,7 @@ export component App inherits Window {
         if Marketplace.modules-open && Marketplace.apart-capable && root.apart-view { Marketplace.open-apart(); }
     }
     title: "GrinSight";
-    icon: BearMark.current;
+    icon: BearMark.window;
     preferred-width: 1280px;
     preferred-height: 960px;
     min-width: root.page == 0 ? 340px : 360px;
@@ -517,11 +517,12 @@ export component App inherits Window {
             ? root.invoice-detail-index(root.inv-recorded-op) : -1;
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
+            // The ways to a person (115) are a question: once answered, it is not asked again.
             // The text of a payment (2), its signing (3) and an incoming
             // payment (5) are the next step of a payment, put there by the wallet,
             // not a window opened from another: closed, they do not bring the
             // form before them back (a sent payment looked as if it had not gone)
-            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 ? 0 : root.sheet-was;
+            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 || root.sheet-was == 115 ? 0 : root.sheet-was;
             root.sheet-was = root.sheet;
         } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
             root.sheet-was = 0;
@@ -824,6 +825,8 @@ export component App inherits Window {
 
     // A window over the main page: what is typed belongs to it, a password
     // above all, and never to the command line underneath.
+    private property <bool> scene-covered: root.private-screen || root.sheet != 0 || ConnectionCheck.center-open;
+    changed scene-covered => { Scene.covered = root.scene-covered; }
     private property <bool> dialog-open: root.secret-on-screen || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
         || Groups.open || ChatRequests.open || Settings.choose-language || ReleaseNews.menu-open || root.storage-check-open
         || ConnectionCheck.open || Onboarding.open || Onboarding.ways-open || Activity.open >= 0 || Commands.guide
@@ -887,6 +890,20 @@ export component App inherits Window {
         Settings.save();
     }
 
+    private property <bool> delete-asked: Settings.delete-asked;
+    changed delete-asked => {
+        if root.delete-asked && root.sheet != 7 {
+            if (root.page == 1 || root.page == 4 || root.page == 5) && !root.sheet-busy {
+                root.storage-check-open = false;
+                root.settings-show-payments = false;
+                root.sheet-error = "";
+                root.security-note = "";
+                root.sheet = 7;
+            } else {
+                Settings.delete-asked = false;
+            }
+        }
+    }
     function finish-sheet() {
         root.sheet-closed(root.sheet);
         root.sheet = 0;
@@ -921,6 +938,7 @@ export component App inherits Window {
             return true;
         }
         if Settings.choose-language { Settings.choose-language = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.worth-open { Marketplace.worth-open = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
         if root.clear-asking >= 0 { root.clear-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
@@ -1024,6 +1042,7 @@ export component App inherits Window {
                         return root.back-pressed() ? accept : reject;
                     }
                     if Commands.open { Commands.open = false; return accept; }
+                    if Marketplace.worth-open { Marketplace.worth-open = false; return accept; }
                     return reject;
                 }
                 // Keep editing shortcuts inside the foreground network panel.
@@ -1522,7 +1541,8 @@ export component App inherits Window {
                 && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);
             tor-address: root.tor-on && root.tor-address;
             spendable: root.balance;
-            if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy
+            // working without Tor is a choice of the owner, not a fault to be mended here
+            if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy && !ConnectionCheck.direct-active
                 && (!root.tor-on || (root.nostr-on && !Settings.direct-chat && Settings.chat-proxy == "" && root.tor-tone == 2) || root.addr-tone == 2): VerticalLayout {
                 spacing: 6px;
                 Muted {
@@ -2357,6 +2377,9 @@ export component App inherits Window {
         }
         if root.storage-check-open: StorageAccessSheet {
             rows: root.storage-check-rows;
+            signed: root.page == 1 || root.page == 4 || root.page == 5;
+            files-path: root.files-path;
+            guard-path: root.guard-path;
             result: root.storage-check-result;
             checking: root.storage-checking;
             check => { root.check-storage(); }
@@ -2614,7 +2637,7 @@ export component App inherits Window {
             height: exit-words.preferred-height + 22px;
             border-radius: Theme.corner(12px);
             border-width: 1px;
-            border-color: Theme.line-strong;
+            border-color: Theme.frame-strong;
             background: Theme.card;
             exit-words := Text {
                 x: 16px;

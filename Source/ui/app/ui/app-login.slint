@@ -1,11 +1,12 @@
 import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment } from "parts.slint";
+import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Device, Settings, Session, Wallets } from "theme.slint";
-import { PathLine } from "pages.slint";
+import { PathLine, WalletPaths } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
 import { ConnectionCheck, LoginConnectionQuestion } from "connection.slint";
@@ -298,7 +299,7 @@ export component OptionRow inherits Rectangle {
 
 export component StorageWarning inherits VerticalLayout {
     in property <string> caption: @tr("Wallet files have shared access");
-    in property <string> action: @tr("Check access");
+    in property <string> action: @tr("Check files");
     in property <string> sign: Icons.shield;
     in property <bool> available: true;
     // shown as advice, not as a fault
@@ -360,20 +361,25 @@ export component StorageWarning inherits VerticalLayout {
 
 export component StorageAccessSheet inherits Sheet {
     in property <[StorageAccessRow]> rows;
+    in property <string> files-path;
+    in property <string> guard-path;
+    // only an open wallet can be deleted
+    in property <bool> signed;
     in property <string> result;
     in property <bool> checking;
     callback check();
-    title: @tr("Check access");
+    title: @tr("Check files");
     card-width: 640px;
     if root.result != "": Muted { text: root.result; font-size: 15px; wrap: word-wrap; min-width: 0px; }
     for row in root.rows: VerticalLayout {
         spacing: 4px;
         Text { text: row.caption; color: Theme.warn; font-size: 15px; wrap: word-wrap; min-width: 0px; }
-        if row.path != "": PathLine { path: row.path; compact-copy: true; }
+        if row.path != "": PathLine { path: row.path; compact-copy: true; can-open: true; can-delete: root.signed; }
     }
+    if root.files-path != "" || root.guard-path != "": WalletPaths { files-path: root.files-path; guard-path: root.guard-path; can-delete: root.signed; }
     if !root.checking: HorizontalLayout {
         alignment: start;
-        check-again := Btn { text: @tr("Check access"); clicked => { root.check(); } }
+        check-again := Btn { text: @tr("Check files"); clicked => { root.check(); } }
     }
 }
 
@@ -391,7 +397,7 @@ export component WalletRow inherits Rectangle {
     border-radius: Theme.corner(12px);
     background: root.current ? Theme.soft : touch.has-hover && root.enabled ? Theme.card : transparent;
     border-width: 1px;
-    border-color: root.current ? Theme.line-strong : touch.has-hover && root.enabled ? Theme.line-strong : Theme.line;
+    border-color: root.current ? Theme.frame-strong : touch.has-hover && root.enabled ? Theme.frame-strong : Theme.frame;
     opacity: root.enabled || root.current ? 1 : 0.5;
     accessible-role: button;
     accessible-label: root.says;
@@ -409,7 +415,7 @@ export component WalletRow inherits Rectangle {
                 border-radius: Theme.corner(9px);
                 background: root.current ? Theme.text : transparent;
                 border-width: root.current ? 0px : 1px;
-                border-color: root.adding ? Theme.line : Theme.line-strong;
+                border-color: root.adding ? Theme.frame : Theme.frame-strong;
                 Text {
                     text: root.label;
                     color: root.current ? Theme.bg : Theme.text;
@@ -690,7 +696,15 @@ export component Login inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
-                Text { text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700; }
+                name-end := Text {
+                    text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700;
+                    // on the last letters, beside the logo and never over it
+                    if Settings.animations && (!root.options-open || root.height >= 650px): login-bear := PerchedBear {
+                        x: name-end.width - 27px;
+                        y: -22px;
+                        awake: !root.busy;
+                    }
+                }
             }
             // Leave the first-run connection and node controls visible in short windows.
             if !root.short-options: HorizontalLayout {

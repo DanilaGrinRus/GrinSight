@@ -70,7 +70,9 @@ class Downloads(unittest.TestCase):
             self.assertEqual(html.count(f'/download/v0.6.5/GrinSight-0.6.5-{build.MAC}" data-sha="{digest}"'), 1)
             self.assertNotIn(f"GrinSight-0.6.5T-{build.MAC}", html)
             self.assertEqual(html.count('class="asset"'), 12)
-            self.assertEqual(html.count(f'{build.BASE}/releases/tag/v0.6.5"'), 2)
+            self.assertEqual(html.count(f'{build.BASE}/releases/tag/v0.6.5"'), 1)
+            # the page itself names the last version for the systems before macOS 26
+            self.assertRegex(html, r'/releases/tag/v0\.6\.5T">(?:версия|version) 0\.6\.5T</a>')
             with self.assertRaisesRegex(ValueError, "one source expected"):
                 build.render(source, "0.6.5T", packages, page == "index.html")
 

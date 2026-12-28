@@ -145,7 +145,7 @@ export component ModulesWindow inherits Rectangle {
 export component ModulesApart inherits Window {
     in property <bool> private-screen;
     title: (Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
-    icon: @image-url("../images/icon.png");
+    icon: Marketplace.modules-view == 2 ? @image-url("../images/window-exchange.png") : @image-url("../images/window.png");
     preferred-width: 1100px;
     preferred-height: 780px;
     min-width: 520px;

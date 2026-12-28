@@ -3484,8 +3484,8 @@ msgstr "Cierra las otras copias de GrinSight e inténtalo de nuevo."
 msgid "Could not open this profile. Search again."
 msgstr "No se pudo abrir este perfil. Busca de nuevo."
 
-msgid "Check access"
-msgstr "Comprobar acceso"
+msgid "Check files"
+msgstr "Comprobar archivos"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Elige un contacto para abrir la conversación."
@@ -4520,9 +4520,6 @@ msgstr "El resultado de la orden es desconocido"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap conoce tu cuenta, correo, importes y salida en la cadena. Si retiras a una dirección grin1, también conoce esa dirección."
-
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap necesita Tor. El mercado no está disponible en este momento."
 
 msgid "Others, from other apps"
 msgstr "Otros, de otras aplicaciones"
@@ -12496,11 +12493,83 @@ msgstr "Solucionar"
 msgid "All details"
 msgstr "Todos los detalles"
 
-msgid "More settings"
-msgstr "Más ajustes"
-
-msgid "Fewer settings"
-msgstr "Menos ajustes"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "El monedero autorizará el pago solo cuando llegue la respuesta. Después ya no se podrá cancelar. Hasta entonces, mantén el monedero desbloqueado."
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Changed by you"
+msgstr "Cambiado por usted"
+
+msgid "Detailed view"
+msgstr "Vista detallada"
+
+msgid "Ready in {}"
+msgstr "Listo en {}"
+
+msgid "Switch to Tor"
+msgstr "Cambiar a Tor"
+
+msgid "Switch to a direct connection"
+msgstr "Cambiar a conexión directa"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Por Tor su IP no se ve, pero todo carga más despacio."
+
+msgid "Open the side panel"
+msgstr "Abrir el panel lateral"
+
+msgid "Fold the side panel"
+msgstr "Plegar el panel lateral"
+
+msgid "What your GRIN is worth"
+msgstr "Cuánto valen sus GRIN"
+
+msgid "All your GRIN"
+msgstr "Todos sus GRIN"
+
+msgid "Calculator"
+msgstr "Calculadora"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "No hay un libro de órdenes actual. Actualice los datos del mercado."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "El libro de órdenes solo tiene {} GRIN. Las cifras de abajo son para todos ellos."
+
+msgid "Average price"
+msgstr "Precio medio"
+
+msgid "The price will rise to"
+msgstr "El precio subirá a"
+
+msgid "The price will fall to"
+msgstr "El precio bajará a"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "Según el libro de órdenes actual, sin las comisiones del mercado."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Sin dirección: un texto Slatepack"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Usted mismo pasa el texto, en cualquier chat, y pega aquí la respuesta."
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "Buscando sus GRIN"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "No se pudo abrir la carpeta."
+
+msgid "Animations"
+msgstr "Animaciones"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "El oso junto al saldo, el bloque que cae y el avión de papel."
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "El monedero ya tiene un pago por este importe. Si era para esta solicitud, no pague otra vez. Si no, pulse Pagar de nuevo."

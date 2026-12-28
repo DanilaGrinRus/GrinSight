@@ -304,6 +304,24 @@ fn a_manual_refresh_reads_the_snapshot_then_the_book_once() {
 }
 
 #[test]
+fn a_sweep_is_counted_only_from_a_fresh_book() {
+    let now = unix_now();
+    let put = |at: u64| STATE.with_borrow_mut(|state| {
+        state.market_details.insert("GRIN-BTC".to_owned(), json!({"checked_at": at, "asks": [{"price": "0.00000020", "qty": "400"}], "bids": []}));
+    });
+    let sweep = |buy: bool, amount: &str| super::exchange_view::book_sweep("GRIN-BTC", "BTC", buy, amount);
+    assert_eq!(sweep(true, "100").state, 3, "no book");
+    put(now);
+    let one = sweep(true, "100");
+    assert_eq!((one.state, one.total.as_str(), one.last.as_str()), (1, "0.00002000", "0.00000020"));
+    assert_eq!((sweep(true, "500").state, sweep(true, "500").held.as_str()), (2, "400.000"));
+    assert_eq!((sweep(true, "").state, sweep(false, "100").state), (0, 0));
+    put(now.saturating_sub(120));
+    assert_eq!(sweep(true, "100").state, 3, "an old book");
+    STATE.with_borrow_mut(|state| state.market_details.clear());
+}
+
+#[test]
 fn all_deposit_spellings_deduct_the_fee_from_the_amount() {
     for typed in ["100", "100.0", "100,0", "100.000000000"] {
         assert!(funding_all(typed));
@@ -574,6 +592,17 @@ fn ordinary_text_never_becomes_a_private_accept_action() -> TestResult {
     )
     .is_none());
     Ok(())
+}
+
+#[test]
+fn the_price_has_the_side_of_btc_only_beside_another() {
+    let quote = |asset: &str, last: &str| ExchangeQuote { asset: asset.into(), last: last.into(), ..Default::default() };
+    let sides = |quotes: &[ExchangeQuote]| super::exchange_view::price_sides(quotes);
+    let words = |one: &str, two: &str| (one.to_owned(), two.to_owned());
+    assert_eq!(sides(&[quote("BTC", "0.00000018"), quote("USDT", "0.0139")]), words("0.0139 USDT", "0.00000018 BTC"));
+    assert_eq!(sides(&[quote("BTC", "0.00000018"), quote("USDT", "")]), words("0.00000018 BTC", ""));
+    assert_eq!(sides(&[quote("BTC", ""), quote("USDT", "0.0139")]), words("0.0139 USDT", ""));
+    assert_eq!(sides(&[]), words("", ""));
 }
 
 #[test]

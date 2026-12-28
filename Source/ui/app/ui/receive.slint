@@ -1,6 +1,7 @@
 import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, Choice, BtnKind } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, Settings, InvoiceFor, Pasted, Find } from "theme.slint";
+import { Scene, Theme, Device, Settings, InvoiceFor, Pasted, Find } from "theme.slint";
+import { SendScene } from "sync-scene.slint";
 import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -32,9 +33,10 @@ export component SlateSheet inherits Sheet {
     callback tor-off();
     property <bool> direct-asked: false;
     property <string> back-text;
+    if Scene.plane && Settings.animations: send-scene := SendScene { }
     if root.waiting: Rectangle {
         border-radius: Theme.corner(10px);
-        background: Theme.text.with-alpha(0.045);
+        background: Theme.veil(0.045);
         min-height: 44px;
         HorizontalLayout {
             padding: 12px;
@@ -96,7 +98,7 @@ component ReceiveState inherits Rectangle {
     private property <bool> off: !root.tor-on || root.tone == 0;
     private property <bool> trouble: !root.off && !root.ready && root.tone == 2;
     border-radius: Theme.corner(10px);
-    background: Theme.text.with-alpha(0.045);
+    background: Theme.veil(0.045);
     min-height: 44px;
     accessible-role: text;
     accessible-label: words.text;
@@ -186,7 +188,7 @@ export component ReceiveSheet inherits Sheet {
     if root.tab == 0: Rectangle {
         border-radius: Theme.corner(14px);
         background: Theme.bg;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         border-width: 1px;
         GridLayout {
             padding: 14px;

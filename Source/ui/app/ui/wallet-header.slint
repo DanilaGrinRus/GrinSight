@@ -62,6 +62,8 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> version-in-header;
     in property <bool> show-problems;
     in property <bool> show-help;
+    // the rail beside the page has the settings already
+    in property <bool> show-settings: true;
     // the phone's «More»: the version and its news alone; the rest are lines of the list
     in property <bool> version-only;
     in property <int> active-problems;
@@ -90,7 +92,7 @@ export component WalletActions inherits HorizontalLayout {
         text: root.compact ? (root.active-problems > 0 ? "" + root.active-problems : "") : @tr("Problems") + self.count;
         accessible-label: @tr("Problems") + self.count;
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
-        border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
+        border-color: root.active-problems > 0 ? Theme.warn : Theme.frame;
         size: BtnSize.S;
         leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
@@ -103,7 +105,7 @@ export component WalletActions inherits HorizontalLayout {
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         says: @tr("Problems") + (root.active-problems > 0 ? " · " + root.active-problems : "");
         background: root.active-problems > 0 || self.hover ? Theme.card : transparent;
-        border-color: self.hover ? Theme.line-strong : transparent;
+        border-color: self.hover ? Theme.frame-strong : transparent;
         clicked => { root.problems(); }
         if root.active-problems > 0: Rectangle {
             x: parent.width - self.width - 2px;
@@ -130,7 +132,7 @@ export component WalletActions inherits HorizontalLayout {
     if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
-    if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
+    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
     if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
@@ -183,7 +185,7 @@ export component ReleaseOption inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        ToggleChip {
+        release-check := ToggleChip {
             enabled: root.enabled;
             text: ReleaseNews.enabled ? @tr("On") : @tr("Off");
             selected: ReleaseNews.enabled;

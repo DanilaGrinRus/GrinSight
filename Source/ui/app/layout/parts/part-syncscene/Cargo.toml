@@ -1,0 +1,23 @@
+[package]
+name = "fly-ui-part-syncscene"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[lib]
+path = "lib.rs"
+doctest = false
+test = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+fly-ui-base = { path = "../base" }
+fly-ui-part-bear = { path = "../part-bear" }
+fly-ui-part-bookscene = { path = "../part-bookscene" }
+fly-ui-part-paper = { path = "../part-paper" }
+fly-ui-part-peakscene = { path = "../part-peakscene" }
+fly-ui-part-planescene = { path = "../part-planescene" }
+fly-ui-part-puzzlescene = { path = "../part-puzzlescene" }
+fly-ui-part-torchscene = { path = "../part-torchscene" }
+fly-ui-part-wallscene = { path = "../part-wallscene" }

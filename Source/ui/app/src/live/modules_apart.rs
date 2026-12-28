@@ -63,6 +63,10 @@ shared_fields!(Board {
     tab: i32 => get_tab, set_tab;
     modules_view: i32 => get_modules_view, set_modules_view;
     price_line: SharedString => get_price_line, set_price_line;
+    price_btc: SharedString => get_price_btc, set_price_btc;
+    last_usdt: SharedString => get_last_usdt, set_last_usdt;
+    last_btc: SharedString => get_last_btc, set_last_btc;
+    last_at: SharedString => get_last_at, set_last_at;
     others: bool => get_others, set_others;
     external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
@@ -87,6 +91,7 @@ shared_fields!(Board {
     thread_draft: SharedString => get_thread_draft, set_thread_draft;
     thread_title: SharedString => get_thread_title, set_thread_title;
     thread_choices: ModelRc<SharedString> => get_thread_choices, set_thread_choices;
+    thread_at: i32 => get_thread_at, set_thread_at;
     messages: ModelRc<BoardMessage> => get_messages, set_messages;
     thread_has_older: bool => get_thread_has_older, set_thread_has_older;
     waiting_count: i32 => get_waiting_count, set_waiting_count;
@@ -385,7 +390,14 @@ fn dispatch(action: impl FnOnce(&Marketplace<'_>)) {
 fn forward(window: &ModulesApart) {
     let view = window.global::<Marketplace>();
     view.on_open_apart(|| dispatch(|m| m.invoke_open_apart()));
-    // The main window alone handles route changes and direct consent.
+    // The question about Tor is asked where its button is. The main window alone
+    // keeps the consent and changes the route.
+    let check = window.global::<ConnectionCheck>();
+    check.on_remember_ip(|on| { if let Some(app) = main_app() { app.global::<ConnectionCheck>().invoke_remember_ip(on); } sync(); });
+    check.on_set_module_route(|id, direct, accepted| {
+        if let Some(app) = main_app() { app.global::<ConnectionCheck>().invoke_set_module_route(id, direct, accepted); }
+        sync();
+    });
     view.on_network_center(|service| with_main(|m| m.invoke_network_center(service)));
     view.on_reload_board(|| dispatch(|m| m.invoke_reload_board()));
     view.on_ask_relays(|| dispatch(|m| m.invoke_ask_relays()));
@@ -434,6 +446,8 @@ fn forward(window: &ModulesApart) {
     view.on_exchange_pick(|market| dispatch(|m| m.invoke_exchange_pick(market)));
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
     view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
+    view.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    view.on_book_sweep(|market, asset, buy, amount, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, amount, turn)));
     view.on_order_total(|price, quantity, asset| {
         with_main(|m| m.invoke_order_total(price, quantity, asset))
     });
@@ -543,6 +557,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -980,6 +995,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -1180,6 +1196,7 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         crate::set_language(&app, "ru");
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
@@ -1276,6 +1293,16 @@ mod tests {
             assert!(window.window().is_visible());
             assert_eq!(a.get_thread_draft(), "unsent");
         }
+        // the question is asked in this window, the main one makes the change
+        let switched = Rc::new(RefCell::new(Vec::new()));
+        let seen = switched.clone();
+        check.on_set_module_route(move |id, direct, accepted| seen.borrow_mut().push((id, direct, accepted)));
+        let here = window.global::<ConnectionCheck>();
+        here.invoke_ask_module(5, false);
+        assert!(here.get_reviewing() && !check.get_reviewing() && switched.borrow().is_empty());
+        here.invoke_cancel_review();
+        here.invoke_set_module_route(5, false, false);
+        assert_eq!(switched.take(), vec![(5, false, false)]);
         app.invoke_cover(true);
         a.invoke_network_center(2);
         assert!(!check.get_center_open() && !called.get());

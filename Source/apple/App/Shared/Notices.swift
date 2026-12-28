@@ -39,17 +39,21 @@ final class Notices {
         var received: Set<String> = []
         var replies: UInt64 = 0
         var offline: Bool?
+        /// How many payments are hidden: shown again, old ones are no news.
+        var hidden: UInt64 = 0
     }
 
     var unread: Int { list.filter(\.unread).count }
 
     func look(_ session: Session) {
         var now = Seen()
-        now.decisions = Set(session.approvals.map(\.id) + session.history.needs.map { "need:" + $0.id })
+        now.decisions = Set(session.approvals.map(\.id) + session.history.needs.filter { $0.code == "confirm" }.map { "need:" + $0.id })
         now.requests = Set(session.requests.incoming.map(\.id) + session.requests.introductions.map(\.id))
         now.unread = session.unread
         for group in session.groups.groups { now.groups[group.id] = session.groups.unread(group) }
-        now.received = Set(session.history.payments.filter { $0.incoming && $0.contact != nil }.map(\.id))
+        // received is what stands in a block, not a reply that was only sent
+        now.received = Set(session.history.payments.filter { $0.incoming && $0.contact != nil && ($0.block ?? $0.byBlock) != nil }.map(\.id))
+        now.hidden = session.history.hidden
         now.replies = session.boardUnseen
         now.offline = session.peersConnected.map { $0 == 0 }
         defer { before = now }
@@ -59,7 +63,7 @@ final class Notices {
             for approval in session.approvals where !before.decisions.contains(approval.id) {
                 add(session.contact(approval.from)?.name.text ?? "", L("A payment waits for you: accept or decline it"), .home, decides: true, muted)
             }
-            for need in session.history.needs where !before.decisions.contains("need:" + need.id) {
+            for need in session.history.needs where need.code == "confirm" && !before.decisions.contains("need:" + need.id) {
                 add(need.name ?? "", L("waiting for you to confirm"), .home, decides: true, muted)
             }
             for asked in session.requests.incoming where !before.requests.contains(asked.id) {
@@ -74,7 +78,7 @@ final class Notices {
             for group in session.groups.groups where (now.groups[group.id] ?? 0) > (before.groups[group.id] ?? 0) {
                 add(group.name.text, L("New group message"), .groups, decides: false, muted)
             }
-            for payment in session.history.payments where now.received.contains(payment.id) && !before.received.contains(payment.id) {
+            for payment in session.history.payments where now.hidden >= before.hidden && now.received.contains(payment.id) && !before.received.contains(payment.id) {
                 add(payment.name ?? "", L("You received {} GRIN", payment.amountText), .contact(payment.contact ?? ""), decides: false, muted)
             }
             if now.replies > before.replies { add(L("Board"), L("New replies on the board"), .board, decides: false, muted) }

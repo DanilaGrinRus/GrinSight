@@ -3,8 +3,9 @@ import { NoticeBell } from "notice-popups.slint";
 // Moved out of app.slint unchanged (0.5.3).
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
-import { Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
+import { Scene, Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
+import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 import { FlowSigns } from "flow.slint";
@@ -158,7 +159,7 @@ export component PhoneStatus inherits Rectangle {
     width: min(root.limit, mark-row.preferred-width + 24px);
     border-radius: Theme.corner(18px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: mark-touch.pressed ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;
@@ -213,7 +214,7 @@ export component PhoneTop inherits HorizontalLayout {
 
 export component BalanceSurface inherits Card {
     background: Theme.balance-panel;
-    edge: Theme.line-strong;
+    edge: Theme.frame-strong;
     border-radius: 18px;
     // Fine contour lines on the denomination end. No amounts or sync data.
     Rectangle {
@@ -280,9 +281,10 @@ export component BalanceAmount inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.muted; }
+        Rectangle { width: unit.size; height: unit.size; unit := GrinSign { x: Scene.shake; y: Scene.hop; size: max(12px, root.digit-size * 0.88); tint: Theme.muted; } }
     }
     HeldToggle {}
+    VerticalLayout { alignment: center; balance-scene := SyncScene { reach: Money.has-parts ? 0px : 25px; room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px); } }
 }
 
 export component PhoneBalance inherits VerticalLayout {
@@ -344,7 +346,7 @@ export component PhoneNavItem inherits Rectangle {
     callback clicked();
     horizontal-stretch: 1;
     border-radius: Theme.corner(12px);
-    background: nav-touch.pressed ? Theme.accent.with-alpha(0.20) : root.on ? Theme.soft : transparent;
+    background: nav-touch.pressed ? Theme.wash(0.20) : root.on ? Theme.soft : transparent;
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-role: button;

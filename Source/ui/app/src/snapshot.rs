@@ -1242,14 +1242,14 @@ mod tests {
     }
 
     #[test]
-    fn missing_balance_clears_the_previously_shown_amount() -> Result<(), Box<dyn std::error::Error>> {
+    fn a_missing_balance_keeps_the_amount_shown_before() -> Result<(), Box<dyn std::error::Error>> {
         crate::keys_tests::window()?;
         let app = App::new()?;
         crate::live::refresh_balance_fixture(&app, true);
         assert!(app.get_balance().contains("123"));
         crate::live::refresh_balance_fixture(&app, false);
-        assert_eq!(app.get_balance().as_str(), "—");
-        assert!(!app.get_balance_note().is_empty());
+        assert!(app.get_balance().contains("123"));
+        assert!(!app.get_verified_good() && !app.get_balance_note().is_empty());
         Ok(())
     }
 
@@ -1494,6 +1494,22 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     market.set_can_deposit(true);
     market.set_can_withdraw(true);
     sample_market(&market);
+    market.set_price_line("0.0139 USDT".into());
+    market.set_price_btc("0.00000018 BTC".into());
+    market.set_last_usdt("0.0139".into());
+    market.set_last_btc("0.00000018".into());
+    market.set_last_at("05:16 UTC".into());
+    market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
+    market.on_book_sweep(|_, asset, buy, amount, _| {
+        let level = |price: &str, qty: &str| serde_json::json!({"price": price, "qty": qty});
+        let book = serde_json::json!({"asks": [level("0.00000040", "4039.079"), level("0.00000047", "9000")],
+            "bids": [level("0.00000018", "32942.555"), level("0.00000015", "14349.666")]});
+        fly_ui_rules::market::sweep(&book, &asset, buy, &amount).map(|it| ui::BookSweep {
+            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
+            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
+        }).unwrap_or_default()
+    });
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
         price: price.into(), place: place.into(), search: title.into(), ..Default::default()
@@ -1516,9 +1532,75 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 draw(&window, &dir.join(format!("{name}-{width}-{what}.bmp")))
             };
+            // an open conversation keeps the right part open: here it is closed
+            app.set_chat_picked_at_start(-1);
             shot("1-main")?;
+            app.global::<ui::Settings>().set_rate_btc(true);
+            for _ in 0..6 { shot("1-main-btc")?; }
+            app.global::<ui::Settings>().set_rate_btc(false);
+            market.set_worth_open(true);
+            shot("1-main-worth")?;
+            market.set_worth_open(false);
+            // the first check of an empty wallet: a zero, the words and the face with the magnifier
+            let (sum, note) = (app.get_balance(), app.get_balance_note());
+            crate::live::show_money(&app, None);
+            app.set_balance(amount(0).into());
+            app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
+            app.global::<ui::Money>().set_looking(true);
+            let scene = app.global::<ui::Scene>();
+            for (act, step) in [(1, 8), (1, 20), (1, 31), (1, 42), (1, 44), (1, 64), (2, 3), (3, 2), (3, 8), (3, 16), (3, 30)] {
+                scene.set_frozen_act(act);
+                scene.set_frozen(step);
+                shot(&format!("scene-{act}-{step:02}"))?;
+            }
+            scene.set_peers(4);
+            for (stage, steps) in [(1, [4, 14, 30]), (2, [6, 27, 70]), (3, [12, 33, 60]), (4, [8, 37, 72]), (5, [10, 26, 62])] {
+                scene.set_frozen_act(1);
+                scene.set_frozen_stage(stage);
+                for step in steps {
+                    scene.set_frozen(step);
+                    shot(&format!("stage-{stage}-{step:02}"))?;
+                }
+            }
+            scene.set_frozen_stage(0);
+            for step in [4, 11, 20, 28] {
+                scene.set_frozen_act(4);
+                scene.set_frozen(step);
+                shot(&format!("stage-6-{step:02}"))?;
+            }
+            let page = app.get_page();
+            app.set_page(0);
+            app.set_has_profile(false);
+            for step in [3, 9, 40, 68] {
+                scene.set_frozen(step);
+                shot(&format!("start-{step:02}"))?;
+            }
+            app.set_has_profile(true);
+            app.set_page(page);
+            for pose in [0, 10, 20, 100, 101] {
+                scene.set_frozen_act(5);
+                scene.set_frozen(pose);
+                shot(&format!("idle-{pose:03}"))?;
+            }
+            scene.set_frozen_act(0);
+            scene.set_frozen(-1);
+            app.global::<ui::Money>().set_looking(false);
+            app.set_balance(sum);
+            app.set_balance_note(note);
+            crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
+            app.global::<ui::Settings>().set_can_open_places(width != 360);
+            app.set_files_path("C:\\GrinSight\\data".into());
+            app.set_guard_path("C:\\GrinSight\\guard".into());
+            app.set_storage_check_rows(model(vec![ui::StorageAccessRow { path: "C:\\GrinSight\\data\\profile.json".into(), caption: "Файл кошелька · Общий доступ".into() }]));
+            app.set_storage_check_open(true);
+            shot("8-files")?;
+            app.set_storage_check_open(false);
+            app.set_chat_picked_at_start(0);
+            app.global::<ui::Settings>().set_side_open(true);
+            shot("1-main-open")?;
+            app.global::<ui::Settings>().set_side_open(false);
             // a window opened over another returns to it: each is closed first
-            for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+            for (sheet, what) in [(1, "2-send"), (4, "3-receive"), (16, "7-settings")] {
                 app.set_sheet(sheet);
                 shot(what)?;
                 app.set_sheet(0);
@@ -1526,6 +1608,9 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
             }
             app.global::<crate::ui::Settings>().set_detailed(true);
+            app.set_sheet(16);
+            shot("8-settings-detailed")?;
+            app.set_sheet(0);
             check.set_center_open(true);
             shot("4-map")?;
             check.set_center_open(false);
@@ -1533,11 +1618,20 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             market.set_modules_view(1);
             market.set_tab(1);
             shot("5-board")?;
+            check.invoke_ask_module(5, false);
+            shot("9-ask-tor")?;
+            check.invoke_cancel_review();
             market.set_tab(0);
             market.set_modules_open(false);
             market.set_exchange_open(true);
             shot("6-exchange")?;
             market.set_exchange_open(false);
+            market.set_modules_open(true);
+            market.set_modules_view(2);
+            shot("6-exchange-card")?;
+            market.set_modules_open(false);
+            market.set_modules_view(1);
+            app.global::<crate::ui::Settings>().set_detailed(false);
         }
     }
     Ok(())
@@ -1692,6 +1786,106 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
             draw(&window, &dir.join(format!("shot-{name}-{lang}.bmp")))?;
             app.set_sheet(0);
         }
+    }
+    Ok(())
+}
+
+/// The screens of a phone in English for a post about the wallet, on sample data.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_post() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    window.set_size(PhysicalSize::new(824, 1824));
+    let market = app.global::<ui::Marketplace>();
+    let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
+        id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+        price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+    };
+    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey)] {
+        fill_sample(&app);
+        fill_sample_sheets(&app);
+        app.global::<Theme>().set_tint(tint);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name("Main".into());
+        app.set_network("Testnet".into());
+        // nobody holds this key, and it is an address of the test network: no reader can lose coins to a picture
+        let address = fly_safe_display::address(&fly_safe_display::address_of_key(&[7; 32], true)).map_err(|e| format!("{e:?}"))?;
+        app.set_address_groups(model(address.groups.iter().map(|group| group.as_str().into()).collect()));
+        app.set_address_full(address.full.as_str().into());
+        app.set_verified_good(true);
+        app.set_active_problems(0);
+        app.set_tor_on(true);
+        app.set_addr_good(true);
+        app.set_addr_tone(1);
+        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }]));
+        app.set_all_ops(model([("Boris", "+12.00"), ("Anna", "−1.50"), ("Vera", "+0.75"), ("Coffee shop", "−0.12")].into_iter().map(|(who, amount)| ui::OpLine {
+            who: who.into(), sub: "In a block".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Today".into(), ..Default::default()
+        }).collect()));
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_board_route("tor".into());
+        market.set_feed_state("ready".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(true);
+        market.set_exchange_ready(true);
+        market.set_exchange_phase("ready".into());
+        market.set_exchange_route("tor".into());
+        market.set_signed_in(true);
+        market.set_can_trade(true);
+        market.set_can_order(true);
+        market.set_can_deposit(true);
+        market.set_can_withdraw(true);
+        sample_market(&market);
+        let shot = |what: &str| {
+            for _ in 0..6 {
+                slint::platform::update_timers_and_animations();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            draw(&window, &dir.join(format!("post-{name}-{what}.bmp")))
+        };
+        app.set_page(1);
+        shot("1-main")?;
+        for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+            app.set_sheet(sheet);
+            shot(what)?;
+            app.set_sheet(0);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+        }
+        app.set_chat_index(0);
+        app.set_chat_lines(model(app.get_chat_lines().iter().filter(|line| !line.warn).map(|mut line| {
+            if line.text.contains("https") { line.text = "Hi! Can you send 0.5 for lunch?".into(); }
+            if line.state.contains("waiting") { line.state = "Relay accepted the message".into(); }
+            line
+        }).collect()));
+        app.set_page(4);
+        shot("4-chat")?;
+        app.set_page(1);
+        market.set_feed(model(vec![
+            listing("02", "Desk lamp", "Adjustable arm, warm light. Works well.", "sell", "0.50", "Lisbon"),
+            listing("03", "Bicycle repair", "I come to you with my own tools.", "services", "12", "Berlin"),
+            listing("04", "Vinyl for books", "A box of jazz records for science fiction.", "trade", "", "Prague"),
+        ]));
+        market.set_modules_open(true);
+        market.set_modules_view(1);
+        market.set_tab(1);
+        shot("5-board")?;
+        market.set_tab(0);
+        market.set_modules_open(false);
+        market.set_exchange_open(true);
+        shot("6-exchange")?;
+        market.set_exchange_open(false);
     }
     Ok(())
 }

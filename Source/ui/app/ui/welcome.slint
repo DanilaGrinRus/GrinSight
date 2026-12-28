@@ -94,7 +94,7 @@ component WelcomeSwitch inherits Rectangle {
     callback toggled(bool);
     border-radius: Theme.corner(12px);
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     background: Theme.card;
     accessible-role: checkbox;
     accessible-checkable: true;
@@ -177,7 +177,7 @@ export component WelcomeSheet inherits Rectangle {
         background: Theme.bg;
         border-radius: Theme.corner(20px);
         border-width: 1px;
-        border-color: Theme.line-strong;
+        border-color: Theme.frame-strong;
         clip: true;
         accessible-role: groupbox;
         accessible-label: @tr("Getting started");
@@ -251,7 +251,7 @@ export component WelcomeSheet inherits Rectangle {
                             Rectangle {
                                 border-radius: Theme.corner(14px);
                                 border-width: 1px;
-                                border-color: Theme.line-strong;
+                                border-color: Theme.frame-strong;
                                 background: Theme.card;
                                 HorizontalLayout {
                                     padding: 16px;
@@ -368,7 +368,7 @@ export component WelcomeSheet inherits Rectangle {
                             Rectangle {
                                 border-radius: Theme.corner(14px);
                                 border-width: 1px;
-                                border-color: Theme.line-strong;
+                                border-color: Theme.frame-strong;
                                 background: Theme.card;
                                 VerticalLayout {
                                     padding: 16px;
@@ -444,7 +444,7 @@ export component WelcomeSheet inherits Rectangle {
                             Rectangle {
                                 border-radius: Theme.corner(14px);
                                 border-width: 1px;
-                                border-color: Theme.line-strong;
+                                border-color: Theme.frame-strong;
                                 clip: true;
                                 VerticalLayout {
                                     WelcomeLine { label: @tr("Connection"); state: root.states[0]; good: root.through-tor && !root.mixed; change => { Welcome.step = 0; } }
@@ -457,7 +457,7 @@ export component WelcomeSheet inherits Rectangle {
                             Rectangle {
                                 border-radius: Theme.corner(12px);
                                 border-width: 1px;
-                                border-color: Theme.line-strong;
+                                border-color: Theme.frame-strong;
                                 background: Theme.soft;
                                 HorizontalLayout {
                                     padding: 14px;

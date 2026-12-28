@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icon, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -13,7 +13,7 @@ import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { BearPeers, PeerRow } from "bear-peers.slint";
 import { GszkrPanel } from "gszkr.slint";
-import { Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets } from "theme.slint";
+import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets } from "theme.slint";
 import { PathLine, OpLine } from "pages.slint";
 import { Sheet } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -33,6 +33,8 @@ import { GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
 import { PayoutsOn } from "miner.slint";
+import { RateCard } from "rate.slint";
+import { SyncScene } from "sync-scene.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -54,9 +56,69 @@ component PaymentNotices inherits VerticalLayout {
     }
 }
 
+// A small handle on the edge of the right part: it folds it away and back.
+component SideHandle inherits Rectangle {
+    in property <bool> folded;
+    // new messages wait behind the fold
+    in property <int> count;
+    callback clicked;
+    width: 26px;
+    height: 56px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: keys.has-focus || touch.has-hover ? Theme.accent : Theme.frame-strong;
+    background: Theme.card;
+    accessible-role: button;
+    accessible-label: root.folded ? @tr("Open the side panel") : @tr("Fold the side panel");
+    accessible-expandable: true;
+    accessible-expanded: !root.folded;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        sign: root.folded ? "M 15 6 L 9 12 L 15 18" : Icons.chevron; size: 16px;
+        tint: touch.has-hover ? Theme.accent : Theme.muted;
+    }
+    if root.folded && root.count > 0: CountBadge { x: parent.width - self.width + 2px; y: -9px; count: root.count; }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// What waits for the owner, and the way to the decisions already made.
+component WaitingCard inherits Rectangle {
+    in property <[Waiting]> waiting;
+    callback review();
+    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
+    background: Theme.card;
+    border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.frame; border-radius: 14px;
+    height: review-box.preferred-height;
+    review-box := VerticalLayout {
+        private property <bool> quiet: root.pending == 0 && !Settings.detailed;
+        padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+            if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
+            if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+        }
+        if !review-box.quiet: Text {
+            text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
+            color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
+        }
+        if root.pending > 0: HorizontalLayout {
+            spacing: 8px;
+            Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
+            Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+        }
+    }
+}
+
 component HomeTiles inherits VerticalLayout {
     in property <[Waiting]> waiting;
-    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
     in property <bool> after-people;
     out property <int> people-slot: Settings.home-tiles[0] == 2 || Settings.home-tiles[0] == -2 ? 0
         : Settings.home-tiles[1] == 2 || Settings.home-tiles[1] == -2 ? 1
@@ -75,30 +137,7 @@ component HomeTiles inherits VerticalLayout {
     for entry[i] in Settings.home-tiles: VerticalLayout {
         private property <int> tile: root.compact || (i > root.people-slot) == root.after-people ? entry : 0;
         spacing: 0px;
-        if tile == 1 || tile == -1: Rectangle {
-            background: Theme.card;
-            border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.line; border-radius: 14px;
-            height: review-box.preferred-height;
-            review-box := VerticalLayout {
-                private property <bool> quiet: root.pending == 0 && !Settings.detailed;
-                padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                    if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                    if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
-                }
-                if !review-box.quiet: Text {
-                    text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
-                    color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
-                }
-                if root.pending > 0: HorizontalLayout {
-                    spacing: 8px;
-                    Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
-                    Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
-                }
-            }
-        }
+        if tile == 1 || tile == -1: WaitingCard { waiting: root.waiting; review => { root.review(); } }
         if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
             padding-top: 10px;
             if tile == 3 && Marketplace.board-enabled: ModuleTile {
@@ -436,6 +475,17 @@ export component Dashboard inherits Rectangle {
     private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
     private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
+    // The simple view keeps the right part folded until it is opened, or until a
+    // conversation or the contact card needs it.
+    private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && (!root.flow-chat || People.open);
+    changed side-folded => { Settings.side-turned(root.side-folded); }
+    private property <length> side-width: root.side-folded ? 0px : root.people-width;
+    private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
+    function turn-side() {
+        Settings.side-open = root.side-folded;
+        if !Settings.side-open { root.phone-details = false; root.close-chat(); }
+        Settings.save();
+    }
     // 0 means no filter. Never keep a filter that has lost its button.
     in-out property <int> flow-kind: 0;
     private property <bool> board-filter: Marketplace.board-available;
@@ -445,7 +495,10 @@ export component Dashboard inherits Rectangle {
     if !root.narrow: feed-pane := Rectangle {
         width: parent.width;
         height: parent.height;
-        private property <length> feed-space: root.width - flow-rail.width - root.people-width - 2 * root.gutter - 1px;
+        private property <length> feed-space: root.width - flow-rail.width - root.side-width - root.gutter - root.right-gutter - 1px;
+        // folded, what waits stands beside the money, or under it in a small window
+        private property <bool> beside: root.side-folded && self.feed-space >= 640px;
+        private property <length> money-space: self.feed-space - (self.beside ? 332px : 0px);
         private property <length> action-width: max(0px, (self.feed-space - 10px) / 2);
         Rectangle {
             x: flow-rail.width;
@@ -504,7 +557,7 @@ export component Dashboard inherits Rectangle {
                         height: 48px;
                         border-radius: Theme.corner(15px);
                         border-width: 1px;
-                        border-color: Theme.line;
+                        border-color: Theme.frame;
                         background: Theme.bg.with-alpha(0.56);
                         HorizontalLayout {
                             padding: 5px;
@@ -520,7 +573,10 @@ export component Dashboard inherits Rectangle {
                             }
                             flow-status := Rectangle {
                                 min-width: 72px;
-                                preferred-width: root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px;
+                                private property <bool> timed: root.one-good && !Gauge.timing && Gauge.clock != "";
+                                // the time of the check is never cut off
+                                preferred-width: max(root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px,
+                                    self.timed ? status-line.preferred-width : 0px);
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
                                 border-color: Theme.accent;
@@ -528,11 +584,11 @@ export component Dashboard inherits Rectangle {
                                 accessible-role: button;
                                 // The same one word as on a phone; how long the check took is
                                 // said only while nothing is wrong
-                                private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
+                                private property <string> status: self.timed
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
                                 accessible-action-default => { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); }
-                                HorizontalLayout {
+                                status-line := HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
                                     spacing: 6px;
@@ -543,8 +599,10 @@ export component Dashboard inherits Rectangle {
                                         border-radius: 4px;
                                         background: root.one-good ? Theme.state-ok : root.active-problems > 0 ? Theme.warn : Theme.muted;
                                     } }
-                                    Text {
-                                        text: root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
+                                    status-text := Text {
+                                        // beside the green mark a short word is enough; in a narrow window the time alone
+                                        text: flow-status.timed ? (root.width < 980px ? Gauge.clock : @tr("Ready in {}", Gauge.clock))
+                                            : root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
                                         color: root.one-good || root.active-problems > 0 ? Theme.text : Theme.muted;
                                         font-size: root.width < 980px ? 12px : 13px;
                                         vertical-alignment: center;
@@ -574,7 +632,7 @@ export component Dashboard inherits Rectangle {
                         WalletActions {
                             version: root.app-version;
                             version-in-header: true;
-                            compact: true;
+                            show-settings: false; compact: true;
                             show-problems: true;
                             show-help: true;
                             active-problems: root.active-problems;
@@ -594,7 +652,7 @@ export component Dashboard inherits Rectangle {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     padding-left: root.gutter;
-                    padding-right: root.gutter;
+                    padding-right: root.right-gutter;
                     padding-top: 28px;
                     padding-bottom: 20px;
                     spacing: 16px;
@@ -621,7 +679,7 @@ export component Dashboard inherits Rectangle {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
                                     leading-icon: Icons.contact-card;
-                                    text: feed-pane.feed-space < 370px ? "" : @tr("My contact card");
+                                    text: feed-pane.money-space < 370px ? "" : @tr("My contact card");
                                     accessible-label: @tr("My contact card");
                                     accessible-checkable: true;
                                     accessible-checked: root.phone-details;
@@ -639,20 +697,87 @@ export component Dashboard inherits Rectangle {
                                     color: Theme.text;
                                     font-weight: 500;
                                     // Shrink long balances rather than ellipsizing a monetary amount.
-                                    font-size: min(64px, max(12px, (feed-pane.feed-space - 50px) * 1.43 / max(1, self.text.character-count)));
+                                    font-size: min(64px, max(12px, (feed-pane.money-space - 50px) * 1.43 / max(1, self.text.character-count)));
                                     vertical-alignment: center;
                                 }
-                                VerticalLayout { alignment: center; flow-unit := GrinSign { size: 34px; tint: Theme.muted; } }
+                                VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; flow-unit := GrinSign { x: Scene.shake; y: Scene.hop; size: 34px; tint: Theme.muted; } } }
                                 HeldToggle {}
+                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px); } }
                             }
-                            HorizontalLayout {
-                                min-height: 24px; spacing: 14px;
+                            rate-row := HorizontalLayout {
+                                min-height: 24px; spacing: 8px;
                                 alignment: start;
                                 if !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
                                 if Settings.detailed && Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
                                 if Settings.detailed && Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
-                                if root.incoming != "" && (Settings.detailed || !Money.has-parts): Chip { fg: Theme.muted; fill: Theme.text.with-alpha(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
-                                if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
+                                if root.incoming != "" && (Settings.detailed || !Money.has-parts): Chip { fg: Theme.muted; fill: Theme.veil(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
+                                // The price of GRIN has two sides, USDT and BTC. A press turns it over:
+                                // it closes to a line, changes the words and opens again.
+                                if Marketplace.price-line != "": flow-rate := Rectangle {
+                                    private property <bool> two-sided: Marketplace.price-btc != "";
+                                    private property <float> turn: self.two-sided && Settings.rate-btc ? 1 : 0;
+                                    animate turn { duration: 420ms; easing: ease-in-out; }
+                                    private property <float> face: self.turn < 0.5 ? 1 - self.turn * 2 : self.turn * 2 - 1;
+                                    function turn-over() {
+                                        if self.two-sided { Settings.rate-btc = !Settings.rate-btc; Settings.save(); }
+                                    }
+                                    width: rate-text.preferred-width + 12px;
+                                    border-radius: Theme.corner(8px);
+                                    border-width: rate-keys.has-focus ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                    background: self.two-sided && rate-touch.has-hover ? Theme.soft : transparent;
+                                    accessible-role: button;
+                                    accessible-enabled: self.two-sided;
+                                    accessible-label: rate-text.text;
+                                    accessible-action-default => { self.turn-over(); }
+                                    rate-text := Muted {
+                                        x: 6px;
+                                        width: self.preferred-width;
+                                        height: parent.height;
+                                        text: "1 GRIN ≈ " + (flow-rate.turn >= 0.5 ? Marketplace.price-btc : Marketplace.price-line);
+                                        wrap: no-wrap;
+                                        vertical-alignment: center;
+                                        transform-scale-y: max(0.02, flow-rate.face);
+                                        accessible-role: none;
+                                    }
+                                    rate-keys := FocusScope {
+                                        enabled: flow-rate.two-sided;
+                                        key-pressed(event) => {
+                                            if event.text == " " || event.text == "\n" { flow-rate.turn-over(); return accept; }
+                                            reject
+                                        }
+                                    }
+                                    rate-touch := TouchArea {
+                                        enabled: flow-rate.two-sided;
+                                        mouse-cursor: pointer;
+                                        clicked => { flow-rate.turn-over(); }
+                                    }
+                                }
+                                if Marketplace.price-line != "": rate-more := Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    border-radius: Theme.corner(8px);
+                                    border-width: more-keys.has-focus ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                    background: Marketplace.worth-open || more-touch.has-hover ? Theme.soft : transparent;
+                                    accessible-role: button;
+                                    accessible-label: @tr("What your GRIN is worth");
+                                    accessible-expandable: true;
+                                    accessible-expanded: Marketplace.worth-open;
+                                    accessible-action-default => { Marketplace.worth-open = !Marketplace.worth-open; }
+                                    Icon {
+                                        x: 6px; y: 4px; size: 16px;
+                                        sign: "M 6 3 H 18 Q 19.5 3 19.5 4.5 V 19.5 Q 19.5 21 18 21 H 6 Q 4.5 21 4.5 19.5 V 4.5 Q 4.5 3 6 3 Z M 8 7.5 H 16 M 8.5 12 V 12.3 M 12 12 V 12.3 M 15.5 12 V 12.3 M 8.5 16.5 V 16.8 M 12 16.5 V 16.8 M 15.5 16.5 V 16.8";
+                                        tint: Marketplace.worth-open ? Theme.accent : Theme.muted;
+                                    }
+                                    more-keys := FocusScope {
+                                        key-pressed(event) => {
+                                            if event.text == " " || event.text == "\n" { Marketplace.worth-open = !Marketplace.worth-open; return accept; }
+                                            reject
+                                        }
+                                    }
+                                    more-touch := TouchArea { mouse-cursor: pointer; clicked => { Marketplace.worth-open = !Marketplace.worth-open; } }
+                                }
                             }
                             if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
                             if Money.known && Money.searching: Muted {
@@ -671,9 +796,16 @@ export component Dashboard inherits Rectangle {
                                 details => { root.open(15); }
                             }
                         }
+                        if feed-pane.beside: VerticalLayout {
+                            row: 0;
+                            col: 1;
+                            alignment: start;
+                            side-waiting := WaitingCard { width: 320px; waiting: root.waiting; review => { root.incoming-all(); } }
+                        }
                         VerticalLayout {
                             row: 1;
                             col: 0;
+                            colspan: 2;
                             alignment: end;
                             HorizontalLayout {
                                 spacing: 10px;
@@ -684,6 +816,7 @@ export component Dashboard inherits Rectangle {
                             }
                         }
                     }
+                    if root.side-folded && !feed-pane.beside: WaitingCard { waiting: root.waiting; review => { root.incoming-all(); } }
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                     if Settings.view-news: ViewNews {}
                     // Keep actions for the owner separate from payments waiting on a peer.
@@ -796,16 +929,17 @@ export component Dashboard inherits Rectangle {
                     }
                     WalletReleaseLine { version: root.app-version; }
                 }
-                Rectangle { width: 1px; background: Theme.line; }
+                Rectangle { width: 1px; background: root.side-folded ? transparent : Theme.line; }
                 // Keep the feed fixed while scrolling contacts, chat and activity.
                 // Read receipts use the actual visible part of this pane.
                 people-scroll := ScrollView {
-                    width: root.people-width;
+                    width: root.side-width;
+                    visible: !root.side-folded;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
                     content-height: max(self.visible-height, people-body.preferred-height);
                     people-body := VerticalLayout {
-                        width: people-scroll.visible-width;
+                        width: root.side-folded ? root.people-width : people-scroll.visible-width;
                         height: people-scroll.content-height;
                         padding: root.width < 1100px ? 12px : 16px;
                         spacing: 10px;
@@ -924,7 +1058,7 @@ export component Dashboard inherits Rectangle {
                                     border-radius: 11px;
                                     background: person.has-hover ? Theme.soft : Theme.card;
                                     border-width: 1px;
-                                    border-color: person.has-hover ? Theme.line-strong : Theme.line;
+                                    border-color: person.has-hover ? Theme.frame-strong : Theme.frame;
                                     accessible-role: button;
                                     accessible-label: self.entry.name;
                                     accessible-action-default => { root.chat(index); }
@@ -1006,6 +1140,23 @@ export component Dashboard inherits Rectangle {
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
             width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
         }
+        if Marketplace.worth-open && Marketplace.price-line != "": TouchArea { clicked => { Marketplace.worth-open = false; } }
+        if Marketplace.worth-open && Marketplace.price-line != "": worth-card := RateCard {
+            testnet: root.network == "TESTNET";
+            drop-shadow-blur: 28px;
+            drop-shadow-color: Theme.cast-panel;
+            x: min(rate-row.absolute-position.x - root.absolute-position.x, root.width - self.width - 16px);
+            y: rate-row.absolute-position.y - root.absolute-position.y + rate-row.height + 6px;
+            width: 470px;
+            height: self.preferred-height;
+        }
+        if !Settings.detailed: side-handle := SideHandle {
+            x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width / 2;
+            y: flow-header.height + (parent.height - flow-header.height - self.height) / 2;
+            folded: root.side-folded;
+            count: root.unread-contacts + Groups.unread;
+            clicked => { root.turn-side(); }
+        }
     }
     private property <bool> board-visible: !root.narrow && Marketplace.board-shown;
     private property <int> board-tab: root.narrow ? 0 : Marketplace.tab;
@@ -1016,7 +1167,8 @@ export component Dashboard inherits Rectangle {
         }
     }
     changed board-visible => { root.sync-board(); }
-    init => { root.sync-board(); }
+    // a page made anew after a lock may have another width than the one before it
+    init => { root.sync-board(); Settings.side-turned(root.side-folded); }
     function sync-board() {
         if !root.narrow {
             if Marketplace.board-shown && Marketplace.tab == 0 {

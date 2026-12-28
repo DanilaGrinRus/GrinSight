@@ -479,6 +479,7 @@ pub(super) fn show_out(app: &App, title: &str, note: &str, out: &str, wants_repl
     // a text shown anew is not the invoice shown before (O64); the one
     // who shows an invoice says so after this
     with(|f| f.issued = None);
+    app.global::<crate::ui::Scene>().set_plane(false);
     app.set_out_title(title.into());
     app.set_out_note(note.into());
     app.set_out_text(out.into());
@@ -576,6 +577,8 @@ pub(super) fn wire_sheets(app: &App) {
                         app.set_out_note(TOR_SENT_NOTE().into());
                         app.set_out_waiting(true);
                         with(|f| f.tor_wait = Some(op));
+                        // a look begun before this still tells of the refusal before
+                        refresh(app);
                     }
                     Err(e) => sheet_error(app, say_tor(&e)),
                 }
@@ -846,16 +849,20 @@ pub(super) fn wire_sheets(app: &App) {
                         if auto_contact {
                             close_sheet(app);
                             app.set_page(1);
+                            let scene = app.global::<crate::ui::Scene>();
+                            scene.set_plane_turn(scene.get_plane_turn().wrapping_add(1));
                         } else if delivered {
                             let who = who.unwrap_or_default();
                             let note = tr("Queued for {} via {}. Confirm the payment under Waiting for you once they reply.", "В очереди на доставку контакту {} через {}. Когда придёт ответ, подтвердите платёж в разделе «Ждут вас».");
                             show_out(app, tr("Payment prepared", "Платёж подготовлен"), &fill(note, &[&who, delivery_label]), &slate, false);
                             app.set_out_needs_session(true);
+                            app.global::<crate::ui::Scene>().set_plane(true);
                         } else if let Some(posted) = posted {
                             match posted {
                                 Ok(()) => {
                                     show_out(app, tr("Payment sent over Tor", "Платёж отправлен через Tor"), TOR_SENT_NOTE(), &slate, true);
                                     app.set_out_waiting(true);
+                                    app.global::<crate::ui::Scene>().set_plane(true);
                                     with(|f| f.tor_wait = Some(op.clone()));
                                 }
                                 Err(why) => {

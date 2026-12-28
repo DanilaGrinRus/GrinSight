@@ -1,21 +1,28 @@
-use std::error::Error;
+//! The window's code is written by `gen` before Cargo starts. Compiling code
+//! made from other .slint files would ship an old window without a word.
+mod inputs;
+
+use std::{env, error::Error, fs, path::Path};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    if cfg!(feature = "staged-layout") {
-        let dir = std::env::var("DEP_FLY_UI_SHEETS_DIRECTORY")?;
-        println!("cargo:rustc-env=SLINT_INCLUDE_GENERATED={dir}/windows.rs");
-        println!("cargo:rerun-if-changed=build.rs");
-        return Ok(());
+    let here = env::var("CARGO_MANIFEST_DIR")?;
+    let here = Path::new(&here);
+    let app = here.parent().ok_or("no ui/app folder")?;
+    let style = inputs::style(&env::var("TARGET")?);
+    let seen = here.join(format!("parts/inputs-{style}.txt"));
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=inputs.rs");
+    println!("cargo:rerun-if-changed={}", seen.display());
+    for folder in inputs::FOLDERS {
+        println!("cargo:rerun-if-changed={}", app.join(folder).display());
     }
-    // Slint 1.19 reads the gettext domain from this variable. Set it only in
-    // this single-threaded build script, before starting Slint. Watching the
-    // original catalogues keeps generated files out of Cargo's input list.
-    std::env::set_var("CARGO_PKG_NAME", "fly-ui");
-    let config = slint_build::CompilerConfiguration::new()
-        .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
-        .with_debug_info(cfg!(feature = "layout-audit"))
-        .with_bundled_translations("../lang")
-        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    slint_build::compile_with_config("../ui/app.slint", config)?;
+    let audit = env::var_os("CARGO_FEATURE_LAYOUT_AUDIT").is_some();
+    if !fs::read_to_string(&seen).is_ok_and(|old| inputs::list(app, audit).is_ok_and(|now| old.ends_with(&now))) {
+        return Err(format!(
+            "the window's code ({style}) is missing or older than its .slint files; run: python ui/app/layout/generate.py{}",
+            if audit { " --audit" } else { "" }
+        )
+        .into());
+    }
     Ok(())
 }

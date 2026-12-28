@@ -205,7 +205,7 @@ component Note inherits Rectangle {
     in property <string> text;
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: Theme.card;
     VerticalLayout {
         padding: 14px;
@@ -227,7 +227,7 @@ component TorSide inherits Rectangle {
     in property <bool> good;
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: Theme.card;
     VerticalLayout {
         padding: 14px;
@@ -246,7 +246,7 @@ component Way inherits Rectangle {
     in property <string> via;
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: Theme.card;
     accessible-role: AccessibleRole.text;
     accessible-label: root.title + ". " + root.text + " " + root.via;
@@ -275,7 +275,7 @@ component Way inherits Rectangle {
             Rectangle {
                 border-radius: Theme.corner(11px);
                 border-width: 1px;
-                border-color: Theme.line-strong;
+                border-color: Theme.frame-strong;
                 HorizontalLayout { padding-left: 9px; padding-right: 9px; padding-top: 3px; padding-bottom: 3px; Text { text: root.via; color: Theme.muted; font-size: 12px; } }
             }
         }
@@ -338,7 +338,7 @@ export component OnboardingWindow inherits Rectangle {
         background: Theme.bg;
         border-radius: root.wide ? Theme.corner(20px) : 0px;
         border-width: root.wide ? 1px : 0px;
-        border-color: Theme.line-strong;
+        border-color: Theme.frame-strong;
         clip: true;
         VerticalLayout {
             HorizontalLayout {
@@ -504,7 +504,7 @@ export component OnboardingWindow inherits Rectangle {
                         if Onboarding.mode == 2: Rectangle {
                             border-radius: Theme.corner(14px);
                             border-width: 1px;
-                            border-color: Theme.line-strong;
+                            border-color: Theme.frame-strong;
                             background: Theme.card;
                             VerticalLayout {
                                 padding: 8px;
@@ -624,7 +624,7 @@ component LiveWay inherits Rectangle {
     callback act-second();
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: Theme.card;
     VerticalLayout {
         padding: 14px;
@@ -644,7 +644,7 @@ component LiveWay inherits Rectangle {
                 Rectangle {
                     border-radius: Theme.corner(11px);
                     border-width: 1px;
-                    border-color: Theme.line-strong;
+                    border-color: Theme.frame-strong;
                     HorizontalLayout { padding-left: 9px; padding-right: 9px; padding-top: 3px; padding-bottom: 3px; Text { text: root.via; color: Theme.muted; font-size: 12px; } }
                 }
             }
@@ -688,7 +688,7 @@ export component WaysSheet inherits Rectangle {
         background: Theme.bg;
         border-radius: root.wide ? Theme.corner(20px) : 0px;
         border-width: root.wide ? 1px : 0px;
-        border-color: Theme.line-strong;
+        border-color: Theme.frame-strong;
         clip: true;
         VerticalLayout {
             ways-scroll := ScrollView {

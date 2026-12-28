@@ -8,7 +8,9 @@ description = "The interface of GrinSight (Slint). Holds no keys: it talks to pa
 
 [lib]
 name = "fly_ui"
-crate-type = ["rlib", "cdylib"]
+# build-android.ps1 asks for a cdylib. Here it would also be linked for the desktop, unused,
+# and would keep this crate waiting for the whole code of the windows.
+crate-type = ["rlib"]
 
 [[bin]]
 name = "fly-ui"
@@ -19,9 +21,8 @@ path = "src/main.rs"
 qa-tools = []
 # The Debian 10 package uses Slint software and must not link the newer Skia ABI.
 linux-skia = ["slint/renderer-skia", "dep:skia-bindings"]
-default = ["staged-layout"]
+default = []
 layout-audit = ["fly-ui-layout/layout-audit"]
-staged-layout = ["fly-ui-layout/staged-layout"]
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"

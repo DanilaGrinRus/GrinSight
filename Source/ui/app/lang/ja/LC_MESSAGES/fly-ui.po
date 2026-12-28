@@ -3484,8 +3484,8 @@ msgstr "他の GrinSight を閉じてから、もう一度お試しください�
 msgid "Could not open this profile. Search again."
 msgstr "このプロフィールを開けませんでした。もう一度検索してください。"
 
-msgid "Check access"
-msgstr "アクセス権を確認"
+msgid "Check files"
+msgstr "ファイルを確認"
 
 msgid "Choose a contact to open the conversation."
 msgstr "連絡先を選んで会話を開きます。"
@@ -4520,9 +4520,6 @@ msgstr "注文結果は不明"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
-
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap には Tor が必要です。現在、取引所を利用できません。"
 
 msgid "Others, from other apps"
 msgstr "他のアプリの掲載"
@@ -12496,11 +12493,83 @@ msgstr "直す"
 msgid "All details"
 msgstr "すべての詳細"
 
-msgid "More settings"
-msgstr "その他の設定"
-
-msgid "Fewer settings"
-msgstr "設定を減らす"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "返信が届くと、ウォレットが自動で支払いを確定します。その後は取り消せません。それまでウォレットのロックを解除したままにしてください。"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "Changed by you"
+msgstr "変更した設定"
+
+msgid "Detailed view"
+msgstr "詳細表示"
+
+msgid "Ready in {}"
+msgstr "{} で完了"
+
+msgid "Switch to Tor"
+msgstr "Tor に切り替える"
+
+msgid "Switch to a direct connection"
+msgstr "直接接続に切り替える"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Tor 経由では IP は見えませんが、読み込みは遅くなります。"
+
+msgid "Open the side panel"
+msgstr "サイドパネルを開く"
+
+msgid "Fold the side panel"
+msgstr "サイドパネルをたたむ"
+
+msgid "What your GRIN is worth"
+msgstr "GRIN の価値"
+
+msgid "All your GRIN"
+msgstr "すべての GRIN"
+
+msgid "Calculator"
+msgstr "計算"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "最新の板情報がありません。取引所のデータを更新してください。"
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "板には {} GRIN しかありません。以下の数字はそのすべてについてのものです。"
+
+msgid "Average price"
+msgstr "1 GRIN あたりの価格"
+
+msgid "The price will rise to"
+msgstr "価格の上がる先"
+
+msgid "The price will fall to"
+msgstr "価格の下がる先"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "現在の板による計算です。取引所の手数料は含みません。"
+
+msgid "Without an address: a Slatepack text"
+msgstr "アドレスなし：Slatepack のテキスト"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "テキストはお好きなチャットでご自身で送り、返信をここに貼り付けます。"
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "GRIN を検索しています"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "フォルダーを開けませんでした。"
+
+msgid "Animations"
+msgstr "アニメーション"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "残高の横のクマ、落ちるブロック、紙飛行機。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "ウォレットには同じ金額の支払いがすでにあります。この請求への支払いなら、もう一度支払わないでください。違う場合は「支払う」をもう一度押してください。"

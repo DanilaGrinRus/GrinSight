@@ -28,10 +28,10 @@ export global Theme {
         }
         if t == Tint.day {
             return {
-                bg: #f5ecc2, card: #fffaf0, line: #dccf9f, strong: #8a7f5a,
-                text: #0b2f40, muted: #4d6069, accent: #064f6e, ink: #fffaf0,
-                low: #efe3ad, high: #fbdca8, shade: #a86200,
-                disabled: #717c7e,
+                bg: #f4ead0, card: #fbf5e3, line: #e6d8b2, strong: #85794f,
+                text: #0b2f40, muted: #4a5b63, accent: #064f6e, ink: #fffaf0,
+                low: #f0e4c4, high: #f7e3ba, shade: #a86200,
+                disabled: #727b7a,
             };
         }
         if t == Tint.aurora {
@@ -61,11 +61,11 @@ export global Theme {
         : root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
         : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
-    out property <brush> glass: root.light ? @linear-gradient(111deg, #ffffff66, #ffffff38 38%, #ffffff4d 76%, #ffffff66)
+    out property <brush> glass: root.light ? root.card.with-alpha(0.7)
         : root.aurora
         ? @linear-gradient(111deg, #c4ffef1e, #bbcfea0b 35%, #b9aeff12 75%, #eeeaff1a)
         : @linear-gradient(111deg, #ffffff10, #ffffff06 38%, #ffffff0b 76%, root.accent.with-alpha(0.075));
-    out property <brush> rail: root.light ? @linear-gradient(108deg, #ffffff59, #ffffff33 70%, #ffffff1a)
+    out property <brush> rail: root.light ? root.card.with-alpha(0.55)
         : root.aurora
         ? @linear-gradient(105deg, #e6fff923, #b8f5ff09 65%, #0c1a3033)
         : @linear-gradient(108deg, root.accent.with-alpha(0.085), #ffffff07 70%, #0000000e);
@@ -86,7 +86,23 @@ export global Theme {
     // Secondary links and quiet buttons. In Aurora and Forest the accent is kept for
     // the main button, the chosen tab and what waits for the owner.
     out property <color> link: root.aurora || root.tint == Tint.forest ? root.text : root.accent;
-    out property <color> soft: root.accent.with-alpha(0.12);
+    // Light washes. On the dark themes they are thin layers of the accent and of
+    // the words; on the light one both would turn grey, so it has a warm colour.
+    private property <color> warmth: #efdcae;
+    public pure function wash(strength: float) -> color {
+        return root.light ? root.warmth.with-alpha(min(1, strength * 8)) : root.accent.with-alpha(strength);
+    }
+    public pure function veil(strength: float) -> color {
+        return root.light ? root.warmth.with-alpha(min(1, strength * 9)) : root.text.with-alpha(strength);
+    }
+    out property <color> soft: root.wash(0.12);
+    // The light theme tells a panel and a button from the page by their fill
+    out property <color> frame: root.light ? transparent : root.line;
+    out property <color> frame-strong: root.light ? root.line : root.line-strong;
+    out property <color> chosen-edge: root.light ? transparent : root.accent.with-alpha(0.35);
+    out property <color> button-edge: root.light ? transparent : root.line-strong;
+    out property <color> button-fill: root.light ? root.warmth : transparent;
+    out property <color> button-raised: root.light ? root.warmth : root.card;
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
     out property <color> disabled-fg: root.palette.disabled;
@@ -94,7 +110,7 @@ export global Theme {
     // The main button has a fill, words and an edge of its own.
     out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
     out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
-    out property <color> fill-edge: root.light ? #a86200 : transparent;
+    out property <color> fill-edge: transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
         : root.aurora
@@ -109,7 +125,7 @@ export global Theme {
     out property <color> state-ok: root.light ? #0a6e44 : #3DDC97;
     out property <color> outgoing: root.light ? #4d6069 : #c5cedb;
     out property <color> state-busy: root.light ? #0a62a8 : #5AB0FF;
-    out property <color> state-alert: root.light ? #a84400 : #FF8A3D;
+    out property <color> state-alert: root.light ? #9f4000 : #FF8A3D;
     out property <color> state-off: root.muted;
     out property <string> caution: "!  ";
     out property <color> failure: root.light ? #b3262f : #FF9A9E;
@@ -145,11 +161,11 @@ export global Theme {
     out property <color> brand-shine: root.light ? root.accent : #FFF6CC;
     out property <color> words-shine: root.light ? root.text : #FFFFFF;
     // the dimmed page under a window
-    out property <color> scrim: root.light ? #0b2f4066 : #000000a0;
-    out property <color> scrim-deep: root.light ? #0b2f4080 : #000000b0;
-    out property <color> scrim-popover: root.light ? #0b2f4059 : #00000099;
-    out property <color> scrim-ways: root.light ? #0b2f4059 : #05060899;
-    out property <color> window-edge: root.aurora ? root.line-strong : root.line;
+    out property <color> scrim: root.light ? #3a2c1066 : #000000a0;
+    out property <color> scrim-deep: root.light ? #3a2c1080 : #000000b0;
+    out property <color> scrim-popover: root.light ? #3a2c1059 : #00000099;
+    out property <color> scrim-ways: root.light ? #3a2c1059 : #05060899;
+    out property <color> window-edge: root.aurora ? root.line-strong : root.frame;
     out property <color> wave: root.aurora ? #cdb6ff : root.accent;
     // shadows under floating panels
     out property <color> cast: root.light ? #0b2f4026 : #00000066;
@@ -267,6 +283,42 @@ export global Gauge {
 
 // The parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
+// The scene beside the amount (sync-scene.slint) and the sign of Grin that takes part in it
+export global Scene {
+    // grows with every block that has found its place in the checked chain
+    in-out property <int> block-turn;
+    // grows with every payment handed over for delivery; `plane` shows it in the window of that payment
+    in-out property <int> plane-turn;
+    in-out property <bool> plane;
+    // grows when the first check, or a search for money, has come to its end
+    in-out property <int> found-turn;
+    // the window is minimized or the program is in the background; something stands over the page
+    in-out property <bool> asleep;
+    in-out property <bool> covered;
+    // what the first check is busy with, 1 to 6 (sync-scene.slint), and the nodes connected
+    in-out property <int> stage: 6;
+    in-out property <int> peers;
+    in-out property <int> frozen-stage;
+    // how many times the idle bear was pressed
+    in-out property <int> tickles;
+    // the bear and its paper have their own colours, the same in every theme
+    out property <color> fur: #a9692c;
+    out property <color> fur-shade: #83501f;
+    out property <color> fur-light: #ecc899;
+    out property <color> fur-dark: #2b1a08;
+    out property <color> paper: #fffdf5;
+    out property <color> paper-edge: #8a93a3;
+    out property <color> paper-line: #a9b1bf;
+    out property <color> refused: #d3303c;
+    out property <color> taken: #1f8f4e;
+    // the smile says no by moving from side to side, and jumps when it is glad
+    in-out property <length> shake: 0px;
+    in-out property <length> hop: 0px;
+    // a still of the scene for pictures: the act and its step
+    in-out property <int> frozen-act;
+    in-out property <int> frozen: -1;
+}
+
 export global Money {
     // Presentation only. Preserve the choice when the dashboard changes layout
     // or the wallet refreshes. Payment forms always get the original strings.
@@ -280,6 +332,8 @@ export global Money {
     in-out property <string> kept;
     in-out property <string> total;
     in-out property <bool> searching;
+    // the wallet is still finding out what it has: the first check, or a search
+    in-out property <bool> looking;
     in-out property <bool> has-reserved;
     in-out property <bool> has-maturing;
     in-out property <bool> has-kept;
@@ -501,6 +555,22 @@ export global Settings {
     // How much the windows show at once. It changes only what is shown:
     // no setting, service, consent or payment depends on it.
     in-out property <bool> detailed: false;
+    // the simple view: the right part of the main window is open
+    in-out property <bool> side-open: false;
+    // the right part is hidden or shown now: the window takes the width of what is left
+    callback side-turned(bool);
+    // "Delete" beside a file of the wallet: its files are of use only together, so
+    // this opens the deletion of the whole wallet, with the password
+    in-out property <bool> delete-asked;
+    // a computer has a program that shows folders; a phone keeps the wallet out of reach
+    in-out property <bool> can-open-places;
+    in-out property <string> place-error;
+    // a place of this wallet from the lists on the screen, nothing else
+    callback open-place(string);
+    // the size of the main window, as src/side_window.rs writes it down
+    in-out property <string> window-size;
+    // the price of GRIN on the main page is turned to BTC
+    in-out property <bool> rate-btc: false;
     // An earlier version was here: the main screen says once that the view is simpler now
     in-out property <bool> view-news: false;
     // payments are passed on by hand even when delivery over Tor works
@@ -508,6 +578,8 @@ export global Settings {
     in-out property <bool> auto-finalize-contacts: true;
     // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
+    // the scenes beside the balance
+    in-out property <bool> animations: true;
     // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;

@@ -1098,8 +1098,8 @@ msgstr "Перенести этот кошелёк и его защиту в н�
 msgid "Move"
 msgstr "Перенести"
 
-msgid "Check access"
-msgstr "Проверить доступ"
+msgid "Check files"
+msgstr "Проверить файлы"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Выберите контакт, чтобы открыть переписку."
@@ -1754,9 +1754,6 @@ msgstr "Сохранённых объявлений пока нет."
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
-
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap нужен Tor. Биржа пока недоступна."
 
 msgid "Others, from other apps"
 msgstr "Прочие, из других программ"
@@ -6524,11 +6521,74 @@ msgstr "Исправить"
 msgid "All details"
 msgstr "Все подробности"
 
-msgid "More settings"
-msgstr "Ещё настройки"
-
-msgid "Fewer settings"
-msgstr "Скрыть редкие настройки"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "Кошелёк подтвердит платёж сам, когда придёт ответ. После этого отменить его будет нельзя. До этого не закрывайте кошелёк."
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "Changed by you"
+msgstr "Вы изменили"
+
+msgid "Detailed view"
+msgstr "Подробный вид"
+
+msgid "Ready in {}"
+msgstr "Готово за {}"
+
+msgid "Switch to Tor"
+msgstr "Переключить на Tor"
+
+msgid "Switch to a direct connection"
+msgstr "Переключить на прямое соединение"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "Через Tor ваш IP не виден, но всё загружается медленнее."
+
+msgid "Open the side panel"
+msgstr "Открыть боковую панель"
+
+msgid "Fold the side panel"
+msgstr "Свернуть боковую панель"
+
+msgid "What your GRIN is worth"
+msgstr "Сколько стоят ваши GRIN"
+
+msgid "All your GRIN"
+msgstr "Все ваши GRIN"
+
+msgid "Calculator"
+msgstr "Калькулятор"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "Свежего стакана нет. Обновите данные биржи."
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "В стакане только {} GRIN. Числа ниже посчитаны для них всех."
+
+msgid "Average price"
+msgstr "Средняя цена"
+
+msgid "The price will rise to"
+msgstr "Цена поднимется до"
+
+msgid "The price will fall to"
+msgstr "Цена опустится до"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "По нынешнему стакану, без учёта комиссии биржи."
+
+msgid "Without an address: a Slatepack text"
+msgstr "Без адреса: текст Slatepack"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "Текст вы передаёте сами, в любом чате, а ответ вставляете сюда."
+
+msgid "Looking for your GRIN"
+msgstr "Ищем ваши GRIN"
+
+msgid "Animations"
+msgstr "Анимации"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "Медведь рядом с балансом, падающий блок и бумажный самолётик."

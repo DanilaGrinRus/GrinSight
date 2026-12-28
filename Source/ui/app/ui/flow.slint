@@ -103,7 +103,7 @@ component WalletSquare inherits Rectangle {
     border-radius: 10px;
     background: root.current ? Theme.text : transparent;
     border-width: root.current ? 0px : 1px;
-    border-color: touch.has-hover ? Theme.text : Theme.line-strong;
+    border-color: touch.has-hover ? Theme.text : Theme.frame-strong;
     accessible-role: button;
     accessible-label: root.says;
     accessible-action-default => { root.clicked(); }
@@ -258,7 +258,7 @@ export component CommandLine inherits HorizontalLayout {
                 Rectangle {
                     border-radius: 6px;
                     border-width: 1px;
-                    border-color: Theme.line-strong;
+                    border-color: Theme.frame-strong;
                     width: key-hint.preferred-width + 14px;
                     height: 24px;
                     key-hint := Text { text: "Ctrl F"; color: Theme.muted; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
@@ -296,7 +296,7 @@ export component CommandPanel inherits Rectangle {
     background: Theme.card;
     border-radius: 14px;
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     height: column.preferred-height;
     // a press on the panel itself stays here
     TouchArea { }
@@ -340,7 +340,7 @@ export component CommandPanel inherits Rectangle {
                         height: 30px;
                         border-radius: 6px;
                         border-width: 1px;
-                        border-color: Theme.line-strong;
+                        border-color: Theme.frame-strong;
                         Text { x: 8px; text: example.line; color: Theme.text; font-size: 13px; overflow: elide; width: parent.width - 16px; height: parent.height; vertical-alignment: center; }
                     }
                     Text {
@@ -400,7 +400,7 @@ component FilterPill inherits IconBtn {
     in-out property <int> selection;
     private property <bool> active: root.selection == root.kind;
     background: root.active ? Theme.accent : root.highlighted ? Theme.soft : Theme.card;
-    border-color: root.active || root.highlighted ? Theme.accent : Theme.line;
+    border-color: root.active || root.highlighted ? Theme.accent : Theme.frame;
     ink: root.active ? Theme.on-accent : transparent;
     accessible-checkable: true;
     accessible-checked: root.active;
@@ -414,7 +414,7 @@ export component WayTile inherits Rectangle {
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     min-height: tile.preferred-height;
     accessible-role: button;
     accessible-label: root.payment.who + " · " + root.payment.status;
@@ -511,7 +511,7 @@ export component NoteRow inherits Rectangle {
                 width: 30px;
                 height: 30px;
                 border-radius: 8px;
-                background: Theme.text.with-alpha(0.08);
+                background: Theme.veil(0.08);
                 Icon { x: 6.5px; y: 6.5px; size: 17px; sign: FlowSigns.board; tint: Theme.text; }
             }
         }

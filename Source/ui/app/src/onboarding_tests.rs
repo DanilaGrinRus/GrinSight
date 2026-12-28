@@ -367,6 +367,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_side_open(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1640, 1000));
     let paint = || { crate::keys_tests::draw(&window); };
@@ -559,9 +560,12 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     welcome.set_step(3);
     paint();
     assert!(modules.borrow().is_empty());
-    // Route badges navigate without reconfiguring a service. Changes
-    // happen only on the selected row of the main connection map.
-    press(&app, "Network center · Classifieds · via Tor")?;
+    // A route badge only asks; the main connection map changes the selected row at once.
+    press(&app, "Connection · Classifieds · via Tor")?;
+    paint();
+    assert!(check.get_reviewing() && !check.get_center_open());
+    press(&app, "Cancel")?;
+    market.invoke_network_center(5);
     paint();
     assert!(check.get_center_open() && market.get_center_service() == 5);
     assert!(modules.borrow().is_empty());
@@ -573,7 +577,7 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     check.set_center_open(false);
     paint();
     assert!(welcome.get_open() && welcome.get_step() == 3);
-    press(&app, "Network center · Exchange · Directly")?;
+    market.invoke_network_center(2);
     paint();
     assert!(check.get_center_open() && market.get_center_service() == 2);
     press(&app, "OrkoSwap · Direct")?;

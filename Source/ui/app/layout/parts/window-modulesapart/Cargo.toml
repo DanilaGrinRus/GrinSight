@@ -1,0 +1,27 @@
+[package]
+name = "fly-ui-window-modulesapart"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[lib]
+path = "lib.rs"
+doctest = false
+test = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+fly-ui-base = { path = "../base" }
+fly-ui-part-boardcompose = { path = "../part-boardcompose" }
+fly-ui-part-boardthread = { path = "../part-boardthread" }
+fly-ui-part-chatpage = { path = "../part-chatpage" }
+fly-ui-part-commandsguide = { path = "../part-commandsguide" }
+fly-ui-part-exchangepanel = { path = "../part-exchangepanel" }
+fly-ui-part-hiddenauthors = { path = "../part-hiddenauthors" }
+fly-ui-part-outputssheet = { path = "../part-outputssheet" }
+fly-ui-part-placepicker = { path = "../part-placepicker" }
+fly-ui-part-renamewalletsheet = { path = "../part-renamewalletsheet" }
+fly-ui-part-sheetheader = { path = "../part-sheetheader" }
+fly-ui-part-togglechip = { path = "../part-togglechip" }
+fly-ui-part-wayssheet = { path = "../part-wayssheet" }

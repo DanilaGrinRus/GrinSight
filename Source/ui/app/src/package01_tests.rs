@@ -426,8 +426,10 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let x = control.absolute_position().x;
         assert!(x >= 0. && x + control.size().width <= f32::from(width));
         if width >= 760 {
-            let settings = ElementHandle::find_by_accessible_label(&app, "Settings").last().checked()?;
-            assert!(x + control.size().width <= settings.absolute_position().x);
+            // the settings are in the rail alone; the lock closes the row of the header
+            let lock = by_id(&app, "WalletActions::lock-action")?;
+            assert!(x + control.size().width <= lock.absolute_position().x);
+            assert_eq!(ElementHandle::find_by_accessible_label(&app, "Settings").filter(|it| it.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)).count(), 1);
         }
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
@@ -461,6 +463,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
     let saved = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = saved.clone();
     settings.on_save(move || { count.set(count.get() + 1); true });
+    settings.set_detailed(true);
     for (width, phone) in [(1280, false), (360, true)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 900));
@@ -622,6 +625,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
             app.set_search_submitting(true);
         }
     });
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     button(&app, "Recovery")?.invoke_accessible_default_action();
     assert!(button(&app, "Rescan old wallet outputs").is_err());
@@ -663,6 +667,7 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.set_live(true);
     app.set_identity_made(true);
     app.set_page(1);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
@@ -700,6 +705,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     let path = format!(r"C:\fixture\{}\profile.json", "wallet0".repeat(30));
     app.set_files_path(path.clone().into());
     app.set_guard_path(r"C:\fixture\guard".into());
@@ -855,12 +861,13 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.set_files_path(r"C:\sample\wallet".into());
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_guard_path(r"C:\sample\guard".into());
     for page in [1, 4, 5] {
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Security")?.invoke_accessible_default_action();
-        button(&app, "Check access")?;
+        button(&app, "Check files")?;
         for path in [r"C:\sample\wallet", r"C:\sample\guard"] {
             element(&app, path, AccessibleRole::Text)?;
         }
@@ -914,6 +921,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
         }
     });
 
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     // the page under the settings has a way named the same: the one of the settings is drawn last
     ElementHandle::find_by_accessible_label(&app, "Connection")
@@ -1079,6 +1087,7 @@ fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error
     app.set_live(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 1440));
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_checkpoint_export_result("Save cancelled.".into());
     button(&app, "Settings")?.invoke_accessible_default_action();
     button(&app, "Recovery")?.invoke_accessible_default_action();
@@ -1103,6 +1112,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.global::<ReleaseNews>().set_version("0.5.2".into());
     app.show()?;
     const WIDTH: usize = 1280;

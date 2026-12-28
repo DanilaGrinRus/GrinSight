@@ -20,6 +20,12 @@ fn the_view_is_kept_and_changes_no_other_setting() -> Result<(), Box<dyn std::er
     let press = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
         window.set_size(slint::PhysicalSize::new(360, 800));
         crate::keys_tests::draw(&window);
+        // from the simple page the detailed view is one press away
+        if let Some(way) = ElementHandle::find_by_element_id(&app, "SettingsSheet::simple-detailed").next() {
+            assert_eq!(name, "Detailed");
+            way.invoke_accessible_default_action();
+            return Ok(());
+        }
         let option = ElementHandle::find_by_element_id(&app, "ViewChoice::view-option")
             .find(|it| it.accessible_label().is_some_and(|label| label.ends_with(name))).ok_or("no such view")?;
         assert!(option.size().height >= 36., "{name}");
@@ -295,11 +301,12 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
     Ok(())
 }
 
-/// Rare settings wait behind one press; one that was changed stays in sight.
+/// The simple settings are one page: it fits without scrolling, every row
+/// leads somewhere, and a setting the owner has changed stays in sight.
 /// Those who come from a version with one view are told once, in a line.
 #[test]
-fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::rare_settings_are_one_press_away_and_the_change_is_said_once");
+fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::simple_settings_are_one_page_and_the_change_is_said_once");
     let window = crate::keys_tests::window()?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("ui.txt");
@@ -307,37 +314,77 @@ fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), 
     let app = App::new()?;
     crate::wire_settings(&app, Some(path.clone()));
     app.set_live(true);
+    app.global::<crate::ui::ReleaseNews>().set_available(true);
     app.set_page(1);
     app.show()?;
     let settings = app.global::<Settings>();
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let row = |name: &str| by_id(&format!("SettingsSheet::simple-{name}")).ok_or_else(|| format!("no row {name}"));
     let shows = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
-    for width in [360u32, 1280] {
-        // tall enough for the whole section: what is scrolled away is not looked for
-        window.set_size(slint::PhysicalSize::new(width, 2000));
+    for (width, height) in [(360u32, 800u32), (1280, 800)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, height));
         crate::keys_tests::draw(&window);
         assert!(by_id("ViewNews::view-back").is_some(), "{width}: said after the update");
+        for language in ["en", "ru", "de", "fr", "zh", "ko", "ja", "tr", "es"] {
+            crate::set_language(&app, language);
+            app.set_sheet(16);
+            crate::keys_tests::draw(&window);
+            let (body, inner) = (by_id("Sheet::body-scroll").ok_or("body")?, by_id("Sheet::inner").ok_or("inner")?);
+            assert!(inner.size().height <= body.size().height + 1., "{language}/{width}: {} does not fit in {}", inner.size().height, body.size().height);
+            assert!(by_id("SettingsSheet::category-button").is_none(), "{language}/{width}: no sections");
+            app.set_sheet(0);
+            crate::keys_tests::draw(&window);
+        }
+        crate::set_language(&app, "en");
+        // the pages behind the first one lead back to it
         app.set_sheet(16);
-        crate::keys_tests::draw(&window);
-        // the main screen has a link of the same name: the category is the last one
-        ElementHandle::find_by_accessible_label(&app, "Payments")
-            .filter(|item| matches!(item.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::RadioButton))).last().ok_or("no payments")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(!shows("Always send by hand") && !shows("Show addresses for other networks"), "{width}");
-        assert!(shows("Turn on point of sale mode"), "{width}: the point of sale is not hidden: {:?}",
-            ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|text| text.accessible_label()).collect::<Vec<_>>());
-        by_id("SettingsSheet::more-settings").ok_or("no way to the rest")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(shows("Always send by hand") && shows("Show addresses for other networks"), "{width}");
-        by_id("SettingsSheet::more-settings").ok_or("no way back")?.invoke_accessible_default_action();
+        for (name, inside) in [("theme", "SettingsSheet::tile"), ("tiles", "SettingsSheet::home-tile"), ("updates", "ReleaseOption::release-check")] {
+            crate::keys_tests::draw(&window);
+            row(name)?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(by_id(inside).is_some(), "{width}: {name}");
+            assert!(row("theme").is_err(), "{width}: {name}");
+            if !crate::has_focus_item(&app) { app.invoke_hold_back_focus(); }
+            let text: slint::SharedString = slint::platform::Key::Back.into();
+            app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+            app.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            // the windows answer, the newest one is chosen, and it goes back
+            for _ in 0..5 {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                slint::platform::update_timers_and_animations();
+            }
+            crate::keys_tests::draw(&window);
+            assert_eq!(app.get_sheet(), 16, "{width}: {name} leads back to the settings");
+            assert!(row("theme").is_ok(), "{width}: {name}");
+        }
+        for (name, sheet) in [("password", 7), ("copy", 28)] {
+            row(name)?.invoke_accessible_default_action();
+            assert_eq!(app.get_sheet(), sheet, "{width}: {name}");
+            app.set_sheet(0);
+            crate::keys_tests::draw(&window);
+            app.set_sheet(16);
+            crate::keys_tests::draw(&window);
+        }
+        assert!(!shows("Always send by hand"), "{width}");
         settings.set_by_hand(true);
         crate::keys_tests::draw(&window);
         assert!(shows("Always send by hand"), "{width}: a changed setting stays in sight");
         settings.set_by_hand(false);
         settings.set_detailed(true);
         crate::keys_tests::draw(&window);
-        assert!(shows("Always send by hand") && by_id("SettingsSheet::more-settings").is_none(), "{width}");
+        assert!(by_id("SettingsSheet::category-button").is_some() && row("theme").is_err(), "{width}");
         settings.set_detailed(false);
+        app.set_sheet(0);
+        crate::keys_tests::draw(&window);
+        // a search opens the section it has found
+        app.global::<Commands>().set_settings_pane(3);
+        app.set_sheet(16);
+        // tall enough for the whole section: what is scrolled away is not looked for
+        window.set_size(slint::PhysicalSize::new(width, 2000));
+        crate::keys_tests::draw(&window);
+        assert!(shows("Always send by hand"), "{width}");
+        assert!(by_id("SettingsSheet::category-button").is_some(), "{width}: the sections");
         app.set_sheet(0);
         crate::keys_tests::draw(&window);
     }
@@ -357,5 +404,635 @@ fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), 
     }
     assert!(std::fs::read_to_string(dir.path().join("new.txt"))?.lines().any(|line| line == "view=simple"));
     app.hide()?;
+    Ok(())
+}
+
+/// The time the check took stands in the header whole, in every language and
+/// window: it was once cut off in Russian.
+#[test]
+fn the_time_of_the_check_is_never_cut_off() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_time_of_the_check_is_never_cut_off");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.set_wallet_name("A rather long wallet name".into());
+    app.set_verified_good(true);
+    app.show()?;
+    let gauge = app.global::<crate::ui::Gauge>();
+    gauge.set_timing(false);
+    for language in ["en", "ru", "de", "fr", "es", "tr", "ja", "ko", "zh"] {
+        crate::set_language(&app, language);
+        for seconds in [7, 274, 3599, 43_199] {
+            let clock = crate::live::span_words(seconds);
+            gauge.set_clock(clock.as_str().into());
+            let width_at = |width: u32| -> Result<f32, Box<dyn std::error::Error>> {
+                window.set_size(slint::PhysicalSize::new(width, 860));
+                crate::keys_tests::draw(&window);
+                let text = ElementHandle::find_by_element_type_name(&app, "Text")
+                    .find(|text| text.id().is_some_and(|id| id.ends_with("::status-text"))).ok_or("no state in the header")?;
+                let words = text.accessible_label().unwrap_or_default();
+                assert!(words.contains(&clock), "{language}/{width}: {words:?} does not tell {clock:?}");
+                Ok(text.size().width)
+            };
+            for (whole, windows) in [(1900, vec![980, 1000, 1280]), (979, vec![780, 900])] {
+                let needs = width_at(whole)?;
+                for width in windows {
+                    let has = width_at(width)?;
+                    assert!(has + 0.5 >= needs, "{language}/{width}: {clock:?} has {has} of {needs}");
+                }
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// People who have published their contact are a tab of the board, beside the
+/// listings, and its name fits in every language.
+#[test]
+fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::people_are_a_tab_of_the_board");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    let tab = |name: &str| ElementHandle::find_by_element_id(&app, &format!("BoardTabs::board-{name}")).next().ok_or_else(|| format!("no tab {name}"));
+    for (width, phone) in [(360u32, true), (1280, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(slint::PhysicalSize::new(width, 860));
+        for language in ["en", "ru", "de", "fr", "es", "tr", "ja", "ko", "zh"] {
+            crate::set_language(&app, language);
+            market.invoke_open_service(1);
+            crate::keys_tests::draw(&window);
+            let (feed, people) = (tab("feed")?, tab("people")?);
+            assert_eq!((feed.accessible_checked(), people.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
+            assert!(people.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
+            people.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(market.get_people() && market.get_tab() == 1, "{language}/{width}");
+            assert_eq!(tab("people")?.accessible_checked(), Some(true), "{language}/{width}");
+            tab("feed")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!market.get_people(), "{language}/{width}");
+        }
+        market.set_modules_open(false);
+        crate::keys_tests::draw(&window);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The simple view keeps the right part folded; what waits stands with the
+/// money then. The choice is kept, and the detailed view has no such handle.
+#[test]
+fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_right_part_folds_and_what_waits_stays_in_sight");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<Settings>();
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let cards = || ElementHandle::find_by_element_type_name(&app, "WaitingCard").filter(|card| card.size().width > 1.).collect::<Vec<_>>();
+    let handle = || by_id("Dashboard::side-handle").ok_or("no handle");
+    for width in [780u32, 1000, 1280, 1920] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        for waiting in [false, true] {
+            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }] } else { vec![] }));
+            crate::keys_tests::draw(&window);
+            let folded = handle()?;
+            assert_eq!(folded.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
+            assert!(folded.absolute_position().x + folded.size().width <= width as f32, "{width}");
+            let pane = by_id("Dashboard::people-scroll");
+            assert!(pane.is_none_or(|pane| pane.size().width < 1.), "{width}: folded");
+            let card = cards().into_iter().find(|card| card.absolute_position().x + card.size().width <= width as f32).ok_or("what waits is out of sight")?;
+            assert!(card.absolute_position().x + card.size().width <= folded.absolute_position().x + 0.5, "{width}: under the handle");
+            assert!(card.absolute_position().y + card.size().height < 900., "{width}");
+            folded.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(settings.get_side_open() && std::fs::read_to_string(&path)?.lines().any(|line| line == "side=open"), "{width}: kept");
+            assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: open");
+            handle()?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
+        }
+        // the contact card needs the right part, and gives it back
+        by_id("Dashboard::flow-details").ok_or("no card button")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: the contact card");
+        handle()?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert_eq!(handle()?.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
+        settings.set_detailed(true);
+        crate::keys_tests::draw(&window);
+        assert!(handle().is_err() && by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: detailed");
+        settings.set_detailed(false);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn a_press_turns_the_price_from_usdt_to_btc() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_press_turns_the_price_from_usdt_to_btc");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(slint::PhysicalSize::new(1280, 900));
+    let market = app.global::<crate::ui::Marketplace>();
+    let rate = || ElementHandle::find_by_element_id(&app, "Dashboard::flow-rate").next();
+    let settle = || for _ in 0..30 {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    crate::keys_tests::draw(&window);
+    assert!(rate().is_none(), "no price, no tile");
+    market.set_price_line("0.0139 USDT".into());
+    settle();
+    let one = rate().ok_or("no price")?;
+    assert_eq!(one.accessible_label().as_deref(), Some("1 GRIN ≈ 0.0139 USDT"));
+    one.invoke_accessible_default_action();
+    settle();
+    assert!(!app.global::<Settings>().get_rate_btc(), "one market: nothing to turn to");
+    market.set_price_btc("0.00000018 BTC".into());
+    for (words, kept) in [("1 GRIN ≈ 0.00000018 BTC", true), ("1 GRIN ≈ 0.0139 USDT", false)] {
+        rate().ok_or("no price")?.invoke_accessible_default_action();
+        settle();
+        let now = rate().ok_or("no price")?;
+        assert_eq!(now.accessible_label().as_deref(), Some(words));
+        assert!(now.absolute_position().x + now.size().width <= 1280., "{words}");
+        assert_eq!(std::fs::read_to_string(&path)?.lines().any(|line| line == "rate=btc"), kept, "{words}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_worth_of_the_balance_and_the_calculator() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_worth_of_the_balance_and_the_calculator");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    // one input, two outputs and one kernel, by the weights of the network
+    assert_eq!(fly_safe_display::parse_amount(&market.get_usual_fee()).ok(), Some((1 + 2 * 21 + 3) * 500_000));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let words = |id: &str| by_id(id).and_then(|it| it.accessible_label()).map(|label| label.to_string());
+    let draw = || crate::keys_tests::draw(&window);
+    window.set_size(slint::PhysicalSize::new(1280, 900));
+    draw();
+    assert!(by_id("Dashboard::rate-more").is_none(), "no price: nothing to count with");
+    market.set_price_line("0.0139 USDT".into());
+    market.set_price_btc("0.00000018 BTC".into());
+    market.set_last_usdt("0.0139".into());
+    market.set_last_btc("0.00000018".into());
+    crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
+    draw();
+    by_id("Dashboard::rate-more").ok_or("no sign")?.invoke_accessible_default_action();
+    draw();
+    assert_eq!(words("RateCard::worth-usdt").as_deref(), Some("≈ 0.335 USDT"));
+    assert_eq!(words("RateCard::worth-btc").as_deref(), Some("≈ 0.00000434 BTC"));
+    assert_eq!(words("RateCard::worth-fee").as_deref(), Some("0.023 GRIN ≈ 0.000319 USDT"));
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("0.0139 USDT"), "one GRIN at the price of the market");
+    // the price follows the market until a person writes their own
+    market.set_last_usdt("0.02".into());
+    draw();
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("0.02 USDT"));
+    // the amount is chosen when the card opens: what is typed takes its place
+    for key in ["2", "5", "0"] { app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.into() }); }
+    draw();
+    assert_eq!(words("RateCard::worth-result").as_deref(), Some("5 USDT"), "250 at 0.02");
+    // the sign stands after the words of the price, on both sides of it
+    for btc in [false, true] {
+        app.global::<Settings>().set_rate_btc(btc);
+        for _ in 0..30 { slint::platform::update_timers_and_animations(); draw(); std::thread::sleep(std::time::Duration::from_millis(20)); }
+        let (text, sign) = (by_id("Dashboard::rate-text").ok_or("no words")?, by_id("Dashboard::rate-more").ok_or("no sign")?);
+        assert!(text.size().width > 120. && text.absolute_position().x + text.size().width <= sign.absolute_position().x, "{btc}: the sign is over the price");
+    }
+    app.global::<Settings>().set_rate_btc(false);
+    // a concealed balance is not told by its worth
+    app.global::<crate::ui::Money>().set_concealed(true);
+    draw();
+    for id in ["RateCard::worth-usdt", "RateCard::worth-btc"] { assert!(words(id).is_some_and(|it| it.contains("••••••") && !it.contains("0.")), "{id}"); }
+    app.global::<crate::ui::Money>().set_concealed(false);
+    crate::live::show_money(&app, None);
+    draw();
+    assert_eq!(words("RateCard::worth-usdt").as_deref(), Some("—"), "an unknown balance is not zero");
+    // every language and width: the card is inside the window and its rows inside the card
+    crate::live::show_money(&app, Some((99_999_999_123_456_789, 0, 0, 0, false)));
+    for code in ["", "ru", "de", "fr", "es", "tr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(code)?;
+        for (width, height) in [(780, 620), (1280, 860)] {
+            window.set_size(slint::PhysicalSize::new(width, height));
+            draw();
+            let card = by_id("Dashboard::worth-card").ok_or("no card")?;
+            let (left, top) = (card.absolute_position().x, card.absolute_position().y);
+            let (right, bottom) = (left + card.size().width, top + card.size().height);
+            assert!(left >= 0. && right <= width as f32 && bottom <= height as f32, "{code} {width}: {left} {right} {bottom}");
+            for id in ["RateCard::worth-usdt", "RateCard::worth-btc", "RateCard::worth-fee", "RateCard::worth-result"] {
+                let row = by_id(id).ok_or(id.to_owned())?;
+                assert!(row.absolute_position().x >= left && row.absolute_position().x + row.size().width <= right, "{code} {width} {id}");
+            }
+        }
+    }
+    slint::select_bundled_translation("")?;
+    app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+    draw();
+    assert!(!market.get_worth_open() && by_id("Dashboard::worth-card").is_none(), "Escape closes it");
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_exchange_counts_what_an_amount_takes_from_the_book");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
+    let depth = Rc::new(Cell::new(400));
+    let book = depth.clone();
+    market.on_book_sweep(move |_, asset, buy, amount, _| {
+        let level = serde_json::json!([{"price": if buy { "0.00000020" } else { "0.00000010" }, "qty": book.get().to_string()}]);
+        fly_ui_rules::market::sweep(&serde_json::json!({"asks": level, "bids": level}), &asset, buy, &amount).map(|it| crate::ui::BookSweep {
+            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
+            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
+        }).unwrap_or_default()
+    });
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    let quote = |asset: &str, last: &str| crate::ui::ExchangeQuote { market: format!("GRIN-{asset}").into(), asset: asset.into(), last: last.into(), ..Default::default() };
+    market.set_quotes(crate::model(vec![quote("BTC", "0.00000015"), quote("USDT", "0.0139")]));
+    market.set_chosen(quote("BTC", "0.00000015"));
+    market.set_book_known(true);
+    market.set_exchange_open(true);
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let said = |id: &str| -> Option<String> {
+        by_id(id)?.query_descendants().match_type_name("MarketText").find_all().last()?.accessible_label().map(|it| it.to_string())
+    };
+    for (width, height) in [(360, 2400), (1280, 1600)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, height));
+        for code in ["", "ru", "de", "fr", "es", "tr", "zh", "ja", "ko"] {
+            slint::select_bundled_translation(code)?;
+            crate::keys_tests::draw(&window);
+            let card = by_id("ExchangeSheet::exchange-calculator").ok_or("no calculator")?;
+            for id in ["calc-amount", "calc-price", "calc-sum", "calc-buy", "calc-sell", "calc-total", "calc-average", "calc-last"] {
+                let it = by_id(&format!("ExchangeCalculator::{id}")).ok_or(id)?;
+                assert!(it.absolute_position().x >= card.absolute_position().x
+                    && it.absolute_position().x + it.size().width <= card.absolute_position().x + card.size().width, "{code} {width} {id}");
+            }
+        }
+        slint::select_bundled_translation("")?;
+        crate::keys_tests::draw(&window);
+        assert_eq!(said("ExchangeCalculator::calc-sum").as_deref(), Some("0.000015 BTC"), "100 at the last price");
+        assert_eq!(said("ExchangeCalculator::calc-total").as_deref(), Some("0.00002000 BTC"), "100 from the asks");
+        by_id("ExchangeCalculator::calc-sell").ok_or("no side")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert_eq!(said("ExchangeCalculator::calc-total").as_deref(), Some("0.00001000 BTC"), "100 to the bids");
+        by_id("ExchangeCalculator::calc-buy").ok_or("no side")?.invoke_accessible_default_action();
+        // a new reading of the book is counted at once
+        depth.set(50);
+        market.set_book_turn(market.get_book_turn() + 1);
+        crate::keys_tests::draw(&window);
+        assert!(by_id("ExchangeCalculator::calc-thin").is_some(), "the book is too thin and it is said");
+        assert_eq!(said("ExchangeCalculator::calc-total").as_deref(), Some("0.00001000 BTC"));
+        depth.set(400);
+        market.set_book_turn(market.get_book_turn() + 1);
+        // another pair, another price
+        market.set_chosen(quote("USDT", "0.0139"));
+        crate::keys_tests::draw(&window);
+        assert_eq!(said("ExchangeCalculator::calc-sum").as_deref(), Some("1.39 USDT"));
+        market.set_chosen(quote("BTC", "0.00000015"));
+        crate::keys_tests::draw(&window);
+        assert!(by_id("ExchangeCalculator::calc-thin").is_none());
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_size_of_the_window_outlives_a_restart() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_size_of_the_window_outlives_a_restart");
+    crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    let settings = app.global::<Settings>();
+    assert_eq!(settings.get_window_size(), "", "the first start");
+    settings.set_window_size("1000x900".into());
+    assert!(settings.invoke_save());
+    let again = App::new()?;
+    crate::wire_settings(&again, Some(path.clone()));
+    assert_eq!(again.global::<Settings>().get_window_size(), "1000x900");
+    // a damaged line gives the first size again and is not kept
+    std::fs::write(&path, "lang=en\nview=simple\nwindow=1x9999999\n")?;
+    let odd = App::new()?;
+    crate::wire_settings(&odd, Some(path.clone()));
+    assert_eq!(odd.global::<Settings>().get_window_size(), "");
+    Ok(())
+}
+
+#[test]
+fn delete_beside_a_file_leads_to_the_whole_wallet_and_its_password() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::delete_beside_a_file_leads_to_the_whole_wallet_and_its_password");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    let asked = Rc::new(Cell::new(0));
+    let count = asked.clone();
+    app.on_delete_wallet(move |_| count.set(count.get() + 1));
+    app.set_live(true);
+    app.set_files_path("C:/wallet".into());
+    app.set_storage_check_rows(crate::model(vec![crate::ui::StorageAccessRow { path: "C:/wallet/vault".into(), caption: "Encrypted wallet file".into() }]));
+    app.show()?;
+    let lines = || ElementHandle::find_by_element_id(&app, "PathLine::delete-place").collect::<Vec<_>>();
+    let settle = || for _ in 0..4 { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
+    for width in [360u32, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        app.set_page(0);
+        app.set_storage_check_open(true);
+        settle();
+        assert!(lines().is_empty(), "{width}: a locked wallet is not deleted from here");
+        app.set_page(1);
+        settle();
+        app.set_storage_check_open(true);
+        settle();
+        assert_eq!(lines().len(), 2, "{width}");
+        for line in lines() { assert!(line.absolute_position().x + line.size().width <= width as f32, "{width}"); }
+        lines().remove(0).invoke_accessible_default_action();
+        settle();
+        assert_eq!((app.get_sheet(), app.get_storage_check_open(), asked.get()), (7, false, 0), "{width}: nothing is deleted by the press");
+        let last = ElementHandle::find_by_element_id(&app, "SecuritySheet::delete-button").next().ok_or("the deletion is not open")?;
+        assert_eq!(last.accessible_enabled(), Some(false), "{width}: the words and the password first");
+        last.invoke_accessible_default_action();
+        assert_eq!(asked.get(), 0, "{width}");
+        app.set_sheet(0);
+        settle();
+        // opened in the usual way, the window starts with its first section again
+        app.set_sheet(7);
+        settle();
+        assert!(ElementHandle::find_by_element_id(&app, "SecuritySheet::delete-button").next().is_none(), "{width}");
+        app.set_sheet(0);
+        settle();
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_scene_beside_the_amount_moves_nothing_and_ends");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.set_balance("0.00".into());
+    app.show()?;
+    let (money, scene) = (app.global::<crate::ui::Money>(), app.global::<crate::ui::Scene>());
+    let run = |steps: u32| for _ in 0..steps {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    for width in [360u32, 890, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 960));
+        let id = if width == 360 { "BalanceAmount::balance-scene" } else { "Dashboard::flow-scene" };
+        let wide = || ElementHandle::find_by_element_id(&app, id).next().map_or(0., |it| it.size().width);
+        let send = || ElementHandle::find_by_accessible_label(&app, "Send").next().map(|it| it.absolute_position().y);
+        run(2);
+        let (idle, place) = (wide(), send());
+        assert!((1. ..40.).contains(&idle), "{width}: the bear only leans beside a calm balance: {idle}");
+        // a press makes it scratch its head and nothing else
+        let bear = ElementHandle::find_by_element_id(&app, "SyncScene::idle-bear").next().ok_or("no bear")?;
+        let (at, size) = (bear.absolute_position(), bear.size());
+        let position = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let (sheet, page) = (app.get_sheet(), app.get_page());
+        for event in [slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+            slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left }] { app.window().dispatch_event(event); }
+        run(2);
+        let mut presses = scene.get_tickles();
+        scene.set_tickles(0);
+        assert_eq!((app.get_sheet(), app.get_page(), wide(), send()), (sheet, page, idle, place), "{width}");
+        assert_eq!(std::mem::take(&mut presses), 1, "{width}");
+        money.set_looking(true);
+        run(4);
+        assert!(wide() > 100., "{width}: the bear");
+        assert_eq!(send(), place, "{width}: the buttons stay where they were");
+        let scene_end = ElementHandle::find_by_element_id(&app, id).next().map(|it| it.absolute_position().x + it.size().width);
+        assert!(scene_end.is_some_and(|end| end <= width as f32), "{width}");
+        // a long amount leaves no room: the amount is never pushed or cut for a scene
+        app.set_balance("123 456 789.123456789".into());
+        run(2);
+        if width != 1280 { assert_eq!(wide(), 0., "{width}: no room"); }
+        app.set_balance("0.00".into());
+        // given up, not finished: nobody is glad
+        money.set_looking(false);
+        run(3);
+        assert_eq!(wide(), idle, "{width}: a check that was given up");
+        money.set_looking(true);
+        run(3);
+        money.set_looking(false);
+        scene.set_found_turn(scene.get_found_turn() + 1);
+        run(3);
+        assert!(wide() > 100., "{width}: the last file is taken");
+        run(60);
+        assert_eq!(wide(), idle, "{width}: the last file is taken and the scene is over");
+        scene.set_block_turn(scene.get_block_turn() + 1);
+        run(4);
+        assert!(wide() > 100., "{width}: a block falls");
+        run(70);
+        assert_eq!(wide(), idle, "{width}: and has found its place");
+        for stage in 1..=6 {
+            scene.set_stage(stage);
+            money.set_looking(true);
+            run(3);
+            assert!(wide() > 100., "{width}: stage {stage}");
+            assert_eq!(send(), place, "{width}: stage {stage} moves nothing");
+            app.global::<Settings>().set_animations(false);
+            run(2);
+            assert_eq!(wide(), 0., "{width}: switched off at once");
+            money.set_looking(false);
+            scene.set_block_turn(scene.get_block_turn() + 1);
+            scene.set_plane_turn(scene.get_plane_turn() + 1);
+            run(2);
+            assert_eq!(wide(), 0., "{width}: nothing starts while it is off");
+            app.global::<Settings>().set_animations(true);
+            run(2);
+        }
+        scene.set_plane_turn(scene.get_plane_turn() + 1);
+        run(3);
+        assert!(wide() > 100., "{width}: the plane");
+        run(70);
+        assert_eq!(wide(), idle, "{width}: has flown off");
+        assert_eq!(send(), place, "{width}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_bear_on_the_name_covers_no_button_and_can_be_sent_away() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_bear_on_the_name_covers_no_button_and_can_be_sent_away");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    crate::set_language(&app, "en");
+    app.set_page(0);
+    app.set_has_profile(false);
+    app.show()?;
+    let run = |steps: u32| for _ in 0..steps {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    };
+    let bear = || ElementHandle::find_by_element_id(&app, "Login::login-bear").next();
+    for (width, height) in [(360u32, 640u32), (360, 800), (890, 960), (1280, 960)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, height));
+        run(2);
+        let create = || ElementHandle::find_by_accessible_label(&app, "Create a wallet").next().map(|it| it.absolute_position());
+        let place = create().ok_or("no way to create a wallet")?;
+        let it = bear().ok_or("no bear")?;
+        let (at, size) = (it.absolute_position(), it.size());
+        assert!(at.x >= 0. && at.y >= 0. && at.x + size.width <= width as f32, "{width}x{height}: {at:?}");
+        assert!(at.y + size.height < place.y, "{width}x{height}: over the button");
+        let position = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let before = app.global::<crate::ui::Scene>().get_tickles();
+        for event in [slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+            slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left }] { app.window().dispatch_event(event); }
+        run(2);
+        assert_eq!((app.global::<crate::ui::Scene>().get_tickles(), app.get_page()), (before + 1, 0), "{width}x{height}");
+        app.global::<Settings>().set_animations(false);
+        run(2);
+        assert!(bear().is_none() && create().is_some_and(|now| now == place), "{width}x{height}: gone, and nothing has moved");
+        app.global::<Settings>().set_animations(true);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.global::<crate::ui::Device>().set_phone(true);
+    app.show()?;
+    window.set_size(slint::PhysicalSize::new(360, 800));
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_signed_in(true);
+    let quote = |asset: &str| crate::ui::ExchangeQuote { market: format!("GRIN-{asset}").into(), asset: asset.into(), ..Default::default() };
+    market.set_quotes(crate::model(vec![quote("BTC"), quote("USDT")]));
+    market.set_exchange_open(true);
+    for code in ["", "ru", "de", "fr", "es", "tr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(code)?;
+        for (phase, ready, route) in [("ready", true, "direct"), ("ready", true, "tor"), ("starting", false, "tor"), ("unavailable", false, "tor")] {
+            market.set_exchange_phase(phase.into());
+            market.set_exchange_ready(ready);
+            market.set_exchange_route(route.into());
+            crate::keys_tests::draw(&window);
+            let what = format!("{code} {phase} {route}");
+            let edge = |it: &ElementHandle| (it.absolute_position().x, it.absolute_position().x + it.size().width);
+            let chips: Vec<_> = ElementHandle::find_by_element_type_name(&app, "FilterChip")
+                .filter(|chip| chip.accessible_label().is_some_and(|label| label.starts_with("GRIN / "))).collect();
+            assert_eq!(chips.len(), 2, "{what}");
+            let refresh = ElementHandle::find_by_element_type_name(&app, "IconBtn")
+                .filter(|it| (it.absolute_position().y - chips[0].absolute_position().y).abs() < 12.)
+                .map(|it| edge(&it).0).fold(f32::MAX, f32::min);
+            assert!(chips.iter().all(|chip| edge(chip).1 <= refresh), "{what}: a pair is cut");
+            let account = ElementHandle::find_by_element_id(&app, "ExchangeSheet::narrow-account").next().ok_or("no account button")?;
+            assert!(account.absolute_position().y > chips[0].absolute_position().y + chips[0].size().height, "{what}: the second row");
+            assert!(edge(&account).1 <= 360. && account.size().width >= 44., "{what}: {:?}", edge(&account));
+        }
+    }
+    slint::select_bundled_translation("")?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_exchange_wears_the_mark_of_orkoswap() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_exchange_wears_the_mark_of_orkoswap");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    for width in [360u32, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 800));
+        for (whole, id, side) in [(true, "SheetHeader::title-mark", if width == 360 { 28. } else { 32. }), (false, "ExchangePanel::exchange-mark", 28.)] {
+            market.set_exchange_open(whole);
+            market.set_modules_view(2);
+            market.set_modules_open(!whole);
+            crate::keys_tests::draw(&window);
+            let mark = ElementHandle::find_by_element_id(&app, id).find(|mark| mark.size().width > 1.).ok_or(id)?;
+            assert_eq!((mark.size().width, mark.size().height), (side, side), "{width}: {id}");
+            let end = mark.absolute_position().x + side;
+            assert!(mark.absolute_position().x >= 0. && end <= width as f32, "{width}: {id}");
+        }
+        market.set_modules_open(false);
+        // the title of another window has no mark
+        app.set_sheet(1);
+        crate::keys_tests::draw(&window);
+        assert!(ElementHandle::find_by_element_id(&app, "SheetHeader::title-mark").next().is_none(), "{width}: another window");
+        app.set_sheet(0);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// A picture that is drawn cannot be the icon of a window later: Slint keeps
+/// it only on the graphics card. The icons have files of their own.
+#[test]
+fn icons_of_windows_are_never_drawn() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let mut windows = 0;
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|kind| kind != "slint") { continue; }
+        for line in std::fs::read_to_string(&path)?.lines().filter(|line| !line.trim_start().starts_with("//")) {
+            let icon = line.trim_start().starts_with("icon: ") && (line.contains("@image-url") || line.contains("BearMark."));
+            windows += usize::from(icon);
+            assert!(!icon || line.contains("/window") || line.contains("BearMark.window"), "{}: {line}", path.display());
+            assert!(!line.contains("images/window") || icon || line.contains("out property <image> window:"), "{}: {line}", path.display());
+        }
+    }
+    assert_eq!(windows, 4, "every window has its icon");
     Ok(())
 }

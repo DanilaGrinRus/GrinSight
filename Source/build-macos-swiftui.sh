@@ -1,28 +1,33 @@
 #!/bin/bash
 # GrinSight for macOS with the SwiftUI window (ADR-073): builds the wallet's
-# programs and the window for Apple silicon, runs the tests of the window
+# programs and the window for the processor of this Mac (Apple silicon or
+# Intel, one package each), runs the tests of the window
 # against the packed programs, and makes GrinSight.app and a .dmg in
-# dist-macos/. The programs beside the window are the same as in
-# build-macos.sh, and so are the checks of what is packed. The bundle is
-# ad-hoc signed; Developer ID and notarization are separate.
+# dist-macos/. The bundle is ad-hoc signed; Developer ID and notarization are separate.
 # `build-macos-swiftui.sh window` stops after the window itself is compiled and
 # its own tests have passed: minutes instead of the whole release build.
-# Requires pre-staged inputs, Rust and Xcode (Swift 6).
+# Requires pre-staged inputs, Rust and Xcode 26 (Swift 6.2).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
 stage=${1:-all}
 case "$stage" in all|window) ;; *) echo "Usage: $0 [window]" >&2; exit 2;; esac
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "Requires macOS on Apple silicon." >&2; exit 2; }
+[[ $(uname -s) == Darwin ]] || { echo "Requires macOS." >&2; exit 2; }
+arch=$(uname -m)
 say() { echo "$(date +%H:%M:%S) $*"; }
 TOOLCHAIN=${TOOLCHAIN:-1.100.1}
-MINIMUM=14.0
-target=aarch64-apple-darwin
+MINIMUM=26.0 # also in apple/Package.swift
 OUT="$ROOT/dist-macos"
 version() { awk -v field="$1" -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs"; }
 VER=$(version display)
 mac_target=$(version mac)
-[[ "$mac_target" == macos-arm64 ]] || { echo "This window is for Apple silicon only." >&2; exit 2; }
+[[ "$mac_target" == macos-arm64 ]] || { echo "This window does not make $mac_target." >&2; exit 2; }
+# the tests run the packed programs, so each package is made on its own processor
+case "$arch" in
+  arm64) target=aarch64-apple-darwin ;;
+  x86_64) target=x86_64-apple-darwin; mac_target=macos-x64 ;;
+  *) echo "Unknown processor: $arch" >&2; exit 2 ;;
+esac
 with_exchange=${GRINSIGHT_WITH_EXCHANGE:-0}
 case "$with_exchange" in 0|1) ;; *) echo 'GRINSIGHT_WITH_EXCHANGE must be 0 or 1' >&2; exit 2;; esac
 host_features=
@@ -64,7 +69,7 @@ done
 build rules apple/core-ffi
 RELEASE="$CARGO_TARGET_DIR/$target/release"
 swift_package() { # build|test, configuration
-  xcrun swift "$1" -c "$2" --package-path "$ROOT/apple" --scratch-path "$CARGO_TARGET_DIR/swift-$2" --arch arm64 \
+  xcrun swift "$1" -c "$2" --package-path "$ROOT/apple" --scratch-path "$CARGO_TARGET_DIR/swift-$2" --arch "$arch" \
     -Xswiftc -warnings-as-errors -Xswiftc -file-prefix-map -Xswiftc "$ROOT=/build/grinsight" \
     -Xlinker "$RELEASE/libgrinsight_core_ffi.a"
 }
@@ -74,7 +79,7 @@ say "window: $(xcrun swift --version 2>/dev/null | head -1)"
 # tests that need the wallet are skipped here and run at the end
 swift_package test debug 2>&1 | tee -a "$LOG"
 swift_package build release 2>&1 | tee -a "$LOG"
-WINDOW="$CARGO_TARGET_DIR/swift-release/arm64-apple-macosx/release/GrinSight"
+WINDOW="$CARGO_TARGET_DIR/swift-release/$arch-apple-macosx/release/GrinSight"
 [[ -f "$WINDOW" ]] || { say "The window was not built"; exit 1; }
 if [[ "$stage" == window ]]; then say "the window is compiled"; exit 0; fi
 
@@ -102,7 +107,7 @@ pack "$RELEASE/fly-board" "$MACOS/bin/grinsight-board"
 if [[ "$with_exchange" == 1 ]]; then pack "$RELEASE/fly-exchange" "$MACOS/bin/grinsight-exchange"; fi
 pack "$RELEASE/fly-onion" "$MACOS/bin/grinsight-onion"
 strip "$MACOS/grinsight" "$MACOS/bin/"*
-bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" arm64
+bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "$arch"
 
 cp -R "$WORDS/out/"*.lproj "$RESOURCES/"
 for language in ru de fr zh-Hans ko ja tr es; do
@@ -165,7 +170,7 @@ if grep -Eq '[0-9]+ tests? skipped' "$OUT/swift-tests.log"; then say "A test aga
 codesign --verify --deep --strict "$APP"
 python3 "$ROOT/tools-release/check-webtunnel.py" "$MACOS/bin/lyrebird"
 for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
-  lipo "$program" -verify_arch arm64
+  lipo "$program" -verify_arch "$arch"
   [[ $(lipo -archs "$program" | wc -w) -eq 1 ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
 # Without the release tree the host uses the test board, whose key is public:

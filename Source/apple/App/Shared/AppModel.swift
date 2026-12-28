@@ -233,10 +233,12 @@ final class AppModel {
         openingCancelled = false
         attempt += 1
         let mine = attempt
+        let turn = generation
         defer {
             if mine == attempt {
                 isUnlocking = false
-                busy = false
+                // a new wallet process that is starting meanwhile clears this itself
+                if turn == generation { busy = false }
             }
         }
         do {

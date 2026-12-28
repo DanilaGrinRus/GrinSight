@@ -55,7 +55,7 @@ export component RowGroup inherits VerticalLayout {
         border-radius: Theme.corner(14px);
         background: Theme.card;
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         clip: true;
         VerticalLayout {
             @children
@@ -77,7 +77,7 @@ component RowSign inherits Rectangle {
     width: 32px;
     height: 32px;
     border-radius: 10px;
-    background: root.tint.with-alpha(0.13);
+    background: root.tint == Theme.accent ? Theme.wash(0.13) : root.tint.with-alpha(0.13);
     Icon { x: 8px; y: 8px; size: 16px; sign: root.sign; tint: root.tint; }
 }
 
@@ -168,9 +168,9 @@ export component NavItem inherits Rectangle {
     min-height: !root.compact && root.state != "" ? 52px : 44px;
     vertical-stretch: 0;
     border-radius: Theme.corner(12px);
-    background: root.selected ? Theme.accent.with-alpha(0.09) : area.has-hover ? Theme.soft : transparent;
+    background: root.selected ? Theme.wash(0.09) : area.has-hover ? Theme.soft : transparent;
     border-width: root.compact || root.selected ? 1px : 0px;
-    border-color: root.selected ? Theme.accent.with-alpha(0.35) : Theme.line;
+    border-color: root.selected ? Theme.chosen-edge : Theme.frame;
     accessible-role: button;
     accessible-checkable: true;
     accessible-checked: root.selected;

@@ -47,7 +47,7 @@ component NoticeToast inherits Rectangle {
     background: Theme.card;
     border-width: 1px;
     border-radius: Theme.corner(12px);
-    border-color: root.entry.sticky ? Theme.warn : Theme.line;
+    border-color: root.entry.sticky ? Theme.warn : Theme.frame;
     hover := TouchArea { clicked => { NoticeFeed.open(root.entry); } }
     HorizontalLayout {
         padding: 8px;

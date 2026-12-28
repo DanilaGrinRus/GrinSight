@@ -92,6 +92,7 @@ pub(super) fn show_market(app: &App) {
         )
     });
     m.set_book_known(book.is_some());
+    m.set_book_turn(m.get_book_turn().wrapping_add(1));
     let (asks, bids, share) = book.map_or((Vec::new(), Vec::new(), 0), |book| {
         (book.asks, book.bids, book.buy_share)
     });
@@ -111,6 +112,30 @@ pub(super) fn show_market(app: &App) {
     m.set_funds_base(held("GRIN"));
     m.set_funds_quote(held(&quote.asset));
     m.set_chosen(quote);
+}
+
+/// What an amount takes from the book kept here, all of it, while it is fresh.
+pub(super) fn book_sweep(market: &str, asset: &str, buy: bool, amount: &str) -> crate::ui::BookSweep {
+    let now = unix_now();
+    STATE.with_borrow(|state| {
+        let Some(detail) = state.market_details.get(market).filter(|row| fresh_book(row, now)) else {
+            return crate::ui::BookSweep { state: 3, ..Default::default() };
+        };
+        fly_ui_rules::market::sweep(detail, asset, buy, amount).map(|it| crate::ui::BookSweep {
+            state: if it.enough { 1 } else { 2 },
+            held: it.held.into(), total: it.total.into(), average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
+        }).unwrap_or_default()
+    })
+}
+
+/// The two sides of the price on the main page: USDT, or the first market
+/// there is, and BTC when that is another market with a price of its own.
+pub(super) fn price_sides(quotes: &[ExchangeQuote]) -> (String, String) {
+    let words = |quote: &ExchangeQuote| format!("{} {}", quote.last, quote.asset);
+    let priced = || quotes.iter().filter(|quote| !quote.last.is_empty());
+    let Some(first) = priced().min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT")) else { return Default::default() };
+    let other = priced().find(|quote| quote.asset == "BTC" && first.asset != "BTC").map(words);
+    (words(first), other.unwrap_or_default())
 }
 
 pub(super) fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
@@ -468,11 +493,16 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         })
         .collect::<Vec<_>>();
     // The tile on the main page: the last price, in USDT where the exchange has it
-    let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
-        .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
-        .map(|quote| format!("{} {}", quote.last, quote.asset))
-        .unwrap_or_default();
-    m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
+    let (tile, other) = if enabled { price_sides(&quotes) } else { Default::default() };
+    m.set_price_line(tile.into());
+    m.set_price_btc(other.into());
+    let last = |asset: &str| quotes.iter().find(|quote| enabled && quote.asset == asset && !quote.last.is_empty());
+    m.set_last_usdt(last("USDT").map(|quote| quote.last.clone()).unwrap_or_default());
+    m.set_last_btc(last("BTC").map(|quote| quote.last.clone()).unwrap_or_default());
+    // the time belongs to the trade whose price is shown; the time of a look at the market is not one
+    m.set_last_at(last("USDT").or_else(|| last("BTC"))
+        .filter(|quote| view::price_text(&quote.rate, &quote.asset).is_some_and(|price| price == quote.last.as_str()))
+        .map(|quote| quote.at.clone()).unwrap_or_default());
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     let held: Vec<ExchangeLine> = balances

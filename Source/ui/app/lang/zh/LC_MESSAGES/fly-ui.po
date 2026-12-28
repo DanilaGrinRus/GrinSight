@@ -3484,8 +3484,8 @@ msgstr "请关闭其他 GrinSight 实例后重试。"
 msgid "Could not open this profile. Search again."
 msgstr "无法打开此档案。请重新查找。"
 
-msgid "Check access"
-msgstr "检查访问权限"
+msgid "Check files"
+msgstr "检查文件"
 
 msgid "Choose a contact to open the conversation."
 msgstr "选择联系人以打开对话。"
@@ -4520,9 +4520,6 @@ msgstr "委托结果未知"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
-
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap 需要 Tor。交易所当前不可用。"
 
 msgid "Others, from other apps"
 msgstr "其他应用的公告"
@@ -12496,11 +12493,83 @@ msgstr "修复"
 msgid "All details"
 msgstr "全部详情"
 
-msgid "More settings"
-msgstr "更多设置"
-
-msgid "Fewer settings"
-msgstr "收起设置"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "收到回复后，钱包会自动批准付款。此后付款无法取消。在此之前请保持钱包解锁。"
+
+msgid "Theme"
+msgstr "主题"
+
+msgid "Changed by you"
+msgstr "您更改过的设置"
+
+msgid "Detailed view"
+msgstr "详细视图"
+
+msgid "Ready in {}"
+msgstr "用时 {}"
+
+msgid "Switch to Tor"
+msgstr "切换到 Tor"
+
+msgid "Switch to a direct connection"
+msgstr "切换到直连"
+
+msgid "Through Tor your IP is hidden, but everything loads more slowly."
+msgstr "经由 Tor 时您的 IP 不可见，但加载会更慢。"
+
+msgid "Open the side panel"
+msgstr "展开"
+
+msgid "Fold the side panel"
+msgstr "收起"
+
+msgid "What your GRIN is worth"
+msgstr "您的 GRIN 价值"
+
+msgid "All your GRIN"
+msgstr "您的全部 GRIN"
+
+msgid "Calculator"
+msgstr "计算"
+
+msgid "There is no fresh order book. Refresh the exchange data."
+msgstr "没有最新的订单簿。请刷新交易所数据。"
+
+msgid "The order book has only {} GRIN. The numbers below are for all of them."
+msgstr "订单簿中只有 {} GRIN。以下数字按全部计算。"
+
+msgid "Average price"
+msgstr "平均价格"
+
+msgid "The price will rise to"
+msgstr "价格将升至"
+
+msgid "The price will fall to"
+msgstr "价格将降至"
+
+msgid "By the order book as it stands now, before exchange fees."
+msgstr "按当前订单簿计算，未计交易所费用。"
+
+msgid "Without an address: a Slatepack text"
+msgstr "无需地址：Slatepack 文本"
+
+msgid "You pass the text on yourself, in any chat, and paste the reply here."
+msgstr "您自己通过任意聊天发送文本，然后把回复粘贴到这里。"
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "正在查找您的 GRIN"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "无法打开文件夹。"
+
+msgid "Animations"
+msgstr "动态效果"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "余额旁的小熊、新区块和付款的动态效果。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "钱包中已有一笔相同金额的付款。如果是为此请求支付的，请不要再次付款。如果不是，请再按一次“支付”。"

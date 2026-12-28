@@ -35,8 +35,10 @@ struct BoardView: View {
     @State private var others = false
     @State private var rows: [Wallet.Listing] = []
     @State private var chosen: String?
-    /// The conversation a deal was opened from.
-    @State private var thread: String?
+    /// The conversation a deal was opened from, and the listing it belongs to.
+    @State private var thread: (listing: String, dialog: String)?
+    /// Grows with every deal opened: the same one opened again is shown again.
+    @State private var opened = 0
     @State private var search = BoardSearch(words: "", place: "", category: "")
     @State private var order = Order.newest
     @State private var writing: StoredDraft?
@@ -71,7 +73,7 @@ struct BoardView: View {
                     SideBySide {
                         list(board)
                         if let listing = rows.first(where: { $0.id == chosen }) {
-                            ListingView(listing: listing, board: board, start: thread, again: { writing = StoredDraft(again: listing) }, reload: { await read(refresh: false) }).id(listing.id)
+                            ListingView(listing: listing, board: board, start: thread.flatMap { $0.listing == listing.id ? $0.dialog : nil }, opened: opened, again: { writing = StoredDraft(again: listing) }, reload: { await read(refresh: false) }).id(listing.id)
                         } else {
                             Text(L("Choose a listing")).foregroundStyle(Paint.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
@@ -186,7 +188,8 @@ struct BoardView: View {
     }
 
     private func open(_ deal: Deal) {
-        thread = deal.thread
+        thread = (deal.listing, deal.thread)
+        opened += 1
         chosen = deal.listing
         guard !rows.contains(where: { $0.id == deal.listing }) else { return }
         // it stands among the own listings or among the conversations
@@ -238,6 +241,7 @@ struct BoardView: View {
         while !Task.isCancelled && !session.ended {
             await read(refresh: refresh)
             refresh = false
+            if session.dealBook?.deals.isEmpty == false { await session.readDeals() }
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
@@ -289,6 +293,7 @@ struct ListingView: View {
     let board: Wallet.Board
     /// The conversation to show first.
     let start: String?
+    let opened: Int
     let again: () -> Void
     let reload: @MainActor () async -> Void
     @State private var dialogs = Wallet.Dialogs.none
@@ -326,6 +331,8 @@ struct ListingView: View {
         }
         .frame(minWidth: 320)
         .onAppear { if dialog == nil { dialog = start } }
+        // another deal of the listing that is open already
+        .onChange(of: opened) { if let start, start != dialog { choose(start) } }
         .task(id: dialog) { await follow() }
     }
 
@@ -368,7 +375,7 @@ struct ListingView: View {
         if dialogs.overflow { Hint(L("The queue filled up. Some replies may not have been saved.")) }
         if let next = dialogs.next {
             WorkButton(L("Open next conversation"), prominent: false) {
-                await act { if let admitted = try await session.wallet.admit(next, to: listing) { dialog = admitted } }
+                await act { if let admitted = try await session.wallet.admit(next, to: listing) { choose(admitted) } }
             }
         }
         if dialogs.list.count > 1 {
@@ -379,7 +386,7 @@ struct ListingView: View {
             }
         }
         if let current {
-            DealPanel(listing: listing, dialog: current) { line in draft = draft.isEmpty ? line : draft + " " + line }
+            DealPanel(listing: listing, dialog: current) { line in draft = draft.isEmpty ? line : draft + " " + line }.id(current.id)
             if olderBefore != nil || (older.isEmpty && current.older != nil) {
                 WorkButton(L("Load older replies"), prominent: false) { await loadOlder(current) }
             }
@@ -499,6 +506,8 @@ struct ListingView: View {
     private func read() async {
         guard let read = try? await session.wallet.dialogs(listing, selected: dialog, network: session.network), read != dialogs else { return }
         dialogs = read
+        // the one on the screen stays there when somebody else writes
+        if dialog == nil { dialog = read.list.first?.id } else if !read.list.contains(where: { $0.id == dialog }) { choose(read.list.first?.id) }
     }
 
     private func loadOlder(_ current: Wallet.Dialog) async {
@@ -527,9 +536,11 @@ struct ListingView: View {
     }
 
     private func send(_ dialog: Wallet.Dialog) async {
+        let typed = draft
         await act {
-            try await session.wallet.reply(draft.trimmingCharacters(in: .whitespacesAndNewlines), listing: listing, dialog: dialog, agreed: agreement)
-            draft = ""
+            try await session.wallet.reply(typed.trimmingCharacters(in: .whitespacesAndNewlines), listing: listing, dialog: dialog, agreed: agreement)
+            // what was typed meanwhile, or for another person, stays
+            if draft == typed { draft = "" }
         }
     }
 

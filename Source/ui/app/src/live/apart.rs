@@ -230,9 +230,10 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     // A request for GRIN in this window's conversation
     let asks = id.clone();
     let main = app.as_weak();
+    let target_window = window.as_weak();
     window.global::<crate::ui::PayRequest>().on_pay(move |link| {
-        let (Some(app), Some(key)) = (main.upgrade(), key_of(&asks)) else { return };
-        super::payment_request::pay(&app, &key, &link);
+        let (Some(app), Some(key), Some(window)) = (main.upgrade(), key_of(&asks), target_window.upgrade()) else { return };
+        window.set_error(super::payment_request::pay(&app, &key, &link).into());
         if app.get_sheet() == 1 { let _ = app.show(); }
     });
     let asks = id.clone();

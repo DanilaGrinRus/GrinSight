@@ -4,7 +4,7 @@ import { GuideSigns } from "guide-buttons.slint";
 
 component Tool inherits IconBtn {
     border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     ink: root.highlighted ? Theme.accent : Theme.muted;
     background: root.highlighted ? Theme.soft : transparent;
 }
@@ -26,7 +26,7 @@ component Sections inherits Rectangle {
     in property <int> tab;
     in property <bool> compact;
     callback navigate(int);
-    background: Theme.text.with-alpha(0.055);
+    background: Theme.veil(0.055);
     border-radius: 12px;
     min-width: 0px;
     GridLayout {
@@ -92,7 +92,7 @@ export component CenterHeader inherits Rectangle {
                 Rectangle {
                     width: 38px; height: 38px;
                     border-width: 1px;
-                    border-color: Theme.line-strong;
+                    border-color: Theme.frame-strong;
                     border-radius: 9px;
                     Icon { sign: GuideSigns.network; size: 20px; x: 9px; y: 9px; }
                 }

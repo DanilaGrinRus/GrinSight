@@ -56,13 +56,24 @@ impl Cache {
 
     pub fn save(&mut self, hash: Hash, id: SegmentIdentifier, bytes: &[u8]) -> io::Result<()> {
         fs::create_dir_all(&self.directory)?;
+        let path = self.path(hash, id);
+        // tempfile renames via Win32 directly, which stops at 260 characters unless
+        // the path is spelled out in full; see `kernel_history`
+        #[cfg(windows)]
+        let (directory, path) = {
+            let full = fs::canonicalize(&self.directory)?;
+            let path = full.join(path.file_name().ok_or_else(|| io::Error::other("missing segment name"))?);
+            (full, path)
+        };
+        #[cfg(not(windows))]
+        let directory = &self.directory;
         let mut stage = tempfile::Builder::new()
             .prefix("scan-")
             .rand_bytes(12)
             .suffix(".part")
-            .tempfile_in(&self.directory)?;
+            .tempfile_in(directory)?;
         stage.write_all(bytes)?;
-        stage.persist(self.path(hash, id))?;
+        stage.persist(path)?;
         self.available.insert((id.height, id.idx));
         Ok(())
     }
@@ -112,4 +123,20 @@ impl Cache {
         }
         Ok(())
     }
+}
+
+/// A portable folder can lie deep: the cache must work there too, not only seem to.
+#[cfg(test)]
+#[test]
+fn a_deep_folder_keeps_its_segments() -> io::Result<()> {
+    let base = tempfile::tempdir()?;
+    let deep = (0..5).fold(base.path().to_path_buf(), |path, _| path.join("d".repeat(60)));
+    let id = SegmentIdentifier { height: 11, idx: 3 };
+    let mut cache = Cache::new(&deep);
+    cache.save(Hash::default(), id, b"proofs")?;
+    assert!(cache.has(id) && fs::read(cache.path(Hash::default(), id))? == b"proofs");
+    // written over, as after a second download
+    cache.save(Hash::default(), id, b"again")?;
+    assert_eq!(fs::read(cache.path(Hash::default(), id))?, b"again");
+    Ok(())
 }

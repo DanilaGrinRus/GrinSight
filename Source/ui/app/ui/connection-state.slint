@@ -5,7 +5,7 @@ export enum SetupStage { hidden, automatic, sync, running, success, failed, dire
 export enum RouteChange {
     none, custom, address, sync, nostr, board-route, exchange-route,
     enable-board, enable-exchange, enable-board-direct, enable-exchange-direct,
-    allow-board, allow-exchange, glaux-resume,
+    allow-board, allow-exchange, glaux-resume, board-tor, exchange-tor,
 }
 
 export global ConnectionCheck {
@@ -29,6 +29,13 @@ export global ConnectionCheck {
             root.request = action;
         }
     }
+    // The button of the board and of the exchange: it always asks, both ways
+    public function ask-module(id: int, direct: bool) {
+        if root.reviewing || root.busy { return; }
+        root.reviewed-revision = root.route-revision;
+        root.request = id == 5 ? (direct ? RouteChange.board-route : RouteChange.board-tor)
+            : direct ? RouteChange.exchange-route : RouteChange.exchange-tor;
+    }
     // Called only for an explicit route choice, never by recovery or a status refresh.
     public function apply-route(action: RouteChange, accepted: bool) -> bool {
         if !accepted || root.busy { return false; }
@@ -39,6 +46,8 @@ export global ConnectionCheck {
         else if action == RouteChange.glaux-resume && root.can-resume-glaux { root.resume-glaux(accepted); }
         else if action == RouteChange.board-route { root.set-module-route(5, true, accepted); }
         else if action == RouteChange.exchange-route { root.set-module-route(2, true, accepted); }
+        else if action == RouteChange.board-tor { root.set-module-route(5, false, false); }
+        else if action == RouteChange.exchange-tor { root.set-module-route(2, false, false); }
         else { return false; }
         return true;
     }

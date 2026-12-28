@@ -848,6 +848,8 @@ fn load_thread(app: &App, before: Option<u64>) {
                 "" => threads.first(),
                 id => threads.iter().find(|(key, _)| *key == id),
             };
+            let at = chosen.and_then(|(id, _)| threads.iter().position(|(key, _)| key == id)).and_then(|at| i32::try_from(at).ok());
+            m.set_thread_at(at.unwrap_or(-1));
             if let Some((id, item)) = chosen {
                 select_thread(app, id);
                 m.set_thread_card(item.get("card").and_then(Value::as_str)
@@ -1042,6 +1044,7 @@ pub(super) fn clear(app: &App) {
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
+    m.set_worth_open(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
     m.set_hidden_offset(0);
@@ -2264,6 +2267,8 @@ fn wire_exchange(app: &App) {
         }
     });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
+    m.on_book_sweep(|market, asset, buy, amount, _| exchange_view::book_sweep(&market, &asset, buy, &amount));
+    m.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     m.on_order_total(|price, quantity, asset| {
         view::order_total(&price, &quantity, &asset).into()
     });

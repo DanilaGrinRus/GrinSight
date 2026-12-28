@@ -49,7 +49,7 @@ global ServiceSigns {
 component Methods inherits Rectangle {
     in property <int> selected: -1;
     callback choose(int);
-    background: Theme.card; border-width: 1px; border-color: Theme.line; border-radius: 13px;
+    background: Theme.card; border-width: 1px; border-color: Theme.frame; border-radius: 13px;
     VerticalLayout {
         padding: 2px;
         for method[i] in [4, 1, 2, 5, 0, 3]: row-item := Rectangle {
@@ -232,7 +232,7 @@ export component BearBridges inherits VerticalLayout {
             }
             if root.writable && root.edit && !root.masked: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 … cert=…"; text <=> BearTransport.own; box-height: 90px; }
             if root.lines.length > 0: Rectangle {
-                background: Theme.card; border-radius: 12px; border-color: Theme.line; border-width: 1px;
+                background: Theme.card; border-radius: 12px; border-color: Theme.frame; border-width: 1px;
                 VerticalLayout {
                     padding-left: 10px; padding-right: 10px;
                     for line[i] in root.lines: VerticalLayout {
@@ -476,7 +476,7 @@ export component BearRelays inherits VerticalLayout {
         }
     }
     Rectangle {
-        background: Theme.card; border-radius: 14px; border-color: Theme.line; border-width: 1px;
+        background: Theme.card; border-radius: 14px; border-color: Theme.frame; border-width: 1px;
         VerticalLayout {
             padding-left: 10px; padding-right: 10px;
             for relay[i] in BearTransport.relays: VerticalLayout {
