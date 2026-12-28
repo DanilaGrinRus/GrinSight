@@ -8,6 +8,7 @@
 //! bridges; there the service sees a Tor exit, so the country found the
 //! first way is named.
 use fly_chain_tips::moat::{self, Bridges, MoatError};
+use fly_paycore_chain_pipe::HelperStop;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
@@ -91,7 +92,8 @@ fn credentials(front: &str) -> Vec<u8> {
 
 /// A stream to the service through the meek SOCKS port and `front`.
 fn through_meek(meek: &Meek, front: &str, within: Duration) -> Option<TcpStream> {
-    let mut socket = TcpStream::connect_timeout(&meek.at, within).ok()?;
+    if HelperStop::stopped() { return None; }
+    let mut socket = HelperStop::watch(TcpStream::connect_timeout(&meek.at, within).ok()?).ok()?;
     socket.set_read_timeout(Some(within)).ok()?;
     socket.set_write_timeout(Some(within)).ok()?;
     // greeting: username and password only
@@ -145,6 +147,7 @@ fn by_cdn(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
     let mut last = MoatError::Connect;
     for (tried, front) in moat::FRONTS.into_iter().enumerate() {
         // One that never answers leaves the others their share of the time.
+        if HelperStop::stopped() { return Err(MoatError::Late); }
         let left = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
         let fronts = u32::try_from(moat::FRONTS.len().saturating_sub(tried)).unwrap_or(1).max(1);
         let left = left.checked_div(fronts).unwrap_or(left);
@@ -165,11 +168,14 @@ fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Dura
     std::fs::File::open(bridges_file).and_then(|f| f.take(60_001).read_to_string(&mut text)).map_err(|_| MoatError::Connect)?;
     let chosen = fly_chain_tor::TorBridges::parse(&text).map_err(|_| MoatError::Connect)?;
     let boot = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
-    let tor = fly_chain_tor::Tor::start_through(state, boot.min(Duration::from_secs(280)), &chosen, &fly_chain_tor::own_program())
+    let tor = fly_chain_tor::Tor::start_through_cancellable(
+        state, boot.min(Duration::from_secs(280)), &chosen, &fly_chain_tor::own_program(), HelperStop::callback(),
+    )
         .map_err(|_| MoatError::Connect)?;
     let open = || {
         let left = deadline.checked_duration_since(Instant::now())?;
-        tor.stream(moat::HOST, 443, left.min(Duration::from_secs(60))).ok()
+        let socket = tor.stream_cancellable(moat::HOST, 443, left.min(Duration::from_secs(60)), HelperStop::callback()).ok()?;
+        HelperStop::watch(socket).ok()
     };
     let socket = open().ok_or(MoatError::Connect)?;
     let left = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
@@ -178,36 +184,49 @@ fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Dura
 
 /// `moat-webtunnel …`: the lines on standard output, then `country=xx` when
 /// the service said it. Exit 0 with at least one line.
-pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
+pub fn run(args: &[String]) -> std::process::ExitCode {
+    std::process::ExitCode::from(run_to(args, &mut std::io::stdout().lock()))
+}
+
+/// [`run`] writing to `out`; its exit code. Also run inside the
+/// wallet's program, where no program may start another (iOS).
+pub fn run_to(args: &[String], out: &mut dyn Write) -> u8 {
     let seconds = |text: &str| text.parse::<u64>().ok().filter(|s| (10..=600).contains(s)).map(Duration::from_secs);
     let got = match args {
         [_, way, state, secs] if way == "cdn" => match seconds(secs) {
             Some(within) => by_cdn(state.as_ref(), within),
-            None => return std::process::ExitCode::from(2),
+            None => return 2,
         },
         [_, way, state, bridges, secs, rest @ ..] if way == "tor" && rest.len() <= 1 => match seconds(secs) {
             Some(within) => by_tor(state.as_ref(), bridges.as_ref(), rest.first().map(String::as_str), within),
-            None => return std::process::ExitCode::from(2),
+            None => return 2,
         },
-        _ => return std::process::ExitCode::from(2),
+        _ => return 2,
     };
     match got {
         Ok(bridges) if !bridges.lines.is_empty() => {
             for line in &bridges.lines {
-                println!("{line}");
+                if writeln!(out, "{line}").is_err() {
+                    return 1;
+                }
             }
             if let Some(country) = bridges.country {
-                println!("country={country}");
+                if writeln!(out, "country={country}").is_err() {
+                    return 1;
+                }
             }
-            std::process::ExitCode::SUCCESS
+            if out.flush().is_err() {
+                return 1;
+            }
+            0
         }
         Ok(_) => {
             eprintln!("{}", MoatError::None);
-            std::process::ExitCode::FAILURE
+            1
         }
         Err(error) => {
             eprintln!("{error}");
-            std::process::ExitCode::FAILURE
+            1
         }
     }
 }

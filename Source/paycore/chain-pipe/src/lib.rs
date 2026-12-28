@@ -33,6 +33,7 @@ pub mod stub;
 pub mod wire;
 mod kernel;
 
+pub use fly_paycore_pipe_link::HelperStop;
 pub use wire::{Config, MAX_FRAME, VERSION};
 
 use fly_paycore_chain_port::{plain_problem, ChainFeed, OldOutputs, Posted, Status, Step, Tip, Unknown, MAX_POINT_LEN, MAX_TX_LEN};

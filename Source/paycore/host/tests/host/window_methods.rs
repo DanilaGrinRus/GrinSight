@@ -76,6 +76,8 @@ fn every_method_of_the_swiftui_window_is_known() -> TestResult {
     // what the wallet says by itself, not what it is asked
     methods.remove("paycore.event");
     methods.remove("host.events_dropped");
+    // the first line of an iPhone's host, before any question (`device_key_line`)
+    methods.remove("host.device_key");
     assert!(methods.len() > 60, "only {} methods were found", methods.len());
     let mut host = Proc::start(HOST_TEST, &t.0, "shop", None)?;
     create(&mut host, PASS, &[])?;

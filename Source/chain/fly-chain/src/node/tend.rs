@@ -394,7 +394,7 @@ impl Node {
         for addr in silent {
             self.disconnected(addr, "the node has said nothing for too long");
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if changed {
             network_return::retry(&mut self.discovery, &mut self.candidates, now);
             self.network.probe.arm(now, heard_now);

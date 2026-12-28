@@ -80,6 +80,8 @@ mod senders;
 mod till;
 mod deals;
 mod other_coins;
+#[cfg(all(target_os = "ios", feature = "exchange-orkoswap"))]
+compile_error!("GrinSight for iOS must be built without the exchange module.");
 #[cfg(feature = "exchange-orkoswap")]
 mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
@@ -1789,7 +1791,7 @@ impl Host {
         };
         let p = request.params.unwrap_or_default();
         let result = match method {
-            #[cfg(any(target_os = "android", feature = "test-chain"))]
+            #[cfg(any(target_os = "android", target_os = "ios", feature = "test-chain"))]
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
                 if let Some(wallet) = &self.runner {
@@ -2119,6 +2121,13 @@ fn phase_name(phase: Phase) -> &'static str {
         Phase::Ready => "ready",
         Phase::Down => "down",
     }
+}
+
+/// iOS: the wallet process in the form a program that may not start
+/// others runs it on a thread of its own (`fly_host_link::EmbeddedHost`):
+/// the product setup, its arguments, standard input and output.
+pub fn embedded(args: Vec<String>, input: Box<dyn std::io::Read + Send>, output: Box<dyn Write + Send>) -> u8 {
+    run(Setup::product(), &args, std::io::BufReader::new(input), output)
 }
 
 /// Run the host: read requests from `input` until it ends, write answers

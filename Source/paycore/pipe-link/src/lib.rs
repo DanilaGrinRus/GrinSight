@@ -28,6 +28,9 @@
     missing_docs
 )]
 
+mod helper_stop;
+pub use helper_stop::HelperStop;
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 #[cfg(not(target_os = "android"))]
@@ -176,6 +179,32 @@ impl<'a> Cut<'a> {
     pub fn done(&self) -> bool {
         self.0.is_empty()
     }
+}
+
+/// A helper program built into this one: what its `main` does, given its
+/// arguments, standard input and standard output; it returns its exit code.
+/// Used where no program may start another (iOS): the wallet's helpers then
+/// run on threads of the one program, over pipes, as their processes would.
+pub type Embedded = fn(Vec<String>, Box<dyn Read + Send>, Box<dyn Write + Send>) -> u8;
+
+static EMBEDDED: std::sync::OnceLock<Vec<(&'static str, Embedded)>> = std::sync::OnceLock::new();
+
+/// Name the helpers built into this program, by the name of the program
+/// each stands for (`fly-chain`, `fly-mailbox`, …); once, at the start.
+/// A helper named here is started on a thread instead of as a process.
+pub fn embed(helpers: Vec<(&'static str, Embedded)>) -> bool {
+    EMBEDDED.set(helpers).is_ok()
+}
+
+/// The helper built in for `program`, by its file name without a folder, a
+/// `lib` in front or an ending (`libfly_chain.so` and `fly-chain.exe` are
+/// both `fly-chain`).
+pub fn embedded(program: &Path) -> Option<Embedded> {
+    let helpers = EMBEDDED.get()?;
+    let name = program.file_name()?.to_str()?;
+    let name = name.strip_prefix("lib").unwrap_or(name);
+    let name = name.split('.').next().unwrap_or(name).replace('_', "-");
+    helpers.iter().find(|(known, _)| *known == name).map(|(_, entry)| *entry)
 }
 
 /// The wallet's end of a link to a helper that has reported ready.
@@ -337,6 +366,11 @@ impl Link {
         start: Duration,
         max_frame: usize,
     ) -> Result<Starting, String> {
+        // iOS: a helper built into this program runs on a thread of
+        // its own, spoken to over a pair of pipes, as its process would be
+        if let Some(entry) = embedded(program) {
+            return Self::embedded_begin(entry, args, hello, version, start, max_frame);
+        }
         #[cfg(target_os = "android")]
         let (mut child, stdin, stdout, start) = {
             let began = Instant::now();
@@ -410,6 +444,33 @@ impl Link {
                 Err(e)
             }
         }
+    }
+
+    fn embedded_begin(
+        entry: Embedded,
+        args: &[&str],
+        hello: &mut [u8],
+        version: u8,
+        start: Duration,
+        max_frame: usize,
+    ) -> Result<Starting, String> {
+        let pipes = std::io::pipe().and_then(|to| std::io::pipe().map(|from| (to, from)));
+        let Ok(((helper_in, to_helper), (from_helper, helper_out))) = pipes else {
+            wipe(hello);
+            return Err("the helper could not be started".to_string());
+        };
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+        let started = std::thread::Builder::new()
+            .name("fly-embedded-helper".into())
+            .spawn(move || {
+                // the helper ends when its input closes, as a process does
+                let _ = entry(args, Box::new(helper_in), Box::new(helper_out));
+            });
+        if started.is_err() {
+            wipe(hello);
+            return Err("the helper could not be started".to_string());
+        }
+        Self::connect_begin(from_helper, to_helper, hello, version, start, max_frame)
     }
 
     /// Process id of the helper, if this link started it.

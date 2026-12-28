@@ -13,6 +13,7 @@ members = [
 ]
 # Library/test workspaces retain independent testing and feature selection.
 exclude = [
+    "ios",
     "chain/gpu-point",
     "chain/headers",
     "chain/history-verify",

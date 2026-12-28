@@ -3,7 +3,8 @@
 //! Print `key=<hex>` followed by `relay=<wss://…>` lines on success.
 //! Report failures on standard error.
 use fly_chain_tips::nip05::{self, Name, Nip05Error};
-use std::io::Read;
+use fly_paycore_chain_pipe::HelperStop;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -17,37 +18,42 @@ fn ask(text: &str, state: &Path, bridges_file: &Path, within: Duration) -> Resul
     let chosen = if bridges.trim().is_empty() { fly_chain_tor::TorBridges::none() }
         else { fly_chain_tor::TorBridges::parse(&bridges).map_err(|_| Nip05Error::Connect)? };
     let boot = deadline.checked_duration_since(Instant::now()).ok_or(Nip05Error::Late)?;
-    let tor = fly_chain_tor::Tor::start_through(state, boot.min(Duration::from_secs(280)), &chosen, &fly_chain_tor::own_program())
+    let tor = fly_chain_tor::Tor::start_through_cancellable(
+        state, boot.min(Duration::from_secs(280)), &chosen, &fly_chain_tor::own_program(), HelperStop::callback(),
+    )
         .map_err(|_| Nip05Error::Connect)?;
     let left = deadline.checked_duration_since(Instant::now()).ok_or(Nip05Error::Late)?;
-    let socket = tor.stream(&name.domain, 443, left.min(Duration::from_secs(60))).map_err(|_| Nip05Error::Connect)?;
+    let socket = tor.stream_cancellable(&name.domain, 443, left.min(Duration::from_secs(60)), HelperStop::callback())
+        .map_err(|_| Nip05Error::Connect)?;
+    let socket = HelperStop::watch(socket).map_err(|_| Nip05Error::Connect)?;
     nip05::lookup(socket, &name, deadline)
 }
 
-pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
-    let [_, name, state, bridges, secs] = args else { return std::process::ExitCode::from(2) };
+/// Resolve one NIP-05 name through Tor and write the key and relay hints to the caller.
+pub fn run(args: &[String], source: impl Read, mut output: impl Write) -> u8 {
+    let [_, name, state, bridges, secs] = args else { return 2 };
     let Some(within) = secs.parse::<u64>().ok().filter(|s| (10..=600).contains(s)).map(Duration::from_secs) else {
-        return std::process::ExitCode::from(2);
+        return 2;
     };
     // The wallet uses stdin so a contact's name never appears on a command line.
     let mut input = String::new();
     let name = if name == "-" {
-        if std::io::stdin().take(321).read_to_string(&mut input).is_err() || input.len() > 320 {
-            return std::process::ExitCode::from(2);
+        if source.take(321).read_to_string(&mut input).is_err() || input.len() > 320 {
+            return 2;
         }
         input.as_str()
     } else { name.as_str() };
     match ask(name, state.as_ref(), bridges.as_ref(), within) {
         Ok(found) => {
-            println!("key={}", found.key);
+            if writeln!(output, "key={}", found.key).is_err() { return 1; }
             for relay in &found.relays {
-                println!("relay={relay}");
+                if writeln!(output, "relay={relay}").is_err() { return 1; }
             }
-            std::process::ExitCode::SUCCESS
+            if output.flush().is_ok() { 0 } else { 1 }
         }
         Err(error) => {
             eprintln!("{error}");
-            std::process::ExitCode::FAILURE
+            1
         }
     }
 }

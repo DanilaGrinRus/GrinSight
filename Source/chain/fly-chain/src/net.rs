@@ -4,6 +4,7 @@
 //! the Tor route resolves names and opens streams via the same Tor client.
 //! Direct sockets are used only for the authorized direct route and for
 //! explicitly invoked standalone chain diagnostics.
+use fly_paycore_chain_pipe::HelperStop;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -77,7 +78,9 @@ impl Route {
     }
 
     pub(crate) fn probe_tor(directory: PathBuf, bridges: fly_chain_tor::TorBridges, within: Duration) -> Result<Self, fly_chain_tor::TorError> {
-        let tor = fly_chain_tor::Tor::start_through(&directory, within, &bridges, &fly_chain_tor::own_program())?;
+        let tor = fly_chain_tor::Tor::start_through_cancellable(
+            &directory, within, &bridges, &fly_chain_tor::own_program(), HelperStop::callback(),
+        )?;
         Ok(Self::tor_state(directory, Some(bridges), within, TorState::Probe(Arc::new(tor))))
     }
 
@@ -274,12 +277,14 @@ impl TorRoute {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         let tor = self.client(deadline, cancelled)?;
-        let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancelled);
+        let stopped = || HelperStop::stopped() || cancelled.is_some_and(|check| check());
+        let cancel = if HelperStop::current().is_some() { Some(&stopped as &dyn Fn() -> bool) } else { cancelled };
+        let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancel);
         // A missing optional service is not evidence that the Tor route failed.
         if !is_onion(host) {
             self.record_result(&tor, result.as_ref().err().copied());
         }
-        result.map_err(io::Error::other)
+        HelperStop::watch(result.map_err(io::Error::other)?)
     }
 
     fn resolve(self: &Arc<Self>, host: &str, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<Vec<IpAddr>> {
@@ -289,7 +294,9 @@ impl TorRoute {
         }
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         let tor = self.client(deadline, cancelled)?;
-        let result = tor.resolve_cancellable(&host, remaining(deadline)?, cancelled);
+        let stopped = || HelperStop::stopped() || cancelled.is_some_and(|check| check());
+        let cancel = if HelperStop::current().is_some() { Some(&stopped as &dyn Fn() -> bool) } else { cancelled };
+        let result = tor.resolve_cancellable(&host, remaining(deadline)?, cancel);
         self.record_result(&tor, result.as_ref().err().copied());
         result.map_err(io::Error::other)
     }

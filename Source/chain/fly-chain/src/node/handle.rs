@@ -40,7 +40,7 @@ impl Node {
                 }
                 // the time the handshake took is not silence
                 heard.store(crate::adapter::heard_clock(), Ordering::Relaxed);
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
                 let probe = self.network.probe.finish(addr);
                 match peer {
                     Ok(peer) => {
@@ -56,7 +56,7 @@ impl Node {
                         let replacement = self.replacement_dial(addr);
                         let replace = self.checked_swap(addr, work, caps, bulk_only, now)
                             .filter(|_| peer.is_connected());
-                        #[cfg(target_os = "android")]
+                        #[cfg(any(target_os = "android", target_os = "ios"))]
                         let replace = replace.or_else(|| {
                             let marker = probe?;
                             if !peer.is_connected() || self.control_links().count() < self.target_peers(now)

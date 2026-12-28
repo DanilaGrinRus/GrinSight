@@ -32,6 +32,7 @@ pub mod stub;
 mod wire;
 mod publishing;
 
+pub use fly_paycore_pipe_link::HelperStop;
 pub use wire::{Config, MAX_FRAME, VERSION};
 
 use fly_paycore_mailbox::{Envelope, Incoming, Invitation, InvitationBatch, Mailbox, Published, MAX_CONTACTS, MAX_INVITATIONS};

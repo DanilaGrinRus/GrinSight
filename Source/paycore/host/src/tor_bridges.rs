@@ -18,27 +18,36 @@ use crate::checked::{Checked, TestResult};
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 /// Longest file taken, in bytes: what the start-up message carries.
 pub const MAX_FILE: usize = 60_000;
 /// What is passed on for a file that is there and cannot be used.
 pub const UNUSABLE: &str = "unusable";
 
-static FILE: OnceLock<PathBuf> = OnceLock::new();
+// Replaced at each start, as the wallet process may run more than
+// once in one program (iOS, where it is built in).
+static FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Names the file, once, at start.
+fn file() -> Option<PathBuf> {
+    FILE.lock().map(|f| f.clone()).unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+}
+
+/// Names the file at start.
 pub(crate) fn set_file(path: PathBuf) {
-    let _ = FILE.set(path);
+    match FILE.lock() {
+        Ok(mut f) => *f = Some(path),
+        Err(poisoned) => *poisoned.into_inner() = Some(path),
+    }
 }
 
 pub(crate) fn legacy_path(directory: &Path) -> PathBuf {
-    FILE.get().cloned().unwrap_or_else(|| directory.join("tor-bridges.txt"))
+    file().unwrap_or_else(|| directory.join("tor-bridges.txt"))
 }
 
 /// The text to pass on now: nothing when no file was named.
 pub fn text() -> String {
-    FILE.get().map(|path| read(path)).unwrap_or_default()
+    file().map(|path| read(&path)).unwrap_or_default()
 }
 
 /// The text of the file `path` to pass on: nothing when there is no such

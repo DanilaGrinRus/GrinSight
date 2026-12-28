@@ -543,6 +543,10 @@ fn listing_id(public: &str, identifier: &str) -> Result<String, HostFail> {
 }
 
 fn helper() -> Option<PathBuf> {
+    // iOS: built into the program, the helper has no file of its own
+    if fly_paycore_pipe_link::embedded(std::path::Path::new("fly-board")).is_some() {
+        return Some(PathBuf::from("fly-board"));
+    }
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
     ["fly-board", "grinsight-board", "libfly_board.so"].into_iter()

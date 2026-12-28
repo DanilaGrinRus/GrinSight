@@ -2,6 +2,7 @@
 //! It passes through one selected Tor client and starts no wallet or chain.
 use crate::{accept, net::Route};
 use fly_chain_headers::Net;
+use fly_paycore_chain_pipe::HelperStop;
 use fly_chain_tips::{Asker, Source};
 use std::io::Read;
 use std::path::Path;
@@ -91,26 +92,44 @@ pub fn probe_node_checked(net: Net, directory: &Path, bridges: &Path, peers: Vec
 fn probe_with_retry(deadline: Instant, pause: Duration, mut probe: impl FnMut(Instant) -> bool) -> bool {
     let now = Instant::now();
     let left = deadline.saturating_duration_since(now);
-    if left.is_zero() { return false; }
+    if left.is_zero() || HelperStop::stopped() { return false; }
     let first = now.checked_add(fly_chain_tor::first_attempt(left, pause)).unwrap_or(deadline);
     if probe(first) { return Instant::now() < deadline; }
     if remaining(deadline) <= pause { return false; }
-    std::thread::sleep(pause);
-    Instant::now() < deadline && probe(deadline) && Instant::now() < deadline
+    let Some(resume) = Instant::now().checked_add(pause) else { return false };
+    while !remaining(resume).is_zero() {
+        if HelperStop::stopped() { return false; }
+        std::thread::sleep(remaining(resume).min(Duration::from_millis(25)));
+    }
+    !HelperStop::stopped() && Instant::now() < deadline && probe(deadline) && Instant::now() < deadline
 }
 
 fn any_ready<T: Send + 'static>(candidates: Vec<T>, deadline: Instant, probe: impl Fn(T) -> bool + Clone + Send + 'static) -> bool {
     let (passed, result) = std::sync::mpsc::sync_channel(1);
+    // Endpoint workers have their own scope so the first valid header can
+    // stop the losing probes without cancelling the receipt to the UI.
+    let endpoints = HelperStop::default();
     for candidate in candidates {
+        if HelperStop::stopped() { break; }
+        let worker = endpoints.clone();
         let (probe, passed) = (probe.clone(), passed.clone());
         let _ = std::thread::Builder::new().name("fly-chain-probe-node".into()).spawn(move || {
-            if probe(candidate) {
+            if worker.run(|| !worker.cancelled() && probe(candidate)) {
                 let _ = passed.try_send(());
             }
         });
     }
     drop(passed);
-    result.recv_timeout(remaining(deadline)).is_ok() && Instant::now() <= deadline
+    let ready = loop {
+        if HelperStop::stopped() || remaining(deadline).is_zero() { break false; }
+        match result.recv_timeout(remaining(deadline).min(Duration::from_millis(25))) {
+            Ok(()) => break true,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break false,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    };
+    endpoints.cancel();
+    ready && !HelperStop::stopped() && Instant::now() <= deadline
 }
 
 fn peer_header(net: Net, route: &Route, peer: &str, deadline: Instant) -> bool {
@@ -125,7 +144,7 @@ fn peer_header(net: Net, route: &Route, peer: &str, deadline: Instant) -> bool {
     let genesis = net.genesis_hash();
     for addr in route.lookup_within(peer, Some(port), remaining(deadline)) {
         let within = remaining(deadline);
-        if within.is_zero() {
+        if within.is_zero() || HelperStop::stopped() {
             return false;
         }
         let Ok(mut session) = Session::connect_within(route, addr, genesis, 1, 0, within) else { continue };
@@ -140,7 +159,9 @@ fn peer_header(net: Net, route: &Route, peer: &str, deadline: Instant) -> bool {
 
 fn coherent_header(asker: &Asker, source: &Source, deadline: Instant) -> bool {
     let within = remaining(deadline);
+    if HelperStop::stopped() { return false; }
     let Ok(answer) = asker.ask(source, within) else { return false };
+    if HelperStop::stopped() { return false; }
     let within = remaining(deadline);
     asker.ask_header_at(source, &[], answer.said.height, within)
         .is_ok_and(|header| header == answer.said)
@@ -163,6 +184,23 @@ mod tests {
             assert!(matches!(custom.as_slice(), [Candidate::Peer(name)] if name == "own.example:3400"));
             assert!(super::candidates(net, vec!["http://invalid.example".into()], source).is_empty());
         }
+    }
+
+    #[test]
+    fn cancellation_blocks_an_endpoint_retry_and_a_new_worker() {
+        use std::time::{Duration, Instant};
+        let token = super::HelperStop::default();
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut attempts = 0;
+        token.run(|| {
+            assert!(!super::probe_with_retry(end, Duration::ZERO, |_| {
+                attempts += 1;
+                token.cancel();
+                false
+            }));
+            assert!(!super::any_ready(vec![()], end, |_| true));
+        });
+        assert_eq!(attempts, 1);
     }
 
     #[test]

@@ -3775,6 +3775,7 @@ dependencies = [
  "fly-paycore-guard-os",
  "fly-paycore-keys",
  "fly-paycore-mailbox",
+ "fly-paycore-pipe-link",
  "fly-paycore-store",
  "fly-paycore-wallet",
  "getrandom 0.2.17",

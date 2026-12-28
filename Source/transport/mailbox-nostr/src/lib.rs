@@ -18,6 +18,8 @@
 
 mod invitations;
 pub mod store;
+pub mod helper;
+pub mod probe;
 
 use fly_nostr::nostr::contact_session::{
     seal_chat, seal_payment, ContactSession, Note, Publication, SessionError, MAX_DEFERRED,

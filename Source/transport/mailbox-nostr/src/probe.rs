@@ -1,15 +1,18 @@
-//! One-shot, identity-free certificate-verified WSS reachability.
+//! One-shot, identity-free certificate-verified WSS reachability: the
+//! `probe-relay` and `probe-relays` commands of the transport program.
+//! In the library, so that the wallet's program runs them where no
+//! program may start another (iOS).
 use fly_nostr::nostr::tor_transport;
 use ::nostr::prelude::Url;
+use fly_paycore_mailbox_pipe::HelperStop;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::process::ExitCode;
 use std::time::Duration;
 
 const MAX_ENDPOINT: usize = 512;
-const MAX_RELAYS: usize = fly_mailbox_nostr::MAX_RELAYS * 2;
+const MAX_RELAYS: usize = crate::MAX_RELAYS * 2;
 const MAX_RELAY_INPUT: usize = MAX_RELAYS * (MAX_ENDPOINT + 2);
 const MAX_BRIDGE_INPUT: usize = 60_000;
 const MAX_SECONDS: u64 = 300;
@@ -40,6 +43,19 @@ fn relay_urls(text: &str, timeout: Duration) -> Option<Vec<(u16, Url)>> {
     (!urls.is_empty()).then_some(urls)
 }
 
+// Keep one pinned future across polls. Dropping it cancels bootstrap or
+// drops the JoinSet and aborts pending connection attempts and retries.
+async fn while_active<F: std::future::Future>(stop: Option<HelperStop>, work: F) -> Option<F::Output> {
+    let Some(stop) = stop else { return Some(work.await) };
+    let mut work = std::pin::pin!(work);
+    while !stop.cancelled() {
+        if let Ok(result) = tokio::time::timeout(Duration::from_millis(25), work.as_mut()).await {
+            return (!stop.cancelled()).then_some(result);
+        }
+    }
+    None
+}
+
 async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, timeout: Duration, policy: Policy) -> Result<u16, fly_tor::TorError> {
     let deadline = tokio::time::Instant::now() + timeout;
     let tor = fly_tor::SharedTor::bootstrap_through(scratch, timeout, bridges).await?;
@@ -57,7 +73,13 @@ async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, time
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Policy { Full, Quick }
+/// How many answers to wait for within the probe deadline.
+pub enum Policy {
+    /// Wait for all relays.
+    Full,
+    /// Allow a short grace period after two successes.
+    Quick,
+}
 
 const GRACE: Duration = Duration::from_secs(4);
 type Attempts = tokio::task::JoinSet<(u16, Result<(), &'static str>)>;
@@ -119,18 +141,18 @@ fn configuration(scratch: &Path, bridge_file: &Path, seconds: &OsStr, input: imp
 
 /// An explicit measurement never switches routes. Return only bit numbers
 /// and WSS handshake times, keeping automatic-check receipts unchanged.
-pub(super) fn measure(scratch: &Path, bridge_file: &Path, seconds: &OsStr, direct: bool) -> ExitCode {
-    let Some((bridges, urls, timeout)) = configuration(scratch, bridge_file, seconds, std::io::stdin().lock()) else {
-        return ExitCode::from(2);
+pub fn measure(scratch: &Path, bridge_file: &Path, seconds: &OsStr, direct: bool, input: impl Read, mut output: impl Write) -> u8 {
+    let Some((bridges, urls, timeout)) = configuration(scratch, bridge_file, seconds, input) else {
+        return 2;
     };
-    if direct && !bridges.is_empty() { return ExitCode::from(2); }
+    if direct && !bridges.is_empty() { return 2; }
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() else {
-        return ExitCode::from(2);
+        return 2;
     };
-    runtime.block_on(async {
+    runtime.block_on(while_active(HelperStop::current(), async {
         let tor = if direct { None } else {
             let Ok(client) = fly_tor::SharedTor::bootstrap_through(scratch, timeout, &bridges).await else {
-                return ExitCode::from(1);
+                return 1;
             };
             Some(client)
         };
@@ -149,38 +171,59 @@ pub(super) fn measure(scratch: &Path, bridge_file: &Path, seconds: &OsStr, direc
         }
         while let Some(result) = tasks.join_next().await {
             if let Ok((bit, ms)) = result {
-                if writeln!(std::io::stdout().lock(), "{bit} {ms}").is_err() { return ExitCode::from(1); }
+                if writeln!(output, "{bit} {ms}").is_err() { return 1; }
             }
         }
-        ExitCode::SUCCESS
-    })
+        if output.flush().is_ok() { 0 } else { 1 }
+    })).unwrap_or(1)
 }
 
-pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, policy: Policy) -> ExitCode {
-    let Some((bridges, relays, timeout)) = configuration(scratch, bridge_file, seconds, std::io::stdin().lock()) else {
-        return ExitCode::from(2);
+/// The probe: the relays one a line on `input`; on `output` `relay-mask
+/// <bits>` (`all`) or `relay-ready`. Its exit code: 0, 1 when no relay
+/// answered (one relay asked for), 2 for wrong input, 3 when the bridge
+/// program failed.
+pub fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, policy: Policy, input: impl Read, mut output: impl Write) -> u8 {
+    let Some((bridges, relays, timeout)) = configuration(scratch, bridge_file, seconds, input) else {
+        return 2;
     };
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() else {
-        return ExitCode::from(2);
+        return 2;
     };
-    let result = match runtime.block_on(reach_relays(scratch, &bridges, relays, timeout, policy)) {
+    let Some(outcome) = runtime.block_on(while_active(
+        HelperStop::current(), reach_relays(scratch, &bridges, relays, timeout, policy),
+    )) else { return 1 };
+    let result = match outcome {
         Ok(result) => result,
         Err(error) => {
             eprintln!("probe-relays: {error}");
-            if error == fly_tor::TorError::BridgeProgramStartup { return ExitCode::from(3); }
+            if error == fly_tor::TorError::BridgeProgramStartup { return 3; }
             0
         }
     };
-    if writeln!(std::io::stdout().lock(), "relay-mask {result}").is_ok() {
-        ExitCode::SUCCESS
+    if writeln!(output, "relay-mask {result}").and_then(|()| output.flush()).is_ok() {
+        0
     } else {
-        ExitCode::from(1)
+        1
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_a_relay_probe_drops_pending_io_before_the_next_retry() {
+        let stop = HelperStop::default();
+        let other = stop.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            other.cancel();
+        });
+        let began = tokio::time::Instant::now();
+        let result = while_active(Some(stop), tokio::time::sleep(Duration::from_secs(60))).await;
+        assert_eq!(result, None);
+        assert!(began.elapsed() < Duration::from_millis(100));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn quick_check_needs_two_answers_and_keeps_late_receipts_in_grace() {

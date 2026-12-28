@@ -106,7 +106,7 @@ impl Store {
         {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios"))]
             #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
             options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
         }

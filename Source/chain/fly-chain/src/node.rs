@@ -36,8 +36,11 @@ mod book;
 mod header_claim;
 mod bulk_discovery;
 mod onion_peers;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 mod network_return;
+
+#[cfg(target_os = "ios")]
+pub use network_return::ios_network_ready;
 mod gszkr;
 mod historical_runs;
 mod kernel_history;
@@ -661,7 +664,7 @@ struct Node {
     peer_survey: peer_survey::Survey,
     bulk_discovery_at: Option<Instant>,
     extra_dial_after: Instant,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     network: network_return::NetworkReturn,
     last_failure: Option<String>,
     last_failed_addr: Option<SocketAddr>,
@@ -1237,7 +1240,7 @@ fn run_generation(
         peer_survey: peer_survey::Survey::default(),
         bulk_discovery_at: None,
         extra_dial_after: Instant::now(),
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         network: network_return::NetworkReturn::new(Instant::now()),
         last_failure: None,
         last_failed_addr: None,

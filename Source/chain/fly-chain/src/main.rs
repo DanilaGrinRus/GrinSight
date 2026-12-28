@@ -36,8 +36,6 @@
 //! `proofs` diagnostic. The wallet does not use this diagnostic.
 #![forbid(unsafe_code)]
 mod release_check;
-mod moat_fetch;
-mod nip05_fetch;
 use fly_chain::feed::Feed;
 #[cfg(feature = "qa-tools")]
 use fly_chain::feed::describe;
@@ -1203,8 +1201,9 @@ fn main() -> ExitCode {
             }
         }
         Some("verify-update") => release_check::update::verify_local(&args),
-        Some("moat-webtunnel") => moat_fetch::run(&args),
-        Some("nip05") => nip05_fetch::run(&args),
+        // WebTunnel bridges from the Tor Project's service
+        Some("moat-webtunnel") => fly_chain::moat_fetch::run(&args),
+        Some("nip05") => ExitCode::from(fly_chain::nip05_fetch::run(&args, std::io::stdin().lock(), std::io::stdout().lock())),
         Some("latest-stable-release") => {
             let Some((state, bridges, direct)) = release_check::chosen_route(&args) else { return ExitCode::from(2) };
             let found = if direct { release_check::latest_direct() } else { release_check::latest(state.as_ref(), bridges.as_ref()) };

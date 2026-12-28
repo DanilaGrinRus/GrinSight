@@ -1,21 +1,40 @@
 //! Android CoreService owns the private working directory inherited by the
-//! chain worker. A newer marker retries discovery on the existing route.
+//! chain worker. iOS embeds the worker and uses an in-memory generation.
+//! A newer marker retries discovery on the existing route.
 use super::{Candidate, Names, Try, RETRY_FIRST};
 use std::sync::Arc;
 use std::time::Instant;
 use std::net::SocketAddr;
 #[cfg(target_os = "android")]
-use std::time::{Duration, SystemTime};
+type Stamp = std::time::SystemTime;
+#[cfg(target_os = "ios")]
+type Stamp = u64;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use std::time::Duration;
+
+#[cfg(target_os = "ios")]
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Signal a newly usable iOS path or a foreground return. No route changes.
+#[cfg(target_os = "ios")]
+pub fn ios_network_ready() {
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(target_os = "ios")]
+fn stamp() -> Option<Stamp> {
+    Some(GENERATION.load(std::sync::atomic::Ordering::Relaxed))
+}
 
 #[cfg(target_os = "android")]
-fn stamp() -> Option<SystemTime> {
+fn stamp() -> Option<Stamp> {
     let meta = std::fs::symlink_metadata("chain-network-ready").ok()?;
     meta.is_file().then(|| meta.modified().ok()).flatten()
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) struct NetworkReturn {
-    seen: Option<SystemTime>,
+    seen: Option<Stamp>,
     check_after: Instant,
     pub(super) probe: Probe,
 }
@@ -29,7 +48,7 @@ pub(super) struct Probe {
 }
 
 impl Probe {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub(super) fn due(&self, now: Instant) -> bool {
         self.after.is_some_and(|(after, _)| now >= after) && self.dialing.is_none()
     }
@@ -59,7 +78,7 @@ impl Probe {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 impl NetworkReturn {
     pub(super) fn new(now: Instant) -> Self {
         Self {
@@ -82,6 +101,22 @@ impl NetworkReturn {
         self.check_after = super::later(now, RETRY_FIRST);
         true
     }
+}
+
+#[cfg(all(target_os = "ios", test))]
+#[test]
+fn ios_path_changes_coalesce_and_reach_each_reader() {
+    let now = Instant::now();
+    let mut first = NetworkReturn::new(now);
+    let mut second = NetworkReturn::new(now);
+    ios_network_ready();
+    ios_network_ready();
+    assert!(first.changed(now));
+    assert!(second.changed(now));
+    assert!(!first.changed(now));
+    ios_network_ready();
+    assert!(!first.changed(now));
+    assert!(first.changed(super::later(now, RETRY_FIRST)));
 }
 
 pub(super) fn retry(names: &mut Names, pool: &mut [Candidate], now: Instant) {

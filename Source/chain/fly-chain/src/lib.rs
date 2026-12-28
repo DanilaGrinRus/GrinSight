@@ -32,6 +32,10 @@ pub mod net;
 pub mod node;
 pub mod old;
 pub mod post;
+/// WebTunnel bridges from the Tor Project's service (`moat-webtunnel`).
+pub mod moat_fetch;
+/// Fetch the key of a Nostr name through Tor.
+pub mod nip05_fetch;
 pub mod probe;
 mod route_probe;
 pub use route_probe::probe_node_checked;
@@ -553,5 +557,83 @@ mod agent_tests {
         let handshake = super::handshake(grin_core::core::hash::Hash::from_vec(&[0; 32]));
         assert_eq!(handshake.agent_for(true), agent);
         assert_eq!(handshake.agent_for(false), plain);
+    }
+}
+
+/// The chain process as the wallet's process starts it: the configuration,
+/// then the wallet's questions until `input` closes; the worker is stopped
+/// and waited for before it returns. Its exit code: 0, or 2 when it could
+/// not serve. A function, so that a program that may not start
+/// others (iOS) runs it on a thread of its own.
+pub fn serve_wallet(mut input: impl std::io::Read, mut output: impl std::io::Write) -> u8 {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let mut worker = None;
+    let served = fly_paycore_chain_pipe::serve(&mut input, &mut output, |config: fly_paycore_chain_pipe::Config| {
+        let net = fly_chain_headers::Net::from_tag(config.network).ok_or("a network this program does not know")?;
+        let (view, events, handle) = start_wallet(net, config.genesis, std::path::PathBuf::from(config.data_dir), config.peers,
+            Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None },
+            config.own_point_digest, stop.clone())?;
+        worker = Some(handle);
+        Ok(feed::Feed::new(view, events))
+    });
+    stop.store(true, Ordering::Relaxed);
+    if let Some(handle) = worker {
+        let _ = handle.join();
+    }
+    if served.is_ok() { 0 } else { 2 }
+}
+
+/// The chain program built in: see [`command`].
+pub fn embedded(args: Vec<String>, input: Box<dyn std::io::Read + Send>, output: Box<dyn std::io::Write + Send>) -> u8 {
+    command(args, input, output)
+}
+
+
+/// The commands of the chain program that the wallet's interface starts,
+/// in the form a built-in helper takes (`fly_paycore_pipe_link::Embedded`):
+/// none (the chain process of the wallet), `probe-node` and
+/// `moat-webtunnel` and `nip05`, with the arguments, input and output of the program.
+/// The exit code as the program's: 3 for a bridge program that failed.
+/// For iOS, where no program may start another.
+pub fn command(args: Vec<String>, mut input: Box<dyn std::io::Read + Send>, mut output: Box<dyn std::io::Write + Send>) -> u8 {
+    use std::io::{Read, Write};
+    match args.first().map(String::as_str) {
+        None => serve_wallet(input, output),
+        Some("moat-webtunnel") => moat_fetch::run_to(&args, &mut output),
+        Some("nip05") => nip05_fetch::run(&args, input, output),
+        Some("probe-node") => {
+            // as the program: the host's --chain-peer limit, with CRLF per address
+            const MAX_PEERS: usize = 32;
+            const MAX_ADDRESS: usize = 512;
+            const MAX_INPUT: usize = 16_448; // MAX_PEERS × (MAX_ADDRESS + 2)
+            let [_, network, state, bridges, seconds] = args.as_slice() else { return 2 };
+            let net = match network.as_str() {
+                "main" => Net::Main,
+                "test" => Net::Test,
+                _ => return 2,
+            };
+            let Ok(seconds @ 1..=300) = seconds.parse::<u64>() else { return 2 };
+            let mut lines = String::new();
+            let limit = u64::try_from(MAX_INPUT.saturating_add(1)).unwrap_or(u64::MAX);
+            if input.by_ref().take(limit).read_to_string(&mut lines).is_err() || lines.len() > MAX_INPUT {
+                return 2;
+            }
+            let peers: Vec<_> = lines.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
+            if peers.len() > MAX_PEERS || peers.iter().any(|peer| peer.len() > MAX_ADDRESS || !peer.bytes().all(|byte| byte.is_ascii_graphic())) {
+                return 2;
+            }
+            match probe_node_checked(net, Path::new(state), Path::new(bridges), peers, std::time::Duration::from_secs(seconds)) {
+                Ok(true) => {
+                    if writeln!(output, "node-ready").and_then(|()| output.flush()).is_err() {
+                        return 1;
+                    }
+                    0
+                }
+                Ok(false) => 1,
+                Err(_) => 3,
+            }
+        }
+        Some(_) => 2,
     }
 }

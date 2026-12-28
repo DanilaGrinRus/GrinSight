@@ -270,7 +270,7 @@ impl Node {
         for addr in next {
             self.connect(addr);
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if self.network.probe.due(now) && wanted == 0 && busy == self.target_peers(now)
             && self.links.len() >= busy {
             let heard = self.control_links().map(|l| l.heard.load(Ordering::Relaxed)).max();
