@@ -105,12 +105,15 @@ class OfflineSkia(unittest.TestCase):
         with self.assertRaises(ValueError):
             skia.stage(self.cache, self.stage, ["unknown"])
 
-    def test_prepare_fetches_only_tor_for_apple_silicon(self):
-        with patch.object(subprocess, "check_output", return_value="macos-arm64"), \
-                patch.object(prepare, "fetch") as fetch, patch.object(sys, "argv", ["prepare-macos.py"]):
-            prepare.main()
-        self.assertEqual(fetch.call_count, 1)
-        self.assertIn("macos-aarch64", fetch.call_args.args[2])
+    def test_prepare_fetches_only_tor_for_the_processor_of_the_builder(self):
+        for machine, name in (("arm64", "macos-aarch64"), ("x86_64", "macos-x86_64")):
+            with self.subTest(machine=machine), \
+                    patch.object(subprocess, "check_output", return_value="macos-arm64"), \
+                    patch.object(prepare.platform, "machine", return_value=machine), \
+                    patch.object(prepare, "fetch") as fetch, patch.object(sys, "argv", ["prepare-macos.py"]):
+                prepare.main()
+                self.assertEqual(fetch.call_count, 1)
+                self.assertIn(name, fetch.call_args.args[2])
 
 
 if __name__ == "__main__":

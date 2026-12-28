@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import os
+import platform
 from pathlib import Path
 import re
 import subprocess
@@ -44,9 +45,10 @@ def main():
     version = tor["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Invalid pinned archive version")
+    arch = {"arm64": "aarch64", "x86_64": "x86_64"}[platform.machine()]
     fetch(f"https://archive.torproject.org/tor-package-archive/torbrowser/{version}",
           Path(os.getenv("GRINSIGHT_TOR_BUNDLE_DIR", cache / "tor")),
-          f"tor-expert-bundle-macos-aarch64-{version}.tar.gz", tor["macos-aarch64"])
+          f"tor-expert-bundle-macos-{arch}-{version}.tar.gz", tor[f"macos-{arch}"])
 
 
 if __name__ == "__main__":
