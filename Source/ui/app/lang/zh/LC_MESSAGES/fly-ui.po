@@ -3484,8 +3484,8 @@ msgstr "请关闭其他 GrinSight 实例后重试。"
 msgid "Could not open this profile. Search again."
 msgstr "无法打开此档案。请重新查找。"
 
-msgid "Check access"
-msgstr "检查访问权限"
+msgid "Check files"
+msgstr "检查文件"
 
 msgid "Choose a contact to open the conversation."
 msgstr "选择联系人以打开对话。"
@@ -12558,3 +12558,11 @@ msgstr "无需地址：Slatepack 文本"
 
 msgid "You pass the text on yourself, in any chat, and paste the reply here."
 msgstr "您自己通过任意聊天发送文本，然后把回复粘贴到这里。"
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "正在查找您的 GRIN"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "无法打开文件夹。"

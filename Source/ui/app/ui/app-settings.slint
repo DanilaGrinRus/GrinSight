@@ -678,12 +678,13 @@ export component SettingsSheet inherits Sheet {
                     RowLine { }
                     LinkRow {
                         sign: RowSigns.folder;
-                        title: @tr("Check access");
+                        title: @tr("Check files");
                         detail: @tr("File permissions");
                         clicked => { root.check-access(); }
                     }
                 }
                 if root.files-path != "" || root.guard-path != "": WalletPaths {
+                    can-delete: true;
                     files-path: root.files-path;
                     guard-path: root.guard-path;
                 }

@@ -17,7 +17,7 @@ pub const CHAIN_HOLD: Duration = Duration::from_secs(20);
 /// a state of its own, a calm one - and so is the moment the wallet is too
 /// busy with that block to answer. A lost agreement or a lost time is not
 /// a new block and is said at once.
-pub const BLOCK_HOLD: Duration = Duration::from_secs(120);
+pub const BLOCK_HOLD: Duration = Duration::from_secs(300);
 /// How many blocks behind still count as a new block on its way in.
 pub const BLOCK_NEAR: u64 = 3;
 
@@ -29,7 +29,8 @@ pub const BLOCK_NEAR: u64 = 3;
 /// and only when a block higher than that tip is seen, it is the same calm
 /// state; longer, or on the block it stood on, it is said as it is: a tip
 /// or a time lost without a new block is not a new block.
-pub const BLOCK_SETTLE: Duration = Duration::from_secs(15);
+/// Over a slow connection the public nodes name the new tip a minute or two later.
+pub const BLOCK_SETTLE: Duration = Duration::from_secs(180);
 
 /// What the wallet waits for before it signs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -237,6 +238,8 @@ pub fn between_checks(said: &Standing, chain_ready: bool, covered: bool, since_c
     match said.state.as_deref() {
         None => within(CHAIN_HOLD),
         Some("at_tip") => within(BLOCK_HOLD) && chain_ready && said.at_tip() && !covered,
+        // busy with the block: soon after a finished check that is no news for the owner
+        Some("unknown") => within(BLOCK_HOLD) && chain_ready,
         Some(_) => false,
     }
 }
@@ -338,6 +341,22 @@ pub fn gauge(start: u64, at: u64, tip: u64) -> (u64, u64, f32) {
     (from, tip, share)
 }
 
+/// The parts of the balance: spendable, reserved, maturing, still incomplete.
+pub type Parts = (u64, u64, u64, bool);
+
+/// The money the window shows: what the wallet says now, and while it says
+/// nothing, or a zero it has not checked, what it said before. A block that is
+/// being checked does not take the money off the screen. Words only: what can
+/// be spent is asked of the wallet itself.
+pub fn money_shown(said: Option<Parts>, before: Option<Parts>, at_tip: bool) -> Option<Parts> {
+    let some = |parts: Parts| parts.0 != 0 || parts.1 != 0 || parts.2 != 0;
+    match (said, before) {
+        (Some(now), Some(before)) if !some(now) && some(before) && (!at_tip || now.3) => Some(before),
+        (Some(now), _) => Some(now),
+        (None, before) => before,
+    }
+}
+
 /// A zero is said only of a checked chain. Once it was, the block that comes
 /// next does not take the zero off the screen.
 pub fn visible_amount(available: u64, at_tip: bool, steady: bool, searching: bool) -> bool {
@@ -391,7 +410,14 @@ mod tests {
         assert!(!new_block(&mut watch, &said("at_tip", Some(100), Some(100)), start));
         assert!(new_block(&mut watch, &said("behind", Some(100), Some(101)), after(6)));
         assert!(!new_block(&mut watch, &said("behind", Some(100), Some(104)), after(7)));
-        assert!(!new_block(&mut watch, &said("behind", Some(100), Some(101)), after(121)));
+        // the block is applied and the public nodes have not named the new tip yet: a slow connection
+        let unnamed = Standing { selected: None, ..said("behind", Some(101), None) };
+        assert!(new_block(&mut watch, &unnamed, after(120)) && !new_block(&mut watch, &unnamed, after(181)));
+        // the same without a new block is a lost agreement, and it is said at once
+        let lost = Standing { selected: None, ..said("behind", Some(100), None) };
+        assert!(!new_block(&mut watch, &lost, after(5)));
+        assert!(new_block(&mut watch, &said("behind", Some(100), Some(101)), after(290)));
+        assert!(!new_block(&mut watch, &said("behind", Some(100), Some(101)), after(301)));
         assert!(!calm_block(true, SigningWait::Comparison, true) && calm_block(true, SigningWait::CatchUp, false));
     }
 
@@ -406,6 +432,18 @@ mod tests {
         let mut late = said("unknown", None, None);
         steady(&mut last, &mut late, start.checked_add(CHAIN_HOLD).and_then(|t| t.checked_add(CHAIN_HOLD)).unwrap_or(start));
         assert_eq!(late.state.as_deref(), Some("unknown"));
+    }
+
+    #[test]
+    fn money_stays_on_the_screen_until_a_checked_answer() {
+        let (held, zero, partial) = ((5, 1, 0, false), (0, 0, 0, false), (0, 0, 0, true));
+        assert_eq!(money_shown(None, Some(held), false), Some(held), "no answer");
+        assert_eq!(money_shown(Some(zero), Some(held), false), Some(held), "a zero nobody checked");
+        assert_eq!(money_shown(Some(partial), Some(held), true), Some(held), "a search that has only begun");
+        assert_eq!(money_shown(Some(zero), Some(held), true), Some(zero), "really spent");
+        assert_eq!(money_shown(Some((0, 6, 0, false)), Some(held), false), Some((0, 6, 0, false)), "all of it in a payment");
+        assert_eq!(money_shown(Some((7, 0, 0, false)), Some(held), false), Some((7, 0, 0, false)));
+        assert_eq!((money_shown(None, None, true), money_shown(Some(zero), None, false)), (None, Some(zero)));
     }
 
     #[test]

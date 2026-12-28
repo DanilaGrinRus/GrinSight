@@ -3484,8 +3484,8 @@ msgstr "GrinSight’ın diğer kopyalarını kapatıp yeniden deneyin."
 msgid "Could not open this profile. Search again."
 msgstr "Bu profil açılamadı. Yeniden arayın."
 
-msgid "Check access"
-msgstr "Erişimi kontrol et"
+msgid "Check files"
+msgstr "Dosyaları denetle"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Sohbeti açmak için bir kişi seçin."
@@ -12558,3 +12558,11 @@ msgstr "Adres olmadan: Slatepack metni"
 
 msgid "You pass the text on yourself, in any chat, and paste the reply here."
 msgstr "Metni herhangi bir sohbette kendiniz iletir, yanıtı buraya yapıştırırsınız."
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "GRIN'leriniz aranıyor"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "Klasör açılamadı."

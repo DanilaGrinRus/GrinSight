@@ -887,6 +887,20 @@ export component App inherits Window {
         Settings.save();
     }
 
+    private property <bool> delete-asked: Settings.delete-asked;
+    changed delete-asked => {
+        if root.delete-asked && root.sheet != 7 {
+            if (root.page == 1 || root.page == 4 || root.page == 5) && !root.sheet-busy {
+                root.storage-check-open = false;
+                root.settings-show-payments = false;
+                root.sheet-error = "";
+                root.security-note = "";
+                root.sheet = 7;
+            } else {
+                Settings.delete-asked = false;
+            }
+        }
+    }
     function finish-sheet() {
         root.sheet-closed(root.sheet);
         root.sheet = 0;
@@ -2358,6 +2372,9 @@ export component App inherits Window {
         }
         if root.storage-check-open: StorageAccessSheet {
             rows: root.storage-check-rows;
+            signed: root.page == 1 || root.page == 4 || root.page == 5;
+            files-path: root.files-path;
+            guard-path: root.guard-path;
             result: root.storage-check-result;
             checking: root.storage-checking;
             check => { root.check-storage(); }

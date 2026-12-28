@@ -613,7 +613,8 @@ struct Flow {
     synced_after: Option<u64>,
     /// When the money on screen was last of a fully checked chain, and that money.
     checked_at: Option<Instant>,
-    checked_balance: Option<(u64, u64, u64, bool)>,
+    /// The money last shown in this opening.
+    known_balance: Option<(u64, u64, u64, bool)>,
     last_chain_refresh: Option<Instant>,
     /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,
@@ -879,7 +880,8 @@ fn end_session(app: Option<&App>) {
         #[cfg(target_os = "android")]
         transfer_file::release_copy();
         deals::clear(app);
-        app.set_balance("—".into());
+        app.set_balance(amount(0).into());
+        app.global::<crate::ui::Money>().set_looking(false);
         app.set_balance_note(SharedString::new());
         app.set_incoming(SharedString::new());
         show_money(app, None);

@@ -1098,8 +1098,8 @@ msgstr "Перенести этот кошелёк и его защиту в н�
 msgid "Move"
 msgstr "Перенести"
 
-msgid "Check access"
-msgstr "Проверить доступ"
+msgid "Check files"
+msgstr "Проверить файлы"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Выберите контакт, чтобы открыть переписку."
@@ -6586,3 +6586,6 @@ msgstr "Без адреса: текст Slatepack"
 
 msgid "You pass the text on yourself, in any chat, and paste the reply here."
 msgstr "Текст вы передаёте сами, в любом чате, а ответ вставляете сюда."
+
+msgid "Looking for your GRIN"
+msgstr "Ищем ваши GRIN"

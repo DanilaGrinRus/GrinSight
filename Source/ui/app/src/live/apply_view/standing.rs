@@ -11,13 +11,16 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
     // these observations; neither one alone may end the search indicator.
     let searching = matches!(view.balance, Some((_, _, _, true)))
         || view.sync.search.as_ref().is_some_and(|search| search.state == "reading");
-    // Only hide the amount. Keep the search indicator, holds and reservations.
-    // A round without an answer about the money, soon after a finished check, keeps it.
-    let balance = view.balance.or_else(|| with(|f| f.checked_balance).filter(|_| steady && !searching));
-    let visible_balance = balance.filter(|&(n, _, _, _)| visible_amount(n, current_balance, steady, searching));
+    // The amount never leaves the screen of an open wallet. A block being checked,
+    // a round without an answer or a search begun anew keep the one last known.
+    let balance = fly_ui_rules::chain::money_shown(view.balance, with(|f| f.known_balance), current_balance);
+    let checked_once = with(|f| f.synced_after.is_some());
+    let visible_balance = balance.filter(|&(n, r, i, _)| r != 0 || i != 0
+        || visible_amount(n, current_balance, steady || checked_once, searching));
     if current_balance && !searching && view.balance.is_some() {
-        with(|f| { f.checked_at = Some(Instant::now()); f.checked_balance = view.balance; });
+        with(|f| f.checked_at = Some(Instant::now()));
     }
+    if visible_balance.is_some() { with(|f| f.known_balance = visible_balance); }
     if let Some((spendable, reserved, immature, _)) = visible_balance {
         app.set_balance(amount(spendable).into());
         let mut note = fill(tr("spendable · reserved {} · maturing {}", "можно тратить · в резерве {} · созревает {}"), &[&amount(reserved), &amount(immature)]);
@@ -33,8 +36,9 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
         app.set_balance_note(note.into());
         with(|f| f.spendable = spendable);
     } else {
-        app.set_balance("—".into());
-        app.set_balance_note(tr("Balance unavailable", "Баланс недоступен").into());
+        // nothing found yet: a zero, with the words and the face that say the search goes on
+        app.set_balance(amount(0).into());
+        app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
         with(|f| f.spendable = 0);
     }
     show_money(app, visible_balance.map(|(spendable, reserved, immature, _)| (spendable, reserved, immature, view.kept, searching)));
@@ -164,6 +168,9 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     show_gauge(app, scale, calm);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
+    // the first check of this opening, or a search for money: not a new block
+    app.global::<crate::ui::Money>().set_looking(searching
+        || (!settled && view.sync.chain.configured && !connection::explicitly_offline()));
     // A block being added after the first finished check changes nothing for
     // the owner: the word of the header and the row under the balance stay.
     app.set_verified_calm(calm && settled && !searching);

@@ -633,31 +633,44 @@ fn a_new_block_leaves_the_money_and_the_words_as_they_were() -> Result<(), Box<d
     let settled = || app.get_verified_good() || app.get_verified_calm();
     // before the first finished check a zero is not said
     apply(&app, view(Some("behind"), 19, 20, zero));
-    assert!(!money.get_known() && !settled());
+    assert!(!money.get_known() && !settled() && money.get_looking());
+    assert_eq!(app.get_balance().as_str(), amount(0), "a zero with a search beside it, not a dash");
     apply(&app, view(Some("at_tip"), 20, 20, zero));
     assert!(money.get_known() && app.get_verified_good());
     let said = app.get_balance();
+    assert!(!money.get_looking());
     for (what, next) in [
         ("a block behind", view(Some("behind"), 20, 21, zero)),
         ("no answer", view(None, 0, 0, None)),
         ("the money not read", view(Some("behind"), 20, 21, None)),
         ("nobody answered", View { signing_wait: SigningWait::Ready, ..View::default() }),
+        ("busy with the block", view(Some("unknown"), 21, 0, None)),
     ] {
         apply(&app, next);
-        assert!(money.get_known() && settled() && lamps.get_chain_verified(), "{what}");
+        assert!(money.get_known() && !money.get_looking() && settled() && lamps.get_chain_verified(), "{what}");
         assert_eq!(app.get_balance(), said, "{what}");
         assert!(!app.get_verified_good(), "{what}: nothing is certified ahead of the check");
     }
     apply(&app, view(Some("at_tip"), 21, 21, zero));
     assert!(app.get_verified_good() && app.get_balance() == said);
-    // far behind is said at once, and an old zero with it is not
+    // far behind is said at once in the header; the amount stays where it was
     apply(&app, view(Some("behind"), 21, 40, zero));
-    assert!(!settled() && !money.get_known() && !lamps.get_chain_verified());
+    assert!(!settled() && !lamps.get_chain_verified());
+    assert!(money.get_known() && !money.get_looking() && app.get_balance() == said);
+    // money found earlier outlives every answer that is not a checked one
+    apply(&app, view(Some("at_tip"), 40, 40, Some((5_000_000_000, 0, 0, false))));
+    let said = app.get_balance();
+    for next in [view(Some("behind"), 40, 90, zero), view(None, 0, 0, None), view(Some("unknown"), 40, 0, None), View::default()] {
+        apply(&app, next);
+        assert!(money.get_known() && app.get_balance() == said);
+    }
+    apply(&app, view(Some("at_tip"), 90, 90, zero));
+    assert_eq!(app.get_balance().as_str(), amount(0), "a checked zero is said");
     Ok(())
 }
 
 #[test]
-fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result<(), Box<dyn std::error::Error>> {
+fn a_search_begun_anew_keeps_the_totals_and_shows_its_progress() -> Result<(), Box<dyn std::error::Error>> {
     crate::keys_tests::window()?;
     let app = App::new()?;
     let money = app.global::<crate::ui::Money>();
@@ -665,8 +678,8 @@ fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result
     apply(&app, View { balance: Some((1, 2, 3, false)), ..View::default() });
     assert!(money.get_known() && money.get_has_reserved());
     apply(&app, View { balance: Some((0, 0, 0, true)), ..View::default() });
-    assert!(money.get_searching() && !money.get_known());
-    assert!(money.get_total().is_empty() && !money.get_has_reserved());
+    assert!(money.get_searching() && money.get_looking() && money.get_known(), "a search begun anew does not take the money away");
+    assert!(money.get_has_reserved());
     apply(&app, View::default());
     assert!(!money.get_searching() && money.get_concealed());
     Ok(())

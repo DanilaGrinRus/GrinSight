@@ -426,8 +426,10 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let x = control.absolute_position().x;
         assert!(x >= 0. && x + control.size().width <= f32::from(width));
         if width >= 760 {
-            let settings = ElementHandle::find_by_accessible_label(&app, "Settings").last().checked()?;
-            assert!(x + control.size().width <= settings.absolute_position().x);
+            // the settings are in the rail alone; the lock closes the row of the header
+            let lock = by_id(&app, "WalletActions::lock-action")?;
+            assert!(x + control.size().width <= lock.absolute_position().x);
+            assert_eq!(ElementHandle::find_by_accessible_label(&app, "Settings").filter(|it| it.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)).count(), 1);
         }
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
@@ -865,7 +867,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Security")?.invoke_accessible_default_action();
-        button(&app, "Check access")?;
+        button(&app, "Check files")?;
         for path in [r"C:\sample\wallet", r"C:\sample\guard"] {
             element(&app, path, AccessibleRole::Text)?;
         }

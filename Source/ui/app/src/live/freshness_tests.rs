@@ -92,7 +92,7 @@ fn assert_window(app: &App, wallet: Wallet) -> TestResult {
         verified
     );
     if no_reply {
-        assert_eq!(app.get_balance(), "—");
+        assert_eq!(app.get_balance().as_str(), amount(BALANCE), "the money last known stays");
     } else {
         assert_eq!(app.get_balance().as_str(), amount(BALANCE));
         assert!(detail(tr("Confirmation", "Подтверждение"))?
@@ -232,11 +232,11 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
             apply(&app, view);
             assert!(!app.get_verified_good(), "phase={phase}");
             assert_ne!(app.get_sync_readiness(), tr("Ready to use", "Готово к работе"));
-            assert_eq!(app.get_balance(), "—");
+            assert_eq!(app.get_balance().as_str(), amount(123_000_000_000), "a zero nobody checked does not take the money away");
         }
         // Selection alone cannot mark the wallet ready when the balance reply is missing.
         refresh_balance_fixture(&app, false);
-        assert_eq!(app.get_balance(), "—");
+        assert_eq!(app.get_balance().as_str(), amount(123_000_000_000));
         assert!(!app.get_verified_good());
         assert_ne!(app.get_verified_chip(), tr("VERIFIED", "ПРОВЕРЕНО"));
     }

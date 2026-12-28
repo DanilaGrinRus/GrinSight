@@ -760,6 +760,53 @@ fn the_size_of_the_window_outlives_a_restart() -> Result<(), Box<dyn std::error:
 }
 
 #[test]
+fn delete_beside_a_file_leads_to_the_whole_wallet_and_its_password() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::delete_beside_a_file_leads_to_the_whole_wallet_and_its_password");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    let asked = Rc::new(Cell::new(0));
+    let count = asked.clone();
+    app.on_delete_wallet(move |_| count.set(count.get() + 1));
+    app.set_live(true);
+    app.set_files_path("C:/wallet".into());
+    app.set_storage_check_rows(crate::model(vec![crate::ui::StorageAccessRow { path: "C:/wallet/vault".into(), caption: "Encrypted wallet file".into() }]));
+    app.show()?;
+    let lines = || ElementHandle::find_by_element_id(&app, "PathLine::delete-place").collect::<Vec<_>>();
+    let settle = || for _ in 0..4 { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
+    for width in [360u32, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        app.set_page(0);
+        app.set_storage_check_open(true);
+        settle();
+        assert!(lines().is_empty(), "{width}: a locked wallet is not deleted from here");
+        app.set_page(1);
+        settle();
+        app.set_storage_check_open(true);
+        settle();
+        assert_eq!(lines().len(), 2, "{width}");
+        for line in lines() { assert!(line.absolute_position().x + line.size().width <= width as f32, "{width}"); }
+        lines().remove(0).invoke_accessible_default_action();
+        settle();
+        assert_eq!((app.get_sheet(), app.get_storage_check_open(), asked.get()), (7, false, 0), "{width}: nothing is deleted by the press");
+        let last = ElementHandle::find_by_element_id(&app, "SecuritySheet::delete-button").next().ok_or("the deletion is not open")?;
+        assert_eq!(last.accessible_enabled(), Some(false), "{width}: the words and the password first");
+        last.invoke_accessible_default_action();
+        assert_eq!(asked.get(), 0, "{width}");
+        app.set_sheet(0);
+        settle();
+        // opened in the usual way, the window starts with its first section again
+        app.set_sheet(7);
+        settle();
+        assert!(ElementHandle::find_by_element_id(&app, "SecuritySheet::delete-button").next().is_none(), "{width}");
+        app.set_sheet(0);
+        settle();
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
     let window = crate::keys_tests::window()?;

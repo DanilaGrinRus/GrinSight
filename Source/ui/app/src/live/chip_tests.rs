@@ -167,7 +167,7 @@ fn a_new_block_is_not_catching_up() {
     // A few seconds after the tip a higher block is not yet vouched for
     let mut timeless = facts("behind", Some(100), Some(101));
     timeless.confirmed_time = None;
-    assert!(settling(&seen, &timeless, after(11)) && !settling(&seen, &timeless, after(20)));
+    assert!(settling(&seen, &timeless, after(11)) && settling(&seen, &timeless, after(120)) && !settling(&seen, &timeless, after(191)));
     assert!(!settling(&seen, &facts("behind", Some(100), Some(100)), after(11)), "no higher block, nothing settles");
     assert!(new_block(&mut seen, &facts("behind", Some(101), Some(101)), after(11)), "the new block, not yet vouched for");
     assert!(new_block(&mut seen, &timeless, after(11)), "the time of the new block not given yet");
@@ -177,12 +177,13 @@ fn a_new_block_is_not_catching_up() {
     // later, what verification rests on is lost: that is not a new block, at once
     assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(20)), "the agreement on a tip is lost");
     assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(20)), "the same block and still not at the tip");
-    assert!(!new_block(&mut seen, &timeless, after(20)), "the time is lost");
+    assert!(!new_block(&mut seen, &timeless, after(191)), "the time is lost");
     // more than a few blocks, or longer than the hold, is catching up
     assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(104)), after(21)));
     assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(32)), "silent for longer than a busy answer is held");
-    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(121)));
-    assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(121)));
+    assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(121)), "a slow block is still one block");
+    assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(301)));
+    assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(301)));
     // the tip again starts the count again
     assert!(!new_block(&mut seen, &facts("at_tip", Some(101), Some(101)), after(130)));
     assert!(new_block(&mut seen, &facts("behind", Some(101), Some(102)), after(240)));

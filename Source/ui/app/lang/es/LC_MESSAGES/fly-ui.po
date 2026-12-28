@@ -3484,8 +3484,8 @@ msgstr "Cierra las otras copias de GrinSight e inténtalo de nuevo."
 msgid "Could not open this profile. Search again."
 msgstr "No se pudo abrir este perfil. Busca de nuevo."
 
-msgid "Check access"
-msgstr "Comprobar acceso"
+msgid "Check files"
+msgstr "Comprobar archivos"
 
 msgid "Choose a contact to open the conversation."
 msgstr "Elige un contacto para abrir la conversación."
@@ -12558,3 +12558,11 @@ msgstr "Sin dirección: un texto Slatepack"
 
 msgid "You pass the text on yourself, in any chat, and paste the reply here."
 msgstr "Usted mismo pasa el texto, en cualquier chat, y pega aquí la respuesta."
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "Buscando sus GRIN"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "No se pudo abrir la carpeta."

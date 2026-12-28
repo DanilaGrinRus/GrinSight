@@ -136,6 +136,7 @@ fly-ui-part-renamewalletsheet = { incremental = false, debug = 0 }
 fly-ui-part-rendererchoice = { incremental = false, debug = 0 }
 fly-ui-part-requisitescard = { incremental = false, debug = 0 }
 fly-ui-part-restorepage = { incremental = false, debug = 0 }
+fly-ui-part-searchface = { incremental = false, debug = 0 }
 fly-ui-part-settingssheet = { incremental = false, debug = 0 }
 fly-ui-part-sheetheader = { incremental = false, debug = 0 }
 fly-ui-part-textbox = { incremental = false, debug = 0 }
@@ -193,6 +194,7 @@ fly-ui-part-renamewalletsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-rendererchoice = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-requisitescard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-restorepage = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-searchface = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-settingssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-sheetheader = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }

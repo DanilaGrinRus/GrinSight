@@ -16,6 +16,7 @@ fly-ui-base = { path = "../base" }
 fly-ui-part-addressline = { path = "../part-addressline" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
 fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
+fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-textbox = { path = "../part-textbox" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

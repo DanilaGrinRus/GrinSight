@@ -1012,7 +1012,7 @@ fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() ->
         // the advice is still there for the owner who opens the window
         app.set_sheet(19);
         screen.paint(width);
-        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check access").is_ok(), "{width}");
+        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check files").is_ok(), "{width}");
         app.set_sheet(0);
         // the owner's choice to stay offline is named, not counted, and pressing it offers the way back
         journal.note(15, &[trouble(Kind::OfflineConnection)]);
@@ -2037,7 +2037,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         app.set_storage_shared(true);
         app.set_short_password(true);
         screen.paint(width);
-        assert!(button(&app, "Проверить доступ").is_err());
+        assert!(button(&app, "Проверить файлы").is_err());
         app.set_page(1);
         let weak = app.as_weak();
         let reported_path = path.clone();
@@ -2052,7 +2052,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         });
         screen.paint(width);
 
-        assert!(button(&app, "Проверить доступ").is_err());
+        assert!(button(&app, "Проверить файлы").is_err());
         problems_button(&app)?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 19);
@@ -2061,7 +2061,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         } else {
             "StorageWarning::wide-caption"
         })?;
-        let warning = button(&app, "Проверить доступ")?;
+        let warning = button(&app, "Проверить файлы")?;
         let warning_x = warning.absolute_position().x;
         assert!(warning.size().width >= 120.);
         assert!(warning_x >= 0. && warning_x + warning.size().width <= f32::from(width));

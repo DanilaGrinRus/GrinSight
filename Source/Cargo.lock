@@ -4222,6 +4222,7 @@ dependencies = [
  "fly-ui-part-addressline",
  "fly-ui-part-communicationtabs",
  "fly-ui-part-fundingsteps",
+ "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
@@ -4409,6 +4410,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-searchface"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-settingssheet"
 version = "0.1.0"
 dependencies = [
@@ -4453,6 +4463,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-placepicker",
+ "fly-ui-part-searchface",
  "fly-ui-part-togglechip",
  "slint",
 ]

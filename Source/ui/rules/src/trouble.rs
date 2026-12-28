@@ -225,6 +225,8 @@ pub fn not_sent(problem: &str) -> Option<&str> {
 const CHAIN_HELD: &str = "another chain process has the header file open";
 /// How the host says that it let the chain process go for silence (`paycore/host`, `chain.rs`).
 const CHAIN_SILENT: &str = "the chain process did not answer in time";
+/// How the wallet process says that the owner has not chosen a connection yet.
+const NOT_CHOSEN: &str = "a network connection has not been selected";
 
 /// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub fn restart_offered(kind: Kind) -> bool {
@@ -264,7 +266,8 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
         } else if f.chain.error.contains(CHAIN_SILENT) {
             out.push(one(Kind::ChainSilent, ""));
         } else {
-            out.push(one(Kind::ChainDown, &f.chain.error));
+            // before a connection is chosen nothing has stopped: it has not begun
+            if !f.chain.error.contains(NOT_CHOSEN) { out.push(one(Kind::ChainDown, &f.chain.error)); }
         }
     } else if f.chain.phase == "starting" && f.chain.failures >= FAILING_AFTER {
         // one more attempt is not yet a recovery

@@ -3484,8 +3484,8 @@ msgstr "다른 GrinSight 인스턴스를 닫고 다시 시도하세요."
 msgid "Could not open this profile. Search again."
 msgstr "이 프로필을 열지 못했습니다. 다시 검색하세요."
 
-msgid "Check access"
-msgstr "접근 권한 확인"
+msgid "Check files"
+msgstr "파일 확인"
 
 msgid "Choose a contact to open the conversation."
 msgstr "대화를 열려면 연락처를 선택하세요."
@@ -12558,3 +12558,11 @@ msgstr "주소 없이: Slatepack 텍스트"
 
 msgid "You pass the text on yourself, in any chat, and paste the reply here."
 msgstr "텍스트는 원하는 채팅으로 직접 보내고, 답장을 여기에 붙여넣습니다."
+
+#. runtime
+msgid "Looking for your GRIN"
+msgstr "GRIN을 찾는 중"
+
+#. runtime
+msgid "Could not open the folder."
+msgstr "폴더를 열지 못했습니다."

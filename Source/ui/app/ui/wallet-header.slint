@@ -62,6 +62,8 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> version-in-header;
     in property <bool> show-problems;
     in property <bool> show-help;
+    // the rail beside the page has the settings already
+    in property <bool> show-settings: true;
     // the phone's «More»: the version and its news alone; the rest are lines of the list
     in property <bool> version-only;
     in property <int> active-problems;
@@ -130,7 +132,7 @@ export component WalletActions inherits HorizontalLayout {
     if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
-    if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
+    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
     if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }

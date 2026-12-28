@@ -296,6 +296,8 @@ export global Money {
     in-out property <string> kept;
     in-out property <string> total;
     in-out property <bool> searching;
+    // the wallet is still finding out what it has: the first check, or a search
+    in-out property <bool> looking;
     in-out property <bool> has-reserved;
     in-out property <bool> has-maturing;
     in-out property <bool> has-kept;
@@ -521,6 +523,13 @@ export global Settings {
     in-out property <bool> side-open: false;
     // the right part is hidden or shown now: the window takes the width of what is left
     callback side-turned(bool);
+    // "Delete" beside a file of the wallet: its files are of use only together, so
+    // this opens the deletion of the whole wallet, with the password
+    in-out property <bool> delete-asked;
+    // a computer has a program that shows folders; a phone keeps the wallet out of reach
+    in-out property <bool> can-open-places;
+    // a place of this wallet from the lists on the screen, nothing else
+    callback open-place(string);
     // the size of the main window, as src/side_window.rs writes it down
     in-out property <string> window-size;
     // the price of GRIN on the main page is turned to BTC

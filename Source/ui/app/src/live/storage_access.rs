@@ -77,7 +77,33 @@ fn apply(app: &App, report: &Value) -> Option<()> {
     Some(())
 }
 
+/// The folder to show for a line of the lists on the screen: the folder itself
+/// or the one a file is in. A path that is not in a list opens nothing.
+#[cfg(not(target_os = "android"))]
+fn place(app: &App, asked: &str) -> Option<std::path::PathBuf> {
+    use slint::Model;
+    let known = !asked.is_empty() && (app.get_files_path() == asked || app.get_guard_path() == asked
+        || app.get_storage_check_rows().iter().any(|row| row.path == asked));
+    let path = known.then(|| std::path::Path::new(asked).canonicalize().ok())??;
+    if path.is_dir() { Some(path) } else { path.parent().map(std::path::Path::to_path_buf) }
+}
+
+#[cfg(not(target_os = "android"))]
+fn wire_places(app: &App) {
+    let settings = app.global::<crate::ui::Settings>();
+    settings.set_can_open_places(true);
+    let weak = app.as_weak();
+    settings.on_open_place(move |asked| {
+        let Some(app) = weak.upgrade() else { return };
+        if !place(&app, asked.as_str()).is_some_and(super::checkpoint::open_folder) {
+            app.set_storage_check_result(tr("Could not open the folder.", "Не удалось открыть папку.").into());
+        }
+    });
+}
+
 pub(super) fn wire(app: &App) {
+    #[cfg(not(target_os = "android"))]
+    wire_places(app);
     let weak = app.as_weak();
     app.on_check_storage(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -102,4 +128,35 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_place_of_the_lists_is_opened() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::storage_access::tests::only_a_place_of_the_lists_is_opened");
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let dir = tempfile::tempdir()?;
+        let inside = dir.path().join("wallet");
+        std::fs::create_dir(&inside)?;
+        let file = inside.join("vault");
+        std::fs::write(&file, b"x")?;
+        let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+        assert_eq!(place(&app, &text(&inside)), None, "no list on the screen");
+        app.set_files_path(text(&inside).into());
+        app.set_storage_check_rows(model(vec![
+            StorageAccessRow { path: text(&file).into(), caption: "file".into() },
+            StorageAccessRow { path: text(&dir.path().join("gone")).into(), caption: "gone".into() },
+        ]));
+        let whole = inside.canonicalize()?;
+        assert_eq!(place(&app, &text(&inside)), Some(whole.clone()));
+        assert_eq!(place(&app, &text(&file)), Some(whole), "a file is shown in its folder");
+        for odd in [text(dir.path()), text(&dir.path().join("gone")), String::new(), "calc.exe".into()] {
+            assert_eq!(place(&app, &odd), None, "{odd}");
+        }
+        Ok(())
+    }
 }

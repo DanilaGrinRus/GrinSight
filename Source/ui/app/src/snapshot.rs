@@ -1242,14 +1242,14 @@ mod tests {
     }
 
     #[test]
-    fn missing_balance_clears_the_previously_shown_amount() -> Result<(), Box<dyn std::error::Error>> {
+    fn a_missing_balance_keeps_the_amount_shown_before() -> Result<(), Box<dyn std::error::Error>> {
         crate::keys_tests::window()?;
         let app = App::new()?;
         crate::live::refresh_balance_fixture(&app, true);
         assert!(app.get_balance().contains("123"));
         crate::live::refresh_balance_fixture(&app, false);
-        assert_eq!(app.get_balance().as_str(), "—");
-        assert!(!app.get_balance_note().is_empty());
+        assert!(app.get_balance().contains("123"));
+        assert!(!app.get_verified_good() && !app.get_balance_note().is_empty());
         Ok(())
     }
 
@@ -1541,6 +1541,24 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             market.set_worth_open(true);
             shot("1-main-worth")?;
             market.set_worth_open(false);
+            // the first check of an empty wallet: a zero, the words and the face with the magnifier
+            let (sum, note) = (app.get_balance(), app.get_balance_note());
+            crate::live::show_money(&app, None);
+            app.set_balance(amount(0).into());
+            app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
+            app.global::<ui::Money>().set_looking(true);
+            shot("1-main-looking")?;
+            app.global::<ui::Money>().set_looking(false);
+            app.set_balance(sum);
+            app.set_balance_note(note);
+            crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
+            app.global::<ui::Settings>().set_can_open_places(width != 360);
+            app.set_files_path("C:\\GrinSight\\data".into());
+            app.set_guard_path("C:\\GrinSight\\guard".into());
+            app.set_storage_check_rows(model(vec![ui::StorageAccessRow { path: "C:\\GrinSight\\data\\profile.json".into(), caption: "Файл кошелька · Общий доступ".into() }]));
+            app.set_storage_check_open(true);
+            shot("8-files")?;
+            app.set_storage_check_open(false);
             app.set_chat_picked_at_start(0);
             app.global::<ui::Settings>().set_side_open(true);
             shot("1-main-open")?;
