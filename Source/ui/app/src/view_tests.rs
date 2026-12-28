@@ -543,6 +543,41 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
     Ok(())
 }
 
+#[test]
+fn the_exchange_wears_the_mark_of_orkoswap() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_exchange_wears_the_mark_of_orkoswap");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    for width in [360u32, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 800));
+        for (whole, id, side) in [(true, "SheetHeader::title-mark", if width == 360 { 28. } else { 32. }), (false, "ExchangePanel::exchange-mark", 28.)] {
+            market.set_exchange_open(whole);
+            market.set_modules_view(2);
+            market.set_modules_open(!whole);
+            crate::keys_tests::draw(&window);
+            let mark = ElementHandle::find_by_element_id(&app, id).find(|mark| mark.size().width > 1.).ok_or(id)?;
+            assert_eq!((mark.size().width, mark.size().height), (side, side), "{width}: {id}");
+            let end = mark.absolute_position().x + side;
+            assert!(mark.absolute_position().x >= 0. && end <= width as f32, "{width}: {id}");
+        }
+        market.set_modules_open(false);
+        // the title of another window has no mark
+        app.set_sheet(1);
+        crate::keys_tests::draw(&window);
+        assert!(ElementHandle::find_by_element_id(&app, "SheetHeader::title-mark").next().is_none(), "{width}: another window");
+        app.set_sheet(0);
+    }
+    app.hide()?;
+    Ok(())
+}
+
 /// A picture that is drawn cannot be the icon of a window later: Slint keeps
 /// it only on the graphics card. The icons have files of their own.
 #[test]

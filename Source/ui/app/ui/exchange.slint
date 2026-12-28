@@ -1391,6 +1391,15 @@ export component ExchangePanel inherits Card {
         alignment: start;
         HorizontalLayout {
             spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                // OrkoSwap's own mark, in the size the screen needs
+                exchange-mark := Image {
+                    width: 28px;
+                    height: 28px;
+                    source: 28px / 1phx <= 40 ? @image-url("../images/orkoswap-32.png") : @image-url("../images/orkoswap-96.png");
+                }
+            }
             MarketHeading { text: "OrkoSwap"; vertical-alignment: center; horizontal-stretch: 1; }
             if Marketplace.exchange-enabled: ModuleRoute { service: 2; }
             if Marketplace.exchange-enabled && Marketplace.can-snapshot: IconBtn {
@@ -1503,6 +1512,7 @@ component SideTab inherits Segment {
 export component ExchangeSheet inherits Sheet {
     in property <string> wallet;
     title: @tr("Exchange service") + " · OrkoSwap";
+    title-picture: 32px / 1phx <= 40 ? @image-url("../images/orkoswap-32.png") : @image-url("../images/orkoswap-96.png");
     card-width: 1240px;
     full-page: true;
     close-icon: true;

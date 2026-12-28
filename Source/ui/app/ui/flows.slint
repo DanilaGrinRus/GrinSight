@@ -528,6 +528,8 @@ component SheetHeader inherits Rectangle {
     in property <bool> phone-sheet;
     in property <string> title;
     in property <string> title-icon;
+    // The mark of a service in its own colours, in place of the drawn icon
+    in property <image> title-picture;
     in property <string> back-label;
     in property <string> help-title;
     in property <string> help-text;
@@ -568,6 +570,14 @@ component SheetHeader inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.frame-strong;
                 Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.text; }
+            }
+        }
+        if root.title-picture.width > 0 && root.back-label == "": VerticalLayout {
+            alignment: center;
+            title-mark := Image {
+                width: root.width < 480px ? 28px : 32px;
+                height: self.width;
+                source: root.title-picture;
             }
         }
         title-text := Heading {
@@ -657,6 +667,8 @@ export component Sheet inherits Rectangle {
     out property <length> scroll-height: body-scroll.visible-height;
     in property <string> title;
     in property <string> title-icon;
+    // The mark of a service in its own colours, in place of the drawn icon
+    in property <image> title-picture;
     in property <bool> stable-height;
     in property <length> card-width: 560px;
     in property <bool> full-page;
@@ -722,6 +734,7 @@ export component Sheet inherits Rectangle {
             phone-sheet: root.phone-sheet;
             title: root.title;
             title-icon: root.title-icon;
+            title-picture: root.title-picture;
             back-label: root.back-label;
             help-title: root.help-title;
             help-text: root.help-text;

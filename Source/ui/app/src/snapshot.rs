@@ -1550,6 +1550,11 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             market.set_exchange_open(true);
             shot("6-exchange")?;
             market.set_exchange_open(false);
+            market.set_modules_open(true);
+            market.set_modules_view(2);
+            shot("6-exchange-card")?;
+            market.set_modules_open(false);
+            market.set_modules_view(1);
             app.global::<crate::ui::Settings>().set_detailed(false);
         }
     }
