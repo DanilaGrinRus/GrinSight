@@ -23,7 +23,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.outputs.list" => self.rpc_outputs_list(),
             "paycore.outputs.keep" => self.rpc_outputs_keep(p),
             "paycore.outputs.collect" => self.rpc_outputs_collect(p),
-            "paycore.outputs.standard_return" => self.rpc_outputs_standard_return(p),
             "paycore.invoice.return" => self.rpc_invoice_return(p),
             "paycore.history" => self.rpc_history(),
             "paycore.history.download_kernel" => self.rpc_history_download_kernel(p),

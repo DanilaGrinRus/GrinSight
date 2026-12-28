@@ -966,24 +966,6 @@ fn payments_through_json_only() -> TestResult {
     Ok(())
 }
 
-/// ADR-075: the return to the standard keys needs the owner's word, and a
-/// wallet that gives them out has nothing to return from.
-#[test]
-fn the_return_to_standard_keys_needs_the_owners_word() -> TestResult {
-    let (mut a, _b, _chain) = pair()?;
-    let listed = rpc(&mut a, "paycore.outputs.list", json!({}))?.checked()?;
-    for name in ["standard_ended", "standard_can_return"] {
-        assert_eq!(listed.get(name), Some(&json!(false)), "{name}");
-    }
-    let ops = a._sim.ops();
-    for bad in [json!({}), json!({"other_wallet_closed": false}), json!({"other_wallet_closed": "yes"})] {
-        assert_eq!(kind(&rpc(&mut a, "paycore.outputs.standard_return", bad.clone())?.checked_error()?)?, "invalid_params", "{bad}");
-    }
-    assert_eq!(kind(&rpc(&mut a, "paycore.outputs.standard_return", json!({"other_wallet_closed": true}))?.checked_error()?)?, "refused");
-    assert_eq!(a._sim.ops(), ops, "a refusal writes nothing");
-    Ok(())
-}
-
 /// K195: the owner's outputs, the mark "not to be spent" and the choice of
 /// what a payment is paid with. The wallet begins with two coins, 5 and 3.
 #[test]

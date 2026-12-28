@@ -1,7 +1,7 @@
 import { FormError, Btn, Muted, Explained, OutLine, Icons, Icon, ToggleChip } from "parts.slint";
 import { Theme, Device } from "theme.slint";
 import { RowSigns } from "setting-rows.slint";
-import { Sheet, WalletCheckBox } from "flows.slint";
+import { Sheet } from "flows.slint";
 
 component OutputPick inherits Rectangle {
     in property <bool> enabled;
@@ -55,11 +55,6 @@ component OutputPick inherits Rectangle {
 export global StandardKeys {
     in property <int> hidden;
     in property <bool> ready;
-    // the wallet takes its keys at random for good: there is nowhere to move to
-    in property <bool> ended;
-    // and there are standard keys left to return to on the owner's word
-    in property <bool> can-return;
-    callback return-to-them();
 }
 
 // The wallet's unspent outputs and the owner's marks on them (O51).
@@ -81,8 +76,6 @@ export component OutputsSheet inherits Sheet {
     callback collect-picked-ask();
     callback collect-do();
     callback collect-cancel();
-    private property <bool> returning;
-    private property <bool> other-closed;
     private property <bool> editable: !root.busy && root.plan == "";
     title: @tr("Manage coins");
     title-icon: RowSigns.coins;
@@ -173,33 +166,13 @@ export component OutputsSheet inherits Sheet {
     if root.error != "": FormError { text: root.error; }
     if root.plan == "": VerticalLayout {
         spacing: 6px;
-        if StandardKeys.ended: Muted {
-            text: @tr("This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones.");
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-        if StandardKeys.can-return && !root.returning: HorizontalLayout {
-            alignment: start;
-            Btn { size: S; text: @tr("Return to the standard keys"); enabled: root.editable; clicked => { root.other-closed = false; root.returning = true; } }
-        }
-        if StandardKeys.can-return && root.returning: VerticalLayout {
-            spacing: 6px;
-            Text { text: Theme.caution + @tr("New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            WalletCheckBox { text: @tr("The other wallet with these words is no longer used"); enabled: root.editable; checked <=> root.other-closed; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Btn { size: S; kind: primary; text: @tr("Return to the standard keys"); enabled: root.editable && root.other-closed; clicked => { if (root.editable && root.other-closed) { root.returning = false; StandardKeys.return-to-them(); } } }
-                Btn { size: S; text: @tr("Cancel"); clicked => { root.returning = false; } }
-            }
-        }
-        if StandardKeys.hidden > 0 && !StandardKeys.ended: Text {
+        if StandardKeys.hidden > 0: Text {
             text: Theme.caution + @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
             color: Theme.warn;
             font-size: 13px;
             wrap: word-wrap;
         }
-        if StandardKeys.hidden > 0 && !StandardKeys.ready && !StandardKeys.ended: Muted {
+        if StandardKeys.hidden > 0 && !StandardKeys.ready: Muted {
             text: @tr("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.");
             font-size: 12px;
             wrap: word-wrap;
@@ -209,7 +182,7 @@ export component OutputsSheet inherits Sheet {
             Muted { color: root.picked-count > 0 ? Theme.text : Theme.muted; font-weight: 600; text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
             if root.picked-count > 0: Btn { size: S; text: @tr("Clear selection"); enabled: root.editable; clicked => { root.unpick(); } }
         }
-        if !StandardKeys.ended: Btn {
+        Btn {
             kind: primary;
             size: L;
             wrap-label: true;
@@ -220,7 +193,7 @@ export component OutputsSheet inherits Sheet {
             clicked => { root.collect-picked-ask(); }
         }
         // 0.5.2B-ref: why the standard paths, and what the move costs
-        if !StandardKeys.ended: Muted {
+        Muted {
             text: @tr("Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better.");
             font-size: 12px;
             wrap: word-wrap;

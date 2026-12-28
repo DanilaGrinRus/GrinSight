@@ -92,26 +92,6 @@ pub(super) fn wire(app: &App) {
             refresh(app);
         });
     });
-    let for_return = app.as_weak();
-    app.global::<crate::ui::StandardKeys>().on_return_to_them(move || {
-        let Some(app) = for_return.upgrade() else { return };
-        if app.get_sheet() != 13 || app.get_collect_busy() {
-            return;
-        }
-        let Some(client) = client() else { return };
-        app.set_sheet_error(SharedString::new());
-        app.set_collect_done(SharedString::new());
-        app.set_collect_busy(true);
-        spawn(&app, move || client.call("paycore.outputs.standard_return", json!({ "other_wallet_closed": true }), SIGN), move |app, out| {
-            app.set_collect_busy(false);
-            match out {
-                Ok(_) => app.set_collect_done(tr("The wallet gives out the standard keys again. You can move your coins to them now.", "Кошелёк снова выдаёт стандартные ключи. Теперь на них можно перевести монеты.").into()),
-                Err(CallError::Rpc { message, .. }) if message.contains("payments are still under way") => sheet_error(app, tr("Some payments are not finished. Finish or cancel them, then try again.", "Есть незавершённые платежи. Завершите или отмените их и повторите.")),
-                Err(err) => sheet_error(app, say(&err)),
-            }
-            refresh(app);
-        });
-    });
     let for_uncollect = app.as_weak();
     app.on_collect_cancel(move || {
         let Some(app) = for_uncollect.upgrade() else { return };

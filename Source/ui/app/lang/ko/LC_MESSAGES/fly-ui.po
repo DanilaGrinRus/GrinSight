@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "이 단어들은 다른 지갑에서도 사용 중입니다"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "이 지갑이 발급하지 않은 이 단어들의 키가 체인에 나타났습니다: 다른 지갑(grin-wallet 또는 두 번째 GrinSight)이 같은 단어를 사용합니다. 이 지갑은 다른 키를 사용하며, grin-wallet은 그 키로 만든 새 코인을 찾지 못할 수 있습니다. 둘을 동시에 열어 두지 마세요: 두 지갑이 같은 키를 발급해 결제가 실패할 수 있습니다."
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."
+msgstr "이 지갑이 발급하지 않은 이 단어들의 키가 체인에 나타났습니다: 다른 지갑(grin-wallet 또는 두 번째 GrinSight)이 같은 단어를 사용합니다. 둘을 동시에 열어 두지 마세요: 두 지갑이 같은 코인을 사용하려고 해서 결제가 실패할 수 있습니다."
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "명함에 «{}»(으)로 표시됩니다. 다른 사람에게 어떤 이름으로 보일까요? 아래에 이름을 입력하면 다음 명함에도 유지됩니다."
@@ -12579,23 +12579,3 @@ msgstr "단어를 복사할 수 없습니다. 다른 앱이 클립보드를 사�
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "키를 복사할 수 없습니다. 다른 앱이 클립보드를 사용하고 있습니다. 버튼을 다시 누르세요."
-
-msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
-msgstr "이 지갑은 이제 키를 무작위로 선택합니다: 다른 지갑이 같은 단어를 사용하거나 표준 경로를 모두 사용했습니다. GrinSight는 모든 코인을 표시하지만 grin-wallet은 새 코인을 찾지 못할 수 있습니다."
-
-msgid "Return to the standard keys"
-msgstr "표준 키로 돌아가기"
-
-msgid "The other wallet with these words is no longer used"
-msgstr "이 단어를 사용하는 다른 지갑은 더 이상 사용하지 않습니다"
-
-msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
-msgstr "새 코인이 다시 grin-wallet에 표시됩니다. 이 단어를 사용하는 다른 지갑을 더 이상 사용하지 않을 때만 돌아가세요: 두 지갑이 같은 키를 발급하면 코인을 잃을 수 있습니다."
-
-#. runtime
-msgid "Some payments are not finished. Finish or cancel them, then try again."
-msgstr "완료되지 않은 결제가 있습니다. 완료하거나 취소한 후 다시 시도하세요."
-
-#. runtime
-msgid "The wallet gives out the standard keys again. You can move your coins to them now."
-msgstr "지갑이 다시 표준 키를 발급합니다. 이제 코인을 표준 키로 옮길 수 있습니다."

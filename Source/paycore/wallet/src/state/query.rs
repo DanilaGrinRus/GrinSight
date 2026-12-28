@@ -171,6 +171,24 @@ impl State {
             .max()
     }
 
+    /// Whether a new block holds an output on a drawn key with a record, which
+    /// no record of this wallet explains: another wallet of the same words made
+    /// it. A wallet that was restored, or went back to an older copy, may have
+    /// lost the record itself, so it does not say so.
+    pub(crate) fn given_out_elsewhere(&self, found: &[FoundOut]) -> bool {
+        self.old.is_none() && self.branch.branches().len() == 1
+            && found.iter().any(|o| {
+                own_path(&o.key_id).is_some_and(|path| path.is_drawn()) && !self.commitment_known(&o.commit)
+            })
+    }
+
+    /// Whether an output seen on the chain or a record of the wallet has this key.
+    pub(crate) fn key_known(&self, key_id: &[u8]) -> bool {
+        self.outputs.values().any(|o| o.key_id == key_id)
+            || self.drafts.values().any(|d| d.key_id == key_id)
+            || self.sends.values().any(|s| s.change.as_ref().is_some_and(|(key, _, _)| key == key_id))
+    }
+
     /// Whether an output with this commitment was seen on the chain, or was
     /// already promised in one of the wallet's own records.
     pub(crate) fn commitment_known(&self, commit: &[u8]) -> bool {
@@ -185,31 +203,6 @@ impl State {
     pub(crate) fn standard_index_used_elsewhere(&self) -> Option<u32> {
         let next = self.branch.legacy_next()?;
         self.highest_standard_index().filter(|h| *h >= next)
-    }
-
-    /// Whether a standard key this wallet promised in a record of its own is
-    /// on the chain with another commitment: another wallet of the same words
-    /// gave out the same key. Only keys from the index `from` on are asked about.
-    pub(crate) fn standard_key_given_twice(&self, from: u32) -> bool {
-        let mut promised: BTreeMap<&[u8], Vec<&[u8]>> = BTreeMap::new();
-        let changes = self.sends.values().filter_map(|s| s.change.as_ref().map(|(key, _, commit)| (key, commit)));
-        for (key, commit) in self.drafts.values().map(|d| (&d.key_id, &d.commit)).chain(changes) {
-            if self.standard_index(key).is_some_and(|index| index >= from) {
-                promised.entry(key).or_default().push(commit);
-            }
-        }
-        !promised.is_empty() && self.outputs.values().any(|o| {
-            promised.get(o.key_id.as_slice()).is_some_and(|own| !own.contains(&o.commit.as_slice()))
-        })
-    }
-
-    /// Whether a payment of either direction is not over: made or answered,
-    /// neither given up nor in a block.
-    pub(crate) fn payments_under_way(&self) -> bool {
-        self.sends.values().any(Self::in_flight)
-            || self.drafts.values().any(|d| {
-                !d.abandoned && !d.bound && d.kernel_height.is_none() && self.receipt_found_by(d).is_none()
-            })
     }
 
     /// K7 across copies of one seed: an output found on the chain at an

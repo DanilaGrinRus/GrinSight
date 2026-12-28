@@ -4,8 +4,8 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_keys::ledger::{
-    legacy_after_restore, legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
-    LEGACY_MARGIN, LEGACY_RESERVED, LEGACY_UNSEEN, MAX_BRANCHES,
+    legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
+    LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES,
 };
 use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
 use fly_paycore_keys::scan::rewind;
@@ -413,9 +413,6 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
     assert_eq!(legacy_after_search(Some(41)), 42 + LEGACY_MARGIN);
     assert_eq!(legacy_after_search(Some(LEGACY_RESERVED - LEGACY_MARGIN)), LEGACY_RESERVED);
     assert_eq!(legacy_after_search(Some(u32::MAX)), LEGACY_RESERVED);
-    assert_eq!(legacy_after_restore(None), LEGACY_UNSEEN);
-    assert_eq!(legacy_after_restore(Some(41)), 42 + LEGACY_UNSEEN);
-    assert_eq!(legacy_after_restore(Some(u32::MAX)), LEGACY_RESERVED);
 
     let mut top = BranchState::default();
     top.note_branch(LEGACY_RESERVED + 1).checked()?;
@@ -472,6 +469,28 @@ fn standard_counter_in_the_snapshot() -> TestResult {
     let mut bad = old.clone();
     bad.extend_from_slice(&[1, 0]);
     assert!(BranchState::decode(&bad).is_err(), "short counter");
+    Ok(())
+}
+
+/// Drawn standard keys are what grin-wallet takes for keys of the account:
+/// depth 3 under `m/a/0`, not hardened, with room above for its own counter.
+/// Replies without a record have a range of their own.
+#[test]
+fn drawn_standard_keys_are_keys_of_the_main_account() -> TestResult {
+    for automatic in [false, true] {
+        for _ in 0..500 {
+            let path = KeyPath::standard_random(0, automatic).map_err(|e| format!("{e:?}")).checked()?;
+            assert_eq!((path.is_automatic(), path.is_drawn()), (automatic, !automatic));
+            let id = path.to_identifier();
+            assert_eq!(classify(&id), Some(path));
+            assert_eq!(id.parent_path().to_bip_32_string(), "m/0/0");
+            let index = u32::from(id.to_path().last_path_index());
+            assert!((0x1000_0000..0x7ff0_0000).contains(&index), "{index}");
+        }
+    }
+    assert!(!KeyPath::Legacy { account: 0, index: 27_231_054 }.is_automatic(), "a key of another wallet");
+    assert!(KeyPath::standard_with(0, false, |_| Err(fly_paycore_keys::path::RngError)).is_err());
+    assert!(KeyPath::standard_with(0, false, |b| { *b = [0; 4]; Ok(()) }).is_err(), "never outside the range");
     Ok(())
 }
 

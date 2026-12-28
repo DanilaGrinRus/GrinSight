@@ -201,11 +201,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if parsed.amount < min_amount {
             return Err(CoreError::Refused("amount below the configured minimum"));
         }
-        let path = KeyPath::stateless_random(self.st.account).map_err(|_| CoreError::Rng)?;
-        self.st
-            .branch
-            .check_issue(self.st.account, &path)
-            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        let path = self.new_standard_key(true)?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         let built = slates::build_s2(
             &self.keychain,

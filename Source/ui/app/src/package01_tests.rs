@@ -102,40 +102,6 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     Ok(())
 }
 
-/// The wallet gives out random keys because its words are used twice: nothing
-/// is offered to move, and the way back asks for the owner's word first.
-#[test]
-fn the_return_to_the_standard_keys_asks_for_the_owners_word() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::the_return_to_the_standard_keys_asks_for_the_owners_word");
-    let window = crate::keys_tests::window()?;
-    let app = App::new()?;
-    crate::set_language(&app, "en");
-    app.set_page(1);
-    app.set_sheet(13);
-    let calls = Rc::new(Cell::new(0u32));
-    let count = calls.clone();
-    let standard = app.global::<crate::ui::StandardKeys>();
-    standard.on_return_to_them(move || count.set(count.get().saturating_add(1)));
-    app.show()?;
-    window.set_size(PhysicalSize::new(1280, 800));
-    standard.set_hidden(2);
-    standard.set_ended(true);
-    assert!(button(&app, "Move to the standard wallet paths (m/0/0/n)").is_err(), "a move would change nothing");
-    assert!(button(&app, "Return to the standard keys").is_err(), "no keys left to return to");
-    standard.set_can_return(true);
-    button(&app, "Return to the standard keys")?.invoke_accessible_default_action();
-    let confirm = button(&app, "Return to the standard keys")?;
-    assert_eq!(confirm.accessible_enabled(), Some(false), "not without the word");
-    confirm.invoke_accessible_default_action();
-    assert_eq!(calls.get(), 0);
-    let word = ElementHandle::find_by_accessible_label(&app, "The other wallet with these words is no longer used").next().ok_or("the word")?;
-    word.invoke_accessible_default_action();
-    button(&app, "Return to the standard keys")?.invoke_accessible_default_action();
-    assert_eq!(calls.get(), 1);
-    app.hide()?;
-    Ok(())
-}
-
 #[test]
 fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>> {
     own_process!("package01_tests::one_output_enables_the_move_review");

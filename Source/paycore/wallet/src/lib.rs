@@ -753,20 +753,13 @@ mod repeated_commitment {
     fn a_planted_match_is_refused_and_nothing_is_written() -> Result<(), String> {
         let sim = Sim::new();
         let mut core = wallet(&sim)?;
-        let (branch, index) = core.st.branch.peek().ok_or("no branch")?;
-        let next = KeyPath::Branch { account: 0, branch, index }.to_identifier();
-        plant(&mut core, &next, GRIN)?;
-        let drafts = core.st.drafts.len();
-        // the invoice would make exactly the planted output
-        assert_eq!(core.invoice_issue(GRIN, None).err(), Some(CoreError::RepeatedCommitment));
-        // nothing was handed out: the same path is still next, no draft
-        assert_eq!(core.st.branch.peek(), Some((branch, index)));
-        assert_eq!(core.st.drafts.len(), drafts);
-        // another amount makes another commitment and goes through
+        // an invoice is on no chain yet, and its output is not made twice
         core.invoice_issue(2_000_000_000, None).map_err(|e| format!("{e:?}"))?;
-        assert_ne!(core.st.branch.peek(), Some((branch, index)));
-        // that invoice is on no chain yet, and its output is not made twice
-        assert_eq!(core.refuse_known_commitment(&next, 2_000_000_000), Err(CoreError::RepeatedCommitment));
+        let key = core.st.drafts.values().next().ok_or("no draft")?.key_id.clone();
+        assert!(core.st.key_known(&key));
+        let key = Identifier::from_bytes(&key);
+        assert_eq!(core.refuse_known_commitment(&key, 2_000_000_000), Err(CoreError::RepeatedCommitment));
+        assert_eq!(core.refuse_known_commitment(&key, GRIN), Ok(()));
 
         // the same check covers a stateless key
         let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();

@@ -6598,15 +6598,3 @@ msgstr "Не удалось скопировать слова: буфер обм
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "Не удалось скопировать ключ: буфер обмена занят другой программой. Нажмите кнопку ещё раз."
-
-msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
-msgstr "Кошелёк теперь берёт ключи случайно: те же слова использует другой кошелёк или стандартные пути закончились. GrinSight видит все свои монеты, а grin-wallet новые может не найти."
-
-msgid "Return to the standard keys"
-msgstr "Вернуться на стандартные ключи"
-
-msgid "The other wallet with these words is no longer used"
-msgstr "Второй кошелёк с этими словами больше не используется"
-
-msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
-msgstr "Новые монеты снова будут видны в grin-wallet. Возвращайтесь, только если второй кошелёк с этими словами больше не используется: когда два кошелька выдают один и тот же ключ, монеты можно потерять."

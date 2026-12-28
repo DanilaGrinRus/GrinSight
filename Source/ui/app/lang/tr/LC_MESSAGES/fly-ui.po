@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "Bu kelimeler başka bir cüzdanda da kullanılıyor"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "Zincirde bu kelimelere ait, ama bu cüzdanın vermediği anahtarlar göründü: başka bir cüzdan (grin-wallet veya ikinci bir GrinSight) aynı kelimeleri kullanıyor. Bu cüzdan başka anahtarlar aldı; grin-wallet bunlarla oluşturulan yeni paraları bulamayabilir. İkisini aynı anda açık tutmayın: iki cüzdan aynı anahtarı verebilir ve bir ödeme başarısız olabilir."
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."
+msgstr "Zincirde bu kelimelere ait, ama bu cüzdanın vermediği anahtarlar göründü: başka bir cüzdan (grin-wallet veya ikinci bir GrinSight) aynı kelimeleri kullanıyor. İkisini aynı anda açık tutmayın: ikisi de aynı paraları harcamaya çalışabilir ve bir ödeme başarısız olabilir."
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "Kartvizitte “{}” yazıyor. Başkaları sizi nasıl görsün? Aşağıya bir ad yazın; sonraki kartvizitler için saklanır."
@@ -12579,23 +12579,3 @@ msgstr "Kelimeler kopyalanamadı: panoyu başka bir program kullanıyor. Düğme
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "Anahtar kopyalanamadı: panoyu başka bir program kullanıyor. Düğmeye yeniden basın."
-
-msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
-msgstr "Bu cüzdan artık anahtarlarını rastgele seçiyor: başka bir cüzdan aynı kelimeleri kullanıyor veya standart yollar tükendi. GrinSight tüm paraları görür; grin-wallet yenilerini bulamayabilir."
-
-msgid "Return to the standard keys"
-msgstr "Standart anahtarlara dön"
-
-msgid "The other wallet with these words is no longer used"
-msgstr "Bu kelimeleri kullanan diğer cüzdan artık kullanılmıyor"
-
-msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
-msgstr "Yeni paralar grin-wallet içinde yeniden görünür. Yalnızca bu kelimeleri kullanan diğer cüzdan artık kullanılmıyorsa dönün: iki cüzdan aynı anahtarı verirse paralar kaybolabilir."
-
-#. runtime
-msgid "Some payments are not finished. Finish or cancel them, then try again."
-msgstr "Bazı ödemeler tamamlanmadı. Onları tamamlayın veya iptal edin, sonra yeniden deneyin."
-
-#. runtime
-msgid "The wallet gives out the standard keys again. You can move your coins to them now."
-msgstr "Cüzdan yeniden standart anahtarları veriyor. Paralarınızı artık onlara taşıyabilirsiniz."

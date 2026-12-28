@@ -47,7 +47,7 @@ fn own_path(key_id: &[u8]) -> Option<KeyPath> {
 
 /// Whether an output's key was drawn at random for a reply without a record.
 pub(crate) fn automatic_key(key_id: &[u8]) -> bool {
-    matches!(own_path(key_id), Some(KeyPath::Stateless { .. }))
+    own_path(key_id).is_some_and(|path| path.is_automatic())
 }
 
 pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {

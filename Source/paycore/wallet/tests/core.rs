@@ -295,29 +295,6 @@ fn send_to_grin_wallet_both_receive_modes() -> TestResult {
         assert_eq!(bal.reserved, 0);
         let fee = 8 * GRIN - 2 * GRIN - bal.spendable;
         assert!(fee > 0 && fee < GRIN / 10, "fee {fee}");
-        // the change sits on a path of the instance branch
-        let k = kc(1)?;
-        let change = core
-            .unspent()
-            .into_iter()
-            .find(|(_, v)| *v != 5 * GRIN && *v != 3 * GRIN)
-            .checked()?;
-        let branch = core.branches().current().checked()?;
-        let expect = KeyPath::Branch {
-            account: 0,
-            branch,
-            index: 0,
-        };
-        assert_eq!(
-            k.commit(
-                change.1,
-                &expect.to_identifier(),
-                SwitchCommitmentType::Regular
-            )
-            .checked()?
-            .0,
-            change.0
-        );
     }
     Ok(())
 }
@@ -1449,7 +1426,7 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
         None,
         "no deal record exists"
     );
-    // the key is in the stateless range
+    // the key is a standard one, in the range of replies without a record
     let found = fly_paycore_keys::scan::rewind(
         &kc(5)?,
         Commitment(commit),
@@ -1463,10 +1440,8 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
     )
     .checked()?
     .checked()?;
-    assert!(matches!(
-        classify(&Identifier::from_bytes(&found.key_id.to_bytes())),
-        Some(KeyPath::Stateless { account: 0, .. })
-    ));
+    let path = classify(&Identifier::from_bytes(&found.key_id.to_bytes())).checked()?;
+    assert!(matches!(path, KeyPath::Legacy { account: 0, .. }) && path.is_automatic());
     // and can be spent
     let p = core.send_prepare(GRIN, 0, None, false).checked()?;
     let mut other = lw(2, chain.height)?;
@@ -2200,7 +2175,7 @@ fn late_lock_reserves_only_when_arming() -> TestResult {
     let mut other = lw(2, chain.height)?;
     let s2 = lw_s2(&mut other, &late.s1)?;
 
-    // an ordinary send in between takes the larger output and path 0
+    // an ordinary send in between takes the larger output
     let p = core.send_prepare(GRIN, 0, None, false).checked()?;
     let mut third = lw(3, chain.height)?;
     let fin1 = core
@@ -2224,24 +2199,14 @@ fn late_lock_reserves_only_when_arming() -> TestResult {
     assert_eq!(bal.reserved, 0);
     let fees = 8 * GRIN - 3 * GRIN - bal.spendable;
     assert!(fees > 0 && fees < GRIN / 5, "fees {fees}");
-    // the late change sits on the path issued in the arming frame
-    let branch = core.branches().current().checked()?;
-    let id = KeyPath::Branch {
-        account: 0,
-        branch,
-        index: 1,
-    }
-    .to_identifier();
-    let unspent = core.unspent();
-    let keychain = kc(1)?;
-    let mut found_change = false;
-    for (commit, value) in &unspent {
-        if keychain.commit(*value, &id, SwitchCommitmentType::Regular).checked()?.0 == *commit {
-            found_change = true;
-            break;
+    // the late change sits on the standard key drawn for the arming frame
+    let mut change = vec![];
+    for output in chain::parse(&fin2.tx)?.outputs() {
+        if let Some(found) = fly_paycore_keys::scan::rewind(&kc(1)?, output.commitment(), output.proof).checked()? {
+            change.push(found.path.checked()?);
         }
     }
-    assert!(found_change);
+    assert!(matches!(change.as_slice(), [path] if path.is_drawn()), "{change:?}");
     Ok(())
 }
 
@@ -4909,14 +4874,19 @@ fn an_invoice_whose_key_appears_on_chain_is_cancelled() -> TestResult {
     let mut core = create(&sim, 1)?;
     let mut chain = Chain::new();
     chain.empty(&mut [&mut core], 1)?;
-    let (branch, first) = core.branches().peek().checked()?;
     let (reused, _) = core.invoice_issue(GRIN, None).checked()?;
     let (paid, _) = core.invoice_issue(GRIN, None).checked()?;
+    let key_of = |core: &C, id: &[u8; 16]| -> TestResult<KeyPath> {
+        let state: serde_json::Value = serde_json::from_slice(&core.state_bytes().checked()?).checked()?;
+        let name: String = id.iter().map(|b| format!("{b:02x}")).collect();
+        let bytes: Vec<u8> = serde_json::from_value(state["drafts"][&name]["key_id"].clone()).checked()?;
+        classify(&Identifier::from_bytes(&bytes)).checked()
+    };
+    let (first, second) = (key_of(&core, &reused)?, key_of(&core, &paid)?);
     // another copy of the seed used the first key for another amount
-    mint_at(&mut chain, &mut [&mut core], 1, KeyPath::Branch { account: 0, branch, index: first }, 3 * GRIN)?;
+    mint_at(&mut chain, &mut [&mut core], 1, first, 3 * GRIN)?;
     // the second invoice's own output: the payment, not a reuse
-    let second = first.checked_add(1).checked()?;
-    mint_at(&mut chain, &mut [&mut core], 1, KeyPath::Branch { account: 0, branch, index: second }, GRIN)?;
+    mint_at(&mut chain, &mut [&mut core], 1, second, GRIN)?;
     assert!(core.incoming_key_reused(&reused));
     assert!(!core.incoming_key_reused(&paid));
     let state = |c: &C, id| c.incomings().into_iter().find(|(s, _, _)| *s == id).map(|(_, _, abandoned)| abandoned);

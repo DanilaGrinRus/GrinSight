@@ -48,18 +48,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .collect();
         // 0.5.2B-ref step 4: new outputs (and a move) take m/0/0/n only once
         // the wallet knows which of those keys its words were given
-        Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.core.standard_keys_ready(), "standard_ended": self.core.standard_keys_ended(),
-            "standard_can_return": self.core.standard_keys_can_return() }))
-    }
-
-    /// ADR-075: the owner says the other wallet of these words is not used.
-    pub(super) fn rpc_outputs_standard_return(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
-        if !p.flag("other_wallet_closed")? {
-            return Err(bad_params("other_wallet_closed"));
-        }
-        self.require_signing_tip()?;
-        self.core.standard_keys_return()?;
-        Ok(json!({}))
+        Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.at_tip && self.core.standard_keys_ready() }))
     }
 
     pub(super) fn rpc_outputs_keep(&mut self, p: &Params<'_>) -> Result<Value, Fail> {

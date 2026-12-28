@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "Diese Wörter werden auch in einem anderen Wallet genutzt"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "In der Kette tauchten Schlüssel dieser Wörter auf, die dieses Wallet nicht vergeben hat: Ein anderes Wallet (grin-wallet oder ein zweites GrinSight) nutzt dieselben Wörter. Dieses Wallet verwendet nun andere Schlüssel, und grin-wallet findet die neuen Coins darauf möglicherweise nicht. Halten Sie nicht beide gleichzeitig offen: Zwei Wallets können denselben Schlüssel vergeben, und eine Zahlung kann scheitern."
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."
+msgstr "In der Kette tauchten Schlüssel dieser Wörter auf, die dieses Wallet nicht vergeben hat: Ein anderes Wallet (grin-wallet oder ein zweites GrinSight) nutzt dieselben Wörter. Halten Sie nicht beide gleichzeitig offen: Beide können versuchen, dieselben Coins auszugeben, und eine Zahlung kann scheitern."
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "Auf der Karte steht «{}». Wie sollen andere Sie sehen? Geben Sie unten einen Namen ein, er bleibt für die nächsten Karten."
@@ -12579,23 +12579,3 @@ msgstr "Die Wörter konnten nicht kopiert werden: Ein anderes Programm verwendet
 
 msgid "Could not copy the key: another program is using the clipboard. Press the button again."
 msgstr "Der Schlüssel konnte nicht kopiert werden: Ein anderes Programm verwendet die Zwischenablage. Drücken Sie die Schaltfläche noch einmal."
-
-msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
-msgstr "Dieses Wallet wählt seine Schlüssel jetzt zufällig: Ein anderes Wallet nutzt dieselben Wörter, oder die Standardpfade sind aufgebraucht. GrinSight sieht alle Coins, grin-wallet findet die neuen möglicherweise nicht."
-
-msgid "Return to the standard keys"
-msgstr "Zu den Standardschlüsseln zurückkehren"
-
-msgid "The other wallet with these words is no longer used"
-msgstr "Das andere Wallet mit diesen Wörtern wird nicht mehr verwendet"
-
-msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
-msgstr "Neue Coins sind dann wieder in grin-wallet sichtbar. Kehren Sie nur zurück, wenn das andere Wallet mit diesen Wörtern nicht mehr verwendet wird: Vergeben zwei Wallets denselben Schlüssel, können Coins verloren gehen."
-
-#. runtime
-msgid "Some payments are not finished. Finish or cancel them, then try again."
-msgstr "Einige Zahlungen sind nicht abgeschlossen. Schließen Sie sie ab oder brechen Sie sie ab und versuchen Sie es dann erneut."
-
-#. runtime
-msgid "The wallet gives out the standard keys again. You can move your coins to them now."
-msgstr "Das Wallet vergibt wieder die Standardschlüssel. Sie können Ihre Coins jetzt dorthin verschieben."
