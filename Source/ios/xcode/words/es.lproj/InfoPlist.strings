@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "Cuando lo activas, GrinSight busca dispositivos cercanos para recibir o compartir puntos de control públicos de la cadena.";

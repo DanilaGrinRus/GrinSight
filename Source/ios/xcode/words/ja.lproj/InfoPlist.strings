@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "この機能をオンにすると、GrinSight は近くのデバイスを探し、チェーンの公開チェックポイントを受信または共有します。";

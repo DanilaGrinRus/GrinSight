@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "Bunu açtığınızda GrinSight, zincirin herkese açık denetim noktalarını almak veya paylaşmak için yakındaki cihazları arar.";

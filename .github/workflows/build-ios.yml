@@ -1,0 +1,91 @@
+name: Build and check the iPhone app
+on:
+  workflow_dispatch:
+    inputs:
+      source_tree:
+        description: Reviewed Git tree ID of Source for a signable release
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [simulator, device]
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the words and the Swift sources before anything is built
+        run: |
+          set -euo pipefail
+          python3 Source/apple/scripts/check_swift.py
+          python3 Source/apple/scripts/strings.py check
+          xcodebuild -version
+          xcrun swift --version
+      - name: Prepare pinned inputs on the fresh macOS runner
+        run: |
+          set -euo pipefail
+          if [[ -n "$GRINSIGHT_RELEASE_SOURCE_TREE" ]]; then
+            python3 Source/tools-release/build-record.py begin --allow-registry
+          fi
+          bash_path="$(brew --prefix bash)/bin/bash"
+          if [ ! -x "$bash_path" ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install bash
+          fi
+          echo "GRINSIGHT_BASH=$bash_path" >> "$GITHUB_ENV"
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          test ! -e Source/vendor-crates && test ! -L Source/vendor-crates
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+          digest=$(python3 Source/tools-audit/release-cargo-sources.py fingerprint)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "GRINSIGHT_VENDOR_FINGERPRINT=$digest" >> "$GITHUB_ENV"
+      - name: Build, test and pack
+        env:
+          STAGE: ${{ matrix.stage }}
+        run: |
+          set -euo pipefail
+          "$GRINSIGHT_BASH" Source/build-ios.sh "$STAGE"
+      - name: Walk through the pages of a throwaway Testnet wallet
+        if: matrix.stage == 'simulator'
+        run: |
+          set -euo pipefail
+          "$GRINSIGHT_BASH" Source/build-ios.sh walk
+      - name: Write down what built it
+        run: |
+          set -euo pipefail
+          mkdir -p Source/ios/build/dist
+          {
+            echo "commit $(git rev-parse HEAD)"
+            echo "source $(git rev-parse HEAD:Source)"
+            sw_vers | tr '\n' ' '; echo
+            xcodebuild -version | tr '\n' ' '; echo
+            rustc --version
+            xcodegen --version
+          } > Source/ios/build/dist/built-with.txt
+          cat Source/ios/build/dist/built-with.txt
+      - name: Keep the words of the compilers
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: GrinSight-ios-logs-${{ matrix.stage }}
+          path: Source/ios/build/log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: GrinSight-ios-${{ matrix.stage }}
+          path: Source/ios/build/dist
+          if-no-files-found: ignore

@@ -1,0 +1,162 @@
+# GrinSight for iPhone: the Xcode project, made with XcodeGen by
+# Source/build-ios.sh. The library of the wallet is built by cargo before it;
+# the version, the flags of the linker and the words come from that script,
+# in ../build/generated. No certificate, profile or team is written here: who
+# publishes the app signs it with their own.
+name: GrinSight
+
+options:
+  bundleIdPrefix: org.grinsight
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+configs:
+  Debug: debug
+  Release: release
+
+configFiles:
+  Debug: ../build/generated/wallet.xcconfig
+  Release: ../build/generated/wallet.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    MARKETING_VERSION: ${GRINSIGHT_NUMERIC}
+    CURRENT_PROJECT_VERSION: ${GRINSIGHT_BUNDLE}
+    # the C interfaces of the library
+    SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/../../apple/core-ffi/include $(SRCROOT)/../ffi/include
+    HEADER_SEARCH_PATHS: $(inherited) $(SRCROOT)/../../apple/core-ffi/include $(SRCROOT)/../ffi/include
+
+targets:
+  GrinSightKit:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: ../../apple/GrinSightKit/Sources
+    settings:
+      base:
+        PRODUCT_NAME: GrinSightKit
+        SKIP_INSTALL: YES
+
+  GrinSight:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../../apple/App/Shared
+        excludes:
+          # no exchange on a phone: not in the menu, the search or the program
+          - ExchangeViews.swift
+      - path: ../../apple/App/iOS
+      - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - target: GrinSightKit
+    settings:
+      base:
+        PRODUCT_NAME: GrinSight
+        PRODUCT_BUNDLE_IDENTIFIER: org.grinsight.fly
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/../../apple/App/iOS/NetworkPath.h
+        OTHER_LDFLAGS: $(inherited) $(GRINSIGHT_WALLET)
+        # Only the simulator needs it: without it the Keychain answers no
+        # program there. On a phone the rights come with the profile of who signs.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": simulator.entitlements
+    info:
+      path: ../build/generated/Info.plist
+      properties:
+        CFBundleDisplayName: GrinSight
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GrinSightRelease: ${GRINSIGHT_DISPLAY}
+        CFBundleLocalizations: [en, ru, de, fr, zh-Hans, ko, ja, tr, es]
+        LSRequiresIPhoneOS: true
+        NSLocalNetworkUsageDescription: "GrinSight looks for nearby devices to receive or share public checkpoints of the chain when you turn this on."
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # the wallet encrypts with standard algorithms: see ../README.md before
+        # the first upload
+        ITSAppUsesNonExemptEncryption: true
+    postBuildScripts:
+      - name: Words in nine languages, and the licences
+        shell: /bin/bash
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          for language in ru de fr zh-Hans ko ja tr es; do
+            mkdir -p "$resources/$language.lproj"
+            cp "$SRCROOT/../build/generated/words/$language.lproj/Localizable.strings" "$SRCROOT/words/$language.lproj/InfoPlist.strings" "$resources/$language.lproj/"
+          done
+          mkdir -p "$resources/en.lproj"
+          cp "$SRCROOT/../../../LICENSE" "$resources/LICENSE.txt"
+          cp "$SRCROOT/../../../NOTICE.md" "$resources/NOTICE.txt"
+
+  # The tests of GrinSightKit and the real wallet inside the program.
+  GrinSightKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../../apple/GrinSightKit/Tests
+        excludes:
+          - Fixtures
+      - path: ../../apple/GrinSightKit/Tests/Fixtures
+        type: folder
+        buildPhase: resources
+      - path: ../tests/BundleModule.swift
+    dependencies:
+      - target: GrinSightKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.grinsight.fly.kit-tests
+        GENERATE_INFOPLIST_FILE: YES
+        OTHER_LDFLAGS: $(inherited) $(GRINSIGHT_WALLET)
+
+  # A walk through the pages of a throwaway Testnet wallet that never goes online.
+  GrinSightWalk:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../tests/WalkTests.swift
+    dependencies:
+      - target: GrinSight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.grinsight.fly.walk
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: GrinSight
+
+schemes:
+  GrinSight:
+    build:
+      targets:
+        GrinSight: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  GrinSightKitTests:
+    build:
+      targets:
+        GrinSightKitTests: [test]
+    test:
+      config: Debug
+      targets: [GrinSightKitTests]
+  GrinSightWalk:
+    build:
+      targets:
+        GrinSight: all
+        GrinSightWalk: [test]
+    test:
+      config: Debug
+      language: en
+      targets: [GrinSightWalk]

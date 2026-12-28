@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "이 기능을 켜면 GrinSight가 근처 기기를 찾아 체인의 공개 체크포인트를 받거나 공유합니다.";

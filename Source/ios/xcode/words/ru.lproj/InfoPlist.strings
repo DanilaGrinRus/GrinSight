@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "GrinSight ищет устройства рядом, чтобы получить или раздать открытые точки цепи, когда вы это включите.";

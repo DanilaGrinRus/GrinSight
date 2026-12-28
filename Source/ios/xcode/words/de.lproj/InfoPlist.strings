@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "GrinSight sucht Geräte in der Nähe, um öffentliche Prüfpunkte der Chain zu empfangen oder weiterzugeben, wenn Sie das einschalten.";

@@ -1,0 +1,2 @@
+/* Why the system asks about the local network. */
+"NSLocalNetworkUsageDescription" = "当您开启此功能时，GrinSight 会查找附近的设备，以接收或共享链的公开检查点。";
