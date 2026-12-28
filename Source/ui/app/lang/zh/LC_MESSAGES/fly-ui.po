@@ -12566,3 +12566,9 @@ msgstr "正在查找您的 GRIN"
 #. runtime
 msgid "Could not open the folder."
 msgstr "无法打开文件夹。"
+
+msgid "Animations"
+msgstr "动态效果"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "余额旁的小熊、新区块和付款的动态效果。"

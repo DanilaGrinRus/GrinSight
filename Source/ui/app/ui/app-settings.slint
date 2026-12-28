@@ -641,6 +641,15 @@ export component SettingsSheet inherits Sheet {
                             enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
                     }
                 }
+                if root.full || root.page == SimplePage.colour: RowGroup {
+                    animations-row := SwitchRow {
+                        sign: Icons.eye;
+                        title: @tr("Animations");
+                        detail: @tr("The bear beside the balance, the falling block and the paper plane.");
+                        on: Settings.animations;
+                        toggled(v) => { Settings.animations = v; Settings.save(); }
+                    }
+                }
                 if root.full: RowGroup {
                     language-row := LinkRow { sign: RowSigns.language; title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
                     RowLine { }

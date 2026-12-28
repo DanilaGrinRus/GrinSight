@@ -702,7 +702,7 @@ export component Dashboard inherits Rectangle {
                                 }
                                 VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; flow-unit := GrinSign { x: Scene.shake; y: Scene.hop; size: 34px; tint: Theme.muted; } } }
                                 HeldToggle {}
-                                VerticalLayout { alignment: center; flow-scene := SyncScene { room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px); } }
+                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px); } }
                             }
                             rate-row := HorizontalLayout {
                                 min-height: 24px; spacing: 8px;

@@ -6589,3 +6589,9 @@ msgstr "Текст вы передаёте сами, в любом чате, а 
 
 msgid "Looking for your GRIN"
 msgstr "Ищем ваши GRIN"
+
+msgid "Animations"
+msgstr "Анимации"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "Медведь рядом с балансом, падающий блок и бумажный самолётик."

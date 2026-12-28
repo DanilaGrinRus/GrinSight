@@ -829,7 +829,19 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
         let send = || ElementHandle::find_by_accessible_label(&app, "Send").next().map(|it| it.absolute_position().y);
         run(2);
         let (idle, place) = (wide(), send());
-        assert_eq!(idle, 0., "{width}: nothing beside a calm balance");
+        assert!((1. ..40.).contains(&idle), "{width}: the bear only leans beside a calm balance: {idle}");
+        // a press makes it scratch its head and nothing else
+        let bear = ElementHandle::find_by_element_id(&app, "SyncScene::idle-bear").next().ok_or("no bear")?;
+        let (at, size) = (bear.absolute_position(), bear.size());
+        let position = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let (sheet, page) = (app.get_sheet(), app.get_page());
+        for event in [slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+            slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left }] { app.window().dispatch_event(event); }
+        run(2);
+        let mut presses = scene.get_tickles();
+        scene.set_tickles(0);
+        assert_eq!((app.get_sheet(), app.get_page(), wide(), send()), (sheet, page, idle, place), "{width}");
+        assert_eq!(std::mem::take(&mut presses), 1, "{width}");
         money.set_looking(true);
         run(4);
         assert!(wide() > 100., "{width}: the bear");
@@ -843,12 +855,34 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
         app.set_balance("0.00".into());
         money.set_looking(false);
         run(60);
-        assert_eq!(wide(), 0., "{width}: the last file is taken and the scene is over");
+        assert_eq!(wide(), idle, "{width}: the last file is taken and the scene is over");
         scene.set_block_turn(scene.get_block_turn() + 1);
         run(4);
         assert!(wide() > 100., "{width}: a block falls");
         run(70);
-        assert_eq!(wide(), 0., "{width}: and has found its place");
+        assert_eq!(wide(), idle, "{width}: and has found its place");
+        for stage in 1..=6 {
+            scene.set_stage(stage);
+            money.set_looking(true);
+            run(3);
+            assert!(wide() > 100., "{width}: stage {stage}");
+            assert_eq!(send(), place, "{width}: stage {stage} moves nothing");
+            app.global::<Settings>().set_animations(false);
+            run(2);
+            assert_eq!(wide(), 0., "{width}: switched off at once");
+            money.set_looking(false);
+            scene.set_block_turn(scene.get_block_turn() + 1);
+            scene.set_plane_turn(scene.get_plane_turn() + 1);
+            run(2);
+            assert_eq!(wide(), 0., "{width}: nothing starts while it is off");
+            app.global::<Settings>().set_animations(true);
+            run(2);
+        }
+        scene.set_plane_turn(scene.get_plane_turn() + 1);
+        run(3);
+        assert!(wide() > 100., "{width}: the plane");
+        run(70);
+        assert_eq!(wide(), idle, "{width}: has flown off");
         assert_eq!(send(), place, "{width}");
     }
     app.hide()?;

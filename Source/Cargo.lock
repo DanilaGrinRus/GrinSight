@@ -4050,6 +4050,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-bookscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
@@ -4263,8 +4272,11 @@ name = "fly-ui-part-groupssheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-fundingsteps",
  "fly-ui-part-placepicker",
+ "fly-ui-part-planescene",
+ "fly-ui-part-sendscene",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
@@ -4347,6 +4359,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-peakscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-peoplepage"
 version = "0.1.0"
 dependencies = [
@@ -4362,6 +4384,27 @@ name = "fly-ui-part-placepicker"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-planescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-paper",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-puzzlescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4428,6 +4471,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-sendscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-planescene",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-settingssheet"
 version = "0.1.0"
 dependencies = [
@@ -4454,7 +4506,13 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "fly-ui-part-bookscene",
  "fly-ui-part-paper",
+ "fly-ui-part-peakscene",
+ "fly-ui-part-planescene",
+ "fly-ui-part-puzzlescene",
+ "fly-ui-part-torchscene",
+ "fly-ui-part-wallscene",
  "slint",
 ]
 
@@ -4477,6 +4535,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-torchscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-walletactions"
 version = "0.1.0"
 dependencies = [
@@ -4495,6 +4562,15 @@ dependencies = [
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-wallscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "slint",
 ]
 

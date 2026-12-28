@@ -12566,3 +12566,9 @@ msgstr "GRIN을 찾는 중"
 #. runtime
 msgid "Could not open the folder."
 msgstr "폴더를 열지 못했습니다."
+
+msgid "Animations"
+msgstr "움직임"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "잔액 옆의 곰, 떨어지는 블록, 종이비행기."

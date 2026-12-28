@@ -1,6 +1,7 @@
 import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, Choice, BtnKind } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, Settings, InvoiceFor, Pasted, Find } from "theme.slint";
+import { Scene, Theme, Device, Settings, InvoiceFor, Pasted, Find } from "theme.slint";
+import { SendScene } from "sync-scene.slint";
 import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -32,6 +33,7 @@ export component SlateSheet inherits Sheet {
     callback tor-off();
     property <bool> direct-asked: false;
     property <string> back-text;
+    if Scene.plane && Settings.animations: send-scene := SendScene { }
     if root.waiting: Rectangle {
         border-radius: Theme.corner(10px);
         background: Theme.veil(0.045);

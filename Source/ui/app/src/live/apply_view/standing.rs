@@ -112,6 +112,43 @@ fn balance_stage(facts: &crate::sync::Facts, searching: bool, coming: bool, chip
     }
 }
 
+/// The scene for what the first check is busy with; the same order as [`balance_stage`].
+fn scene_stage(facts: &crate::sync::Facts, searching: bool) -> i32 {
+    const WALLET: i32 = 6;
+    if searching && (facts.search.as_ref().is_some_and(|s| s.state == "reading" && s.pieces > 0)
+        || facts.state.as_deref() == Some("at_tip")) {
+        return WALLET;
+    }
+    if facts.chain.phase != "ready" || facts.peer_discovery.as_ref().is_some_and(|p| p.connected == 0) { return 1; }
+    match facts.sync_steps.as_ref().and_then(|steps| steps.marks.iter().position(Option::is_none)) {
+        Some(step @ 0..=5) => i32::try_from(step).map_or(WALLET, |step| step.saturating_add(1)),
+        _ if facts.status_answered && (facts.selected_height.is_none() || facts.confirmed_time.is_none()) => 5,
+        _ => WALLET,
+    }
+}
+
+#[test]
+fn every_stage_has_its_scene() {
+    use crate::sync::{Facts, Part, PeerDiscovery, Search, Steps};
+    let at = |done: usize| Facts {
+        answered: true,
+        chain: Part { configured: true, phase: "ready".into(), ..Part::default() },
+        sync_steps: Some(Steps { marks: std::array::from_fn(|i| (i < done).then_some(1)), now_ms: Some(9) }),
+        ..Facts::default()
+    };
+    for done in 0..6 { assert_eq!(scene_stage(&at(done), false), i32::try_from(done).unwrap_or(9) + 1); }
+    assert_eq!(scene_stage(&at(6), false), 6);
+    let mut alone = at(3);
+    alone.peer_discovery = Some(PeerDiscovery { connected: 0, known: 9, pending: 0, resolving: false, tor: false, last_failure: None, addresses: Vec::new() });
+    assert_eq!(scene_stage(&alone, false), 1, "without nodes the torch comes out again");
+    let mut found = at(3);
+    found.search = Some(Search { state: "reading".into(), pieces: 4, ..Search::default() });
+    assert_eq!(scene_stage(&found, true), 6);
+    let mut unnamed = at(6);
+    unnamed.status_answered = true;
+    assert_eq!(scene_stage(&unnamed, false), 5, "the tip is not agreed on yet");
+}
+
 #[test]
 fn balance_sync_follows_the_chain_until_the_archive_is_available() {
     use crate::sync::{Facts, Part, Search, Steps};
@@ -177,6 +214,9 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
             scene.set_block_turn(scene.get_block_turn().wrapping_add(1));
         }
     }
+    let scene = app.global::<crate::ui::Scene>();
+    scene.set_stage(scene_stage(&view.sync, searching));
+    scene.set_peers(view.sync.peer_discovery.as_ref().map_or(0, |p| i32::try_from(p.connected).unwrap_or(i32::MAX)));
     // the first check of this opening, or a search for money: not a new block
     app.global::<crate::ui::Money>().set_looking(searching
         || (!settled && view.sync.chain.configured && !connection::explicitly_offline()));

@@ -1553,6 +1553,26 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 scene.set_frozen(step);
                 shot(&format!("scene-{act}-{step:02}"))?;
             }
+            scene.set_peers(4);
+            for (stage, steps) in [(1, [4, 14, 30]), (2, [6, 27, 70]), (3, [12, 33, 60]), (4, [8, 37, 72]), (5, [10, 26, 62])] {
+                scene.set_frozen_act(1);
+                scene.set_frozen_stage(stage);
+                for step in steps {
+                    scene.set_frozen(step);
+                    shot(&format!("stage-{stage}-{step:02}"))?;
+                }
+            }
+            scene.set_frozen_stage(0);
+            for step in [4, 11, 20, 28] {
+                scene.set_frozen_act(4);
+                scene.set_frozen(step);
+                shot(&format!("stage-6-{step:02}"))?;
+            }
+            for pose in [0, 10, 20, 100, 101] {
+                scene.set_frozen_act(5);
+                scene.set_frozen(pose);
+                shot(&format!("idle-{pose:03}"))?;
+            }
             scene.set_frozen_act(0);
             scene.set_frozen(-1);
             app.global::<ui::Money>().set_looking(false);

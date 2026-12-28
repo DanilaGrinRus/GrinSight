@@ -368,7 +368,7 @@ const UI_FIELDS: &[&str] = &[
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
+    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
     "copy-checked", "view", "side", "rate", "window",
 ];
 
@@ -597,6 +597,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
+    if !settings.get_animations() { values.insert("anim", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
@@ -946,6 +947,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
+                "anim=off" => app.global::<Settings>().set_animations(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),

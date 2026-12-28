@@ -284,7 +284,7 @@ export component BalanceAmount inherits HorizontalLayout {
         Rectangle { width: unit.size; height: unit.size; unit := GrinSign { x: Scene.shake; y: Scene.hop; size: max(12px, root.digit-size * 0.88); tint: Theme.muted; } }
     }
     HeldToggle {}
-    VerticalLayout { alignment: center; balance-scene := SyncScene { room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px); } }
+    VerticalLayout { alignment: center; balance-scene := SyncScene { reach: Money.has-parts ? 0px : 25px; room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px); } }
 }
 
 export component PhoneBalance inherits VerticalLayout {

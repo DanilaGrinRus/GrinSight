@@ -12566,3 +12566,9 @@ msgstr "Recherche de vos GRIN"
 #. runtime
 msgid "Could not open the folder."
 msgstr "Impossible d'ouvrir le dossier."
+
+msgid "Animations"
+msgstr "Animations"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "L'ours près du solde, le bloc qui tombe et l'avion en papier."

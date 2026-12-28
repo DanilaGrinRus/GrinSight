@@ -12566,3 +12566,9 @@ msgstr "GRIN を検索しています"
 #. runtime
 msgid "Could not open the folder."
 msgstr "フォルダーを開けませんでした。"
+
+msgid "Animations"
+msgstr "アニメーション"
+
+msgid "The bear beside the balance, the falling block and the paper plane."
+msgstr "残高の横のクマ、落ちるブロック、紙飛行機。"

@@ -287,6 +287,15 @@ export global Gauge {
 export global Scene {
     // grows with every block that has found its place in the checked chain
     in-out property <int> block-turn;
+    // grows with every payment handed over for delivery; `plane` shows it in the window of that payment
+    in-out property <int> plane-turn;
+    in-out property <bool> plane;
+    // what the first check is busy with, 1 to 6 (sync-scene.slint), and the nodes connected
+    in-out property <int> stage: 6;
+    in-out property <int> peers;
+    in-out property <int> frozen-stage;
+    // how many times the idle bear was pressed
+    in-out property <int> tickles;
     // the bear and its paper have their own colours, the same in every theme
     out property <color> fur: #a9692c;
     out property <color> fur-shade: #83501f;
@@ -563,6 +572,8 @@ export global Settings {
     in-out property <bool> auto-finalize-contacts: true;
     // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
+    // the scenes beside the balance
+    in-out property <bool> animations: true;
     // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;
