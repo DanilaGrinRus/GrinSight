@@ -613,6 +613,8 @@ struct Flow {
     synced_after: Option<u64>,
     /// When the money on screen was last of a fully checked chain, and that money.
     checked_at: Option<Instant>,
+    /// The last checked block the window has seen.
+    block_seen: Option<u64>,
     /// The money last shown in this opening.
     known_balance: Option<(u64, u64, u64, bool)>,
     last_chain_refresh: Option<Instant>,

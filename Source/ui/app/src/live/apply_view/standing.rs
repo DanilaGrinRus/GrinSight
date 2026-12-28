@@ -168,6 +168,15 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     show_gauge(app, scale, calm);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
+    // a block that has found its place: said by the scene beside the amount, and by nothing else
+    if good && settled && !searching {
+        let seen = view.sync.selected_height;
+        let before = with(|f| std::mem::replace(&mut f.block_seen, seen));
+        if before.is_some() && seen > before {
+            let scene = app.global::<crate::ui::Scene>();
+            scene.set_block_turn(scene.get_block_turn().wrapping_add(1));
+        }
+    }
     // the first check of this opening, or a search for money: not a new block
     app.global::<crate::ui::Money>().set_looking(searching
         || (!settled && view.sync.chain.configured && !connection::explicitly_offline()));

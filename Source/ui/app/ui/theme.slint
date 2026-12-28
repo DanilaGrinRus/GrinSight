@@ -283,6 +283,28 @@ export global Gauge {
 
 // The parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
+// The scene beside the amount (sync-scene.slint) and the sign of Grin that takes part in it
+export global Scene {
+    // grows with every block that has found its place in the checked chain
+    in-out property <int> block-turn;
+    // the bear and its paper have their own colours, the same in every theme
+    out property <color> fur: #a9692c;
+    out property <color> fur-shade: #83501f;
+    out property <color> fur-light: #ecc899;
+    out property <color> fur-dark: #2b1a08;
+    out property <color> paper: #fffdf5;
+    out property <color> paper-edge: #8a93a3;
+    out property <color> paper-line: #a9b1bf;
+    out property <color> refused: #d3303c;
+    out property <color> taken: #1f8f4e;
+    // the smile says no by moving from side to side, and jumps when it is glad
+    in-out property <length> shake: 0px;
+    in-out property <length> hop: 0px;
+    // a still of the scene for pictures: the act and its step
+    in-out property <int> frozen-act;
+    in-out property <int> frozen: -1;
+}
+
 export global Money {
     // Presentation only. Preserve the choice when the dashboard changes layout
     // or the wallet refreshes. Payment forms always get the original strings.

@@ -807,6 +807,55 @@ fn delete_beside_a_file_leads_to_the_whole_wallet_and_its_password() -> Result<(
 }
 
 #[test]
+fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_scene_beside_the_amount_moves_nothing_and_ends");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.set_balance("0.00".into());
+    app.show()?;
+    let (money, scene) = (app.global::<crate::ui::Money>(), app.global::<crate::ui::Scene>());
+    let run = |steps: u32| for _ in 0..steps {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    for width in [360u32, 890, 1280] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, 960));
+        let id = if width == 360 { "BalanceAmount::balance-scene" } else { "Dashboard::flow-scene" };
+        let wide = || ElementHandle::find_by_element_id(&app, id).next().map_or(0., |it| it.size().width);
+        let send = || ElementHandle::find_by_accessible_label(&app, "Send").next().map(|it| it.absolute_position().y);
+        run(2);
+        let (idle, place) = (wide(), send());
+        assert_eq!(idle, 0., "{width}: nothing beside a calm balance");
+        money.set_looking(true);
+        run(4);
+        assert!(wide() > 100., "{width}: the bear");
+        assert_eq!(send(), place, "{width}: the buttons stay where they were");
+        let scene_end = ElementHandle::find_by_element_id(&app, id).next().map(|it| it.absolute_position().x + it.size().width);
+        assert!(scene_end.is_some_and(|end| end <= width as f32), "{width}");
+        // a long amount leaves no room: the amount is never pushed or cut for a scene
+        app.set_balance("123 456 789.123456789".into());
+        run(2);
+        if width != 1280 { assert_eq!(wide(), 0., "{width}: no room"); }
+        app.set_balance("0.00".into());
+        money.set_looking(false);
+        run(60);
+        assert_eq!(wide(), 0., "{width}: the last file is taken and the scene is over");
+        scene.set_block_turn(scene.get_block_turn() + 1);
+        run(4);
+        assert!(wide() > 100., "{width}: a block falls");
+        run(70);
+        assert_eq!(wide(), 0., "{width}: and has found its place");
+        assert_eq!(send(), place, "{width}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
     let window = crate::keys_tests::window()?;

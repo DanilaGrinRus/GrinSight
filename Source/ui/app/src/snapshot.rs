@@ -1547,7 +1547,14 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             app.set_balance(amount(0).into());
             app.set_balance_note(tr("Looking for your GRIN", "Ищем ваши GRIN").into());
             app.global::<ui::Money>().set_looking(true);
-            shot("1-main-looking")?;
+            let scene = app.global::<ui::Scene>();
+            for (act, step) in [(1, 8), (1, 20), (1, 31), (1, 42), (1, 44), (1, 64), (2, 3), (3, 2), (3, 8), (3, 16), (3, 30)] {
+                scene.set_frozen_act(act);
+                scene.set_frozen(step);
+                shot(&format!("scene-{act}-{step:02}"))?;
+            }
+            scene.set_frozen_act(0);
+            scene.set_frozen(-1);
             app.global::<ui::Money>().set_looking(false);
             app.set_balance(sum);
             app.set_balance_note(note);

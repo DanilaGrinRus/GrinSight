@@ -639,6 +639,8 @@ fn a_new_block_leaves_the_money_and_the_words_as_they_were() -> Result<(), Box<d
     assert!(money.get_known() && app.get_verified_good());
     let said = app.get_balance();
     assert!(!money.get_looking());
+    let blocks = || app.global::<crate::ui::Scene>().get_block_turn();
+    assert_eq!(blocks(), 0, "the first check is not a new block");
     for (what, next) in [
         ("a block behind", view(Some("behind"), 20, 21, zero)),
         ("no answer", view(None, 0, 0, None)),
@@ -650,8 +652,12 @@ fn a_new_block_leaves_the_money_and_the_words_as_they_were() -> Result<(), Box<d
         assert!(money.get_known() && !money.get_looking() && settled() && lamps.get_chain_verified(), "{what}");
         assert_eq!(app.get_balance(), said, "{what}");
         assert!(!app.get_verified_good(), "{what}: nothing is certified ahead of the check");
+        assert_eq!(blocks(), 0, "{what}: the block has not found its place yet");
     }
     apply(&app, view(Some("at_tip"), 21, 21, zero));
+    assert_eq!(blocks(), 1);
+    apply(&app, view(Some("at_tip"), 21, 21, zero));
+    assert_eq!(blocks(), 1, "one block falls once");
     assert!(app.get_verified_good() && app.get_balance() == said);
     // far behind is said at once in the header; the amount stays where it was
     apply(&app, view(Some("behind"), 21, 40, zero));

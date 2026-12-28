@@ -1,0 +1,135 @@
+// The little scene beside the amount. While the wallet is finding out what it
+// has, a bear brings files to the smile of Grin, and the smile says no to each
+// until the check is done. A new block falls into its place like in Tetris.
+// Ten to sixteen steps a second instead of redrawing at the rate of the screen.
+import { Theme, Money, Scene } from "theme.slint";
+import { Icon } from "parts.slint";
+
+// On two legs and the same from both sides: every renderer draws it, also one that cannot turn things.
+component Bear inherits Rectangle {
+    in property <int> step;
+    in property <bool> runs;
+    // running away it shows its back
+    in property <bool> away;
+    in property <bool> arm-up;
+    private property <color> fur: Scene.fur;
+    private property <color> shade: Scene.fur-shade;
+    private property <color> light: Scene.fur-light;
+    private property <color> dark: Scene.fur-dark;
+    private property <bool> odd: root.runs && mod(root.step, 4) < 2;
+    width: 22px;
+    height: 36px;
+    // legs, one up and one down
+    Rectangle { x: 5px; y: 27px; width: 5px; height: root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
+    Rectangle { x: 12px; y: 27px; width: 5px; height: root.runs && !root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
+    // arms: the left one holds the paper
+    Rectangle { x: 0px; y: root.arm-up ? 12px : 18px; width: 6px; height: 7px; border-radius: 3px; background: root.shade; }
+    Rectangle { x: 16px; y: 18px; width: 6px; height: 7px; border-radius: 3px; background: root.shade; }
+    Rectangle { x: 4px; y: 15px; width: 14px; height: 15px; border-radius: 6px; background: root.fur; }
+    if !root.away: Rectangle { x: 7px; y: 19px; width: 8px; height: 9px; border-radius: 4px; background: root.light; }
+    if root.away: Rectangle { x: 9px; y: 24px; width: 4px; height: 4px; border-radius: 2px; background: root.light; }
+    for x in [2px, 14px]: Rectangle {
+        x: x; y: 0px; width: 6px; height: 6px; border-radius: 3px; background: root.fur;
+        if !root.away: Rectangle { x: 1.5px; y: 1.5px; width: 3px; height: 3px; border-radius: 1.5px; background: root.light; }
+    }
+    Rectangle { x: 3px; y: 2px; width: 16px; height: 15px; border-radius: 7.5px; background: root.fur; }
+    if !root.away: Rectangle {
+        width: 100%; height: 100%;
+        for x in [7px, 13px]: Rectangle { x: x; y: 7px; width: 2px; height: 2.5px; border-radius: 1px; background: root.dark; }
+        Rectangle { x: 7px; y: 10px; width: 8px; height: 6px; border-radius: 3px; background: root.light; }
+        Rectangle { x: 9.5px; y: 10.5px; width: 3px; height: 2px; border-radius: 1px; background: root.dark; }
+    }
+}
+
+// A sheet of paper; `mark`: 0 nothing, 1 refused, 2 taken
+component Paper inherits Rectangle {
+    in property <int> mark;
+    width: 15px;
+    height: 18px;
+    border-radius: 2px;
+    background: Scene.paper;
+    border-width: 1px;
+    border-color: Scene.paper-edge;
+    for y in [4px, 7px, 10px]: Rectangle { x: 3px; y: y; width: y == 10px ? 5px : 9px; height: 1px; background: Scene.paper-line; }
+    if root.mark == 1: Icon { x: 1px; y: 3px; size: 13px; stroke-width: 2.4px; tint: Scene.refused; sign: "M 5 5 L 19 19 M 19 5 L 5 19"; }
+    if root.mark == 2: Icon { x: 1px; y: 3px; size: 13px; stroke-width: 2.4px; tint: Scene.taken; sign: "M 4 13 L 10 19 L 20 6"; }
+}
+
+export component SyncScene inherits Rectangle {
+    // what is free beside the amount: a long amount leaves no room, and then there is no scene
+    in property <length> room;
+    // 0 nothing, 1 the bear, 2 the last file is taken, 3 a block falls
+    private property <int> act;
+    private property <int> step;
+    private property <bool> looking: Money.looking;
+    private property <int> block: Scene.block-turn;
+    private property <bool> fits: root.room >= 118px;
+    private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.step;
+    out property <int> shown: root.fits ? (Scene.frozen-act > 0 ? Scene.frozen-act : root.act) : 0;
+    changed looking => {
+        root.step = 0;
+        root.act = root.looking ? 1 : root.act == 1 ? 2 : 0;
+    }
+    changed block => { if root.act == 0 { root.step = 0; root.act = 3; } }
+    init => { root.act = root.looking ? 1 : 0; }
+    Timer {
+        running: root.act != 0;
+        interval: root.act == 3 ? 60ms : 100ms;
+        triggered => {
+            root.step += 1;
+            if root.act == 1 && root.step >= 84 { root.step = 0; }
+            if (root.act == 2 && root.step >= 22) || (root.act == 3 && root.step >= 40) { root.step = 0; root.act = root.looking ? 1 : 0; }
+        }
+    }
+    // 0..26 the bear comes, ..34 lifts the file, ..54 the smile says no, ..80 the bear goes for another
+    private property <length> bear-x: root.shown == 2 ? 14px
+        : root.t < 26 ? 86px - (72px * root.t / 26)
+        : root.t < 54 ? 14px
+        : root.t < 80 ? 14px + (90px * (root.t - 54) / 26) : 120px;
+    private property <bool> refusing: root.shown == 1 && root.t >= 34 && root.t < 52;
+    private property <length> shake: root.refusing ? 4px * sin(90deg * (root.t - 33)) : 0px;
+    // glad of the last file, it jumps up twice
+    private property <length> hop: root.shown == 2 && root.t < 16 ? -5px * abs(sin(22.5deg * root.t)) : 0px;
+    changed shake => { Scene.shake = root.shake; }
+    changed hop => { Scene.hop = root.hop; }
+    width: root.shown == 0 ? 0px : 112px;
+    height: 36px;
+    clip: true;
+    accessible-role: image;
+    accessible-label: Money.looking ? @tr("Looking for your GRIN") : "";
+    if root.shown == 1 || root.shown == 2: Bear {
+        x: root.bear-x;
+        y: self.runs && mod(root.t, 4) < 2 ? -1px : 0px;
+        step: root.t;
+        runs: root.shown == 1 && (root.t < 26 || root.t >= 54);
+        away: root.shown == 1 && root.t >= 54;
+        arm-up: root.shown == 2 || (root.t >= 28 && root.t < 54);
+    }
+    if (root.shown == 1 && root.t < 80) || root.shown == 2: Paper {
+        x: root.bear-x - 12px;
+        y: root.shown == 2 || (root.t >= 28 && root.t < 54) ? 1px : 15px;
+        mark: root.shown == 2 ? 2 : root.t >= 38 ? 1 : 0;
+    }
+    // The well: two rows of six with a gap the falling piece has the shape of
+    if root.shown == 3: Rectangle {
+        private property <length> cell: 6px;
+        private property <int> fall: min(root.t, 14);
+        private property <bool> landed: root.t >= 14;
+        private property <float> glow: root.t < 14 ? 0 : root.t < 26 ? abs(sin(45deg * (root.t - 14))) : 0;
+        x: 6px; y: 0px;
+        width: 6 * self.cell; height: 36px;
+        opacity: root.t < 28 ? 1 : max(0, 1 - (root.t - 28) / 11);
+        for place in [
+            { c: 0, r: 4 }, { c: 1, r: 4 }, { c: 5, r: 4 },
+            { c: 0, r: 5 }, { c: 1, r: 5 }, { c: 2, r: 5 }, { c: 4, r: 5 }, { c: 5, r: 5 },
+        ]: Rectangle {
+            x: place.c * 6px; y: place.r * 6px; width: 5px; height: 5px; border-radius: 1px;
+            background: Theme.muted.mix(Theme.accent, 1 - parent.glow);
+        }
+        for part in [{ c: 2, r: 0 }, { c: 3, r: 0 }, { c: 4, r: 0 }, { c: 3, r: 1 }]: Rectangle {
+            // a step down at a time, as the game does it
+            x: part.c * 6px; y: (part.r + 4 * floor(parent.fall / 3.5) / 4) * 6px; width: 5px; height: 5px; border-radius: 1px;
+            background: Theme.accent;
+        }
+    }
+}

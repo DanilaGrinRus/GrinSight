@@ -3,8 +3,9 @@ import { NoticeBell } from "notice-popups.slint";
 // Moved out of app.slint unchanged (0.5.3).
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
-import { Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, SearchFace, BtnKind, CountBadge } from "parts.slint";
+import { Scene, Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
+import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 import { FlowSigns } from "flow.slint";
@@ -241,7 +242,6 @@ export component BalanceSurface inherits Card {
 // Simple view: the amount itself opens what cannot be spent now and why.
 export component HeldToggle inherits VerticalLayout {
     alignment: center;
-    if Money.looking && !Money.concealed: search-face := SearchFace {}
     if !Settings.detailed && Money.has-parts: held-toggle := Btn {
         size: S; kind: text; link-arrow: false; text: "";
         leading-icon: Money.parts-open ? Icons.chevron-up : Icons.chevron-down;
@@ -281,9 +281,10 @@ export component BalanceAmount inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.muted; }
+        Rectangle { width: unit.size; height: unit.size; unit := GrinSign { x: Scene.shake; y: Scene.hop; size: max(12px, root.digit-size * 0.88); tint: Theme.muted; } }
     }
     HeldToggle {}
+    VerticalLayout { alignment: center; balance-scene := SyncScene { room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px); } }
 }
 
 export component PhoneBalance inherits VerticalLayout {
