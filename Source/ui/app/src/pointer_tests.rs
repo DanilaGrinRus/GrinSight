@@ -426,6 +426,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_side_open(true);
     app.set_page(1);
     app.set_live(true);
     app.set_testnet(true);

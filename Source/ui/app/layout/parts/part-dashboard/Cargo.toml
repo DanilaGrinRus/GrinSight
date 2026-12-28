@@ -31,6 +31,8 @@ fly-ui-part-listingcard = { path = "../part-listingcard" }
 fly-ui-part-peoplepage = { path = "../part-peoplepage" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-requisitescard = { path = "../part-requisitescard" }
+fly-ui-part-sidehandle = { path = "../part-sidehandle" }
 fly-ui-part-switchrow = { path = "../part-switchrow" }
 fly-ui-part-viewnews = { path = "../part-viewnews" }
+fly-ui-part-waitingcard = { path = "../part-waitingcard" }
 fly-ui-part-walletactions = { path = "../part-walletactions" }

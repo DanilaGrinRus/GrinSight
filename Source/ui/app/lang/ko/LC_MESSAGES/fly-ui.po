@@ -12519,3 +12519,9 @@ msgstr "직접 연결로 전환"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "Tor를 거치면 IP가 드러나지 않지만 모든 것이 더 느리게 불러와집니다."
+
+msgid "Open the side panel"
+msgstr "사이드 패널 열기"
+
+msgid "Fold the side panel"
+msgstr "사이드 패널 접기"

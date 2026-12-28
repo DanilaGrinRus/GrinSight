@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icon, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -54,9 +54,69 @@ component PaymentNotices inherits VerticalLayout {
     }
 }
 
+// A small handle on the edge of the right part: it folds it away and back.
+component SideHandle inherits Rectangle {
+    in property <bool> folded;
+    // new messages wait behind the fold
+    in property <int> count;
+    callback clicked;
+    width: 26px;
+    height: 56px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: keys.has-focus || touch.has-hover ? Theme.accent : Theme.frame-strong;
+    background: Theme.card;
+    accessible-role: button;
+    accessible-label: root.folded ? @tr("Open the side panel") : @tr("Fold the side panel");
+    accessible-expandable: true;
+    accessible-expanded: !root.folded;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        sign: root.folded ? "M 15 6 L 9 12 L 15 18" : Icons.chevron; size: 16px;
+        tint: touch.has-hover ? Theme.accent : Theme.muted;
+    }
+    if root.folded && root.count > 0: CountBadge { x: parent.width - self.width + 2px; y: -9px; count: root.count; }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// What waits for the owner, and the way to the decisions already made.
+component WaitingCard inherits Rectangle {
+    in property <[Waiting]> waiting;
+    callback review();
+    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
+    background: Theme.card;
+    border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.frame; border-radius: 14px;
+    height: review-box.preferred-height;
+    review-box := VerticalLayout {
+        private property <bool> quiet: root.pending == 0 && !Settings.detailed;
+        padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+            if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
+            if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+        }
+        if !review-box.quiet: Text {
+            text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
+            color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
+        }
+        if root.pending > 0: HorizontalLayout {
+            spacing: 8px;
+            Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
+            Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+        }
+    }
+}
+
 component HomeTiles inherits VerticalLayout {
     in property <[Waiting]> waiting;
-    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
     in property <bool> after-people;
     out property <int> people-slot: Settings.home-tiles[0] == 2 || Settings.home-tiles[0] == -2 ? 0
         : Settings.home-tiles[1] == 2 || Settings.home-tiles[1] == -2 ? 1
@@ -75,30 +135,7 @@ component HomeTiles inherits VerticalLayout {
     for entry[i] in Settings.home-tiles: VerticalLayout {
         private property <int> tile: root.compact || (i > root.people-slot) == root.after-people ? entry : 0;
         spacing: 0px;
-        if tile == 1 || tile == -1: Rectangle {
-            background: Theme.card;
-            border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.frame; border-radius: 14px;
-            height: review-box.preferred-height;
-            review-box := VerticalLayout {
-                private property <bool> quiet: root.pending == 0 && !Settings.detailed;
-                padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                    if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                    if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
-                }
-                if !review-box.quiet: Text {
-                    text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
-                    color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
-                }
-                if root.pending > 0: HorizontalLayout {
-                    spacing: 8px;
-                    Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
-                    Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
-                }
-            }
-        }
+        if tile == 1 || tile == -1: WaitingCard { waiting: root.waiting; review => { root.review(); } }
         if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
             padding-top: 10px;
             if tile == 3 && Marketplace.board-enabled: ModuleTile {
@@ -436,6 +473,16 @@ export component Dashboard inherits Rectangle {
     private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
     private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
+    // The simple view keeps the right part folded until it is opened, or until a
+    // conversation or the contact card needs it.
+    private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && !root.flow-chat;
+    private property <length> side-width: root.side-folded ? 0px : root.people-width;
+    private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
+    function turn-side() {
+        Settings.side-open = root.side-folded;
+        if !Settings.side-open { root.phone-details = false; root.close-chat(); }
+        Settings.save();
+    }
     // 0 means no filter. Never keep a filter that has lost its button.
     in-out property <int> flow-kind: 0;
     private property <bool> board-filter: Marketplace.board-available;
@@ -445,7 +492,10 @@ export component Dashboard inherits Rectangle {
     if !root.narrow: feed-pane := Rectangle {
         width: parent.width;
         height: parent.height;
-        private property <length> feed-space: root.width - flow-rail.width - root.people-width - 2 * root.gutter - 1px;
+        private property <length> feed-space: root.width - flow-rail.width - root.side-width - root.gutter - root.right-gutter - 1px;
+        // folded, what waits stands beside the money, or under it in a small window
+        private property <bool> beside: root.side-folded && self.feed-space >= 640px;
+        private property <length> money-space: self.feed-space - (self.beside ? 332px : 0px);
         private property <length> action-width: max(0px, (self.feed-space - 10px) / 2);
         Rectangle {
             x: flow-rail.width;
@@ -599,7 +649,7 @@ export component Dashboard inherits Rectangle {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     padding-left: root.gutter;
-                    padding-right: root.gutter;
+                    padding-right: root.right-gutter;
                     padding-top: 28px;
                     padding-bottom: 20px;
                     spacing: 16px;
@@ -626,7 +676,7 @@ export component Dashboard inherits Rectangle {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
                                     leading-icon: Icons.contact-card;
-                                    text: feed-pane.feed-space < 370px ? "" : @tr("My contact card");
+                                    text: feed-pane.money-space < 370px ? "" : @tr("My contact card");
                                     accessible-label: @tr("My contact card");
                                     accessible-checkable: true;
                                     accessible-checked: root.phone-details;
@@ -644,7 +694,7 @@ export component Dashboard inherits Rectangle {
                                     color: Theme.text;
                                     font-weight: 500;
                                     // Shrink long balances rather than ellipsizing a monetary amount.
-                                    font-size: min(64px, max(12px, (feed-pane.feed-space - 50px) * 1.43 / max(1, self.text.character-count)));
+                                    font-size: min(64px, max(12px, (feed-pane.money-space - 50px) * 1.43 / max(1, self.text.character-count)));
                                     vertical-alignment: center;
                                 }
                                 VerticalLayout { alignment: center; flow-unit := GrinSign { size: 34px; tint: Theme.muted; } }
@@ -676,9 +726,16 @@ export component Dashboard inherits Rectangle {
                                 details => { root.open(15); }
                             }
                         }
+                        if feed-pane.beside: VerticalLayout {
+                            row: 0;
+                            col: 1;
+                            alignment: start;
+                            side-waiting := WaitingCard { width: 320px; waiting: root.waiting; review => { root.incoming-all(); } }
+                        }
                         VerticalLayout {
                             row: 1;
                             col: 0;
+                            colspan: 2;
                             alignment: end;
                             HorizontalLayout {
                                 spacing: 10px;
@@ -689,6 +746,7 @@ export component Dashboard inherits Rectangle {
                             }
                         }
                     }
+                    if root.side-folded && !feed-pane.beside: WaitingCard { waiting: root.waiting; review => { root.incoming-all(); } }
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                     if Settings.view-news: ViewNews {}
                     // Keep actions for the owner separate from payments waiting on a peer.
@@ -801,16 +859,17 @@ export component Dashboard inherits Rectangle {
                     }
                     WalletReleaseLine { version: root.app-version; }
                 }
-                Rectangle { width: 1px; background: Theme.line; }
+                Rectangle { width: 1px; background: root.side-folded ? transparent : Theme.line; }
                 // Keep the feed fixed while scrolling contacts, chat and activity.
                 // Read receipts use the actual visible part of this pane.
                 people-scroll := ScrollView {
-                    width: root.people-width;
+                    width: root.side-width;
+                    visible: !root.side-folded;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
                     content-height: max(self.visible-height, people-body.preferred-height);
                     people-body := VerticalLayout {
-                        width: people-scroll.visible-width;
+                        width: root.side-folded ? root.people-width : people-scroll.visible-width;
                         height: people-scroll.content-height;
                         padding: root.width < 1100px ? 12px : 16px;
                         spacing: 10px;
@@ -1010,6 +1069,13 @@ export component Dashboard inherits Rectangle {
             x: flow-command.absolute-position.x - root.absolute-position.x;
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
             width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
+        }
+        if !Settings.detailed: side-handle := SideHandle {
+            x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width / 2;
+            y: flow-header.height + (parent.height - flow-header.height - self.height) / 2;
+            folded: root.side-folded;
+            count: root.unread-contacts;
+            clicked => { root.turn-side(); }
         }
     }
     private property <bool> board-visible: !root.narrow && Marketplace.board-shown;

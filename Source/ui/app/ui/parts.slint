@@ -620,6 +620,9 @@ export component StepBar inherits HorizontalLayout {
 export global BearMark {
     in-out property <bool> classic: false;
     out property <image> current: root.classic ? @image-url("../images/icon-classic.png") : @image-url("../images/icon.png");
+    // Slint keeps a picture it has drawn only in the memory of the graphics card and can no
+    // longer make the icon of a window of it. The window-*.png are never drawn in a window.
+    out property <image> window: root.classic ? @image-url("../images/window-classic.png") : @image-url("../images/window.png");
 }
 
 export component Logo inherits Image {

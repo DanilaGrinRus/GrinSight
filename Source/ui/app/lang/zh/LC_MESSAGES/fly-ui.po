@@ -12519,3 +12519,9 @@ msgstr "切换到直连"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "经由 Tor 时您的 IP 不可见，但加载会更慢。"
+
+msgid "Open the side panel"
+msgstr "展开"
+
+msgid "Fold the side panel"
+msgstr "收起"

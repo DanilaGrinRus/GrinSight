@@ -367,7 +367,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked", "view",
+    "copy-checked", "view", "side",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -587,6 +587,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
     values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
+    if settings.get_side_open() { values.insert("side", "open".into()); }
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -954,6 +955,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "side=open" => app.global::<Settings>().set_side_open(true),
                 "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),

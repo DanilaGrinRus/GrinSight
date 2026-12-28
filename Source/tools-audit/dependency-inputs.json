@@ -1,5 +1,5 @@
 {
-  "Source/Cargo.lock": "fa1ac59a441f4ad8607c16caee2c4c66a6188c1051942a225f6d33c594365e42",
+  "Source/Cargo.lock": "bfd5f66d5f6bf2467cafb6f72fb9876e25c5857689329c39138f8e61845c4c38",
   "Source/chain/gpu-point/Cargo.lock": "19457809257b0a8acb0a27737d30e60d3002778d0fb2cddaf5c723d7508a5a84",
   "Source/chain/headers/Cargo.lock": "da5a86719d1a0ba72c9b95671d7183ab7717294f545b0e3daf051523c89dfeec",
   "Source/chain/history-verify/Cargo.lock": "18c51b37aeca4eba5b3ce4f3b068b86d3058fab6eb88b5d30b04ba4b1193f6ab",

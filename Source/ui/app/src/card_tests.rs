@@ -2496,6 +2496,7 @@ fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<()
     let screen = Screen::new()?;
     let app = screen.open(1040)?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_side_open(true);
     let theme = app.global::<crate::ui::Theme>();
     theme.set_name(crate::ui::ThemeName::Instrument);
     app.set_contacts(crate::model(["A", "B", "C", "D", "E", "F", "G"].into_iter()
@@ -3468,6 +3469,7 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
         let theme = app.global::<crate::ui::Theme>();
         theme.set_name(crate::ui::ThemeName::Instrument);
         app.set_active_problems(12);
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.set_network("MAINNET".into());
         app.set_wallet_name("Wallet with a very long name to exercise compact headers".into());
         app.set_verified_chip("Waiting for the public nodes".into());
@@ -3877,6 +3879,7 @@ fn an_empty_list_of_people_offers_to_be_found_and_to_look_around() -> Result<(),
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
         crate::set_language(&app, "en");
+        app.global::<crate::ui::Settings>().set_side_open(true);
         app.set_contacts(crate::model(Vec::new()));
         app.set_contact_names(crate::model(Vec::new()));
         app.set_live(true);

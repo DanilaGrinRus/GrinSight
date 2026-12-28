@@ -487,3 +487,78 @@ fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
     app.hide()?;
     Ok(())
 }
+
+/// The simple view keeps the right part folded; what waits stands with the
+/// money then. The choice is kept, and the detailed view has no such handle.
+#[test]
+fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_right_part_folds_and_what_waits_stays_in_sight");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<Settings>();
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let cards = || ElementHandle::find_by_element_type_name(&app, "WaitingCard").filter(|card| card.size().width > 1.).collect::<Vec<_>>();
+    let handle = || by_id("Dashboard::side-handle").ok_or("no handle");
+    for width in [780u32, 1000, 1280, 1920] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        for waiting in [false, true] {
+            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }] } else { vec![] }));
+            crate::keys_tests::draw(&window);
+            let folded = handle()?;
+            assert_eq!(folded.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
+            assert!(folded.absolute_position().x + folded.size().width <= width as f32, "{width}");
+            let pane = by_id("Dashboard::people-scroll");
+            assert!(pane.is_none_or(|pane| pane.size().width < 1.), "{width}: folded");
+            let card = cards().into_iter().find(|card| card.absolute_position().x + card.size().width <= width as f32).ok_or("what waits is out of sight")?;
+            assert!(card.absolute_position().x + card.size().width <= folded.absolute_position().x + 0.5, "{width}: under the handle");
+            assert!(card.absolute_position().y + card.size().height < 900., "{width}");
+            folded.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(settings.get_side_open() && std::fs::read_to_string(&path)?.lines().any(|line| line == "side=open"), "{width}: kept");
+            assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: open");
+            handle()?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
+        }
+        // the contact card needs the right part, and gives it back
+        by_id("Dashboard::flow-details").ok_or("no card button")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: the contact card");
+        handle()?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert_eq!(handle()?.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
+        settings.set_detailed(true);
+        crate::keys_tests::draw(&window);
+        assert!(handle().is_err() && by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: detailed");
+        settings.set_detailed(false);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// A picture that is drawn cannot be the icon of a window later: Slint keeps
+/// it only on the graphics card. The icons have files of their own.
+#[test]
+fn icons_of_windows_are_never_drawn() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let mut windows = 0;
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|kind| kind != "slint") { continue; }
+        for line in std::fs::read_to_string(&path)?.lines().filter(|line| !line.trim_start().starts_with("//")) {
+            let icon = line.trim_start().starts_with("icon: ") && (line.contains("@image-url") || line.contains("BearMark."));
+            windows += usize::from(icon);
+            assert!(!icon || line.contains("/window") || line.contains("BearMark.window"), "{}: {line}", path.display());
+            assert!(!line.contains("images/window") || icon || line.contains("out property <image> window:"), "{}: {line}", path.display());
+        }
+    }
+    assert_eq!(windows, 4, "every window has its icon");
+    Ok(())
+}

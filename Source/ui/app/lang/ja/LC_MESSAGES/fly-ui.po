@@ -12519,3 +12519,9 @@ msgstr "直接接続に切り替える"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "Tor 経由では IP は見えませんが、読み込みは遅くなります。"
+
+msgid "Open the side panel"
+msgstr "サイドパネルを開く"
+
+msgid "Fold the side panel"
+msgstr "サイドパネルをたたむ"

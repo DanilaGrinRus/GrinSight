@@ -367,6 +367,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_side_open(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1640, 1000));
     let paint = || { crate::keys_tests::draw(&window); };

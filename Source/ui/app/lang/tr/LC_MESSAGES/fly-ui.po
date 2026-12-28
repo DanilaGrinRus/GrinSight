@@ -12519,3 +12519,9 @@ msgstr "Doğrudan bağlantıya geç"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "Tor üzerinden IP adresiniz görünmez, ancak her şey daha yavaş yüklenir."
+
+msgid "Open the side panel"
+msgstr "Yan paneli aç"
+
+msgid "Fold the side panel"
+msgstr "Yan paneli kapat"

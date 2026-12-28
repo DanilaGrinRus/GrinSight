@@ -6547,3 +6547,9 @@ msgstr "Переключить на прямое соединение"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "Через Tor ваш IP не виден, но всё загружается медленнее."
+
+msgid "Open the side panel"
+msgstr "Открыть боковую панель"
+
+msgid "Fold the side panel"
+msgstr "Свернуть боковую панель"

@@ -517,6 +517,8 @@ export global Settings {
     // How much the windows show at once. It changes only what is shown:
     // no setting, service, consent or payment depends on it.
     in-out property <bool> detailed: false;
+    // the simple view: the right part of the main window is open
+    in-out property <bool> side-open: false;
     // An earlier version was here: the main screen says once that the view is simpler now
     in-out property <bool> view-news: false;
     // payments are passed on by hand even when delivery over Tor works

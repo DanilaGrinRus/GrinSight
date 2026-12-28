@@ -12519,3 +12519,9 @@ msgstr "Zur Direktverbindung wechseln"
 
 msgid "Through Tor your IP is hidden, but everything loads more slowly."
 msgstr "Über Tor ist Ihre IP nicht sichtbar, aber alles lädt langsamer."
+
+msgid "Open the side panel"
+msgstr "Seitenbereich öffnen"
+
+msgid "Fold the side panel"
+msgstr "Seitenbereich einklappen"

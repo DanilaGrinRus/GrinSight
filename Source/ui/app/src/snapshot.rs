@@ -1516,7 +1516,13 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 draw(&window, &dir.join(format!("{name}-{width}-{what}.bmp")))
             };
+            // an open conversation keeps the right part open: here it is closed
+            app.set_chat_picked_at_start(-1);
             shot("1-main")?;
+            app.set_chat_picked_at_start(0);
+            app.global::<ui::Settings>().set_side_open(true);
+            shot("1-main-open")?;
+            app.global::<ui::Settings>().set_side_open(false);
             // a window opened over another returns to it: each is closed first
             for (sheet, what) in [(1, "2-send"), (4, "3-receive"), (16, "7-settings")] {
                 app.set_sheet(sheet);
