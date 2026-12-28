@@ -45,7 +45,7 @@ fn relay_urls(text: &str, timeout: Duration) -> Option<Vec<(u16, Url)>> {
 
 // Keep one pinned future across polls. Dropping it cancels bootstrap or
 // drops the JoinSet and aborts pending connection attempts and retries.
-async fn while_active<F: std::future::Future>(stop: Option<HelperStop>, work: F) -> Option<F::Output> {
+pub(crate) async fn while_active<F: std::future::Future>(stop: Option<HelperStop>, work: F) -> Option<F::Output> {
     let Some(stop) = stop else { return Some(work.await) };
     let mut work = std::pin::pin!(work);
     while !stop.cancelled() {

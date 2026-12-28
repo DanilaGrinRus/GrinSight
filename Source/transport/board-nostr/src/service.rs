@@ -13,7 +13,7 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
+    BackupCopy, Config, Delivery, Edit, ErrorCode, HelperStop, Key, Listing, Message, MessageKind, Request, Response, Route,
     PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
@@ -857,9 +857,20 @@ pub fn serve(mut input: impl std::io::Read, mut output: impl std::io::Write) -> 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build() else {
         return 2;
     };
+    let stop = HelperStop::current();
     let result = fly_paycore_board_pipe::serve(
         &mut input, &mut output,
-        |config| runtime.block_on(Board::start(config)),
+        |config| runtime.block_on(async {
+            let mut start = std::pin::pin!(Board::start(config));
+            loop {
+                match tokio::time::timeout(Duration::from_millis(25), start.as_mut()).await {
+                    Ok(started) => return started,
+                    // only inside another program, where nothing could kill this start
+                    Err(_) if stop.as_ref().is_some_and(HelperStop::cancelled) => return Err("board_stopped"),
+                    Err(_) => {}
+                }
+            }
+        }),
         |state, request| runtime.block_on(state.handle(request)),
     );
     if result.is_ok() { 0 } else { 2 }

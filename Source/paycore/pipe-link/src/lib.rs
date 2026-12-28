@@ -207,11 +207,34 @@ pub fn embedded(program: &Path) -> Option<Embedded> {
     helpers.iter().find(|(known, _)| *known == name).map(|(_, entry)| *entry)
 }
 
+/// A helper on a thread of this program. It cannot be killed as a process:
+/// it is told to stop and waited for, because it holds the locks of its files
+/// until its end, and the next helper of its kind would find them taken.
+struct Inside {
+    stop: HelperStop,
+    thread: thread::JoinHandle<()>,
+}
+
+/// Longest wait for a built-in helper that was asked to end.
+const INSIDE_ENDS: Duration = Duration::from_secs(5);
+
+impl Inside {
+    fn end(self) {
+        self.stop.cancel();
+        let began = Instant::now();
+        while !self.thread.is_finished() && began.elapsed() < INSIDE_ENDS {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
 /// The wallet's end of a link to a helper that has reported ready.
 pub struct Link {
     to_peer: Option<mpsc::SyncSender<Outgoing>>,
     frames: Receiver<(Instant, Frame)>,
     child: Option<Child>,
+    /// The helper built into this program, when it is one.
+    inside: Option<Inside>,
     max_frame: usize,
     request_until: Option<Instant>,
     /// The conversation ended because an answer did not come in time.
@@ -336,7 +359,7 @@ impl Link {
             .map_err(|_| "the I/O thread could not be started".to_string())?;
         to_peer.try_send(first).map_err(|_| "could not start the link".to_string())?;
         Ok(Starting {
-            link: Some(Link { to_peer: Some(to_peer), frames, child: None, max_frame, request_until: None, silent: false }),
+            link: Some(Link { to_peer: Some(to_peer), frames, child: None, inside: None, max_frame, request_until: None, silent: false }),
             until,
             version,
         })
@@ -460,17 +483,23 @@ impl Link {
             return Err("the helper could not be started".to_string());
         };
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+        let stop = HelperStop::default();
+        let scope = stop.clone();
         let started = std::thread::Builder::new()
             .name("fly-embedded-helper".into())
             .spawn(move || {
                 // the helper ends when its input closes, as a process does
-                let _ = entry(args, Box::new(helper_in), Box::new(helper_out));
+                let _ = scope.run(|| entry(args, Box::new(helper_in), Box::new(helper_out)));
             });
-        if started.is_err() {
+        let Ok(thread) = started else {
             wipe(hello);
             return Err("the helper could not be started".to_string());
+        };
+        let mut starting = Self::connect_begin(from_helper, to_helper, hello, version, start, max_frame)?;
+        if let Some(link) = starting.link.as_mut() {
+            link.inside = Some(Inside { stop, thread });
         }
-        Self::connect_begin(from_helper, to_helper, hello, version, start, max_frame)
+        Ok(starting)
     }
 
     /// Process id of the helper, if this link started it.
@@ -497,6 +526,9 @@ impl Link {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if let Some(inside) = self.inside.take() {
+            inside.end();
         }
     }
 
@@ -566,6 +598,9 @@ impl Drop for Link {
     fn drop(&mut self) {
         // closing our end tells the helper to finish; then make sure
         self.to_peer = None;
+        if let Some(inside) = self.inside.take() {
+            inside.end();
+        }
         if let Some(mut child) = self.child.take() {
             for _ in 0..20 {
                 if matches!(child.try_wait(), Ok(Some(_))) {

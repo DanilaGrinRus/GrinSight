@@ -1,5 +1,6 @@
-//! Per-call cancellation for one-shot, in-process helpers. The normal chain,
-//! mailbox and operating-system child processes have no helper scope.
+//! Cancellation of one in-process helper: a question of the window, or a
+//! helper of the wallet that is still starting (a process would be killed).
+//! Operating-system child processes have no helper scope.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;

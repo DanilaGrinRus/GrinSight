@@ -4,7 +4,7 @@
 use crate::{from_config, relays_of, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT};
 use fly_nostr::nostr::contact_session::{ContactSession, SessionError};
 use ::nostr::prelude::{Keys, PublicKey};
-use fly_paycore_mailbox_pipe::{serve, Config};
+use fly_paycore_mailbox_pipe::{serve, Config, HelperStop};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
@@ -49,6 +49,8 @@ impl Connector for RelayConnector {
 /// function, so that a program that may not start others (iOS) runs it on
 /// a thread of its own.
 pub fn serve_mailbox(without_tor_granted: bool, mut input: impl std::io::Read, mut output: impl std::io::Write) -> u8 {
+    // set only inside another program, where nothing could kill this start
+    let stop = HelperStop::current();
     let outcome = serve(&mut input, &mut output, |config: Config| {
         let without_tor = config.direct_chat || !config.socks_proxy.is_empty();
         if without_tor != without_tor_granted || (config.payments_without_tor && !without_tor) {
@@ -62,7 +64,8 @@ pub fn serve_mailbox(without_tor_granted: bool, mut input: impl std::io::Read, m
                 (true, "") => Route::Direct,
                 (true, _) => return Err("ambiguous messenger route".to_string()),
                 (false, "") => {
-                    let tor = rt.block_on(fly_tor::SharedTor::bootstrap_through(&tor_root, start, &config.tor_bridges))
+                    let tor = rt.block_on(crate::probe::while_active(stop, fly_tor::SharedTor::bootstrap_through(&tor_root, start, &config.tor_bridges)))
+                        .ok_or("the transport was asked to stop")?
                         .map_err(|e| match e {
                             fly_tor::TorError::Bridges => "the Tor bridges cannot be used".to_string(),
                             _ => "Tor did not come up".to_string(),

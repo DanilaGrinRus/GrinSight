@@ -1,6 +1,6 @@
 //! iOS: a helper built into the program is spoken to as its
 //! process would be, and ends when the link lets go of it.
-use fly_paycore_pipe_link::{embed, embedded, read_frame, read_hello, write_frame, write_ready, Link};
+use fly_paycore_pipe_link::{embed, embedded, read_frame, read_hello, write_frame, write_ready, HelperStop, Link};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,9 +20,19 @@ fn echo(args: Vec<String>, mut input: Box<dyn Read + Send>, mut output: Box<dyn 
     0
 }
 
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// A start that would take minutes, as the first way into Tor can.
+fn slow(_: Vec<String>, _: Box<dyn Read + Send>, _: Box<dyn Write + Send>) -> u8 {
+    let until = Instant::now() + Duration::from_secs(60);
+    while !HelperStop::stopped() && Instant::now() < until { std::thread::sleep(Duration::from_millis(5)); }
+    STOPPED.store(HelperStop::stopped(), Ordering::SeqCst);
+    2
+}
+
 #[test]
 fn an_embedded_helper_answers_and_ends_with_the_link() -> Result<(), String> {
-    assert!(embed(vec![("fly-echo", echo)]));
+    assert!(embed(vec![("fly-echo", echo), ("fly-slow", slow)]));
     assert!(embedded(Path::new("/app/lib/libfly_echo.so")).is_some());
     assert!(embedded(Path::new("/app/fly-echo.exe")).is_some());
     assert!(embedded(Path::new("/app/fly-other")).is_none());
@@ -31,10 +41,14 @@ fn an_embedded_helper_answers_and_ends_with_the_link() -> Result<(), String> {
     let answer = link.exchange(3, b"hi ", Duration::from_secs(5));
     assert_eq!(answer, Some((3, b"hi a,b!".to_vec())));
     drop(link);
-    let until = Instant::now() + Duration::from_secs(5);
-    while !ENDED.load(Ordering::SeqCst) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(ENDED.load(Ordering::SeqCst), "the helper ends when its input closes");
+    // the next one of its kind can start: the files of this one are free
+    assert!(ENDED.load(Ordering::SeqCst), "the link has waited for the helper");
+
+    // one that never becomes ready is told to stop, as a process is killed
+    let mut hello = *b"!";
+    let starting = Link::spawn_begin(Path::new("/app/fly-slow"), &mut hello, 7, Duration::from_secs(60), 1024)?;
+    let began = Instant::now();
+    drop(starting);
+    assert!(STOPPED.load(Ordering::SeqCst) && began.elapsed() < Duration::from_secs(4));
     Ok(())
 }

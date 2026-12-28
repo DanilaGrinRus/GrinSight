@@ -18,6 +18,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 mod places;
 mod photos;
+pub use fly_paycore_pipe_link::HelperStop;
 pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS};
 
 // The wire value is a name, never a URL or arbitrary image data.
