@@ -1,4 +1,4 @@
-import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
+import { IconBtn, FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { PaymentMethods, PayRoute } from "people.slint";
 import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted, Money } from "theme.slint";
@@ -330,11 +330,28 @@ export component SendSheet inherits Sheet {
     }
     if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && root.address == "": VerticalLayout {
         spacing: 6px;
-        whom-field := Field {
-            label: @tr("Whom");
-            hint: @tr("Name or grin1 address…");
-            plain: true; with-paste: true; read-only: root.busy;
-            text <=> root.whom-line;
+        HorizontalLayout {
+            spacing: 8px;
+            whom-field := Field {
+                horizontal-stretch: 1;
+                label: @tr("Whom");
+                hint: @tr("Name or grin1 address…");
+                plain: true; with-paste: true; read-only: root.busy;
+                text <=> root.whom-line;
+            }
+            // the whole list, without typing a name; a second press puts it away
+            VerticalLayout {
+                alignment: end;
+                whom-contacts := IconBtn {
+                    width: 46px;
+                    sign: Icons.address-book;
+                    glyph-size: 20px;
+                    says: @tr("Choose a payment contact");
+                    ink: root.picker-open ? Theme.accent : transparent;
+                    enabled: !root.busy;
+                    clicked => { if root.picker-open { root.close-picker(); } else { root.pick-contact(); } }
+                }
+            }
         }
         if Pasted.kind(root.whom-line) == 2: Muted {
             text: Theme.caution + @tr("This is a payment text. It is read in “Receive”: paste it there.");

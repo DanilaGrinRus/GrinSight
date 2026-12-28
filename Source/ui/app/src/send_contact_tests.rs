@@ -679,6 +679,38 @@ fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+#[test]
+fn the_list_of_contacts_opens_from_the_line_of_whom() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    for (width, height, phone) in [(360, 800, true), (890, 960, false)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        crate::live::wire_commands(&app);
+        app.set_send_ways_open(false);
+        app.set_send_to(-1);
+        screen.draw(width, height);
+        let sign = || element(&app, "SendSheet::whom-contacts");
+        let (at, size) = (sign()?.absolute_position(), sign()?.size());
+        assert!(size.width >= 44. && size.height >= 44. && at.x + size.width <= f32::from(width), "{width}");
+        assert_eq!(sign()?.accessible_label().as_deref(), Some("Choose a payment contact"));
+        let open = || ElementHandle::find_by_element_type_name(&app, "SendContactPicker").next().is_some();
+        assert!(!open(), "{width}");
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(open(), "{width}: the list is open");
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(!open(), "{width}: and put away again");
+        // with nobody in the book the same sign leads to adding somebody
+        app.set_contact_names(slint::ModelRc::default());
+        screen.draw(width, height);
+        sign()?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert!(ElementHandle::find_by_accessible_label(&app, "Add a contact").next().is_some(), "{width}: an empty book");
+    }
+    Ok(())
+}
+
 fn whom_field(app: &App) -> Result<ElementHandle, Box<dyn std::error::Error>> {
     ElementHandle::find_by_accessible_label(app, "Whom")
         .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
