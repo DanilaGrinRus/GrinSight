@@ -379,6 +379,16 @@
     "tr": "Ücret, GRIN",
     "zh": "手续费，GRIN"
   },
+  "Fewer settings": {
+    "ru": "Скрыть редкие настройки",
+    "de": "Weniger Einstellungen",
+    "fr": "Moins de réglages",
+    "zh": "收起设置",
+    "ko": "설정 줄이기",
+    "ja": "設定を減らす",
+    "tr": "Daha az ayar",
+    "es": "Menos ajustes"
+  },
   "Hidden payments: {}": {
     "de": "Ausgeblendete Zahlungen: {}",
     "es": "Pagos ocultos: {}",
@@ -608,6 +618,16 @@
     "ru": "Сообщения включены",
     "tr": "Mesajlar açık",
     "zh": "消息已开启"
+  },
+  "More settings": {
+    "ru": "Ещё настройки",
+    "de": "Weitere Einstellungen",
+    "fr": "Plus de réglages",
+    "zh": "更多设置",
+    "ko": "설정 더 보기",
+    "ja": "その他の設定",
+    "tr": "Diğer ayarlar",
+    "es": "Más ajustes"
   },
   "My recovery words are written down and I can find them": {
     "de": "Meine Wiederherstellungswörter sind aufgeschrieben und ich finde sie wieder",
