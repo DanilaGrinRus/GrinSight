@@ -512,6 +512,12 @@ export global Glyphs {
     in property <bool> ready;
     // outline, side of its square view box, side and line in physical pixels
     pure callback picture(string, float, float, float) -> image;
+    // the cell of a honeycomb a button is: width, height, depth of its two points and
+    // the line around it, in physical pixels; a line of 0 is the cell filled
+    pure callback cell(float, float, float, float) -> image;
+    // the side of a cell that stands up: what is seen of it under the face. Width, height
+    // of both together, depth of the points, how far the cell stands up
+    pure callback cell-side(float, float, float, float) -> image;
 }
 
 // O75: finding a contact by a part of its name, as the program compares

@@ -378,7 +378,7 @@ export component PeoplePage inherits Rectangle {
                     }
                     Field { seamless: true; input-fill: transparent; hint: @tr("Name, key or address"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; }
                     people-filters := IconBtn {
-                        border-width: 0px; background: self.highlighted ? Theme.soft : transparent; sign: Icons.sliders; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
+                        border-color: transparent; paint: self.highlighted ? Theme.soft : transparent; sign: Icons.sliders; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
                         clicked => { root.filters = !root.filters; }
                     }
                 }
@@ -386,7 +386,7 @@ export component PeoplePage inherits Rectangle {
             if root.filter != 0 && root.tab != 2: HorizontalLayout {
                 spacing: 6px;
                 clear-filter := Btn {
-                    size: S; kind: outline; border-radius: 18px; elide-label: true; text: root.filter-title(root.filter) + "  ×";
+                    size: S; kind: outline; cell: false; border-radius: 18px; elide-label: true; text: root.filter-title(root.filter) + "  ×";
                     clicked => { root.filter = 0; }
                 }
                 Rectangle { horizontal-stretch: 1; }

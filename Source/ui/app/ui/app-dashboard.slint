@@ -997,9 +997,9 @@ export component Dashboard inherits Rectangle {
                                     { sign: Icons.key, name: @tr("My address, key and backup") }
                                 ]: IconBtn {
                                     sign: action.sign; glyph-size: i == 0 ? 22px : 18px; says: action.name;
-                                    width: 34px; border-width: 0px;
+                                    width: 34px; border-color: transparent;
                                     ink: self.hover || (i == 1 && Groups.unread > 0) ? Theme.accent : Theme.muted;
-                                    background: self.hover ? Theme.soft : transparent;
+                                    paint: self.hover ? Theme.soft : transparent;
                                     clicked => {
                                         if i == 1 { Groups.view = 0; Groups.open = true; }
                                         else { root.open(i == 0 ? 14 : 27); }
@@ -1008,7 +1008,7 @@ export component Dashboard inherits Rectangle {
                                 flow-add-contact := IconBtn {
                                     width: 34px; sign: Icons.plus; says: @tr("Add a contact");
                                     ink: Theme.accent; border-color: Theme.accent.with-alpha(0.26);
-                                    background: Theme.accent.with-alpha(self.hover ? 0.2 : 0.09);
+                                    paint: Theme.accent.with-alpha(self.hover ? 0.2 : 0.09);
                                     clicked => { root.open(6); }
                                 }
                             }

@@ -517,10 +517,9 @@ export component AddressLine inherits Rectangle {
 }
 
 component SheetTool inherits IconBtn {
-    border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.frame-strong;
+    border-color: root.highlighted ? Theme.frame-strong : transparent;
     ink: root.highlighted ? Theme.accent : Theme.muted;
-    background: root.highlighted ? Theme.soft : transparent;
+    paint: root.highlighted ? Theme.soft : transparent;
 }
 
 // Sheet has a child slot, so Slint expands it into every dialog. Keep

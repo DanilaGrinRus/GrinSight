@@ -923,6 +923,7 @@ fn the_bear_is_seen_in_a_window_of_any_size() -> Result<(), Box<dyn std::error::
         window.set_size(slint::PhysicalSize::new(width, 800));
         for (amount, parts) in [("0.00", false), ("1 234.56", true), ("12 345.123456789", false), ("123 456 789.123456789", true)] {
             app.set_balance(amount.into());
+            money.set_known(true);
             money.set_has_reserved(parts);
             scene.set_frozen_act(0);
             run();

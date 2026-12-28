@@ -4086,6 +4086,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-cell"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
@@ -4471,6 +4479,7 @@ name = "fly-ui-part-placepicker"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4548,6 +4557,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
+ "fly-ui-part-cell",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -4594,6 +4604,7 @@ name = "fly-ui-part-sheetheader"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4639,6 +4650,7 @@ name = "fly-ui-part-togglechip"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "slint",
 ]
 
@@ -4675,6 +4687,7 @@ name = "fly-ui-part-walletactions"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "fly-ui-part-placepicker",
  "fly-ui-part-syncscene",
  "fly-ui-part-togglechip",

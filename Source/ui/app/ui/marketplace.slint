@@ -1641,6 +1641,7 @@ component BoardIconPicker inherits VerticalLayout {
             width: 44px;
             height: 44px;
             says: BoardWords.icon-label(item);
+            cell: false;
             border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.frame;
             background: item == root.symbol ? Theme.soft : Theme.card;
             clicked => { root.symbol = item; root.expanded = false; }

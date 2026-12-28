@@ -110,6 +110,7 @@ fly-ui-part-bookrow = { incremental = false, debug = 0 }
 fly-ui-part-bookscene = { incremental = false, debug = 0 }
 fly-ui-part-boxscene = { incremental = false, debug = 0 }
 fly-ui-part-bridgescene = { incremental = false, debug = 0 }
+fly-ui-part-cell = { incremental = false, debug = 0 }
 fly-ui-part-chatbox = { incremental = false, debug = 0 }
 fly-ui-part-chatpage = { incremental = false, debug = 0 }
 fly-ui-part-commandpanel = { incremental = false, debug = 0 }
@@ -189,6 +190,7 @@ fly-ui-part-bookrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bookscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boxscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bridgescene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-cell = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatpage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-commandpanel = { opt-level = "z", codegen-units = 1 }

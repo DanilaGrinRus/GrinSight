@@ -1641,7 +1641,7 @@ export component ExchangeSheet inherits Sheet {
             min-width: 44px;
             size: S;
             kind: root.details ? BtnKind.tonal : BtnKind.outline;
-            inset: Device.phone ? 6px : 10px;
+            inset: 12px;
             text: @tr("Account");
             clicked => { root.details = !root.details; }
         }

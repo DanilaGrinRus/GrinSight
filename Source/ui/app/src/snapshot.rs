@@ -1439,6 +1439,8 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    // icons and buttons as the wallet shows them, from ready pictures
+    crate::glyphs::wire(&app.global());
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
     set_language(&app, "ru");
@@ -1830,19 +1832,23 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    // icons and buttons as the wallet shows them, from ready pictures
+    crate::glyphs::wire(&app.global());
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.global::<ui::Find>().on_matches(|name, part| name.to_lowercase().contains(&part.to_lowercase()));
     app.show()?;
     set_language(&app, "en");
-    app.global::<Device>().set_phone(true);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
-    window.set_size(PhysicalSize::new(824, 1824));
     let market = app.global::<ui::Marketplace>();
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
         price: price.into(), place: place.into(), search: title.into(), ..Default::default()
     };
-    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey)] {
+    let tints = [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)];
+    for (phone, (name, tint)) in [true, false].into_iter().flat_map(|phone| tints.map(|tint| (phone, tint))) {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(824, 1824) } else { PhysicalSize::new(1920, 1290) });
         fill_sample(&app);
         fill_sample_sheets(&app);
         app.global::<Theme>().set_tint(tint);
@@ -1879,15 +1885,29 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         market.set_can_deposit(true);
         market.set_can_withdraw(true);
         sample_market(&market);
+        market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
         let shot = |what: &str| {
             for _ in 0..6 {
                 slint::platform::update_timers_and_animations();
                 std::thread::sleep(std::time::Duration::from_millis(40));
             }
-            draw(&window, &dir.join(format!("post-{name}-{what}.bmp")))
+            draw(&window, &dir.join(format!("post-{}{name}-{what}.bmp", if phone { "" } else { "wide-" })))
         };
         app.set_page(1);
         shot("1-main")?;
+        let check = app.global::<ui::ConnectionCheck>();
+        check.set_stage(ui::ConnectionStage::Running);
+        check.set_attempt("Trying: meek · Tor 45 %".into());
+        check.set_elapsed("37 s of 180 s".into());
+        check.set_progress(0.36);
+        check.set_scene(5);
+        app.global::<ui::Scene>().set_frozen(20);
+        check.set_open(true);
+        shot("7-tor")?;
+        check.set_open(false);
+        check.set_scene(0);
+        check.set_stage(ui::ConnectionStage::Idle);
+        app.global::<ui::Scene>().set_frozen(-1);
         for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
             app.set_sheet(sheet);
             shot(what)?;

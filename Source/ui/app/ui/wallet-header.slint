@@ -104,7 +104,7 @@ export component WalletActions inherits HorizontalLayout {
         sign: Icons.caution;
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         says: @tr("Problems") + (root.active-problems > 0 ? " · " + root.active-problems : "");
-        background: root.active-problems > 0 || self.hover ? Theme.card : transparent;
+        paint: root.active-problems > 0 || self.hover ? Theme.card : transparent;
         border-color: self.hover ? Theme.frame-strong : transparent;
         clicked => { root.problems(); }
         if root.active-problems > 0: Rectangle {

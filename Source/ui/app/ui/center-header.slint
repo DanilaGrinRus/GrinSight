@@ -3,13 +3,13 @@ import { Btn, IconBtn, Icon, Icons } from "parts.slint";
 import { GuideSigns } from "guide-buttons.slint";
 
 component Tool inherits IconBtn {
-    border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.frame-strong;
+    border-color: root.highlighted ? Theme.frame-strong : transparent;
     ink: root.highlighted ? Theme.accent : Theme.muted;
-    background: root.highlighted ? Theme.soft : transparent;
+    paint: root.highlighted ? Theme.soft : transparent;
 }
 
 component HeaderAction inherits Btn {
+    cell: false;
     raised: root.selected;
     in property <bool> selected;
     size: S;
