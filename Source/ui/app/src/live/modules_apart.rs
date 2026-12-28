@@ -63,6 +63,7 @@ shared_fields!(Board {
     tab: i32 => get_tab, set_tab;
     modules_view: i32 => get_modules_view, set_modules_view;
     price_line: SharedString => get_price_line, set_price_line;
+    price_btc: SharedString => get_price_btc, set_price_btc;
     others: bool => get_others, set_others;
     external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;

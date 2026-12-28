@@ -113,6 +113,16 @@ pub(super) fn show_market(app: &App) {
     m.set_chosen(quote);
 }
 
+/// The two sides of the price on the main page: USDT, or the first market
+/// there is, and BTC when that is another market with a price of its own.
+pub(super) fn price_sides(quotes: &[ExchangeQuote]) -> (String, String) {
+    let words = |quote: &ExchangeQuote| format!("{} {}", quote.last, quote.asset);
+    let priced = || quotes.iter().filter(|quote| !quote.last.is_empty());
+    let Some(first) = priced().min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT")) else { return Default::default() };
+    let other = priced().find(|quote| quote.asset == "BTC" && first.asset != "BTC").map(words);
+    (words(first), other.unwrap_or_default())
+}
+
 pub(super) fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
     let sum = fly_ui_rules::market::worth(&price.replace('\u{202f}', ""), &quote.rate);
     (!sum.is_empty()).then(|| format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
@@ -468,11 +478,9 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         })
         .collect::<Vec<_>>();
     // The tile on the main page: the last price, in USDT where the exchange has it
-    let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
-        .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
-        .map(|quote| format!("{} {}", quote.last, quote.asset))
-        .unwrap_or_default();
-    m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
+    let (tile, other) = if enabled { price_sides(&quotes) } else { Default::default() };
+    m.set_price_line(tile.into());
+    m.set_price_btc(other.into());
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     let held: Vec<ExchangeLine> = balances

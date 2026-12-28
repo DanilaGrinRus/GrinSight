@@ -707,7 +707,48 @@ export component Dashboard inherits Rectangle {
                                 if Settings.detailed && Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
                                 if Settings.detailed && Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
                                 if root.incoming != "" && (Settings.detailed || !Money.has-parts): Chip { fg: Theme.muted; fill: Theme.veil(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
-                                if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
+                                // The price of GRIN has two sides, USDT and BTC. A press turns it over:
+                                // it closes to a line, changes the words and opens again.
+                                if Marketplace.price-line != "": flow-rate := Rectangle {
+                                    private property <bool> two-sided: Marketplace.price-btc != "";
+                                    private property <float> turn: self.two-sided && Settings.rate-btc ? 1 : 0;
+                                    animate turn { duration: 420ms; easing: ease-in-out; }
+                                    private property <float> face: self.turn < 0.5 ? 1 - self.turn * 2 : self.turn * 2 - 1;
+                                    function turn-over() {
+                                        if self.two-sided { Settings.rate-btc = !Settings.rate-btc; Settings.save(); }
+                                    }
+                                    width: rate-text.preferred-width + 12px;
+                                    border-radius: Theme.corner(8px);
+                                    border-width: rate-keys.has-focus ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                    background: self.two-sided && rate-touch.has-hover ? Theme.soft : transparent;
+                                    accessible-role: button;
+                                    accessible-enabled: self.two-sided;
+                                    accessible-label: rate-text.text;
+                                    accessible-action-default => { self.turn-over(); }
+                                    rate-text := Muted {
+                                        x: 6px;
+                                        width: self.preferred-width;
+                                        height: parent.height;
+                                        text: "1 GRIN ≈ " + (flow-rate.turn >= 0.5 ? Marketplace.price-btc : Marketplace.price-line);
+                                        wrap: no-wrap;
+                                        vertical-alignment: center;
+                                        transform-scale-y: max(0.02, flow-rate.face);
+                                        accessible-role: none;
+                                    }
+                                    rate-keys := FocusScope {
+                                        enabled: flow-rate.two-sided;
+                                        key-pressed(event) => {
+                                            if event.text == " " || event.text == "\n" { flow-rate.turn-over(); return accept; }
+                                            reject
+                                        }
+                                    }
+                                    rate-touch := TouchArea {
+                                        enabled: flow-rate.two-sided;
+                                        mouse-cursor: pointer;
+                                        clicked => { flow-rate.turn-over(); }
+                                    }
+                                }
                             }
                             if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
                             if Money.known && Money.searching: Muted {

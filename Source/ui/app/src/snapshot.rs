@@ -1494,6 +1494,8 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     market.set_can_deposit(true);
     market.set_can_withdraw(true);
     sample_market(&market);
+    market.set_price_line("0.0139 USDT".into());
+    market.set_price_btc("0.00000018 BTC".into());
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
         price: price.into(), place: place.into(), search: title.into(), ..Default::default()
@@ -1519,6 +1521,9 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             // an open conversation keeps the right part open: here it is closed
             app.set_chat_picked_at_start(-1);
             shot("1-main")?;
+            app.global::<ui::Settings>().set_rate_btc(true);
+            for _ in 0..6 { shot("1-main-btc")?; }
+            app.global::<ui::Settings>().set_rate_btc(false);
             app.set_chat_picked_at_start(0);
             app.global::<ui::Settings>().set_side_open(true);
             shot("1-main-open")?;

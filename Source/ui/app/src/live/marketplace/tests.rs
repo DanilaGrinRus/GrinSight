@@ -577,6 +577,17 @@ fn ordinary_text_never_becomes_a_private_accept_action() -> TestResult {
 }
 
 #[test]
+fn the_price_has_the_side_of_btc_only_beside_another() {
+    let quote = |asset: &str, last: &str| ExchangeQuote { asset: asset.into(), last: last.into(), ..Default::default() };
+    let sides = |quotes: &[ExchangeQuote]| super::exchange_view::price_sides(quotes);
+    let words = |one: &str, two: &str| (one.to_owned(), two.to_owned());
+    assert_eq!(sides(&[quote("BTC", "0.00000018"), quote("USDT", "0.0139")]), words("0.0139 USDT", "0.00000018 BTC"));
+    assert_eq!(sides(&[quote("BTC", "0.00000018"), quote("USDT", "")]), words("0.00000018 BTC", ""));
+    assert_eq!(sides(&[quote("BTC", ""), quote("USDT", "0.0139")]), words("0.0139 USDT", ""));
+    assert_eq!(sides(&[]), words("", ""));
+}
+
+#[test]
 fn recent_trade_requires_time_and_does_not_change_the_listing_amount() -> TestResult {
     let summary =
         json!({"name":"GRIN-USDT", "base":"GRIN", "quote":"USDT", "last_price":"100"});

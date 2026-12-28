@@ -1555,10 +1555,10 @@ export component ExchangeSheet inherits Sheet {
         MarketChips { horizontal-stretch: 1; }
         if root.wide: Lamp {}
         if root.wide: ModuleRoute { service: 2; }
-        if Marketplace.signed-in || Marketplace.remembered-exchange-login: Btn {
+        if root.wide && (Marketplace.signed-in || Marketplace.remembered-exchange-login): Btn {
             size: S;
             kind: root.details ? BtnKind.tonal : BtnKind.outline;
-            inset: Device.phone ? 6px : 10px;
+            inset: 10px;
             text: @tr("Account");
             clicked => { root.details = !root.details; }
         }
@@ -1578,6 +1578,15 @@ export component ExchangeSheet inherits Sheet {
         spacing: 8px;
         Lamp { horizontal-stretch: 1; }
         ModuleRoute { service: 2; }
+        // here, so that both pairs above are seen whole
+        if Marketplace.signed-in || Marketplace.remembered-exchange-login: narrow-account := Btn {
+            min-width: 44px;
+            size: S;
+            kind: root.details ? BtnKind.tonal : BtnKind.outline;
+            inset: Device.phone ? 6px : 10px;
+            text: @tr("Account");
+            clicked => { root.details = !root.details; }
+        }
     }
     if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }

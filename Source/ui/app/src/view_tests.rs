@@ -544,6 +544,91 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn a_press_turns_the_price_from_usdt_to_btc() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_press_turns_the_price_from_usdt_to_btc");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nview=simple\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(slint::PhysicalSize::new(1280, 900));
+    let market = app.global::<crate::ui::Marketplace>();
+    let rate = || ElementHandle::find_by_element_id(&app, "Dashboard::flow-rate").next();
+    let settle = || for _ in 0..30 {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    crate::keys_tests::draw(&window);
+    assert!(rate().is_none(), "no price, no tile");
+    market.set_price_line("0.0139 USDT".into());
+    settle();
+    let one = rate().ok_or("no price")?;
+    assert_eq!(one.accessible_label().as_deref(), Some("1 GRIN ≈ 0.0139 USDT"));
+    one.invoke_accessible_default_action();
+    settle();
+    assert!(!app.global::<Settings>().get_rate_btc(), "one market: nothing to turn to");
+    market.set_price_btc("0.00000018 BTC".into());
+    for (words, kept) in [("1 GRIN ≈ 0.00000018 BTC", true), ("1 GRIN ≈ 0.0139 USDT", false)] {
+        rate().ok_or("no price")?.invoke_accessible_default_action();
+        settle();
+        let now = rate().ok_or("no price")?;
+        assert_eq!(now.accessible_label().as_deref(), Some(words));
+        assert!(now.absolute_position().x + now.size().width <= 1280., "{words}");
+        assert_eq!(std::fs::read_to_string(&path)?.lines().any(|line| line == "rate=btc"), kept, "{words}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.global::<crate::ui::Device>().set_phone(true);
+    app.show()?;
+    window.set_size(slint::PhysicalSize::new(360, 800));
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_signed_in(true);
+    let quote = |asset: &str| crate::ui::ExchangeQuote { market: format!("GRIN-{asset}").into(), asset: asset.into(), ..Default::default() };
+    market.set_quotes(crate::model(vec![quote("BTC"), quote("USDT")]));
+    market.set_exchange_open(true);
+    for code in ["", "ru", "de", "fr", "es", "tr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(code)?;
+        for (phase, ready, route) in [("ready", true, "direct"), ("ready", true, "tor"), ("starting", false, "tor"), ("unavailable", false, "tor")] {
+            market.set_exchange_phase(phase.into());
+            market.set_exchange_ready(ready);
+            market.set_exchange_route(route.into());
+            crate::keys_tests::draw(&window);
+            let what = format!("{code} {phase} {route}");
+            let edge = |it: &ElementHandle| (it.absolute_position().x, it.absolute_position().x + it.size().width);
+            let chips: Vec<_> = ElementHandle::find_by_element_type_name(&app, "FilterChip")
+                .filter(|chip| chip.accessible_label().is_some_and(|label| label.starts_with("GRIN / "))).collect();
+            assert_eq!(chips.len(), 2, "{what}");
+            let refresh = ElementHandle::find_by_element_type_name(&app, "IconBtn")
+                .filter(|it| (it.absolute_position().y - chips[0].absolute_position().y).abs() < 12.)
+                .map(|it| edge(&it).0).fold(f32::MAX, f32::min);
+            assert!(chips.iter().all(|chip| edge(chip).1 <= refresh), "{what}: a pair is cut");
+            let account = ElementHandle::find_by_element_id(&app, "ExchangeSheet::narrow-account").next().ok_or("no account button")?;
+            assert!(account.absolute_position().y > chips[0].absolute_position().y + chips[0].size().height, "{what}: the second row");
+            assert!(edge(&account).1 <= 360. && account.size().width >= 44., "{what}: {:?}", edge(&account));
+        }
+    }
+    slint::select_bundled_translation("")?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn the_exchange_wears_the_mark_of_orkoswap() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::the_exchange_wears_the_mark_of_orkoswap");
     let window = crate::keys_tests::window()?;
