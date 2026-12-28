@@ -64,6 +64,20 @@ for language in ru de fr zh-Hans ko ja tr es; do
   plutil -lint -s "$ROOT/ios/xcode/words/$language.lproj/InfoPlist.strings"
 done
 
+say "the Swift of the window, before the half hour of the library"
+sdk=iphoneos triple=arm64-apple-ios$MINIMUM
+[[ "$stage" == device ]] || { sdk=iphonesimulator triple=$triple-simulator; }
+rm -rf "$BUILD/look" && mkdir -p "$BUILD/look"
+swift_look() { # module, the words of the compiler, files
+  local module=$1; shift
+  xcrun --sdk "$sdk" swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -target "$triple" -parse-as-library \
+    -module-name "$module" -I "$ROOT/apple/core-ffi/include" -I "$ROOT/ios/ffi/include" -I "$BUILD/look" "$@" 2>&1 | tee "$LOG/look-$module.log"
+}
+swift_look GrinSightKit -emit-module -emit-module-path "$BUILD/look/GrinSightKit.swiftmodule" apple/GrinSightKit/Sources/*.swift
+window=()
+for file in apple/App/Shared/*.swift apple/App/iOS/*.swift; do [[ "$file" == */ExchangeViews.swift ]] || window+=("$file"); done
+swift_look GrinSight -typecheck -import-objc-header apple/App/iOS/NetworkPath.h "${window[@]}"
+
 export RUSTUP_TOOLCHAIN=${TOOLCHAIN:-1.100.1} RUSTUP_AUTO_INSTALL=0 CARGO_NET_OFFLINE=true
 export IPHONEOS_DEPLOYMENT_TARGET=$MINIMUM CARGO_TARGET_DIR="$BUILD/cargo"
 [[ -d vendor-crates ]] || { say "Prepare the locked Cargo registry first"; exit 1; }
@@ -94,7 +108,6 @@ library="$CARGO_TARGET_DIR/$target/release/libgrinsight_ios.a"
 # what the library wants from the system, in the words of the compiler itself
 system=$(sed -n 's/^note: native-static-libs: //p' "$LOG/cargo.log" | tail -1)
 [[ -n "$system" ]] || { say "The compiler did not say what to link"; exit 1; }
-sdk=iphoneos; [[ "$stage" == device ]] || sdk=iphonesimulator
 cat > "$MADE/wallet.xcconfig" <<CONFIG
 GRINSIGHT_WALLET[sdk=$sdk*] = "$library" $system
 OTHER_SWIFT_FLAGS = \$(inherited) -file-prefix-map "$ROOT=/build/grinsight"
