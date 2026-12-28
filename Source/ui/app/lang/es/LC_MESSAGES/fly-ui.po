@@ -12657,4 +12657,4 @@ msgid "Messages from this person that will be removed — {}."
 msgstr "Mensajes de esta persona que se eliminarán: {}."
 
 msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
-msgstr "Dos contactos indican la misma clave de cifrado de GlauxMail, así que solo se puede contactar con uno de ellos. Pida a ambos una tarjeta nueva."
+msgstr "Dos contactos indican la misma clave de cifrado de GlauxMail, así que solo se puede contactar con uno de ellos. Pide a ambos una tarjeta nueva."

@@ -161,9 +161,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(crate) fn update_glaux_contacts(&mut self) {
         let mut known = self.core.contacts();
-        // of two with one encryption key only the first is reached: whoever the
-        // owner compared goes before the rest, also after a restart
-        known.sort_by_key(|c| !c.checked);
+        // Of two with one encryption key only the first is reached: whoever the
+        // owner compared goes before the rest, also after a restart. The mark
+        // stands at the Nostr contact this one is linked with.
+        let compared: std::collections::BTreeSet<_> = known.iter().filter(|c| c.checked).map(|c| c.key).collect();
+        known.sort_by_key(|c| !self.core.contact_linked_key(&c.key).is_some_and(|other| compared.contains(&other)));
         let mut contacts: Vec<_> = known.into_iter()
             .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();

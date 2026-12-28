@@ -254,6 +254,12 @@ fn answered(messages: &[Chat]) -> bool {
     messages.iter().any(|message| !message.incoming || message.reviewed)
 }
 
+/// The owner's word was for the conversation, not for the message that went.
+fn keep_let_in(messages: &mut [Chat]) {
+    if answered(messages) { return; }
+    if let Some(next) = messages.iter_mut().find(|m| m.kind == MessageKind::Text) { next.reviewed = true; }
+}
+
 /// Remembers a message that is gone, so that a relay does not bring it back.
 fn retire(replies: &mut BTreeMap<String, u64>, id: String, at: u64) {
     if replies.len() >= MAX_RETIRED_REPLIES {
@@ -359,7 +365,9 @@ impl Saved {
             gone.insert(id);
         }
         for messages in self.own.values_mut().flat_map(|own| own.threads.values_mut()) {
+            let let_in = answered(messages);
             messages.retain(|m| !gone.contains(&m.id));
+            if let_in { keep_let_in(messages); }
         }
     }
 
@@ -1816,10 +1824,7 @@ impl Service {
             let evict = messages.iter().position(|row| (row.incoming || own > 1) && (row.retry_envelope.is_none() || row.created_at <= cutoff))
                 .ok_or_else(|| module_error("board_storage"))?;
             let retired = messages.remove(evict);
-            // the owner's word was for the conversation, not for its first message
-            if retired.reviewed && !answered(messages) {
-                if let Some(next) = messages.iter_mut().find(|m| m.kind == MessageKind::Text) { next.reviewed = true; }
-            }
+            if retired.reviewed { keep_let_in(messages); }
             if retired.incoming && retired.created_at >= cutoff {
                 retire(&mut saved.retired_replies, retired.id, retired.created_at);
             }

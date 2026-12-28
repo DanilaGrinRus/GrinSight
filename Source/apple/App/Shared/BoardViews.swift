@@ -405,12 +405,16 @@ struct ListingView: View {
         if dialogs.waiting > 0, dialogs.excess > 0 { Hint(L("Too many conversations are open. To let the next person in, remove: {}.", String(dialogs.excess))) }
         // after a removal nobody is chosen: also the only one left is named here
         if dialogs.list.count > 1 || (current == nil && !dialogs.list.isEmpty) {
-            Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { choose($0) })) {
+            Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { if let id = $0 { choose(id) } })) {
                 if current == nil { Text(L("Conversation")).tag(String?.none) }
                 ForEach(Array(dialogs.list.enumerated()), id: \.element.id) { index, one in
                     Text(one.name.isEmpty ? L("Conversation") + " " + String(index + 1) : one.name).tag(Optional(one.id))
                 }
             }
+        }
+        // a deal outlives the conversation: it is linked and closed here
+        if current == nil, let dialog, session.dealBook?.deals.contains(where: { $0.listing == listing.id && $0.thread == dialog }) == true {
+            DealPanel(listing: listing, dialog: .removed(dialog)) { _ in }.id(dialog)
         }
         if let current {
             DealPanel(listing: listing, dialog: current) { line in draft = draft.isEmpty ? line : draft + " " + line }.id(current.id)
@@ -553,7 +557,15 @@ struct ListingView: View {
         dialogs = read
         // The one on the screen stays there when somebody else writes, and when
         // it is gone nobody takes its place until the owner chooses.
-        if dialog == nil { dialog = read.list.first?.id }
+        if dialog == nil {
+            dialog = read.list.first?.id
+        } else if !read.list.contains(where: { $0.id == dialog }) {
+            // should the person write again, nothing old is shown beside it
+            older = []
+            olderBefore = nil
+            draft = ""
+            mail = nil
+        }
     }
 
     private func loadOlder(_ current: Wallet.Dialog) async {

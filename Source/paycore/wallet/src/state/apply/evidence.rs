@@ -5,7 +5,7 @@ use super::*;
 
 impl State {
     pub(super) fn apply_reset_legacy_chain_evidence(&mut self) -> Result<(), CoreError> {
-        self.discard_chain_evidence();
+        self.discard_chain_evidence(false);
         self.legacy_chain_evidence = false;
         self.tip = None;
         self.old = Some(OldSearch::start());
@@ -76,7 +76,7 @@ impl State {
         if self.tip.is_some() {
             match extends {
                 Some(false) => {
-                    self.discard_chain_evidence();
+                    self.discard_chain_evidence(since.is_some());
                     self.legacy_chain_evidence = false;
                     self.old = Some(OldSearch::start());
                 }

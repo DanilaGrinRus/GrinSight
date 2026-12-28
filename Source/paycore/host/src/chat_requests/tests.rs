@@ -564,9 +564,8 @@ fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
     service.put_off = (0..MAX_PUT_OFF as u16).map(|n| (stranger(n), String::new())).collect();
     assert!(!service.asks_again(), "no room yet");
     service.put_off.pop();
-    assert!(service.asks_again());
-    assert!(!service.asks_again());
-    service.left_at_relay = true;
+    assert!(service.asks_again() && service.asks_again(), "until the listener was closed");
+    service.asked_again = Some(Instant::now());
     assert!(!service.asks_again(), "not at once");
     Ok(())
 }

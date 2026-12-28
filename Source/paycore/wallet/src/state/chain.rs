@@ -26,11 +26,12 @@ impl State {
 
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
-    pub(super) fn discard_chain_evidence(&mut self) {
+    pub(super) fn discard_chain_evidence(&mut self, remember: bool) {
         // Where a coin stands on another chain is not known, only that it was
         // spent once. `GONE` keeps that and shows nothing: should the coin
-        // appear at another place, it has come back.
-        self.outputs.retain(|_, o| o.returned || o.spent.is_some());
+        // appear at another place, it has come back. An event of an earlier
+        // version forgets all, as it did when what follows it was written.
+        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some()));
         for o in self.outputs.values_mut() {
             o.spent = Some(GONE);
             o.bound = false;
@@ -136,7 +137,7 @@ impl State {
                         return Err(CoreError::Refused("archive output position conflicts with checked blocks"));
                     }
                 }
-                if self.archive_instances && previous.pos != f.pos {
+                if self.archive_instances && (previous.pos != f.pos || previous.spent == Some(GONE)) {
                     if let Some(undo) = self.undo.last_mut().filter(|u| u.height == at_height) {
                         undo.archive_replacements.push(previous.clone());
                     }
@@ -437,8 +438,9 @@ impl State {
             let u = self.undo.pop().ok_or(CoreError::Corrupt)?;
             // Archive updates were made after applying this block.
             for previous in u.archive_replacements.into_iter().rev() {
+                // What is only remembered says nothing about this chain.
+                recheck_archive |= previous.spent != Some(GONE);
                 self.outputs.insert(hex(&previous.commit), previous);
-                recheck_archive = true;
             }
             for k in &u.died {
                 if let Some(s) = self.sends.get_mut(k) {

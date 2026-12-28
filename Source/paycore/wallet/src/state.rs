@@ -467,6 +467,9 @@ pub(crate) enum Event {
         /// The block up to which the wallet knew every output of its own,
         /// as it found when the gap opened; the search that follows does
         /// not look for unknown outputs below it.
+        /// With `extends: false` there is no such block. The position left
+        /// behind stands here since 0.6.7 and says that the coins spent before
+        /// are remembered; earlier versions wrote nothing and do not read it.
         since: Option<(u64, Vec<u8>)>,
         /// Absent in older journals, before the chain layer attested ancestry.
         #[serde(default)]

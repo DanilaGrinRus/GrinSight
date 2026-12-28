@@ -48,6 +48,7 @@ const MAX_PUT_OFF: usize = 512;
 /// Beyond that the relay keeps them. When there is room again it is asked anew,
 /// at most this often.
 const ASK_AGAIN_EVERY: Duration = Duration::from_secs(60);
+const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
 pub(crate) fn valid_id(s: &str) -> bool {
     is_lower_hex(s, 32)
@@ -574,6 +575,8 @@ pub(super) struct Service {
     /// The list above was full: some may be left at the relay only.
     left_at_relay: bool,
     asked_again: Option<Instant>,
+    /// When a step last failed, which it does when nothing can be written.
+    failed: Option<Instant>,
 }
 
 impl Service {
@@ -600,6 +603,7 @@ impl Service {
             put_off: Vec::new(),
             left_at_relay: false,
             asked_again: None,
+            failed: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -835,9 +839,11 @@ impl Service {
         if !listen && index.is_none() && !self.active {
             return Ok(());
         }
-        if self.asks_again() {
-            // The relay hands its stored requests to a new listener only.
-            let _ = bridge.invitation_step(false, None);
+        // The relay hands its stored requests to a new listener only. While
+        // something is being published the listener cannot be closed: next time.
+        if self.asks_again() && bridge.invitation_step(false, None).is_ok() {
+            self.left_at_relay = false;
+            self.asked_again = Some(Instant::now());
         }
         let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
         else {
@@ -894,14 +900,9 @@ impl Service {
 
     /// Whether the stored requests are asked for once more: some were left at
     /// the relay, and there is room again.
-    fn asks_again(&mut self) -> bool {
-        let due = self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
-            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY);
-        if due {
-            self.left_at_relay = false;
-            self.asked_again = Some(Instant::now());
-        }
-        due
+    fn asks_again(&self) -> bool {
+        self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
+            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY)
     }
 
     pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {
@@ -912,9 +913,15 @@ impl Service {
             return;
         }
         self.last = Some(Instant::now());
-        if self.step(bridge, now).is_err() && self.active {
-            let _ = bridge.invitation_step(false, None);
-            self.active = false;
+        if self.failed.is_some_and(|at| at.elapsed() < AFTER_FAILURE) { return; }
+        self.failed = None;
+        if self.step(bridge, now).is_err() {
+            // a full disk does not make the wallet connect every second
+            self.failed = Some(Instant::now());
+            if self.active {
+                let _ = bridge.invitation_step(false, None);
+                self.active = false;
+            }
         }
     }
 }

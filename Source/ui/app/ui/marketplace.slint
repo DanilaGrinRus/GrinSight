@@ -354,6 +354,8 @@ export global Marketplace {
     in-out property <string> thread-id;
     // its place among the conversations; new ones can change it
     in-out property <int> thread-at: -1;
+    /// Opened from a deal, and removed since: there is nobody to answer.
+    out property <bool> thread-gone: root.thread-own && root.thread-id != "" && root.thread-at < 0;
     in-out property <string> thread-draft;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
@@ -2166,14 +2168,14 @@ component DealPanel inherits VerticalLayout {
 export component BoardThread inherits Sheet {
     private property <bool> sharing;
     title: Marketplace.thread-title;
-    private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != ""
+    private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != "" && !Marketplace.thread-gone
         && Marketplace.reply-fits(Marketplace.thread-draft);
     card-width: 640px;
     in property <bool> reading;
     close => { Marketplace.close-thread(); }
-    if Marketplace.thread-id != "": Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone: Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
     // Agreeing on a deal stands at the top; what tells the person about you waits beside it
-    if Marketplace.thread-id != "": HorizontalLayout {
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
@@ -2188,7 +2190,7 @@ export component BoardThread inherits Sheet {
             clicked => { root.sharing = !root.sharing; }
         }
     }
-    if Marketplace.thread-id != "" && root.sharing: HorizontalLayout {
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
@@ -2273,7 +2275,7 @@ export component BoardThread inherits Sheet {
             clicked => { Marketplace.thread-choose(index); }
         }
     }
-    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-removing: HorizontalLayout {
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && !Marketplace.thread-removing: HorizontalLayout {
         alignment: start;
         Btn {
             text: @tr("Remove the conversation");
@@ -2282,12 +2284,12 @@ export component BoardThread inherits Sheet {
             clicked => { Marketplace.thread-removing = true; }
         }
     }
-    if Marketplace.thread-own && Marketplace.thread-id != "" && Marketplace.thread-removing: Text {
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && Marketplace.thread-removing: Text {
         text: @tr("Remove this conversation from this device? The person is not told.")
             + (Marketplace.deals.length > 0 ? " " + @tr("The deal with this person stays in “All deals”.") : "");
         color: Theme.text; wrap: word-wrap;
     }
-    if Marketplace.thread-own && Marketplace.thread-id != "" && Marketplace.thread-removing: HorizontalLayout {
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && Marketplace.thread-removing: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
@@ -2310,7 +2312,7 @@ export component BoardThread inherits Sheet {
             clicked => { Marketplace.thread-older(); }
         }
     }
-    if Marketplace.messages.length == 0: MarketText { text: @tr("No replies yet."); color: Theme.muted; horizontal-alignment: center; }
+    if Marketplace.messages.length == 0 && !Marketplace.thread-gone && (Marketplace.thread-id != "" || Marketplace.thread-choices.length == 0): MarketText { text: @tr("No replies yet."); color: Theme.muted; horizontal-alignment: center; }
     // the messages as a conversation: the other side on the left, yours on the right
     for entry in Marketplace.messages: HorizontalLayout {
         row := Timer {
@@ -2381,7 +2383,7 @@ export component BoardThread inherits Sheet {
     if Marketplace.board-phase == "ready": HorizontalLayout {
         spacing: 6px;
         Field {
-            hint: @tr("Reply"); enabled: Marketplace.thread-id != "";
+            hint: @tr("Reply"); enabled: Marketplace.thread-id != "" && !Marketplace.thread-gone;
             input-label: @tr("Reply");
             input-height: 42px;
             horizontal-stretch: 1;

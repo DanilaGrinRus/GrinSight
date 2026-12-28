@@ -1112,6 +1112,9 @@ public struct Wallet: Sendable {
         public let person: String?
         /// Older messages stand before this one.
         public let older: UInt64?
+
+        /// One that was removed, for the deals that are left of it.
+        public static func removed(_ id: String) -> Dialog { Dialog(id: id, name: "", lines: [], person: nil, older: nil) }
     }
 
     /// The conversations about a listing, and who waits to be let in.

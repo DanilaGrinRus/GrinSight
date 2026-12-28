@@ -509,7 +509,7 @@ impl Session {
                 }
             }
             // the other side asks once in a beat; asking faster gets no more
-            NEED if self.out.as_ref().is_some_and(|out| out.number == p.number)
+            NEED if !self.stopped() && self.out.as_ref().is_some_and(|out| out.number == p.number)
                 && self.resent.is_none_or(|at| at.elapsed() >= REPEAT_AFTER) => {
                 self.resent = Some(Instant::now());
                 self.resend(Some(p.payload));
@@ -564,6 +564,7 @@ impl Session {
             let left = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()).ok_or_else(timed_out)?;
             match self.packets.recv_timeout(left.min(BEAT)) {
                 Ok(bytes) => self.take(&bytes),
+                Err(RecvTimeoutError::Timeout) if self.stopped() => {}
                 Err(RecvTimeoutError::Timeout) => {
                     self.resend(None);
                     self.ask_missing();
@@ -579,6 +580,7 @@ impl Session {
             let Some(left) = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()) else { return };
             match self.packets.recv_timeout(left.min(BEAT)) {
                 Ok(bytes) => self.take(&bytes),
+                Err(RecvTimeoutError::Timeout) if self.stopped() => return,
                 Err(RecvTimeoutError::Timeout) => self.resend(None),
                 Err(RecvTimeoutError::Disconnected) => return,
             }

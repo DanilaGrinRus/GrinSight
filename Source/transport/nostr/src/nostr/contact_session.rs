@@ -1124,6 +1124,8 @@ mod tests {
             Url::parse("wss://relay.example").checked()?, Duration::from_secs(5), None).await.checked()?;
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(inbox.receive_pending(&a, Duration::from_millis(200)).await.err(), Some(SessionError::Timeout));
+        // unless nobody reads the other: then the end is told at once
+        assert_eq!(inbox.receive_beside(&a, &[b], Duration::from_millis(200)).await.err(), Some(SessionError::SubscriptionFailed));
         let got = inbox.receive_pending(&b, Duration::from_secs(1)).await.checked()?;
         assert_eq!(got.rumor().content, "from two");
         inbox.acknowledge_received(&b, got.envelope_id()).checked()?;
