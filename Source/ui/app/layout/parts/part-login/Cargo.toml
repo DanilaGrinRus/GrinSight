@@ -13,6 +13,8 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
+fly-ui-part-bear = { path = "../part-bear" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
+fly-ui-part-perchedbear = { path = "../part-perchedbear" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

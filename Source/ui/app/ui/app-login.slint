@@ -1,4 +1,5 @@
 import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment } from "parts.slint";
+import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
@@ -695,7 +696,15 @@ export component Login inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
-                Text { text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700; }
+                name-end := Text {
+                    text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700;
+                    // on the last letters, beside the logo and never over it
+                    if Settings.animations && (!root.options-open || root.height >= 650px): login-bear := PerchedBear {
+                        x: name-end.width - 27px;
+                        y: -22px;
+                        awake: !root.busy;
+                    }
+                }
             }
             // Leave the first-run connection and node controls visible in short windows.
             if !root.short-options: HorizontalLayout {

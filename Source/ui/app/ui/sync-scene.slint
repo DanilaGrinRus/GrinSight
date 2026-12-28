@@ -18,6 +18,9 @@ component Bear inherits Rectangle {
     in property <int> look;
     // the right paw at the back of the head; it goes to and fro
     in property <bool> scratches;
+    // sitting on an edge: the legs hang over it and swing, one forward and one back
+    in property <bool> sits;
+    in property <length> swing;
     private property <length> down: root.look == 1 ? 1.6px : 0px;
     private property <color> fur: Scene.fur;
     private property <color> shade: Scene.fur-shade;
@@ -27,8 +30,8 @@ component Bear inherits Rectangle {
     width: 22px;
     height: 36px;
     // legs, one up and one down
-    Rectangle { x: root.leans ? 11px : 5px; y: 27px; width: 5px; height: root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
-    Rectangle { x: root.leans ? 7px : 12px; y: 27px; width: 5px; height: root.runs && !root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
+    Rectangle { visible: !root.sits; x: root.leans ? 11px : 5px; y: 27px; width: 5px; height: root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
+    Rectangle { visible: !root.sits; x: root.leans ? 7px : 12px; y: 27px; width: 5px; height: root.runs && !root.odd ? 5px : 8px; border-radius: 2px; background: root.shade; }
     // arms: the left one holds the paper
     Rectangle { x: root.leans ? -7px : 0px; y: root.leans ? 16px : root.arm-up ? 12px : 18px; width: root.leans ? 13px : 6px; height: root.leans ? 5px : 7px; border-radius: root.leans ? 2.5px : 3px; background: root.shade; }
     if !root.scratches: Rectangle { x: 16px; y: 18px; width: 6px; height: 7px; border-radius: 3px; background: root.shade; }
@@ -50,9 +53,44 @@ component Bear inherits Rectangle {
         Rectangle { x: 7px; y: 10px + root.down / 2; width: 8px; height: 6px; border-radius: 3px; background: root.light; }
         Rectangle { x: 9.5px; y: 10.5px + root.down / 2; width: 3px; height: 2px; border-radius: 1px; background: root.dark; }
     }
+    if root.sits: Rectangle {
+        width: 100%; height: 100%;
+        for x[i] in [5px, 12px]: Rectangle {
+            private property <length> off: i == 0 ? root.swing : -root.swing;
+            // the thigh on the edge, the shin and the foot further from it
+            Rectangle { x: x; y: 26px; width: 5px; height: 6px; border-radius: 2px; background: root.shade; }
+            Rectangle { x: x + parent.off / 2; y: 30px; width: 5px; height: 6px; border-radius: 2px; background: root.shade; }
+            Rectangle { x: x - 0.5px + parent.off; y: 34px - abs(parent.off / 1px) * 0.4px; width: 6px; height: 4px; border-radius: 2px; background: root.fur; }
+        }
+    }
     // over the head, so that the paw is seen
     if root.scratches: Rectangle { x: 15px; y: mod(root.step, 2) == 0 ? 2px : 5px; width: 6px; height: 7px; border-radius: 3px; background: root.shade; }
     if root.scratches: Rectangle { x: 18px; y: 8px; width: 4px; height: 12px; border-radius: 2px; background: root.shade; }
+}
+
+// On the start screen the bear sits on the name of the wallet and swings its legs.
+// It looks down at the buttons now and then; pressed, it scratches its head.
+export component PerchedBear inherits Rectangle {
+    in property <bool> awake: true;
+    private property <int> tick;
+    private property <int> scratch;
+    private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.tick;
+    private property <int> beat: mod(floor(root.t / 6), 14);
+    width: 22px;
+    height: 38px;
+    Timer {
+        interval: 90ms;
+        running: root.awake && Settings.animations;
+        triggered => { root.tick = mod(root.tick + 1, 1008); if root.scratch > 0 { root.scratch -= 1; } }
+    }
+    perched := Bear {
+        step: root.t;
+        sits: true;
+        swing: 3px * sin(30deg * root.t);
+        scratches: root.scratch > 0;
+        look: root.scratch > 0 ? 3 : root.beat == 11 ? 2 : (root.beat >= 5 && root.beat < 8) || (root.beat >= 9 && root.beat < 11) ? 1 : 0;
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.scratch = 20; Scene.tickles += 1; } }
 }
 
 // A sheet of paper; `mark`: 0 nothing, 1 refused, 2 taken

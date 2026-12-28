@@ -134,6 +134,7 @@ fly-ui-part-outputssheet = { incremental = false, debug = 0 }
 fly-ui-part-paper = { incremental = false, debug = 0 }
 fly-ui-part-peakscene = { incremental = false, debug = 0 }
 fly-ui-part-peoplepage = { incremental = false, debug = 0 }
+fly-ui-part-perchedbear = { incremental = false, debug = 0 }
 fly-ui-part-placepicker = { incremental = false, debug = 0 }
 fly-ui-part-planescene = { incremental = false, debug = 0 }
 fly-ui-part-puzzlescene = { incremental = false, debug = 0 }
@@ -201,6 +202,7 @@ fly-ui-part-outputssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-paper = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peakscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-perchedbear = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-placepicker = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-planescene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-puzzlescene = { opt-level = "z", codegen-units = 1 }

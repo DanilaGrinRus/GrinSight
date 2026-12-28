@@ -1568,6 +1568,15 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 scene.set_frozen(step);
                 shot(&format!("stage-6-{step:02}"))?;
             }
+            let page = app.get_page();
+            app.set_page(0);
+            app.set_has_profile(false);
+            for step in [3, 9, 40, 68] {
+                scene.set_frozen(step);
+                shot(&format!("start-{step:02}"))?;
+            }
+            app.set_has_profile(true);
+            app.set_page(page);
             for pose in [0, 10, 20, 100, 101] {
                 scene.set_frozen_act(5);
                 scene.set_frozen(pose);

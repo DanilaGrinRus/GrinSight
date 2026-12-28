@@ -4310,7 +4310,9 @@ name = "fly-ui-part-login"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-communicationtabs",
+ "fly-ui-part-perchedbear",
  "fly-ui-part-placepicker",
  "fly-ui-part-togglechip",
  "slint",
@@ -4376,6 +4378,15 @@ dependencies = [
  "fly-ui-part-bookrow",
  "fly-ui-part-chatbox",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-perchedbear"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "slint",
 ]
 

@@ -890,6 +890,47 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn the_bear_on_the_name_covers_no_button_and_can_be_sent_away() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_bear_on_the_name_covers_no_button_and_can_be_sent_away");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    crate::set_language(&app, "en");
+    app.set_page(0);
+    app.set_has_profile(false);
+    app.show()?;
+    let run = |steps: u32| for _ in 0..steps {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    };
+    let bear = || ElementHandle::find_by_element_id(&app, "Login::login-bear").next();
+    for (width, height) in [(360u32, 640u32), (360, 800), (890, 960), (1280, 960)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, height));
+        run(2);
+        let create = || ElementHandle::find_by_accessible_label(&app, "Create a wallet").next().map(|it| it.absolute_position());
+        let place = create().ok_or("no way to create a wallet")?;
+        let it = bear().ok_or("no bear")?;
+        let (at, size) = (it.absolute_position(), it.size());
+        assert!(at.x >= 0. && at.y >= 0. && at.x + size.width <= width as f32, "{width}x{height}: {at:?}");
+        assert!(at.y + size.height < place.y, "{width}x{height}: over the button");
+        let position = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let before = app.global::<crate::ui::Scene>().get_tickles();
+        for event in [slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+            slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left }] { app.window().dispatch_event(event); }
+        run(2);
+        assert_eq!((app.global::<crate::ui::Scene>().get_tickles(), app.get_page()), (before + 1, 0), "{width}x{height}");
+        app.global::<Settings>().set_animations(false);
+        run(2);
+        assert!(bear().is_none() && create().is_some_and(|now| now == place), "{width}x{height}: gone, and nothing has moved");
+        app.global::<Settings>().set_animations(true);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn both_pairs_are_seen_whole_on_a_phone() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::both_pairs_are_seen_whole_on_a_phone");
     let window = crate::keys_tests::window()?;
