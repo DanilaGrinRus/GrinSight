@@ -19,8 +19,9 @@ final class ScreenWatchTests: XCTestCase {
         for (profile, held) in [("locked", true), ("none", true), ("unlocked", false)] {
             let host = FakeHost { _, _ in .result(["profile": .string(profile)]) }
             let wallet = Wallet(host: await connected(host))
-            let error = await failure { try await wallet.leaveScreen() }
-            XCTAssertEqual(error, held ? nil : .gone, profile)
+            var error: HostError?
+            do { try await wallet.leaveScreen() } catch let refused { error = refused as? HostError }
+            XCTAssertEqual(error, held ? nil : HostError.gone, profile)
             XCTAssertEqual(host.asked, ["host.window.suspend"])
         }
     }

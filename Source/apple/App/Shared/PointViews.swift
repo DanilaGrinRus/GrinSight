@@ -155,7 +155,7 @@ struct PointsView: View {
             if session.network == .main { Divider(); bringing }
             if !note.isEmpty { Text(note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             ErrorLine(text: error)
-            if points.waypoint != nil || points.canDecline || points.canRetry { Divider(); older }
+            if points.waypoint != nil || (points.canDecline && !Platform.isPhone) || points.canRetry { Divider(); older }
             if let previous, previous.copies > 0 { Divider(); chain(previous) }
             Divider()
             SharePoints()
@@ -212,7 +212,7 @@ struct PointsView: View {
                 }
             } else { Button(L("Remove comparison point")) { asks = .waypoint } }
         }
-        if points.canDecline {
+        if points.canDecline, !Platform.isPhone {
             if asks == .transfer {
                 confirm(L("Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."), L("Do not save the transfer file")) {
                     try await session.wallet.declineTransferFile()

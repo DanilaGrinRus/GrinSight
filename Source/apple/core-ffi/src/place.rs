@@ -67,16 +67,19 @@ fn shown(path: &Path) -> String { path.to_string_lossy().into_owned() }
 
 /// The arguments for everything switched on, from the programs that are there.
 fn base_args(programs: &Path, profile: &Path, guard: &app_layout::GuardRoots) -> Result<(PathBuf, Vec<String>), &'static str> {
-    named_args(|name| {
+    let program = |name: &str| {
         let file = programs.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         file.is_file().then_some(file)
-    }, profile, guard)
+    };
+    Ok((program("grinsight-host").ok_or("no_host")?, helper_args(program, profile, guard)))
 }
 
-fn named_args(program: impl Fn(&str) -> Option<PathBuf>, profile: &Path, guard: &app_layout::GuardRoots) -> Result<(PathBuf, Vec<String>), &'static str> {
-    let host = program("grinsight-host").ok_or("no_host")?;
+/// The helpers the wallet process starts, by the flag it is told each with.
+const HELPERS: [(&str, &str); 3] = [("--chain", "grinsight-chain"), ("--onion", "grinsight-onion"), ("--transport", "grinsight-mailbox")];
+
+fn helper_args(program: impl Fn(&str) -> Option<PathBuf>, profile: &Path, guard: &app_layout::GuardRoots) -> Vec<String> {
     let mut args = vec!["--profile".to_string(), shown(profile)];
-    for (flag, name) in [("--chain", "grinsight-chain"), ("--onion", "grinsight-onion"), ("--transport", "grinsight-mailbox")] {
+    for (flag, name) in HELPERS {
         if let Some(file) = program(name) { args.extend([flag.to_string(), shown(&file)]); }
     }
     if args.iter().any(|a| a == "--transport") { args.extend(["--relay".to_string(), DEFAULT_RELAY.to_string()]); }
@@ -84,7 +87,7 @@ fn named_args(program: impl Fn(&str) -> Option<PathBuf>, profile: &Path, guard: 
     if let Some(previous) = &guard.previous {
         args.extend(["--previous-guard-dir".to_string(), shown(previous)]);
     }
-    Ok((host, args))
+    args
 }
 
 /// `programs`: the folder with the wallet's programs. Decides where the
@@ -123,11 +126,13 @@ fn open(args: &Value) -> Answer {
 fn container(args: &Value) -> Answer {
     let folder = path(args, "folder")?;
     let programs = path(args, "programs")?;
-    let built = |name: &str| Some(programs.join(name)).filter(|program| crate::helper::present(program));
+    // the wallet is a part of the program that carries its helpers: there is no
+    // file to look for, and one helper missing means it was put together wrong
+    if !HELPERS.iter().all(|(_, name)| crate::helper::is_built_in(&programs.join(name))) { return Err("no_host"); }
     let profile = folder.join("profile");
-    let (host, mut base) = named_args(built, &profile, &app_layout::GuardRoots::single(folder.join("guard")))?;
+    let mut base = helper_args(|name| Some(programs.join(name)), &profile, &app_layout::GuardRoots::single(folder.join("guard")));
     base.push("--device-key-stdin".into());
-    Ok(json!({ "host": shown(&host), "base": base, "first": shown(&profile), "number": wallets::chosen(&profile), "folder": shown(&folder), "notice": null }))
+    Ok(json!({ "host": shown(&programs.join("grinsight-host")), "base": base, "first": shown(&profile), "number": wallets::chosen(&profile), "folder": shown(&folder), "notice": null }))
 }
 
 fn wallet_list(args: &Value) -> Answer {

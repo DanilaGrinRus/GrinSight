@@ -79,7 +79,9 @@ fn built_in(program: &Path) -> Option<&'static dyn BuiltIn> {
 }
 
 /// Whether this helper can be started: a file, or one built in.
-pub(crate) fn present(program: &Path) -> bool { built_in(program).is_some() || program.is_file() }
+pub(crate) fn present(program: &Path) -> bool { is_built_in(program) || program.is_file() }
+
+pub(crate) fn is_built_in(program: &Path) -> bool { built_in(program).is_some() }
 
 /// What a built-in helper writes, kept up to a limit.
 struct Kept { said: Arc<Mutex<Vec<u8>>>, limit: usize }
@@ -178,7 +180,8 @@ pub(crate) fn reply(program: &Path, args: &[impl AsRef<OsStr>], within: Duration
 }
 
 /// The helpers of the tests of this package: known by the names of the
-/// product, they repeat their arguments and their input.
+/// product, they repeat their arguments and their input. The wallet process is
+/// no helper: `fly_all_in_one::install` does not name it either.
 #[cfg(test)]
 pub(crate) mod fake {
     use super::*;
@@ -192,7 +195,8 @@ pub(crate) mod fake {
 
     impl BuiltIn for Echo {
         fn knows(&self, program: &Path) -> bool {
-            program.parent() == Some(folder().as_path()) && program.file_name().is_some_and(|name| name.to_string_lossy().starts_with("grinsight-"))
+            program.parent() == Some(folder().as_path())
+                && program.file_name().and_then(OsStr::to_str).is_some_and(|name| ["grinsight-chain", "grinsight-mailbox", "grinsight-onion", "grinsight-board"].contains(&name))
         }
         fn start(&self, _: &Path, args: Vec<String>, mut input: Box<dyn Read + Send>, mut output: Box<dyn Write + Send>) -> io::Result<Box<dyn Running>> {
             let mut said = String::new();

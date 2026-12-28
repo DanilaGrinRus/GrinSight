@@ -137,6 +137,7 @@ pub extern "C" fn gs_network_ready() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
     use std::io::{BufRead, BufReader};
     use std::time::{Duration, Instant};
 
@@ -196,31 +197,105 @@ mod tests {
         Ok(())
     }
 
-    /// The real wallet with its helpers, started, asked and ended a few times
-    /// in one program: nothing of one run is left for the next.
-    #[test]
-    fn the_real_wallet_answers_and_lets_the_profile_go() -> Res {
-        gs_prepare();
-        let root = tempfile::tempdir()?;
-        let text = |name: &str| root.path().join(name).to_string_lossy().into_owned();
-        let args = serde_json::to_vec(&["--profile", &text("profile"), "--guard-dir", &text("guard"), "--chain", &text("grinsight-chain"),
-            "--onion", &text("grinsight-onion"), "--transport", &text("grinsight-mailbox"), "--relay", "wss://relay.invalid"])?;
-        for round in 0..5 {
-            let ((theirs_in, mut ours_out), (ours_in, theirs_out)) = (std::io::pipe()?, std::io::pipe()?);
-            assert_eq!(HOST.start(fly_all_in_one::host, &args, Box::new(theirs_in), Box::new(theirs_out)), Started::Yes);
+    /// What the window says to the wallet and hears from it.
+    struct Talk { requests: std::io::PipeWriter, answers: BufReader<std::io::PipeReader>, next: u64 }
+
+    impl Talk {
+        /// Starts the wallet with the arguments the window would give it.
+        fn start(args: &[Value]) -> Result<Self, Box<dyn std::error::Error>> {
+            let ((theirs_in, ours_out), (ours_in, theirs_out)) = (std::io::pipe()?, std::io::pipe()?);
+            assert_eq!(HOST.start(fly_all_in_one::host, &serde_json::to_vec(args)?, Box::new(theirs_in), Box::new(theirs_out)), Started::Yes);
             assert_eq!(gs_host_running(), 1);
-            writeln!(ours_out, r#"{{"jsonrpc":"2.0","id":{round},"method":"host.status","params":{{}}}}"#)?;
-            let mut answers = BufReader::new(ours_in);
-            let answer = loop {
+            let mut talk = Self { requests: ours_out, answers: BufReader::new(ours_in), next: 0 };
+            if args.last().is_some_and(|arg| arg == "--device-key-stdin") {
+                writeln!(talk.requests, r#"{{"jsonrpc":"2.0","method":"host.device_key","params":{{"key":"{}"}}}}"#, "07".repeat(32))?;
+            }
+            Ok(talk)
+        }
+
+        fn ask(&mut self, method: &str, params: Value) -> Result<Value, Box<dyn std::error::Error>> {
+            self.next += 1;
+            writeln!(self.requests, "{}", json!({"jsonrpc":"2.0", "id":self.next, "method":method, "params":params}))?;
+            loop {
                 let mut line = String::new();
-                assert!(answers.read_line(&mut line)? > 0, "the wallet ended without an answer");
-                let said: serde_json::Value = serde_json::from_str(&line)?;
-                if said.get("id").is_some() { break said; }
-            };
-            assert_eq!(answer.pointer("/result/profile").and_then(serde_json::Value::as_str), Some("none"), "{answer}");
-            drop(ours_out);
+                if self.answers.read_line(&mut line)? == 0 { return Err("the wallet ended without an answer".into()); }
+                let said: Value = serde_json::from_str(&line)?;
+                if said["id"] == self.next { return Ok(if said["error"].is_null() { said["result"].clone() } else { json!({"error": said["error"]["data"]["name"], "code": said["error"]["code"]}) }); }
+            }
+        }
+
+        fn end(self) {
+            drop(self.requests);
             assert!(ended(&HOST));
         }
+    }
+
+    /// A rule of the window, over the same call Swift makes.
+    fn rule(name: &str, args: Value) -> Result<Value, Box<dyn std::error::Error>> {
+        let said: Value = serde_json::from_slice(&grinsight_core_ffi::call(json!({"call":name, "args":args}).to_string().as_bytes()))?;
+        if said["ok"].is_null() { Err(said.to_string().into()) } else { Ok(said["ok"].clone()) }
+    }
+
+    /// The first start on a phone and the second one, as `AppModel` goes
+    /// through them: the place, the arguments, the wallet, its words, the
+    /// password. No program file exists anywhere here. The route is never
+    /// chosen, so nothing goes to the network.
+    #[test]
+    fn a_wallet_is_made_and_opened_with_the_arguments_of_the_window() -> Res {
+        gs_prepare();
+        let root = tempfile::tempdir()?;
+        let folder = root.path().join("GrinSight");
+        std::fs::create_dir(&folder)?;
+        let place = rule("place.container", json!({"folder": folder, "programs": folder.join("built-in")}))?;
+        let first = place["first"].clone();
+        assert_eq!(rule("place.wallets", json!({"first": first}))?["wallets"], json!([]));
+        let launch = || -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+            let mut args = rule("place.launch", json!({"first": first, "number": 1, "base": place["base"]}))?["args"].as_array().cloned().ok_or("no arguments")?;
+            assert_eq!(args.iter().filter(|arg| *arg == "--device-key-stdin").count(), 1);
+            for flag in ["--chain", "--onion", "--transport"] {
+                let at = args.iter().position(|arg| arg == flag).ok_or(flag)?;
+                let program = args.get(at + 1).and_then(Value::as_str).ok_or(flag)?;
+                assert!(fly_paycore_pipe_link::embedded(std::path::Path::new(program)).is_some(), "{program} is not built in");
+            }
+            // the guard of Windows is bound to its user, and the host says so
+            if cfg!(windows) { args.retain(|arg| arg != "--device-key-stdin"); } else { args.sort_by_key(|arg| arg == "--device-key-stdin"); }
+            Ok(args)
+        };
+        let password = "a throwaway password";
+
+        let mut wallet = Talk::start(&launch()?)?;
+        let status = wallet.ask("host.status", json!({}))?;
+        assert_eq!((status["profile"].as_str(), status["guard_binding"].as_str()), (Some("none"), Some(if cfg!(windows) { "os_user" } else { "device" })), "{status}");
+        for helper in ["chain", "transport", "onion"] { assert_eq!(status[helper]["configured"], true, "{helper}: {status}"); }
+        let made = wallet.ask("host.profile.create", json!({"password": password, "network": "test", "require_backup_confirmation": true, "word_count": 12}))?;
+        let words: Vec<String> = made["mnemonic"].as_str().ok_or("no words")?.split(' ').map(str::to_owned).collect();
+        // the phone was put away before the words were written down
+        assert_eq!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["code"], -32055);
+        assert_eq!(wallet.ask("host.profile.resume_backup", json!({"password": password}))?["mnemonic"], made["mnemonic"]);
+        let numbered = format!("1 {} 5 {} 12 {}", words[0], words[4], words[11]);
+        assert_eq!(wallet.ask("host.profile.complete_backup", json!({"password": password, "words": numbered}))?, json!({}));
+        for _ in 0..2 {
+            assert!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["error"].is_null());
+            let open = wallet.ask("host.status", json!({}))?;
+            assert_eq!((open["profile"].as_str(), open["connection"]["way"].as_str()), (Some("unlocked"), Some("pending")), "{open}");
+            assert!(wallet.ask("host.lock", json!({}))?["error"].is_null());
+        }
+        wallet.end();
+
+        // the program was closed and is started again, five times
+        assert_eq!(rule("place.wallets", json!({"first": first}))?["wallets"][0]["network"], "test");
+        for _ in 0..5 {
+            let mut wallet = Talk::start(&launch()?)?;
+            assert_eq!(wallet.ask("host.status", json!({}))?["profile"], "locked");
+            assert!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["error"].is_null());
+            // the window is gone while the wallet is open: it locks itself
+            wallet.end();
+        }
+        // everything it wrote lies in the folder it was given
+        let beside: Vec<_> = std::fs::read_dir(root.path())?.map(|entry| entry.map(|entry| entry.file_name())).collect::<Result<_, _>>()?;
+        assert_eq!(beside, ["GrinSight"]);
+        assert!(folder.join("guard").is_dir() && folder.join("profile").join("profile.json").is_file());
+        assert!(!folder.join("built-in").exists(), "only a name");
         Ok(())
     }
 
