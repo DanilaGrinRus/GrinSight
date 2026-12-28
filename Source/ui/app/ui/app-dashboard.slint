@@ -674,7 +674,8 @@ export component Dashboard inherits Rectangle {
                                 spacing: 10px;
                                 Muted { text: @tr("Available"); vertical-alignment: center; }
                                 BalanceEye { width: 32px; }
-                                Rectangle { horizontal-stretch: 1; }
+                                // a scene with no room beside the amount is played here
+                                flow-above := Rectangle { horizontal-stretch: 1; }
                                 flow-details := Btn {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
@@ -697,12 +698,13 @@ export component Dashboard inherits Rectangle {
                                     color: Theme.text;
                                     font-weight: 500;
                                     // Shrink long balances rather than ellipsizing a monetary amount.
-                                    font-size: min(64px, max(12px, (feed-pane.money-space - 50px) * 1.43 / max(1, self.text.character-count)));
+                                    font-size: min(64px, max(12px, (feed-pane.money-space - (Money.has-parts ? 134px : 50px)) * 1.43 / max(1, self.text.character-count)));
                                     vertical-alignment: center;
                                 }
                                 VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; flow-unit := GrinSign { x: Scene.shake; y: Scene.hop; size: 34px; tint: Theme.muted; } } }
                                 HeldToggle {}
-                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px); } }
+                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px);
+                                    above: { x: flow-above.absolute-position.x, y: flow-above.absolute-position.y + (flow-above.height - 36px) / 2 }; above-room: flow-above.width; } }
                             }
                             rate-row := HorizontalLayout {
                                 min-height: 24px; spacing: 8px;

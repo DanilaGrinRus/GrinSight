@@ -693,13 +693,15 @@ export component Login inherits Rectangle {
                     flipped => { root.bear-awake = true; }
                 }
             }
+            // without the logo the bear still needs a place over the name
+            if root.options-open && root.height < 650px: Rectangle { height: 12px; }
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
                 name-end := Text {
                     text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700;
                     // on the last letters, beside the logo and never over it
-                    if Settings.animations && (!root.options-open || root.height >= 650px): login-bear := PerchedBear {
+                    if Settings.animations: login-bear := PerchedBear {
                         x: name-end.width - 27px;
                         y: -22px;
                         awake: !root.busy;

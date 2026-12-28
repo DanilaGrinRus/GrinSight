@@ -1582,6 +1582,15 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 scene.set_frozen(pose);
                 shot(&format!("idle-{pose:03}"))?;
             }
+            // a long amount leaves no room beside it
+            let zero = app.get_balance();
+            app.set_balance("123 456.123456789".into());
+            for (act, step) in [(5, 0), (1, 31), (3, 8)] {
+                scene.set_frozen_act(act);
+                scene.set_frozen(step);
+                shot(&format!("long-{act}-{step:02}"))?;
+            }
+            app.set_balance(zero);
             let check = app.global::<ui::ConnectionCheck>();
             let (stage, attempt, time) = (check.get_stage(), check.get_attempt(), check.get_elapsed());
             check.set_stage(ui::ConnectionStage::Running);
