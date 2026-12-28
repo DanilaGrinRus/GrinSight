@@ -433,6 +433,13 @@ impl Mailbox for HostMailbox {
         }
         reported
     }
+    fn stop_reply(&mut self, incoming: &[u8; 32]) {
+        let Stage::Ready(mailbox) = &mut self.stage else { return };
+        mailbox.stop_reply(incoming);
+        if !mailbox.alive() {
+            self.stage = Stage::Off;
+        }
+    }
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.try_publish(|mailbox| mailbox.publish_chat(envelope))
     }

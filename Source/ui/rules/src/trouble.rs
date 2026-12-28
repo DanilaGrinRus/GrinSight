@@ -43,6 +43,8 @@ pub struct Signs {
     pub wallet_info_answered: bool,
     pub branch_budget_exceeded: bool,
     pub keys_used_elsewhere: bool,
+    /// A coin that was spent is on the chain again.
+    pub coin_returned: bool,
     /// The owner switched it off.
     pub tor_off: bool,
     pub nostr_off: bool,
@@ -109,6 +111,8 @@ pub enum Kind {
     BranchBudget,
     /// Another wallet is using the same recovery words.
     KeysElsewhere,
+    /// A coin that was spent is on the chain again.
+    CoinReturned,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// Tor for the wallet's address has not announced it for a while.
@@ -173,6 +177,7 @@ impl Kind {
             Self::AutoReceiveSetup => "auto_receive_setup",
             Self::BranchBudget => "branch_budget",
             Self::KeysElsewhere => "keys_elsewhere",
+            Self::CoinReturned => "coin_returned",
             Self::AddressTor => "address_tor",
             Self::AddressQuiet => "address_quiet",
             Self::TorSend => "tor_send",
@@ -306,6 +311,9 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     if f.keys_used_elsewhere {
         out.push(one(Kind::KeysElsewhere, ""));
     }
+    if f.coin_returned {
+        out.push(one(Kind::CoinReturned, ""));
+    }
     if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
@@ -426,7 +434,7 @@ impl Journal {
             Kind::AnchorStorage => facts.answered && facts.anchor_failed.is_some(),
             Kind::ArchiveStorage => facts.answered && facts.archive_failed.is_some(),
             Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
+            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere | Kind::CoinReturned => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),

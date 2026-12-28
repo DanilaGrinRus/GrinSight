@@ -103,6 +103,10 @@ struct PostState {
     round: BTreeSet<[u8; 32]>,
     replies: BTreeMap<[u8; 32], Envelope>,
     reply_store_full: bool,
+    /// Until when incoming requests are answered.
+    answered_until: Option<u64>,
+    /// Incoming payments whose reply was to be stopped.
+    stopped: Vec<[u8; 32]>,
     seals: u32,
 }
 #[derive(Clone)]
@@ -195,7 +199,11 @@ impl Mailbox for Post {
         }
     }
     fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
-        Ok((self.0.borrow().replies.contains_key(id), None))
+        let s = self.0.borrow();
+        Ok((s.replies.contains_key(id), s.answered_until))
+    }
+    fn stop_reply(&mut self, incoming: &[u8; 32]) {
+        self.0.borrow_mut().stopped.push(*incoming);
     }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         let stored = self.0.borrow().replies.get(incoming).cloned()?;
@@ -347,6 +355,8 @@ impl Wallet {
             sim,
             post: Post(Rc::new(RefCell::new(PostState {
                 reply_store_full: false,
+                answered_until: None,
+                stopped: vec![],
                 me: contact(seed)?,
                 relay: relay.clone(),
                 done: BTreeSet::new(),
@@ -1568,6 +1578,76 @@ fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestRes
     Ok(())
 }
 
+/// Giving a receipt up stops the reply that is on its way to a relay.
+#[test]
+fn an_abandoned_receipt_stops_its_reply() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let s1 = event.pointer("/events/0/slate").checked()?.clone();
+    let slate_id = event.pointer("/events/0/slate_id").checked()?.clone();
+    b.rpc("paycore.receive.draft", json!({"slate": s1}))?.checked()?;
+    assert!(b.post.0.borrow().stopped.is_empty());
+    b.rpc("paycore.receive.abandon", json!({"slate_id": slate_id}))?.checked()?;
+    let id = b.post.0.borrow().stopped.first().copied().checked()?;
+    assert_eq!(event.pointer("/events/0/id").and_then(Value::as_str), Some(id.iter().map(|b| format!("{b:02x}")).collect::<String>().as_str()));
+    assert_eq!(b.kinds()?, vec!["dropped"], "and the request goes with it");
+    Ok(())
+}
+
+/// A disk that does not take the record of the key puts the answer off. The
+/// request is not lost with it.
+#[test]
+fn an_automatic_answer_waits_for_the_record_of_its_key() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    b.rpc("paycore.receive.set_auto", json!({"on":true}))?.checked()?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    b.sim.set_fault(Some(Fault::Fail(b.sim.ops())));
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!((event.pointer("/events/0/kind"), event.pointer("/events/0/reason")), (Some(&json!("deferred")), Some(&json!("key_record"))));
+    assert!(b.post.0.borrow().replies.is_empty());
+    b.sim.set_fault(None);
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    Ok(())
+}
+
+/// The same after a restart, when only the saved reply tells of the approval.
+#[test]
+fn a_receipt_abandoned_after_a_restart_stops_its_saved_reply() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let (id, slate_id) = (event.pointer("/events/0/id").checked()?.clone(), event.pointer("/events/0/slate_id").checked()?.clone());
+    let draft = b.rpc("paycore.receive.draft", json!({"slate": event.pointer("/events/0/slate").checked()?}))?.checked()?;
+    relay.borrow_mut().mode = Mode::Down;
+    b.rpc("paycore.delivery.reply", json!({"id": id, "slate": draft.get("slate").checked()?}))?.checked()?;
+    b.restart()?;
+    assert_eq!(b.kinds()?, vec!["reply_pending"]);
+    b.rpc("paycore.receive.abandon", json!({"slate_id": slate_id}))?.checked()?;
+    assert_eq!(b.post.0.borrow().stopped.len(), 1);
+    assert_eq!(b.kinds()?, vec!["dropped"]);
+    Ok(())
+}
+
+/// A request that ran out leaves the screen and is not answered by itself.
+#[test]
+fn a_request_that_ran_out_is_dropped_and_never_answered() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    b.post.0.borrow_mut().answered_until = Some(u64::MAX);
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    b.post.0.borrow_mut().answered_until = Some(1);
+    b.rpc("paycore.receive.set_auto", json!({"on":true}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["dropped"]);
+    assert!(b.kinds()?.is_empty() && b.post.0.borrow().replies.is_empty());
+    Ok(())
+}
+
 #[test]
 fn a_manual_draft_survives_queue_failure_restart_and_auto_receive() -> TestResult {
     let World { relay, mut a, mut b, mut chain } = world(false)?;
@@ -1867,6 +1947,8 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
             me: [0; 32],
             relay: post_relay.clone(),
             reply_store_full: false,
+            answered_until: None,
+            stopped: vec![],
             done: BTreeSet::new(),
             round: BTreeSet::new(),
             replies: BTreeMap::new(),

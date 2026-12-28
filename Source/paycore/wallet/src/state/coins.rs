@@ -86,7 +86,7 @@ impl State {
                     .filter(|o| o.spent.is_none() && self.mature(o, maturity) && self.reserved_by(&o.commit).is_none() && !self.is_kept(&o.commit))
                     .filter(|o| o.value > one_more)
                     .collect();
-                pool.sort_by(|a, b| a.value.cmp(&b.value).then(a.commit.cmp(&b.commit)));
+                pool.sort_by(|a, b| b.returned.cmp(&a.returned).then(a.value.cmp(&b.value)).then(a.commit.cmp(&b.commit)));
                 pool.into_iter().take(most).filter_map(|o| arr33(&o.commit).ok()).collect()
             }
         };
@@ -243,9 +243,14 @@ impl State {
         // first, the largest first among them; then the standard ones
         // `m/0/0/n`. Payments thus move a wallet of 0.5.2B onto the standard
         // keys by themselves: the change comes back on one.
+        // Before all of them one that came back after it was spent: the old
+        // transaction could take it. Not one that would not pay for itself.
+        let one_more = grin_core::libtx::tx_fee(2, 1, 1).saturating_sub(grin_core::libtx::tx_fee(1, 1, 1));
+        let first = |o: &OutputRec| o.returned && o.value > one_more;
         pool.sort_by(|a, b| {
-            self.is_standard(a)
-                .cmp(&self.is_standard(b))
+            first(b)
+                .cmp(&first(a))
+                .then(self.is_standard(a).cmp(&self.is_standard(b)))
                 .then(b.value.cmp(&a.value))
                 .then(a.commit.cmp(&b.commit))
         });
@@ -305,6 +310,12 @@ impl State {
         fee: u64,
         maturity: u64,
     ) -> Result<Picked, CoreError> {
+        // One that came back goes first if the fee allows for it.
+        self.select_with_fixed_fee(amount, fee, maturity, true)
+            .or_else(|_| self.select_with_fixed_fee(amount, fee, maturity, false))
+    }
+
+    fn select_with_fixed_fee(&self, amount: u64, fee: u64, maturity: u64, returned_first: bool) -> Result<Picked, CoreError> {
         let need = amount.checked_add(fee).ok_or(CoreError::Build)?;
         let mut pool: Vec<&OutputRec> = self
             .outputs
@@ -316,7 +327,8 @@ impl State {
                     && !self.is_kept(&o.commit)
             })
             .collect();
-        pool.sort_by(|a, b| b.value.cmp(&a.value).then(a.commit.cmp(&b.commit)));
+        let first = |o: &OutputRec| returned_first && o.returned;
+        pool.sort_by(|a, b| first(b).cmp(&first(a)).then(b.value.cmp(&a.value)).then(a.commit.cmp(&b.commit)));
         let mut chosen: Vec<OutputRec> = Vec::new();
         let mut total = 0u64;
         for o in pool {
@@ -408,6 +420,11 @@ impl State {
         })
     }
 
+    /// Whether a coin that was spent before is on the chain again, unspent.
+    pub(crate) fn coin_returned(&self) -> bool {
+        self.outputs.values().any(|o| o.returned && o.spent.is_none())
+    }
+
     /// K194: the wallet's own outputs that no record of a payment stands
     /// for - a payment received without state (unattended receive), by
     /// another copy of this wallet, or found by the search for old
@@ -421,7 +438,7 @@ impl State {
             .chain(self.drafts.values().map(|d| &d.commit))
             .collect();
         let mut found: Vec<&OutputRec> = self.outputs.values()
-            .filter(|o| !recorded.contains(&o.commit)).collect();
+            .filter(|o| !recorded.contains(&o.commit) && o.spent != Some(super::chain::GONE)).collect();
         drop(recorded);
         found.sort_by(|a, b| b.height.cmp(&a.height).then(a.commit.cmp(&b.commit)));
         found
@@ -445,7 +462,7 @@ impl State {
         let ours = self.input_index(spent_by);
         let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
         for o in self.outputs.values() {
-            if let Some(height) = o.spent {
+            if let Some(height) = o.spent.filter(|height| *height != super::chain::GONE) {
                 if !ours.contains(&o.commit) {
                     let at = by_block.entry(height).or_insert((0, 0));
                     at.0 = at.0.saturating_add(o.value);

@@ -225,6 +225,16 @@ extension Wallet {
         try await host.call("host.board.admit_thread", ["id": .string(listing.id), "message_id": .string(message)])["admitted"].filled
     }
 
+    /// Lets a conversation about an own listing go, on the owner's word.
+    public func removeDialog(_ dialog: String, of listing: Listing) async throws {
+        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "thread": .string(dialog), "confirmed": .bool(true)])
+    }
+
+    /// Turns away the next person who waits, by the message.
+    public func turnAway(_ message: String, from listing: Listing) async throws {
+        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "message_id": .string(message), "confirmed": .bool(true)])
+    }
+
     /// Saves the person of a card that came in the conversation. The name it
     /// was saved under, when another contact looks the same.
     public func acceptCard(_ line: Dialog.Line, listing: Listing, dialog: Dialog) async throws -> String? {

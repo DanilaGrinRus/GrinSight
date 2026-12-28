@@ -849,7 +849,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         for signal in to_a.take_signals() {
             if let Signal::Offer { to, session, outside } = signal {
                 assert_eq!(to, b.key());
-                assert!(receiver.accept_punch(a.key(), session, outside));
+                assert!(receiver.accept_punch(&[a.key()], session, outside));
             }
         }
         for signal in to_b.take_signals() {
@@ -875,7 +875,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     while Instant::now() < limit {
         for signal in to_a.take_signals() {
             if let Signal::Offer { session, outside, .. } = signal {
-                assert!(receiver.accept_punch(a.key(), session, outside));
+                assert!(receiver.accept_punch(&[a.key()], session, outside));
             }
         }
         for signal in to_b.take_signals() {
@@ -900,9 +900,9 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     assert_eq!(arrived.checked()?.text, "S1 over a punched path");
     // One contact does not take every path, and none is taken for a stranger.
     let outside = SocketAddr::from(([127, 0, 0, 1], ax.port()));
-    let taken = (10..20u8).filter(|n| receiver.accept_punch(a.key(), [*n; 16], outside)).count();
+    let taken = (10..20u8).filter(|n| receiver.accept_punch(&[a.key()], [*n; 16], outside)).count();
     assert!((1..=2).contains(&taken), "{taken}");
-    assert!(!receiver.accept_punch([9; 32], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
+    assert!(!receiver.accept_punch(&[[9; 32]], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
     Ok(())
 }
 
@@ -928,7 +928,7 @@ fn exchange_funded_slatepacks_over_udp() -> TestResult {
         for signal in x.take_signals() {
             if let Signal::Offer {to: peer, session, outside} = signal {
                 assert_eq!(peer, to);
-                assert!(recipient.accept_punch(from, session, outside));
+                assert!(recipient.accept_punch(&[[9; 32], from], session, outside));
             }
         }
         for signal in y.take_signals() {

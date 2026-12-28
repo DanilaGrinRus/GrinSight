@@ -32,9 +32,10 @@ const LIMIT: usize = 512;
 // Records of one sender, waiting or already read. A contact that sends faster than confirmed
 // time frees its records is refused at this number; the rest of the inbox stays for the others.
 const SENDER_LIMIT: usize = 128;
-// How long after its deadline an unanswered message still waits for the owner, in confirmed time.
-// The sender was told it arrived, so the deadline itself (15 minutes) does not end the wait. The
-// same week as a payment request through Nostr.
+// How long after its deadline an unread or unanswered message keeps its place when another needs
+// it, in confirmed time. The sender was told it arrived, so the deadline itself (15 minutes) does
+// not end the wait. The same week as a payment request through Nostr; a request for payment is
+// not answered after it. While there is room nothing is removed: a conversation can be read later.
 const UNANSWERED_KEPT: u64 = 7 * 24 * 60 * 60;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
@@ -252,6 +253,13 @@ impl Store {
                 Ok(self.identity.authenticate(&bytes, false)?.deadline <= self.confirmed
                     && self.reply(&id)?.is_none_or(|e| e.expires_at <= self.confirmed))
             }
+            Some("pending") => {
+                let (_, bytes) = Self::read(path)?;
+                if hash(&bytes) != id {
+                    return Err(bad());
+                }
+                Ok(self.lapsed(&id, self.identity.authenticate(&bytes, false)?.deadline))
+            }
             Some("reply")
                 if !self.record(&id, "pending").try_exists()?
                     && !self.record(&id, "bad").try_exists()? =>
@@ -262,6 +270,19 @@ impl Store {
             }
             _ => Ok(false),
         }
+    }
+    /// Remove one record that may go. What was dealt with goes first; a
+    /// message nobody has read or answered only when there is nothing else.
+    fn make_room(&self, held: &mut [PathBuf]) -> io::Result<bool> {
+        held.sort_by_key(|path| path.extension().is_some_and(|ext| ext == "pending"));
+        for path in held.iter() {
+            if self.confirmed > 0 && self.reclaimable(path).unwrap_or(false) {
+                self.persist_floor()?;
+                fs::remove_file(path)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
     fn room(&self, dir: &Path) -> io::Result<()> {
         let mut occupied = 0usize;
@@ -278,14 +299,9 @@ impl Store {
         if occupied < LIMIT {
             return Ok(());
         }
-        for entry in fs::read_dir(dir)? {
-            let path = entry?.path();
-            if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
-                self.persist_floor()?;
-                fs::remove_file(path)?;
-                sync_dir(dir)?;
-                return Ok(());
-            }
+        let mut held = fs::read_dir(dir)?.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()?;
+        if self.make_room(&mut held)? {
+            return sync_dir(dir);
         }
         Err(io::Error::other("GlauxMail queue full"))
     }
@@ -326,12 +342,8 @@ impl Store {
         if held.len() < SENDER_LIMIT {
             return Ok(());
         }
-        for path in held {
-            if self.confirmed > 0 && self.reclaimable(&path).unwrap_or(false) {
-                self.persist_floor()?;
-                fs::remove_file(path)?;
-                return sync_dir(&self.inbox);
-            }
+        if self.make_room(&mut held)? {
+            return sync_dir(&self.inbox);
         }
         Err(io::Error::other("GlauxMail queue full"))
     }
@@ -465,11 +477,6 @@ impl Store {
                 self.move_record(&id, "pending", "bad")?;
                 self.damaged.insert(id);
             }
-            if entry.as_ref().is_some_and(|mail| self.lapsed(&id, mail.deadline)) {
-                // As `done` it still refuses a replay until its place is needed.
-                self.done(&id)?;
-                return Ok(None);
-            }
             Ok(entry)
         });
         self.retry_pending.remove(&id);
@@ -486,6 +493,10 @@ impl Store {
     fn lapsed(&self, id: &[u8; 32], deadline: u64) -> bool {
         self.confirmed_expiry(deadline.saturating_add(UNANSWERED_KEPT))
             && self.reply(id).is_ok_and(|reply| reply.is_none())
+    }
+    /// Until when a message that waits is answered at all.
+    pub fn answered_until(&self, id: &[u8; 32]) -> io::Result<Option<u64>> {
+        Ok(self.checked_inbox(id, "pending")?.map(|mail| mail.deadline.saturating_add(UNANSWERED_KEPT)))
     }
     fn archive_dir(&self, id: &[u8; 32]) -> PathBuf {
         self.inbox.join("archive").join(hex(id))
@@ -853,7 +864,7 @@ mod inbox_recovery_tests {
     }
 
     #[test]
-    fn unanswered_mail_lapses_a_week_after_its_deadline_and_frees_its_place() -> io::Result<()> {
+    fn unanswered_mail_gives_up_its_place_a_week_after_its_deadline() -> io::Result<()> {
         fn offered(store: &mut Store) -> io::Result<Vec<[u8; 32]>> {
             let (mut found, mut after) = (Vec::new(), None);
             while let Some((id, entry)) = store.next(after.as_ref())? {
@@ -893,15 +904,19 @@ mod inbox_recovery_tests {
 
         let end = UNANSWERED_KEPT.saturating_add(500);
         let later = end.saturating_add(100);
+        let fresh = sender.data_at(&to, later, b"a new S1")?;
         store.note_time(end.saturating_sub(1));
-        assert_eq!(offered(&mut store)?.len(), SENDER_LIMIT);
+        assert_eq!(store.answered_until(&answered)?, Some(end));
+        assert!(store.accept(&hash(&fresh), later, &fresh).is_err(), "nothing gives up its place yet");
         store.note_time(end);
-        assert_eq!(offered(&mut store)?, vec![answered]);
+        assert_eq!(offered(&mut store)?.len(), SENDER_LIMIT, "while there is room it can still be read");
         assert_eq!(store.reply(&answered)?.ok_or_else(bad)?.event_id, reply.event_id);
         assert!(!store.damaged_inbox() && !store.retrying_inbox());
 
-        let fresh = sender.data_at(&to, later, b"a new S1")?;
         store.accept(&hash(&fresh), later, &fresh)?;
+        let left = offered(&mut store)?;
+        assert_eq!(left.len(), SENDER_LIMIT);
+        assert!(left.contains(&answered) && left.contains(&hash(&fresh)));
         drop(store);
         // One old record is gone. The saved floor refuses it as well.
         let store = Store::open(base.path(), receiver)?;

@@ -12625,3 +12625,30 @@ msgstr "Tor antwortete nicht mehr. Das Wallet hat selbst einen anderen Weg gefun
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "Die Kopie enthält Ihre jetzige Einstellung zum automatischen Empfang nicht."
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "Eine ausgegebene Münze ist wieder da"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "Eine Zahlung kam auf einen Schlüssel, den dieses Wallet bereits benutzt und ausgegeben hatte. Die alte Transaktion, die ihn ausgab, kann erneut gesendet werden, und diese Münze ginge dann an den früheren Empfänger. Ihre nächste Zahlung gibt sie zuerst aus, außer Sie haben sie vom Ausgeben ausgeschlossen oder sie ist weniger wert als ihre Gebühr. Sie finden sie auch unter „Münzen verwalten“ mit dem Vermerk „nach dem Ausgeben zurückgekommen“ und können sie auf einen neuen Schlüssel verschieben."
+
+msgid "Remove the conversation"
+msgstr "Unterhaltung entfernen"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "Diese Unterhaltung von diesem Gerät entfernen? Die Person erfährt es nicht."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "Zu viele Unterhaltungen sind offen. Um die nächste Person hereinzulassen, entfernen Sie: {}."
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "nach dem Ausgeben zurückgekommen"
+
+msgid "Decline this request? The person is not told."
+msgstr "Diese Anfrage ablehnen? Die Person erfährt es nicht."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "Das Geschäft mit dieser Person bleibt unter „Alle Geschäfte“."

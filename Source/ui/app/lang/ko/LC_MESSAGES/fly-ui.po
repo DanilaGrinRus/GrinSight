@@ -12625,3 +12625,30 @@ msgstr "Tor가 응답하지 않아 지갑이 자동으로 다른 경로를 찾�
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "사본에는 자동 받기에 대한 현재 선택이 들어 있지 않습니다."
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "이미 쓴 코인이 다시 나타났습니다"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "이 지갑이 이미 사용하고 지출한 키로 결제가 들어왔습니다. 그 키를 지출한 예전 거래는 다시 전송될 수 있고, 그러면 이 코인은 이전 수신자에게 갑니다. 쓰지 않도록 표시했거나 가치가 수수료보다 낮은 경우가 아니라면 다음 결제에서 이 코인을 먼저 씁니다. “코인 관리”에서 “지출 후 다시 나타남” 표시가 있는 이 코인을 찾아 새 키로 옮길 수도 있습니다."
+
+msgid "Remove the conversation"
+msgstr "대화 삭제"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "이 기기에서 이 대화를 삭제할까요? 상대방에게는 알리지 않습니다."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "열린 대화가 너무 많습니다. 다음 사람을 들이려면 삭제하세요: {}개."
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "지출 후 다시 나타남"
+
+msgid "Decline this request? The person is not told."
+msgstr "이 요청을 거절할까요? 상대방에게는 알리지 않습니다."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "이 사람과의 거래는 “모든 거래”에 남습니다."

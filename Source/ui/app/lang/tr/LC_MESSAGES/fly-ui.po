@@ -12625,3 +12625,30 @@ msgstr "Tor yanıt vermeyi bıraktı. Cüzdan kendiliğinden başka bir yol buld
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "Kopyada otomatik almayla ilgili şimdiki seçiminiz yok."
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "Harcadığınız bir coin geri geldi"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "Bu cüzdanın daha önce kullanıp harcadığı bir anahtara ödeme geldi. Onu harcayan eski işlem yeniden gönderilebilir ve bu coin o zaman eski alıcısına gider. Harcanmasın diye işaretlemediyseniz ve değeri kendi ücretinden fazlaysa, sonraki ödemeniz önce onu harcar. Onu “Coinleri yönet” bölümünde “harcandıktan sonra geri geldi” notuyla bulup yeni bir anahtara da taşıyabilirsiniz."
+
+msgid "Remove the conversation"
+msgstr "Konuşmayı kaldır"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "Bu konuşma bu cihazdan kaldırılsın mı? Karşı tarafa bildirilmez."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "Çok fazla konuşma açık. Sıradaki kişiyi almak için kaldırın: {}."
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "harcandıktan sonra geri geldi"
+
+msgid "Decline this request? The person is not told."
+msgstr "Bu istek reddedilsin mi? Karşı tarafa bildirilmez."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "Bu kişiyle yapılan anlaşma “Tüm anlaşmalar” içinde kalır."

@@ -6628,3 +6628,18 @@ msgstr "Самому искать другой путь, когда Tor пере
 
 msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
 msgstr "Только пути Tor, которые вы разрешили. Ваши собственные мосты не заменяются."
+
+msgid "Remove the conversation"
+msgstr "Удалить переписку"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "Удалить эту переписку с устройства? Собеседник об этом не узнает."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "Открыто слишком много переписок. Чтобы впустить следующего человека, удалите: {}."
+
+msgid "Decline this request? The person is not told."
+msgstr "Отклонить этот запрос? Собеседник об этом не узнает."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "Сделка с этим человеком останется в разделе «Все сделки»."

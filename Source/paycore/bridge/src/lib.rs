@@ -475,6 +475,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// The mailbox authenticates the envelope ID and sender. Bind each
     /// approval to the decoded S1 until it is answered, declined or reoffered.
     approvals: VecDeque<delivery::Approval>,
+    /// Requests the owner answered whose saved reply is still being sent, each
+    /// with the fingerprint of its request. Also after a restart.
+    resending: VecDeque<([u8; 32], [u8; 32])>,
     auto_reply_budget: AutoReplyBudget,
     /// Invalid messages per sender, in memory only.
     strikes: BTreeMap<[u8; 32], u32>,

@@ -9,11 +9,11 @@ use temp::Temp;
 
 use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES};
 use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
-use fly_nostr::nostr::contact_session::{ContactSession, Note};
+use fly_nostr::nostr::contact_session::{Audience, ContactSession, Note, RelayInbox};
 use fly_paycore_mailbox::{Mailbox, Published};
 use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
 use futures_util::{SinkExt, StreamExt};
-use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
+use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
 use ::nostr::prelude::{ClientMessage, Event, EventBuilder, Keys, Kind, PublicKey, Tag};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
@@ -283,7 +283,7 @@ impl Connector for Loopback {
     fn name(&self, relay: usize) -> String {
         format!("relay {relay}")
     }
-    fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, relay: usize, note: SharedNote) -> Connecting {
+    fn connect(&mut self, keys: &Keys, audience: Audience, relay: usize, note: SharedNote) -> Connecting {
         let url = self.relays.get(relay).cloned().unwrap_or_default();
         if url == NOBODY {
             KNOCKS.fetch_add(1, Ordering::SeqCst);
@@ -294,7 +294,7 @@ impl Connector for Loopback {
                 tokio::time::sleep(Duration::from_millis(650)).await;
                 endpoint
             } else { &url };
-            ContactSession::connect_loopback_noted(keys, contact, endpoint, wait, &note).await
+            RelayInbox::connect_loopback_noted(keys, audience, endpoint, wait, &note).await
         })
     }
 }
@@ -964,14 +964,14 @@ fn explicit_decline_survives_restart_and_leaves_other_payments_available() -> Te
 }
 
 #[test]
-fn a_ready_reply_does_not_wait_for_a_stalled_contact() -> TestResult {
-    struct Stalled(Loopback, PublicKey);
+fn a_ready_reply_does_not_wait_for_a_stalled_relay() -> TestResult {
+    struct Stalled(Loopback);
     impl Connector for Stalled {
-        fn relays(&self) -> usize { 1 }
+        fn relays(&self) -> usize { 2 }
         fn timeout(&self) -> Duration { Duration::from_secs(10) }
-        fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, relay: usize, note: SharedNote) -> Connecting {
-            if contact == Some(self.1) { return Box::pin(std::future::pending()); }
-            self.0.connect(keys, contact, relay, note)
+        fn connect(&mut self, keys: &Keys, audience: Audience, relay: usize, note: SharedNote) -> Connecting {
+            if relay == 0 { return Box::pin(std::future::pending()); }
+            self.0.connect(keys, audience, 0, note)
         }
     }
     let relay = Relay::start()?;
@@ -982,7 +982,7 @@ fn a_ready_reply_does_not_wait_for_a_stalled_contact() -> TestResult {
     assert_eq!(a.publish(&reply), Published::Accepted);
     let mut b = NostrMailbox::new(
         bob.clone(), &[alice.public_key().to_bytes(), carol.public_key().to_bytes()],
-        Stalled(Loopback::one(&relay.url), carol.public_key()),
+        Stalled(Loopback::one(&relay.url)),
         ReplyStore::open(&db.0, [9; 32]).checked()?,
         Timing { look_budget: Duration::from_secs(6), ..timing() },
     ).checked()?;
@@ -1290,7 +1290,7 @@ async fn chat_travels_in_both_directions_through_a_local_socks5_proxy() -> TestR
     async fn transfer(keys: &Keys, other: PublicKey, tx: &mut ContactSession, rx: &mut ContactSession, text: &str) -> TestResult {
         use fly_nostr::nostr::contact_session::{seal_chat, Publication};
         let (id, json, until) = seal_chat(keys, other, text, Duration::from_secs(60)).await.checked()?.envelope();
-        assert_eq!(tx.publish_envelope_noted(&json, until, Duration::from_secs(2), None).await.checked()?, Publication::RelayAccepted);
+        assert_eq!(tx.publish_envelope(&json, until, Duration::from_secs(2)).await.checked()?, Publication::RelayAccepted);
         let got = rx.receive_message(Duration::from_secs(2)).await.checked()?;
         assert_eq!(got.rumor().content, text);
         assert_eq!(*got.envelope_id().as_bytes(), id);
@@ -1609,6 +1609,52 @@ fn idle_disconnect_is_visible_and_reconnect_preserves_the_pending_request() -> T
     Ok(())
 }
 
+/// Dozens of contacts and a relay full of strangers' mail: one connection,
+/// and the payment behind the junk arrives.
+#[test]
+fn a_flood_of_strangers_costs_one_connection_and_hides_nothing() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("flood-a")?, Temp::new("flood-b")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    {
+        let mut events = relay.state.events.lock().checked()?;
+        let payload = "A".repeat(60_000);
+        for _ in 0..300 {
+            events.push(EventBuilder::new(Kind::GiftWrap, payload.clone()).tag(Tag::public_key(bob.public_key()))
+                .finalize(&Keys::generate()).checked()?);
+        }
+    }
+    let before = relay.state.connections.load(Ordering::SeqCst);
+    let others: Vec<Keys> = (0..40).map(|_| Keys::generate()).collect();
+    let mut contacts: Vec<&Keys> = others.iter().collect();
+    contacts.push(&alice);
+    let mut b = mailbox_at(&bob, &contacts, &[relay.url.as_str()], Duration::from_secs(60), &db,
+        Timing { poll: Duration::from_millis(20), ..timing() })?;
+    assert_eq!(wait_incoming(&mut b).id, request.event_id);
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), before.saturating_add(1));
+    Ok(())
+}
+
+/// A connection that ended is opened again, and what came meanwhile is found.
+#[test]
+fn an_inbox_that_ended_is_opened_again_and_nothing_is_missed() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("ended-a")?, Temp::new("ended-b")?);
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, Timing { reconnect: Duration::from_millis(100), ..timing() })?;
+    assert!(b.next_incoming().is_none());
+    let (sub, socket) = relay.state.subs.lock().checked()?.last().checked()?.clone();
+    socket.send(format!("[\"CLOSED\",\"{sub}\",\"error: enough\"]")).checked()?;
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&request), Published::Accepted);
+    assert_eq!(wait_incoming(&mut b).id, request.event_id);
+    Ok(())
+}
+
 /// Two complete mailbox processes, no previous contacts, no payment route.
 /// A backlog of ordinary text and payment messages is not a request.
 #[test]
@@ -1805,24 +1851,30 @@ fn invitation_requires_an_inner_deadline_and_recipient_and_never_becomes_a_payme
     Ok(())
 }
 
+/// The subscription opens with the mailbox, before the wallet asks for
+/// anything. A contact added right then is heard over the same connection,
+/// also for what was sent before it was a contact.
 #[test]
-fn cold_chat_subscribes_on_open_and_contact_add_without_polling() -> TestResult {
+fn cold_chat_subscribes_on_open_and_hears_an_added_contact_on_the_same_connection() -> TestResult {
     let relay = Relay::start()?;
     let (me, first, second) = (Keys::generate(), Keys::generate(), Keys::generate());
-    let dir = Temp::new("chat-subscribe")?;
+    let (dir, other) = (Temp::new("chat-subscribe")?, Temp::new("chat-added")?);
+    let mut b = mailbox(&second, &[&me], &relay.url, &other, timing())?;
+    let chat = b.seal(&me.public_key().to_bytes(), "GSTEXT1\nhello").checked()?;
+    assert_eq!(b.publish_chat(&chat), Published::Accepted);
+    let subscribed = || -> TestResult<usize> { Ok(relay.state.subs.lock().checked()?.len()) };
+    let before = subscribed()?;
     let first = first.public_key().to_bytes();
     let mut pipe = behind_pipe(&me, vec![first], &dir, &relay)?;
-    for count in [1, 2] {
-        if count == 2 {
-            pipe.set_contacts(&[first, second.public_key().to_bytes()]).checked()?;
-        }
-        let start = std::time::Instant::now();
-        while relay.state.subs.lock().checked()?.len() < count {
-            assert!(start.elapsed() < Duration::from_secs(3), "waiting for an unrelated wallet call");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    let start = std::time::Instant::now();
+    while subscribed()? == before {
+        assert!(start.elapsed() < Duration::from_secs(3), "waiting for an unrelated wallet call");
+        std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 2);
+    pipe.set_contacts(&[first, second.public_key().to_bytes()]).checked()?;
+    let got = wait_incoming(&mut pipe);
+    assert_eq!((got.id, got.from), (chat.event_id, second.public_key().to_bytes()));
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 2, "one connection of each mailbox");
     Ok(())
 }
 

@@ -258,6 +258,7 @@ pub(super) fn gather_from(
     if let Ok(info) = call("paycore.info", json!({})) {
         view.sync.wallet_info_answered = matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_)));
         view.sync.branch_budget_exceeded = info.get("branch_budget_exceeded").and_then(Value::as_bool).unwrap_or(false);
+        view.sync.coin_returned = info.get("coin_returned").and_then(Value::as_bool).unwrap_or(false);
         view.sync.keys_used_elsewhere = info.get("keys_used_elsewhere").and_then(Value::as_bool).unwrap_or(false);
         view.sync.auto_receive_error = text(&info, "auto_receive_error")
             .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
@@ -476,6 +477,7 @@ pub(super) fn gather_from(
                     state: text(out, "state").unwrap_or_default(),
                     kept: out.get("kept").and_then(Value::as_bool) == Some(true),
                     main_account: out.get("main_account").and_then(Value::as_bool),
+                    returned: out.get("returned").and_then(Value::as_bool) == Some(true),
                     key_index: out.get("key_index").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()),
                 });
             }

@@ -26,7 +26,8 @@ const NON_HARDENED: u32 = 0x7fff_ffff;
 /// last million of the keys that are not hardened stays free for it.
 const DRAWN: std::ops::Range<u32> = 0x4000_0000..0x7ff0_0000;
 /// The same for replies given without a record; the range tells them apart.
-const DRAWN_AUTOMATIC: std::ops::Range<u32> = 0x1000_0000..0x4000_0000;
+/// They are not drawn one by one: see [`crate::automatic`].
+pub(crate) const DRAWN_AUTOMATIC: std::ops::Range<u32> = 0x1000_0000..0x4000_0000;
 
 /// A key path of one of the known classes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -106,24 +107,22 @@ impl KeyPath {
         })
     }
 
-    /// A new standard key at random. `automatic`: for a reply without a record.
-    pub fn standard_random(account: u32, automatic: bool) -> Result<KeyPath, RngError> {
-        KeyPath::standard_with(account, automatic, |b| getrandom::getrandom(b).map_err(|_| RngError))
+    /// A new standard key at random, for an output with a record.
+    pub fn standard_random(account: u32) -> Result<KeyPath, RngError> {
+        KeyPath::standard_with(account, |b| getrandom::getrandom(b).map_err(|_| RngError))
     }
 
     /// The same from the given generator. A failing generator, or one that
     /// keeps giving values out of the range, is an error.
     pub fn standard_with(
         account: u32,
-        automatic: bool,
         mut fill: impl FnMut(&mut [u8; 4]) -> Result<(), RngError>,
     ) -> Result<KeyPath, RngError> {
-        let range = if automatic { DRAWN_AUTOMATIC } else { DRAWN };
         for _ in 0..128 {
             let mut b = [0u8; 4];
             fill(&mut b)?;
             let index = u32::from_le_bytes(b) & NON_HARDENED;
-            if range.contains(&index) {
+            if DRAWN.contains(&index) {
                 return Ok(KeyPath::Legacy { account, index });
             }
         }

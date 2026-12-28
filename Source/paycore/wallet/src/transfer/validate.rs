@@ -60,6 +60,7 @@ impl WalletSnapshot {
     /// Reject malformed or inconsistent records. This does not authenticate a chain tip.
     pub fn validate(&self) -> Result<(), String> {
         address(&self.address)?;
+        require(fly_paycore_keys::automatic::AutomaticKeys::record_of(&self.automatic_blocks).is_some())?;
         let secp = Secp256k1::new();
         if let Some(id) = &self.nostr {
             identity(&secp, id)?;

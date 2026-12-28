@@ -72,6 +72,11 @@ pub(crate) struct OutputRec {
     /// then a height by which it existed, not the one it was created at.
     #[serde(default)]
     pub old: bool,
+    /// The same key and amount were on the chain before and were spent. The
+    /// transaction that spent them can be sent again and would take this one.
+    /// Written only when it is so: earlier versions read all other journals.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 /// The search for the wallet's outputs that are older than its blocks

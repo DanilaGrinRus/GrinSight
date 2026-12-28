@@ -319,6 +319,8 @@ pub struct OwnOutput {
     /// The `n` of a standard path `m/0/0/n`: the key number other wallets
     /// show for it too.
     pub key_index: Option<u32>,
+    /// It was spent before and is on the chain again; spent first.
+    pub returned: bool,
 }
 
 /// Fingerprint of the canonical JSON preparation parameters under a client intent id.
@@ -408,7 +410,17 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Payments whose kernel was looked for there to the end. In memory, as
     /// above ([`Core::set_history_checked`]).
     history_checked: std::collections::BTreeSet<OpId>,
+    /// Keys for replies without a record; read from the folder when first needed.
+    automatic_keys: std::sync::Mutex<Option<fly_paycore_keys::automatic::AutomaticKeys>>,
 }
+
+/// The blocks of key numbers taken for replies without a record. Earlier
+/// versions do not know the file and leave it alone.
+const AUTOMATIC_KEYS: &str = "automatic-keys";
+const AUTOMATIC_ENTRY: u64 = fly_paycore_keys::automatic::ENTRY as u64;
+/// A reply without a record is refused for now: its key could not be written
+/// down. The request is as good as before and can be answered later.
+pub const NO_KEY_RECORD: &str = "the record of automatic keys cannot be written";
 
 /// The wallet state a snapshot and the frames after it make: the single
 /// path from files to state, shared by [`Core::open`] and the golden-journal
@@ -744,6 +756,7 @@ mod repeated_commitment {
             bound: false,
             spent: None,
             old: false,
+            returned: false,
         };
         core.st.outputs.insert(state::hex(&commit.0), rec);
         Ok(())

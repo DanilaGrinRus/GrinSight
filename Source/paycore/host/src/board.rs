@@ -265,7 +265,9 @@ fn retire(replies: &mut BTreeMap<String, u64>, id: String, at: u64) {
 
 impl Own {
     fn request_room(&self) -> usize {
-        MAX_REQUESTS.min(MAX_ADMITTED.saturating_sub(self.threads.len()))
+        // More conversations than now are let in can come from 0.6.6. A few who
+        // write still get a place, so that the owner can see that somebody waits.
+        MAX_REQUESTS.min(MAX_ADMITTED.saturating_sub(self.threads.len())).max(8)
     }
 
     fn requests_full(&self) -> bool { self.waiting.len() >= self.request_room() }
@@ -307,20 +309,16 @@ impl Own {
         taken.into_iter().map(|(_, m)| m).collect()
     }
 
-    /// The request the owner can let in now.
+    /// The request the owner can let in now. With all places taken nobody is,
+    /// until the owner lets a conversation go: none is removed by itself.
     fn next_request(&self) -> Option<&(String, Chat)> {
-        self.waiting.first().filter(|_| self.threads.len() < MAX_OPEN || self.left_thread().is_some())
+        self.waiting.first().filter(|_| !self.crowded())
     }
 
-    /// The thread that gives its place when the owner lets in one more: read,
-    /// never answered, and silent for longer than a relay keeps replies.
-    fn left_thread(&self) -> Option<&String> {
-        let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
-        self.threads.iter()
-            .filter(|(_, rows)| unseen(rows) == 0 && !answered(rows) && rows.iter().all(|m| m.created_at < cutoff))
-            .min_by_key(|(_, rows)| rows.iter().map(|m| m.created_at).max())
-            .map(|(key, _)| key)
-    }
+    fn crowded(&self) -> bool { self.excess() > 0 }
+
+    /// How many conversations have to go before one more is let in.
+    fn excess(&self) -> usize { self.threads.len().saturating_add(1).saturating_sub(MAX_OPEN) }
 
     fn retryable_publication(&self, time: u64) -> bool {
         (self.publication_pending || self.view.event_id.is_empty())
@@ -1325,6 +1323,10 @@ impl Service {
         Ok(json!({"threads":threads,"selected":selected,
             "waiting":owner.map_or(0, |o| o.waiting.len()),
             "overflow":owner.is_some_and(Own::requests_full),
+            "own":owner.is_some(),
+            "to_remove":owner.map_or(0, Own::excess),
+            // what the first who waits wrote: the owner turns away somebody, not a number
+            "next_waiting":owner.and_then(|o| o.waiting.first()).map(|(_, m)| json!({"id":m.id,"kind":m.kind,"text":m.text})),
             "next_request":owner.and_then(Own::next_request).map(|(_, m)| &m.id)}))
     }
 
@@ -1335,9 +1337,6 @@ impl Service {
         let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
         let sender = own.next_request().filter(|(_, m)| m.id == expected)
             .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?;
-        if own.threads.len() >= MAX_OPEN {
-            if let Some(left) = own.left_thread().cloned() { own.threads.remove(&left); }
-        }
         let mut log = own.take_requests(&sender);
         // the owner's word for this conversation; a card or an offer still waits for its own
         for message in &mut log { message.reviewed |= message.kind == MessageKind::Text; }
@@ -1811,7 +1810,9 @@ impl Service {
         }
         if messages.len() >= MAX_MESSAGES {
             // A pending outgoing envelope is the only safe way to retry this send.
-            let evict = messages.iter().position(|row| row.retry_envelope.is_none() || row.created_at <= cutoff)
+            // The owner's only line stays: by it the conversation is known as answered.
+            let own = messages.iter().filter(|row| !row.incoming).count();
+            let evict = messages.iter().position(|row| (row.incoming || own > 1) && (row.retry_envelope.is_none() || row.created_at <= cutoff))
                 .ok_or_else(|| module_error("board_storage"))?;
             let retired = messages.remove(evict);
             if retired.incoming && retired.created_at >= cutoff {

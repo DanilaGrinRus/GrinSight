@@ -12,10 +12,11 @@
 ### Безопасность и платежи
 
 - **Чужая визитка не притворится вашим контактом.** Раньше составленная с умыслом визитка могла сохраниться под тем же именем, что и знакомый вам человек, и платёж по имени ушёл бы не туда.
-- **Новые монеты получают случайный номер ключа.** Кошелёк, восстановленный из слов, или второй кошелёк с теми же словами больше не выдают ключи по одному и тому же счёту. Обычный grin-wallet находит такие монеты в основном счёте.
+- **Новые монеты получают случайный номер ключа.** Кошелёк, восстановленный из слов, или второй кошелёк с теми же словами больше не выдают ключи по одному и тому же счёту. Обычный grin-wallet находит такие монеты в основном счёте. Автоприём, кроме того, записывает занятые номера и не выдаёт один номер дважды.
+- **Вернувшаяся монета.** Если уже потраченная монета снова появилась в цепи, кошелёк предупреждает и тратит её первой, чтобы её не забрала старая транзакция.
 - **Доказательство оплаты проверяется строже.** Адрес, подпись которого может подделать кто угодно, больше не принимается.
 - **Подпись другой стороны сверяется полностью** ещё до того, как кошелёк потратит свою. Раньше платёж мог застрять на последнем шаге.
-- **Отменённый приём не отвечает повторно.**
+- **Отменённый приём не отвечает повторно**, а ответ, который ещё уходит через Nostr, останавливается.
 - **Файл нельзя сохранить в папку самого кошелька.** Файл с неудачным именем мог помешать кошельку открыться.
 - Усилены проверки данных, которые приходят от узлов сети.
 
@@ -32,10 +33,11 @@
 
 ### Связь и доска
 
-- Приглашения в контакты не теряются, когда на реле скопилось много писем.
+- **Одно подключение на реле вместо отдельного на каждый контакт.** Письмо проверяется сразу, чужое не хранится, для остальных есть предел памяти. Поток чужих писем больше не занимает память кошелька.
+- Приглашения в контакты не теряются, когда на реле много писем или когда список приглашений полон.
 - Одно испорченное приглашение GlauxMail больше не отключает прямую связь со всеми.
-- Письма GlauxMail без ответа закрываются через неделю и освобождают место.
-- Объявление на доске нельзя навсегда забить чужими ответами: новые запросы вытесняют старые, ваши беседы остаются.
+- Запрос GlauxMail на оплату, на который не ответили неделю, уходит с экрана. Старые письма освобождают место, только когда ящик полон.
+- Объявление на доске нельзя навсегда забить чужими ответами. Беседу можно удалить, а ожидающего собеседника отклонить; сам кошелёк ваши беседы не убирает.
 - Раздача доказательств цепи не останавливается из-за одного медленного клиента.
 
 ### Вид
@@ -49,7 +51,7 @@
 
 ### Обновление
 
-Профиль 0.6.6 открывается как есть. Формат записей не менялся, но открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса, сделанный при выключенном автоприёме, прежняя версия не откроет.
+Профиль 0.6.6 открывается как есть. Открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
 
 ### Проверка и ограничения
 
@@ -57,7 +59,6 @@
 
 Известные ограничения:
 
-- Посторонний может прислать через реле очень много писем, и кошелёк займёт много памяти. Монетам это не угрожает. Исправление готовится.
 - На Linux слова могут остаться в истории буфера обмена, если её ведёт ваша система.
 - Посторонний может на время занять места приёма через Tor. Примите платёж через Nostr или Slatepack.
 
@@ -71,10 +72,11 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 ### Security and payments
 
 - **A stranger's card cannot pass for your contact.** A card made on purpose could be saved under the same name as somebody you know, and a payment by name would have gone to the wrong person.
-- **New coins get a random key number.** A wallet restored from its words, or a second wallet with the same words, no longer hands out keys by the same count. The ordinary grin-wallet finds these coins in its main account.
+- **New coins get a random key number.** A wallet restored from its words, or a second wallet with the same words, no longer hands out keys by the same count. The ordinary grin-wallet finds these coins in its main account. Automatic receiving also writes down the numbers it has taken and never gives one out twice.
+- **A coin that comes back.** If a coin you had spent appears on the chain again, the wallet warns you and spends it first, so that the old transaction cannot take it.
 - **Payment proofs are checked more strictly.** An address whose signature anybody can make is no longer accepted.
 - **The other side's signature is compared in full** before the wallet spends its own. A payment could get stuck at the last step.
-- **A cancelled receipt does not answer again.**
+- **A cancelled receipt does not answer again**, and a reply still on its way over Nostr is stopped.
 - **A file cannot be saved into the wallet's own folder.** With an unlucky name it could keep the wallet from opening.
 - Data that comes from nodes of the network is checked more strictly.
 
@@ -91,10 +93,11 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 ### Connection and board
 
-- Contact requests are not lost when a relay holds a lot of mail.
+- **One connection per relay instead of one for every contact.** A letter is checked at once, a stranger's is not kept, and the rest has a memory limit. A flood of strangers' letters no longer fills the wallet's memory.
+- Contact requests are not lost when a relay holds a lot of mail or when the list of requests is full.
 - One broken GlauxMail invitation no longer takes away the direct connection with everybody.
-- GlauxMail letters without an answer are closed after a week and free their place.
-- A listing on the board cannot be filled up for ever with strangers' replies: new requests push out old ones, your conversations stay.
+- A GlauxMail payment request that nobody answered for a week leaves the screen. Old letters give up their place only when the mailbox is full.
+- A listing on the board cannot be filled up for ever with strangers' replies. You can remove a conversation and decline a person who waits; the wallet does not remove your conversations by itself.
 - Sharing chain proofs does not stop because of one slow client.
 
 ### Look
@@ -108,7 +111,7 @@ There are packages for Apple silicon and for Intel, and both need macOS 26. For 
 
 ### Updating
 
-A 0.6.6 profile opens as it is. The format of the records has not changed, but we have not tried opening a 0.6.7 profile in 0.6.6. The former version does not open a transfer file made while automatic receiving was off.
+A 0.6.6 profile opens as it is. We have not tried opening a 0.6.7 profile in 0.6.6. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
 
 ### Checks and limits
 
@@ -116,6 +119,5 @@ The tests of the wallet, chain, delivery and interface pass. Several independent
 
 Known limits:
 
-- A stranger can send a great many letters through a relay, and the wallet then takes a lot of memory. Your coins are not at risk. A fix is being prepared.
 - On Linux the words can stay in the clipboard history if your system keeps one.
 - A stranger can occupy the places for receiving over Tor for a while. Receive the payment over Nostr or as a Slatepack.

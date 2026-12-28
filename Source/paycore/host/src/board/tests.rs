@@ -1232,7 +1232,7 @@ fn a_full_list_of_requests_still_takes_a_new_sender_and_no_sender_can_fill_it_al
 }
 
 #[test]
-fn letting_one_more_in_replaces_only_a_silent_conversation_never_answered() -> TestResult {
+fn with_all_places_taken_the_owner_decides_who_goes() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let old = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW).saturating_sub(1000);
     // 0 was read and left; the owner wrote in all the others, long ago
@@ -1241,19 +1241,44 @@ fn letting_one_more_in_replaces_only_a_silent_conversation_never_answered() -> T
     let own = board.saved.own.get(&id).checked()?;
     assert_eq!((own.threads.len(), own.waiting.len()), (100, 14), "a transfer takes 114 together");
     let args = json!({"id": id});
-    let next = success(board.thread(&args))?["next_request"].clone();
-    success(board.admit_thread(&json!({"id": id, "message_id": next})))?;
-    let own = board.saved.own.get(&id).checked()?;
-    assert_eq!(own.threads.len(), 100);
-    assert!(!own.threads.contains_key(&format!("{:064x}", 0)));
-    assert!((1..100).all(|i| own.threads.contains_key(&format!("{i:064x}"))));
-    // nobody is left to replace
+    // even one that was read, never answered and long silent does not go by itself
     let waiting = own.waiting.first().checked()?.1.id.clone();
+    let seen = success(board.thread(&args))?;
+    assert_eq!((&seen["to_remove"], &seen["next_waiting"]["id"], &seen["next_waiting"]["text"]), (&json!(1), &json!(waiting), &json!("test")));
     assert_eq!(success(board.thread(&args))?["next_request"], Value::Null);
     assert!(board.admit_thread(&json!({"id": id, "message_id": waiting})).is_err());
     // the owner lets one go, and the next can come in
     success(board.decline_thread(&json!({"id": id, "thread": format!("{:064x}", 1), "confirmed": true})))?;
     success(board.admit_thread(&json!({"id": id, "message_id": waiting})))?;
+    Ok(())
+}
+
+// A hundred lines of the other side do not make an answered conversation look
+// like one the owner never answered: those lose their words first.
+#[test]
+fn the_only_line_of_the_owner_is_not_pushed_out() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let start = now().saturating_sub(10_000);
+    let (mut board, id) = crowded(&places, &secrets, 1, |_| said(5000, start, false))?;
+    let sender = format!("{:064x}", 0);
+    for n in 1..=(MAX_MESSAGES as u64 + 5) { success(board.append(&id, &sender, said(n, start.saturating_add(n), true)))?; }
+    let rows = board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?;
+    assert_eq!(rows.len(), MAX_MESSAGES);
+    assert!(answered(rows) && rows.iter().any(|m| !m.incoming));
+    Ok(())
+}
+
+// 0.6.6 let in 114. Somebody who writes then is still seen to wait.
+#[test]
+fn more_conversations_than_now_are_let_in_leave_room_for_requests() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let (mut board, id) = crowded(&places, &secrets, 114, |i| said(i, now(), false))?;
+    for n in 1000..1010 { assert!(success(board.append(&id, &format!("{n:064x}"), said(n, now().saturating_sub(2000).saturating_add(n), true)))?); }
+    let own = board.saved.own.get(&id).checked()?;
+    assert_eq!((own.threads.len(), own.waiting.len()), (114, 8));
+    let args = json!({"id": id});
+    let seen = success(board.thread(&args))?;
+    assert!(seen["next_request"].is_null() && seen["to_remove"] == 15 && seen["own"] == true);
     Ok(())
 }
 

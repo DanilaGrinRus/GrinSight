@@ -357,6 +357,12 @@ export global Marketplace {
     in-out property <string> thread-draft;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
+    in-out property <bool> thread-own;
+    in-out property <int> thread-excess;
+    in-out property <string> next-waiting;
+    in-out property <string> next-text;
+    in-out property <string> request-declining;
+    in-out property <bool> thread-removing;
     in-out property <string> next-request;
     in-out property <string> thread-title;
     in-out property <[DealRow]> deals;
@@ -659,6 +665,12 @@ export global Marketplace {
         root.thread-draft = "";
         root.waiting-count = 0;
         root.waiting-full = false;
+        root.thread-own = false;
+        root.thread-excess = 0;
+        root.next-waiting = "";
+        root.next-text = "";
+        root.request-declining = "";
+        root.thread-removing = false;
         root.next-request = "";
         root.thread-title = "";
         root.thread-choices = [];
@@ -2201,16 +2213,83 @@ export component BoardThread inherits Sheet {
         text: @tr("The queue filled up. Some replies may not have been saved.");
         color: Theme.warn; wrap: word-wrap;
     }
-    if Marketplace.next-request != "": Btn {
-        text: @tr("Open next conversation");
-        enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
-        clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
+    if Marketplace.next-waiting != "" && Marketplace.next-text != "": MarketText {
+        text: "“" + Marketplace.next-text + "”";
+        color: Theme.muted;
+    }
+    if Marketplace.next-waiting != "" && Marketplace.request-declining != Marketplace.next-waiting: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        if Marketplace.next-request != "": Btn {
+            text: @tr("Open next conversation");
+            enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
+            clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
+        }
+        Btn {
+            text: @tr("Decline");
+            kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.request-declining = Marketplace.next-waiting; }
+        }
+    }
+    // the question is about this request: another one in its place asks anew
+    if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: Text {
+        text: @tr("Decline this request? The person is not told.");
+        color: Theme.text; wrap: word-wrap;
+    }
+    if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn {
+            text: @tr("Decline");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("decline_request", Marketplace.next-waiting, true); }
+        }
+        Btn {
+            text: @tr("Cancel");
+            size: S;
+            clicked => { Marketplace.request-declining = ""; }
+        }
+    }
+    if Marketplace.waiting-count > 0 && Marketplace.thread-excess > 0: Text {
+        text: @tr("Too many conversations are open. To let the next person in, remove: {}.", Marketplace.thread-excess);
+        color: Theme.warn; wrap: word-wrap;
     }
     if Marketplace.thread-choices.length > 1: FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
             text: option;
             selected: index == Marketplace.thread-at;
             clicked => { Marketplace.thread-choose(index); }
+        }
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-removing: HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: @tr("Remove the conversation");
+            size: S; kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-removing = true; }
+        }
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && Marketplace.thread-removing: Text {
+        text: @tr("Remove this conversation from this device? The person is not told.")
+            + (Marketplace.deals.length > 0 ? " " + @tr("The deal with this person stays in “All deals”.") : "");
+        color: Theme.text; wrap: word-wrap;
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && Marketplace.thread-removing: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn {
+            text: @tr("Delete");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("decline_thread", Marketplace.thread-id, true); }
+        }
+        Btn {
+            text: @tr("Cancel");
+            size: S;
+            clicked => { Marketplace.thread-removing = false; }
         }
     }
     if Marketplace.thread-has-older: HorizontalLayout {

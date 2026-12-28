@@ -152,7 +152,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// Receive without state (unattended receive, grin-wallet issue 844).
-    /// Writes nothing. Only available while unattended receive is switched on.
+    /// Writes no record of the payment. Only available while unattended receive is switched on.
     /// Returns the S2 and the commitment of the new output, which a local
     /// delivery service can follow after replying. Only the S2 goes to the
     /// sender. No draft is created for this path.
@@ -201,7 +201,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if parsed.amount < min_amount {
             return Err(CoreError::Refused("amount below the configured minimum"));
         }
-        let path = self.new_standard_key(true)?;
+        let path = self.new_automatic_key()?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         let built = slates::build_s2(
             &self.keychain,

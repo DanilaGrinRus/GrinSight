@@ -227,6 +227,35 @@ fn parse_snapshot_name(name: &str) -> Option<u64> {
 }
 
 impl<D: Dir, G: Guard> Store<D, G> {
+    /// A file beside the journal, under the same lock; empty if there is none.
+    /// It is not sealed and not part of what the guard protects.
+    pub fn read_aside(&self, name: &str) -> std::io::Result<Vec<u8>> {
+        match self.dir.open(name) {
+            Ok(mut file) => file.read_all(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Append entries of `size` bytes each to such a file, after cutting off a
+    /// part of one that an interrupted write left there. Durable on return.
+    pub fn append_aside(&self, name: &str, size: u64, entries: &[u8]) -> std::io::Result<()> {
+        let mut file = match self.dir.open(name) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => self.dir.create_new(name)?,
+            Err(e) => return Err(e),
+        };
+        let len = file.len()?;
+        let torn = len.checked_rem(size).unwrap_or(0);
+        if torn > 0 {
+            file.truncate(len.saturating_sub(torn))?;
+        }
+        file.append(entries)?;
+        file.sync()?;
+        // each time: an earlier call may have been cut short before this
+        self.dir.sync()
+    }
+
     /// Create a new, empty journal. The caller starts a new key branch.
     pub fn create(
         dir: D,

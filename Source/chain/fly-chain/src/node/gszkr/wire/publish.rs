@@ -3,6 +3,7 @@
 use super::*;
 use crate::node::gszkr::server::Lan;
 use std::{
+    collections::VecDeque,
     net::{IpAddr, Ipv6Addr, TcpListener},
     sync::{Mutex, MutexGuard, OnceLock},
     thread,
@@ -12,6 +13,13 @@ use std::{
 /// All of them share the upload rate, so even the largest file still fits in FILE.
 const ANSWERS: usize = 6;
 const ANSWERS_PER_SOURCE: usize = 2;
+/// Connections that wait for a place, in total and for one address: several
+/// receivers can stand behind one. Nothing is read from them meanwhile.
+const QUEUE: usize = 12;
+const QUEUE_PER_SOURCE: usize = 4;
+/// Longer than the largest file takes beside three others. Whoever gave up
+/// meanwhile is let go when its turn comes.
+const QUEUE_WAIT: Duration = Duration::from_secs(10);
 
 fn instance() -> io::Result<[u8; 16]> {
     static INSTANCE: OnceLock<[u8; 16]> = OnceLock::new();
@@ -124,6 +132,14 @@ fn source(ip: IpAddr) -> IpAddr {
     }
 }
 
+/// Whether the other side closed a connection that waited. Reads nothing.
+fn gone(socket: &TcpStream) -> bool {
+    match socket.set_nonblocking(true).and_then(|()| socket.peek(&mut [0; 1])) {
+        Ok(n) => n == 0,
+        Err(e) => e.kind() != io::ErrorKind::WouldBlock,
+    }
+}
+
 /// What the listener and the threads answering its connections share.
 #[derive(Default)]
 struct Desk {
@@ -183,10 +199,47 @@ pub(in crate::node::gszkr) fn serve_scoped(
     let (desk, snapshot) = (&desk, &snapshot);
     // The scope returns only after every answer has ended, so the slot, the
     // port and the snapshot are never released while a thread still uses them.
+    let mut queue: VecDeque<(TcpStream, IpAddr, Instant)> = VecDeque::new();
     thread::scope(|scope| {
+        let serve = |socket: TcpStream, source: IpAddr| {
+            let answer = move || {
+                let mut stream = deadline(REQUEST)
+                    .and_then(|end| Channel::new(socket, stop, traffic, end));
+                // A malformed request or disconnected client cannot stop the listener.
+                let answered = stream.as_mut().ok().and_then(|stream| {
+                    stream.lan = lan;
+                    snapshot.respond(stream).ok()
+                });
+                // Before the socket closes: the client connects again
+                // for the next file as soon as it sees the end of this one.
+                locked(desk).finish(source, answered);
+                drop(stream);
+            };
+            let worker = thread::Builder::new()
+                .name("gszkr-answer".into())
+                .spawn_scoped(scope, answer);
+            if worker.is_err() {
+                locked(desk).finish(source, None);
+            }
+        };
         while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
             if locked(desk).nothing_promised() {
                 traffic.allow_reply(snapshot.whole.saturating_add(224))?;
+            }
+            queue.retain(|(_, _, since)| since.elapsed() < QUEUE_WAIT);
+            if locked(desk).active.len() < ANSWERS {
+                queue.retain(|(socket, _, _)| !gone(socket));
+            }
+            // in the order of arrival, but one address does not hold up the others
+            let mut at = 0;
+            while let Some((_, source, _)) = queue.get(at) {
+                if locked(desk).admit(*source) {
+                    if let Some((socket, source, _)) = queue.remove(at) {
+                        serve(socket, source);
+                    }
+                } else {
+                    at = at.saturating_add(1);
+                }
             }
             match listener.accept() {
                 Ok((socket, peer)) => {
@@ -194,27 +247,11 @@ pub(in crate::node::gszkr) fn serve_scoped(
                         continue;
                     }
                     let source = source(peer.ip());
-                    if !locked(desk).admit(source) {
-                        continue;
-                    }
-                    let answer = move || {
-                        let mut stream = deadline(REQUEST)
-                            .and_then(|end| Channel::new(socket, stop, traffic, end));
-                        // A malformed request or disconnected client cannot stop the listener.
-                        let answered = stream.as_mut().ok().and_then(|stream| {
-                            stream.lan = lan;
-                            snapshot.respond(stream).ok()
-                        });
-                        // Before the socket closes: the client connects again
-                        // for the next file as soon as it sees the end of this one.
-                        locked(desk).finish(source, answered);
-                        drop(stream);
-                    };
-                    let worker = thread::Builder::new()
-                        .name("gszkr-answer".into())
-                        .spawn_scoped(scope, answer);
-                    if worker.is_err() {
-                        locked(desk).finish(source, None);
+                    let same = queue.iter().filter(|(_, from, _)| *from == source).count();
+                    if same == 0 && locked(desk).admit(source) {
+                        serve(socket, source);
+                    } else if queue.len() < QUEUE && same < QUEUE_PER_SOURCE {
+                        queue.push_back((socket, source, Instant::now()));
                     }
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),

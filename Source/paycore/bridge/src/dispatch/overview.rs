@@ -19,6 +19,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "branches": self.core.branches().branches().len(),
             "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
+            "coin_returned": self.core.coin_returned(),
         }))
     }
 
@@ -43,6 +44,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "kept": o.kept,
                     "main_account": o.main_account,
                     "key_index": o.key_index,
+                    "returned": o.returned,
                 })
             })
             .collect();

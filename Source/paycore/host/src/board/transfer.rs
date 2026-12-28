@@ -279,7 +279,10 @@ impl BoardSnapshot {
                     messages: conversation(rows)?,
                 });
             }
-            for (peer, msg) in &item.waiting {
+            // Next to more conversations than are let in now a few may wait. The
+            // file holds as many together as every version takes: the newest.
+            let room = MAX_ADMITTED.saturating_sub(item.threads.len());
+            for (peer, msg) in item.waiting.iter().skip(item.waiting.len().saturating_sub(room)) {
                 waiting.push(IncomingRequest {
                     peer: peer.clone(),
                     message: Reply::try_from(msg)?,
@@ -625,6 +628,24 @@ mod tests {
         assert!(BoardSnapshot::from_saved(&src, BTreeMap::new()).is_err(), "it may still be sent again");
         rows(&mut src, 101);
         BoardSnapshot::from_saved(&src, BTreeMap::new())?;
+        Ok(())
+    }
+
+    // Every version takes 114 together: all conversations go, and of those who
+    // wait the newest that still fit.
+    #[test]
+    fn a_transfer_takes_as_many_of_the_waiting_as_fit() -> Result<(), String> {
+        let mut src = sample()?;
+        let own = src.own.values_mut().next().ok_or(INVALID)?;
+        let first = own.threads.values().flatten().next().ok_or(INVALID)?.clone();
+        let said = |n: usize| Chat { id: format!("{n:064x}"), ..first.clone() };
+        own.threads = (0..110).map(|n| (format!("{n:064x}"), vec![said(n)])).collect();
+        own.waiting = (200..208).map(|n| (format!("{n:064x}"), said(n))).collect();
+        let snapshot = BoardSnapshot::from_saved(&src, BTreeMap::new())?;
+        let item = snapshot.own.first().ok_or(INVALID)?;
+        assert_eq!(item.threads.len(), 110);
+        let waiting: Vec<_> = item.waiting.iter().map(|w| w.peer.clone()).collect();
+        assert_eq!(waiting, (204..208).map(|n| format!("{n:064x}")).collect::<Vec<_>>());
         Ok(())
     }
 

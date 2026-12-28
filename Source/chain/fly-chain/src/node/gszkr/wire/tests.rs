@@ -62,8 +62,28 @@ fn closed(socket: &mut TcpStream) -> bool {
     }
 }
 
+#[test]
+fn a_third_connection_of_one_address_is_answered_after_the_first_two() -> io::Result<()> {
+    let pair = release()?;
+    let (held, _) = sharing(&pair, RAW, |source, _| {
+        let held = (local(&source, CONNECT)?, local(&source, CONNECT)?);
+        let mut peer = Peer {
+            source: &source,
+            dial: local,
+            stop: &AtomicBool::new(false),
+            traffic: &Traffic::default(),
+            end: deadline(ROUND)?,
+        };
+        peer.catalog(Version::V2)?;
+        Ok((held, Instant::now()))
+    })?;
+    drop(held);
+    Ok(())
+}
+
 // A client that connects and says nothing holds its own place and nobody
-// else's, one address holds no more than two, and a stop waits for neither.
+// else's. Of one address two are answered, four wait for them, and the next is
+// closed. A stop waits for none.
 #[test]
 fn a_silent_client_does_not_hold_up_the_others_or_the_stop() -> io::Result<()> {
     let pair = release()?;
@@ -84,9 +104,14 @@ fn a_silent_client_does_not_hold_up_the_others_or_the_stop() -> io::Result<()> {
         );
 
         let _second = local(&source, CONNECT)?;
-        let mut third = local(&source, CONNECT)?;
-        third.set_read_timeout(Some(REQUEST / 2))?;
-        assert!(closed(&mut third), "one address took a third place");
+        let waiting = (0..4).map(|_| local(&source, CONNECT)).collect::<io::Result<Vec<_>>>()?;
+        let mut seventh = local(&source, CONNECT)?;
+        seventh.set_read_timeout(Some(REQUEST / 2))?;
+        assert!(closed(&mut seventh), "one address filled the queue");
+        for mut one in waiting {
+            one.set_nonblocking(true)?;
+            assert!(!closed(&mut one), "a connection was closed instead of waiting");
+        }
         assert!(!closed(&mut silent));
         Ok((silent, Instant::now()))
     })?;

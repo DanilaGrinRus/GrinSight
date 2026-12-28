@@ -155,6 +155,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    /// Whether a coin of this wallet that was spent before is on the chain
+    /// again. The old transaction can take it: the next payment spends it first.
+    pub fn coin_returned(&self) -> bool {
+        self.st.coin_returned()
+    }
+
     /// Whether, in this opening, standard keys of these
     /// words were found on the chain that this wallet did not hand out:
     /// the same words are used in another wallet too. The counter has been

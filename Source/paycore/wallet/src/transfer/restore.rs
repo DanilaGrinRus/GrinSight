@@ -31,6 +31,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("a copy goes only into a new wallet"));
         }
 
+        // First: a restore cut short later leaves only numbers nobody uses.
+        self.restore_automatic_blocks(&copy.automatic_blocks)?;
         let mut next = st.clone();
         if let Some(own) = &copy.nostr {
             let secret = Zeroizing::new(binary::<32>(&own.secret.0).map_err(|_| CoreError::Corrupt)?);

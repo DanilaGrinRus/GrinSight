@@ -493,6 +493,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             } else if ack {
                 self.mailboxes.done(&msg.id);
                 self.approvals.retain(|item| item.id != msg.id);
+                self.resending.retain(|(id, _)| *id != msg.id);
             }
             let mut event = Map::new();
             event.insert("kind".into(), kind.into());
@@ -506,6 +507,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "events": events }))
     }
 
+    /// The owner gave this receipt up: a reply that is on its way to a relay
+    /// is stopped. The next round lets the request itself go.
+    pub(super) fn stop_replies_to(&mut self, fingerprint: &[u8; 32]) {
+        let mut held: Vec<[u8; 32]> = self.approvals.iter()
+            .filter(|item| item.fingerprint == *fingerprint && !item.relay_accepted).map(|item| item.id).collect();
+        held.extend(self.resending.iter().filter(|(_, of)| of == fingerprint).map(|(id, _)| *id));
+        held.sort_unstable();
+        held.dedup();
+        self.resending.retain(|(_, of)| of != fingerprint);
+        for id in held {
+            // Both are told: whose it is may not be answered just now, and
+            // neither knows an id of the other.
+            if let Some(mailbox) = self.mailboxes.nostr.as_mut() { mailbox.stop_reply(&id); }
+            if let Some(mailbox) = self.mailboxes.glaux.as_mut() { mailbox.stop_reply(&id); }
+        }
+    }
+
     /// A failed local completion does not undo the relay's receipt. Retry
     /// only the local step for this approval while the session is open.
     pub(super) fn finish_payment(&mut self, id: &[u8; 32]) -> Result<(), Fail> {
@@ -515,6 +533,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.finish_incoming(id)
             .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
         self.approvals.retain(|item| item.id != *id);
+        self.resending.retain(|(waiting, _)| waiting != id);
         Ok(())
     }
 
@@ -666,7 +685,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 };
                 let accepted = self.approvals.iter().any(|item| item.id == msg.id
                     && item.fingerprint == fingerprint && item.relay_accepted);
+                if manual && !accepted && !self.resending.iter().any(|(id, _)| *id == msg.id) {
+                    if self.resending.len() >= MAX_TRACKED_SENDERS { self.resending.pop_front(); }
+                    self.resending.push_back((msg.id, fingerprint));
+                }
                 let stored = if accepted { Some(Published::Accepted) } else { self.mailboxes.resend_reply(&msg.id) };
+                // Its sender was told how long it waits. Signing it later would
+                // only make a reply that nobody takes.
+                let run_out = stored.is_none() && !manual && self.ports.clock.confirmed_time().is_some_and(|now| {
+                    self.mailboxes.for_reply(&msg.id).ok().and_then(|m| m.incoming_info(&msg.id).ok())
+                        .and_then(|(_, until)| until).is_some_and(|until| until <= now)
+                });
+                if run_out { return dropped("the request has run out"); }
                 let outcome = match stored {
                     Some(o) => o,
                     None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from)
@@ -704,6 +734,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             }
                             Err(CoreError::Refused(AUTO_RECEIVE_CHAIN)) =>
                                 return Ok(("deferred", false, vec![("reason", "awaiting_chain".into())])),
+                            // the disk may take it later; the request stays
+                            Err(CoreError::Refused(fly_paycore_wallet::NO_KEY_RECORD)) =>
+                                return Ok(("deferred", false, vec![("reason", "key_record".into())])),
                             Err(CoreError::Refused(r)) => return dropped(r),
                             Err(e) => return Err(e.into()),
                         };

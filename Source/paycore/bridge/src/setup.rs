@@ -22,6 +22,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             blocked_chat: BTreeSet::new(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
+            resending: VecDeque::new(),
             auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
             pump_cursor: 0,

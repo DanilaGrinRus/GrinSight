@@ -211,6 +211,58 @@ fn host_keeps_sampled_exports_without_installing_them_as_a_starting_point() -> T
     Ok(())
 }
 
+/// A file the owner exports must not land among the wallet's own: one named like a journal
+/// there would keep the wallet from opening. There is no chain here, so a destination that
+/// passes this check gets another refusal, a later one.
+#[test]
+fn a_checkpoint_is_not_exported_into_the_folders_of_the_wallet() -> TestResult {
+    let t = Temp::new("export-into-wallet")?;
+    let mut host = Proc::start(HOST_TEST, &t.0, "wallet", None)?;
+    create(&mut host, "test password", &[])?;
+    host.ok("host.unlock", json!({"password":"test password"}))?;
+    let outside = t.0.join("exports");
+    std::fs::create_dir_all(&outside).checked()?;
+    let name = "journal-ffffffffffffffff.fly";
+    assert_eq!(host.kind("host.export_checkpoint", json!({"file_path":outside.join(name)}))?, "checkpoint_export_unavailable");
+    let mut kept = Vec::new();
+    for root in [t.0.join("wallet"), t.0.join("wallet-guard")] {
+        for entry in std::fs::read_dir(&root).checked()? {
+            let path = entry.checked()?.path();
+            if path.is_dir() { kept.push(path); }
+        }
+        kept.push(root);
+    }
+    assert!(kept.iter().any(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("wallet-"))
+        && p.parent() != Some(t.0.as_path())), "the journal's own folder is among them");
+    for folder in kept {
+        let file = folder.join(name);
+        assert_eq!(host.kind("host.export_checkpoint", json!({"file_path":file}))?, "checkpoint_export_refused",
+            "{}", folder.display());
+        assert!(!file.exists());
+    }
+    Ok(())
+}
+
+/// The window talks to the chain directly only about actions without files. The others go
+/// through `host.*`, which checks the path; asked directly, they stop at the host.
+#[test]
+fn a_checkpoint_action_with_a_file_is_not_passed_to_the_open_wallet() -> TestResult {
+    let t = Temp::new("direct-checkpoint-action")?;
+    let mut host = Proc::start(HOST_TEST, &t.0, "wallet", None)?;
+    create(&mut host, "test password", &[])?;
+    host.ok("host.unlock", json!({"password":"test password"}))?;
+    let method = "paycore.chain.checkpoint_control";
+    // an action without a file reaches the wallet, which has no chain to ask
+    assert_eq!(host.kind(method, json!({"request":{"action":"peers"}}))?, "no_chain");
+    let file = t.0.join("point.gshp");
+    for action in ["export", "import_zerorisk", "preview_waypoint", "install_waypoint"] {
+        assert_eq!(host.kind(method, json!({"request":{"action":action,"file_path":file}}))?, "invalid_params", "{action}");
+    }
+    assert!(!file.exists());
+    assert_eq!(host.status()?.get_or_null("profile"), "unlocked");
+    Ok(())
+}
+
 // The same checkpoint paths through the RPC of a real host process. `invalid_params` is the
 // refusal of the path itself, before it is opened; any other answer means the path passed the
 // host's own check. The only UNC host an unfixed build would open is this machine's loopback.

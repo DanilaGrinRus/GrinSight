@@ -3,6 +3,7 @@
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
+use fly_paycore_keys::automatic::AutomaticKeys;
 use fly_paycore_keys::ledger::{
     legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
     LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES,
@@ -477,9 +478,12 @@ fn standard_counter_in_the_snapshot() -> TestResult {
 /// Replies without a record have a range of their own.
 #[test]
 fn drawn_standard_keys_are_keys_of_the_main_account() -> TestResult {
+    let mut unrecorded = AutomaticKeys::default();
+    unrecorded.take(unrecorded.draw().map_err(|e| format!("{e:?}")).checked()?);
     for automatic in [false, true] {
         for _ in 0..500 {
-            let path = KeyPath::standard_random(0, automatic).map_err(|e| format!("{e:?}")).checked()?;
+            let path = if automatic { unrecorded.next(0).checked()? }
+                else { KeyPath::standard_random(0).map_err(|e| format!("{e:?}")).checked()? };
             assert_eq!((path.is_automatic(), path.is_drawn()), (automatic, !automatic));
             let id = path.to_identifier();
             assert_eq!(classify(&id), Some(path));
@@ -489,8 +493,67 @@ fn drawn_standard_keys_are_keys_of_the_main_account() -> TestResult {
         }
     }
     assert!(!KeyPath::Legacy { account: 0, index: 27_231_054 }.is_automatic(), "a key of another wallet");
-    assert!(KeyPath::standard_with(0, false, |_| Err(fly_paycore_keys::path::RngError)).is_err());
-    assert!(KeyPath::standard_with(0, false, |b| { *b = [0; 4]; Ok(()) }).is_err(), "never outside the range");
+    assert!(KeyPath::standard_with(0, |_| Err(fly_paycore_keys::path::RngError)).is_err());
+    assert!(KeyPath::standard_with(0, |b| { *b = [0; 4]; Ok(()) }).is_err(), "never outside the range");
+    Ok(())
+}
+
+/// However many replies are asked for, no number comes twice, across
+/// reopenings too; a damaged record only forgets.
+#[test]
+fn keys_of_unrecorded_replies_never_repeat() -> TestResult {
+    let mut record: Vec<u8> = vec![];
+    let mut seen = std::collections::BTreeSet::new();
+    for opening in 0..40 {
+        let mut keys = AutomaticKeys::from_record(&record);
+        assert!(keys.next(0).is_none(), "nothing before a block is in the record");
+        for _ in 0..5_000 {
+            let path = match keys.next(0) {
+                Some(path) => path,
+                None => {
+                    let block = keys.draw().map_err(|e| format!("{e:?}")).checked()?;
+                    record.extend_from_slice(&block.entry());
+                    keys.take(block);
+                    keys.next(0).checked()?
+                }
+            };
+            assert!(path.is_automatic(), "{path:?}");
+            assert!(seen.insert(path), "opening {opening}: {path:?} came twice");
+        }
+    }
+    assert_eq!(seen.len(), 200_000);
+    assert_eq!(record.len(), 40 * 5 * 8);
+
+    // the number after one that was given out is of another block
+    let mut one = AutomaticKeys::default();
+    one.take(one.draw().map_err(|e| format!("{e:?}")).checked()?);
+    let block: std::collections::BTreeSet<_> = (0..1024).filter_map(|_| one.next(0)).collect();
+    assert_eq!(block.len(), 1024);
+    assert!(one.next(0).is_none());
+    for path in &block {
+        let KeyPath::Legacy { index, .. } = path else { return Err(format!("{path:?}")).checked() };
+        assert!(!block.contains(&KeyPath::Legacy { account: 0, index: index + 1 }));
+    }
+
+    // a copy of the wallet carries the blocks
+    let taken = AutomaticKeys::from_record(&record).blocks();
+    assert_eq!(taken.len(), 200);
+    let copied = AutomaticKeys::record_of(&taken).checked()?;
+    assert_eq!(AutomaticKeys::from_record(&copied).blocks(), taken);
+    for bad in [vec![2, 1], vec![1, 1], vec![786_432]] { assert!(AutomaticKeys::record_of(&bad).is_none(), "{bad:?}"); }
+
+    // a block in the record is not taken again, one in a damaged entry may be
+    let first = |record: &[u8]| {
+        let mut turn = 0;
+        AutomaticKeys::from_record(record).draw_with(|b| { turn += 1; *b = [u8::from(turn > 1), 0, 0, 0]; Ok(()) })
+            .map(|block| block.entry())
+    };
+    let zero = [0, 0, 0, 0, 255, 255, 255, 255];
+    assert_eq!(first(&[]), Ok(zero));
+    assert_eq!(first(&zero), Ok([1, 0, 0, 0, 254, 255, 255, 255]));
+    assert_eq!(first(&[0, 0, 0, 0, 255, 255, 255, 0]), Ok(zero));
+    assert_eq!(first(&zero[..7]), Ok(zero));
+    assert!(AutomaticKeys::from_record(&zero).draw_with(|b| { *b = [0; 4]; Ok(()) }).is_err());
     Ok(())
 }
 

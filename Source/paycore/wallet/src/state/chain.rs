@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// Not a height: the record of a coin from before the chain was begun anew.
+pub(super) const GONE: u64 = 0;
+
 impl State {
     pub(super) fn begin_archive_search(&mut self, since: Option<(u64, Vec<u8>)>) {
         if self.archive_instances {
@@ -24,7 +27,13 @@ impl State {
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
     pub(super) fn discard_chain_evidence(&mut self) {
-        self.outputs.clear();
+        // Where a coin that came back stands on another chain is not known, only
+        // that its key was spent once. `GONE` keeps that and shows nothing.
+        self.outputs.retain(|_, o| o.returned && (o.spent.is_none() || o.spent == Some(GONE)));
+        for o in self.outputs.values_mut() {
+            o.spent = Some(GONE);
+            o.bound = false;
+        }
         for s in self.sends.values_mut() {
             s.kernel_height = None;
             s.by_search = false;
@@ -94,6 +103,9 @@ impl State {
         }
         for f in found {
             let key = hex(&f.commit);
+            // at another place in the set it is another one, not the same one found again
+            let returned = self.outputs.get(&key)
+                .is_some_and(|previous| previous.returned || previous.pos != f.pos);
             if !search.again {
                 search.seen.insert(key.clone());
             }
@@ -127,6 +139,7 @@ impl State {
                     bound: false,
                     spent: None,
                     old: true,
+                    returned,
                 },
             );
             search.found = search.found.saturating_add(1);
@@ -312,6 +325,8 @@ impl State {
                     bound,
                     spent: None,
                     old: false,
+                    // a reorganisation takes the record back before this
+                    returned: self.outputs.contains_key(&key),
                 },
             );
             u.created.push(key);

@@ -138,10 +138,11 @@ fn a_second_wallet_of_the_same_words_is_noticed() -> TestResult {
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
     // money received unattended has no record, and that is as it should be
-    let automatic = KeyPath::standard_random(0, true).map_err(|e| format!("{e:?}")).checked()?;
+    let automatic = KeyPath::Legacy { account: 0, index: 0x1234_5678 };
+    assert!(automatic.is_automatic());
     chain.fund_on(&mut [&mut a], 1, &[GRIN], &[automatic])?;
     assert!(!a.standard_keys_used_elsewhere() && !b.standard_keys_used_elsewhere());
-    let other = KeyPath::standard_random(0, false).map_err(|e| format!("{e:?}")).checked()?;
+    let other = KeyPath::standard_random(0).map_err(|e| format!("{e:?}")).checked()?;
     chain.fund_on(&mut [&mut a], 1, &[GRIN], &[other])?;
     assert!(a.standard_keys_used_elsewhere());
     Ok(())
@@ -380,5 +381,99 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     chain_d.fund_on(&mut [&mut d], 1, &[GRIN, GRIN], &[std_path(7), std_path(27_231_054)])?;
     assert!(d.standard_keys_settle().checked()?);
     assert_eq!(d.branches().legacy_next(), Some(legacy_after_search(Some(7))));
+    Ok(())
+}
+
+/// Replies without a record take their numbers from blocks written down first:
+/// none comes twice, also after a restart, and without the record there is no reply.
+#[test]
+fn unrecorded_replies_never_take_a_number_twice() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
+    b.set_auto_receive(true, true).checked()?;
+    let s1 = a.send_prepare(GRIN, 0, None, false).checked()?.s1;
+    let mut seen = vec![];
+    for opening in 1..=3u64 {
+        // as a write cut short by a power loss leaves it
+        if let Some(mut file) = sb.file("automatic-keys") {
+            file.extend_from_slice(&[1, 2, 3]);
+            sb.set_file("automatic-keys", &file);
+        }
+        for _ in 0..3 { seen.push(b.receive_stateless_with_output(&s1, 0).checked()?.1); }
+        assert_eq!(sb.file("automatic-keys").checked()?.len() as u64, 8 * opening, "a block for each opening");
+        drop(b);
+        b = open(&sb, 2)?.0;
+    }
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 9);
+    sb.set_fault(Some(Fault::Fail(sb.ops())));
+    assert!(matches!(b.receive_stateless_with_output(&s1, 0), Err(CoreError::Refused(_))));
+    sb.set_fault(None);
+    assert!(b.receive_stateless_with_output(&s1, 0).is_ok());
+    Ok(())
+}
+
+/// A coin that was spent and appears again with the same key and amount can be
+/// taken by the old transaction. The wallet says so, spends it first, and a
+/// reorganisation takes the word back.
+#[test]
+fn a_spent_coin_that_comes_back_is_told_and_spent_first() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    let key = KeyPath::Legacy { account: 0, index: 0x1234_5678 };
+    let coin = *chain.fund_on(&mut [&mut a, &mut b], 1, &[GRIN], &[key])?.first().checked()?;
+    chain.empty(&mut [&mut a, &mut b], MATURITY)?;
+    let mut spend = Advance { inputs: vec![coin], ..Advance::default() };
+    chain.block(&mut spend)?;
+    for w in [&mut a, &mut b] { w.chain_advance(&spend).checked()?; }
+    assert!(!a.coin_returned());
+    let before = a.tip_height().checked()?;
+    chain.fund_on(&mut [&mut a, &mut b], 1, &[GRIN], &[key])?;
+    assert!(a.coin_returned() && !b.coin_returned());
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    assert!(a.coin_returned(), "kept in the journal");
+    a.checkpoint(None).checked()?;
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    assert!(a.coin_returned(), "and in its snapshot");
+    // larger coins are there, this one goes first
+    let p = a.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    let spent = chain.advance_of(&fin.tx)?;
+    assert!(spent.inputs.contains(&coin));
+    a.chain_advance(&spent).checked()?;
+    assert!(!a.coin_returned());
+    a.chain_rollback(before).checked()?;
+    assert!(!a.coin_returned());
+    Ok(())
+}
+
+/// A copy of the wallet carries the blocks taken for unrecorded replies, and a
+/// wallet made from it does not take them again.
+#[test]
+fn a_transfer_carries_the_numbers_of_unrecorded_replies() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
+    assert!(b.transfer_snapshot(|_| None, std::iter::empty()).checked()?.automatic_blocks.is_empty());
+    b.set_auto_receive(true, true).checked()?;
+    let s1 = a.send_prepare(GRIN, 0, None, false).checked()?.s1;
+    b.receive_stateless_with_output(&s1, 0).checked()?;
+    let copy = b.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
+    assert_eq!(copy.automatic_blocks.len(), 1);
+    let sc = Sim::new();
+    let mut c = create(&sc, 2)?;
+    c.transfer_restore(&copy).checked()?;
+    assert_eq!(sc.file("automatic-keys"), sb.file("automatic-keys"));
+    c.set_auto_receive(true, true).checked()?;
+    c.receive_stateless_with_output(&s1, 0).checked()?;
+    assert_eq!(c.transfer_snapshot(|_| None, std::iter::empty()).checked()?.automatic_blocks.len(), 2);
+    // a disk that does not take them stops the restore
+    let sd = Sim::new();
+    let mut d = create(&sd, 2)?;
+    sd.set_fault(Some(Fault::Fail(sd.ops())));
+    assert!(d.transfer_restore(&copy).is_err());
     Ok(())
 }

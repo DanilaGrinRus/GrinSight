@@ -49,6 +49,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             keys_elsewhere: false,
             mined_in_history: Default::default(),
             history_checked: Default::default(),
+            automatic_keys: Default::default(),
         };
         let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
@@ -98,6 +99,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             keys_elsewhere: false,
             mined_in_history: Default::default(),
             history_checked: Default::default(),
+            automatic_keys: Default::default(),
         };
         let recovered = opened.guard.recovery_required();
         if recovered {
@@ -176,20 +178,69 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// record, not from that number.
     pub(crate) fn next_key_path(&self) -> Result<(u32, u32, KeyPath), CoreError> {
         let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
-        Ok((branch, index, self.new_standard_key(false)?))
+        Ok((branch, index, self.new_standard_key()?))
     }
 
     /// A standard key that no output or record of this wallet uses, and that is
     /// not the parent of a branch.
-    pub(crate) fn new_standard_key(&self, automatic: bool) -> Result<KeyPath, CoreError> {
+    pub(crate) fn new_standard_key(&self) -> Result<KeyPath, CoreError> {
         for _ in 0..16 {
-            let path = KeyPath::standard_random(self.st.account, automatic).map_err(|_| CoreError::Rng)?;
+            let path = KeyPath::standard_random(self.st.account).map_err(|_| CoreError::Rng)?;
             let KeyPath::Legacy { index, .. } = path else { return Err(CoreError::Rng) };
             if self.st.branch.check_legacy_index(index).is_ok() && !self.st.key_known(&path.to_identifier().to_bytes()) {
                 return Ok(path);
             }
         }
         Err(CoreError::Rng)
+    }
+
+    /// A standard key for a reply without a record. No number is given out
+    /// twice, whatever became of the replies before: a stranger can ask for any
+    /// number of them, and two outputs alike let an old spend be sent again.
+    /// Without the record of the numbers there is no reply.
+    pub(crate) fn new_automatic_key(&self) -> Result<KeyPath, CoreError> {
+        self.with_automatic_keys(|keys| {
+            // A wallet made again from its words can meet blocks that are on the chain.
+            for _ in 0..4096 {
+                let Some(path) = keys.next(self.st.account) else {
+                    let block = keys.draw().map_err(|_| CoreError::Rng)?;
+                    self.store.append_aside(AUTOMATIC_KEYS, AUTOMATIC_ENTRY, &block.entry())
+                        .map_err(|_| CoreError::Refused(NO_KEY_RECORD))?;
+                    keys.take(block);
+                    continue;
+                };
+                if !self.st.key_known(&path.to_identifier().to_bytes()) {
+                    return Ok(path);
+                }
+            }
+            Err(CoreError::Rng)
+        })
+    }
+
+    fn with_automatic_keys<T>(&self, work: impl FnOnce(&mut fly_paycore_keys::automatic::AutomaticKeys) -> Result<T, CoreError>)
+        -> Result<T, CoreError> {
+        let mut held = self.automatic_keys.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if held.is_none() {
+            let record = self.store.read_aside(AUTOMATIC_KEYS).map_err(|_| CoreError::Refused(NO_KEY_RECORD))?;
+            *held = Some(fly_paycore_keys::automatic::AutomaticKeys::from_record(&record));
+        }
+        work(held.as_mut().ok_or(CoreError::Rng)?)
+    }
+
+    /// The blocks of numbers taken for replies without a record, for a copy.
+    pub(crate) fn automatic_blocks(&self) -> Result<Vec<u32>, CoreError> {
+        self.with_automatic_keys(|keys| Ok(keys.blocks()))
+    }
+
+    /// Takes over the blocks of a copy, for good, before anything else of it.
+    pub(crate) fn restore_automatic_blocks(&self, blocks: &[u32]) -> Result<(), CoreError> {
+        let record = fly_paycore_keys::automatic::AutomaticKeys::record_of(blocks).ok_or(CoreError::Corrupt)?;
+        if record.is_empty() { return Ok(()); }
+        let mut held = self.automatic_keys.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.store.append_aside(AUTOMATIC_KEYS, AUTOMATIC_ENTRY, &record).map_err(|_| CoreError::Refused(NO_KEY_RECORD))?;
+        // read anew, with these in it, when next needed
+        *held = None;
+        Ok(())
     }
 
     /// Make the counter of the standard keys `m/0/0/n` known, or move it up.

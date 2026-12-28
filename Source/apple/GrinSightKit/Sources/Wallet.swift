@@ -749,6 +749,8 @@ public struct Wallet: Sendable {
         let nano: String
         /// `false`: on a path other wallets do not look at.
         public let standard: Bool?
+        /// It was spent before and is on the chain again.
+        public var returned = false
         public var id: String { commit }
         public var canBeSpent: Bool { state == "spendable" }
     }
@@ -765,7 +767,7 @@ public struct Wallet: Sendable {
         let list = try Rules.call("view.outputs", ["outputs": all["outputs"]]).array.compactMap { row -> Coin? in
             guard let commit = row["commit"].filled else { return nil }
             return Coin(commit: commit, amountText: row["amount_text"].string ?? "", height: row["height"].uint,
-                        state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool)
+                        state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool, returned: row["returned"].isTrue)
         }
         return Coins(list: list, standardReady: all["standard_ready"].isTrue)
     }
@@ -1120,7 +1122,17 @@ public struct Wallet: Sendable {
         public let overflow: Bool
         /// The message by which the next person is let in.
         public let next: String?
-        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil)
+        /// The listing is the owner's: a conversation can be removed here.
+        public let own: Bool
+        /// Nobody is let in until so many conversations are removed.
+        public let excess: UInt64
+        /// The first who waits: the message, and what it says.
+        public let waiter: Waiter?
+        public struct Waiter: Sendable, Equatable {
+            public let id: String
+            public let text: String
+        }
+        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil, own: false, excess: 0, waiter: nil)
     }
 
     /// The conversations about a listing. The wallet gives the messages of one
@@ -1137,7 +1149,12 @@ public struct Wallet: Sendable {
             return Dialog(id: id, name: Rules.clean(thread["name"].string ?? "", as: .name).text, lines: thread["messages"].array.compactMap { Self.line($0, network: network) },
                           person: person, older: thread["before"].uint)
         }
-        return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled)
+        return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled,
+                       own: read["own"].isTrue, excess: read["to_remove"].uint ?? 0,
+                       waiter: read["next_waiting"]["id"].filled.map { id in
+                           let words = read["next_waiting"]["kind"].string == "text" ? read["next_waiting"]["text"].string ?? "" : ""
+                           return Dialogs.Waiter(id: id, text: Rules.clean(words, as: .message).text)
+                       })
     }
 
     private static func line(_ row: JSONValue, network: Network) -> Dialog.Line? {

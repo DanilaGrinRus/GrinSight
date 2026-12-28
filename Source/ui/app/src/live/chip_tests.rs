@@ -6,7 +6,7 @@ fn changing_the_payment_outputs_requires_new_consent() -> Result<(), Box<dyn std
     let app = App::new()?;
     wire_more(&app);
     let marked = |commit: &str| OutRow {
-        commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None, key_index: None,
+        commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None, key_index: None, returned: false,
     };
     let first = marked("aa");
     let second = marked("bb");
@@ -51,7 +51,7 @@ fn closing_a_send_sheet_forgets_its_selected_outputs() -> Result<(), Box<dyn std
     wire_more(&app);
     with(|f| {
         f.outputs = vec![OutRow {
-            commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None, key_index: None,
+            commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None, key_index: None, returned: false,
         }];
         f.picked.clear();
     });
@@ -78,7 +78,7 @@ fn held_money_is_said_in_a_line_of_its_own() {
     // O51: what the owner marked is said first
     assert_eq!(held_line(1_000_000_000, 0, 5_000_000_000), "5.00 GRIN marked “not to be spent” · 1.00 GRIN held by a payment under way");
     // O51, K195: the choice for a payment, as the wallet is asked
-    let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None, key_index: None };
+    let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None, key_index: None, returned: false };
     let outs = [out("aa", "spendable", false), out("bb", "spendable", true), out("cc", "reserved", false)];
     let pick = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<std::collections::BTreeSet<String>>();
     assert_eq!(chosen_params(&outs, &pick(&[]), true), Ok(None), "nothing chosen: the wallet chooses");

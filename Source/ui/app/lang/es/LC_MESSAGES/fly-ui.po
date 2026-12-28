@@ -12625,3 +12625,30 @@ msgstr "Tor dejó de responder. El monedero encontró otro camino por sí solo: 
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "La copia no contiene su elección actual sobre la recepción automática."
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "Ha vuelto una moneda ya gastada"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "Llegó un pago a una clave que este monedero ya había usado y gastado. La transacción antigua que la gastó puede enviarse otra vez, y esta moneda iría entonces a su antiguo destinatario. Su próximo pago la gasta primero, salvo que la haya excluido del gasto o valga menos que su comisión. También puede encontrarla en «Gestionar monedas», con la marca «volvió tras haberse gastado», y moverla a una clave nueva."
+
+msgid "Remove the conversation"
+msgstr "Eliminar la conversación"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "¿Eliminar esta conversación de este dispositivo? La persona no recibe ningún aviso."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "Hay demasiadas conversaciones abiertas. Para dejar entrar a la siguiente persona, elimine: {}."
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "volvió tras haberse gastado"
+
+msgid "Decline this request? The person is not told."
+msgstr "¿Rechazar esta solicitud? La persona no recibe ningún aviso."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "El trato con esta persona sigue en «Todos los tratos»."

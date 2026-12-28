@@ -1,19 +1,27 @@
-//! One contact's Nostr session: gift-wrapped payment and chat messages sealed
-//! offline, published to one relay over Tor (or a chosen direct route) and
-//! received from it. Storage of what is sent and received is the caller's.
-//! The mailbox coordinates sessions across relays and hands messages to the wallet.
-use std::{collections::{HashSet, VecDeque}, time::Duration};
+//! Nostr sessions: gift-wrapped payment and chat messages sealed offline,
+//! published to a relay over Tor (or a chosen direct route) and received from
+//! it. One [`RelayInbox`] per relay serves all contacts of a profile. Storage of
+//! what is sent and received is the caller's.
+//! The mailbox coordinates relays and hands messages to the wallet.
+use std::{collections::VecDeque, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
-use ::nostr::prelude::{ClientMessage, Event, EventId, EventBuilder, Filter, Keys, Kind, PublicKey, RelayMessage,
-    SubscriptionId, Tag, Timestamp, UnsignedEvent, Url, ClientAuthentication, RelayUrl};
+use ::nostr::prelude::{Event, EventId, EventBuilder, Keys, Kind, PublicKey, RelayMessage,
+    Tag, Tags, Timestamp, UnsignedEvent, Url, ClientAuthentication, RelayUrl};
 use futures_util::future::BoxFuture as BoxedFuture;
-use nostr_sdk::client::{Client, ClientBuilder, ClientNotification, ReqTarget};
+use nostr_sdk::client::{ClientBuilder, ClientNotification};
 use nostr_sdk::relay::{Relay, RelayStatus};
 use tokio::sync::broadcast;
-use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
+use super::{protocol, tor_transport};
 
+mod inbox;
 pub mod invitations;
+#[cfg(any(test, feature = "loopback-testing"))]
+mod one_contact;
+
+pub use inbox::{Audience, RelayInbox};
+#[cfg(any(test, feature = "loopback-testing"))]
+pub use one_contact::ContactSession;
 
 // Tokio and the SDK may reach the same deadline in either order.
 fn sdk_failure(kind: nostr_sdk::error::ErrorKind, fallback: SessionError) -> SessionError {
@@ -46,11 +54,17 @@ pub async fn measure_direct_wss(url: &Url, budget: Duration) -> bool {
 }
 
 const MAX_WAIT: Duration = Duration::from_secs(120);
-const DELIVERY_TTL_SECS: u64 = 15 * 60;
 /// Longest delivery window a message may ask for: a week.
 pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
+/// Opened messages of one contact that wait to be read; the rest stays at the relay.
 const MAX_PENDING: usize = 256;
-const MAX_SEEN: usize = 4096;
+/// What a relay sent and the reader has not taken from the library yet. The
+/// reader takes it at once, so this fills only when the device cannot keep up.
+/// Counted, not weighed: an event takes two places of up to 128 KB each.
+const LIBRARY_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(1024).unwrap();
+/// Ids that were read, of one contact: no fewer than a whole list can hold, or
+/// asking for the list again would bring the first of them back.
+const MAX_SEEN: usize = 4 * MAX_PENDING * (MAX_PAGES + 1);
 /// A relay answers with its newest events only, as many as it allows. An
 /// answer shorter than this is taken for the whole inbox; after a longer one
 /// the older events are asked for as well, page by page.
@@ -146,21 +160,11 @@ pub(super) fn session_builder(keys: Option<Keys>) -> ClientBuilder {
     let mut limits = nostr_sdk::relay::RelayLimits::default();
     limits.messages.max_size = Some(MAX_ENVELOPE_JSON as u32 + 1024);
     limits.events.max_size = Some(MAX_ENVELOPE_JSON as u32);
-    let builder = ClientBuilder::new().relay_limits(limits);
+    let builder = ClientBuilder::new().relay_limits(limits).notification_channel_size(LIBRARY_QUEUE);
     match keys {
         Some(keys) => builder.authenticator(MeteredSigner::new(keys)),
         None => builder,
     }
-}
-
-/// Whether an event sent under the session's subscription is what was asked
-/// for and of a size a real envelope can have: a gift wrap that names this
-/// key, with content `verified_unwrap` would look at. Anything else is
-/// dropped before it is queued and counts for nothing.
-fn wanted(event: &Event, me: &PublicKey) -> bool {
-
-    event.kind == Kind::GiftWrap && event.content.len() <= protocol::MAX_WRAP_CONTENT
-        && event.tags.public_keys().any(|key| key == *me) && event.as_json().len() <= MAX_ENVELOPE_JSON
 }
 
 /// Longest part of a relay's own words kept in a [`Note`].
@@ -185,19 +189,20 @@ pub struct ReceivedMessage {
     envelope_id: EventId,
     sender: PublicKey,
     rumor: UnsignedEvent,
-    event: Event,
+    /// The tags of the envelope: a deadline can be there too.
+    outside: Tags,
 }
 
 impl ReceivedMessage {
     /// Whether the authenticated envelope may still be offered for delivery.
     /// Historical records remain readable after their delivery window.
     pub fn deliverable_at(&self, now: u64) -> bool {
-        not_expired(&self.event, now) && tags_not_expired(&self.rumor.tags, now)
+        tags_not_expired(&self.outside, now) && tags_not_expired(&self.rumor.tags, now)
     }
 
     /// The first declared expiry in the authenticated envelope or rumor.
     pub fn delivery_deadline(&self) -> Option<u64> {
-        [self.event.tags.expiration(), self.rumor.tags.expiration()]
+        [self.outside.expiration(), self.rumor.tags.expiration()]
             .into_iter()
             .flatten()
             .map(|timestamp| timestamp.as_secs())
@@ -214,22 +219,6 @@ impl ReceivedMessage {
 pub struct PreparedMessage {
     pub(super) event: Event,
     pub(super) expires_at: u64,
-}
-
-pub struct ContactSession {
-    client: Client,
-    keys: Keys,
-    /// `None` for an inbox of contact requests, which may come from anyone.
-    contact: Option<PublicKey>,
-    relay: Url,
-    subscription: SubscriptionId,
-    incoming: broadcast::Receiver<ClientNotification>,
-    pending: VecDeque<Event>,
-    uncommitted: Option<ReceivedMessage>,
-    deferred: HashSet<EventId>,
-    relay_state: Relay,
-    seen: HashSet<EventId>,
-    seen_order: VecDeque<EventId>,
 }
 
 fn valid_timeout(timeout: Duration) -> bool { !timeout.is_zero() && timeout <= MAX_WAIT }
@@ -249,103 +238,26 @@ fn tags_not_expired(tags: &::nostr::prelude::Tags, now: u64) -> bool {
     }
 }
 
-/// The public key on a gift wrap is ephemeral. Only a verified inner
-/// message can be credited to this contact. Keep the usual short backlog
-/// lazy and pay for authentication during subscription only under pressure.
-#[derive(Default)]
-struct Backlog {
-    pending: VecDeque<Event>,
-    verified: VecDeque<u64>,
-    under_pressure: bool,
-}
-
-impl Backlog {
-    /// Without a contact only contact requests are kept, from any sender.
-    async fn push(&mut self, event: Event, keys: &Keys, contact: Option<&PublicKey>) {
-
-        if event.kind != Kind::GiftWrap || event.content.len() > protocol::MAX_WRAP_CONTENT
-            || !not_expired(&event, Timestamp::now().as_secs())
-            || event.tags.public_keys().ne(std::iter::once(keys.public_key()))
-            || event.as_json().len() > MAX_ENVELOPE_JSON
-        {
-            return;
-        }
-        if !self.under_pressure && self.pending.len() < MAX_PENDING {
-            self.pending.push_back(event);
-            return;
-        }
-        if !self.under_pressure {
-            self.under_pressure = true;
-            for old in std::mem::take(&mut self.pending) {
-                self.admit(old, keys, contact).await;
-            }
-        }
-        self.admit(event, keys, contact).await;
-    }
-
-    async fn admit(&mut self, event: Event, keys: &Keys, contact: Option<&PublicKey>) {
-        if self.pending.iter().any(|old| old.id == event.id) { return; }
-        // The outer timestamp is deliberately randomized by NIP-59.
-        let created = if let Some(contact) = contact {
-            let Ok(message) = unwrap_from_contact(keys, &event, contact).await else { return };
-            if !tags_not_expired(&message.rumor.tags, Timestamp::now().as_secs()) { return; }
-            message.rumor.created_at.as_secs()
-        } else {
-            let Some(request) = invitations::open(keys, &event).await else { return };
-            request.created
-        };
-        if self.pending.len() == MAX_PENDING {
-            let Some((index, &oldest)) = self.verified.iter().enumerate().min_by_key(|(_, time)| **time) else { return };
-            if created <= oldest { return; }
-            self.verified.remove(index);
-            self.pending.remove(index);
-        }
-        self.verified.push_back(created);
-        self.pending.push_back(event);
-    }
-}
-
-/// What the relay has listed so far: which events, and how far back.
-#[derive(Default)]
-struct Listing {
-    ids: HashSet<EventId>,
-    oldest: Option<u64>,
-    /// Events in the answer now being read.
-    page: usize,
-}
-
-impl Listing {
-    /// Take note of an event; `false` if it was listed before, or is more
-    /// than all the pages asked for can hold.
-    fn add(&mut self, event: &Event) -> bool {
-        self.page = self.page.saturating_add(1);
-        if self.ids.len() >= 4 * MAX_PENDING * (MAX_PAGES + 1) { return false; }
-        let at = event.created_at.as_secs();
-        self.oldest = Some(self.oldest.map_or(at, |oldest| oldest.min(at)));
-        self.ids.insert(event.id)
-    }
-}
-
-impl ContactSession {
+impl RelayInbox {
     /// Connect for an explicitly direct messenger. Cleartext WebSocket is
     /// limited to a local test relay; onion names must never reach system DNS.
-    pub async fn connect_direct_chat(keys: Keys, contact: impl Into<Option<PublicKey>>, endpoint: &str, timeout: Duration, note: &Note)
+    pub async fn connect_direct_chat(keys: Keys, audience: Audience, endpoint: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        Self::connect_chat_route(keys, contact.into(), endpoint, timeout, note, None).await
+        Self::connect_chat_route(keys, audience, endpoint, timeout, note, None).await
     }
 
     /// Send the relay hostname to an explicitly configured SOCKS5 proxy.
-    pub async fn connect_proxy_chat(keys: Keys, contact: impl Into<Option<PublicKey>>, endpoint: &str, timeout: Duration, note: &Note, proxy: std::net::SocketAddr)
+    pub async fn connect_proxy_chat(keys: Keys, audience: Audience, endpoint: &str, timeout: Duration, note: &Note, proxy: std::net::SocketAddr)
         -> Result<Self, SessionError> {
-        Self::connect_chat_route(keys, contact.into(), endpoint, timeout, note, Some(proxy)).await
+        Self::connect_chat_route(keys, audience, endpoint, timeout, note, Some(proxy)).await
     }
 
-    async fn connect_chat_route(keys: Keys, contact: Option<PublicKey>, endpoint: &str, timeout: Duration, note: &Note, proxy: Option<std::net::SocketAddr>)
+    async fn connect_chat_route(keys: Keys, audience: Audience, endpoint: &str, timeout: Duration, note: &Note, proxy: Option<std::net::SocketAddr>)
         -> Result<Self, SessionError> {
         let url = Url::parse(endpoint).map_err(|_| SessionError::InvalidInput)?;
         let host = url.host_str().ok_or(SessionError::InvalidInput)?;
         let loopback = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
-        if !valid_timeout(timeout) || contact == Some(keys.public_key()) || !url.username().is_empty()
+        if !valid_timeout(timeout) || audience.includes(&keys.public_key()) || !url.username().is_empty()
             || url.password().is_some() || url.fragment().is_some() || url.query().is_some()
             || (proxy.is_none() && host.trim_end_matches('.').ends_with(".onion")) || url.port_or_known_default().is_none_or(|p| p == 0)
             || !(url.scheme() == "wss" || (url.scheme() == "ws" && loopback)) {
@@ -355,281 +267,46 @@ impl ContactSession {
         if let Some(addr) = proxy {
             builder = builder.proxy(nostr_sdk::proxy::Proxy::all(addr));
         }
-        Self::connect_client_noted(builder.build(), keys, contact, url, timeout, Some(note)).await
+        Self::open(builder.build(), keys, audience, url, timeout, Some(note)).await
     }
 
-    /// Contact identity must already be authenticated by the caller.
-    pub async fn connect(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
+    /// Connect through Tor. Contacts must already be authenticated by the
+    /// caller. `note` is left with how far it got and what the relay said
+    /// (see [`Note`]).
+    pub async fn connect(tor: SharedTor, keys: Keys, audience: Audience, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        Self::connect_tor(tor, keys, Some(contact), relay, timeout, None).await
-    }
-
-    /// [`ContactSession::connect`] that also leaves in `note` how far it
-    /// got and what the relay said (see [`Note`]).
-    pub async fn connect_noted(tor: SharedTor, keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration, note: &Note)
-        -> Result<Self, SessionError> {
-        Self::connect_tor(tor, keys, contact.into(), relay, timeout, Some(note)).await
-    }
-
-    async fn connect_tor(tor: SharedTor, keys: Keys, contact: Option<PublicKey>, relay: &str, timeout: Duration,
-        note: Option<&Note>) -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == Some(keys.public_key()) { return Err(SessionError::InvalidInput); }
+        if !valid_timeout(timeout) || audience.includes(&keys.public_key()) { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
         let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client_noted(client, keys, contact, relay, timeout, note).await
+        Self::open(client, keys, audience, relay, timeout, Some(note)).await
     }
 
-    #[cfg(any(test, feature = "loopback-testing"))]
-    async fn connect_client(client: Client, keys: Keys, contact: impl Into<Option<PublicKey>>, relay: Url, timeout: Duration)
+    #[cfg(feature = "loopback-testing")]
+    fn loopback_relay(keys: &Keys, audience: &Audience, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
+        if !valid_timeout(timeout) || audience.includes(&keys.public_key()) { return Err(SessionError::InvalidInput); }
+        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
+        let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
+        if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
+        Ok(relay)
+    }
+
+    /// A test inbox limited to `ws://` with a numeric loopback address.
+    #[cfg(feature = "loopback-testing")]
+    pub async fn connect_loopback(keys: Keys, audience: Audience, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
-        Self::connect_client_noted(client, keys, contact.into(), relay, timeout, None).await
+        let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
+        Self::open(session_builder(None).build(), keys, audience, relay, timeout, None).await
     }
 
-    /// Report progress and relay responses when a note is supplied.
-    /// When a relay requests authentication (NIP-42), answer with the
-    /// profile's key and repeat the subscription within the same deadline.
-    async fn connect_client_noted(client: Client, keys: Keys, contact: Option<PublicKey>, relay: Url, timeout: Duration,
-        note: Option<&Note>) -> Result<Self, SessionError> {
-        let mut incoming = client.raw_notifications();
-        client.add_relay(relay.as_str()).await.map_err(|_| SessionError::ConnectionFailed)?;
-        set_note(note, "connecting to the relay", "");
-        tokio::time::timeout(timeout, client.try_connect_relay(relay.as_str(), timeout)).await
-            .map_err(|_| SessionError::Timeout)?
-            .map_err(|err| {
-                if let Some(stage) = tor_transport::connection_stage(&err) {
-                    set_note(note, stage, "");
-                }
-                sdk_failure(err.kind(), SessionError::ConnectionFailed)
-            })?;
-        let relay_state = client.relay(relay.as_str()).await
-            .map_err(|_| SessionError::ConnectionFailed)?.ok_or(SessionError::ConnectionFailed)?;
-        ensure_active(&relay_state)?;
-        set_note(note, "subscribing", "");
-        let filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key()).limit(4 * MAX_PENDING);
-        let output = tokio::time::timeout(timeout, client.subscribe(ReqTarget::single(relay.as_str(), [filter.clone()]))).await
-            .map_err(|_| SessionError::Timeout)?
-            .map_err(|err| sdk_failure(err.kind(), SessionError::SubscriptionFailed))?;
-        if output.success.len() != 1 {
-            set_note(note, "the relay did not take the subscription", output.failed.values().next().map_or("", String::as_str));
-            return Err(SessionError::SubscriptionFailed);
-        }
-        set_note(note, "waiting for the relay's stored events", "");
-        let subscription = output.value;
-        let mut backlog = Backlog::default();
-        let mut listing = Listing::default();
-        // Set once the relay has asked for authentication: when to send the
-        // subscription again, and the pause that led there. The client
-        // answers the challenge by itself; whether it also repeats the
-        // subscription is not relied on.
-        let mut again: Option<(tokio::time::Instant, Duration)> = None;
-        let mut auth_rounds = 0usize;
-        tokio::time::timeout(timeout, async {
-            loop {
-                ensure_active(&relay_state)?;
-                let received = match again {
-                    None => incoming.recv().await,
-                    Some((at, pause)) => match tokio::time::timeout_at(at, incoming.recv()).await {
-                        Ok(received) => received,
-                        Err(_) => {
-                            let next = pause.saturating_mul(2).min(AUTH_RESUBSCRIBE_MAX);
-                            again = Some((tokio::time::Instant::now().checked_add(next).ok_or(SessionError::Timeout)?, next));
-                            // the relay starts over; so does the backlog
-                            backlog = Backlog::default();
-                            listing = Listing::default();
-                            // The SDK rejects a second subscription with an existing ID.
-                            // Repeat just the REQ while keeping the tracked subscription.
-                            let request = ClientMessage::req(subscription.clone(), [filter.clone()]);
-                            relay_state.send_msg(request).await.map_err(|_| SessionError::SubscriptionFailed)?;
-                            continue;
-                        }
-                    },
-                };
-                match relay_message(received.map_err(recv_error)?)? {
-                    Some(RelayMessage::EndOfStoredEvents(id))
-                        if id.as_ref() == &subscription => return Ok(()),
-                    Some(RelayMessage::Event { subscription_id, event })
-                        if subscription_id.as_ref() == &subscription => {
-                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, contact.as_ref()).await; }
-                    },
-                    Some(RelayMessage::Closed { subscription_id, message })
-                        if subscription_id.as_ref() == &subscription => {
-                        if message.starts_with("auth-required:") {
-                            auth_rounds += 1;
-                            if auth_rounds > MAX_AUTH_ROUNDS {
-                                set_note(note, "the relay keeps asking for authentication", &message);
-                                return Err(SessionError::SubscriptionFailed);
-                            }
-                            set_note(note, "the relay asked for authentication and has not reopened the subscription", &message);
-                            if again.is_none() {
-                                again = Some((tokio::time::Instant::now().checked_add(AUTH_RESUBSCRIBE).ok_or(SessionError::Timeout)?, AUTH_RESUBSCRIBE));
-                            }
-                            continue;
-                        }
-                        set_note(note, "the relay closed the subscription", &message);
-                        return Err(SessionError::SubscriptionFailed);
-                    },
-                    _ => (),
-                }
-            }
-        }).await.map_err(|_| SessionError::Timeout)??;
-        // Pages that do not come leave the session with what the relay did list.
-        let deadline = tokio::time::Instant::now().checked_add(PAGES_WAIT.min(timeout)).ok_or(SessionError::Timeout)?;
-        let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
-        let mut asked = None;
-        for _ in 0..MAX_PAGES {
-            let Some(oldest) = listing.oldest.filter(|oldest| listing.page >= FULL_PAGE && *oldest > since) else { break };
-            // Events of one second can be split between two pages, so that
-            // second is asked for again, and stepped over only the next time.
-            let until = if asked == Some(oldest) { oldest.saturating_sub(1) } else { oldest };
-            asked = Some(oldest);
-            let known = listing.ids.len();
-            listing.page = 0;
-            let older = filter.clone().since(Timestamp::from_secs(since)).until(Timestamp::from_secs(until));
-            let request = client.subscribe(ReqTarget::single(relay.as_str(), [older]));
-            let Ok(Ok(output)) = tokio::time::timeout_at(deadline, request).await else { break };
-            let page = output.value;
-            let whole = loop {
-                // Only the wait is cut short: an event being taken in is not lost.
-                let Ok(received) = tokio::time::timeout_at(deadline, incoming.recv()).await else { break false };
-                match relay_message(received.map_err(recv_error)?)? {
-                    Some(RelayMessage::EndOfStoredEvents(id)) if id.as_ref() == &page => break true,
-                    // new mail can come under the first subscription meanwhile
-                    Some(RelayMessage::Event { subscription_id, event })
-                        if subscription_id.as_ref() == &page || subscription_id.as_ref() == &subscription => {
-                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, contact.as_ref()).await; }
-                    },
-                    Some(RelayMessage::Closed { subscription_id, .. }) if subscription_id.as_ref() == &page => break false,
-                    Some(RelayMessage::Closed { subscription_id, message }) if subscription_id.as_ref() == &subscription => {
-                        set_note(note, "the relay closed the subscription", &message);
-                        return Err(SessionError::SubscriptionFailed);
-                    },
-                    _ => (),
-                }
-            };
-            let _ = tokio::time::timeout(Duration::from_secs(1), client.unsubscribe(&page)).await;
-            if !whole || (listing.ids.len() == known && until < oldest) { break; }
-        }
-        set_note(note, "", "");
-        ensure_active(&relay_state)?;
-        Ok(Self { client, keys, contact, relay, subscription, incoming, pending: backlog.pending, uncommitted: None,
-            deferred: HashSet::new(), relay_state,
-            seen: HashSet::new(), seen_order: VecDeque::new() })
-    }
-
-    /// Create an encrypted v2 envelope; no network request is made here.
-    pub async fn prepare(&self, text: &str) -> Result<PreparedMessage, SessionError> {
-        seal_chat(&self.keys, self.contact.ok_or(SessionError::InvalidInput)?, text, Duration::from_secs(DELIVERY_TTL_SECS)).await
-    }
-
-    /// Format a Goblin-compatible rumor around one supplied armor block.
-    /// This checks only its textual framing, not slate validity, recipient,
-    /// wallet authorization or replay safety. It performs no network I/O and
-    /// must not be used to enable payments without those independent checks.
-    #[cfg(test)]
-    pub async fn prepare_payment_rumor(&self, armor: &str, note: Option<&str>) -> Result<PreparedMessage, SessionError> {
-        seal_payment(&self.keys, self.contact.ok_or(SessionError::InvalidInput)?, armor, note, Duration::from_secs(DELIVERY_TTL_SECS)).await
-    }
-
-    /// Convenience for text-only experiments. This immediately acknowledges in
-    /// memory and must not be used to process or persist incoming payments.
-    pub async fn receive(&mut self, timeout: Duration) -> Result<String, SessionError> {
-        Ok(self.receive_message(timeout).await?.rumor.content)
-    }
-
-    /// Text-only convenience; immediately acknowledges in memory. Payment
-    /// processing must use `receive_pending` and durably store before ack.
-    pub async fn receive_message(&mut self, timeout: Duration) -> Result<ReceivedMessage, SessionError> {
-        let message = self.receive_pending(timeout).await?;
-        self.acknowledge_received(message.envelope_id)?;
-        Ok(message)
-    }
-
-    /// Return one authenticated message repeatedly until explicitly acked.
-    /// The caller must first durably store it and its processing identity. This
-    /// in-memory retry is not persistence, exactly-once delivery, anti-rollback
-    /// or permission to sign. A relay may delete an event while disconnected.
-    pub async fn receive_pending(&mut self, timeout: Duration) -> Result<ReceivedMessage, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        if let Some(message) = &self.uncommitted { return Ok(message.clone()); }
-        tokio::time::timeout(timeout, async {
-            loop {
-                // Do not remove an event across an await: cancellation while
-                // decrypting must leave it available for another attempt.
-                if let Some(event) = self.pending.front().cloned() {
-                    let message = self.accept_event(&event).await;
-                    self.pending.pop_front();
-                    if let Some(message) = message {
-                        self.uncommitted = Some(message.clone());
-                        return Ok(message);
-                    }
-                    continue;
-                }
-                ensure_active(&self.relay_state)?;
-                match relay_message(self.incoming.recv().await.map_err(recv_error)?)? {
-                    Some(RelayMessage::Event { subscription_id, event })
-                        if subscription_id.as_ref() == &self.subscription => {
-                        if !wanted(&event, &self.keys.public_key()) { continue; }
-                        self.pending.push_back(event.into_owned());
-                    },
-                    Some(RelayMessage::Closed { subscription_id, .. })
-                        if subscription_id.as_ref() == &self.subscription => return Err(SessionError::SubscriptionFailed),
-                    _ => (),
-                }
-            }
-        }).await.map_err(|_| SessionError::Timeout)?
-    }
-
-    async fn accept_event(&mut self, event: &Event) -> Option<ReceivedMessage> {
-        if self.seen.contains(&event.id) || self.deferred.contains(&event.id)
-            || !not_expired(event, Timestamp::now().as_secs()) { return None; }
-        let opened = unwrap_from_contact(&self.keys, event, self.contact.as_ref()?).await.ok()?;
-        // a deadline the sender put inside the sealed part (see `seal_payment`)
-        if !tags_not_expired(&opened.rumor.tags, Timestamp::now().as_secs()) { return None; }
-        Some(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, event: event.clone() })
-    }
-
-    /// The SDK reconnects in the background. This is connection state only,
-    /// never evidence that a message has been accepted or delivered.
-    pub fn connected(&self) -> bool { self.relay_state.status().is_connected() }
-
-    /// Transfer retry responsibility to a bounded mailbox queue. The caller
-    /// must hold the authenticated message until done or expired. This does
-    /// not add the ID to the acknowledged set or send anything on the wire.
-    pub fn defer_received(&mut self, id: EventId) -> Result<(), SessionError> {
-        if self.uncommitted.as_ref().map(|m| m.envelope_id) != Some(id)
-            || self.deferred.len() >= MAX_DEFERRED {
-            return Err(SessionError::InvalidInput);
-        }
-        self.deferred.insert(id);
-        self.uncommitted = None;
-        Ok(())
-    }
-
-    /// Call only after the exact message has been committed to durable storage.
-    /// This API cannot verify that commitment or prevent storage rollback.
-    pub fn acknowledge_received(&mut self, id: EventId) -> Result<(), SessionError> {
-        if self.uncommitted.as_ref().map(|message| message.envelope_id) == Some(id) {
-            self.uncommitted = None;
-        } else if !self.deferred.remove(&id) {
-            return Err(SessionError::InvalidInput);
-        }
-        self.remember(id);
-        Ok(())
-    }
-
-    fn remember(&mut self, id: EventId) {
-        if self.seen.len() == MAX_SEEN {
-            if let Some(oldest) = self.seen_order.pop_front() { self.seen.remove(&oldest); }
-        }
-        self.seen.insert(id);
-        self.seen_order.push_back(id);
-    }
-
-    pub async fn close(self) {
-        // A failed CLOSE must not prevent disconnecting the underlying socket.
-        let _ = self.client.unsubscribe(&self.subscription).await;
-        self.client.disconnect().await;
+    /// [`RelayInbox::connect_loopback`] with the client built as the
+    /// product builds it (it signs with the profile's key, so it can answer
+    /// a relay's authentication challenge) and with a [`Note`].
+    #[cfg(feature = "loopback-testing")]
+    pub async fn connect_loopback_noted(keys: Keys, audience: Audience, relay: &str, timeout: Duration, note: &Note)
+        -> Result<Self, SessionError> {
+        let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
+        Self::open(session_builder(Some(keys.clone())).build(), keys, audience, relay, timeout, Some(note)).await
     }
 }
 
@@ -708,72 +385,6 @@ fn checked_envelope(envelope_json: &str, contact: PublicKey) -> Result<Event, Se
     Ok(event)
 }
 
-impl ContactSession {
-    /// Publish an envelope the caller stored, byte for byte: the event is
-    /// parsed and checked, never rebuilt, so every retry carries the same
-    /// event id. `RelayAccepted` means acceptance by this relay, not delivery
-    /// and not payment; `Unknown` covers every send error and timeout.
-    pub async fn publish_envelope(&self, envelope_json: &str, deadline: u64, timeout: Duration) -> Result<Publication, SessionError> {
-        self.publish_envelope_noted(envelope_json, deadline, timeout, None).await
-    }
-
-    /// `deadline` (Unix seconds) is the one the caller kept with the
-    /// envelope; the envelope itself does not show it.
-    ///
-    /// [`ContactSession::publish_envelope`] that also leaves in `note` why
-    /// the relay did not accept: its own answer, or that there was none.
-    pub async fn publish_envelope_noted(&self, envelope_json: &str, deadline: u64, timeout: Duration, note: Option<&Note>)
-        -> Result<Publication, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let event = checked_envelope(envelope_json, self.contact.ok_or(SessionError::InvalidInput)?)?;
-        let now = Timestamp::now().as_secs();
-        if now >= deadline { return Err(SessionError::Expired); }
-        let bounded = timeout.min(Duration::from_secs(deadline.saturating_sub(now)));
-        let result = tokio::time::timeout(bounded, self.client.send_event(&event).to([self.relay.as_str()])).await;
-        Ok(match result {
-            Ok(Ok(output)) if output.value == event.id && output.success.len() == 1
-                && output.success.values().all(|status| status.is_ack()) => { set_note(note, "", ""); Publication::RelayAccepted },
-            Ok(Ok(output)) => {
-                set_note(note, "the relay did not accept the message", output.failed.values().next().map_or("", String::as_str));
-                Publication::Unknown
-            },
-            Ok(Err(_)) => { set_note(note, "the message could not be sent to the relay", ""); Publication::Unknown },
-            Err(_) => { set_note(note, "the relay did not answer in time", ""); Publication::Unknown },
-        })
-    }
-
-    #[cfg(feature = "loopback-testing")]
-    fn loopback_relay(keys: &Keys, contact: Option<PublicKey>, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
-        if !valid_timeout(timeout) || contact == Some(keys.public_key()) { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
-        if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
-        Ok(relay)
-    }
-
-    /// A test session limited to `ws://` with a numeric loopback address.
-    #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback(keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration)
-        -> Result<Self, SessionError> {
-        let contact = contact.into();
-        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
-        let client = session_builder(None).build();
-        Self::connect_client(client, keys, contact, relay, timeout).await
-    }
-
-    /// [`ContactSession::connect_loopback`] with the client built as the
-    /// product builds it (it signs with the profile's key, so it can answer
-    /// a relay's authentication challenge) and with a [`Note`].
-    #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback_noted(keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration, note: &Note)
-        -> Result<Self, SessionError> {
-        let contact = contact.into();
-        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
-        let client = session_builder(Some(keys.clone())).build();
-        Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::checked::{Checked, TestResult};
@@ -783,6 +394,11 @@ mod tests {
     use futures_util::Sink;
     use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
     use tokio::sync::mpsc::{self, UnboundedSender};
+    use super::super::verified_unwrap::unwrap_from_contact;
+    use super::inbox::open_message;
+    use ::nostr::prelude::ClientMessage;
+
+    fn held(session: &ContactSession) -> usize { session.inbox().waiting().0 }
 
     #[test]
     fn sdk_and_outer_deadlines_have_the_same_outcome() {
@@ -1005,11 +621,11 @@ mod tests {
         let alice = Keys::generate(); let bob = Keys::generate();
         let valid = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
         let mut tampered = valid.clone(); tampered.content.push('x');
+        assert!(open_message(&bob, &tampered).await.is_none());
         let relay = FakeRelay { backlog: vec![valid.clone(), valid], ..Default::default() };
         let client = ClientBuilder::new().websocket_transport(relay).build();
         let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
             Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert!(session.accept_event(&tampered).await.is_none());
         assert_eq!(session.receive(Duration::from_secs(3)).await, Ok("known".to_owned()));
         assert_eq!(session.receive(Duration::from_millis(100)).await, Err(SessionError::Timeout));
         session.close().await;
@@ -1053,11 +669,11 @@ mod tests {
         assert_eq!(session.defer_received(two), Err(SessionError::InvalidInput));
         session.defer_received(one).checked()?;
         assert_eq!(session.receive_pending(wait).await.checked()?.envelope_id(), two);
-        assert!(session.seen.is_empty());
+        assert_eq!(session.inbox().seen(&alice.public_key()), 0);
         session.acknowledge_received(one).checked()?;
         assert_eq!(session.receive_pending(wait).await.checked()?.envelope_id(), two);
         session.acknowledge_received(two).checked()?;
-        assert_eq!(session.seen.len(), 2);
+        assert_eq!(session.inbox().seen(&alice.public_key()), 2);
         session.close().await;
         Ok(())
     }
@@ -1078,7 +694,7 @@ mod tests {
         let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog, ..Default::default() }).build();
         let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
             Url::parse("wss://relay.example").checked()?, Duration::from_secs(45)).await.checked()?;
-        assert!(session.pending.len() <= MAX_PENDING);
+        assert_eq!(held(&session), 1, "nothing of the strangers is kept");
         assert_eq!(session.receive(Duration::from_secs(5)).await, Ok("known".to_owned()));
         session.close().await;
         Ok(())
@@ -1108,52 +724,6 @@ mod tests {
             assert!(if strangers == 90 { asked == 1 } else { asked > 2 && asked <= 1 + MAX_PAGES }, "{strangers}: {asked}");
             session.close().await;
         }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn a_full_contact_backlog_keeps_the_freshest_authenticated_rumors() -> TestResult {
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let mut backlog = Backlog::default();
-        let now = Timestamp::now().as_secs();
-        for age in (0..=MAX_PENDING).rev() {
-            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, format!("notice-{age}"))
-                .tag(Tag::public_key(bob.public_key()))
-                .custom_created_at(Timestamp::from_secs(now.saturating_sub(age as u64)))
-                .finalize_unsigned(alice.public_key());
-            let event = GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice).await.checked()?;
-            backlog.push(event, &bob, Some(&alice.public_key())).await;
-        }
-        assert_eq!(backlog.pending.len(), MAX_PENDING);
-        assert_eq!(backlog.verified.len(), MAX_PENDING);
-        assert_eq!(backlog.verified.iter().max(), Some(&now));
-        assert!(!backlog.verified.contains(&now.saturating_sub(MAX_PENDING as u64)));
-        Ok(())
-    }
-
-    // Ordinary mail of a stranger must not take the place of a request.
-    #[tokio::test]
-    async fn a_full_backlog_without_a_contact_keeps_requests_of_unknown_senders() -> TestResult {
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let other = Keys::generate();
-        let week = Duration::from_secs(MAX_DELIVERY_TTL);
-        let request = seal_rumor(&alice, bob.public_key(), r#"gs-invite-v1:{"id":1}"#.to_owned(), vec![], week).await.checked()?.event;
-        let id = request.id;
-        let mut backlog = Backlog::default();
-        backlog.push(request, &bob, None).await;
-        for n in 0..=MAX_PENDING {
-            let event = seal_rumor(&other, bob.public_key(), format!("chatter {n}"), vec![], week).await.checked()?.event;
-            backlog.push(event, &bob, None).await;
-        }
-        assert_eq!(backlog.pending.iter().map(|event| event.id).collect::<Vec<_>>(), vec![id]);
-        // requests of anyone are still bounded
-        for n in 0..=MAX_PENDING {
-            let text = format!(r#"gs-invite-v1:{{"id":{n}}}"#);
-            backlog.push(seal_rumor(&other, bob.public_key(), text, vec![], week).await.checked()?.event, &bob, None).await;
-        }
-        assert_eq!(backlog.pending.len(), MAX_PENDING);
         Ok(())
     }
 
@@ -1279,12 +849,8 @@ mod tests {
         assert_eq!(session.publish_envelope(&short, short_deadline, wait).await, Err(SessionError::Expired));
         assert_eq!(session.publish_envelope(&json, now, wait).await, Err(SessionError::Expired));
         // and the recipient does not take a message whose inner deadline has passed
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let mut bobs = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert!(bobs.accept_event(&Event::from_json(&json).checked()?).await.is_some());
-        assert!(bobs.accept_event(&Event::from_json(&short).checked()?).await.is_none(), "a message past its deadline was taken");
-        bobs.close().await;
+        assert!(open_message(&bob, &Event::from_json(&json).checked()?).await.is_some());
+        assert!(open_message(&bob, &Event::from_json(&short).checked()?).await.is_none(), "a message past its deadline was taken");
         assert_eq!(published.lock().checked()?.len(), before, "a refused envelope reached the relay");
         session.close().await;
         Ok(())
@@ -1359,7 +925,7 @@ mod tests {
         let client = session_builder(Some(me.clone())).websocket_transport(relay).build();
         let began = std::time::Instant::now();
         let result = match Url::parse("wss://relay.example") {
-            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), Some(contact.public_key()), url, wait, Some(&note)).await,
+            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), contact.public_key(), url, wait, Some(&note)).await,
             Err(_) => Err(SessionError::InvalidInput),
         };
         let words = note.lock().map(|text| text.clone()).unwrap_or_default();
@@ -1382,7 +948,7 @@ mod tests {
         });
         let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
         let mut session = result.checked()?;
-        assert_eq!(session.pending.len(), 0);
+        assert_eq!(held(&session), 0);
         assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
         session.close().await;
         // 2. under our subscription: a text note, a wrap addressed to somebody else, then a real message
@@ -1396,7 +962,7 @@ mod tests {
         let live = relay.live.clone();
         let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
         let mut session = result.checked()?;
-        assert_eq!(session.pending.len(), 1, "only the wrap that names our key is held");
+        assert_eq!(held(&session), 1, "only the wrap that names our key is held");
         assert_eq!(session.receive(Duration::from_millis(500)).await.as_deref(), Ok("control"));
         // the same after the stored events: a note and a wrap for another key are not queued
         let note = EventBuilder::new(Kind::TextNote, "live note").tag(Tag::public_key(bob.public_key())).finalize(&alice).checked()?;
@@ -1423,7 +989,7 @@ mod tests {
         });
         let (result, _, _) = sec_probe_connect(relay, &bob, &alice, wait).await;
         let mut session = result.checked()?;
-        assert_eq!(session.pending.len(), 1);
+        assert_eq!(held(&session), 1);
         assert_eq!(session.receive(Duration::from_millis(500)).await.as_deref(), Ok("after the flood"));
         session.close().await;
         Ok(())
@@ -1442,32 +1008,144 @@ mod tests {
         });
         let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
         let mut session = result.checked()?;
-        assert_eq!(session.pending.len(), 1);
+        assert_eq!(held(&session), 1);
         assert_eq!(session.receive(Duration::from_secs(1)).await.as_deref(), Ok("once"));
         assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
         session.close().await;
         Ok(())
     }
 
-    // When more notifications arrive between two reads than the queue holds,
-    // some are dropped unread. That is said as `Lagged`, not as a closed
-    // connection: the relay is still there, and the caller reconnects to ask
-    // again for what it missed.
+    // A flood that comes while nobody reads takes a bounded place, does not
+    // cost the connection, and the contact's message behind it arrives.
     #[tokio::test]
-    async fn an_overrun_notification_queue_is_reported_as_lagged_not_closed() -> TestResult {
+    async fn a_flood_between_two_reads_is_let_go_and_the_contact_is_heard() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "once".to_owned(), vec![]).checked()?;
+        let stranger = sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(60_000))?;
         let relay = SecProbeHostile::new(move |sub, tx, _| { let _ = tx.send(sec_probe_eose(sub)); });
         let live = relay.live.clone();
         let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(3)).await;
         let mut session = result.checked()?;
         let (sub, tx) = live.lock().checked()?.clone().checked()?;
-        for _ in 0..20_000 { let _ = tx.send(sec_probe_frame(&sub, &event)); }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        assert!(session.connected());
-        assert_eq!(session.receive_pending(Duration::from_millis(500)).await.map(|message| message.rumor.content),
-            Err(SessionError::Lagged));
+        for n in 0..2_000 {
+            let _ = tx.send(sec_probe_frame(&sub, &stranger));
+            if n % 500 == 0 { let _ = tx.send(sec_probe_frame(&sub, &sec_probe_wrap_shell(&bob.public_key(), &format!("{n}"))?)); }
+        }
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let _ = tx.send(sec_probe_frame(&sub, &known));
+        assert_eq!(session.receive(Duration::from_secs(60)).await.as_deref(), Ok("known"));
+        assert!(session.inbox().connected());
+        assert_eq!(session.inbox().waiting(), (0, 0), "nothing of the flood is kept");
         session.close().await;
+        Ok(())
+    }
+
+    // One connection serves everybody. A contact added later gets what it
+    // sent before over the same connection, and a removed one is not heard.
+    #[tokio::test]
+    async fn one_inbox_serves_all_contacts_and_asks_again_for_a_new_one() -> TestResult {
+        let (bob, one, two, three) = (Keys::generate(), Keys::generate(), Keys::generate(), Keys::generate());
+        let make = |sender: &Keys, text: &str| super::super::wrapv3::wrap(sender, &bob.public_key(), text.to_owned(), vec![]).checked();
+        let relay = FakeRelay { backlog: vec![make(&three, "early")?, make(&one, "first")?, make(&two, "second")?], ..Default::default() };
+        let asked = relay.asked.clone();
+        let client = ClientBuilder::new().websocket_transport(relay).build();
+        let wait = Duration::from_secs(5);
+        let (a, b, c) = (one.public_key(), two.public_key(), three.public_key());
+        let inbox = RelayInbox::open(client, bob.clone(), Audience::Contacts(vec![a, b]),
+            Url::parse("wss://relay.example").checked()?, wait, None).await.checked()?;
+        assert_eq!(*asked.lock().checked()?, 1);
+        let got = inbox.receive_pending(&b, wait).await.checked()?;
+        assert_eq!(got.rumor().content, "second");
+        inbox.acknowledge_received(&b, got.envelope_id()).checked()?;
+        assert_eq!(inbox.receive_pending(&a, wait).await.checked()?.rumor().content, "first");
+        assert_eq!(inbox.receive_pending(&c, wait).await.err(), Some(SessionError::InvalidInput));
+
+        inbox.set_contacts(&[b, c]);
+        assert_eq!(inbox.receive_pending(&c, wait).await.checked()?.rumor().content, "early");
+        assert_eq!(inbox.receive_pending(&a, wait).await.err(), Some(SessionError::InvalidInput));
+        assert_eq!(inbox.receive_pending(&b, Duration::from_millis(200)).await.err(), Some(SessionError::Timeout), "what was read does not come again");
+        assert_eq!(*asked.lock().checked()?, 2);
+        inbox.close().await;
+        Ok(())
+    }
+
+    // The outer date of new mail is moved back up to two days. When it comes
+    // while older pages are read, nothing between is skipped.
+    #[tokio::test]
+    async fn new_mail_with_an_old_date_does_not_cut_the_list_short() -> TestResult {
+        let alice = Keys::generate(); let bob = Keys::generate();
+        let make = |text: &str| super::super::wrapv3::wrap(&alice, &bob.public_key(), text.to_owned(), vec![]).checked();
+        let known = make("known")?;
+        let first = known.created_at.as_secs();
+        let mut page = Vec::new();
+        for i in 0..150u64 {
+            page.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                .custom_created_at(Timestamp::from_secs(first + 10 + i)).finalize(&Keys::generate()).checked()?);
+        }
+        let live = EventBuilder::new(Kind::GiftWrap, "live").tag(Tag::public_key(bob.public_key()))
+            .custom_created_at(Timestamp::from_secs(first - 30 * 24 * 60 * 60)).finalize(&Keys::generate()).checked()?;
+        let main = Arc::new(Mutex::new(String::new()));
+        let relay = SecProbeHostile::new(move |sub, tx, number| {
+            let Ok(mut main) = main.lock() else { return };
+            match number {
+                1 => {
+                    *main = sub.to_owned();
+                    for event in &page { let _ = tx.send(sec_probe_frame(sub, event)); }
+                }
+                // the same newest second again, and new mail beside it
+                2 => {
+                    let _ = tx.send(sec_probe_frame(&main, &live));
+                    for event in &page { let _ = tx.send(sec_probe_frame(sub, event)); }
+                }
+                _ => { let _ = tx.send(sec_probe_frame(sub, &known)); }
+            }
+            let _ = tx.send(sec_probe_eose(sub));
+        });
+        let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(10)).await;
+        let mut session = result.checked()?;
+        assert_eq!(session.receive(Duration::from_secs(3)).await.as_deref(), Ok("known"));
+        session.close().await;
+        Ok(())
+    }
+
+    // A relay that closes the subscription right after its list: what one
+    // contact sent is read before another's empty queue tells of the end.
+    #[tokio::test]
+    async fn a_closed_subscription_does_not_hide_what_others_sent() -> TestResult {
+        let (bob, one, two) = (Keys::generate(), Keys::generate(), Keys::generate());
+        let mail = super::super::wrapv3::wrap(&two, &bob.public_key(), "from two".to_owned(), vec![]).checked()?;
+        let relay = SecProbeHostile::new(move |sub, tx, _| {
+            let _ = tx.send(sec_probe_frame(sub, &mail));
+            let _ = tx.send(sec_probe_eose(sub));
+            let _ = tx.send(Message::Text(format!("[\"CLOSED\",\"{sub}\",\"error: enough\"]")));
+        });
+        let client = session_builder(Some(bob.clone())).websocket_transport(relay).build();
+        let (a, b) = (one.public_key(), two.public_key());
+        let inbox = RelayInbox::open(client, bob, Audience::Contacts(vec![a, b]),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(5), None).await.checked()?;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(inbox.receive_pending(&a, Duration::from_millis(200)).await.err(), Some(SessionError::Timeout));
+        let got = inbox.receive_pending(&b, Duration::from_secs(1)).await.checked()?;
+        assert_eq!(got.rumor().content, "from two");
+        inbox.acknowledge_received(&b, got.envelope_id()).checked()?;
+        assert_eq!(inbox.receive_pending(&a, Duration::from_secs(1)).await.err(), Some(SessionError::SubscriptionFailed));
+        inbox.close().await;
+        Ok(())
+    }
+
+    // An inbox of requests keeps requests of anyone and nothing else.
+    #[tokio::test]
+    async fn an_inbox_of_requests_keeps_no_chatter() -> TestResult {
+        let (alice, bob, other) = (Keys::generate(), Keys::generate(), Keys::generate());
+        let week = Duration::from_secs(MAX_DELIVERY_TTL);
+        let mut backlog = vec![seal_rumor(&alice, bob.public_key(), r#"gs-invite-v1:{"id":1}"#.to_owned(), vec![], week).await.checked()?.event];
+        for n in 0..=MAX_PENDING {
+            backlog.push(seal_rumor(&other, bob.public_key(), format!("chatter {n}"), vec![], week).await.checked()?.event);
+        }
+        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog, ..Default::default() }).build();
+        let inbox = RelayInbox::open(client, bob, Audience::Requests,
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(45), None).await.checked()?;
+        assert_eq!(inbox.waiting().0, 1);
+        inbox.close().await;
         Ok(())
     }
 
@@ -1544,10 +1222,10 @@ mod tests {
         });
         let (result, _, words) = sec_probe_connect(relay, &bob, &alice, wait).await;
         let mut session = result.checked()?;
-        assert_eq!((session.pending.len(), words.as_str()), (5, ""), "the event with a bad signature is not held");
+        assert_eq!((held(&session), words.as_str()), (1, ""), "only the real message is held");
         assert_eq!(session.receive(Duration::from_secs(1)).await.as_deref(), Ok("control"));
         assert_eq!(session.receive(Duration::from_millis(300)).await, Err(SessionError::Timeout));
-        assert!(session.connected() && session.pending.is_empty());
+        assert!(session.inbox().connected() && held(&session) == 0);
         session.close().await;
         Ok(())
     }
@@ -1576,8 +1254,7 @@ mod tests {
             let live = relay.live.clone();
             let (result, _, _) = sec_probe_connect(relay, &bob, &alice, Duration::from_secs(30)).await;
             let mut session = result.checked()?;
-            assert_eq!(session.pending.len(), 2, "{count} x {size}: a wrap of the largest allowed content and the real one are held");
-            assert!(session.pending.iter().all(|event| event.content.len() <= protocol::MAX_WRAP_CONTENT));
+            assert_eq!(held(&session), 1, "{count} x {size}: only the real message is held");
             assert_eq!(session.receive(Duration::from_secs(5)).await.as_deref(), Ok("control"), "{count} x {size}");
             // and after the stored events
             let (sub, tx) = live.lock().checked()?.clone().checked()?;

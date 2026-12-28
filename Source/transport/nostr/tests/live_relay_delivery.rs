@@ -5,7 +5,7 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use std::{path::PathBuf, time::Duration};
-use fly_nostr::nostr::contact_session::{ContactSession, Publication};
+use fly_nostr::nostr::contact_session::{seal_chat, Audience, Note, Publication, RelayInbox};
 use fly_tor::SharedTor;
 use ::nostr::prelude::Keys;
 
@@ -25,16 +25,16 @@ fn live_two_clients_deliver_v2_via_tor() -> TestResult {
     runtime.block_on(async {
         let tor = SharedTor::bootstrap(&tor_dir, Duration::from_secs(120)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "bootstrap")))?;
         let alice = Keys::generate(); let bob = Keys::generate();
-        let sender = ContactSession::connect(tor.clone(), alice.clone(), bob.public_key(), &relay, Duration::from_secs(90))
+        let sender = RelayInbox::connect(tor.clone(), alice.clone(), Audience::Contacts(vec![bob.public_key()]), &relay, Duration::from_secs(90), &Note::default())
             .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "sender session")))?;
-        let mut recipient = ContactSession::connect(tor, bob.clone(), alice.public_key(), &relay, Duration::from_secs(90))
+        let recipient = RelayInbox::connect(tor, bob.clone(), Audience::Contacts(vec![alice.public_key()]), &relay, Duration::from_secs(90), &Note::default())
             .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "recipient session")))?;
         let text = "GrinSight synthetic self-test";
-        let prepared = sender.prepare(text).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "prepare")))?;
+        let prepared = seal_chat(&alice, bob.public_key(), text, Duration::from_secs(900)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "prepare")))?;
         // as the mail process sends it: the sealed envelope it keeps, published as is
         let (_, envelope, deadline) = prepared.envelope();
-        assert_eq!(sender.publish_envelope(&envelope, deadline, Duration::from_secs(45)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "publish")))?, Publication::RelayAccepted);
-        assert_eq!(recipient.receive(Duration::from_secs(45)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "receive")))?, text);
+        assert_eq!(sender.publish_envelope(bob.public_key(), &envelope, deadline, Duration::from_secs(45), None).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "publish")))?, Publication::RelayAccepted);
+        assert_eq!(recipient.receive_pending(&alice.public_key(), Duration::from_secs(45)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "receive")))?.rumor().content, text);
         sender.close().await;
         recipient.close().await;
         Ok(())
@@ -56,17 +56,17 @@ fn live_offline_recipient_fetches_stored_event() -> TestResult {
     runtime.block_on(async {
         let tor = SharedTor::bootstrap(&tor_dir, Duration::from_secs(120)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "bootstrap")))?;
         let alice = Keys::generate(); let bob = Keys::generate();
-        let sender = ContactSession::connect(tor.clone(), alice.clone(), bob.public_key(), &relay, Duration::from_secs(90))
+        let sender = RelayInbox::connect(tor.clone(), alice.clone(), Audience::Contacts(vec![bob.public_key()]), &relay, Duration::from_secs(90), &Note::default())
             .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "sender session")))?;
         let text = "GrinSight offline-recipient self-test";
-        let prepared = sender.prepare(text).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "prepare")))?;
+        let prepared = seal_chat(&alice, bob.public_key(), text, Duration::from_secs(900)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "prepare")))?;
         let (_, envelope, deadline) = prepared.envelope();
-        assert_eq!(sender.publish_envelope(&envelope, deadline, Duration::from_secs(45)).await.checked()?, Publication::RelayAccepted);
+        assert_eq!(sender.publish_envelope(bob.public_key(), &envelope, deadline, Duration::from_secs(45), None).await.checked()?, Publication::RelayAccepted);
         sender.close().await;
         // Only now is the recipient session created and subscribed.
-        let mut recipient = ContactSession::connect(tor, bob, alice.public_key(), &relay, Duration::from_secs(90))
+        let recipient = RelayInbox::connect(tor, bob, Audience::Contacts(vec![alice.public_key()]), &relay, Duration::from_secs(90), &Note::default())
             .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "recipient session")))?;
-        assert_eq!(recipient.receive(Duration::from_secs(45)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "offline delivery")))?, text);
+        assert_eq!(recipient.receive_pending(&alice.public_key(), Duration::from_secs(45)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "offline delivery")))?.rumor().content, text);
         recipient.close().await;
         Ok(())
     })

@@ -43,6 +43,8 @@ const MAX_SEPARATE: usize = 128;
 const MAX_OPEN_ITEMS: usize = 448;
 // At capacity, replace the oldest uninvited request at most once a minute.
 const DISPLACE_EVERY: u64 = 60;
+/// Requests kept in memory while the list is full, one of each sender.
+const MAX_PUT_OFF: usize = 512;
 
 pub(crate) fn valid_id(s: &str) -> bool {
     is_lower_hex(s, 32)
@@ -307,6 +309,37 @@ impl Saved {
             .position(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty())
     }
 
+    fn crowded(&self) -> bool {
+        self.items.len() >= 512 || self.items.iter().filter(|i| i.phase == Phase::Incoming).count() >= 64
+    }
+
+    /// Whether a request was refused only because the list is full. The relay
+    /// does not hand it out again, so it is kept until the owner has decided
+    /// on some. "From anyone" makes room by itself, unless all were invited.
+    fn waits_for_room(&self, net: Network, (from, text): &Invitation, now: u64) -> bool {
+        let makes_room = self.mode == Mode::Any
+            && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
+        !makes_room && self.crowded() && *from != self.owner && !self.blocked.contains(from)
+            && !self.items.iter().any(|i| i.peer == *from && !i.outbound())
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && p.admits(self, net, *from).is_some())
+    }
+
+    /// Takes the packets in their order; those there is no room for go to
+    /// `put_off`. Whether anything changed.
+    fn receive_all(&mut self, net: Network, packets: Vec<Invitation>, put_off: &mut Vec<Invitation>, now: u64) -> bool {
+        let mut changed = false;
+        for packet in packets {
+            if self.receive(net, packet.clone(), now).is_some() {
+                changed = true;
+            } else if put_off.len() < MAX_PUT_OFF && self.waits_for_room(net, &packet, now)
+                && !put_off.iter().any(|(from, _)| *from == packet.0)
+            {
+                put_off.push(packet);
+            }
+        }
+        changed
+    }
+
     fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
         if from == self.owner || self.blocked.contains(&from) {
             return None;
@@ -334,13 +367,7 @@ impl Saved {
         }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        let crowded = self.items.len() >= 512
-            || self
-                .items
-                .iter()
-                .filter(|i| i.phase == Phase::Incoming)
-                .count()
-                >= 64;
+        let crowded = self.crowded();
         if p.at < self.since
             || (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
@@ -527,6 +554,8 @@ pub(super) struct Service {
     active: bool,
     cursor: usize,
     attempt: Option<(String, Instant)>,
+    /// Requests that came while the list was full, in the order of arrival.
+    put_off: Vec<Invitation>,
 }
 
 impl Service {
@@ -550,6 +579,7 @@ impl Service {
             active: false,
             cursor: 0,
             attempt: None,
+            put_off: Vec::new(),
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -802,7 +832,8 @@ impl Service {
             }
             self.attempt = None;
         }
-        if !accepted && incoming.is_empty() {
+        let again = !self.put_off.is_empty() && !self.state()?.crowded();
+        if !accepted && incoming.is_empty() && !again {
             return Ok(());
         }
         let mut d = self.state()?.clone();
@@ -815,12 +846,17 @@ impl Service {
             }
             changed = true;
         }
-        for packet in incoming {
-            if !self.valid_recipient(&packet,now){continue;}
-            changed |= d.receive(self.net, packet, now).is_some()
-        }
+        let earlier = if again { std::mem::take(&mut self.put_off) } else { Vec::new() };
+        let mut packets = earlier.clone();
+        packets.extend(incoming);
+        packets.retain(|packet| self.valid_recipient(packet, now));
+        changed |= d.receive_all(self.net, packets, &mut self.put_off, now);
         if changed {
-            self.save(d)?;
+            if let Err(error) = self.save(d) {
+                // what was not written down is tried again
+                self.put_off = earlier;
+                return Err(error);
+            }
             self.finish(bridge, None)?;
         }
         Ok(())

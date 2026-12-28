@@ -205,7 +205,8 @@ enum DeliveryFailure {
     Connect,
     Unconfirmed,
 }
-type ReceiptWorker = (Instant, JoinHandle<Result<(), DeliveryFailure>>);
+/// When it began, the worker, and the owner's word to stop before the frame is written.
+type ReceiptWorker = (Instant, JoinHandle<Result<(), DeliveryFailure>>, Arc<AtomicBool>);
 impl Connection {
     fn left(&self) -> io::Result<Duration> {
         self.deadline
@@ -375,7 +376,7 @@ impl Shared {
         })
     }
     /// A frame over a punched path: only from the contact that asked for it.
-    fn receive_punched(&self, mut path: udp::Session, from: [u8; 32]) -> io::Result<()> {
+    fn receive_punched(&self, mut path: udp::Session, from: &[[u8; 32]]) -> io::Result<()> {
         let start = Instant::now();
         path.punch(start.checked_add(punch::PUNCH_WAIT).ok_or_else(bad)?)?;
         let mut socket = Connection {
@@ -383,7 +384,7 @@ impl Shared {
             deadline: Instant::now().checked_add(UDP_BUDGET).ok_or_else(bad)?,
         };
         let frame = socket.frame()?;
-        self.accept_frame(&mut socket, &frame, |sender| if sender == from { Ok(()) } else { Err(bad()) })?;
+        self.accept_frame(&mut socket, &frame, |sender| if from.contains(&sender) { Ok(()) } else { Err(bad()) })?;
         socket.finish();
         Ok(())
     }
@@ -736,26 +737,32 @@ impl GlauxMailbox {
         Ok(())
     }
     /// A contact offered a punched path: answer it and wait for its frame.
-    pub(crate) fn accept_punch(&mut self, from: [u8; 32], session: [u8; 16], peer: SocketAddr) -> bool {
+    /// `from`: every contact who named the signal key the offer came from. One
+    /// of them can have named the key of another, so who it is is told by the
+    /// message itself, which its sender signs.
+    pub(crate) fn accept_punch(&mut self, from: &[[u8; 32]], session: [u8; 16], peer: SocketAddr) -> bool {
         self.answering.retain(|(_, worker)| !worker.is_finished());
+        let Ok(peers) = self.peers() else { return false };
+        let from: Vec<[u8; 32]> = from.iter().copied().filter(|key| peers.contains_key(key)).collect();
+        let Some(first) = from.first().copied() else { return false };
         // One contact does not take every path (its next message may come while
         // the last one ends), and a place stays free for this wallet's own dial.
-        if self.answering.iter().filter(|(contact, _)| *contact == from).count() >= 2 || self.answering.len().saturating_add(1) >= udp::MAX_SESSIONS {
+        if self.answering.iter().filter(|(contact, _)| from.contains(contact)).count() >= 2 || self.answering.len().saturating_add(1) >= udp::MAX_SESSIONS {
             return false;
         }
-        let known = self.peers().is_ok_and(|peers| peers.contains_key(&from));
-        let Some(punch) = self.punch.as_ref().filter(|_| known) else { return false };
-        let Ok(path) = punch.accept(from, session, peer) else { return false };
+        let Some(punch) = self.punch.as_ref() else { return false };
+        // the answer goes to the key they share
+        let Ok(path) = punch.accept(first, session, peer) else { return false };
         let shared = Arc::clone(&self.shared);
         let Ok(active) = transfer::Activity::start(&shared.me) else { return false };
         match thread::Builder::new()
             .name("glauxmail-punched".into())
             .spawn(move || {
                 let _active = active;
-                let _ = shared.receive_punched(path, from);
+                let _ = shared.receive_punched(path, &from);
             }) {
             Ok(worker) => {
-                self.answering.push((from, worker));
+                self.answering.push((first, worker));
                 true
             }
             Err(_) => false,
@@ -883,7 +890,7 @@ impl GlauxMailbox {
         if !self.sending.get(event)?.1.is_finished() {
             return Some(Published::Busy);
         }
-        let (_, worker) = self.sending.remove(event)?;
+        let (_, worker, _) = self.sending.remove(event)?;
         match worker.join() {
             Ok(Ok(())) => {
                 self.problem = None;
@@ -926,7 +933,7 @@ impl GlauxMailbox {
             let active = self
                 .sending
                 .values()
-                .filter(|(_, w)| !w.is_finished())
+                .filter(|(_, w, _)| !w.is_finished())
                 .count();
             if self.dialing.contains_key(&e.event_id)
                 || self.dialing.len().saturating_add(active) >= MAX_OUTBOUND_ACTIVE
@@ -972,8 +979,8 @@ impl GlauxMailbox {
             let retired = self
                 .sending
                 .iter()
-                .filter(|(_, (_, w))| w.is_finished())
-                .min_by_key(|(_, (at, _))| *at)
+                .filter(|(_, (_, w, _))| w.is_finished())
+                .min_by_key(|(_, (at, _, _))| *at)
                 .map(|(id, _)| *id);
             if let Some(id) = retired {
                 self.sending.remove(&id);
@@ -999,6 +1006,8 @@ impl GlauxMailbox {
             None
         };
         let punch = self.punch.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
         match thread::Builder::new()
             .name("glauxmail-out".into())
             .spawn(move || {
@@ -1009,6 +1018,7 @@ impl GlauxMailbox {
                         let dialed = Self::peer_route(&shared, &envelope)
                             .and_then(|plan| Self::connect(punch, plan))
                             .map_err(|_| DeliveryFailure::Connect)?;
+                        if stopped.load(Ordering::Acquire) { return Err(DeliveryFailure::Unconfirmed); }
                         Self::write_frame(&shared, &envelope, dialed, false)
                             .map_err(|_| DeliveryFailure::Unconfirmed)?
                     }
@@ -1017,7 +1027,7 @@ impl GlauxMailbox {
                     .map_err(|_| DeliveryFailure::Unconfirmed)
             }) {
             Ok(worker) => {
-                self.sending.insert(e.event_id, (Instant::now(), worker));
+                self.sending.insert(e.event_id, (Instant::now(), worker, stop));
             }
             Err(_) => {
                 self.problem = Some("GlauxMail delivery worker is unavailable".into());
@@ -1058,8 +1068,7 @@ impl Mailbox for GlauxMailbox {
     fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
         self.shared
             .inbox()
-            .and_then(|store| store.reply(id))
-            .map(|reply| (reply.is_some(), None))
+            .and_then(|store| Ok((store.reply(id)?.is_some(), store.answered_until(id).unwrap_or_default())))
             .map_err(|_| "GlauxMail inbox unavailable".into())
     }
     fn finish_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
@@ -1072,6 +1081,12 @@ impl Mailbox for GlauxMailbox {
     fn done(&mut self, id: &[u8; 32]) {
         if self.finish_incoming(id).is_err() {
             self.problem = Some("GlauxMail inbox update failed".into());
+        }
+    }
+    fn stop_reply(&mut self, id: &[u8; 32]) {
+        let Ok(Some(reply)) = self.shared.inbox().and_then(|s| s.reply(id)) else { return };
+        if let Some((_, _, stop)) = self.sending.get(&reply.event_id) {
+            stop.store(true, Ordering::Release);
         }
     }
     fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
@@ -1111,7 +1126,7 @@ impl Drop for GlauxMailbox {
         for (_, dial) in std::mem::take(&mut self.dialing) {
             let _ = dial.join();
         }
-        for (_, (_, worker)) in std::mem::take(&mut self.sending) {
+        for (_, (_, worker, _)) in std::mem::take(&mut self.sending) {
             let _ = worker.join();
         }
         if let Some(t) = self.listener.take() {

@@ -528,6 +528,9 @@ fn too_many_key_branches_are_a_trouble() {
     f.keys_used_elsewhere = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
+    f.keys_used_elsewhere = false;
+    f.coin_returned = true;
+    assert_eq!(troubles(&f), vec![Trouble { kind: Kind::CoinReturned, detail: String::new() }]);
 }
 
 /// The line of services in the error report holds fixed words and counts:
@@ -558,7 +561,7 @@ fn the_services_line_of_the_report_takes_no_foreign_words() {
 /// Every trouble has a name and a line of help, in both languages.
 #[test]
 fn every_trouble_has_help() {
-    for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget, Kind::KeysElsewhere] {
+    for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget, Kind::KeysElsewhere, Kind::CoinReturned] {
         let (what, help) = words(kind);
         assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
     }

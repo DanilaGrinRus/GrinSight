@@ -306,6 +306,10 @@ struct ListingView: View {
     @State private var agreed = false
     @State private var sharing = false
     @State private var cardName = ""
+    /// The conversation the owner was asked about.
+    @State private var removing: String?
+    /// The request the owner was asked about.
+    @State private var declining: String?
     @State private var mail: Mail?
 
     private var isSold: Bool { session.dealBook?.sold.contains(listing.id) == true }
@@ -378,6 +382,22 @@ struct ListingView: View {
                 await act { if let admitted = try await session.wallet.admit(next, to: listing) { choose(admitted) } }
             }
         }
+        if let waiter = dialogs.waiter {
+            if !waiter.text.isEmpty { Text("“" + waiter.text + "”").foregroundStyle(Paint.muted) }
+            if declining == waiter.id {
+                Hint(L("Decline this request? The person is not told."))
+                HStack {
+                    WorkButton(L("Decline"), prominent: false) {
+                        await act { try await session.wallet.turnAway(waiter.id, from: listing) }
+                        declining = nil
+                    }
+                    Button(L("Cancel")) { declining = nil }
+                }
+            } else {
+                Button(L("Decline")) { declining = waiter.id }
+            }
+        }
+        if dialogs.waiting > 0, dialogs.excess > 0 { Hint(L("Too many conversations are open. To let the next person in, remove: {}.", String(dialogs.excess))) }
         if dialogs.list.count > 1 {
             Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { choose($0) })) {
                 ForEach(Array(dialogs.list.enumerated()), id: \.element.id) { index, one in
@@ -393,6 +413,20 @@ struct ListingView: View {
             ForEach(older) { bubble($0, current) }
             ForEach(current.lines) { bubble($0, current) }
             if !listing.external { reply(current) }
+            if dialogs.own {
+                if removing == current.id {
+                    Hint(L("Remove this conversation from this device? The person is not told."))
+                    HStack {
+                        WorkButton(L("Delete"), prominent: false) {
+                            await act { try await session.wallet.removeDialog(current.id, of: listing) }
+                            removing = nil
+                        }
+                        Button(L("Cancel")) { removing = nil }
+                    }
+                } else {
+                    Button(L("Remove the conversation")) { removing = current.id }
+                }
+            }
         }
     }
 
@@ -479,7 +513,8 @@ struct ListingView: View {
         } catch { self.error = Say.board(error) }
     }
 
-    private var current: Wallet.Dialog? { dialogs.list.first { $0.id == dialog } ?? dialogs.list.first }
+    /// One that is gone is not replaced by another person under the owner's hands.
+    private var current: Wallet.Dialog? { dialog == nil ? dialogs.list.first : dialogs.list.first { $0.id == dialog } }
 
     /// A direct publication needs the owner's word; over Tor none is given.
     private var mayPublish: Bool { board.phase == "ready" && (board.route == "tor" || (board.agreement == true && agreed)) }

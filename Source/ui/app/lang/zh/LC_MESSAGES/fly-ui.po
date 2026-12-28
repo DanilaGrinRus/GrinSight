@@ -12625,3 +12625,30 @@ msgstr "Tor 停止响应。钱包已自动找到其他路径：{}。"
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "副本中没有您当前的自动接收设置。"
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "已花费的币又出现了"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "有一笔付款到达了本钱包已经使用并花费过的密钥。当初花费它的旧交易可以被再次发送，这枚币就会转给原来的收款人。您的下一次付款会优先花费它，除非您已将它标记为不花费，或它的价值低于手续费。您也可以在“管理币”中找到带有“花费后再次出现”标记的这枚币，并转移到新的密钥。"
+
+msgid "Remove the conversation"
+msgstr "删除对话"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "要从此设备删除这个对话吗？对方不会收到通知。"
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "打开的对话太多。要让下一个人进来，请删除：{}。"
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "花费后再次出现"
+
+msgid "Decline this request? The person is not told."
+msgstr "要拒绝这个请求吗？对方不会收到通知。"
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "与此人的交易仍保留在“所有交易”中。"

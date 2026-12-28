@@ -475,7 +475,7 @@ pub(crate) fn outputs(args: &Value) -> Answer {
             Some(state @ ("spendable" | "reserved" | "immature")) => state,
             _ => "held",
         },
-        "kept": flag(out, "kept"),
+        "kept": flag(out, "kept"), "returned": flag(out, "returned"),
     })).collect()))
 }
 

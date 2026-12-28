@@ -328,6 +328,8 @@ struct OutRow {
     main_account: Option<bool>,
     /// Index n of the standard path m/0/0/n.
     key_index: Option<u32>,
+    /// It was spent before and is on the chain again.
+    returned: bool,
 }
 
 /// What holds an output back from being spent, in words (O51); nothing
@@ -1494,7 +1496,7 @@ fn show_outputs(app: &App) {
             .map(|o| crate::ui::OutLine {
                 amount: amount(o.value).into(),
                 block: crate::sync::spaced(o.height).into(),
-                state: out_state(&o.state).into(),
+                state: if o.returned && o.state == "spendable" { tr("came back after it was spent", "вернулась после траты") } else { out_state(&o.state) }.into(),
                 free: o.state == "spendable",
                 held: o.state == "reserved",
                 kept: o.kept,

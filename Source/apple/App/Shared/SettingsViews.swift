@@ -317,7 +317,7 @@ struct CoinsView: View {
                     Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coin.amountText + " GRIN").monospacedDigit()
-                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "")).font(.caption).foregroundStyle(Paint.muted)
+                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "") + (coin.returned ? " · " + L("came back after it was spent") : "")).font(.caption).foregroundStyle(Paint.muted)
                         }
                     }
                     .disabled(!coin.canBeSpent || coin.kept || plan != nil)

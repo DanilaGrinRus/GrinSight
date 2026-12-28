@@ -117,6 +117,18 @@ impl PipeMailbox {
         }
         split.take(key).flatten()
     }
+
+    pub(super) fn stop_resend(&mut self, incoming: &[u8; 32]) {
+        self.poll_publication();
+        let Some(split) = self.publishing.as_mut() else { return };
+        let key = (wire::RESEND, *incoming);
+        if split.active == Some(key) {
+            self.link.hang_up();
+            split.active = None;
+            split.stored = None;
+        }
+        split.take(key);
+    }
 }
 
 impl Drop for PipeMailbox {

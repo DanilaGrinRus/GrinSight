@@ -1090,7 +1090,7 @@ mod invoice_replies {
     fn coin(keychain: &ExtKeychain, n: u32, value: u64) -> Result<OutputRec, String> {
         let commit = keychain.commit(value, &key(n), SwitchCommitmentType::Regular).map_err(told)?;
         Ok(OutputRec { commit: commit.0.to_vec(), key_id: key(n).to_bytes().to_vec(), value, coinbase: false,
-            height: 1, pos: u64::from(n), bound: false, spent: None, old: false })
+            height: 1, pos: u64::from(n), bound: false, spent: None, old: false, returned: false })
     }
 
     /// Whoever writes a Slatepack also writes the length of its header. One
@@ -1159,6 +1159,72 @@ mod invoice_replies {
                 Err(e) => assert!(!fits && matches!(e, CoreError::Refused(TOO_MANY_INPUTS)), "{e:?}"),
             }
         }
+        Ok(())
+    }
+
+    /// The honest `reply` to `first`, signed again with the same key over a
+    /// nonce that is not the declared one. The key is what the replier's
+    /// outputs, inputs and offset leave, as the real builders make it.
+    fn over_another_nonce(
+        keychain: &ExtKeychain, first: &[u8], reply: &[u8], made: (u64, u32), spent: Option<(u64, u32)>,
+    ) -> Result<Vec<u8>, String> {
+        use grin_keychain::{BlindSum, BlindingFactor};
+        let secp = keychain.secp();
+        let blind = |(value, n): (u64, u32)| {
+            keychain.derive_key(value, &key(n), SwitchCommitmentType::Regular)
+                .map(BlindingFactor::from_secret_key).map_err(told)
+        };
+        let (first, mut slate) = (from_json(first).map_err(told)?, from_json(reply).map_err(told)?);
+        let mut sum = BlindSum::new().add_blinding_factor(blind(made)?).sub_blinding_factor(slate.offset.clone());
+        if let Some(coin) = spent { sum = sum.sub_blinding_factor(blind(coin)?); }
+        let secret = keychain.blind_sum(&sum).map_err(told)?.secret_key(secp).map_err(told)?;
+        // what both sides sign: a standard reply leaves the fee to the first slate
+        let mut whole = slate.clone();
+        if whole.fee_fields == FeeFields::zero() { whole.fee_fields = first.fee_fields; }
+        whole.participant_data.extend(first.participant_data.iter().cloned());
+        let other = aggsig::create_secnonce(secp).map_err(told)?;
+        let signature = aggsig::calculate_partial_sig(
+            secp, &secret, &other, &whole.pub_nonce_sum(secp).map_err(told)?,
+            Some(&whole.pub_blind_sum(secp).map_err(told)?), &whole.msg_to_sign().map_err(told)?,
+        ).map_err(told)?;
+        slate.participant_data.first_mut().ok_or("no participant")?.part_sig = Some(signature);
+        to_json(&slate).map_err(told)
+    }
+
+    /// The library accepts a signature over an undeclared nonce, and the
+    /// transaction fails only after our nonce is spent. The payer refuses it before.
+    #[test]
+    fn a_standard_reply_signed_with_another_nonce_is_refused() -> Tested {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let (payer, payee) = (ExtKeychain::from_random_seed(true).map_err(told)?, ExtKeychain::from_random_seed(true).map_err(told)?);
+        let fee = grin_core::libtx::tx_fee(1, 2, 1);
+        let picked = Picked { inputs: vec![coin(&payer, 2, fee.saturating_add(1_500))?], fee, change: 500 };
+        let sent = build_s1(&payer, &key(0), 1_000, 0, &picked, &key(3), 1, None).map_err(told)?;
+        let parsed = parse_s1(&sent.s1, Some(1)).map_err(told)?;
+        let good = build_s2(&payee, &key(0), &parsed, &key(4)).map_err(told)?.s2;
+        assert!(matches!(check_s2(&payer, &sent.s1, &good), Ok(None)));
+        let bad = over_another_nonce(&payee, &sent.s1, &good, (1_000, 4), None)?;
+        let checked = check_s2(&payer, &sent.s1, &bad).map(|_| ());
+        // this very refusal: the signature itself passed the check before it
+        assert!(matches!(checked, Err(CoreError::BadSlate("recipient signed with another nonce"))), "{checked:?}");
+        Ok(())
+    }
+
+    /// The same for the payee of an invoice, whose one signature is at stake.
+    #[test]
+    fn a_paid_invoice_signed_with_another_nonce_is_refused() -> Tested {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let (payee, payer) = (ExtKeychain::from_random_seed(true).map_err(told)?, ExtKeychain::from_random_seed(true).map_err(told)?);
+        let fee = grin_core::libtx::tx_fee(1, 2, 1);
+        let value = fee.saturating_add(1_500);
+        let picked = Picked { inputs: vec![coin(&payer, 2, value)?], fee, change: 500 };
+        let issued = build_i1(&payee, &key(0), 1_000, &key(1), 1).map_err(told)?;
+        let parsed = parse_i1(&issued.i1).map_err(told)?;
+        let good = build_i2(&payer, &key(0), &parsed, &picked, &key(3), || Ok(())).map_err(told)?.i2;
+        check_i2(&payee, &issued.i1, &good, Some(1)).map_err(told)?;
+        let bad = over_another_nonce(&payer, &issued.i1, &good, (500, 3), Some((value, 2)))?;
+        let checked = check_i2(&payee, &issued.i1, &bad, Some(1));
+        assert!(matches!(checked, Err(CoreError::BadSlate("payer signed with another nonce"))), "{checked:?}");
         Ok(())
     }
 }

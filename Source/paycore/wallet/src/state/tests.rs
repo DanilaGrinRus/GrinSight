@@ -206,6 +206,7 @@ fn out(n: u8, value: u64) -> OutputRec {
         bound: false,
         spent: None,
         old: false,
+        returned: false,
     }
 }
 

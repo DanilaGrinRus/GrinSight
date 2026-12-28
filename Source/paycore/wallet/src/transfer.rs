@@ -34,6 +34,10 @@ pub struct WalletSnapshot {
     /// copy without it stays readable by earlier versions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_receive_off: bool,
+    /// The blocks of key numbers taken for replies without a record: a new
+    /// folder must not take them again. Written only when there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automatic_blocks: Vec<u32>,
 }
 
 /// What the open wallet holds and an earlier copy of it does not. Counts only.

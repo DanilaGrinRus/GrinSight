@@ -12625,3 +12625,30 @@ msgstr "Tor が応答しなくなったため、ウォレットが別の経路�
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "コピーには自動受け取りの現在の設定が入っていません。"
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "使用済みのコインが戻ってきました"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "このウォレットがすでに使用し、支払いに使った鍵に入金がありました。それを使った古い取引は再送信でき、その場合このコインは以前の受取人に渡ります。「使わない」と指定した場合や手数料より価値が低い場合を除き、次の支払いで最初に使われます。「コインの管理」で「使用後に戻ってきました」と表示されたこのコインを選び、新しい鍵に移すこともできます。"
+
+msgid "Remove the conversation"
+msgstr "会話を削除"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "この会話をこの端末から削除しますか？相手には通知されません。"
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "開いている会話が多すぎます。次の人を入れるには、削除してください：{}件。"
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "使用後に戻ってきました"
+
+msgid "Decline this request? The person is not told."
+msgstr "このリクエストを断りますか？相手には通知されません。"
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "この人との取引は「すべての取引」に残ります。"

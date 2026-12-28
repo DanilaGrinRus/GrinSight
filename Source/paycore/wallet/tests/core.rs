@@ -4066,6 +4066,42 @@ fn chat_introduction_needs_a_separate_check_for_auto_receive() -> TestResult {
     Ok(())
 }
 
+/// Ed25519 points of small order are read as keys, but anybody can make a
+/// signature that passes for them: a payment proof from such an address would
+/// prove nothing. Neither a payment nor a contact takes one.
+#[test]
+fn an_address_of_small_order_is_taken_neither_for_a_payment_nor_for_a_contact() -> TestResult {
+    let Setup { mut core, .. } = funded(1, &[5 * GRIN])?;
+    let good = core.receive_address().checked()?;
+    let nostr = xonly(9)?;
+    let glaux = ed25519_dalek::SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes();
+    core.contact_set(nostr, "Bob", Some(good)).checked()?;
+    core.contact_set_glaux(glaux, "Bob", "invite", Some(good)).checked()?;
+    let contacts = core.contacts();
+    let tail = core.journal_tail();
+    // the neutral point (order 1), y = -1 (order 2), y = 0 (order 4)
+    let mut neutral = [0u8; 32];
+    *neutral.first_mut().checked()? = 1;
+    let mut minus_one = [0xffu8; 32];
+    *minus_one.first_mut().checked()? = 0xec;
+    *minus_one.last_mut().checked()? = 0x7f;
+    for weak in [neutral, minus_one, [0u8; 32]] {
+        // it does parse, so only the check of its order can refuse it
+        assert!(ed25519_dalek::VerifyingKey::from_bytes(&weak).checked()?.is_weak());
+        let paid = core.send_prepare_with_proof(GRIN, 0, weak).map(|_| ());
+        assert_eq!(paid.checked_error()?, CoreError::BadSlate("not an address key"));
+        let unusable = CoreError::Refused("contact is not usable");
+        assert_eq!(core.contact_set(nostr, "Bob", Some(weak)).checked_error()?, unusable);
+        assert_eq!(core.contact_add_from_request(xonly(10)?, "Eve", Some(weak)).checked_error()?, unusable);
+        assert_eq!(core.contact_set_glaux(glaux, "Bob", "invite", Some(weak)).checked_error()?, unusable);
+        assert_eq!(core.contact_edit_glaux(glaux, "Bob", Some(weak)).checked_error()?, unusable);
+    }
+    assert_eq!((core.contacts(), core.journal_tail()), (contacts, tail), "nothing was written");
+    // the same payment with a real address goes through: no coin was left reserved
+    core.send_prepare_with_proof(GRIN, 0, lw_address(2)?).checked()?;
+    Ok(())
+}
+
 #[test]
 fn glaux_contacts_persist_and_cannot_be_retyped() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;

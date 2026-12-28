@@ -522,6 +522,58 @@ fn a_new_request_from_anyone_displaces_the_longest_waiting_one() -> TestResult {
     Ok(())
 }
 
+// By invitation only: a request that finds the list full waits for the owner's
+// decisions; one refused for another reason does not.
+#[test]
+fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
+    let (owner, net) = ([2; 32], Network::Test);
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    for n in 0..64u16 { ask(&mut s, stranger(n), 100)?.checked()?; }
+    s.mode = Mode::Card;
+    s.epoch = random_id().ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let packet = |from: Key| -> TestResult<Invitation> { Ok((from, request(&code, from, owner)?.encode().ok().checked()?)) };
+    let late = packet([9; 32])?;
+    s.mode = Mode::Any;
+    assert!(!s.waits_for_room(net, &late, 100), "'from anyone' makes room by itself");
+    s.mode = Mode::Card;
+    let uninvited = ([9; 32], request("", [9; 32], owner)?.encode().ok().checked()?);
+    assert!(!s.waits_for_room(net, &uninvited, 100), "nobody without a card takes a place");
+    assert!(s.receive(net, late.clone(), 100).is_none());
+    assert!(s.waits_for_room(net, &late, 100));
+    assert!(!s.waits_for_room(net, &packet(stranger(3))?, 100), "its sender is on the list already");
+    assert!(!s.waits_for_room(net, &packet(owner)?, 100));
+    assert!(!s.waits_for_room(net, &([9; 32], "gs-invite-v1:{}".into()), 100));
+    s.blocked.insert([9; 32]);
+    assert!(!s.waits_for_room(net, &late, 100));
+    s.blocked.remove(&[9; 32]);
+    let shown = s.items.iter().find(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).checked()?;
+    s.decide(&shown, "decline").ok().checked()?;
+    assert!(!s.waits_for_room(net, &late, 100), "there is room now");
+    Ok(())
+}
+
+// The 65th waits, and comes in as soon as the owner has decided on one.
+#[test]
+fn a_request_put_off_comes_in_when_there_is_room() -> TestResult {
+    let (owner, net) = ([2; 32], Network::Test);
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    for n in 0..64u16 { ask(&mut s, stranger(n), 100)?.checked()?; }
+    s.mode = Mode::Card;
+    s.epoch = random_id().ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let late = ([9; 32], request(&code, [9; 32], owner)?.encode().ok().checked()?);
+    let mut put_off = vec![];
+    assert!(!s.receive_all(net, vec![late.clone(), late], &mut put_off, 100));
+    assert_eq!(put_off.len(), 1, "one place for a sender");
+    let shown = s.items.iter().find(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).checked()?;
+    s.decide(&shown, "decline").ok().checked()?;
+    let again = std::mem::take(&mut put_off);
+    assert!(s.receive_all(net, again, &mut put_off, 100));
+    assert!(put_off.is_empty() && waiting(&s, [9; 32]));
+    Ok(())
+}
+
 #[test]
 fn displacement_keeps_decisions_blocks_and_invited_requests() -> TestResult {
     let owner = [2; 32];

@@ -12625,3 +12625,30 @@ msgstr "Tor ne répondait plus. Le portefeuille a trouvé seul un autre chemin :
 #. runtime
 msgid "The copy does not hold your present choice about automatic receiving."
 msgstr "La copie ne contient pas votre choix actuel pour la réception automatique."
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "Une pièce déjà dépensée est revenue"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "Un paiement est arrivé sur une clé que ce portefeuille avait déjà utilisée et dépensée. L’ancienne transaction qui l’avait dépensée peut être renvoyée, et cette pièce irait alors à son ancien destinataire. Votre prochain paiement la dépense en premier, sauf si vous l’avez exclue des dépenses ou si elle vaut moins que ses frais. Vous la trouverez aussi dans « Gérer les pièces » avec la mention « revenue après avoir été dépensée », pour la déplacer vers une nouvelle clé."
+
+msgid "Remove the conversation"
+msgstr "Supprimer la conversation"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "Supprimer cette conversation de cet appareil ? La personne n’en est pas informée."
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "Trop de conversations sont ouvertes. Pour laisser entrer la personne suivante, supprimez-en : {}."
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "revenue après avoir été dépensée"
+
+msgid "Decline this request? The person is not told."
+msgstr "Refuser cette demande ? La personne n’en est pas informée."
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "L’accord avec cette personne reste dans « Tous les accords »."

@@ -250,6 +250,8 @@ pub(crate) struct Facts {
     pub branch_budget_exceeded: bool,
     /// The same recovery words are in use by another wallet.
     pub keys_used_elsewhere: bool,
+    /// A coin that was spent is on the chain again.
+    pub coin_returned: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -1354,6 +1356,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("These words are used in another wallet too", "Эти слова используются ещё в одном кошельке"),
             tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Не держите оба открытыми одновременно: оба могут попытаться потратить одни и те же монеты, и платёж не пройдёт."),
         ),
+        Kind::CoinReturned => (
+            tr("A coin you had spent is back", "Потраченная монета вернулась"),
+            tr("A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key.", "Пришёл платёж на ключ, который кошелёк уже использовал и потратил. Старую транзакцию, которая его тратила, можно отправить снова, и тогда эта монета уйдёт прежнему получателю. Следующий платёж потратит её первой, если вы не пометили её «не тратить» и она дороже своей комиссии. Её можно и найти в «Управлении монетами» с пометкой «вернулась после траты» и перевести на новый ключ."),
+        ),
         Kind::AutoReceiveSetup => (
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
             tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
@@ -1396,7 +1402,7 @@ impl Report for Facts {
             anchor_failed: self.checkpoint.gpu_storage_failure, archive_failed: self.checkpoint.archive_storage_failure,
             chain: self.chain.clone(), transport: self.transport.clone(), transport_notice: self.transport_notice.clone(),
             onion: self.onion.clone(), onion_failed: self.onion_failed.clone(), auto_receive_error: self.auto_receive_error.clone(),
-            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere,
+            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere, coin_returned: self.coin_returned,
             tor_off: self.tor_off, nostr_off: self.nostr_off, legacy_bridges_unreadable: self.legacy_bridges_unreadable,
             no_space: self.genesis.space.is_some(), verified: self.genesis.progress.as_ref().map(|progress| progress.verified),
             status_answered: self.status_answered, state: self.state.clone(), wallet_height: self.wallet_height, selected_height: self.selected_height,

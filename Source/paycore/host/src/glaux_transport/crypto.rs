@@ -95,6 +95,11 @@ impl GlauxIdentity {
         self.route(key).is_ok()
     }
 
+    /// Whether the key is of a person whose card was accepted, not only of an invitation.
+    pub(crate) fn is_person(&self, key: &[u8; 32]) -> bool {
+        self.route(key).is_ok_and(|route| route.is_some())
+    }
+
     pub(crate) fn accepts_peer(&self, peer: &GlauxPeer) -> bool {
         self.route(&peer.key).is_ok_and(|route| {
             route.is_none_or(|c| {
@@ -145,7 +150,7 @@ impl GlauxIdentity {
     pub(crate) fn recipient(&self) -> String {
         self.decryption.to_public().to_string()
     }
-    pub(super) fn key(&self) -> [u8; 32] {
+    pub(crate) fn key(&self) -> [u8; 32] {
         self.signing.verifying_key().to_bytes()
     }
 
