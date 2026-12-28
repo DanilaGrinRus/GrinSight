@@ -1127,10 +1127,11 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
         "Tor пока ничем не занят. Он запустится, когда понадобится вашему адресу или сообщениям."))
 }
 
-/// Tor in use cannot connect at all: not a trouble of one service while Tor runs.
+/// Tor in use cannot connect at all: not a trouble of one service while Tor
+/// runs, nor a transaction that no node took.
 pub(crate) fn tor_lost(f: &Facts) -> bool {
     let (onion, messages) = tor_users(f);
-    !f.tor_off && f.answered && tor_lamp(f).0 == 2 && !matches!(onion, "listening" | "up") && messages != "ready"
+    !f.tor_off && f.answered && (onion == "failed" || messages == "down") && !matches!(onion, "listening" | "up") && messages != "ready"
 }
 
 /// Delivery status for messages and contact payments on the selected Nostr route.

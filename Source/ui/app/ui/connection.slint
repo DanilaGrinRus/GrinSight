@@ -119,7 +119,7 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.running: Heading {
             text: @tr("Checking the connection…") + " " + ConnectionCheck.elapsed; wrap: word-wrap;
         }
-        if ConnectionCheck.setup-stage == SetupStage.running && !ConnectionCheck.open: TorScene {}
+        if ConnectionCheck.setup-stage == SetupStage.running && !ConnectionCheck.open: TorScene { under: true; }
         if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; }
         if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
             spacing: 8px;

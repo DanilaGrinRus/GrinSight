@@ -89,7 +89,16 @@ pub(crate) struct WithClipboard {
     pub(crate) held: Rc<RefCell<String>>,
 }
 
+thread_local! {
+    // time a test has let pass at once
+    static SKIPPED: std::cell::Cell<std::time::Duration> = const { std::cell::Cell::new(std::time::Duration::ZERO) };
+    static BEGAN: std::time::Instant = std::time::Instant::now();
+}
+
 impl Platform for WithClipboard {
+    fn duration_since_start(&self) -> std::time::Duration {
+        BEGAN.with(std::time::Instant::elapsed) + SKIPPED.with(std::cell::Cell::get)
+    }
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.window.clone())
     }
@@ -175,6 +184,46 @@ fn the_cyrillic_layout_pastes_copies_and_cuts() -> Result<(), Box<dyn std::error
 /// O74: "Copy the words" puts the words on the clipboard as one line; the
 /// clipboard is emptied later only if it still holds them, never when the
 /// owner has put something else there meanwhile.
+#[test]
+fn the_copied_words_leave_by_themselves_after_a_minute() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("keys_tests::the_copied_words_leave_by_themselves_after_a_minute");
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let held = Rc::new(RefCell::new(String::new()));
+    slint::platform::set_platform(Box::new(WithClipboard { window: window.clone(), held: held.clone() }))?;
+    let app = crate::ui::App::new()?;
+    window.set_size(PhysicalSize::new(900, 700));
+    app.show()?;
+    let pass = |seconds: u64| {
+        slint::platform::update_timers_and_animations();
+        SKIPPED.with(|skipped| skipped.set(skipped.get() + std::time::Duration::from_secs(seconds)));
+        slint::platform::update_timers_and_animations();
+        slint::platform::update_timers_and_animations();
+    };
+    let line = "one two three four";
+    app.set_words_line(line.into());
+    assert!(app.invoke_copy_words());
+    pass(55);
+    assert_eq!(held.borrow().as_str(), line, "the minute is not over");
+    pass(6);
+    assert_eq!(held.borrow().as_str(), " ", "nobody has to press anything");
+    // a second copy begins its minute anew
+    assert!(app.invoke_copy_words());
+    pass(40);
+    assert!(app.invoke_copy_words());
+    pass(40);
+    assert_eq!(held.borrow().as_str(), line);
+    pass(21);
+    assert_eq!(held.borrow().as_str(), " ");
+    // a clipboard that cannot be read is tried again
+    assert!(app.invoke_copy_words());
+    let kept = held.replace(String::new());
+    pass(61);
+    *held.borrow_mut() = kept;
+    pass(6);
+    assert_eq!(held.borrow().as_str(), " ", "the next try takes them away");
+    Ok(())
+}
+
 #[test]
 fn the_words_go_to_the_clipboard_and_are_taken_back() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);

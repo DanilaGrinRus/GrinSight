@@ -934,6 +934,48 @@ fn what_tor_says_of_itself_is_read_line_by_line() {
 }
 
 #[test]
+fn bridges_that_start_slowly_and_the_last_way_get_their_time() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut own = Climb { slow: true, ..Climb::new(start) };
+    own.hear(0, Trouble::Offline, at(60));
+    assert!(!own.quiet(Mode::Own, at(59)) && own.quiet(Mode::Own, at(60)));
+    assert!(!own.hopeless(Mode::Own, at(134)) && own.hopeless(Mode::Own, at(135)));
+    own.last = true;
+    assert!(!own.hopeless(Mode::Own, at(290)), "nothing is won by giving up the only way");
+}
+
+#[test]
+fn only_a_tor_that_fails_is_lost() {
+    let mut facts = crate::sync::Facts { answered: true, ..Default::default() };
+    facts.onion.configured = true;
+    let lost = |facts: &crate::sync::Facts, phase: &str| {
+        let mut facts = facts.clone();
+        facts.onion.phase = phase.into();
+        crate::sync::tor_lost(&facts)
+    };
+    assert!(lost(&facts, "failed"));
+    for phase in ["listening", "up", "starting", ""] { assert!(!lost(&facts, phase), "{phase}"); }
+    facts.answered = false;
+    assert!(!lost(&facts, "failed"), "no answer says nothing");
+    facts.answered = true;
+    facts.tor_off = true;
+    assert!(!lost(&facts, "failed"));
+}
+
+#[test]
+fn an_interrupted_search_waits_and_never_shortens_a_longer_pause() {
+    let start = Instant::now();
+    let at = |minutes: u64| start + Duration::from_secs(60 * minutes);
+    let mut watch = Watch::default();
+    watch.ended(at(0));
+    watch.wait(at(1), INTERRUPTED_PAUSE);
+    assert_eq!(watch.not_before, Some(at(15)));
+    watch.wait(at(14), INTERRUPTED_PAUSE);
+    assert_eq!(watch.not_before, Some(at(16)));
+}
+
+#[test]
 fn a_stuck_way_gives_up_and_a_moving_one_does_not() {
     let start = Instant::now();
     let at = |seconds| start + Duration::from_secs(seconds);

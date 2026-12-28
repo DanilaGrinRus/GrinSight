@@ -598,7 +598,8 @@ component SheetHeader inherits Rectangle {
             clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
         }
         dismiss := SheetTool {
-            border-width: root.close-icon || self.highlighted ? 1px : 0px;
+            border-color: root.close-icon || self.highlighted ? Theme.frame-strong : transparent;
+            paint: self.highlighted ? Theme.soft : root.close-icon ? Theme.button-raised : transparent;
             sign: Icons.close;
             says: @tr("Close");
             enabled: root.can-close;

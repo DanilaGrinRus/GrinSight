@@ -1165,6 +1165,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
     lamps.set_tor_tone(tone);
     lamps.set_tor_lost(sync::tor_lost(facts));
+    lamps.set_tor_known(facts.answered || facts.tor_off);
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
     let (tone, words, hint) = sync::nostr_lamp(facts);
@@ -1865,7 +1866,11 @@ fn run_window(args: &Args) {
         #[cfg(windows)]
         alt_codes::start();
         let result = slint::run_event_loop();
-        app.invoke_clear_copied_words();
+        // another program may hold the clipboard for a moment
+        for _ in 0..6 {
+            if app.invoke_clear_copied_words() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         app.hide()?;
         result
     });

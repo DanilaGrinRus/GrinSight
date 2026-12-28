@@ -659,10 +659,14 @@ export component App inherits Window {
         root.words-clip = root.words-line;
         root.words-tries = 0;
         root.words-wait = 60s;
+        // restart() alone does nothing to a timer that never ran; a second copy
+        // begins its minute anew
+        words-timer.running = true;
         words-timer.restart();
         return true;
     }
-    public function clear-copied-words() {
+    // true when nothing of what was copied is left to take away
+    public function clear-copied-words() -> bool {
         if (root.words-clip != "") {
             words-probe.text = "";
             words-probe.paste();
@@ -675,19 +679,21 @@ export component App inherits Window {
             }
             // Another program may hold the clipboard, and on Wayland a window
             // without the focus reads nothing: then nobody knows whether the
-            // words are gone. Tried again every five seconds, for an hour.
-            if ((words-probe.text != "" && words-probe.text != root.words-clip) || root.words-tries >= 720) {
+            // words are gone. Tried again every five seconds, after an hour every minute.
+            if (words-probe.text != "" && words-probe.text != root.words-clip) {
                 root.words-clip = "";
             }
             words-probe.text = "";
         }
         if (root.words-clip == "") {
-            words-timer.stop();
+            words-timer.running = false;
         } else {
             root.words-tries += 1;
-            root.words-wait = 5s;
+            root.words-wait = root.words-tries < 720 ? 5s : 60s;
+            words-timer.running = true;
             words-timer.restart();
         }
+        return root.words-clip == "";
     }
     in-out property <string> own-nodes-text;
     callback open-own();

@@ -389,6 +389,8 @@ export global Lamps {
     in-out property <int> tor-tone: 2;
     // Tor in use cannot connect at all
     in-out property <bool> tor-lost;
+    // the wallet answered when it was asked about Tor last
+    in-out property <bool> tor-known: true;
     in-out property <string> tor;
     in-out property <int> nostr-tone: 2;
     in-out property <string> nostr;

@@ -50,6 +50,8 @@ pub struct Changes {
     pub removed: usize,
     /// The messaging key is another one than in the copy.
     pub messenger: bool,
+    /// Receiving by itself was switched off or on again since the copy.
+    pub receiving: bool,
 }
 
 /// What a new profile took from a copy. Counts only.

@@ -12621,3 +12621,7 @@ msgstr "この端末の時計が正しくないようです。時計が正しく
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor が応答しなくなったため、ウォレットが別の経路を自動で見つけました: {}。"
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "コピーの後に自動受け取りがオンまたはオフになりました。"

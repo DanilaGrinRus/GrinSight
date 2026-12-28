@@ -670,12 +670,9 @@ export component Dashboard inherits Rectangle {
                             // The money stays where it is: no spare height between its lines
                             alignment: start;
                             HorizontalLayout {
-                                alignment: start;
                                 spacing: 10px;
                                 Muted { text: @tr("Available"); vertical-alignment: center; }
                                 BalanceEye { width: 32px; }
-                                // a scene with no room beside the amount is played here
-                                flow-above := Rectangle { horizontal-stretch: 1; }
                                 flow-details := Btn {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
@@ -689,6 +686,8 @@ export component Dashboard inherits Rectangle {
                                         if root.phone-details { people-scroll.content-y = 0px; }
                                     }
                                 }
+                                // a scene with no room beside the amount is played here
+                                flow-above := Rectangle { horizontal-stretch: 1; min-width: 0px; }
                             }
                             HorizontalLayout {
                                 spacing: 12px;

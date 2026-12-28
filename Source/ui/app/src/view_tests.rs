@@ -934,6 +934,13 @@ fn the_bear_is_seen_in_a_window_of_any_size() -> Result<(), Box<dyn std::error::
             if !inside("SyncScene::idle-bear", None) { missing.push(format!("{width} {amount}: the bear")); }
             scene.set_frozen_act(1);
             run();
+            // the scene in the line above lies on none of its neighbours
+            if let (Some(scene), Some(card)) = (find("SyncScene::picture"), find("Dashboard::flow-details")) {
+                let (at, to, size) = (scene.absolute_position(), card.absolute_position(), card.size());
+                if at.x < to.x + size.width && at.x + 56. > to.x && at.y < to.y + size.height && at.y + 36. > to.y {
+                    missing.push(format!("{width} {amount}: the scene lies on the button"));
+                }
+            }
             // half of its size is the least a scene is drawn at
             if !inside("SyncScene::picture", Some(56.)) { missing.push(format!("{width} {amount}: the scene")); }
         }

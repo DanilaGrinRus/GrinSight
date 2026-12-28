@@ -181,6 +181,8 @@ component BridgeScene inherits Rectangle {
 }
 
 export component TorScene inherits VerticalLayout {
+    // on the page: it rests while a window lies over it
+    in property <bool> under;
     private property <int> step;
     private property <int> scene: ConnectionCheck.scene;
     private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.step;
@@ -188,7 +190,7 @@ export component TorScene inherits VerticalLayout {
     private property <int> turn: root.scene == 1 ? 104 : root.scene == 2 ? 118 : root.scene == 3 ? 90 : root.scene == 4 ? 84
         : root.scene == 5 ? 110 : root.scene == 6 ? 92 : root.scene == 7 ? 90 : 100;
     changed scene => { root.step = 0; }
-    Timer { running: root.shown && !Scene.asleep; interval: 90ms; triggered => { root.step = root.step + 1 >= root.turn ? 0 : root.step + 1; } }
+    Timer { running: root.shown && !Scene.asleep && !(root.under && Scene.covered); interval: 90ms; triggered => { root.step = root.step + 1 >= root.turn ? 0 : root.step + 1; } }
     spacing: 4px;
     if root.shown: Rectangle {
         height: 48px;

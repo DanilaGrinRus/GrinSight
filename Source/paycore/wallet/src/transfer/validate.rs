@@ -214,7 +214,9 @@ impl WalletSnapshot {
                     receiver_address: binary::<32>(&proof.receiver)?.to_vec(),
                     signature: binary::<64>(&proof.signature)?.to_vec(),
                 };
-                require(claim.verify())?;
+                // taken by the version that made the payment: one weak proof
+                // must not keep the whole copy from being written or read
+                require(claim.was_accepted())?;
             }
         }
         Ok(())

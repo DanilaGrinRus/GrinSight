@@ -281,7 +281,7 @@ fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() 
     assert!(found["created"].as_u64().is_some_and(|at| at > 0) && found["address"].as_str().is_some_and(|a| !a.is_empty()));
     assert_eq!((&found["contacts"], &found["messages"], &found["payments"], &found["messenger"]), (&json!(1), &json!(0), &json!(0), &json!(true)));
     assert_eq!(found.as_object().map(serde_json::Map::len), Some(13), "nothing but the listed fields");
-    let same = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
+    let same = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false,"receiving":false});
     assert_eq!(found["since"], same);
 
     let other = |name: &str, bytes: &[u8]| -> Result<PathBuf, std::io::Error> {

@@ -170,6 +170,8 @@ struct Sink {
     file: Option<File>,
     written: u64,
     full: bool,
+    // no file could be made: not tried again at every line
+    refused: bool,
 }
 
 struct Log {
@@ -182,7 +184,7 @@ static LOG: OnceLock<Log> = OnceLock::new();
 fn log() -> &'static Log {
     LOG.get_or_init(|| {
         let switches = std::env::var("GRINSIGHT_LOG").map(|value| Switches::parse(&value)).unwrap_or_default();
-        Log { switches, sink: Mutex::new(Sink { file: None, written: 0, full: false }) }
+        Log { switches, sink: Mutex::new(Sink { file: None, written: 0, full: false, refused: false }) }
     })
 }
 
@@ -227,18 +229,20 @@ fn civil(secs: u64) -> (i64, u32, u32, u64, u64, u64) {
 }
 
 fn open(sink: &mut Sink) {
-    if sink.file.is_some() {
+    if sink.file.is_some() || sink.refused {
         return;
     }
     let chosen = std::env::var_os("GRINSIGHT_LOG_DIR").is_some_and(|dir| !dir.is_empty());
     let dir = folder();
     if make_folder(&dir).is_err() {
+        sink.refused = true;
         return;
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (year, month, day, ..) = civil(now);
     let name = format!("{}-{year:04}{month:02}{day:02}-{}", program(), std::process::id());
     sink.file = new_file(&dir, &name, chosen);
+    sink.refused = sink.file.is_none();
 }
 
 /// The folder of the logs; one made here is for this user alone.
@@ -274,13 +278,18 @@ fn new_file(dir: &Path, name: &str, chosen: bool) -> Option<File> {
     None
 }
 
-/// Whether the folder is a real one, belongs to the user who has just made
-/// `file` in it, and nobody else may write there.
+/// Whether the folder is a real one and belongs to the user who has just made
+/// `file` in it. Others may not write there: an earlier version could leave the
+/// folder open to the group, then it is closed.
 #[cfg(unix)]
 fn own_folder(dir: &Path, file: &File) -> bool {
     use std::os::unix::fs::MetadataExt;
     let (Ok(folder), Ok(file)) = (std::fs::symlink_metadata(dir), file.metadata()) else { return false };
-    folder.is_dir() && folder.uid() == file.uid() && folder.mode() & 0o022 == 0
+    if !folder.is_dir() || folder.uid() != file.uid() { return false; }
+    folder.mode() & 0o022 == 0 || {
+        let mine = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(dir, mine).is_ok()
+    }
 }
 
 /// Elsewhere the temporary folder is the user's own already.
@@ -426,7 +435,8 @@ mod tests {
         assert!(new_file(&link, "b", true).is_some(), "a folder the owner named is the owner's choice");
         // others may write there
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
-        assert!(new_file(&dir, "c", false).is_none());
+        assert!(new_file(&dir, "c", false).is_some(), "the user's own folder is closed to the others");
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]

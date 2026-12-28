@@ -12621,3 +12621,7 @@ msgstr "Die Uhr dieses Geräts geht anscheinend falsch, und mit einer falschen U
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor antwortete nicht mehr. Das Wallet hat selbst einen anderen Weg gefunden: {}."
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "Der automatische Empfang wurde nach der Kopie ein- oder ausgeschaltet."

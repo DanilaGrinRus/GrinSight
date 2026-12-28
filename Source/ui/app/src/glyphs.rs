@@ -9,6 +9,7 @@ const MAX_KEPT: usize = 512;
 // Cells are as wide as their buttons, and a window being resized asks for many.
 const MAX_CELLS: usize = 96;
 const MAX_WIDTH: u32 = 4096;
+const MAX_CELL_BYTES: usize = 24 * 1024 * 1024;
 
 type Key = (String, u32, u32, u32);
 
@@ -54,7 +55,11 @@ fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
         if let Some(image) = kept.get(&key) {
             return image.clone();
         }
-        if kept.len() >= MAX_CELLS {
+        let bytes = |image: &Image| {
+            let size = image.size();
+            (size.width as usize).saturating_mul(size.height as usize).saturating_mul(4)
+        };
+        if kept.len() >= MAX_CELLS || kept.values().map(bytes).fold(0, usize::saturating_add) >= MAX_CELL_BYTES {
             kept.clear();
         }
         let image = Image::from_rgba8(if side { draw_side(wide, high, tip, line) } else { draw_cell(wide, high, tip, line) });

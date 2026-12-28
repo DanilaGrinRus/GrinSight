@@ -12621,3 +12621,7 @@ msgstr "此设备的时间似乎不正确，时间不正确时 Tor 无法工作�
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor 停止响应。钱包已自动找到其他路径：{}。"
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "创建副本后，自动接收被打开或关闭过。"

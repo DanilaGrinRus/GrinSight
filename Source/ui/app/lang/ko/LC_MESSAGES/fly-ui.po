@@ -12621,3 +12621,7 @@ msgstr "이 기기의 시계가 잘못된 것 같습니다. 시계가 잘못되�
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor가 응답하지 않아 지갑이 자동으로 다른 경로를 찾았습니다: {}."
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "사본을 만든 뒤 자동 받기가 켜지거나 꺼졌습니다."

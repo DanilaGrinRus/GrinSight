@@ -317,6 +317,16 @@ impl PaymentProof {
     /// Verify the signature. It proves the recipient acknowledged the
     /// payment; whether the kernel is in the chain is a separate question.
     pub fn verify(&self) -> bool {
+        self.signed(|key, message, signature| key.verify_strict(message, signature).is_ok())
+    }
+
+    /// Whether 0.6.6 and older took this proof: they did not refuse a weak key.
+    /// For the records of payments long made, never for a new one.
+    pub(crate) fn was_accepted(&self) -> bool {
+        self.signed(|key, message, signature| ed25519_dalek::Verifier::verify(key, message, signature).is_ok())
+    }
+
+    fn signed(&self, check: impl Fn(&ed25519_dalek::VerifyingKey, &[u8], &ed25519_dalek::Signature) -> bool) -> bool {
         use ed25519_dalek::Signature;
         let parts = (
             <[u8; 33]>::try_from(self.excess.as_slice()),
@@ -328,12 +338,13 @@ impl PaymentProof {
             return false;
         };
         let (Ok(key), Ok(msg)) = (
-            address_key(&receiver),
+            // a strict check refuses a weak key by itself
+            ed25519_dalek::VerifyingKey::from_bytes(&receiver),
             proof_message(self.amount, &excess, &sender),
         ) else {
             return false;
         };
-        key.verify_strict(&msg, &Signature::from_bytes(&sig)).is_ok()
+        check(&key, &msg, &Signature::from_bytes(&sig))
     }
 }
 
@@ -1249,6 +1260,7 @@ mod nonce_tests {
         let message = proof_message(5, &[8; 33], &[7; 32]).unwrap();
         assert!(VerifyingKey::from_bytes(&neutral).unwrap().verify(&message, &Signature::from_bytes(&signature)).is_ok());
         assert!(!proof.verify());
+        assert!(proof.was_accepted(), "a payment 0.6.6 took must not keep the whole copy from being made");
         assert!(address_key(&neutral).is_err());
         assert!(slatepack_address(&neutral).is_err());
     }

@@ -12621,3 +12621,7 @@ msgstr "Bu cihazın saati yanlış görünüyor ve Tor yanlış saatle çalışm
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor yanıt vermeyi bıraktı. Cüzdan kendiliğinden başka bir yol buldu: {}."
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "Otomatik alma, kopyadan sonra açıldı veya kapatıldı."

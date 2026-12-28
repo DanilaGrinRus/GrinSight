@@ -360,7 +360,7 @@ export component PeoplePage inherits Rectangle {
             HorizontalLayout {
                 spacing: 4px;
                 for title[i] in [@tr("Conversations"), root.compact ? @tr("Contact list") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
-                    text: title; size: S; kind: root.tab == i ? primary : outline; elide-label: true; inset: 4px;
+                    text: title; size: S; kind: root.tab == i ? primary : outline; cell: false; elide-label: true; inset: 4px;
                     enabled: !root.creating;
                     clicked => { root.back(); People.tab = i; }
                 }

@@ -12621,3 +12621,7 @@ msgstr "L’horloge de cet appareil semble fausse, et Tor ne fonctionne pas avec
 #. runtime
 msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor ne répondait plus. Le portefeuille a trouvé seul un autre chemin : {}."
+
+#. runtime
+msgid "Automatic receiving was switched on or off after the copy."
+msgstr "La réception automatique a été activée ou désactivée après la copie."
