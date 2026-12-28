@@ -45,6 +45,9 @@ const MAX_OPEN_ITEMS: usize = 448;
 const DISPLACE_EVERY: u64 = 60;
 /// Requests kept in memory while the list is full, one of each sender.
 const MAX_PUT_OFF: usize = 512;
+/// Beyond that the relay keeps them. When there is room again it is asked anew,
+/// at most this often.
+const ASK_AGAIN_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) fn valid_id(s: &str) -> bool {
     is_lower_hex(s, 32)
@@ -331,13 +334,25 @@ impl Saved {
         for packet in packets {
             if self.receive(net, packet.clone(), now).is_some() {
                 changed = true;
-            } else if put_off.len() < MAX_PUT_OFF && self.waits_for_room(net, &packet, now)
-                && !put_off.iter().any(|(from, _)| *from == packet.0)
-            {
-                put_off.push(packet);
+            } else if self.waits_for_room(net, &packet, now) {
+                self.put_off(net, packet, put_off, now);
             }
         }
         changed
+    }
+
+    /// One place for a sender. The later request takes it, and any takes it
+    /// from one that is no longer let in: the owner changed the code.
+    fn put_off(&self, net: Network, packet: Invitation, list: &mut Vec<Invitation>, now: u64) {
+        let written = |text: &str| Packet::read(text, net, now).map_or(0, |p| p.at);
+        if let Some(earlier) = list.iter_mut().find(|(from, _)| *from == packet.0) {
+            if !self.waits_for_room(net, earlier, now) || written(&packet.1) > written(&earlier.1) {
+                *earlier = packet;
+            }
+            return;
+        }
+        if list.len() >= MAX_PUT_OFF { list.retain(|earlier| self.waits_for_room(net, earlier, now)); }
+        if list.len() < MAX_PUT_OFF { list.push(packet); }
     }
 
     fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
@@ -556,6 +571,9 @@ pub(super) struct Service {
     attempt: Option<(String, Instant)>,
     /// Requests that came while the list was full, in the order of arrival.
     put_off: Vec<Invitation>,
+    /// The list above was full: some may be left at the relay only.
+    left_at_relay: bool,
+    asked_again: Option<Instant>,
 }
 
 impl Service {
@@ -580,6 +598,8 @@ impl Service {
             cursor: 0,
             attempt: None,
             put_off: Vec::new(),
+            left_at_relay: false,
+            asked_again: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -815,6 +835,10 @@ impl Service {
         if !listen && index.is_none() && !self.active {
             return Ok(());
         }
+        if self.asks_again() {
+            // The relay hands its stored requests to a new listener only.
+            let _ = bridge.invitation_step(false, None);
+        }
         let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
         else {
             return Ok(());
@@ -846,20 +870,38 @@ impl Service {
             }
             changed = true;
         }
-        let earlier = if again { std::mem::take(&mut self.put_off) } else { Vec::new() };
-        let mut packets = earlier.clone();
-        packets.extend(incoming);
+        let kept = self.put_off.clone();
+        let mut packets = if again { std::mem::take(&mut self.put_off) } else { Vec::new() };
+        let arrived: Vec<Invitation> = incoming.into_iter().filter(|packet| self.valid_recipient(packet, now)).collect();
         packets.retain(|packet| self.valid_recipient(packet, now));
+        packets.extend(arrived.iter().cloned());
         changed |= d.receive_all(self.net, packets, &mut self.put_off, now);
+        self.left_at_relay |= self.put_off.len() >= MAX_PUT_OFF;
         if changed {
             if let Err(error) = self.save(d) {
-                // what was not written down is tried again
-                self.put_off = earlier;
+                // What was not written down is tried again: also what came
+                // just now, for the relay does not hand it out twice.
+                self.put_off = kept;
+                for packet in arrived {
+                    if self.put_off.len() < MAX_PUT_OFF && !self.put_off.contains(&packet) { self.put_off.push(packet); }
+                }
                 return Err(error);
             }
             self.finish(bridge, None)?;
         }
         Ok(())
+    }
+
+    /// Whether the stored requests are asked for once more: some were left at
+    /// the relay, and there is room again.
+    fn asks_again(&mut self) -> bool {
+        let due = self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
+            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY);
+        if due {
+            self.left_at_relay = false;
+            self.asked_again = Some(Instant::now());
+        }
+        due
     }
 
     pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {

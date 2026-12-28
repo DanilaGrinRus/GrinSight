@@ -1326,7 +1326,8 @@ impl Service {
             "own":owner.is_some(),
             "to_remove":owner.map_or(0, Own::excess),
             // what the first who waits wrote: the owner turns away somebody, not a number
-            "next_waiting":owner.and_then(|o| o.waiting.first()).map(|(_, m)| json!({"id":m.id,"kind":m.kind,"text":m.text})),
+            "next_waiting":owner.and_then(|o| o.waiting.first()).map(|(from, m)| json!({"id":m.id,"kind":m.kind,"text":m.text,
+                "count":owner.map_or(0, |o| o.waiting.iter().filter(|(sender, _)| sender == from).count())})),
             "next_request":owner.and_then(Own::next_request).map(|(_, m)| &m.id)}))
     }
 
@@ -1815,6 +1816,10 @@ impl Service {
             let evict = messages.iter().position(|row| (row.incoming || own > 1) && (row.retry_envelope.is_none() || row.created_at <= cutoff))
                 .ok_or_else(|| module_error("board_storage"))?;
             let retired = messages.remove(evict);
+            // the owner's word was for the conversation, not for its first message
+            if retired.reviewed && !answered(messages) {
+                if let Some(next) = messages.iter_mut().find(|m| m.kind == MessageKind::Text) { next.reviewed = true; }
+            }
             if retired.incoming && retired.created_at >= cutoff {
                 retire(&mut saved.retired_replies, retired.id, retired.created_at);
             }

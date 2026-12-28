@@ -1655,6 +1655,37 @@ fn an_inbox_that_ended_is_opened_again_and_nothing_is_missed() -> TestResult {
     Ok(())
 }
 
+/// One contact has no place left, by letters another relay brought. Its mail
+/// here is not read, and the end of this connection is still noticed.
+#[test]
+fn a_contact_without_a_place_does_not_hide_that_an_inbox_ended() -> TestResult {
+    use fly_nostr::nostr::contact_session::MAX_DEFERRED;
+    let (first, second) = (Relay::start()?, Relay::start()?);
+    let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let (da, db, dc) = (Temp::new("hidden-a")?, Temp::new("hidden-b")?, Temp::new("hidden-c")?);
+    let mut a = mailbox(&alice, &[&bob], &first.url, &da, timing())?;
+    for _ in 0..MAX_DEFERRED {
+        let request = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+        assert_eq!(a.publish(&request), Published::Accepted);
+    }
+    let copies = first.state.events.lock().checked()?.clone();
+    second.state.events.lock().checked()?.extend(copies);
+    let mut b = mailbox_at(&bob, &[&alice, &carol], &[first.url.as_str(), second.url.as_str()], Duration::from_secs(60), &db,
+        Timing { reconnect: Duration::from_millis(100), ..timing() })?;
+    let mut held = std::collections::BTreeSet::new();
+    while held.len() < MAX_DEFERRED { held.insert(wait_incoming(&mut b).id); }
+    let (sub, socket) = second.state.subs.lock().checked()?.last().checked()?.clone();
+    socket.send(format!("[\"CLOSED\",\"{sub}\",\"error: enough\"]")).checked()?;
+    let mut c = mailbox(&carol, &[&bob], &second.url, &dc, timing())?;
+    let request = c.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(c.publish(&request), Published::Accepted);
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(30)).checked()?;
+    while wait_incoming(&mut b).id != request.event_id {
+        assert!(std::time::Instant::now() < until, "the mail of the other contact did not come");
+    }
+    Ok(())
+}
+
 /// Two complete mailbox processes, no previous contacts, no payment route.
 /// A backlog of ordinary text and payment messages is not a request.
 #[test]

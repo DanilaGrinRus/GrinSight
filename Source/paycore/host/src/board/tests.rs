@@ -1245,6 +1245,7 @@ fn with_all_places_taken_the_owner_decides_who_goes() -> TestResult {
     let waiting = own.waiting.first().checked()?.1.id.clone();
     let seen = success(board.thread(&args))?;
     assert_eq!((&seen["to_remove"], &seen["next_waiting"]["id"], &seen["next_waiting"]["text"]), (&json!(1), &json!(waiting), &json!("test")));
+    assert_eq!(seen["next_waiting"]["count"], 1);
     assert_eq!(success(board.thread(&args))?["next_request"], Value::Null);
     assert!(board.admit_thread(&json!({"id": id, "message_id": waiting})).is_err());
     // the owner lets one go, and the next can come in
@@ -1265,6 +1266,12 @@ fn the_only_line_of_the_owner_is_not_pushed_out() -> TestResult {
     let rows = board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?;
     assert_eq!(rows.len(), MAX_MESSAGES);
     assert!(answered(rows) && rows.iter().any(|m| !m.incoming));
+    // one that was let in and not answered yet stays let in
+    let other = format!("{:064x}", 1);
+    let own = board.saved.own.get_mut(&id).checked()?;
+    own.threads.insert(other.clone(), vec![Chat { reviewed: true, ..said(6000, start, true) }]);
+    for n in 6001..=(6000 + MAX_MESSAGES as u64 + 5) { success(board.append(&id, &other, said(n, start.saturating_add(n - 6000), true)))?; }
+    assert!(answered(board.saved.own.get(&id).checked()?.threads.get(&other).checked()?));
     Ok(())
 }
 

@@ -160,7 +160,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn update_glaux_contacts(&mut self) {
-        let mut contacts: Vec<_> = self.core.contacts().into_iter()
+        let mut known = self.core.contacts();
+        // of two with one encryption key only the first is reached: whoever the
+        // owner compared goes before the rest, also after a restart
+        known.sort_by_key(|c| !c.checked);
+        let mut contacts: Vec<_> = known.into_iter()
             .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
         contacts.retain(|(key, _)| self.mailboxes.people.permits(key, true));

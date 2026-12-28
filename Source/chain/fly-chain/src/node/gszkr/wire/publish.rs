@@ -17,9 +17,10 @@ const ANSWERS_PER_SOURCE: usize = 2;
 /// receivers can stand behind one. Nothing is read from them meanwhile.
 const QUEUE: usize = 12;
 const QUEUE_PER_SOURCE: usize = 4;
-/// Longer than the largest file takes beside three others. Whoever gave up
-/// meanwhile is let go when its turn comes.
-const QUEUE_WAIT: Duration = Duration::from_secs(10);
+/// As long as a receiver waits for a file itself: also one at FILE_LIMIT ends
+/// within it beside five others. Somebody who gave up while waiting is noticed
+/// only by the first write of the answer.
+const QUEUE_WAIT: Duration = FILE;
 
 fn instance() -> io::Result<[u8; 16]> {
     static INSTANCE: OnceLock<[u8; 16]> = OnceLock::new();
@@ -132,14 +133,6 @@ fn source(ip: IpAddr) -> IpAddr {
     }
 }
 
-/// Whether the other side closed a connection that waited. Reads nothing.
-fn gone(socket: &TcpStream) -> bool {
-    match socket.set_nonblocking(true).and_then(|()| socket.peek(&mut [0; 1])) {
-        Ok(n) => n == 0,
-        Err(e) => e.kind() != io::ErrorKind::WouldBlock,
-    }
-}
-
 /// What the listener and the threads answering its connections share.
 #[derive(Default)]
 struct Desk {
@@ -227,9 +220,6 @@ pub(in crate::node::gszkr) fn serve_scoped(
                 traffic.allow_reply(snapshot.whole.saturating_add(224))?;
             }
             queue.retain(|(_, _, since)| since.elapsed() < QUEUE_WAIT);
-            if locked(desk).active.len() < ANSWERS {
-                queue.retain(|(socket, _, _)| !gone(socket));
-            }
             // in the order of arrival, but one address does not hold up the others
             let mut at = 0;
             while let Some((_, source, _)) = queue.get(at) {

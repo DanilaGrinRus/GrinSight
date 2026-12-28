@@ -12652,3 +12652,9 @@ msgstr "要拒绝这个请求吗？对方不会收到通知。"
 
 msgid "The deal with this person stays in “All deals”."
 msgstr "与此人的交易仍保留在“所有交易”中。"
+
+msgid "Messages from this person that will be removed — {}."
+msgstr "将删除此人的消息 — {}。"
+
+msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
+msgstr "两个联系人使用了相同的 GlauxMail 加密密钥，因此只能联系到其中一个。请向两人索取新的名片。"

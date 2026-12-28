@@ -770,8 +770,9 @@ impl GlauxControl for Glaux {
             } else { "" },
             "damaged_inbox": damaged,
             "inbox_issue": issue,
-            "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem))
-                .or(self.shared_key.then_some("Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card.")),
+            "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem)),
+            // not a trouble of the channel: everybody else is reached
+            "shared_key": self.shared_key,
             "punch": self.punch_state(),
             "outside_udp": self.mailbox.as_ref().and_then(GlauxMailbox::punch).and_then(|p| p.outside()).map(|a| a.to_string()).unwrap_or_default(),
             "stun": self.settings.stun.as_ref().map(|own| own.join(", ")).unwrap_or_default(),
@@ -1128,6 +1129,7 @@ mod invitation_tests {
         alice.update_contacts(&[(mallory_key, copy.clone()), (bob_key, real.clone())]);
         assert_eq!(alice.contacts.iter().map(|peer| peer.key).collect::<Vec<_>>(), vec![bob_key]);
         assert!(alice.shared_key, "the owner is told");
+        assert_eq!(alice.status()["shared_key"], true);
         alice.update_contacts(&[(bob_key, real)]);
         assert!(!alice.shared_key);
         Ok(())

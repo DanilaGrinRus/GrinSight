@@ -115,6 +115,13 @@ impl WalletSnapshot {
             binary::<33>(&output.commit)?;
             require(found.insert(&output.commit))?;
         }
+        require(self.spent_before.len() <= MAX_SPENT_COINS)?;
+        let mut spent = BTreeSet::new();
+        for coin in &self.spent_before {
+            binary::<33>(&coin.commit)?;
+            binary::<17>(&coin.key)?;
+            require(spent.insert(&coin.commit))?;
+        }
         let mut kept = BTreeSet::new();
         for key in &self.kept {
             binary::<33>(key)?;

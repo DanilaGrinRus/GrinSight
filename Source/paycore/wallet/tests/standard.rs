@@ -446,8 +446,27 @@ fn a_spent_coin_that_comes_back_is_told_and_spent_first() -> TestResult {
     assert!(spent.inputs.contains(&coin));
     a.chain_advance(&spent).checked()?;
     assert!(!a.coin_returned());
+    let copy = a.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
     a.chain_rollback(before).checked()?;
     assert!(!a.coin_returned());
+    // A wallet made from a copy knows it as well.
+    assert!(copy.spent_before.iter().any(|c| c.commit == grin_util::ToHex::to_hex(&coin.0.to_vec())));
+    let sc = Sim::new();
+    let mut c = create(&sc, 1)?;
+    c.transfer_restore(&copy).checked()?;
+    drop(c);
+    let (mut c, _) = open(&sc, 1)?;
+    assert!(c.outputs().is_empty() && c.unrecorded_outputs().is_empty() && !c.coin_returned());
+    c.chain_reanchor(chain.height, [0xAA; 32]).checked()?;
+    // Begun anew at another block the wallet shows nothing of it, and still
+    // knows it when it comes back.
+    let shown = a.outputs().len();
+    a.chain_reanchor(chain.height, [0xAA; 32]).checked()?;
+    assert!(shown > 0 && a.outputs().is_empty() && a.unrecorded_outputs().is_empty() && !a.coin_returned());
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    chain.fund_on(&mut [&mut a, &mut c], 1, &[GRIN], &[key])?;
+    assert!(a.coin_returned() && c.coin_returned());
     Ok(())
 }
 

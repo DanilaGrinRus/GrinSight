@@ -58,6 +58,10 @@ impl State {
                 complete = false;
                 continue;
             };
+            if output.spent == Some(super::chain::GONE) {
+                complete = false;
+                continue;
+            }
             if output.spent.is_none() && claimed.insert(output.commit.as_slice()) {
                 total = total.saturating_add(output.value);
             }

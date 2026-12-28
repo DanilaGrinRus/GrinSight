@@ -1496,7 +1496,11 @@ fn show_outputs(app: &App) {
             .map(|o| crate::ui::OutLine {
                 amount: amount(o.value).into(),
                 block: crate::sync::spaced(o.height).into(),
-                state: if o.returned && o.state == "spendable" { tr("came back after it was spent", "вернулась после траты") } else { out_state(&o.state) }.into(),
+                state: match (o.returned, o.state.as_str()) {
+                    (false, state) => out_state(state).into(),
+                    (true, "spendable") => tr("came back after it was spent", "вернулась после траты").into(),
+                    (true, state) => format!("{} · {}", out_state(state), tr("came back after it was spent", "вернулась после траты")).into(),
+                },
                 free: o.state == "spendable",
                 held: o.state == "reserved",
                 kept: o.kept,

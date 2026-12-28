@@ -722,16 +722,22 @@ impl RelayInbox {
     /// in-memory retry is not persistence, exactly-once delivery, anti-rollback
     /// or permission to sign. A relay may delete an event while disconnected.
     pub async fn receive_pending(&self, contact: &PublicKey, timeout: Duration) -> Result<ReceivedMessage, SessionError> {
+        self.receive_beside(contact, &[], timeout).await
+    }
+
+    /// The same, when the caller reads nothing of the `unread` contacts now:
+    /// their mail does not put off the word that the connection has ended.
+    pub async fn receive_beside(&self, contact: &PublicKey, unread: &[PublicKey], timeout: Duration) -> Result<ReceivedMessage, SessionError> {
         if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
         tokio::time::timeout(timeout, async {
             loop {
-                if let Some(message) = self.pick(contact)? { return Ok(message); }
+                if let Some(message) = self.pick(contact, unread)? { return Ok(message); }
                 self.shared.arrived.notified().await;
             }
         }).await.map_err(|_| SessionError::Timeout)?
     }
 
-    fn pick(&self, contact: &PublicKey) -> Result<Option<ReceivedMessage>, SessionError> {
+    fn pick(&self, contact: &PublicKey, unread: &[PublicKey]) -> Result<Option<ReceivedMessage>, SessionError> {
         let mut state = self.shared.state();
         let lane = state.lane(contact).ok_or(SessionError::InvalidInput)?;
         if let Some(message) = &lane.uncommitted { return Ok(Some(message.clone())); }
@@ -750,8 +756,8 @@ impl RelayInbox {
         let closed = state.closed;
         // The end of the connection is told when nobody's mail is left to read:
         // the owner of the inbox drops it whole.
-        let others = state.lanes.iter().flat_map(|lanes| lanes.values())
-            .any(|lane| !lane.waiting.is_empty() && lane.deferred.len() < MAX_DEFERRED);
+        let others = state.lanes.iter().flatten()
+            .any(|(key, lane)| !unread.contains(key) && !lane.waiting.is_empty() && lane.deferred.len() < MAX_DEFERRED);
         drop(state);
         if room { self.shared.changed.notify_one(); }
         if found.is_some() { return Ok(found); }

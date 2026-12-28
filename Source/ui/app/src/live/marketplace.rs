@@ -40,6 +40,9 @@ struct State {
     feed_loaded_at: u64,
     thread_pending: bool,
     thread_ids: Vec<String>,
+    /// The owner removed the conversation on the screen: no other person takes
+    /// its place until the owner chooses one.
+    thread_unchosen: bool,
     thread_before: Option<u64>,
     drafts: BTreeMap<(String, String), String>,
     sent_draft: Option<SentDraft>,
@@ -765,7 +768,7 @@ pub(super) fn select_thread(app: &App, id: &str) {
     m.set_thread_removing(false);
     m.set_messages(model(Vec::new()));
     m.set_thread_has_older(false);
-    STATE.with_borrow_mut(|state| state.thread_before = None);
+    STATE.with_borrow_mut(|state| { state.thread_before = None; state.thread_unchosen = false; });
     m.set_thread_id(id.into());
     show_reply(app);
     m.invoke_deals_load();
@@ -814,6 +817,9 @@ fn load_thread(app: &App, before: Option<u64>) {
             m.set_thread_excess(i32::try_from(excess.clamp(0, 114)).unwrap_or_default());
             let next = reply.get("next_waiting").cloned().unwrap_or_default();
             m.set_next_waiting(field(&next, "id").into());
+            m.set_next_kind(field(&next, "kind").into());
+            let count = next.get("count").and_then(Value::as_i64).unwrap_or_default();
+            m.set_next_count(i32::try_from(count.clamp(0, 114)).unwrap_or_default());
             m.set_next_text(if field(&next, "kind") == "text" { foreign_line(field(&next, "text"), 200).text } else { String::new() }.into());
             let threads = reply
                 .get("threads")
@@ -852,6 +858,7 @@ fn load_thread(app: &App, before: Option<u64>) {
                 .and_then(Value::as_str)
                 .unwrap_or(thread.as_str());
             let chosen = match selection {
+                _ if thread.is_empty() && STATE.with_borrow(|s| s.thread_unchosen) => None,
                 "" => threads.first(),
                 id => threads.iter().find(|(key, _)| *key == id),
             };
@@ -1216,14 +1223,14 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                     if method == "host.board.decline_thread" {
                         m.set_request_declining("".into());
                         if m.get_thread_listing() == admission {
-                            // the one that was on the screen is gone: the first of the rest is shown
+                            // the one on the screen is gone, and nobody else is put under the owner's hands
                             if m.get_thread_id() == field(&reply, "declined") {
                                 m.set_thread_removing(false);
                                 m.set_messages(model(Vec::new()));
                                 m.set_thread_has_older(false);
                                 m.set_thread_draft("".into());
                                 m.set_thread_id("".into());
-                                STATE.with_borrow_mut(|state| state.thread_before = None);
+                                STATE.with_borrow_mut(|state| { state.thread_before = None; state.thread_unchosen = true; });
                             }
                             load_thread(app, None);
                         }
@@ -2209,7 +2216,7 @@ fn wire_threads(app: &App, m: &Marketplace<'_>) {
         m.set_thread_listing(id);
         m.set_thread_title(title);
         m.set_board_error("".into());
-        STATE.with_borrow_mut(|state| state.thread_before = None);
+        STATE.with_borrow_mut(|state| { state.thread_before = None; state.thread_unchosen = false; });
         load_thread(&app, None);
     });
     let weak = app.as_weak();

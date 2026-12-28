@@ -162,6 +162,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             kept: self.st.kept.iter().cloned().collect(),
             auto_receive_off: self.st.auto_receive_chosen && self.st.auto_receive.is_none(),
             automatic_blocks: self.automatic_blocks().map_err(|_| INVALID)?,
+            spent_before: self.st.spent_before(MAX_SPENT_COINS).into_iter()
+                .map(|o| SpentCoin { commit: hex(&o.commit), key: hex(&o.key_id), amount: o.value, pos: o.pos, returned: o.returned })
+                .collect(),
         };
         snapshot.validate()?;
         Ok(snapshot)

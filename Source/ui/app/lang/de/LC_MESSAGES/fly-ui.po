@@ -12652,3 +12652,9 @@ msgstr "Diese Anfrage ablehnen? Die Person erfährt es nicht."
 
 msgid "The deal with this person stays in “All deals”."
 msgstr "Das Geschäft mit dieser Person bleibt unter „Alle Geschäfte“."
+
+msgid "Messages from this person that will be removed — {}."
+msgstr "Nachrichten dieser Person, die entfernt werden – {}."
+
+msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
+msgstr "Zwei Kontakte nennen denselben GlauxMail-Verschlüsselungsschlüssel, daher ist nur einer von ihnen erreichbar. Bitten Sie beide um eine neue Karte."

@@ -101,6 +101,8 @@ shared_fields!(Board {
     thread_excess: i32 => get_thread_excess, set_thread_excess;
     next_waiting: SharedString => get_next_waiting, set_next_waiting;
     next_text: SharedString => get_next_text, set_next_text;
+    next_kind: SharedString => get_next_kind, set_next_kind;
+    next_count: i32 => get_next_count, set_next_count;
     request_declining: SharedString => get_request_declining, set_request_declining;
     thread_removing: bool => get_thread_removing, set_thread_removing;
     glaux_ready: bool => get_glaux_ready, set_glaux_ready;

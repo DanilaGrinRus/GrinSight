@@ -800,11 +800,20 @@ impl<C: Connector> NostrMailbox<C> {
         if waiting >= MAX_DEFERRED || !self.session(relay) {
             return Some(Err(()));
         }
+        // Letters held from one relay count for all: whoever has no place left
+        // is not read at the others either.
+        let mut counts: BTreeMap<[u8; 32], usize> = BTreeMap::new();
+        for item in &self.held {
+            let count = counts.entry(item.message.from).or_default();
+            *count = count.saturating_add(1);
+        }
+        let unread: Vec<PublicKey> = counts.iter().filter(|(_, count)| **count >= MAX_DEFERRED)
+            .filter_map(|(from, _)| PublicKey::from_slice(from).ok()).collect();
         let poll = self.timing.poll;
         let (Some(session), Ok(key)) = (self.sessions.get(&relay), PublicKey::from_slice(contact)) else {
             return Some(Err(()));
         };
-        let message = match self.rt.block_on(session.receive_pending(&key, poll)) {
+        let message = match self.rt.block_on(session.receive_beside(&key, &unread, poll)) {
             Ok(m) => m,
             Err(SessionError::Timeout) => return Some(Err(())),
             Err(error) => {

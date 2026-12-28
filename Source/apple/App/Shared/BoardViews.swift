@@ -383,9 +383,14 @@ struct ListingView: View {
             }
         }
         if let waiter = dialogs.waiter {
-            if !waiter.text.isEmpty { Text("“" + waiter.text + "”").foregroundStyle(Paint.muted) }
+            if waiter.kind == "contact_card" { Hint(L("Contact card")) }
+            if waiter.kind == "glaux_offer" { Hint(L("Contact offers GlauxMail")) }
+            if !waiter.text.isEmpty {
+                Text(waiter.text).lineLimit(4).padding(8).background(Paint.card, in: RoundedRectangle(cornerRadius: 10))
+            }
             if declining == waiter.id {
                 Hint(L("Decline this request? The person is not told."))
+                if waiter.count > 1 { Hint(L("Messages from this person that will be removed — {}.", String(waiter.count))) }
                 HStack {
                     WorkButton(L("Decline"), prominent: false) {
                         await act { try await session.wallet.turnAway(waiter.id, from: listing) }
@@ -398,8 +403,10 @@ struct ListingView: View {
             }
         }
         if dialogs.waiting > 0, dialogs.excess > 0 { Hint(L("Too many conversations are open. To let the next person in, remove: {}.", String(dialogs.excess))) }
-        if dialogs.list.count > 1 {
+        // after a removal nobody is chosen: also the only one left is named here
+        if dialogs.list.count > 1 || (current == nil && !dialogs.list.isEmpty) {
             Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { choose($0) })) {
+                if current == nil { Text(L("Conversation")).tag(String?.none) }
                 ForEach(Array(dialogs.list.enumerated()), id: \.element.id) { index, one in
                     Text(one.name.isEmpty ? L("Conversation") + " " + String(index + 1) : one.name).tag(Optional(one.id))
                 }
@@ -416,6 +423,9 @@ struct ListingView: View {
             if dialogs.own {
                 if removing == current.id {
                     Hint(L("Remove this conversation from this device? The person is not told."))
+                    if session.dealBook?.deals.contains(where: { $0.listing == listing.id && $0.thread == current.id }) == true {
+                        Hint(L("The deal with this person stays in “All deals”."))
+                    }
                     HStack {
                         WorkButton(L("Delete"), prominent: false) {
                             await act { try await session.wallet.removeDialog(current.id, of: listing) }
@@ -541,8 +551,9 @@ struct ListingView: View {
     private func read() async {
         guard let read = try? await session.wallet.dialogs(listing, selected: dialog, network: session.network), read != dialogs else { return }
         dialogs = read
-        // the one on the screen stays there when somebody else writes
-        if dialog == nil { dialog = read.list.first?.id } else if !read.list.contains(where: { $0.id == dialog }) { choose(read.list.first?.id) }
+        // The one on the screen stays there when somebody else writes, and when
+        // it is gone nobody takes its place until the owner chooses.
+        if dialog == nil { dialog = read.list.first?.id }
     }
 
     private func loadOlder(_ current: Wallet.Dialog) async {

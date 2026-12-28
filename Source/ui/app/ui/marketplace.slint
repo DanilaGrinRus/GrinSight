@@ -361,6 +361,8 @@ export global Marketplace {
     in-out property <int> thread-excess;
     in-out property <string> next-waiting;
     in-out property <string> next-text;
+    in-out property <string> next-kind;
+    in-out property <int> next-count;
     in-out property <string> request-declining;
     in-out property <bool> thread-removing;
     in-out property <string> next-request;
@@ -669,6 +671,8 @@ export global Marketplace {
         root.thread-excess = 0;
         root.next-waiting = "";
         root.next-text = "";
+        root.next-kind = "";
+        root.next-count = 0;
         root.request-declining = "";
         root.thread-removing = false;
         root.next-request = "";
@@ -2217,6 +2221,10 @@ export component BoardThread inherits Sheet {
         text: "“" + Marketplace.next-text + "”";
         color: Theme.muted;
     }
+    if Marketplace.next-waiting != "" && (Marketplace.next-kind == "contact_card" || Marketplace.next-kind == "glaux_offer"): MarketText {
+        text: Marketplace.next-kind == "contact_card" ? @tr("Contact card") : @tr("Contact offers GlauxMail");
+        color: Theme.muted;
+    }
     if Marketplace.next-waiting != "" && Marketplace.request-declining != Marketplace.next-waiting: HorizontalLayout {
         spacing: 6px;
         alignment: start;
@@ -2234,7 +2242,8 @@ export component BoardThread inherits Sheet {
     }
     // the question is about this request: another one in its place asks anew
     if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: Text {
-        text: @tr("Decline this request? The person is not told.");
+        text: @tr("Decline this request? The person is not told.")
+            + (Marketplace.next-count > 1 ? " " + @tr("Messages from this person that will be removed — {}.", Marketplace.next-count) : "");
         color: Theme.text; wrap: word-wrap;
     }
     if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: HorizontalLayout {
@@ -2256,7 +2265,8 @@ export component BoardThread inherits Sheet {
         text: @tr("Too many conversations are open. To let the next person in, remove: {}.", Marketplace.thread-excess);
         color: Theme.warn; wrap: word-wrap;
     }
-    if Marketplace.thread-choices.length > 1: FilterChips {
+    // after a removal nobody is chosen: also the only one left is named here
+    if Marketplace.thread-choices.length > 1 || (Marketplace.thread-choices.length > 0 && Marketplace.thread-at < 0): FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
             text: option;
             selected: index == Marketplace.thread-at;

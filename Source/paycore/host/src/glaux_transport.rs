@@ -205,7 +205,8 @@ enum DeliveryFailure {
     Connect,
     Unconfirmed,
 }
-/// When it began, the worker, and the owner's word to stop before the frame is written.
+/// When it began, the worker, and the owner's word to stop: before the frame is
+/// written, and over UDP also its repeats.
 type ReceiptWorker = (Instant, JoinHandle<Result<(), DeliveryFailure>>, Arc<AtomicBool>);
 impl Connection {
     fn left(&self) -> io::Result<Duration> {
@@ -1015,10 +1016,11 @@ impl GlauxMailbox {
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {
-                        let dialed = Self::peer_route(&shared, &envelope)
+                        let mut dialed = Self::peer_route(&shared, &envelope)
                             .and_then(|plan| Self::connect(punch, plan))
                             .map_err(|_| DeliveryFailure::Connect)?;
                         if stopped.load(Ordering::Acquire) { return Err(DeliveryFailure::Unconfirmed); }
+                        if let Link::Udp(path) = &mut dialed.connection.link { path.stop_with(&stopped); }
                         Self::write_frame(&shared, &envelope, dialed, false)
                             .map_err(|_| DeliveryFailure::Unconfirmed)?
                     }

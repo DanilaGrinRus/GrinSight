@@ -12652,3 +12652,9 @@ msgstr "このリクエストを断りますか？相手には通知されませ
 
 msgid "The deal with this person stays in “All deals”."
 msgstr "この人との取引は「すべての取引」に残ります。"
+
+msgid "Messages from this person that will be removed — {}."
+msgstr "削除されるこの人からのメッセージ — {}。"
+
+msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
+msgstr "2 人の連絡先が同じ GlauxMail 暗号鍵を示しているため、どちらか一方としか通信できません。両方に新しいカードを依頼してください。"

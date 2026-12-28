@@ -553,6 +553,24 @@ fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
     Ok(())
 }
 
+// What did not fit even among the postponed is asked of the relay again, once
+// there is room and not at every step.
+#[test]
+fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
+    let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    assert!(!service.asks_again());
+    service.left_at_relay = true;
+    service.put_off = (0..MAX_PUT_OFF as u16).map(|n| (stranger(n), String::new())).collect();
+    assert!(!service.asks_again(), "no room yet");
+    service.put_off.pop();
+    assert!(service.asks_again());
+    assert!(!service.asks_again());
+    service.left_at_relay = true;
+    assert!(!service.asks_again(), "not at once");
+    Ok(())
+}
+
 // The 65th waits, and comes in as soon as the owner has decided on one.
 #[test]
 fn a_request_put_off_comes_in_when_there_is_room() -> TestResult {
@@ -564,8 +582,14 @@ fn a_request_put_off_comes_in_when_there_is_room() -> TestResult {
     let code = issue_one(&mut s)?;
     let late = ([9; 32], request(&code, [9; 32], owner)?.encode().ok().checked()?);
     let mut put_off = vec![];
-    assert!(!s.receive_all(net, vec![late.clone(), late], &mut put_off, 100));
+    assert!(!s.receive_all(net, vec![late.clone(), late.clone()], &mut put_off, 100));
     assert_eq!(put_off.len(), 1, "one place for a sender");
+    // the owner gives out another code: the request with it takes the place
+    s.separate.clear();
+    let code = issue_one(&mut s)?;
+    let newer = ([9; 32], request(&code, [9; 32], owner)?.encode().ok().checked()?);
+    assert!(!s.receive_all(net, vec![newer.clone(), late], &mut put_off, 100));
+    assert!(put_off == [newer]);
     let shown = s.items.iter().find(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).checked()?;
     s.decide(&shown, "decline").ok().checked()?;
     let again = std::mem::take(&mut put_off);

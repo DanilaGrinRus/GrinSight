@@ -45,6 +45,7 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     g.set_problem(status.map_or("", |s| s.problem.as_str()).into());
     g.set_inbox_issue(status.map_or("", |s| s.inbox_issue.as_str()).into());
     g.set_damaged_inbox(status.is_some_and(|s| s.damaged_inbox));
+    g.set_shared_key(status.is_some_and(|s| s.shared_key));
     g.set_tor_route(status.is_some_and(|s| s.tor_route));
     g.set_beside_tor(status.is_some_and(|s| s.beside_tor));
 }

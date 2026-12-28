@@ -1130,7 +1130,11 @@ public struct Wallet: Sendable {
         public let waiter: Waiter?
         public struct Waiter: Sendable, Equatable {
             public let id: String
+            public let kind: String
+            /// One line of a stranger's words.
             public let text: String
+            /// How many messages of this person wait: all go together.
+            public let count: UInt64
         }
         public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil, own: false, excess: 0, waiter: nil)
     }
@@ -1152,8 +1156,9 @@ public struct Wallet: Sendable {
         return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled,
                        own: read["own"].isTrue, excess: read["to_remove"].uint ?? 0,
                        waiter: read["next_waiting"]["id"].filled.map { id in
-                           let words = read["next_waiting"]["kind"].string == "text" ? read["next_waiting"]["text"].string ?? "" : ""
-                           return Dialogs.Waiter(id: id, text: Rules.clean(words, as: .message).text)
+                           let kind = read["next_waiting"]["kind"].string ?? ""
+                           let words = kind == "text" ? read["next_waiting"]["text"].string ?? "" : ""
+                           return Dialogs.Waiter(id: id, kind: kind, text: Rules.clean(words, as: .line).text, count: read["next_waiting"]["count"].uint ?? 0)
                        })
     }
 

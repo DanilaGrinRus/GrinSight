@@ -190,7 +190,7 @@ impl Hub {
             packets,
             out: None,
             out_number: 0,
-            inn: None, resent: None,
+            inn: None, resent: None, stop: None,
         })
     }
 
@@ -340,6 +340,8 @@ pub(crate) struct Session {
     inn: Option<In>,
     /// When pieces were last sent again at the other side's request.
     resent: Option<Instant>,
+    /// The owner's word to repeat nothing more.
+    stop: Option<Arc<AtomicBool>>,
 }
 
 impl Drop for Session {
@@ -543,12 +545,22 @@ impl Session {
         self.put(&packet(&self.id, NEED, inn.number, 0, 0, &bits));
     }
 
+    /// From now on this word ends the waiting and the repeats.
+    pub(crate) fn stop_with(&mut self, stop: &Arc<AtomicBool>) {
+        self.stop = Some(Arc::clone(stop));
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire))
+    }
+
     /// The next whole message from the other side.
     pub(crate) fn receive(&mut self, deadline: Instant) -> io::Result<Vec<u8>> {
         loop {
             if let Some(whole) = self.complete() {
                 return Ok(whole);
             }
+            if self.stopped() { return Err(io::ErrorKind::ConnectionAborted.into()); }
             let left = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()).ok_or_else(timed_out)?;
             match self.packets.recv_timeout(left.min(BEAT)) {
                 Ok(bytes) => self.take(&bytes),
@@ -563,7 +575,7 @@ impl Session {
 
     /// Keep repeating the last message until the other side has it.
     pub(crate) fn finish(&mut self, deadline: Instant) {
-        while self.out.as_ref().is_some_and(|out| !out.done) {
+        while self.out.as_ref().is_some_and(|out| !out.done) && !self.stopped() {
             let Some(left) = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()) else { return };
             match self.packets.recv_timeout(left.min(BEAT)) {
                 Ok(bytes) => self.take(&bytes),
@@ -692,6 +704,32 @@ mod tests {
         assert_eq!(left.receive(deadline).checked()?, b"receipt");
         let got = answerer.join().map_err(|_| "answerer")?.checked()?;
         assert_eq!(got, message);
+        Ok(())
+    }
+
+    /// Nobody answers: the frame is repeated until the owner stops it.
+    #[test]
+    fn a_stopped_frame_is_not_repeated_to_the_deadline() -> TestResult {
+        let (a, b, pa, pb) = loopback_pair()?;
+        let id = new_session().checked()?;
+        let mut left = a.admit(id, Some(pb)).checked()?;
+        let mut right = b.admit(id, Some(pa)).checked()?;
+        let deadline = Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+        let other = thread::spawn(move || right.punch(deadline).map(|()| right));
+        left.punch(deadline).checked()?;
+        let _silent = other.join().map_err(|_| "other")?.checked()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        left.stop_with(&stop);
+        left.send(b"reply").checked()?;
+        let word = Arc::clone(&stop);
+        let owner = thread::spawn(move || {
+            thread::sleep(BEAT * 2);
+            word.store(true, Ordering::Release);
+        });
+        let start = Instant::now();
+        assert_eq!(left.receive(deadline).err().checked()?.kind(), io::ErrorKind::ConnectionAborted);
+        assert!(start.elapsed() >= BEAT && start.elapsed() < Duration::from_secs(3));
+        owner.join().map_err(|_| "owner")?;
         Ok(())
     }
 

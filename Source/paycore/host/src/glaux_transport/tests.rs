@@ -704,6 +704,26 @@ fn replacing_an_invitation_revokes_the_old_plan_even_if_the_key_returns() -> Tes
 }
 
 #[test]
+fn a_stopped_reply_is_marked_and_another_one_is_not() -> TestResult {
+    let (a, b) = (identity(116)?, identity(117)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx) = (reserve()?, reserve()?);
+    let mut sender = GlauxMailbox::start(a.clone(), ax, vec![peer(&b, bx)], ad.path()).checked()?;
+    let mut receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    let original = sender.seal(&b.key(), "S1").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish(&original)))?, Published::Accepted);
+    let req = receiver.next_incoming().checked()?;
+    let reply = receiver.store_reply(&req.id, "S2").checked()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    receiver.sending.insert(reply.event_id, (Instant::now(), thread::spawn(|| Ok(())), stop.clone()));
+    receiver.stop_reply(&[9; 32]);
+    assert!(!stop.load(Ordering::Acquire));
+    receiver.stop_reply(&req.id);
+    assert!(stop.load(Ordering::Acquire));
+    Ok(())
+}
+
+#[test]
 fn expiry_while_dialing_stops_both_chat_and_reply_before_the_first_byte() -> TestResult {
     let (a, b) = (identity(113)?, identity(114)?);
     let dir = tempdir().checked()?;

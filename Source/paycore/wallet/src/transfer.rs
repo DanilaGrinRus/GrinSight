@@ -38,6 +38,24 @@ pub struct WalletSnapshot {
     /// folder must not take them again. Written only when there are any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automatic_blocks: Vec<u32>,
+    /// Coins that were spent once: should one appear again, the new folder has
+    /// to know it. Written only when there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spent_before: Vec<SpentCoin>,
+}
+
+/// The newest are kept: a file has a limit of its own.
+pub const MAX_SPENT_COINS: usize = 16_384;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpentCoin {
+    pub commit: String,
+    pub key: String,
+    pub amount: u64,
+    /// Its place among all outputs of the chain: at another one it came back.
+    pub pos: u64,
+    pub returned: bool,
 }
 
 /// What the open wallet holds and an earlier copy of it does not. Counts only.

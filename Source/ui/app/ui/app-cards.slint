@@ -838,6 +838,7 @@ export component GlauxSheet inherits Sheet {
             Muted { text: Theme.caution + @tr("Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."); color: Theme.warn; wrap: word-wrap; }
             Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
         }
+        if Glaux.shared-key: Muted { text: Theme.caution + @tr("Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."); color: Theme.warn; wrap: word-wrap; }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Theme.caution + Glaux.problem-note; color: Theme.warn; wrap: word-wrap; }
         // Optional in Direct. Required beside Tor for any mode that can use IP.
         if Glaux.known && !root.paused && root.direct && !Glaux.beside-tor: VerticalLayout {
