@@ -1,0 +1,28 @@
+[package]
+name = "grinsight-ios"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "The static library of GrinSight for iPhone: the display rules, the wallet process and its helpers behind one C interface"
+
+[lib]
+name = "grinsight_ios"
+crate-type = ["staticlib", "rlib"]
+doctest = false
+
+[features]
+release-package = ["fly-all-in-one/release-package"]
+
+[dependencies]
+grinsight-core-ffi = { path = "../../apple/core-ffi" }
+fly-all-in-one = { path = "../all-in-one" }
+fly-paycore-pipe-link = { path = "../../paycore/pipe-link" }
+serde_json = "1"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

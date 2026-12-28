@@ -25,6 +25,7 @@ const PASSWORD_MARK: &str = "password-change-pending";
 pub(crate) fn answer(name: &str, args: &Value) -> Answer {
     match name {
         "open" => open(args),
+        "container" => container(args),
         // the choice of another folder is given up; no folder is touched
         "reset_choice" => app_layout::ProfileSearch::reset_choice(std::env::consts::OS).map(|()| Value::Null).map_err(|_| "not_saved"),
         "wallets" => wallet_list(args),
@@ -66,10 +67,13 @@ fn shown(path: &Path) -> String { path.to_string_lossy().into_owned() }
 
 /// The arguments for everything switched on, from the programs that are there.
 fn base_args(programs: &Path, profile: &Path, guard: &app_layout::GuardRoots) -> Result<(PathBuf, Vec<String>), &'static str> {
-    let program = |name: &str| {
+    named_args(|name| {
         let file = programs.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         file.is_file().then_some(file)
-    };
+    }, profile, guard)
+}
+
+fn named_args(program: impl Fn(&str) -> Option<PathBuf>, profile: &Path, guard: &app_layout::GuardRoots) -> Result<(PathBuf, Vec<String>), &'static str> {
     let host = program("grinsight-host").ok_or("no_host")?;
     let mut args = vec!["--profile".to_string(), shown(profile)];
     for (flag, name) in [("--chain", "grinsight-chain"), ("--onion", "grinsight-onion"), ("--transport", "grinsight-mailbox")] {
@@ -110,6 +114,20 @@ fn open(args: &Value) -> Answer {
             app_layout::Notice::SharedGuards => "shared_guards",
         }),
     }))
+}
+
+/// The place inside the container a phone gives the program: `folder` is a
+/// folder of it kept out of backups. Nothing is searched for or moved, and the
+/// wallet and its helpers are the ones built into the program. The guard is
+/// bound to the device's key, which is the first line the host is given.
+fn container(args: &Value) -> Answer {
+    let folder = path(args, "folder")?;
+    let programs = path(args, "programs")?;
+    let built = |name: &str| Some(programs.join(name)).filter(|program| crate::helper::present(program));
+    let profile = folder.join("profile");
+    let (host, mut base) = named_args(built, &profile, &app_layout::GuardRoots::single(folder.join("guard")))?;
+    base.push("--device-key-stdin".into());
+    Ok(json!({ "host": shown(&host), "base": base, "first": shown(&profile), "number": wallets::chosen(&profile), "folder": shown(&folder), "notice": null }))
 }
 
 fn wallet_list(args: &Value) -> Answer {
@@ -332,6 +350,24 @@ mod tests {
         assert_eq!(ask("place.launch", json!({"first":first, "number":1, "base":args})), Err("settings_unreadable"));
         assert_eq!(ask("place.launch", json!({"first":first, "number":21, "base":args})), Err("bad_call"));
         assert_eq!(ask("place.launch", json!({"first":"profile", "number":1, "base":args})), Err("bad_call"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_phone_starts_the_programs_built_in_and_asks_for_the_devices_key() -> Res {
+        let root = tempfile::tempdir()?;
+        let programs = crate::helper::fake::install();
+        let place = ask("place.container", json!({"folder": root.path(), "programs": programs}))?;
+        let base: Vec<&str> = place["base"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        assert_eq!(base.last(), Some(&"--device-key-stdin"));
+        for (flag, name) in [("--chain", "grinsight-chain"), ("--onion", "grinsight-onion"), ("--transport", "grinsight-mailbox")] {
+            assert!(base.windows(2).any(|pair| pair[0] == flag && pair[1].ends_with(name)), "{base:?}");
+        }
+        assert!(base.windows(2).any(|pair| pair[0] == "--guard-dir" && Path::new(pair[1]) == root.path().join("guard")));
+        let launch = ask("place.launch", json!({"first": place["first"], "number": 1, "base": base}))?;
+        assert!(launch["args"].as_array().is_some_and(|args| args.iter().filter(|arg| *arg == "--device-key-stdin").count() == 1));
+        assert_eq!(ask("place.container", json!({"folder": root.path(), "programs": root.path()})), Err("no_host"));
+        assert_eq!(ask("place.container", json!({"folder": "data", "programs": programs})), Err("bad_call"));
         Ok(())
     }
 

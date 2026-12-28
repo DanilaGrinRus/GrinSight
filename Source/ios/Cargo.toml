@@ -1,0 +1,30 @@
+# The wallet for iPhone: the host, its helpers and the rules of the window in
+# one static library (see README.md). A workspace of its own, because one
+# dependency is replaced here that must stay as it is on the other systems.
+[workspace]
+resolver = "2"
+members = ["all-in-one", "ffi"]
+exclude = ["patched"]
+
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.grin_secp256k1zkp]
+opt-level = 3
+
+# As in the release workspace. No change to unwinding: a panic ends one thread
+# and never crosses into Swift.
+[profile.release]
+overflow-checks = true
+
+# Those of the release workspace, and sysinfo.
+[patch.crates-io]
+rdrand = { path = "../transport/vendor/rdrand-0.9.0-android" }
+scrypt = { path = "../vendor/scrypt-0.9-research" }
+tor-chanmgr = { path = "../transport/vendor/tor-chanmgr-0.49.0-snowflake" }
+tor-hsservice = { path = "../transport/vendor/tor-hsservice-0.49.0-publication" }
+tor-dirmgr = { path = "../transport/vendor/tor-dirmgr-0.49.0-sqlite" }
+nostr-sdk = { path = "../transport/vendor/nostr-sdk-0.45.7-privacy" }
+# builds for iOS (see patched/sysinfo-0.38.4-ios/BASE.md)
+sysinfo = { path = "patched/sysinfo-0.38.4-ios" }

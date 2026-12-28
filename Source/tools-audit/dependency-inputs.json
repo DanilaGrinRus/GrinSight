@@ -9,6 +9,7 @@
   "Source/chain/tips/Cargo.lock": "598bd29ebf55f256e5104878e359692d9369a6be08d525344a6358679678f0c6",
   "Source/chain/tor/Cargo.lock": "fe8420d22338dbd2f77db2ebaa81b9ef4278b6bbad8fe21e8549cb4357dd3020",
   "Source/debug-log/Cargo.lock": "135fbe6b4649326bb706131a1a7cb2f81cf8c9a45d0d2458fbfd29de6a486aa0",
+  "Source/ios/Cargo.lock": "4f9d4c7fbf0db1ef5c2768d619be16e817c22d35aaa3ee3785d11b6f7f10068b",
   "Source/paycore/board-pipe/Cargo.lock": "dcc629b465e9650fbb48f3183bbc011762a8c24e54e9963740096b38aa6b6c26",
   "Source/paycore/bridge/Cargo.lock": "1cd252415c88ab9b545df74ce90dcaaeb7cdeb5bec6cd20eec02779e9b30c5f0",
   "Source/paycore/chain-pipe/Cargo.lock": "f18ed5dc67c8856270bb1db2cadc8b0f8813fbdd0e141216016c91ade97936b1",

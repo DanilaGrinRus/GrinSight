@@ -1,0 +1,16 @@
+--- /tmp/process.orig	2026-12-11 07:46:00.383480783 +0700
++++ src/unix/apple/process.rs	2026-12-11 07:46:00.397490287 +0700
+@@ -77,6 +77,13 @@
+ }
+ 
+ impl ProcessInner {
++    // GrinSight (iOS): libproc's proc_pidinfo is not part of the iOS SDK
++    #[cfg(target_os = "ios")]
++    pub(crate) fn open_files(&self) -> Option<usize> {
++        None
++    }
++
++    #[cfg(not(target_os = "ios"))]
+     pub(crate) fn open_files(&self) -> Option<usize> {
+         let buffer_size_bytes = unsafe {
+             libc::proc_pidinfo(

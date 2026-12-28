@@ -5,8 +5,9 @@
 //! the wallet's files are and how its process is started; under `release.*`
 //! and `tor.*`, short runs of the wallet's own helper programs. The wallet
 //! process and everything that talks to the network stay programs of their
-//! own (ADR-073). `gs_start`, `gs_send`, `gs_stop` and `gs_network_ready`, the
-//! host inside the program for iOS, are not here yet.
+//! own (ADR-073). On iOS, where no program may start another, the package
+//! `ios/ffi` links this one, adds the host and its helpers and names them
+//! through [`use_built_in`].
 //!
 //! All `unsafe` of the package is in this file. Memory is freed by the side
 //! that allocated it, and a panic does not cross the border.
@@ -63,6 +64,7 @@ mod trouble;
 mod view;
 mod words;
 
+pub use helper::{use_built_in, BuiltIn, Running};
 use zeroize::Zeroize;
 
 /// Writes a file of settings whole or not at all; gives its folder. Named as

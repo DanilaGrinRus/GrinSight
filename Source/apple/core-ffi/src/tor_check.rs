@@ -8,7 +8,7 @@
 //! decides on it. One check runs at a time.
 
 use crate::calls::{flag, text, Answer};
-use crate::helper::{command, private_dirs, reply, write_private};
+use crate::helper::{present, private_dirs, reply, write_private, Started};
 use crate::tor::{self, Mode, OwnError};
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
@@ -16,7 +16,6 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -237,7 +236,7 @@ enum Why { NoReply, Setup, Download, Bridges(OwnError) }
 fn start(args: &Value) -> Answer {
     let scratch = crate::place::settings_folder(args)?;
     let chain = crate::place::path(args, "chain")?;
-    if !chain.is_file() { return Err("no_chain"); }
+    if !present(&chain) { return Err("no_chain"); }
     let route = Route::read(args.get("status").ok_or("bad_call")?, text(args, "network")?).ok_or("connection")?;
     let bridges_work = flag(args, "bridges");
     let ticked: Vec<Mode> = args.get("ways").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter_map(mode)
@@ -262,7 +261,7 @@ fn start(args: &Value) -> Answer {
     };
     if ways.is_empty() { return Err("no_ways"); }
     let check = Check {
-        chain, transport: crate::place::path(args, "transport").ok().filter(|path| path.is_file()),
+        chain, transport: crate::place::path(args, "transport").ok().filter(|path| present(path)),
         scratch, route, chosen, kept, ways, download: flag(args, "download"), tor_up: flag(args, "tor_up"),
     };
     let shared = Arc::new(Shared::default());
@@ -402,20 +401,20 @@ fn attempt(check: &Check, mode: Mode, shared: &Shared) -> Result<(String, Eviden
     Ok((bridges, if shared.leaves() { Evidence::default() } else { first.confirmed_by(second) }))
 }
 
-struct Probe { child: Child, receipt: PathBuf, node: bool, done: Option<u16> }
+struct Probe { child: Started, receipt: PathBuf, node: bool, done: Option<u16> }
 
 impl Probe {
     fn start(program: &Path, args: &[&OsStr], input: &Path, receipt: PathBuf, node: bool) -> io::Result<Self> {
-        let child = command(program).args(args).stdin(Stdio::from(File::open(input)?)).stdout(File::create(&receipt)?).stderr(Stdio::null()).spawn()?;
+        let child = Started::files(program, args, input, &receipt)?;
         Ok(Self { child, receipt, node, done: None })
     }
 
     fn poll(&mut self) -> Result<Option<u16>, Stop> {
         if self.done.is_none() {
-            self.done = match self.child.try_wait() {
+            self.done = match self.child.ended() {
                 Ok(None) => None,
-                Ok(Some(status)) if status.success() => Some(self.read().unwrap_or_default()),
-                Ok(Some(status)) if status.code() == Some(3) => return Err(Stop::Program),
+                Ok(Some(Some(0))) => Some(self.read().unwrap_or_default()),
+                Ok(Some(Some(3))) => return Err(Stop::Program),
                 Ok(Some(_)) | Err(_) => Some(0),
             };
         }
@@ -426,15 +425,6 @@ impl Probe {
         let mut said = String::new();
         File::open(&self.receipt).ok()?.take(32).read_to_string(&mut said).ok()?;
         receipt(&said, self.node)
-    }
-}
-
-impl Drop for Probe {
-    fn drop(&mut self) {
-        if !matches!(self.child.try_wait(), Ok(Some(_))) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
     }
 }
 
@@ -524,7 +514,7 @@ fn measure(args: &Value) -> Answer {
         let line_mode = if line.trim_start().starts_with("webtunnel") { Mode::WebTunnel } else { Mode::Own };
         let recipe = tor::file_text(line_mode, line).map_err(code)?;
         let chain = crate::place::path(args, "chain")?;
-        if !chain.is_file() { return Err("no_chain"); }
+        if !present(&chain) { return Err("no_chain"); }
         // only the network of Grin is asked: no relay learns of a trial
         route.relays = Vec::new();
         let seconds = budget(if tor::starts_slowly(&recipe) { Mode::Snowflake } else { line_mode });
@@ -555,7 +545,7 @@ fn measure(args: &Value) -> Answer {
         })
     } else {
         let transport = crate::place::path(args, "transport")?;
-        if !transport.is_file() { return Err("no_transport"); }
+        if !present(&transport) { return Err("no_transport"); }
         let status = args.get("status").ok_or("bad_call")?;
         let relays = addresses(status.get("probe_relays").ok_or("connection")?, MAX_RELAYS).ok_or("connection")?;
         let direct = route.way == "direct" || flag(status, "nostr_direct");
@@ -594,8 +584,8 @@ fn relay_times(program: &Path, scratch: &Path, bridges: &str, relays: &[String],
     let mut probe = Probe::start(program, &[OsStr::new(mode), state.path().as_os_str(), file.as_os_str(), OsStr::new(&seconds_said)], &list, state.path().join("results"), false).ok()?;
     let began = Instant::now();
     while !stop.load(Ordering::Acquire) && began.elapsed() < Duration::from_secs(seconds.saturating_add(30)) {
-        if let Some(status) = probe.child.try_wait().ok()? {
-            if !status.success() { return None; }
+        if let Some(code) = probe.child.ended().ok()? {
+            if code != Some(0) { return None; }
             let mut said = String::new();
             File::open(&probe.receipt).ok()?.take(256).read_to_string(&mut said).ok()?;
             return Some(times(&said, relays));

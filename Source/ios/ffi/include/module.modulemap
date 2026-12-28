@@ -1,0 +1,4 @@
+module CGrinSightHost {
+    header "grinsight_ios.h"
+    export *
+}

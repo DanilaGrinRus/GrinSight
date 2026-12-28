@@ -1,0 +1,3 @@
+# made by build-ios.sh: the library, the words, the Xcode project, the packages
+build/
+xcode/GrinSight.xcodeproj/
