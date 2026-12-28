@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "Estas palabras también se usan en otro monedero"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "En la cadena aparecieron claves de estas palabras que este monedero no entregó: otro monedero (grin-wallet o un segundo GrinSight) usa las mismas palabras. Este monedero ha avanzado más allá de esas claves. No tengas ambos abiertos a la vez: dos monederos pueden entregar la misma clave y un pago puede fallar."
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "En la cadena aparecieron claves de estas palabras que este monedero no entregó: otro monedero (grin-wallet o un segundo GrinSight) usa las mismas palabras. Este monedero ha tomado otras claves, y es posible que grin-wallet no encuentre las monedas nuevas creadas con ellas. No tengas ambos abiertos a la vez: dos monederos pueden entregar la misma clave y un pago puede fallar."
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "La tarjeta dice “{}”. ¿Cómo quieres que te vean los demás? Escribe un nombre abajo; se guardará para las próximas tarjetas."
@@ -12573,3 +12573,29 @@ msgstr "El oso junto al saldo, el bloque que cae y el avión de papel."
 #. runtime
 msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
 msgstr "El monedero ya tiene un pago por este importe. Si era para esta solicitud, no pague otra vez. Si no, pulse Pagar de nuevo."
+
+msgid "Could not copy the words: another program is using the clipboard. Press the button again."
+msgstr "No se han podido copiar las palabras: otro programa está usando el portapapeles. Pulse el botón otra vez."
+
+msgid "Could not copy the key: another program is using the clipboard. Press the button again."
+msgstr "No se ha podido copiar la clave: otro programa está usando el portapapeles. Pulse el botón otra vez."
+
+msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
+msgstr "Este monedero elige ahora sus claves al azar: otro monedero usa las mismas palabras o las rutas estándar se han agotado. GrinSight ve todas sus monedas; es posible que grin-wallet no encuentre las nuevas."
+
+msgid "Return to the standard keys"
+msgstr "Volver a las claves estándar"
+
+msgid "The other wallet with these words is no longer used"
+msgstr "El otro monedero con estas palabras ya no se usa"
+
+msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
+msgstr "Las monedas nuevas volverán a verse en grin-wallet. Vuelva solo si el otro monedero con estas palabras ya no se usa: cuando dos monederos entregan la misma clave, se pueden perder monedas."
+
+#. runtime
+msgid "Some payments are not finished. Finish or cancel them, then try again."
+msgstr "Hay pagos sin terminar. Termínelos o cancélelos y vuelva a intentarlo."
+
+#. runtime
+msgid "The wallet gives out the standard keys again. You can move your coins to them now."
+msgstr "El monedero vuelve a entregar las claves estándar. Ya puede mover sus monedas a ellas."

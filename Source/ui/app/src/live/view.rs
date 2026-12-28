@@ -41,6 +41,9 @@ pub(super) struct View {
     pub(super) outputs: Vec<OutRow>,
     /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
     pub(super) standard_ready: bool,
+    /// It takes none of them any more, for good.
+    pub(super) standard_ended: bool,
+    pub(super) standard_can_return: bool,
     pub(super) kept: u64,
     /// Confirmations after which an incoming payment is "received", as the wallet goes by.
     pub(super) k_conf: u64,
@@ -468,6 +471,8 @@ pub(super) fn gather_from(
         let outputs = if opening { None } else { call("paycore.outputs.list", json!({})).ok() };
         if let Some(o) = outputs {
             view.standard_ready = o.get("standard_ready").and_then(Value::as_bool) == Some(true);
+            view.standard_ended = o.get("standard_ended").and_then(Value::as_bool) == Some(true);
+            view.standard_can_return = o.get("standard_can_return").and_then(Value::as_bool) == Some(true);
             for out in o.get("outputs").and_then(Value::as_array).into_iter().flatten() {
                 view.outputs.push(OutRow {
                     commit: text(out, "commit").unwrap_or_default(),

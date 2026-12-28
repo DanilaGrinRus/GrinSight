@@ -69,6 +69,8 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
         });
         f.outputs = view.outputs.clone();
         f.standard_ready = view.standard_ready;
+        f.standard_ended = view.standard_ended;
+        f.standard_can_return = view.standard_can_return;
         f.picked.len() != before || marks_changed
     });
     if changed {

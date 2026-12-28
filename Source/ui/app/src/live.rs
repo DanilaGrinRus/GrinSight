@@ -605,6 +605,8 @@ struct Flow {
     picked: std::collections::BTreeSet<String>,
     /// New outputs use the standard path m/0/0/n.
     standard_ready: bool,
+    standard_ended: bool,
+    standard_can_return: bool,
     /// The block the wallet stood at when its history was last read.
     history_tip: Option<u64>,
     /// When this wallet was opened, and how many seconds later it first
@@ -1512,10 +1514,12 @@ fn show_outputs(app: &App) {
         (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept), chosen.len())
     });
     app.set_outs(model(lines));
-    let (hidden, ready) = with(|f| (f.outputs.iter().filter(|o| o.main_account == Some(false)).count(), f.standard_ready));
+    let (hidden, ready, ended, can_return) = with(|f| (f.outputs.iter().filter(|o| o.main_account == Some(false)).count(), f.standard_ready, f.standard_ended, f.standard_can_return));
     let standard = app.global::<crate::ui::StandardKeys>();
     standard.set_hidden(i32::try_from(hidden).unwrap_or(i32::MAX));
     standard.set_ready(ready);
+    standard.set_ended(ended);
+    standard.set_can_return(can_return);
     app.set_picked_sum(sum.unwrap_or_default().into());
     app.set_picked_kept(marked);
     app.set_picked_count(i32::try_from(picked_count).unwrap_or(i32::MAX));

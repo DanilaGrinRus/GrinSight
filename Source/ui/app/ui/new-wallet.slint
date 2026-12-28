@@ -40,6 +40,7 @@ export component NewWalletSheet inherits Sheet {
     property <string> b;
     property <string> c;
     property <bool> copied;
+    property <bool> copy-failed;
     property <int> cols: root.width < 600px ? 2 : 4;
     title: NewWallet.step == 3 ? @tr("The wallet is made") : @tr("New wallet");
     card-width: 520px;
@@ -91,13 +92,14 @@ export component NewWalletSheet inherits Sheet {
         }
         HorizontalLayout {
             spacing: 10px;
-            Btn { kind: BtnKind.primary; size: BtnSize.L; text: @tr("I wrote them down"); horizontal-stretch: 1; clicked => { root.copied = false; NewWallet.written(); } }
+            Btn { kind: BtnKind.primary; size: BtnSize.L; text: @tr("I wrote them down"); horizontal-stretch: 1; clicked => { root.copied = false; root.copy-failed = false; NewWallet.written(); } }
             if !Device.phone: Btn {
                 text: root.copied ? @tr("Copied") : @tr("Copy the words");
                 horizontal-stretch: 1;
-                clicked => { root.copied = NewWallet.copy-words(); }
+                clicked => { root.copied = NewWallet.copy-words(); root.copy-failed = !root.copied; }
             }
         }
+        if root.copy-failed: Text { text: @tr("Could not copy the words: another program is using the clipboard. Press the button again."); color: Theme.failure; font-size: 14px; wrap: word-wrap; }
         if root.copied: Text {
             text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there.");
             color: Theme.warn;

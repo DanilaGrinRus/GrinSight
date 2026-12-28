@@ -1340,7 +1340,7 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::KeysElsewhere => (
             tr("These words are used in another wallet too", "Эти слова используются ещё в одном кошельке"),
-            tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Этот кошелёк перешёл дальше этих ключей. Не держите оба открытыми одновременно: два кошелька могут выдать один и тот же ключ, и платёж не пройдёт."),
+            tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Этот кошелёк взял другие ключи, и новые монеты на них grin-wallet может не найти. Не держите оба открытыми одновременно: два кошелька могут выдать один и тот же ключ, и платёж не пройдёт."),
         ),
         Kind::AutoReceiveSetup => (
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),

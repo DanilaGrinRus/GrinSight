@@ -4,8 +4,8 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_keys::ledger::{
-    legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
-    LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES,
+    legacy_after_restore, legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
+    LEGACY_MARGIN, LEGACY_RESERVED, LEGACY_UNSEEN, MAX_BRANCHES,
 };
 use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
 use fly_paycore_keys::scan::rewind;
@@ -413,6 +413,9 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
     assert_eq!(legacy_after_search(Some(41)), 42 + LEGACY_MARGIN);
     assert_eq!(legacy_after_search(Some(LEGACY_RESERVED - LEGACY_MARGIN)), LEGACY_RESERVED);
     assert_eq!(legacy_after_search(Some(u32::MAX)), LEGACY_RESERVED);
+    assert_eq!(legacy_after_restore(None), LEGACY_UNSEEN);
+    assert_eq!(legacy_after_restore(Some(41)), 42 + LEGACY_UNSEEN);
+    assert_eq!(legacy_after_restore(Some(u32::MAX)), LEGACY_RESERVED);
 
     let mut top = BranchState::default();
     top.note_branch(LEGACY_RESERVED + 1).checked()?;

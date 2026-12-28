@@ -187,6 +187,31 @@ impl State {
         self.highest_standard_index().filter(|h| *h >= next)
     }
 
+    /// Whether a standard key this wallet promised in a record of its own is
+    /// on the chain with another commitment: another wallet of the same words
+    /// gave out the same key. Only keys from the index `from` on are asked about.
+    pub(crate) fn standard_key_given_twice(&self, from: u32) -> bool {
+        let mut promised: BTreeMap<&[u8], Vec<&[u8]>> = BTreeMap::new();
+        let changes = self.sends.values().filter_map(|s| s.change.as_ref().map(|(key, _, commit)| (key, commit)));
+        for (key, commit) in self.drafts.values().map(|d| (&d.key_id, &d.commit)).chain(changes) {
+            if self.standard_index(key).is_some_and(|index| index >= from) {
+                promised.entry(key).or_default().push(commit);
+            }
+        }
+        !promised.is_empty() && self.outputs.values().any(|o| {
+            promised.get(o.key_id.as_slice()).is_some_and(|own| !own.contains(&o.commit.as_slice()))
+        })
+    }
+
+    /// Whether a payment of either direction is not over: made or answered,
+    /// neither given up nor in a block.
+    pub(crate) fn payments_under_way(&self) -> bool {
+        self.sends.values().any(Self::in_flight)
+            || self.drafts.values().any(|d| {
+                !d.abandoned && !d.bound && d.kernel_height.is_none() && self.receipt_found_by(d).is_none()
+            })
+    }
+
     /// K7 across copies of one seed: an output found on the chain at an
     /// index of the current branch that this journal has not handed out yet.
     /// Handing that index out here would repeat a key already on the chain.

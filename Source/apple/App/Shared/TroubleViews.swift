@@ -48,7 +48,7 @@ extension Say {
         case "branch_budget":
             return (L("This wallet has opened many key branches"), L("More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."))
         case "keys_elsewhere":
-            return (L("These words are used in another wallet too"), L("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."))
+            return (L("These words are used in another wallet too"), L("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."))
         case "auto_receive_setup":
             return (L("Automatic receive could not be enabled"), L("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually."))
         case "address_quiet":

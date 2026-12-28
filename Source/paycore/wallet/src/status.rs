@@ -236,10 +236,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// The reply this wallet made to an incoming payment (S2), as it is
-    /// kept: to be handed to the sender again (K191). Reads only.
+    /// kept: to be handed to the sender again (K191). One given up, or whose
+    /// key turned out to be used, is not handed out. Reads only.
     pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s2.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
+        (!d.s2.is_empty() && !d.abandoned && !d.key_reused && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
     }
 
     /// Receive drafts and issued invoices: slate id, value, abandoned.

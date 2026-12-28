@@ -15,7 +15,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let Some(draft) = self.st.drafts.get(&state::hex(&id)) else {
             return Ok((fingerprint, false));
         };
-        if draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint || draft.s2.is_empty() {
+        if draft.invoice.is_some() || draft.abandoned || draft.key_reused
+            || draft.s1_fp.as_slice() != fingerprint || draft.s2.is_empty()
+        {
             return Err(CoreError::Conflict);
         }
         Ok((fingerprint, true))
@@ -26,12 +28,29 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn check_delivery_reply(&self, fingerprint: &[u8; 32], s2: &[u8]) -> Result<(), CoreError> {
         let id = slates::slate_id_of(s2)?;
         let draft = self.st.drafts.get(&state::hex(&id)).ok_or(CoreError::NotFound)?;
-        if draft.abandoned || draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint
+        if draft.abandoned || draft.key_reused || draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint
             || draft.s2.as_slice() != s2
         {
             return Err(CoreError::Conflict);
         }
         Ok(())
+    }
+
+    /// Whether the reply to this request may not leave any more: the owner
+    /// gave the payment up, or its key turned out to be used. The transport
+    /// keeps a sealed reply of its own, so this is asked before that one is
+    /// sent again.
+    pub fn reply_withdrawn(&self, fingerprint: &[u8; 32]) -> bool {
+        self.st.drafts.values()
+            .any(|d| d.s1_fp.as_slice() == fingerprint && (d.abandoned || d.key_reused))
+    }
+
+    /// Whether this is the reply of a payment that still stands: made here,
+    /// not given up, its key not used elsewhere.
+    pub fn reply_stands(&self, s2: &[u8]) -> bool {
+        slates::slate_id_of(s2).ok()
+            .and_then(|id| self.st.drafts.get(&state::hex(&id)))
+            .is_some_and(|d| !d.abandoned && !d.key_reused && d.s2 == s2)
     }
 
     /// Receive with a draft (the user approved this payment): the record,

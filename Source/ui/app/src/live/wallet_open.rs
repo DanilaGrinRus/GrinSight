@@ -414,8 +414,7 @@ pub(super) fn new_password_minimum() -> &'static str {
 }
 
 pub(super) fn wipe_words(app: &App) {
-    // O74: words copied from the page leave the clipboard with them
-    app.invoke_clear_copied_words();
+    // O74: words copied from the page stay on the clipboard for their minute
     app.set_words(model(Vec::new()));
     app.set_words_line(SharedString::new());
     with(|f| {
@@ -646,8 +645,8 @@ pub(super) fn wire_create(app: &App) {
         if app.get_page() != 2 || app.get_busy() { return; }
         if app.get_create_step() == 1 {
             app.set_flow_error(SharedString::new());
-            // the words leave the window with their page, and the clipboard too (O74)
-            app.invoke_clear_copied_words();
+            // the words leave the window with their page; copied ones stay on
+            // the clipboard for their minute (O74)
             app.set_words_line(SharedString::new());
             app.set_create_step(2);
             return;

@@ -41,6 +41,8 @@ pub(super) fn binary<const N: usize>(text: &str) -> Result<[u8; N], String> {
 }
 
 fn address(text: &str) -> Result<VerifyingKey, String> {
+    // A weak key is refused where a payment would use it: one bad contact must
+    // not keep the whole copy from being written or read.
     VerifyingKey::from_bytes(&binary::<32>(text)?).map_err(|_| INVALID.into())
 }
 

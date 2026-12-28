@@ -298,6 +298,8 @@ extension Say {
 struct CoinsView: View {
     @Environment(Session.self) private var session
     @State private var coins = Wallet.Coins.none
+    @State private var returning = false
+    @State private var otherClosed = false
     @State private var picked = Set<String>()
     @State private var plan: Wallet.Collection?
     @State private var error = ""
@@ -336,11 +338,15 @@ struct CoinsView: View {
     }
 
     @ViewBuilder private var ask: some View {
-        if hidden > 0 {
+        if coins.standardEnded { Hint(L("This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones.")) }
+        if coins.standardCanReturn { wayBack }
+        if hidden > 0 && !coins.standardEnded {
             Hint(L("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", String(hidden)))
             if !coins.standardReady { Hint(L("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.")) }
         }
-        if !ticked.isEmpty {
+        if coins.standardEnded {
+            EmptyView()
+        } else if !ticked.isEmpty {
             WorkButton(L("Move the selected to the standard wallet paths (m/0/0/n)"), prominent: false) { await prepare(ticked) }.disabled(!coins.standardReady)
         } else if hidden > 0 {
             WorkButton(L("Move to the standard wallet paths (m/0/0/n)"), prominent: false) { await prepare(coins.list.filter { $0.standard == false && $0.canBeSpent && !$0.kept }) }
@@ -360,6 +366,32 @@ struct CoinsView: View {
             }
         }
         .panelled()
+    }
+
+    @ViewBuilder private var wayBack: some View {
+        if returning {
+            Hint(L("New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."))
+            Toggle(L("The other wallet with these words is no longer used"), isOn: $otherClosed)
+            HStack {
+                WorkButton(L("Return to the standard keys")) { await goBack() }.disabled(!otherClosed)
+                Button(L("Cancel")) { returning = false }
+            }
+        } else {
+            Button(L("Return to the standard keys")) { otherClosed = false; returning = true }
+        }
+    }
+
+    private func goBack() async {
+        error = ""
+        done = ""
+        do {
+            try await session.wallet.returnToStandardKeys()
+            done = L("The wallet gives out the standard keys again. You can move your coins to them now.")
+        } catch HostError.refused(_, _, let why) where why.contains("payments are still under way") {
+            error = L("Some payments are not finished. Finish or cancel them, then try again.")
+        } catch { self.error = Say.error(error) }
+        returning = false
+        await read()
     }
 
     private func prepare(_ chosen: [Wallet.Coin]?) async {

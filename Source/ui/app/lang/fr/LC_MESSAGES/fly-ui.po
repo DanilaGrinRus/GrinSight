@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "Ces mots sont aussi utilisés dans un autre portefeuille"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "Des clés de ces mots que ce portefeuille n’a pas données sont apparues dans la chaîne : un autre portefeuille (grin-wallet ou un second GrinSight) utilise les mêmes mots. Ce portefeuille est passé au-delà de ces clés. Ne gardez pas les deux ouverts en même temps : deux portefeuilles peuvent donner la même clé, et un paiement peut échouer."
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "Des clés de ces mots que ce portefeuille n’a pas données sont apparues dans la chaîne : un autre portefeuille (grin-wallet ou un second GrinSight) utilise les mêmes mots. Ce portefeuille a pris d’autres clés, et grin-wallet peut ne pas trouver les nouvelles pièces créées avec elles. Ne gardez pas les deux ouverts en même temps : deux portefeuilles peuvent donner la même clé, et un paiement peut échouer."
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "La carte indique « {} ». Comment les autres doivent-ils vous voir ? Saisissez un nom ci-dessous, il sera gardé pour les prochaines cartes."
@@ -12573,3 +12573,29 @@ msgstr "L'ours près du solde, le bloc qui tombe et l'avion en papier."
 #. runtime
 msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
 msgstr "Le portefeuille contient déjà un paiement de ce montant. S’il était pour cette demande, ne payez pas une seconde fois. Sinon, appuyez de nouveau sur Payer."
+
+msgid "Could not copy the words: another program is using the clipboard. Press the button again."
+msgstr "Impossible de copier les mots : un autre programme utilise le presse-papiers. Appuyez de nouveau sur le bouton."
+
+msgid "Could not copy the key: another program is using the clipboard. Press the button again."
+msgstr "Impossible de copier la clé : un autre programme utilise le presse-papiers. Appuyez de nouveau sur le bouton."
+
+msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
+msgstr "Ce portefeuille choisit désormais ses clés au hasard : un autre portefeuille utilise les mêmes mots, ou les chemins standard sont épuisés. GrinSight voit toutes ses pièces ; grin-wallet peut ne pas trouver les nouvelles."
+
+msgid "Return to the standard keys"
+msgstr "Revenir aux clés standard"
+
+msgid "The other wallet with these words is no longer used"
+msgstr "L’autre portefeuille avec ces mots n’est plus utilisé"
+
+msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
+msgstr "Les nouvelles pièces seront de nouveau visibles dans grin-wallet. Ne revenez que si l’autre portefeuille avec ces mots n’est plus utilisé : quand deux portefeuilles donnent la même clé, des pièces peuvent être perdues."
+
+#. runtime
+msgid "Some payments are not finished. Finish or cancel them, then try again."
+msgstr "Certains paiements ne sont pas terminés. Terminez-les ou annulez-les, puis réessayez."
+
+#. runtime
+msgid "The wallet gives out the standard keys again. You can move your coins to them now."
+msgstr "Le portefeuille donne de nouveau les clés standard. Vous pouvez maintenant y déplacer vos pièces."

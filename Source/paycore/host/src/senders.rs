@@ -451,7 +451,7 @@ mod tests {
         let commit = "08".repeat(33);
         let mut wallet = WalletSnapshot {
             address: String::new(), nostr: None, contacts: vec![], contact_links: vec![],
-            messages: vec![], groups: vec![], payments: vec![], kept: vec![],
+            messages: vec![], groups: vec![], payments: vec![], kept: vec![], auto_receive_off: false,
             unrecorded: vec![FoundOutput {
                 commit: commit.clone(), amount: 250, height: 100, by_search: false, coinbase: false, spent: None,
             }],

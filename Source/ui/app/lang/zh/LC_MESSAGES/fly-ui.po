@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "这些助记词也在另一个钱包中使用"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。本钱包已跳过这些密钥。不要同时打开两个钱包：两个钱包可能发放同一个密钥，导致付款失败。"
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。本钱包已改用其他密钥，grin-wallet 可能找不到用这些密钥创建的新币。不要同时打开两个钱包：两个钱包可能发放同一个密钥，导致付款失败。"
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "名片上写的是「{}」。别人应该看到什么名字？请在下面输入，之后的名片都会沿用。"
@@ -12573,3 +12573,29 @@ msgstr "余额旁的小熊、新区块和付款的动态效果。"
 #. runtime
 msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
 msgstr "钱包中已有一笔相同金额的付款。如果是为此请求支付的，请不要再次付款。如果不是，请再按一次“支付”。"
+
+msgid "Could not copy the words: another program is using the clipboard. Press the button again."
+msgstr "无法复制恢复词：其他应用正在使用剪贴板。请再次点击按钮。"
+
+msgid "Could not copy the key: another program is using the clipboard. Press the button again."
+msgstr "无法复制密钥：其他应用正在使用剪贴板。请再次点击按钮。"
+
+msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
+msgstr "本钱包现在随机选择密钥：另一个钱包在使用相同的助记词，或者标准路径已用完。GrinSight 能看到所有的币；grin-wallet 可能找不到新的币。"
+
+msgid "Return to the standard keys"
+msgstr "恢复使用标准密钥"
+
+msgid "The other wallet with these words is no longer used"
+msgstr "使用这些助记词的另一个钱包已不再使用"
+
+msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
+msgstr "新的币将再次在 grin-wallet 中可见。仅当使用这些助记词的另一个钱包已不再使用时才恢复：两个钱包发放同一个密钥时，可能会丢失币。"
+
+#. runtime
+msgid "Some payments are not finished. Finish or cancel them, then try again."
+msgstr "有付款尚未完成。请完成或取消后再试。"
+
+#. runtime
+msgid "The wallet gives out the standard keys again. You can move your coins to them now."
+msgstr "钱包已恢复发放标准密钥。现在可以将币移到标准密钥。"

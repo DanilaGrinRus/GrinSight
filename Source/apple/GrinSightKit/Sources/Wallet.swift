@@ -757,7 +757,11 @@ public struct Wallet: Sendable {
         public let list: [Coin]
         /// The wallet knows enough to move coins to the standard paths.
         public let standardReady: Bool
-        public static let none = Coins(list: [], standardReady: false)
+        /// The wallet takes its keys at random for good.
+        public let standardEnded: Bool
+        /// And there are standard keys left to return to on the owner's word.
+        public let standardCanReturn: Bool
+        public static let none = Coins(list: [], standardReady: false, standardEnded: false, standardCanReturn: false)
     }
 
     public func coins() async throws -> Coins {
@@ -767,7 +771,13 @@ public struct Wallet: Sendable {
             return Coin(commit: commit, amountText: row["amount_text"].string ?? "", height: row["height"].uint,
                         state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool)
         }
-        return Coins(list: list, standardReady: all["standard_ready"].isTrue)
+        return Coins(list: list, standardReady: all["standard_ready"].isTrue, standardEnded: all["standard_ended"].isTrue,
+                     standardCanReturn: all["standard_can_return"].isTrue)
+    }
+
+    /// The owner says that the other wallet of these words is not used any more.
+    public func returnToStandardKeys() async throws {
+        _ = try await host.call("paycore.outputs.standard_return", ["other_wallet_closed": true], wait: .sign)
     }
 
     /// What several coins into one comes to. The wallet is held to it.

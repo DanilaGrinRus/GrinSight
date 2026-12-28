@@ -40,8 +40,8 @@ pub(super) fn close(app: &App) {
         std::thread::spawn(move || drop(making));
     }
     MADE.with(|m| m.borrow_mut().take());
-    // O74: words copied from this window leave the clipboard with it
-    app.invoke_clear_copied_words();
+    // O74: copied words stay on the clipboard for the minute promised on the
+    // screen: the owner closes this window to paste them somewhere
     let window = global(app);
     window.set_words(model(Vec::new()));
     window.set_line(SharedString::new());
@@ -165,8 +165,8 @@ pub(super) fn wire(app: &App) {
     window.on_written(move || {
         let Some(app) = weak.upgrade() else { return };
         let window = global(&app);
-        // the words leave the window with their step, and the clipboard too (O74)
-        app.invoke_clear_copied_words();
+        // the words leave the window with their step; copied ones stay on the
+        // clipboard for their minute (O74)
         window.set_words(model(Vec::new()));
         window.set_line(SharedString::new());
         window.set_error(SharedString::new());

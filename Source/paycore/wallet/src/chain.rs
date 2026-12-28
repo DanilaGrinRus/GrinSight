@@ -144,6 +144,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// device): the counter goes past the highest found, with the margin, as
     /// after a search.
     pub(crate) fn pass_standard_keys_used_elsewhere(&mut self) -> Result<(), CoreError> {
+        // Another wallet of these words gives out the same numbers at the same
+        // time: a step ahead would be taken by both. Random branches part them
+        // for good (ADR-075).
+        // A repeat far behind the counter was answered before: by the owner's
+        // word that the other wallet is gone ([`Core::standard_keys_return`]).
+        if self.st.branch.legacy_next().is_some_and(|next| {
+            next < fly_paycore_keys::ledger::LEGACY_RESERVED
+                && self.st.standard_key_given_twice(next.saturating_sub(fly_paycore_keys::ledger::LEGACY_MARGIN))
+        }) {
+            self.commit_sealed(Event::LegacyCounter { next: fly_paycore_keys::ledger::LEGACY_RESERVED })?;
+            self.keys_elsewhere = true;
+            return Ok(());
+        }
         let Some(highest) = self.st.standard_index_used_elsewhere() else {
             return Ok(());
         };
@@ -164,17 +177,62 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Whether new outputs take the standard keys `m/0/0/n` now. Until
     /// then (a restore or a wallet of 0.5.2B before the chain is followed to
     /// the top and the search is over) they come from a branch, and moving
-    /// outputs onto the standard keys has to wait.
+    /// outputs onto the standard keys has to wait. Once they have ended
+    /// ([`Core::standard_keys_ended`]) it cannot be done at all.
     pub fn standard_keys_ready(&self) -> bool {
-        self.st.branch.legacy_next().is_some()
+        self.st.branch.peek_legacy().is_some()
+    }
+
+    /// Whether this wallet gives out no standard keys any more: another wallet
+    /// of the same words was found giving out the same ones, or they ran out.
+    pub fn standard_keys_ended(&self) -> bool {
+        self.st.branch.legacy_next().is_some() && self.st.branch.peek_legacy().is_none()
+    }
+
+    /// Where the standard keys would begin after a return, if there are any left.
+    fn standard_keys_after_return(&self) -> Option<u32> {
+        let highest = self.st.highest_standard_index().max(self.st.highest_recorded_standard_index());
+        Some(fly_paycore_keys::ledger::legacy_after_restore(highest))
+            .filter(|next| *next < fly_paycore_keys::ledger::LEGACY_RESERVED)
+    }
+
+    /// Whether [`Core::standard_keys_return`] could be asked for.
+    pub fn standard_keys_can_return(&self) -> bool {
+        self.standard_keys_ended() && self.standard_keys_after_return().is_some()
+    }
+
+    /// The owner says that the other wallet of these words is not used any
+    /// more: standard keys are given out again, far past every one seen so far
+    /// (ADR-075). Written with the events of a recovery, which forget the
+    /// counter, so earlier versions read the journal. They also close every
+    /// payment that is not over, so with one under way this is refused. A stop
+    /// between the two leaves the random keys in use.
+    pub fn standard_keys_return(&mut self) -> Result<(), CoreError> {
+        if !self.standard_keys_ended() {
+            return Err(CoreError::Refused("the standard keys are in use"));
+        }
+        if self.st.tip.is_none() || self.st.old_search_running() {
+            return Err(CoreError::Refused("the search for old outputs is not over"));
+        }
+        if self.st.payments_under_way() {
+            return Err(CoreError::Refused("payments are still under way"));
+        }
+        let next = self.standard_keys_after_return().ok_or(CoreError::Refused("no standard keys are left"))?;
+        let seen = self.st.branches_on_chain();
+        let branch = self.st.branch.fresh_branch_avoiding(&seen).map_err(ledger_error)?;
+        self.commit_sealed(Event::Recovery { branch })?;
+        self.commit_sealed(Event::LegacyCounter { next })?;
+        self.keys_elsewhere = false;
+        Ok(())
     }
 
     /// Make the counter of standard keys known once the wallet knows what
     /// its words were given before: it has a tip, the caller has followed
     /// the chain up to the top, and no search for old outputs is under way.
     /// The counter then starts past the highest standard key of the seed seen
-    /// so far, spent or not, with the margin for keys handed out before for
-    /// payments not yet in a block. The wallet's own records count as well: a
+    /// so far, spent or not, with a wide margin: keys handed out before for
+    /// payments not yet in a block, and keys whose outputs were spent before
+    /// the search could see them (ADR-075). The wallet's own records count as well: a
     /// second recovery would otherwise hand out again what was promised after
     /// the first. `true` if it was set now. A wallet made
     /// from new words is given its counter at creation instead
@@ -183,8 +241,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.branch.legacy_next().is_some() || self.st.old_search_running() || self.st.tip.is_none() {
             return Ok(false);
         }
-        let highest = self.st.highest_standard_index().max(self.st.highest_recorded_standard_index());
-        let next = fly_paycore_keys::ledger::legacy_after_search(highest);
+        use fly_paycore_keys::ledger::{legacy_after_restore, legacy_after_search, LEGACY_RESERVED};
+        let recorded = self.st.highest_recorded_standard_index();
+        let highest = self.st.highest_standard_index().max(recorded);
+        let next = if self.st.standard_key_given_twice(0) {
+            self.keys_elsewhere = true;
+            LEGACY_RESERVED
+        } else if recorded.is_some() {
+            // an older copy of this very journal: it knows what it gave out
+            // up to the copy, spent or not
+            legacy_after_search(highest)
+        } else {
+            legacy_after_restore(highest)
+        };
         self.commit_sealed(Event::LegacyCounter { next })?;
         Ok(true)
     }

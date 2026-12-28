@@ -1701,6 +1701,35 @@ fn an_incoming_payment_can_wait_for_approval() -> TestResult {
     Ok(())
 }
 
+/// The owner approves a payment, its sealed reply does not get through, and the
+/// owner gives the payment up. The transport still keeps the reply: neither the
+/// owner's press nor the request coming again may send it.
+#[test]
+fn a_payment_given_up_is_not_answered_with_the_kept_reply() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let ev = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let asked = ev.pointer("/events/0").checked()?.clone();
+    let id = asked.get("id").checked()?.clone();
+    let made = b.rpc("paycore.receive.draft", json!({"slate": asked.get("slate").checked()?}))?.checked()?;
+    let s2 = made.get("slate").checked()?.clone();
+    relay.borrow_mut().mode = Mode::Down;
+    let sent = b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.checked()?;
+    assert_eq!(sent.get("stored"), Some(&json!(true)));
+    b.rpc("paycore.receive.abandon", json!({"slate_id": asked.get("slate_id").checked()?}))?.checked()?;
+    relay.borrow_mut().mode = Mode::Up;
+    let held = relay.borrow().held_for(contact(1)?);
+
+    assert!(b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.is_err());
+    b.kinds()?;
+    b.restart()?;
+    assert!(b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.is_err(), "nor after a restart, without an approval");
+    b.kinds()?;
+    assert_eq!(relay.borrow().held_for(contact(1)?), held, "the reply left");
+    Ok(())
+}
+
 /// The same payment with slates as Slatepack text, the form the real
 /// transport carries and other Grin wallets read.
 #[test]

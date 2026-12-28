@@ -7414,8 +7414,8 @@ msgid "These words are used in another wallet too"
 msgstr "これらの単語は別のウォレットでも使われています"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "このウォレットが発行していないこれらの単語の鍵がチェーンに現れました。別のウォレット（grin-wallet または 2 つ目の GrinSight）が同じ単語を使っています。このウォレットはそれらの鍵を飛ばしました。両方を同時に開いたままにしないでください。2 つのウォレットが同じ鍵を発行し、支払いが失敗することがあります。"
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet took other keys, and grin-wallet may not find the new coins made with them. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
+msgstr "このウォレットが発行していないこれらの単語の鍵がチェーンに現れました。別のウォレット（grin-wallet または 2 つ目の GrinSight）が同じ単語を使っています。このウォレットは別の鍵を使うため、grin-wallet では新しいコインが見つからないことがあります。両方を同時に開いたままにしないでください。2 つのウォレットが同じ鍵を発行し、支払いが失敗することがあります。"
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "名刺には「{}」と表示されています。相手にどう見せますか？下に名前を入力すると、次の名刺にも使われます。"
@@ -12573,3 +12573,29 @@ msgstr "残高の横のクマ、落ちるブロック、紙飛行機。"
 #. runtime
 msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
 msgstr "ウォレットには同じ金額の支払いがすでにあります。この請求への支払いなら、もう一度支払わないでください。違う場合は「支払う」をもう一度押してください。"
+
+msgid "Could not copy the words: another program is using the clipboard. Press the button again."
+msgstr "単語をコピーできませんでした。ほかのアプリがクリップボードを使用しています。もう一度ボタンを押してください。"
+
+msgid "Could not copy the key: another program is using the clipboard. Press the button again."
+msgstr "鍵をコピーできませんでした。ほかのアプリがクリップボードを使用しています。もう一度ボタンを押してください。"
+
+msgid "This wallet takes its keys at random now: another wallet uses the same words, or the standard paths ran out. GrinSight sees all its coins; grin-wallet may not find the new ones."
+msgstr "このウォレットは鍵をランダムに選んでいます。別のウォレットが同じ単語を使っているか、標準のパスを使い切ったためです。GrinSight はすべてのコインを表示しますが、grin-wallet では新しいコインが見つからないことがあります。"
+
+msgid "Return to the standard keys"
+msgstr "標準の鍵に戻す"
+
+msgid "The other wallet with these words is no longer used"
+msgstr "この単語を使う別のウォレットはもう使っていません"
+
+msgid "New coins will be visible in grin-wallet again. Return only if the other wallet with these words is no longer used: when two wallets give out the same key, coins can be lost."
+msgstr "新しいコインが再び grin-wallet で見えるようになります。この単語を使う別のウォレットをもう使っていない場合にだけ戻してください。2 つのウォレットが同じ鍵を発行すると、コインを失うことがあります。"
+
+#. runtime
+msgid "Some payments are not finished. Finish or cancel them, then try again."
+msgstr "完了していない支払いがあります。完了するかキャンセルしてから、もう一度お試しください。"
+
+#. runtime
+msgid "The wallet gives out the standard keys again. You can move your coins to them now."
+msgstr "ウォレットは再び標準の鍵を発行します。コインを標準の鍵に移動できます。"

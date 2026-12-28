@@ -12,7 +12,7 @@ use grin_core::libtx::proof::ProofBuilder;
 use grin_core::libtx::{aggsig, build};
 use grin_core::ser;
 use grin_keychain::{Identifier, Keychain, SwitchCommitmentType};
-use grin_wallet_libwallet::{address, Context, Slate, SlateState, SlateVersion, VersionedSlate};
+use grin_wallet_libwallet::{address, Context, ParticipantData, Slate, SlateState, SlateVersion, VersionedSlate};
 use zeroize::Zeroize;
 
 fn bad(_: grin_wallet_libwallet::Error) -> CoreError {
@@ -204,6 +204,7 @@ pub(crate) fn build_s1<K: Keychain>(
     context.initial_sec_key = context.sec_key.clone();
     slate.compact().map_err(bad)?;
     if let Some(to) = proof_to {
+        address_key(&to)?;
         // ask the recipient to sign for the payment with its address key
         let ours = SigningKey::from_bytes(
             &address::address_from_derivation_path(keychain, parent, 0)
@@ -316,7 +317,7 @@ impl PaymentProof {
     /// Verify the signature. It proves the recipient acknowledged the
     /// payment; whether the kernel is in the chain is a separate question.
     pub fn verify(&self) -> bool {
-        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+        use ed25519_dalek::Signature;
         let parts = (
             <[u8; 33]>::try_from(self.excess.as_slice()),
             <[u8; 32]>::try_from(self.sender_address.as_slice()),
@@ -327,13 +328,48 @@ impl PaymentProof {
             return false;
         };
         let (Ok(key), Ok(msg)) = (
-            VerifyingKey::from_bytes(&receiver),
+            address_key(&receiver),
             proof_message(self.amount, &excess, &sender),
         ) else {
             return false;
         };
-        key.verify(&msg, &Signature::from_bytes(&sig)).is_ok()
+        key.verify_strict(&msg, &Signature::from_bytes(&sig)).is_ok()
     }
+}
+
+/// Whether a partial signature that already verified was made with the nonce
+/// its signer declared.
+///
+/// The library's check compares only the x-coordinate of `R = s*G - e*P` with
+/// the one inside the signature, and never sees the declared nonce `N`. A
+/// signature made with another nonce passes it, and the two halves then do not
+/// add up. The signer turns its nonce round when the sum of the nonces has no
+/// square y, so `R` must be `N` when that sum has one and `-N` when it does not.
+fn signed_with_declared_nonce(
+    secp: &grin_util::secp::Secp256k1,
+    signature: &grin_util::secp::Signature,
+    message: &grin_util::secp::Message,
+    signer: &ParticipantData,
+    nonces: &grin_util::secp::key::PublicKey,
+    keys: &grin_util::secp::key::PublicKey,
+) -> Result<bool, CoreError> {
+    use grin_util::secp::{aggsig::verify_single, key::PublicKey, pedersen::Commitment};
+    // A commitment is written as 8 or 9 (y is a square, y is not) and x.
+    let written = |point: &PublicKey| -> Result<(bool, [u8; 32]), CoreError> {
+        let raw = Commitment::from_pubkey(secp, point).map_err(|_| CoreError::BadSlate("nonces"))?.0;
+        let (first, x) = raw.split_first().ok_or(CoreError::BadSlate("nonces"))?;
+        Ok((*first == 8, x.try_into().map_err(|_| CoreError::BadSlate("nonces"))?))
+    };
+    let (declared_square, declared_x) = written(&signer.public_nonce)?;
+    let (sum_square, _) = written(nonces)?;
+    if !signature.to_raw_data().starts_with(&declared_x) {
+        return Ok(false);
+    }
+    // not as a part: then the library also asks that R has a square y
+    let r_square = verify_single(
+        secp, signature, message, Some(nonces), &signer.public_blind_excess, Some(keys), None, false,
+    );
+    Ok(r_square == (declared_square == sum_square))
 }
 
 /// The counterparty's half of the transaction, checked with public data
@@ -456,6 +492,9 @@ pub(crate) fn check_s2<K: Keychain>(
         &msg,
     )
     .map_err(|_| CoreError::BadSlate("recipient signature does not verify"))?;
+    if !signed_with_declared_nonce(secp, &sig, &msg, &receiver, &nonces, &keys)? {
+        return Err(CoreError::BadSlate("recipient signed with another nonce"));
+    }
     check_counterparty_half(
         keychain,
         &reply,
@@ -886,6 +925,9 @@ pub(crate) fn check_i2<K: Keychain>(
         &msg,
     )
     .map_err(|_| CoreError::BadSlate("payer signature does not verify"))?;
+    if !signed_with_declared_nonce(secp, &sig, &msg, &payer, &nonces, &keys)? {
+        return Err(CoreError::BadSlate("payer signed with another nonce"));
+    }
     let paid = i1
         .amount
         .checked_add(reply.fee_fields.fee())
@@ -942,9 +984,17 @@ pub(crate) fn finalize_i2<K: Keychain>(
 /// Largest Slatepack text accepted, checked before anything is decoded.
 pub const MAX_SLATEPACK_LEN: usize = 64 * 1024;
 
+/// The key of a Slatepack address. A key of small order is none: anybody can
+/// make a signature that passes for it.
+pub(crate) fn address_key(key: &[u8; 32]) -> Result<ed25519_dalek::VerifyingKey, CoreError> {
+    ed25519_dalek::VerifyingKey::from_bytes(key)
+        .ok()
+        .filter(|key| !key.is_weak())
+        .ok_or(CoreError::BadSlate("not an address key"))
+}
+
 fn slatepack_address(key: &[u8; 32]) -> Result<grin_wallet_libwallet::SlatepackAddress, CoreError> {
-    let key = ed25519_dalek::VerifyingKey::from_bytes(key)
-        .map_err(|_| CoreError::BadSlate("not an address key"))?;
+    let key = address_key(key)?;
     Ok(grin_wallet_libwallet::SlatepackAddress::new(&key))
 }
 
@@ -1134,5 +1184,72 @@ mod received_kernels {
             assert!(matches!(finalized, Ok(Err(_))), "{what}: finalization must fail with an error");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod nonce_tests {
+    use super::*;
+    use grin_util::secp::{aggsig::sign_single, key::{PublicKey, SecretKey}, ContextFlag, Message, Secp256k1};
+
+    /// A partial signature counts only when it was made with the declared
+    /// nonce. One made with the nonce turned round, or with another one, passes
+    /// the library's own check and would stop the transaction later.
+    #[test]
+    fn a_partial_signature_must_use_the_declared_nonce() {
+        let secp = Secp256k1::with_caps(ContextFlag::Full);
+        let mut seed = 0_u64;
+        let mut secret = || {
+            seed += 1;
+            let mut bytes = [0x11_u8; 32];
+            bytes[..8].copy_from_slice(&seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).to_be_bytes());
+            bytes[0] &= 0x7f;
+            SecretKey::from_slice(&secp, &bytes).unwrap()
+        };
+        let public = |key: &SecretKey| PublicKey::from_secret_key(&secp, key).unwrap();
+        let mut negated_seen = false;
+        for round in 0..64_u8 {
+            let (our_key, our_nonce, key, nonce, other) = (secret(), secret(), secret(), secret(), secret());
+            let nonces = PublicKey::from_combination(&secp, vec![&public(&our_nonce), &public(&nonce)]).unwrap();
+            let keys = PublicKey::from_combination(&secp, vec![&public(&our_key), &public(&key)]).unwrap();
+            let message = Message::from_slice(&[round.wrapping_add(1); 32]).unwrap();
+            let signer = ParticipantData { public_blind_excess: public(&key), public_nonce: public(&nonce), part_sig: None };
+            let mut turned = nonce.clone();
+            turned.neg_assign(&secp).unwrap();
+            for (used, right) in [(&nonce, true), (&turned, false), (&other, false)] {
+                let signature = sign_single(
+                    &secp, &message, &key, Some(used), None, Some(&nonces), Some(&keys), Some(&nonces),
+                ).unwrap();
+                aggsig::verify_partial_sig(&secp, &signature, &nonces, &signer.public_blind_excess, Some(&keys), &message)
+                    .expect("the library accepts it either way");
+                assert_eq!(
+                    signed_with_declared_nonce(&secp, &signature, &message, &signer, &nonces, &keys).unwrap(),
+                    right, "round {round}",
+                );
+            }
+            negated_seen |= grin_util::secp::pedersen::Commitment::from_pubkey(&secp, &nonces).unwrap().0[0] == 9;
+        }
+        assert!(negated_seen, "both signs of the sum were tried");
+    }
+
+    /// The neutral point as an address: `R` neutral and `s` zero pass the plain
+    /// check for every message, with no secret at all.
+    #[test]
+    fn a_proof_of_a_weak_address_proves_nothing() {
+        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+        let mut neutral = [0_u8; 32];
+        neutral[0] = 1;
+        let mut signature = [0_u8; 64];
+        signature[0] = 1;
+        let proof = PaymentProof {
+            amount: 5, excess: vec![8; 33], sender_address: vec![7; 32],
+            receiver_address: neutral.to_vec(), signature: signature.to_vec(),
+        };
+        let message = proof_message(5, &[8; 33], &[7; 32]).unwrap();
+        assert!(VerifyingKey::from_bytes(&neutral).unwrap().verify(&message, &Signature::from_bytes(&signature)).is_ok());
+        assert!(!proof.verify());
+        assert!(address_key(&neutral).is_err());
+        assert!(slatepack_address(&neutral).is_err());
     }
 }

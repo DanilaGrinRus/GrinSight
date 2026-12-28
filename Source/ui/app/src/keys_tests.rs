@@ -213,6 +213,18 @@ fn the_words_go_to_the_clipboard_and_are_taken_back() -> Result<(), Box<dyn std:
     assert_eq!(held.borrow().as_str(), line);
     app.invoke_clear_copied_words();
     assert_eq!(held.borrow().as_str(), " ");
+    // a clipboard that cannot be read says nothing about the words: they are
+    // not forgotten, and the next try takes them away
+    app.on_put_secret({
+        let held = held.clone();
+        move |text| { *held.borrow_mut() = text.to_string(); true }
+    });
+    assert!(app.invoke_copy_words());
+    let kept = held.replace(String::new());
+    app.invoke_clear_copied_words();
+    *held.borrow_mut() = kept;
+    app.invoke_clear_copied_words();
+    assert_eq!(held.borrow().as_str(), " ", "the second try takes them away");
     app.on_put_secret(|_| true);
     app.global::<crate::ui::Device>().set_phone(true);
     assert!(!app.invoke_copy_words());

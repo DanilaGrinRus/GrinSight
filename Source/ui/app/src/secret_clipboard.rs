@@ -4,6 +4,9 @@ use std::num::NonZeroU32;
 
 const HISTORY: &str = "CanIncludeInClipboardHistory";
 const CLOUD: &str = "CanUploadToCloudClipboard";
+/// Another program may hold the clipboard for a moment. Five milliseconds each.
+#[cfg(windows)]
+const OPEN_ATTEMPTS: usize = 60;
 
 fn protected_copy<Guard>(
     text: &str,
@@ -40,7 +43,7 @@ pub(crate) fn wire(app: &crate::ui::App) {
         protected_copy(
             &text,
             clipboard_win::register_format,
-            || Clipboard::new_attempts_for(hwnd, 4).ok(),
+            || Clipboard::new_attempts_for(hwnd, OPEN_ATTEMPTS).ok(),
             || clipboard_win::empty().is_ok(),
             |format, bytes| raw::set_without_clear(format, bytes).is_ok(),
             |value| raw::set_string_with(value, NoClear).is_ok(),

@@ -437,14 +437,18 @@ mod sec_probe {
         assert!(press(&app, "Close"));
         stage.paint(1100, 760);
         assert_eq!(app.get_sheet(), 0);
-        assert_eq!(stage.clip(), EMPTIED, "the sheet of the words closed");
+        assert_eq!(stage.clip(), line, "closing the sheet to paste them keeps the words");
+        app.invoke_clear_copied_words();
+        assert_eq!(stage.clip(), EMPTIED, "the minute is over");
 
         // the sheet of the message key (nsec) uses the same clipboard
         let key = "nsec1fixturefixturefixturefixture";
         copy(&stage, 25, key);
         assert!(press(&app, "Close"));
         stage.paint(1100, 760);
-        assert_eq!(stage.clip(), EMPTIED, "the sheet of the message key closed");
+        assert_eq!(stage.clip(), key, "closing the sheet keeps the key");
+        app.invoke_clear_copied_words();
+        assert_eq!(stage.clip(), EMPTIED);
 
         // what the owner copied after the words stays
         copy(&stage, 8, &line);
@@ -491,12 +495,14 @@ mod sec_probe {
         assert!(press(&app, "I wrote them down"));
         stage.paint(1100, 760);
         assert_eq!(new.get_step(), 2);
-        assert_eq!(stage.clip(), EMPTIED, "the words left the small window");
+        assert_eq!(stage.clip(), line, "the next step keeps the words");
         offer(&stage);
         new_wallet::close(&app);
         stage.paint(1100, 760);
         assert!(!new.get_open());
-        assert_eq!(stage.clip(), EMPTIED, "the small window closed");
+        assert_eq!(stage.clip(), line, "closing the small window keeps the words");
+        end_session(Some(&app));
+        assert_eq!(stage.clip(), EMPTIED, "the lock takes them");
 
         // the page of a new wallet: the words leave it for the three questions, or by «Back»
         let page = |stage: &Stage| {
@@ -510,11 +516,13 @@ mod sec_probe {
         page(&stage);
         app.invoke_check(SharedString::new(), SharedString::new(), SharedString::new());
         assert_eq!(app.get_create_step(), 2);
-        assert_eq!(stage.clip(), EMPTIED, "the words left the page");
+        assert_eq!(stage.clip(), line, "the three questions keep the words");
         page(&stage);
         app.invoke_back_to_login();
         assert_eq!(app.get_page(), 0);
-        assert_eq!(stage.clip(), EMPTIED, "the page of the words closed");
+        assert_eq!(stage.clip(), line, "«Back» keeps the words");
+        crate::main_window_closing(&app);
+        assert_eq!(stage.clip(), EMPTIED, "closing the program takes them");
         app.hide()?;
         Ok(())
     }
@@ -567,10 +575,12 @@ mod sec_probe {
         assert!(drawn(&app, "I wrote them down") > 0);
         assert!(press(&app, "Copy the words"));
         assert_eq!(stage.clip(), line);
-        // and they leave again, the clipboard too
+        // and they leave again; the copied ones stay for their minute
         assert!(press(&app, "I wrote them down"));
         stage.paint(1100, 760);
         assert_eq!((new.get_step(), rows(), new.get_line().len(), on_screen(&app)), (2, 0, 0, 0));
+        assert_eq!(stage.clip(), line);
+        app.invoke_clear_copied_words();
         assert_eq!(stage.clip(), " ");
         // nothing is shown once the window let the wallet go
         new_wallet::close(&app);

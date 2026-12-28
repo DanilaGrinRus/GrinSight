@@ -30,6 +30,10 @@ pub struct WalletSnapshot {
     pub payments: Vec<Payment>,
     pub unrecorded: Vec<FoundOutput>,
     pub kept: Vec<String>,
+    /// The owner switched unattended receive off. Written only then, so that a
+    /// copy without it stays readable by earlier versions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_receive_off: bool,
 }
 
 /// What the open wallet holds and an earlier copy of it does not. Counts only.

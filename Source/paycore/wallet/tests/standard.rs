@@ -12,7 +12,7 @@ mod signing;
 use chain::{create, id, kc, net, open, parse, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
-use fly_paycore_keys::ledger::{legacy_after_search, LEGACY_RESERVED};
+use fly_paycore_keys::ledger::{legacy_after_restore, legacy_after_search, LEGACY_RESERVED};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan::rewind;
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
@@ -208,7 +208,7 @@ fn a_second_recovery_does_not_hand_out_recorded_keys_again() -> TestResult {
     let mut a = recover(a, &image)?;
     chain.empty(&mut [&mut a, &mut b], 1)?;
     assert!(a.standard_keys_settle().checked()?);
-    let first = legacy_after_search(None);
+    let first = legacy_after_restore(None);
     assert_eq!(a.branches().legacy_next(), Some(first));
 
     // an invoice and the change of a payment, both in no block; both given up
@@ -277,7 +277,7 @@ fn the_counter_settles_past_what_the_words_were_given() -> TestResult {
     let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
     // nothing standard seen: the margin alone
     assert!(b.standard_keys_settle().checked()?);
-    assert_eq!(b.branches().legacy_next(), Some(legacy_after_search(None)));
+    assert_eq!(b.branches().legacy_next(), Some(legacy_after_restore(None)));
     assert!(!b.standard_keys_settle().checked()?, "once only");
 
     // grin-wallet gave these words m/0/0/7 and m/0/0/41 (spent or not, both count)
@@ -291,10 +291,10 @@ fn the_counter_settles_past_what_the_words_were_given() -> TestResult {
     assert!(!c.standard_keys_settle().checked()?, "no tip yet");
     chain2.fund_on(&mut [&mut c], 1, &[GRIN, GRIN], &[std_path(7), std_path(41)])?;
     assert!(c.standard_keys_settle().checked()?);
-    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_MARGIN));
+    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_UNSEEN));
     drop(c);
     let (c, _) = open(&fresh, 1)?;
-    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_MARGIN));
+    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_UNSEEN));
     Ok(())
 }
 
@@ -425,7 +425,7 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     chain.empty(&mut [&mut c], MATURITY)?;
     assert!(c.standard_keys_settle().checked()?);
     assert_eq!(c.balance().spendable, 15 * GRIN, "the money is seen and spendable");
-    let first = legacy_after_search(None);
+    let first = legacy_after_restore(None);
     assert_eq!(c.branches().legacy_next(), Some(first), "the counter starts below, with the margin alone");
 
     // collected into one: the wallet pays itself, the new output is a standard key from `first` on
@@ -461,6 +461,111 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     let mut chain_d = Chain::new();
     chain_d.fund_on(&mut [&mut d], 1, &[GRIN, GRIN], &[std_path(7), std_path(27_231_054)])?;
     assert!(d.standard_keys_settle().checked()?);
-    assert_eq!(d.branches().legacy_next(), Some(legacy_after_search(Some(7))));
+    assert_eq!(d.branches().legacy_next(), Some(legacy_after_restore(Some(7))));
     Ok(())
+}
+
+/// Two wallets of the same words stand at the same number and give it out at
+/// the same time. The output of the other one is below this wallet's counter,
+/// which has moved already: both would go on in step. The first such output
+/// moves this wallet to its own random branch, for good.
+#[test]
+fn two_wallets_in_step_part_at_the_first_shared_key() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    a.standard_keys_from(0).checked()?;
+    b.standard_keys_from(0).checked()?;
+    // this wallet promises m/0/0/0 to an incoming payment that is in no block yet
+    let p = b.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    a.receive_draft(&p.s1, None).checked()?;
+    assert_eq!(a.branches().legacy_next(), Some(1));
+    // the other one had m/0/0/0 mined with another amount
+    chain.fund_on(&mut [&mut a], 1, &[2 * GRIN], &[std_path(0)])?;
+    assert_eq!(a.branches().legacy_next(), Some(LEGACY_RESERVED));
+    assert!(a.standard_keys_used_elsewhere());
+    assert!(a.standard_keys_ended() && !a.standard_keys_ready());
+    let own = a.branches().next_index();
+    a.invoice_issue(GRIN, None).checked()?;
+    assert_eq!(a.branches().next_index(), own + 1, "the next key comes from the random branch");
+    let tail = a.journal_tail();
+    chain.empty(&mut [&mut a], 1)?;
+    assert_eq!(a.branches().legacy_next(), Some(LEGACY_RESERVED));
+    assert_ne!(a.journal_tail(), tail);
+    drop(a);
+    let (a, _) = open(&sa, 1)?;
+    assert_eq!(a.branches().legacy_next(), Some(LEGACY_RESERVED), "after a restart as well");
+    Ok(())
+}
+
+/// The owner closed the other wallet of the same words and says so: standard
+/// keys are given out again, far past the shared one, and the old repeat does
+/// not end them a second time. A new repeat does.
+#[test]
+fn the_owner_returns_to_the_standard_keys() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    a.standard_keys_from(0).checked()?;
+    b.standard_keys_from(0).checked()?;
+    assert!(a.standard_keys_return().is_err(), "nothing to return from");
+    let p = b.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    a.receive_draft(&p.s1, None).checked()?;
+    chain.fund_on(&mut [&mut a], 1, &[2 * GRIN], &[std_path(0)])?;
+    assert!(a.standard_keys_ended() && a.standard_keys_can_return());
+
+    // a payment under way would be closed by the return: it is refused
+    let (invoice, _) = a.invoice_issue(GRIN, None).checked()?;
+    let tail = a.journal_tail();
+    assert_eq!(a.standard_keys_return(), Err(CoreError::Refused("payments are still under way")));
+    assert_eq!(a.journal_tail(), tail);
+    a.draft_abandon(&invoice).checked()?;
+
+    a.standard_keys_return().checked()?;
+    let first = legacy_after_restore(Some(0));
+    assert_eq!(a.branches().legacy_next(), Some(first));
+    assert!(a.standard_keys_ready() && !a.standard_keys_used_elsewhere());
+    chain.empty(&mut [&mut a], 2)?;
+    assert!(a.standard_keys_ready(), "the old repeat is answered");
+    drop(a);
+    let (mut a, report) = open(&sa, 1)?;
+    assert!(!report.recovered);
+    assert_eq!(a.branches().legacy_next(), Some(first), "after a restart too");
+
+    // the other wallet is in use after all
+    a.invoice_issue(GRIN, None).checked()?;
+    chain.fund_on(&mut [&mut a], 1, &[3 * GRIN], &[std_path(first)])?;
+    assert!(a.standard_keys_ended());
+    Ok(())
+}
+
+/// The machine stops at any write of the return: the wallet either gives out
+/// standard keys from the new place or keeps to the random ones.
+#[test]
+fn a_stop_during_the_return_never_brings_back_the_old_numbers() -> TestResult {
+    let first = legacy_after_restore(Some(0));
+    let (mut before, mut after) = (0, 0);
+    for write in 0..60 {
+        let (sa, sb) = (Sim::new(), Sim::new());
+        let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+        a.standard_keys_from(0).checked()?;
+        b.standard_keys_from(0).checked()?;
+        let p = b.send_prepare(GRIN / 2, 0, None, false).checked()?;
+        a.receive_draft(&p.s1, None).checked()?;
+        chain.fund_on(&mut [&mut a], 1, &[2 * GRIN], &[std_path(0)])?;
+        sa.set_fault(Some(Fault::CrashBefore(sa.ops() + write)));
+        let done = a.standard_keys_return();
+        drop(a);
+        if !sa.crashed() {
+            assert!(done.is_ok() && before > 0 && after > 0, "{before} {after}");
+            return Ok(());
+        }
+        sa.reboot(Reboot { data: DataLoss::LoseAll, keep_dir_changes: true });
+        let (mut a, _) = open(&sa, 1)?;
+        a.standard_keys_settle().checked()?;
+        match a.branches().legacy_next() {
+            Some(LEGACY_RESERVED) => before += 1,
+            Some(next) if next == first => after += 1,
+            other => panic!("write {write}: {other:?}"),
+        }
+    }
+    panic!("the return was never whole")
 }

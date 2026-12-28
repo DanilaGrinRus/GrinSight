@@ -988,6 +988,7 @@ export component CreatePage inherits Rectangle {
     // 0.5.2B-ref: the words as one line, for the clipboard (as in the words window)
     in property <string> line;
     property <bool> copied: false;
+    property <bool> copy-failed;
     callback copy-words() -> bool;
     property <bool> revealed;
     in property <bool> testnet;
@@ -1109,9 +1110,10 @@ export component CreatePage inherits Rectangle {
                 alignment: center;
                 Btn {
                     text: root.copied ? @tr("Copied") : @tr("Copy the words");
-                    clicked => { root.copied = root.copy-words(); }
+                    clicked => { root.copied = root.copy-words(); root.copy-failed = !root.copied; }
                 }
             }
+            if step == 1 && root.copy-failed: Text { text: @tr("Could not copy the words: another program is using the clipboard. Press the button again."); color: Theme.failure; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step == 1 && root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step == 1: WalletCheckBox {
                 text: @tr("I wrote down all the words");

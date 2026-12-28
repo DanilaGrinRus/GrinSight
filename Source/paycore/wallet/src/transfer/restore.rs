@@ -106,6 +106,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         next.kept.extend(copy.kept.iter().cloned());
         next.past_payments.clone_from(&copy.payments);
+        if copy.auto_receive_off {
+            next.apply(&Event::AutoReceive { on: false })?;
+        }
 
         let body = Zeroizing::new(next.encode()?);
         self.store.checkpoint(&body)?;

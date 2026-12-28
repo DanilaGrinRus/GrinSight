@@ -160,6 +160,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 })
                 .collect(),
             kept: self.st.kept.iter().cloned().collect(),
+            auto_receive_off: self.st.auto_receive_chosen && self.st.auto_receive.is_none(),
         };
         snapshot.validate()?;
         Ok(snapshot)

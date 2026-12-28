@@ -639,6 +639,9 @@ export component App inherits Window {
     in property <string> words-line;
     // what was put on the clipboard, until the clipboard is emptied again
     property <string> words-clip;
+    // how often emptying it was tried, and the wait before the next try
+    property <int> words-tries;
+    property <duration> words-wait: 60s;
     // The Windows window overrides this callback before it is shown.
     // Other desktops and the headless tests use the Slint clipboard.
     callback put-secret(string) -> bool;
@@ -654,8 +657,9 @@ export component App inherits Window {
         if (Device.phone || root.words-line == "") { return false; }
         if (!root.put-secret(root.words-line)) { return false; }
         root.words-clip = root.words-line;
-        words-timer.running = false;
-        words-timer.running = true;
+        root.words-tries = 0;
+        root.words-wait = 60s;
+        words-timer.restart();
         return true;
     }
     public function clear-copied-words() {
@@ -666,11 +670,24 @@ export component App inherits Window {
                 words-blank.select-all();
                 words-blank.copy();
                 words-blank.clear-selection();
+                words-probe.text = "";
+                words-probe.paste();
+            }
+            // Another program may hold the clipboard, and on Wayland a window
+            // without the focus reads nothing: then nobody knows whether the
+            // words are gone. Tried again every five seconds, for an hour.
+            if ((words-probe.text != "" && words-probe.text != root.words-clip) || root.words-tries >= 720) {
+                root.words-clip = "";
             }
             words-probe.text = "";
-            root.words-clip = "";
         }
-        words-timer.running = false;
+        if (root.words-clip == "") {
+            words-timer.stop();
+        } else {
+            root.words-tries += 1;
+            root.words-wait = 5s;
+            words-timer.restart();
+        }
     }
     in-out property <string> own-nodes-text;
     callback open-own();
@@ -2671,7 +2688,7 @@ export component App inherits Window {
     log-out := TextInput { text: root.problem-log-text; read-only: true; width: 0px; height: 0px; visible: false; }
     words-probe := TextInput { width: 0px; height: 0px; visible: false; }
     words-blank := TextInput { text: " "; read-only: true; width: 0px; height: 0px; visible: false; }
-    words-timer := Timer { interval: 60s; running: false; triggered => { root.clear-copied-words(); } }
+    words-timer := Timer { interval: root.words-wait; running: false; triggered => { root.clear-copied-words(); } }
     // While another wallet opens, the page of the password stays
     // covered; a wrong password or a failure takes the cover away, so that
     // the page says what went wrong

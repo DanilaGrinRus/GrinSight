@@ -20,6 +20,12 @@ use crate::path::KeyPath;
 /// before it for payments not yet in a block (step 3 of the move to the
 /// standard keys).
 pub const LEGACY_MARGIN: u32 = 1000;
+/// Paths `m/a/0/n` the counter jumps over when it is made known after a
+/// restore (ADR-075). The search sees only outputs that still exist: keys above
+/// the highest of them may have been used and spent. Handing one out again with
+/// the same amount would repeat an old commitment, and the old payment could be
+/// sent once more.
+pub const LEGACY_UNSEEN: u32 = 16_384;
 /// Branches one journal will open before refusing. The specification budgets
 /// about a hundred per seed; this is a hard stop far above that.
 pub const MAX_BRANCHES: usize = 4096;
@@ -89,6 +95,13 @@ pub struct BranchState {
 pub fn legacy_after_search(highest_found: Option<u32>) -> u32 {
     let past = highest_found.map_or(0, |h| h.saturating_add(1));
     past.saturating_add(LEGACY_MARGIN).min(LEGACY_RESERVED)
+}
+
+/// The counter when it is made known: like [`legacy_after_search`], with
+/// [`LEGACY_UNSEEN`] for the keys whose outputs are spent and left no trace.
+pub fn legacy_after_restore(highest_found: Option<u32>) -> u32 {
+    let past = highest_found.map_or(0, |h| h.saturating_add(1));
+    past.saturating_add(LEGACY_UNSEEN).min(LEGACY_RESERVED)
 }
 
 impl BranchState {
