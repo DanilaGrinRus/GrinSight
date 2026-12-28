@@ -87,7 +87,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     let coming = signing::step(app, &view);
     // What the screen says between two finished checks stays as it was.
     let steady = with(|f| f.synced_after.is_some()
-        && (coming || between_checks(&view.sync, f.checked_at.map(|at| at.elapsed()))));
+        && (coming || between_checks(&view.sync, f.checked_at.map(|at| at.elapsed()), view.signing_wait)));
     if let Some(shared) = view.storage_shared {
         app.set_storage_shared(shared);
     }

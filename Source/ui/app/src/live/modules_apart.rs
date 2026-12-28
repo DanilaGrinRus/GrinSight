@@ -91,6 +91,7 @@ shared_fields!(Board {
     thread_draft: SharedString => get_thread_draft, set_thread_draft;
     thread_title: SharedString => get_thread_title, set_thread_title;
     thread_choices: ModelRc<SharedString> => get_thread_choices, set_thread_choices;
+    thread_at: i32 => get_thread_at, set_thread_at;
     messages: ModelRc<BoardMessage> => get_messages, set_messages;
     thread_has_older: bool => get_thread_has_older, set_thread_has_older;
     waiting_count: i32 => get_waiting_count, set_waiting_count;

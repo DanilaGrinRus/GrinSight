@@ -499,7 +499,10 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     let last = |asset: &str| quotes.iter().find(|quote| enabled && quote.asset == asset && !quote.last.is_empty());
     m.set_last_usdt(last("USDT").map(|quote| quote.last.clone()).unwrap_or_default());
     m.set_last_btc(last("BTC").map(|quote| quote.last.clone()).unwrap_or_default());
-    m.set_last_at(last("USDT").or_else(|| last("BTC")).map(|quote| quote.at.clone()).unwrap_or_default());
+    // the time belongs to the trade whose price is shown; the time of a look at the market is not one
+    m.set_last_at(last("USDT").or_else(|| last("BTC"))
+        .filter(|quote| view::price_text(&quote.rate, &quote.asset).is_some_and(|price| price == quote.last.as_str()))
+        .map(|quote| quote.at.clone()).unwrap_or_default());
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     let held: Vec<ExchangeLine> = balances

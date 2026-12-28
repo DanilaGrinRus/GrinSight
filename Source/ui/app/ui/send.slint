@@ -307,11 +307,14 @@ export component SendSheet inherits Sheet {
     // the one field holds a text that is neither a contact nor a whole address:
     // it must not turn into a payment by hand without a word
     private property <bool> unread: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line != "";
-    private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack");
+    private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack") + (root.address != "" ? " · " + root.address : "");
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
     title-icon: Icons.outgoing-payment;
     close-icon: true;
+    // "back" undoes the last thing on the screen: the open list, then a step
+    back-navigates: !root.busy && !root.retrying && (root.picker-open || (root.stepped && root.step > 1));
+    go-back => { if root.picker-open { root.close-picker(); } else { root.step -= 1; } }
     // In the steps, «Contact» is a tab: while its list is open, the
     // address of the other two tabs is not shown under it
     private property <bool> listing: root.stepped && root.picker-open && !root.by-hand;
@@ -477,7 +480,12 @@ export component SendSheet inherits Sheet {
                 manual => {
                     if root.valid-method && !root.busy && !root.retrying {
                         root.close-picker();
+                        // an address typed before belongs to somebody else
+                        root.address = "";
+                        root.whom-line = "";
+                        root.as-text = root.to != -1;
                         root.to = -1;
+                        root.step = 2;
                     }
                 }
                 choose(key, tor) => {
@@ -540,6 +548,12 @@ export component SendSheet inherits Sheet {
                 clicked => { root.tor-bridges(); }
             }
         }
+    }
+    // why the button is grey, said on the step where it stands
+    if root.stepped && root.step > 1 && root.contact-chosen && !root.by-hand && (root.contact-reason != "" || root.contact-waiting): later-wait := Muted {
+        text: root.contact-reason != "" ? Theme.caution + root.contact-reason : @tr("Message delivery is starting");
+        color: root.contact-reason != "" ? Theme.warn : Theme.muted;
+        wrap: word-wrap;
     }
     if (root.on1 || root.on2 || (root.stepped && root.step == 3)) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
         spacing: 4px;

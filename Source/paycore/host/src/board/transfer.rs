@@ -637,7 +637,8 @@ mod tests {
                     created_at: 200 + n, delivery: None, retry_envelope: None, reviewed: false, accepted: false, unseen: false });
             }
         }
-        src.trim_threads(400, 205);
+        // room for four messages: the text in quotes and the fields beside it
+        src.trim_threads(4 * (102 + crate::board::MESSAGE_FIELDS), 205);
         let left: Vec<u64> = src.own.values().flat_map(|own| own.threads.values()).flatten().map(|m| m.created_at).collect();
         assert_eq!(left, [200, 207, 208, 209], "the owner's own words stay, the oldest of the others go");
         assert_eq!(src.retired_replies.len(), 2, "only what a relay may still bring is remembered");

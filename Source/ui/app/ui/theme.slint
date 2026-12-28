@@ -290,6 +290,11 @@ export global Scene {
     // grows with every payment handed over for delivery; `plane` shows it in the window of that payment
     in-out property <int> plane-turn;
     in-out property <bool> plane;
+    // grows when the first check, or a search for money, has come to its end
+    in-out property <int> found-turn;
+    // the window is minimized or the program is in the background; something stands over the page
+    in-out property <bool> asleep;
+    in-out property <bool> covered;
     // what the first check is busy with, 1 to 6 (sync-scene.slint), and the nodes connected
     in-out property <int> stage: 6;
     in-out property <int> peers;
@@ -559,6 +564,7 @@ export global Settings {
     in-out property <bool> delete-asked;
     // a computer has a program that shows folders; a phone keeps the wallet out of reach
     in-out property <bool> can-open-places;
+    in-out property <string> place-error;
     // a place of this wallet from the lists on the screen, nothing else
     callback open-place(string);
     // the size of the main window, as src/side_window.rs writes it down

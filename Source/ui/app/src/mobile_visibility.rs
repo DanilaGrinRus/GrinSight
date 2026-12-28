@@ -37,6 +37,8 @@ pub(super) fn event(event: &slint::android::android_activity::PollEvent<'_>) {
     // Release the Activity borrow before invoking any window callback.
     if matches!(event, MainEvent::Pause | MainEvent::Stop | MainEvent::Destroy) {
         crate::live::suspend_android_window();
+    } else if matches!(event, MainEvent::Resume { .. }) {
+        crate::live::resume_android_window();
     }
 }
 

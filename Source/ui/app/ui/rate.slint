@@ -14,6 +14,10 @@ export component RateCard inherits Card {
     private property <string> amount: "1";
     private property <bool> own-price;
     private property <string> result: Marketplace.worth-words(root.amount, root.price, root.asset);
+    // a price written for one money is not a price in another
+    changed asset => { root.own-price = false; root.price = root.market-price; }
+    // coins of the test network are worth nothing
+    in property <bool> testnet;
     changed market-price => { if !root.own-price { root.price = root.market-price; } }
     init => { root.price = root.market-price; amount-field.select-it(); }
     function sum-in(rate: string, asset: string) -> string {
@@ -26,7 +30,7 @@ export component RateCard inherits Card {
     VerticalLayout {
         padding: 14px;
         spacing: 8px;
-        HorizontalLayout {
+        if !root.testnet: HorizontalLayout {
             spacing: 12px;
             Muted { text: @tr("All your GRIN"); horizontal-stretch: 1; min-width: 0px; }
             VerticalLayout {

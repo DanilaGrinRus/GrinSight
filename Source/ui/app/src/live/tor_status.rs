@@ -1,4 +1,5 @@
 //! Present address payments in their original sheet and distinguish them from Nostr requests.
+use slint::ComponentHandle;
 use super::{open_sign, sheet_error, with, App, View};
 use crate::{fill, tr};
 
@@ -85,6 +86,7 @@ pub(super) fn tor_step(app: &App, view: &View) {
         }
         Some((TorOutcome::Failed(why), _)) => {
             app.set_out_waiting(false);
+            app.global::<crate::ui::Scene>().set_plane(false);
             app.set_out_title(tr("The payment did not get through Tor", "Платёж не дошёл через Tor").into());
             app.set_out_note(tr("The payment is still prepared and the money reserved. Send it over Tor again with the button below, pass this text on by hand and paste the reply, or cancel the payment under “Waiting for you”.", "Платёж по-прежнему подготовлен, деньги в резерве. Отправьте его через Tor ещё раз кнопкой ниже, передайте этот текст вручную и вставьте ответ или отмените платёж в «Ждут вас».").into());
             app.set_out_can_tor(true);

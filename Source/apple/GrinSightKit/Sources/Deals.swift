@@ -122,7 +122,12 @@ public struct StoredDraft: Sendable, Equatable {
         listing.category = Wallet.Listing.boardName(ofKind: category)
         if !price.trimmingCharacters(in: .whitespaces).isEmpty { listing.price = try Rules.amount(typed: price) }
         listing.place = place.trimmingCharacters(in: .whitespacesAndNewlines)
-        for tag in tags.lowercased().split(whereSeparator: { $0 == "," || $0 == "#" || $0.isWhitespace }).map(String.init) where !listing.tags.contains(tag) {
+        for tag in tags.lowercased().split(whereSeparator: { $0 == "," || $0 == "#" || $0.isWhitespace }).map(String.init)
+        where tag != "grin" && tag != "grinsight" && !listing.tags.contains(tag) {
+            // the board refuses the whole listing for one such tag, and only later
+            guard tag.unicodeScalars.count <= 32, tag.allSatisfy({ $0 == "-" || $0 == "_" || $0.isNumber || $0.isLetter }) else {
+                throw HostError.refused(name: "invalid_params", code: 0, reason: "")
+            }
             listing.tags.append(tag)
         }
         listing.icon = icon

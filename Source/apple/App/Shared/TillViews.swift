@@ -56,7 +56,12 @@ final class TillRate {
                 if let market, status.can("market") { try? await session.wallet.readMarket(market.name) }
             }
             for _ in 0..<(markets.isEmpty ? 2 : 12) {
-                if let market { rate = try? await session.wallet.rate(market: market.name, now: Date()) }
+                if let market {
+                    let read: (rate: String, at: Date)? = try? await session.wallet.rate(market: market.name, now: Date())
+                    // an answer about the money chosen before does not price in this one
+                    guard !Task.isCancelled, self.market?.name == market.name else { return }
+                    rate = read
+                }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }

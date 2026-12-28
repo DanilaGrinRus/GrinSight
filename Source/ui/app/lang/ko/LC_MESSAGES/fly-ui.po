@@ -4521,9 +4521,6 @@ msgstr "주문 결과를 알 수 없음"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap에는 Tor가 필요합니다. 현재 거래소에 연결할 수 없습니다."
-
 msgid "Others, from other apps"
 msgstr "다른 앱의 게시글"
 
@@ -12545,10 +12542,10 @@ msgid "Average price"
 msgstr "1 GRIN당 가격"
 
 msgid "The price will rise to"
-msgstr "가격 상승"
+msgstr "상승 후 가격"
 
 msgid "The price will fall to"
-msgstr "가격 하락"
+msgstr "하락 후 가격"
 
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "현재 호가창 기준이며 거래소 수수료는 포함되지 않습니다."
@@ -12572,3 +12569,7 @@ msgstr "움직임"
 
 msgid "The bear beside the balance, the falling block and the paper plane."
 msgstr "잔액 옆의 곰, 떨어지는 블록, 종이비행기."
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "지갑에 이미 같은 금액의 결제가 있습니다. 이 요청에 대한 결제라면 다시 보내지 마세요. 아니라면 결제를 한 번 더 누르세요."

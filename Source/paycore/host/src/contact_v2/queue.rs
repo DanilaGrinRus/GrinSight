@@ -45,7 +45,9 @@ impl Draft {
         })
     }
 
-    /// Queue an owner-approved introduction. Retry an unanswered request by its existing ID.
+    /// Queue an owner-approved introduction. An unanswered request that says the same is
+    /// retried by its existing ID. One that says something else, or went to a key the person
+    /// has left, gives way to the card approved now; an answer to it is refused from then on.
     pub fn request(&mut self, own: Card, peer: &Card) -> Result<[u8; 16]> {
         if own.id() != self.book.owner
             || own.network != self.book.network
@@ -58,10 +60,12 @@ impl Draft {
             .iter_mut()
             .find(|q| q.initiated && q.peer == peer.id() && q.inbound.is_none())
         {
-            if q.relay_key != peer.channels.nostr {
-                return Err("request destination changed");
+            if q.relay_key != peer.channels.nostr || q.check_disclosure(&own).is_err() {
+                let request = Introduction::request(own, peer)?;
+                q.outbound = Some(URL_SAFE_NO_PAD.encode(request.encode()?));
+                q.id = request.request_id();
+                q.relay_key = peer.channels.nostr;
             }
-            q.check_disclosure(&own)?;
             q.delivered = false;
             return Ok(q.id);
         }

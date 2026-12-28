@@ -27,9 +27,11 @@ const MAX_FAVORITES: usize = 100;
 const MAX_BOOKMARKS: usize = 100;
 const MAX_HIDDEN: usize = 1000;
 const MAX_MESSAGES: usize = 100;
-/// The text kept of all conversations under the owner's listings: the file
-/// they lie in must never grow past what can be written.
-const MAX_THREADS_TEXT: usize = 6 * 1024 * 1024;
+/// The room for all conversations under the owner's listings, as it is written: the
+/// file they lie in must never grow past what can be written ([`MAX_STORE`]).
+const MAX_THREADS_TEXT: usize = 8 * 1024 * 1024;
+/// The fields of a message beside its text.
+const MESSAGE_FIELDS: usize = 220;
 const MAX_RETIRED_REPLIES: usize = 4096;
 const MAX_THREADS: usize = 50;
 // Above the automatic limit each new thread needs the owner's consent.
@@ -229,6 +231,14 @@ struct Chat {
     unseen: bool,
 }
 
+impl Chat {
+    /// Its size in the file: quotes and control characters take more there than in the text.
+    fn weight(&self) -> usize {
+        serde_json::to_string(&self.text).map_or(usize::MAX, |text| text.len())
+            .saturating_add(self.retry_envelope.as_ref().map_or(0, String::len)).saturating_add(MESSAGE_FIELDS)
+    }
+}
+
 /// Incoming messages not yet on screen.
 fn unseen(messages: &[Chat]) -> usize {
     messages.iter().filter(|message| message.incoming && message.unseen).count()
@@ -253,11 +263,14 @@ impl Saved {
     /// conversations under the owner's listings fits `limit`. They are
     /// remembered as retired, so that a relay does not bring them back.
     fn trim_threads(&mut self, limit: usize, cutoff: u64) {
+        // those who wait to be let in lie in the same file, and cannot push out all the rest
+        let waiting = self.own.values().flat_map(|own| &own.waiting).map(|(_, m)| m.weight())
+            .fold(0, usize::saturating_add).min(limit / 2);
         let mut size: usize = self.own.values().flat_map(|own| own.threads.values()).flatten()
-            .map(|m| m.text.len()).fold(0, usize::saturating_add);
+            .map(Chat::weight).fold(waiting, usize::saturating_add);
         if size <= limit { return; }
         let mut old: Vec<(u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values()).flatten()
-            .filter(|m| m.incoming).map(|m| (m.created_at, m.id.clone(), m.text.len())).collect();
+            .filter(|m| m.incoming).map(|m| (m.created_at, m.id.clone(), m.weight())).collect();
         old.sort_unstable();
         let mut gone = BTreeSet::new();
         for (at, id, len) in old {

@@ -1755,9 +1755,6 @@ msgstr "Сохранённых объявлений пока нет."
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap нужен Tor. Биржа пока недоступна."
-
 msgid "Others, from other apps"
 msgstr "Прочие, из других программ"
 

@@ -1076,12 +1076,24 @@ public struct Wallet: Sendable {
         public init() {}
     }
 
+    /// Gives back when the board has taken the listing or its fate is with the wallet;
+    /// a refusal is thrown, so that the form with the words stays.
     public func publish(_ draft: Draft, language: String, agreed: Bool) async throws {
-        _ = try await host.call("host.board.publish", [
+        let made = try await host.call("host.board.publish", [
             "title": .string(draft.title), "text": .string(draft.text), "category": .string(draft.category),
             "price": JSONValue(draft.price?.text.replacingOccurrences(of: "\u{202F}", with: "")), "location": draft.place.isEmpty ? .null : .string(draft.place),
             "tags": .array(draft.tags.map(JSONValue.string)), "locale": .string(language), "direct_confirmed": .bool(agreed), "notifications": true, "icon": .string(draft.icon),
         ])
+        guard let id = made["activity"]["id"].filled else { return }
+        for _ in 0..<120 {
+            try await Task.sleep(for: .milliseconds(500))
+            guard let work = try? await host.call("host.board.status")["activity"], work["id"].string == id else { return }
+            switch work["state"].string {
+            case "working": continue
+            case "refused": throw HostError.refused(name: "invalid_params", code: 0, reason: "")
+            default: return
+            }
+        }
     }
 
     public struct Dialog: Sendable, Equatable, Identifiable {

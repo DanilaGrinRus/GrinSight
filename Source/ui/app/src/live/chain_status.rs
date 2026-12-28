@@ -25,15 +25,19 @@ pub(crate) fn settling(watch: &BlockWatch, sync: &crate::sync::Facts, now: Insta
     chain::settling(watch, &standing(sync), now)
 }
 
+pub(crate) fn signing_soon(watch: &BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
+    chain::signing_soon(watch, &standing(sync), now)
+}
+
 pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
     chain::new_block(watch, &standing(sync), now)
 }
 
 /// The other short gaps around a block, once the chain was fully checked.
 /// Words on screen only: signing asks the wallet process itself.
-pub(crate) fn between_checks(sync: &crate::sync::Facts, since_checked: Option<Duration>) -> bool {
+pub(crate) fn between_checks(sync: &crate::sync::Facts, since_checked: Option<Duration>, wait: SigningWait) -> bool {
     chain::between_checks(&standing(sync), sync.chain.configured && sync.chain.phase == "ready",
-        sync.checkpoint.kernels_cover(sync.selected_height), since_checked)
+        sync.checkpoint.kernels_cover(sync.selected_height), since_checked, wait)
 }
 
 // Tests: what the wallet was about to be asked to sign or pay, in order.

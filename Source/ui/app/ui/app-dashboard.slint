@@ -477,7 +477,7 @@ export component Dashboard inherits Rectangle {
     private property <length> gutter: root.width < 940px ? 14px : 40px;
     // The simple view keeps the right part folded until it is opened, or until a
     // conversation or the contact card needs it.
-    private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && !root.flow-chat;
+    private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && (!root.flow-chat || People.open);
     changed side-folded => { Settings.side-turned(root.side-folded); }
     private property <length> side-width: root.side-folded ? 0px : root.people-width;
     private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
@@ -1142,6 +1142,7 @@ export component Dashboard inherits Rectangle {
         }
         if Marketplace.worth-open && Marketplace.price-line != "": TouchArea { clicked => { Marketplace.worth-open = false; } }
         if Marketplace.worth-open && Marketplace.price-line != "": worth-card := RateCard {
+            testnet: root.network == "TESTNET";
             drop-shadow-blur: 28px;
             drop-shadow-color: Theme.cast-panel;
             x: min(rate-row.absolute-position.x - root.absolute-position.x, root.width - self.width - 16px);
@@ -1153,7 +1154,7 @@ export component Dashboard inherits Rectangle {
             x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width / 2;
             y: flow-header.height + (parent.height - flow-header.height - self.height) / 2;
             folded: root.side-folded;
-            count: root.unread-contacts;
+            count: root.unread-contacts + Groups.unread;
             clicked => { root.turn-side(); }
         }
     }

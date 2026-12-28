@@ -1113,27 +1113,10 @@ export component CreatePage inherits Rectangle {
                 }
             }
             if step == 1 && root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if step == 1 && Device.phone: WalletCheckBox {
+            if step == 1: WalletCheckBox {
                 text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
                 checked <=> root.written;
-            }
-            if step == 1 && !Device.phone: HorizontalLayout {
-                alignment: center;
-                spacing: 10px;
-                Rectangle {
-                    width: 22px;
-                    height: 22px;
-                    border-radius: Theme.corner(6px);
-                    border-width: 2px;
-                    border-color: root.written ? Theme.accent : Theme.frame;
-                    background: root.written ? Theme.accent : transparent;
-                    accessible-role: checkbox;
-                    accessible-checked: root.written;
-                    accessible-label: @tr("I wrote the words down");
-                    TouchArea { clicked => { root.written = !root.written; } }
-                }
-                Text { text: @tr("I wrote down all the words"); color: Theme.text; font-size: 14px; vertical-alignment: center; }
             }
             if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
 

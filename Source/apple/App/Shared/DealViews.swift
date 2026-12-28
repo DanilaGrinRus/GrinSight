@@ -78,7 +78,7 @@ struct DealPanel: View {
             WorkButton(L("Unlink the payment"), prominent: false) { await change { try await session.wallet.unlink(deal) } }
         } else {
             Row {
-                WorkButton(deal.pays ? L("Pay") : L("Ask for the payment")) { if deal.pays { pay(deal) } else { await ask(deal) } }
+                WorkButton(deal.pays ? L("Pay") : L("Ask for the payment")) { if deal.pays { await pay(deal) } else { await ask(deal) } }
                     .disabled(session.made[deal.id] != nil)
                 Menu(L("More options")) {
                     Button(L("Link the payment")) { linking = deal.id }
@@ -136,8 +136,12 @@ struct DealPanel: View {
 
     /// The ordinary send window opens with the sum; it is reviewed and paid
     /// there as any other payment.
-    private func pay(_ deal: Deal) {
+    private func pay(_ given: Deal) async {
         error = ""
+        // the list on the screen may be older than the last payment
+        await session.readDeals()
+        let deal = deals.first { $0.id == given.id } ?? given
+        guard deal.payment == nil, session.made[deal.id] == nil else { return }
         // An answer lost on the way, or a lock in between, leaves a payment
         // that the deal does not know of: the wallet's own list is asked first.
         if !deal.offers.isEmpty && warned != deal.id {

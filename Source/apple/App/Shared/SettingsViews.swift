@@ -248,7 +248,11 @@ struct DeleteView: View {
             try await session.wallet.delete(password: secret)
             dismiss()
             await model.deleted()
-        } catch { self.error = Say.error(error) }
+        } catch {
+            self.error = Say.error(error)
+            // the wallet locks before it removes anything: one that is not open any more is not shown as open
+            if let status = try? await session.wallet.status(), status.profile != "unlocked" { await model.restart() }
+        }
     }
 }
 

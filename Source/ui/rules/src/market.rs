@@ -258,17 +258,19 @@ pub fn sweep(detail: &Value, asset: &str, buy: bool, amount: &str) -> Option<Swe
     let side = levels(detail, if buy { "asks" } else { "bids" });
     let best = side.first()?.0;
     let held = total(&side);
-    let (mut left, mut sum, mut last) = (asked, 0u128, best);
+    // the mean is of the exact products: one of a rounded sum is far off for a small amount
+    let (mut left, mut sum, mut exact, mut last) = (asked, 0u128, 0u128, best);
     for (price, qty) in &side {
         if left == 0 { break; }
         let taken = left.min(*qty);
         let product = price.checked_mul(taken)?;
+        exact = exact.checked_add(product)?;
         sum = sum.checked_add(if buy { product.checked_add(SCALE - 1)? } else { product }.checked_div(SCALE)?)?;
         left = left.checked_sub(taken)?;
         last = *price;
     }
     let taken = asked.checked_sub(left)?;
-    let mean = sum.checked_mul(SCALE)?.checked_div(taken)?;
+    let mean = exact.checked_div(taken)?;
     let places = if asset == "BTC" { 8 } else { 4 };
     let shown = if buy { raised(sum, places)? } else { sum };
     let moved = last.abs_diff(best).checked_mul(1_000)?.checked_div(best)?;
@@ -394,7 +396,9 @@ pub fn worth_words(amount: &str, rate: &str, asset: &str) -> String {
     let plain = |text: &str| text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".");
     let amount = plain(amount);
     if amount.contains('0') && amount.chars().all(|c| matches!(c, '0' | '.')) { return "0".into(); }
-    let sum = worth(&amount, &plain(rate));
+    let rate = plain(rate);
+    if rate.contains('0') && rate.chars().all(|c| matches!(c, '0' | '.')) { return "0".into(); }
+    let sum = worth(&amount, &rate);
     if sum == "0" { return "< 0.00000001".into(); }
     let Some((whole, fraction)) = sum.split_once('.') else { return if sum.is_empty() { sum } else { grouped(&sum) } };
     let places = if asset == "BTC" { fraction.len() }

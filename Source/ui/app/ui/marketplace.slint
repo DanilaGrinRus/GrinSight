@@ -352,6 +352,8 @@ export global Marketplace {
     in-out property <string> pending-id;
     in-out property <string> thread-listing;
     in-out property <string> thread-id;
+    // its place among the conversations; new ones can change it
+    in-out property <int> thread-at: -1;
     in-out property <string> thread-draft;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
@@ -1408,7 +1410,8 @@ export component BoardPanel inherits Card {
     private property <bool> history: root.personal || Marketplace.tab == 4;
     private property <bool> saved: Marketplace.tab == 3;
     private property <[Listing]> results: Marketplace.board-results;
-    private property <int> active-tab: Marketplace.tab;
+    // the feed and the people are one tab to the wallet and two to the owner
+    private property <int> active-tab: Marketplace.tab * 2 + (Marketplace.people ? 1 : 0);
     changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; }
     in property <bool> wide;
     private property <bool> stacked: !root.wide;
@@ -2205,6 +2208,7 @@ export component BoardThread inherits Sheet {
     if Marketplace.thread-choices.length > 1: FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
             text: option;
+            selected: index == Marketplace.thread-at;
             clicked => { Marketplace.thread-choose(index); }
         }
     }

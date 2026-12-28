@@ -1,9 +1,9 @@
 //! The size of the main window. Without the right part it is narrower by that
 //! part, and the size the owner gave it outlives a restart. A window as large
 //! as the screen keeps its size, and so does one too narrow for the part.
-use crate::ui::{App, Settings};
+use crate::ui::{App, Scene, Settings};
 use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
-use std::{cell::RefCell, time::Duration};
+use std::{cell::RefCell, path::PathBuf, time::Duration};
 
 /// The first window, without the right part.
 const FIRST: (f32, f32) = (890., 960.);
@@ -62,6 +62,8 @@ struct Watch {
     now: Kept,
     // the width before the last turn and after it: turned back, the window is as it was
     turn: Option<(f32, f32)>,
+    // the file of the settings; without one nothing is written
+    file: Option<PathBuf>,
     _timer: Timer,
 }
 
@@ -99,13 +101,15 @@ fn look(app: &App) -> Option<Kept> {
     })
 }
 
-/// Writes the size down when it has changed.
+/// Writes the size down when it has changed. It is not a choice of the owner: it answers
+/// no question for them, and a file busy with something else is only a reason to try again.
 pub(crate) fn remember(app: &App) {
     let Some(word) = look(app).map(Kept::word) else { return };
     let settings = app.global::<Settings>();
-    if settings.get_window_size() != word.as_str() {
+    if settings.get_choose_language() || settings.get_window_size() == word.as_str() { return; }
+    let path = WATCH_STATE.with_borrow(|state| state.as_ref().and_then(|watch| watch.file.clone()));
+    if path.is_none_or(|path| crate::save_window_size(&path, &word).is_ok()) {
         settings.set_window_size(word.into());
-        settings.invoke_save();
     }
 }
 
@@ -118,10 +122,14 @@ fn turned(app: &App, part: bool) {
     if let Some(before) = back { next.width = before; }
     let window = app.window();
     if !now.whole && !window.is_fullscreen() && !window.is_minimized() && (next.width - now.width).abs() >= 1. {
-        window.set_size(LogicalSize::new(next.width, now.height));
         // a wider window must not run over the edge of the screen
         #[cfg(windows)]
-        crate::window_bounds::fit_on_open(window);
+        {
+            let scale = window.scale_factor();
+            next.width = crate::window_bounds::fit(window, LogicalSize::new(next.width, now.height).to_physical(scale)).to_logical(scale).width;
+        }
+        #[cfg(not(windows))]
+        window.set_size(LogicalSize::new(next.width, now.height));
     }
     WATCH_STATE.with_borrow_mut(|state| if let Some(watch) = state {
         watch.turn = Some((now.width, next.width));
@@ -130,17 +138,19 @@ fn turned(app: &App, part: bool) {
 }
 
 /// Only the real main window is watched: tests and pictures set their own sizes.
-pub(crate) fn follow(app: &App) {
+pub(crate) fn follow(app: &App, file: Option<PathBuf>) {
     let timer = Timer::default();
     let weak = app.as_weak();
     // a drag of the edge is written once, when the size has stood still
     let last = RefCell::new(None);
     timer.start(TimerMode::Repeated, WATCH, move || {
         let Some(app) = weak.upgrade() else { return };
+        // nothing moves in a window that nobody sees
+        app.global::<Scene>().set_asleep(app.window().is_minimized());
         let now = look(&app);
         if last.replace(now) == now { remember(&app); }
     });
-    WATCH_STATE.set(Some(Watch { now: wanted(app), turn: None, _timer: timer }));
+    WATCH_STATE.set(Some(Watch { now: wanted(app), turn: None, file, _timer: timer }));
     let weak = app.as_weak();
     app.global::<Settings>().on_side_turned(move |hidden| {
         // not from inside the change that is being laid out

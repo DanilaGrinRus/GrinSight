@@ -483,6 +483,8 @@ final class Session {
                 sheet = .send(SendStart(address: address.full))
             case .card:
                 try open(card: text)
+            case .mailInvite:
+                turn(from: window, to: .mail(nil))
             case .requestReply:
                 let reply = try await wallet.answerRequest(pack)
                 turn(from: window, to: .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply)))

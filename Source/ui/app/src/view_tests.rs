@@ -853,7 +853,16 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
         run(2);
         if width != 1280 { assert_eq!(wide(), 0., "{width}: no room"); }
         app.set_balance("0.00".into());
+        // given up, not finished: nobody is glad
         money.set_looking(false);
+        run(3);
+        assert_eq!(wide(), idle, "{width}: a check that was given up");
+        money.set_looking(true);
+        run(3);
+        money.set_looking(false);
+        scene.set_found_turn(scene.get_found_turn() + 1);
+        run(3);
+        assert!(wide() > 100., "{width}: the last file is taken");
         run(60);
         assert_eq!(wide(), idle, "{width}: the last file is taken and the scene is over");
         scene.set_block_turn(scene.get_block_turn() + 1);

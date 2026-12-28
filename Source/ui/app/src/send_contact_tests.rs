@@ -679,6 +679,40 @@ fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// An address typed for one person never goes along with a payment text for another.
+#[test]
+fn a_text_made_for_a_person_forgets_the_address_typed_before() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes};
+    let screen = Screen::new()?;
+    let app = screen.show(true, 360, 810)?;
+    slint::select_bundled_translation("")?;
+    crate::live::wire_commands(&app);
+    app.set_nostr_on(false);
+    app.set_contact_names(crate::model(vec!["Bob".into()]));
+    app.global::<ContactRoutes>().set_rows(crate::model(vec![ContactEndpoint { key: "b".into(), peer: -1, ..Default::default() }]));
+    app.set_send_ways_open(false);
+    app.set_send_to(-1);
+    let said = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = said.clone();
+    app.on_send_prepare(move |_, to, address, _| log.borrow_mut().push((to, address.to_string())));
+    app.set_sheet(1);
+    screen.draw(360, 810);
+    whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS);
+    screen.draw(360, 810);
+    ElementHandle::find_by_accessible_label(&app, "Bob").find(|it| it.accessible_role() == Some(AccessibleRole::Button))
+        .ok_or("no pill of the person")?.invoke_accessible_default_action();
+    screen.draw(360, 810);
+    ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
+        .find(|it| it.accessible_label().is_some_and(|label| label.starts_with("Manual text")))
+        .ok_or("no way by hand")?.invoke_accessible_default_action();
+    screen.draw(360, 810);
+    app.set_send_quote_ready(true);
+    screen.draw(360, 810);
+    screen.submit(&app)?;
+    assert_eq!(*said.borrow(), [(-1, String::new())]);
+    Ok(())
+}
+
 #[test]
 fn the_list_of_contacts_opens_from_the_line_of_whom() -> Result<(), Box<dyn std::error::Error>> {
     let screen = Screen::new()?;

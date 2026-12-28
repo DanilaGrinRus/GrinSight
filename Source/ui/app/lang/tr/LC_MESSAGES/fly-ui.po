@@ -4521,9 +4521,6 @@ msgstr "Emrin sonucu bilinmiyor"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap hesabınızı, e-postanızı, tutarları ve zincirdeki çıktınızı öğrenir. Bir grin1 adresine çekerseniz o adresi de öğrenir."
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap için Tor gerekir. Borsa şu anda kullanılamıyor."
-
 msgid "Others, from other apps"
 msgstr "Diğerleri, başka uygulamalardan"
 
@@ -12572,3 +12569,7 @@ msgstr "Animasyonlar"
 
 msgid "The bear beside the balance, the falling block and the paper plane."
 msgstr "Bakiyenin yanındaki ayı, düşen blok ve kâğıt uçak."
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "Cüzdanda bu tutarda bir ödeme zaten var. Bu istek içinse yeniden ödemeyin. Değilse Öde düğmesine bir kez daha basın."

@@ -1317,6 +1317,7 @@ export component WalletPaths inherits VerticalLayout {
     if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     if root.files-path != "": PathLine { path: root.files-path; compact-copy: root.can-delete; can-open: true; can-delete: root.can-delete; }
     if root.guard-path != "": PathLine { path: root.guard-path; compact-copy: root.can-delete; can-open: true; can-delete: root.can-delete; }
+    if Settings.place-error != "": Muted { text: Theme.caution + Settings.place-error; wrap: word-wrap; }
 }
 
 // Passwords live only in this sheet. Closing it destroys the fields.

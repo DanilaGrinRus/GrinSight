@@ -285,6 +285,8 @@ enum Say {
             return L("The message is empty or too long")
         case "too many messages are waiting for this contact":
             return L("Too many messages to this contact are still waiting to be delivered: wait until they are")
+        case "the mark belongs to the signed card":
+            return L("This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ.")
         case "payment request names another wallet":
             return L("This request names a different wallet.")
         case "payment request is for another network":

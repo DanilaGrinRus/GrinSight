@@ -848,6 +848,8 @@ fn load_thread(app: &App, before: Option<u64>) {
                 "" => threads.first(),
                 id => threads.iter().find(|(key, _)| *key == id),
             };
+            let at = chosen.and_then(|(id, _)| threads.iter().position(|(key, _)| key == id)).and_then(|at| i32::try_from(at).ok());
+            m.set_thread_at(at.unwrap_or(-1));
             if let Some((id, item)) = chosen {
                 select_thread(app, id);
                 m.set_thread_card(item.get("card").and_then(Value::as_str)
@@ -1042,6 +1044,7 @@ pub(super) fn clear(app: &App) {
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
+    m.set_worth_open(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
     m.set_hidden_offset(0);

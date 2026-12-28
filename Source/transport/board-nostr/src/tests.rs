@@ -395,6 +395,41 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     Ok(())
 }
 
+/// A stranger's flood without work fills whole pages; the listings behind it are still found.
+#[tokio::test]
+async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (listener, _, reader) = open().await?;
+    let now = Timestamp::now().as_secs();
+    let real = read_listing(&Keys::generate(), "real", now.saturating_sub(9_000), false)?;
+    let author = Keys::generate();
+    let junk: Vec<Event> = (0..700u64).map(|n| EventBuilder::new(listing::KIND, "junk").custom_created_at(Timestamp::from_secs(now.saturating_sub(n)))
+        .finalize(&author)).collect::<Result<_, _>>()?;
+    let kept = real.clone();
+    let relay = tokio::spawn(async move {
+        let mut ws = accept_async(listener.accept().await?.0).await?;
+        let mut asked = 0usize;
+        while let Some(Ok(frame)) = ws.next().await {
+            let Frame::Text(raw) = frame else { continue };
+            let value: serde_json::Value = serde_json::from_str(&raw)?;
+            if value.get(0).and_then(|v| v.as_str()) != Some("REQ") { continue; }
+            asked += 1;
+            let until = value.get(2).and_then(|f| f.get("until")).and_then(serde_json::Value::as_u64).unwrap_or(u64::MAX);
+            for event in junk.iter().chain([&kept]).filter(|event| event.created_at.as_secs() <= until).take(MAX_FEED) {
+                ws.send(Frame::Text(serde_json::json!(["EVENT", value.get(1), event]).to_string().into())).await?;
+            }
+            ws.send(Frame::Text(serde_json::json!(["EOSE", value.get(1)]).to_string().into())).await?;
+            if asked == 2 { break; }
+        }
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(asked)
+    });
+    reader.connect().and_wait(LOOK_BUDGET).await;
+    let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), FEED_BUDGET_TOR).await.ok_or_else(err)?;
+    assert_eq!(found.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
+    assert_eq!(relay.await??, 2);
+    Ok(())
+}
+
 #[tokio::test]
 async fn lost_relay_ack_and_retry_store_one_listing_and_one_sealed_reply() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (listener, address, first_writer) = open().await?;

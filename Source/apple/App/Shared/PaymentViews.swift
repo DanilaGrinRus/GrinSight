@@ -355,7 +355,7 @@ struct SendView: View {
     /// Another person chosen in this window is not the one of the deal.
     private func fits(_ deal: Deal, _ form: Wallet.SendForm) -> Bool {
         guard form.amount.nano == deal.amount.nano else { return false }
-        if case .contact(let contact) = form.recipient, let expected = start.contact { return contact.key == expected }
+        if case .contact(let contact) = form.recipient, let expected = start.contact { return contact.key == expected || contact.linkedKey == expected }
         return true
     }
 
@@ -799,6 +799,8 @@ struct ReleaseView: View {
 struct ReadView: View {
     @Environment(Session.self) private var session
     @State var text: String
+    /// The line below is about this text, not about something said before.
+    @State private var asked = false
 
     var body: some View {
         Panel(title: L("Paste a text")) {
@@ -806,11 +808,15 @@ struct ReadView: View {
             TextField(L("paste the BEGINSLATEPACK… ENDSLATEPACK. text here"), text: $text, axis: .vertical)
                 .lineLimit(6...14).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).plainField()
             Row {
-                WorkButton(L("Next")) { await session.open(text: text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                WorkButton(L("Next")) {
+                    session.note = ""
+                    asked = true
+                    await session.open(text: text)
+                }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button(L("Paste")) { if let pasted = Platform.pasted() { text = pasted } }
                 Button(L("From a file")) { Task { if let read = await Platform.readText() { text = read } } }
             }
-            ErrorLine(text: session.note)
+            ErrorLine(text: asked ? session.note : "")
         }
     }
 }

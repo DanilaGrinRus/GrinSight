@@ -622,6 +622,15 @@ fn screenshots_word(allowed: bool, phone: bool) -> Option<&'static str> {
     phone.then_some(if allowed { "on" } else { "off" })
 }
 
+/// Writes the size of the window and nothing else.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn save_window_size(path: &Path, word: &str) -> std::io::Result<()> {
+    let _lock = lock_ui_preferences(path)?;
+    let mut latest = read_ui_preferences(path)?;
+    latest.insert("window", word.into());
+    sync_settings_directory(&replace_ui_preferences(path, latest)?)
+}
+
 /// Merge this window's changed fields against the latest settings on disk.
 fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPreferences) -> std::io::Result<()> {
     let _lock = lock_ui_preferences(path)?;
@@ -1094,7 +1103,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.5T";
+pub const APP_VERSION: &str = "0.6.6";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1843,7 +1852,7 @@ fn run_window(args: &Args) {
         #[cfg(windows)]
         window_bounds::fit_on_open(app.window());
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        side_window::follow(&app);
+        side_window::follow(&app, settings_path(args));
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
         if _live.is_some() {

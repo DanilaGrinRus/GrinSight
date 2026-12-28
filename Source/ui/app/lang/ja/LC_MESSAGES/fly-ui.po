@@ -4521,9 +4521,6 @@ msgstr "注文結果は不明"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
 
-msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
-msgstr "OrkoSwap には Tor が必要です。現在、取引所を利用できません。"
-
 msgid "Others, from other apps"
 msgstr "他のアプリの掲載"
 
@@ -12572,3 +12569,7 @@ msgstr "アニメーション"
 
 msgid "The bear beside the balance, the falling block and the paper plane."
 msgstr "残高の横のクマ、落ちるブロック、紙飛行機。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
+msgstr "ウォレットには同じ金額の支払いがすでにあります。この請求への支払いなら、もう一度支払わないでください。違う場合は「支払う」をもう一度押してください。"

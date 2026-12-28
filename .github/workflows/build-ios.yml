@@ -6,6 +6,9 @@ on:
         description: Reviewed Git tree ID of Source for a signable release
         type: string
         required: false
+  # a workflow that is not on the main branch yet cannot be started by hand
+  push:
+    branches: ['build/ios-0.6.6']
 permissions:
   contents: read
 jobs:
@@ -27,6 +30,10 @@ jobs:
       - name: Check the words and the Swift sources before anything is built
         run: |
           set -euo pipefail
+          # this branch is pushed only with reviewed sources
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "GRINSIGHT_RELEASE_SOURCE_TREE=$(git rev-parse HEAD:Source)" >> "$GITHUB_ENV"
+          fi
           python3 Source/apple/scripts/check_swift.py
           python3 Source/apple/scripts/strings.py check
           xcodebuild -version

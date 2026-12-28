@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.6 · Спокойная главная и калькулятор / A calmer main screen and a calculator
+
+[Заметки к выпуску](Documents/RELEASE-0.6.6.md#ru) · [Release notes](Documents/RELEASE-0.6.6.md#en) · [v0.6.5T → v0.6.6](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5T...v0.6.6)
+
+Главное окно стало уже и спокойнее: баланс не пропадает при новом блоке, правая часть сворачивается, рядом с курсом есть калькулятор. Платёж можно начать со списка контактов или без адреса. На доске есть вкладка «Люди», в окне биржи — расчёт по стакану. Для Mac теперь нужна macOS 26, пакеты есть для Apple silicon и Intel.
+
+The main window is narrower and calmer: the balance stays when a block arrives, the right part folds, and there is a calculator beside the price. A payment can start from the list of contacts or without an address. The board has a People tab, and the exchange window counts along the order book. The Mac now needs macOS 26, with packages for Apple silicon and Intel.
+
 ## 0.6.5T · Простой вид и связь на Android / Simple view and a steady connection on Android
 
 [Заметки к выпуску](Documents/RELEASE-0.6.5T.md#ru) · [Release notes](Documents/RELEASE-0.6.5T.md#en) · [v0.6.5 → v0.6.5T](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5...v0.6.5T)

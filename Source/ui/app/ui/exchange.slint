@@ -1045,7 +1045,7 @@ component FundsCard inherits Card {
             text: Marketplace.exchange-phase == "starting" ? @tr("Connecting…")
                 : Marketplace.exchange-reason == "exchange_transport" || Marketplace.exchange-reason == "exchange_storage"
                     ? Marketplace.error-text(Marketplace.exchange-reason)
-                    : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
+                    : @tr("The exchange is not connected right now.");
             color: Theme.muted;
             font-size: 13px;
         }
@@ -1148,7 +1148,7 @@ export component ExchangeLoginSheet inherits Sheet {
         text: Marketplace.exchange-phase == "starting" ? @tr("Connecting…")
             : Marketplace.exchange-reason == "exchange_transport" || Marketplace.exchange-reason == "exchange_storage"
                 ? Marketplace.error-text(Marketplace.exchange-reason)
-                : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
+                : @tr("The exchange is not connected right now.");
         color: Theme.muted;
     }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }

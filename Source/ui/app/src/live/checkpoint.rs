@@ -195,7 +195,13 @@ pub(super) fn open_folder(folder: std::path::PathBuf) -> bool {
     };
     #[cfg(not(windows))]
     let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "/usr/bin/xdg-open" };
-    Command::new(program).arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+    let mut command = Command::new(program);
+    // the Explorer reads a comma outside quotes as the end of the path, and Rust quotes only spaces
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::raw_arg(&mut command, format!("\"{}\"", folder.display()));
+    #[cfg(not(windows))]
+    command.arg(folder);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().is_ok()
 }
 
