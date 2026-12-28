@@ -7,7 +7,7 @@ use std::{
     net::TcpStream,
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
     },
     thread,
     time::{Duration, Instant},
@@ -18,18 +18,61 @@ const RATE: u64 = 1024 * 1024;
 const BURST: usize = 16 * 1024;
 const REMEMBER: Duration = Duration::from_secs(300);
 const MAX_RECENT: usize = 64;
+/// A reply that cannot write a single byte for this long is given up.
+const STALL: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 struct Session {
     received: AtomicU64,
     sent: AtomicU64,
     upload_budget_used: AtomicU64,
+    open_replies: Mutex<OpenReplies>,
     downloads: AtomicUsize,
     connections: AtomicUsize,
     uploads: AtomicUsize,
     recent: Mutex<VecDeque<(Instant, Fingerprint)>>,
     // A separate, route-local and non-persistent history. Never feeds tip selection.
     delivery: Mutex<VecDeque<(String, Quality)>>,
+}
+
+/// Replies being written now and the part of the quota they have not used yet.
+#[derive(Default)]
+struct OpenReplies {
+    bytes: u64,
+    count: u64,
+}
+
+impl Session {
+    fn open_replies(&self) -> MutexGuard<'_, OpenReplies> {
+        self.open_replies.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// The quota one reply holds. What was not sent is given back at the end.
+struct Reservation<'a> {
+    session: &'a Session,
+    left: u64,
+}
+
+impl Reservation<'_> {
+    /// Charges written bytes and tells how many replies share the rate.
+    fn spend(&mut self, bytes: u64) -> u64 {
+        let mut open = self.session.open_replies();
+        self.session
+            .upload_budget_used
+            .fetch_add(bytes, Ordering::Relaxed);
+        open.bytes = open.bytes.saturating_sub(bytes);
+        self.left = self.left.saturating_sub(bytes);
+        open.count
+    }
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        let mut open = self.session.open_replies();
+        open.bytes = open.bytes.saturating_sub(self.left);
+        open.count = open.count.saturating_sub(1);
+    }
 }
 
 /// One shared instance for the chain process, including across route changes.
@@ -69,8 +112,8 @@ impl Traffic {
         self.0.sent.load(Ordering::Relaxed)
     }
 
-    // A single upload slot covers this check and all writes. Reject the
-    // whole reply before sending its header. Only transmit charges bytes.
+    // Only counts bytes already sent: they never come back, so a refusal is
+    // final and the listener may end on it.
     pub(super) fn allow_reply(&self, bytes: usize) -> io::Result<()> {
         let required = u64::try_from(bytes).map_err(|_| invalid("GSZKR reply size"))?;
         let used = self.0.upload_budget_used.load(Ordering::Relaxed);
@@ -78,6 +121,23 @@ impl Traffic {
             return Err(io::Error::other("GSZKR upload quota reached"));
         }
         Ok(())
+    }
+
+    // Several replies are written at once. Each takes its whole size from the
+    // quota before its header is sent, so none of them is cut short by another.
+    fn reserve(&self, bytes: usize) -> io::Result<Reservation<'_>> {
+        let left = u64::try_from(bytes).map_err(|_| invalid("GSZKR reply size"))?;
+        let mut open = self.0.open_replies();
+        let used = self.0.upload_budget_used.load(Ordering::Relaxed);
+        if left > UPLOAD_LIMIT.saturating_sub(used).saturating_sub(open.bytes) {
+            return Err(io::Error::other("GSZKR upload quota reached"));
+        }
+        open.bytes = open.bytes.saturating_add(left);
+        open.count = open.count.saturating_add(1);
+        Ok(Reservation {
+            session: &self.0,
+            left,
+        })
     }
 
     pub(super) fn acquire_download(&self) -> io::Result<Slot<'_>> {
@@ -216,24 +276,29 @@ impl<'a> Channel<'a> {
     }
 
     pub(super) fn send(&mut self, request: &[u8]) -> io::Result<()> {
-        self.transmit(request, false)
+        self.transmit(request, None)
     }
 
     pub(super) fn allow_complete(&self, bytes: usize) -> io::Result<()> {
-        self.traffic.allow_reply(bytes)
+        self.traffic.reserve(bytes).map(drop)
     }
 
     pub(super) fn reply(&mut self, header: &[u8], body: &[u8]) -> io::Result<()> {
-        self.traffic
-            .allow_reply(header.len().saturating_add(body.len()))?;
+        let traffic = self.traffic;
+        let mut quota = traffic.reserve(header.len().saturating_add(body.len()))?;
         self.end = deadline(FILE)?;
         for chunk in header.chunks(BURST).chain(body.chunks(BURST)) {
-            self.transmit(chunk, true)?;
+            self.transmit(chunk, Some(&mut quota))?;
         }
         Ok(())
     }
 
-    fn transmit(&mut self, mut bytes: &[u8], upload: bool) -> io::Result<()> {
+    fn transmit(
+        &mut self,
+        mut bytes: &[u8],
+        mut quota: Option<&mut Reservation<'_>>,
+    ) -> io::Result<()> {
+        let mut moved = Instant::now();
         while !bytes.is_empty() {
             if self.lan.is_some_and(|lan| !lan.alive()) {
                 return Err(io::ErrorKind::ConnectionAborted.into());
@@ -245,18 +310,25 @@ impl<'a> Channel<'a> {
                     bytes = bytes.get(n..).ok_or_else(|| invalid("GSZKR write size"))?;
                     let count = u64::try_from(n).map_err(|_| invalid("GSZKR write count"))?;
                     self.traffic.0.sent.fetch_add(count, Ordering::Relaxed);
-                    if upload {
-                        self.traffic
-                            .0
-                            .upload_budget_used
-                            .fetch_add(count, Ordering::Relaxed);
+                    if let Some(quota) = quota.as_deref_mut() {
+                        let sharing = quota.spend(count);
                         // Pace every successful write, including partial replies
                         // followed by a disconnect. At most one burst per sleep.
-                        let nanos = count.saturating_mul(1_000_000_000).saturating_div(RATE);
+                        // The open replies divide the rate between them.
+                        let nanos = count
+                            .saturating_mul(1_000_000_000)
+                            .saturating_mul(sharing)
+                            .saturating_div(RATE);
                         thread::sleep(Duration::from_nanos(nanos));
                     }
+                    moved = Instant::now();
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    if quota.is_some() && moved.elapsed() >= STALL {
+                        return Err(timeout());
+                    }
+                    thread::sleep(POLL);
+                }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => (),
                 Err(e) => return Err(e),
             }
@@ -290,6 +362,52 @@ fn session_quota_never_starts_a_truncated_reply() -> io::Result<()> {
     assert_eq!(data.first(), Some(&3));
     assert_eq!(traffic.sent(), 1024);
     assert!(traffic.allow_reply(1).is_err());
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn replies_written_at_once_never_promise_more_than_the_quota() -> io::Result<()> {
+    let traffic = Traffic::default();
+    traffic
+        .0
+        .upload_budget_used
+        .store(UPLOAD_LIMIT.saturating_sub(1024), Ordering::Relaxed);
+    let mut first = traffic.reserve(600)?;
+    assert!(traffic.reserve(600).is_err());
+    assert_eq!(first.spend(100), 1);
+    let second = traffic.reserve(424)?;
+    assert!(traffic.reserve(1).is_err());
+    drop((first, second));
+    // Only the 100 bytes that were sent are gone.
+    assert!(traffic.reserve(925).is_err());
+    assert!(traffic.reserve(924).is_ok());
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn a_reply_nobody_reads_ends_long_before_its_deadline() -> io::Result<()> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let _silent = TcpStream::connect(listener.local_addr()?)?;
+    let mut socket = listener.accept()?.0;
+    socket.set_nonblocking(true)?;
+    // Fill both socket buffers, so the reply has nowhere to go.
+    let mut full = Instant::now();
+    while full.elapsed() < Duration::from_millis(300) {
+        match socket.write(&[0; BURST]) {
+            Ok(_) => full = Instant::now(),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+            Err(e) => return Err(e),
+        }
+    }
+    let stop = AtomicBool::new(false);
+    let traffic = Traffic::default();
+    let mut channel = Channel::new(socket, &stop, &traffic, deadline(FILE)?)?;
+    let began = Instant::now();
+    let error = channel.reply(&[1], &[2; 4 * BURST]).err().map(|e| e.kind());
+    assert_eq!(error, Some(io::ErrorKind::TimedOut));
+    assert!(began.elapsed() < FILE / 2);
     Ok(())
 }
 

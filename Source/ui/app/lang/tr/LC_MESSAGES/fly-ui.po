@@ -12623,5 +12623,5 @@ msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor yanıt vermeyi bıraktı. Cüzdan kendiliğinden başka bir yol buldu: {}."
 
 #. runtime
-msgid "Automatic receiving was switched on or off after the copy."
-msgstr "Otomatik alma, kopyadan sonra açıldı veya kapatıldı."
+msgid "The copy does not hold your present choice about automatic receiving."
+msgstr "Kopyada otomatik almayla ilgili şimdiki seçiminiz yok."

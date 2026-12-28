@@ -301,6 +301,42 @@ fn export_destination(p: &HostParams) -> Result<(&PathBuf, Option<Receipt>), Hos
     Ok((file, receipt))
 }
 
+fn same_folder(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata()) {
+            return (a.dev(), a.ino()) == (b.dev(), b.ino());
+        }
+    }
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Whether a new file at `destination` stays out of every folder with the data of the wallet,
+/// its chain and its guard. A file there with the name of a journal would be taken for the
+/// newest one, and the wallet would never open again. The file does not exist yet, so its
+/// folder is what gets resolved.
+fn outside_wallet(places: &Places, instance: &[u8; 16], destination: &Path) -> std::io::Result<bool> {
+    let parent = destination.parent().ok_or(std::io::ErrorKind::InvalidInput)?.canonicalize()?;
+    // the wallet's own folders by name as well: each of them can be a link out of the profile
+    let mut kept = vec![places.profile.clone(), places.guard_root.clone(),
+        session::journal_dir(&places.profile, instance), session::chain_dir(&places.profile, instance)];
+    kept.extend(places.previous_guard_root.clone());
+    kept.extend(session::guard_path(places, instance).ok());
+    for folder in kept {
+        match folder.canonicalize() {
+            Ok(folder) => {
+                if parent.ancestors().any(|above| same_folder(above, &folder)) {
+                    return Ok(false);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
+}
+
 impl Host {
     pub(super) fn previous_chain(&self) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
@@ -328,9 +364,7 @@ impl Host {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let destination = preserved_destination(p)?;
         let refused = || fail(-32033, "checkpoint_export_refused", "");
-        let parent = destination.parent().ok_or_else(refused)?.canonicalize()
-            .map_err(|_| refused())?;
-        if parent.starts_with(self.places.profile.canonicalize().map_err(|_| refused())?)
+        if !outside_wallet(&self.places, &wallet.instance, destination).unwrap_or(false)
             || destination.symlink_metadata().is_ok()
         {
             return Err(refused());
@@ -423,10 +457,13 @@ impl Host {
     }
 
     pub(super) fn export_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        if self.runner.is_none() {
-            return Err(fail(-32040, "locked", ""));
-        }
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let (file, receipt) = export_destination(p)?;
+        let refused = || fail(-32033, "checkpoint_export_refused", "");
+        // the other files of the export are in the same folder, `export_destination` saw to it
+        if !outside_wallet(&self.places, &wallet.instance, file).unwrap_or(false) {
+            return Err(refused());
+        }
         let offered = self
             .checkpoint_live(json!({"action":"status"}))
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
@@ -436,7 +473,6 @@ impl Host {
         ) {
             return Err(fail(-32033, "checkpoint_export_unavailable", ""));
         }
-        let refused = || fail(-32033, "checkpoint_export_refused", "");
         let mut request = json!({"action":"export","file_path":file});
         if let (Some(height), Some(receipt)) = (p.expected_height, receipt) {
             if !receipt.offered(&offered, height) {
@@ -779,6 +815,46 @@ mod receipt_tests {
         p.expected_kind = Some("gspair".into());
         p.kernel_path = Some(m5);
         assert!(export_destination(&p).is_err());
+        Ok(())
+    }
+
+    /// A file named like a journal in the wallet's folder would keep the wallet from opening.
+    #[test]
+    fn an_export_never_lands_among_the_data_of_the_wallet() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        let (home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let id = secrets.instance;
+        let previous = home.path().join("older-guard");
+        places.previous_guard_root = Some(previous.clone());
+        let journal = session::journal_dir(&places.profile, &id);
+        let chain = session::chain_dir(&places.profile, &id);
+        let guard = places.guard_root.join("one-wallet");
+        let out = home.path().join("profile-exports");
+        for folder in [&journal, &chain, &guard, &previous, &out] {
+            std::fs::create_dir_all(folder).checked()?;
+        }
+        let name = "journal-ffffffffffffffff.fly";
+        let allowed = |folder: &Path| outside_wallet(&places, &id, &folder.join(name)).unwrap_or(false);
+        assert!(allowed(&out), "a neighbour with a similar name is not the profile");
+        assert!(allowed(home.path()));
+        for folder in [&places.profile, &journal, &chain, &places.guard_root, &guard, &previous] {
+            assert!(!allowed(folder), "{}", folder.display());
+        }
+        assert!(!allowed(&out.join("..").join("profile")));
+        assert!(!allowed(&home.path().join("missing")), "a folder that cannot be resolved");
+        #[cfg(windows)]
+        assert!(!allowed(Path::new(&journal.to_string_lossy().to_uppercase())));
+        #[cfg(unix)]
+        {
+            let link = out.join("link");
+            std::os::unix::fs::symlink(&journal, &link).checked()?;
+            assert!(!allowed(&link), "a link into the wallet");
+            // the wallet's folder is itself a link to another place
+            let moved = home.path().join("moved");
+            std::fs::rename(&journal, &moved).checked()?;
+            std::os::unix::fs::symlink(&moved, &journal).checked()?;
+            assert!(!allowed(&moved), "the place the wallet's folder leads to");
+        }
         Ok(())
     }
 

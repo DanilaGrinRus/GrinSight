@@ -35,9 +35,12 @@ const MESSAGE_FIELDS: usize = 220;
 const MAX_RETIRED_REPLIES: usize = 4096;
 const MAX_THREADS: usize = 50;
 // Above the automatic limit each new thread needs the owner's consent.
-// Every queued sender has a reserved slot, even when all senders differ.
 const MAX_REQUESTS: usize = 64;
+/// Threads and requests of one listing together: a transfer refuses more.
 const MAX_ADMITTED: usize = MAX_THREADS + MAX_REQUESTS;
+/// The most threads the owner can let in. Below [`MAX_ADMITTED`], so that some
+/// places are always left for new requests.
+const MAX_OPEN: usize = 100;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
@@ -190,10 +193,12 @@ struct Own {
     archived: bool,
     notifications: bool,
     threads: BTreeMap<String, Vec<Chat>>,
-    // Pending replies are encrypted with the listing. Never evict an existing
-    // conversation or an unsent retry envelope to make room for a stranger.
+    // Pending replies are encrypted with the listing. A new one may take the
+    // place of an older one here, never of a conversation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     waiting: Vec<(String, Chat)>,
+    /// Kept for earlier versions and the transfer; the window is told the
+    /// present state, see `requests_full`.
     #[serde(default)]
     overflow: bool,
 }
@@ -244,7 +249,79 @@ fn unseen(messages: &[Chat]) -> usize {
     messages.iter().filter(|message| message.incoming && message.unseen).count()
 }
 
+/// The owner wrote here, or let in or answered something of it.
+fn answered(messages: &[Chat]) -> bool {
+    messages.iter().any(|message| !message.incoming || message.reviewed)
+}
+
+/// Remembers a message that is gone, so that a relay does not bring it back.
+fn retire(replies: &mut BTreeMap<String, u64>, id: String, at: u64) {
+    if replies.len() >= MAX_RETIRED_REPLIES {
+        let oldest = replies.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
+        if let Some(id) = oldest { replies.remove(&id); }
+    }
+    replies.insert(id, at);
+}
+
 impl Own {
+    fn request_room(&self) -> usize {
+        MAX_REQUESTS.min(MAX_ADMITTED.saturating_sub(self.threads.len()))
+    }
+
+    fn requests_full(&self) -> bool { self.waiting.len() >= self.request_room() }
+
+    /// Adds a request; `false` if it has no place. In a full list the sender
+    /// with the most requests loses the oldest one, so that one sender cannot
+    /// push out the others.
+    fn add_request(&mut self, sender: &str, mut message: Chat) -> bool {
+        // the sender sets the time: one in the future would stay the newest
+        message.created_at = message.created_at.min(now());
+        let id = message.id.clone();
+        self.waiting.push((sender.to_owned(), message));
+        let mut kept = true;
+        while self.waiting.len() > self.request_room() {
+            let Some(at) = self.first_to_go() else { break };
+            let (_, gone) = self.waiting.remove(at);
+            kept &= gone.id != id;
+        }
+        self.overflow = self.requests_full();
+        kept
+    }
+
+    fn first_to_go(&self) -> Option<usize> {
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for (sender, _) in &self.waiting {
+            let count = counts.entry(sender.as_str()).or_default();
+            *count = count.saturating_add(1);
+        }
+        self.waiting.iter().enumerate()
+            .min_by_key(|(_, (sender, m))| (std::cmp::Reverse(counts.get(sender.as_str()).copied()), m.created_at))
+            .map(|(at, _)| at)
+    }
+
+    fn take_requests(&mut self, sender: &str) -> Vec<Chat> {
+        let (taken, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting)
+            .into_iter().partition(|(key, _)| key == sender);
+        self.waiting = rest;
+        self.overflow &= taken.is_empty();
+        taken.into_iter().map(|(_, m)| m).collect()
+    }
+
+    /// The request the owner can let in now.
+    fn next_request(&self) -> Option<&(String, Chat)> {
+        self.waiting.first().filter(|_| self.threads.len() < MAX_OPEN || self.left_thread().is_some())
+    }
+
+    /// The thread that gives its place when the owner lets in one more: read,
+    /// never answered, and silent for longer than a relay keeps replies.
+    fn left_thread(&self) -> Option<&String> {
+        let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+        self.threads.iter()
+            .filter(|(_, rows)| unseen(rows) == 0 && !answered(rows) && rows.iter().all(|m| m.created_at < cutoff))
+            .min_by_key(|(_, rows)| rows.iter().map(|m| m.created_at).max())
+            .map(|(key, _)| key)
+    }
+
     fn retryable_publication(&self, time: u64) -> bool {
         (self.publication_pending || self.view.event_id.is_empty())
             && self.pending_change.is_none() && !self.archived && !self.view.sold
@@ -260,8 +337,9 @@ impl Own {
 
 impl Saved {
     /// Lets the oldest messages of strangers go until the text of all
-    /// conversations under the owner's listings fits `limit`. They are
-    /// remembered as retired, so that a relay does not bring them back.
+    /// conversations under the owner's listings fits `limit`, first in the
+    /// conversations the owner never answered. They are remembered as retired,
+    /// so that a relay does not bring them back.
     fn trim_threads(&mut self, limit: usize, cutoff: u64) {
         // those who wait to be let in lie in the same file, and cannot push out all the rest
         let waiting = self.own.values().flat_map(|own| &own.waiting).map(|(_, m)| m.weight())
@@ -269,11 +347,14 @@ impl Saved {
         let mut size: usize = self.own.values().flat_map(|own| own.threads.values()).flatten()
             .map(Chat::weight).fold(waiting, usize::saturating_add);
         if size <= limit { return; }
-        let mut old: Vec<(u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values()).flatten()
-            .filter(|m| m.incoming).map(|m| (m.created_at, m.id.clone(), m.weight())).collect();
+        let mut old: Vec<(bool, u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values())
+            .flat_map(|rows| {
+                let answered = answered(rows);
+                rows.iter().filter(|m| m.incoming).map(move |m| (answered, m.created_at, m.id.clone(), m.weight()))
+            }).collect();
         old.sort_unstable();
         let mut gone = BTreeSet::new();
-        for (at, id, len) in old {
+        for (_, at, id, len) in old {
             if size <= limit { break; }
             size = size.saturating_sub(len);
             if at >= cutoff && self.retired_replies.len() < MAX_RETIRED_REPLIES { self.retired_replies.insert(id.clone(), at); }
@@ -1243,9 +1324,8 @@ impl Service {
         let owner = self.saved.own.get(id);
         Ok(json!({"threads":threads,"selected":selected,
             "waiting":owner.map_or(0, |o| o.waiting.len()),
-            "overflow":owner.is_some_and(|o| o.overflow),
-            "next_request":owner.filter(|o| o.threads.len() < MAX_ADMITTED)
-                .and_then(|o| o.waiting.first()).map(|(_, m)| &m.id)}))
+            "overflow":owner.is_some_and(Own::requests_full),
+            "next_request":owner.and_then(Own::next_request).map(|(_, m)| &m.id)}))
     }
 
     fn admit_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
@@ -1253,16 +1333,49 @@ impl Service {
         let expected = text(params, "message_id")?;
         let mut saved = self.saved.clone();
         let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
-        let sender = own.waiting.first().filter(|(_, m)| m.id == expected && own.threads.len() < MAX_ADMITTED)
+        let sender = own.next_request().filter(|(_, m)| m.id == expected)
             .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?;
-        let (selected, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut own.waiting)
-            .into_iter().partition(|(key, _)| key == &sender);
-        own.waiting = rest;
-        let mut log: Vec<_> = selected.into_iter().map(|(_, m)| m).collect();
+        if own.threads.len() >= MAX_OPEN {
+            if let Some(left) = own.left_thread().cloned() { own.threads.remove(&left); }
+        }
+        let mut log = own.take_requests(&sender);
+        // the owner's word for this conversation; a card or an offer still waits for its own
+        for message in &mut log { message.reviewed |= message.kind == MessageKind::Text; }
         log.sort_by_key(|m| m.created_at);
         own.threads.insert(sender.clone(), log);
         self.store(saved)?;
         Ok(json!({"admitted":sender}))
+    }
+
+    /// The owner lets a conversation go, by `thread`, or turns a request away,
+    /// by `message_id`. What was read is not brought back by a relay.
+    fn decline_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
+        if !flag(params, "confirmed") { return Err(bad_params("confirmed")); }
+        let id = text(params, "id")?;
+        if self.activity.as_ref().is_some_and(|a| a.id == id && a.state == "working") {
+            return Err(module_error("board_busy"));
+        }
+        let mut saved = self.saved.clone();
+        let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
+        let named = |field: &str| params.get(field).and_then(Value::as_str);
+        let sender = match (named("thread"), named("message_id")) {
+            (Some(key), None) => key.to_owned(),
+            (None, Some(message)) => own.waiting.iter().find(|(_, m)| m.id == message)
+                .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?,
+            _ => return Err(bad_params("thread")),
+        };
+        let mut gone = own.take_requests(&sender);
+        match own.threads.remove(&sender) {
+            Some(rows) => gone.extend(rows),
+            None if gone.is_empty() => return Err(bad_params("thread")),
+            None => {}
+        }
+        let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+        for message in gone.into_iter().filter(|m| m.incoming && m.created_at >= cutoff) {
+            retire(&mut saved.retired_replies, message.id, message.created_at);
+        }
+        self.store(saved)?;
+        Ok(json!({"declined":sender}))
     }
 
     /// The conversation on screen: its incoming messages are seen.
@@ -1517,6 +1630,7 @@ impl Service {
             "bookmark" if self.enabled() => self.bookmark(&params),
             "thread" if self.enabled() => self.thread(&params),
             "admit_thread" if self.enabled() => self.admit_thread(&params),
+            "decline_thread" if self.enabled() => self.decline_thread(&params),
             "seen" if self.enabled() => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
@@ -1672,22 +1786,21 @@ impl Service {
         let mut saved = self.saved.clone();
         saved.retired_replies.retain(|_, stamp| *stamp >= cutoff);
         let (messages, notify) = if let Some(own) = saved.own.get_mut(listing) {
+            // trimming can leave a thread with nothing in it
+            if message.incoming { own.threads.retain(|_, rows| !rows.is_empty()); }
             if own.threads.len() >= MAX_THREADS && !own.threads.contains_key(thread) {
                 if !message.incoming { return Err(module_error("board_storage")); }
                 if own.waiting.iter().any(|(_, m)| m.id == message.id) { return Ok(false); }
                 let notify = own.notifications;
-                if own.waiting.len() < MAX_REQUESTS && own.threads.len().saturating_add(own.waiting.len()) < MAX_ADMITTED {
-                    own.waiting.push((thread.to_owned(), message));
-                } else if !own.overflow {
-                    // Durable saturation warning, distinct from a duplicate.
-                    own.overflow = true;
-                } else {
-                    return Ok(false);
-                }
+                if !own.add_request(thread, message) { return Ok(false); }
                 self.store(saved)?;
                 return Ok(notify);
             }
-            (own.threads.entry(thread.to_owned()).or_default(), own.notifications)
+            // room came back while this sender was waiting: the whole conversation moves
+            let earlier = own.take_requests(thread);
+            let rows = own.threads.entry(thread.to_owned()).or_default();
+            rows.extend(earlier);
+            (rows, own.notifications)
         } else {
             let favorite = saved.favorites.get_mut(listing).filter(|item| item.view.author == thread)
                 .ok_or_else(|| bad_params("reply"))?;
@@ -1702,11 +1815,7 @@ impl Service {
                 .ok_or_else(|| module_error("board_storage"))?;
             let retired = messages.remove(evict);
             if retired.incoming && retired.created_at >= cutoff {
-                if saved.retired_replies.len() >= MAX_RETIRED_REPLIES {
-                    let oldest = saved.retired_replies.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
-                    if let Some(id) = oldest { saved.retired_replies.remove(&id); }
-                }
-                saved.retired_replies.insert(retired.id, retired.created_at);
+                retire(&mut saved.retired_replies, retired.id, retired.created_at);
             }
         }
         let incoming = message.incoming;

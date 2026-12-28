@@ -1,6 +1,6 @@
-# First steps with GrinSight 0.6.6
+# First steps with GrinSight 0.6.7
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
 ## Transfer file: save, check, restore
 
@@ -97,7 +97,7 @@ New wallets enable classifieds. Publishing requires your action. A name on a lis
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.6. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.7. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -119,4 +119,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.6.6.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.7.md#en) · [All documents](README.md)

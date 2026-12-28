@@ -12623,5 +12623,5 @@ msgid "Tor stopped answering. The wallet found another way by itself: {}."
 msgstr "Tor 停止响应。钱包已自动找到其他路径：{}。"
 
 #. runtime
-msgid "Automatic receiving was switched on or off after the copy."
-msgstr "创建副本后，自动接收被打开或关闭过。"
+msgid "The copy does not hold your present choice about automatic receiving."
+msgstr "副本中没有您当前的自动接收设置。"

@@ -1161,7 +1161,7 @@ fn overflow_waits_for_explicit_admission_across_restart() -> TestResult {
     let mut board = Service::new(&places, &secrets);
     let id = "a".repeat(64);
     let mut row = own(&id, &"c".repeat(64), now())?;
-    for i in 0..50 { row.threads.insert(format!("{i:064x}"), Vec::new()); }
+    for i in 0..50 { row.threads.insert(format!("{i:064x}"), vec![said(i, now(), true)]); }
     board.saved.own.insert(id.clone(), row);
     let sender = "b".repeat(64);
     let msg = Chat { id:"f".repeat(64), kind:MessageKind::Text, text:"test".into(), incoming:true,
@@ -1176,6 +1176,132 @@ fn overflow_waits_for_explicit_admission_across_restart() -> TestResult {
     assert!(board.admit_thread(&args).is_err());
     assert_eq!(board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?.len(), 1);
     assert_eq!(success(board.thread(&args))?["waiting"], 0);
+    Ok(())
+}
+
+/// A text already seen; `n` is its id.
+fn said(n: u64, at: u64, incoming: bool) -> Chat {
+    Chat { id: format!("{n:064x}"), kind: MessageKind::Text, text: "test".into(), incoming, created_at: at,
+        delivery: None, retry_envelope: None, reviewed: false, accepted: false, unseen: false }
+}
+
+/// A board with one listing and `count` threads, one message in each.
+fn crowded(places: &Places, secrets: &Secrets, count: u64, message: impl Fn(u64) -> Chat) -> TestResult<(Service, String)> {
+    let mut board = Service::new(places, secrets);
+    let id = "a".repeat(64);
+    let mut row = own(&id, &"c".repeat(64), now())?;
+    for i in 0..count { row.threads.insert(format!("{i:064x}"), vec![message(i)]); }
+    board.saved.own.insert(id.clone(), row);
+    Ok((board, id))
+}
+
+#[test]
+fn a_full_list_of_requests_still_takes_a_new_sender_and_no_sender_can_fill_it_alone() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let start = now().saturating_sub(10_000);
+    let (mut board, id) = crowded(&places, &secrets, 50, |i| said(i, start, true))?;
+    let sender = |n: u64| format!("{n:064x}");
+    let request = |n: u64| said(n, start.saturating_add(n), true);
+    for n in 1000..1064 { assert!(success(board.append(&id, &sender(n), request(n)))?); }
+    let args = json!({"id": id});
+    assert_eq!(success(board.thread(&args))?["overflow"], true);
+    assert!(success(board.append(&id, &sender(1064), request(1064)))?);
+    let waiting = |board: &Service| -> TestResult<Vec<String>> {
+        Ok(board.saved.own.get(&id).checked()?.waiting.iter().map(|(key, _)| key.clone()).collect())
+    };
+    assert_eq!(waiting(&board)?, (1001..1065).map(sender).collect::<Vec<_>>(), "the newest took the place of the oldest");
+    // brought again by a relay, the one that left does not push out a newer one
+    assert!(!success(board.append(&id, &sender(1000), request(1000)))?);
+    for n in 2000..2070 { success(board.append(&id, &sender(9999), request(n)))?; }
+    let left = waiting(&board)?;
+    assert_eq!(left.len(), 64);
+    assert_eq!(left.iter().filter(|key| **key == sender(9999)).count(), 1, "one sender displaces one request");
+    // a time in the future does not keep a request at the end of the queue
+    success(board.append(&id, &sender(3000), said(3000, now().saturating_add(3000), true)))?;
+    assert!(board.saved.own.get(&id).checked()?.waiting.iter().all(|(_, m)| m.created_at <= now()));
+    assert_eq!(board.saved.own.get(&id).checked()?.threads.len(), 50, "no conversation was touched");
+    let next = success(board.thread(&args))?["next_request"].clone();
+    success(board.admit_thread(&json!({"id": id, "message_id": next})))?;
+    assert_eq!(success(board.thread(&args))?["overflow"], true, "a conversation let in takes a place too");
+    let next = success(board.thread(&args))?["next_request"].clone();
+    success(board.decline_thread(&json!({"id": id, "message_id": next, "confirmed": true})))?;
+    drop(board);
+    let board = Service::new(&places, &secrets);
+    assert_eq!(success(board.thread(&args))?["overflow"], false, "the warning follows the present state");
+    Ok(())
+}
+
+#[test]
+fn letting_one_more_in_replaces_only_a_silent_conversation_never_answered() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let old = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW).saturating_sub(1000);
+    // 0 was read and left; the owner wrote in all the others, long ago
+    let (mut board, id) = crowded(&places, &secrets, 100, |i| said(i, old, i == 0))?;
+    for n in 1000..1020 { success(board.append(&id, &format!("{n:064x}"), said(n, now().saturating_sub(2000).saturating_add(n), true)))?; }
+    let own = board.saved.own.get(&id).checked()?;
+    assert_eq!((own.threads.len(), own.waiting.len()), (100, 14), "a transfer takes 114 together");
+    let args = json!({"id": id});
+    let next = success(board.thread(&args))?["next_request"].clone();
+    success(board.admit_thread(&json!({"id": id, "message_id": next})))?;
+    let own = board.saved.own.get(&id).checked()?;
+    assert_eq!(own.threads.len(), 100);
+    assert!(!own.threads.contains_key(&format!("{:064x}", 0)));
+    assert!((1..100).all(|i| own.threads.contains_key(&format!("{i:064x}"))));
+    // nobody is left to replace
+    let waiting = own.waiting.first().checked()?.1.id.clone();
+    assert_eq!(success(board.thread(&args))?["next_request"], Value::Null);
+    assert!(board.admit_thread(&json!({"id": id, "message_id": waiting})).is_err());
+    // the owner lets one go, and the next can come in
+    success(board.decline_thread(&json!({"id": id, "thread": format!("{:064x}", 1), "confirmed": true})))?;
+    success(board.admit_thread(&json!({"id": id, "message_id": waiting})))?;
+    Ok(())
+}
+
+#[test]
+fn a_declined_conversation_frees_its_place_and_does_not_come_back() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let (mut board, id) = crowded(&places, &secrets, 50, |i| said(i, now(), true))?;
+    let (first, second) = (format!("{:064x}", 1000), format!("{:064x}", 1001));
+    success(board.append(&id, &first, said(1000, now(), true)))?;
+    success(board.append(&id, &second, said(1001, now(), true)))?;
+    let thread = format!("{:064x}", 7);
+    assert!(board.decline_thread(&json!({"id": id, "thread": thread})).is_err(), "only by the owner's word");
+    let decline = |board: &mut Service, field: &str, value: String| {
+        let mut params = json!({"id": id, "confirmed": true});
+        if let Some(map) = params.as_object_mut() { map.insert(field.into(), value.into()); }
+        board.decline_thread(&params)
+    };
+    success(decline(&mut board, "thread", thread.clone()))?;
+    success(decline(&mut board, "message_id", said(1000, 0, true).id))?;
+    assert!(decline(&mut board, "thread", thread.clone()).is_err());
+    drop(board);
+    let mut board = Service::new(&places, &secrets);
+    assert!(!success(board.append(&id, &thread, said(7, now(), true)))?);
+    assert!(!success(board.append(&id, &first, said(1000, now(), true)))?);
+    // the free place goes to the next who writes, with what was waiting
+    assert!(success(board.append(&id, &second, said(1002, now(), true)))?);
+    let own = board.saved.own.get(&id).checked()?;
+    assert_eq!((own.threads.len(), own.waiting.len()), (50, 0));
+    assert_eq!(own.threads.get(&second).checked()?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn strangers_lose_their_words_first_and_an_emptied_thread_holds_no_place() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let (mut board, id) = crowded(&places, &secrets, 50, |i| said(i, now(), true))?;
+    let answered = format!("{:064x}", 0);
+    let rows = &mut board.saved.own.get_mut(&id).checked()?.threads;
+    let one = said(0, 0, true).weight();
+    rows.insert(answered.clone(), vec![said(0, now().saturating_sub(100), true), said(500, now(), false)]);
+    // room for the two messages of the conversation the owner answered
+    board.saved.trim_threads(one.saturating_mul(2), 0);
+    assert_eq!(board.saved.own.get(&id).checked()?.threads.get(&answered).checked()?.len(), 2);
+    let sender = "b".repeat(64);
+    success(board.append(&id, &sender, said(1000, now(), true)))?;
+    let own = board.saved.own.get(&id).checked()?;
+    assert!(own.waiting.is_empty());
+    assert_eq!(own.threads.keys().collect::<Vec<_>>(), [&answered, &sender]);
     Ok(())
 }
 

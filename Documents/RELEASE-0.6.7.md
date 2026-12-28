@@ -1,0 +1,121 @@
+# GrinSight 0.6.7
+
+[Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [0.6.6 → 0.6.7](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7)
+
+<a id="ru"></a>
+## Русский
+
+В этой версии закрыты ошибки, связанные с безопасностью. **Обновитесь.** Кошелёк также быстрее находит дорогу через Tor, а кнопки стали сотами.
+
+Большую часть ошибок нашёл и подробно описал whiteblackman. Спасибо.
+
+### Безопасность и платежи
+
+- **Чужая визитка не притворится вашим контактом.** Раньше составленная с умыслом визитка могла сохраниться под тем же именем, что и знакомый вам человек, и платёж по имени ушёл бы не туда.
+- **Новые монеты получают случайный номер ключа.** Кошелёк, восстановленный из слов, или второй кошелёк с теми же словами больше не выдают ключи по одному и тому же счёту. Обычный grin-wallet находит такие монеты в основном счёте.
+- **Доказательство оплаты проверяется строже.** Адрес, подпись которого может подделать кто угодно, больше не принимается.
+- **Подпись другой стороны сверяется полностью** ещё до того, как кошелёк потратит свою. Раньше платёж мог застрять на последнем шаге.
+- **Отменённый приём не отвечает повторно.**
+- **Файл нельзя сохранить в папку самого кошелька.** Файл с неудачным именем мог помешать кошельку открыться.
+- Усилены проверки данных, которые приходят от узлов сети.
+
+### Слова для восстановления
+
+Скопированные слова остаются в буфере минуту, чтобы их можно было вставить, и потом стираются. Раньше они исчезали сразу, как закрывалось окно. Если скопировать не удалось, Windows-версия скажет об этом.
+
+### Tor
+
+- **Поиск быстрее.** Если способ молчит, рядом начинается следующий. Способ, который Tor сам считает застрявшим, уступает очередь.
+- **Кошелёк ищет сам.** Когда Tor несколько минут не отвечает, кошелёк пробует другие разрешённые вами способы Tor. На прямое соединение он не переходит, вставленные вами мосты не меняет. Выключатель есть в настройках мостов.
+- **Видно, что происходит:** процент подключения и восемь сценок с медведем.
+- **Понятнее при сбое.** Кошелёк отдельно говорит о неверных часах и о сети, которая блокирует Tor.
+
+### Связь и доска
+
+- Приглашения в контакты не теряются, когда на реле скопилось много писем.
+- Одно испорченное приглашение GlauxMail больше не отключает прямую связь со всеми.
+- Письма GlauxMail без ответа закрываются через неделю и освобождают место.
+- Объявление на доске нельзя навсегда забить чужими ответами: новые запросы вытесняют старые, ваши беседы остаются.
+- Раздача доказательств цепи не останавливается из-за одного медленного клиента.
+
+### Вид
+
+- Кнопки действий стали объёмными сотами и проседают при нажатии. Вкладки и переключатели прежние.
+- Медведь виден при любом размере окна.
+
+### Mac
+
+Есть пакеты для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот и сценок в нём нет.
+
+### Обновление
+
+Профиль 0.6.6 открывается как есть. Формат записей не менялся, но открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса, сделанный при выключенном автоприёме, прежняя версия не откроет.
+
+### Проверка и ограничения
+
+Тесты кошелька, цепи, доставки и интерфейса проходят. Изменения прочитали несколько независимых проверяющих, находки перепроверены по коду. Независимого аудита не было. Новый поиск Tor не испытан в сетях, где Tor блокируют. Новые фразы на восьми языках не проверяли носители.
+
+Известные ограничения:
+
+- Посторонний может прислать через реле очень много писем, и кошелёк займёт много памяти. Монетам это не угрожает. Исправление готовится.
+- На Linux слова могут остаться в истории буфера обмена, если её ведёт ваша система.
+- Посторонний может на время занять места приёма через Tor. Примите платёж через Nostr или Slatepack.
+
+<a id="en"></a>
+## English
+
+This version closes errors that concern security. **Please update.** The wallet also finds its way through Tor faster, and the buttons have become honeycomb cells.
+
+Most of the errors were found and described in detail by whiteblackman. Thank you.
+
+### Security and payments
+
+- **A stranger's card cannot pass for your contact.** A card made on purpose could be saved under the same name as somebody you know, and a payment by name would have gone to the wrong person.
+- **New coins get a random key number.** A wallet restored from its words, or a second wallet with the same words, no longer hands out keys by the same count. The ordinary grin-wallet finds these coins in its main account.
+- **Payment proofs are checked more strictly.** An address whose signature anybody can make is no longer accepted.
+- **The other side's signature is compared in full** before the wallet spends its own. A payment could get stuck at the last step.
+- **A cancelled receipt does not answer again.**
+- **A file cannot be saved into the wallet's own folder.** With an unlucky name it could keep the wallet from opening.
+- Data that comes from nodes of the network is checked more strictly.
+
+### Recovery words
+
+Copied words stay on the clipboard for a minute so that you can paste them, and are then erased. They used to vanish as soon as the window closed. If copying fails, the Windows version tells you.
+
+### Tor
+
+- **A faster search.** When one way is silent, the next one starts beside it. A way that Tor itself calls stuck gives up its turn.
+- **The wallet searches by itself.** When Tor has not answered for several minutes, the wallet tries the other ways of Tor you allow. It does not go over to a direct connection and does not change bridges you pasted. There is a switch in the bridge settings.
+- **You see what is going on:** the percentage of the connection and eight scenes with the bear.
+- **Clearer when it fails.** The wallet tells apart a wrong clock and a network that blocks Tor.
+
+### Connection and board
+
+- Contact requests are not lost when a relay holds a lot of mail.
+- One broken GlauxMail invitation no longer takes away the direct connection with everybody.
+- GlauxMail letters without an answer are closed after a week and free their place.
+- A listing on the board cannot be filled up for ever with strangers' replies: new requests push out old ones, your conversations stay.
+- Sharing chain proofs does not stop because of one slow client.
+
+### Look
+
+- Action buttons are raised honeycomb cells and sink when pressed. Tabs and switches are as before.
+- The bear is in sight in a window of any size.
+
+### Mac
+
+There are packages for Apple silicon and for Intel, and both need macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells and the scenes.
+
+### Updating
+
+A 0.6.6 profile opens as it is. The format of the records has not changed, but we have not tried opening a 0.6.7 profile in 0.6.6. The former version does not open a transfer file made while automatic receiving was off.
+
+### Checks and limits
+
+The tests of the wallet, chain, delivery and interface pass. Several independent reviewers read the changes, and their findings were checked again against the code. There has been no independent audit. The new search for Tor has not been tried in networks that block Tor. No native speaker has checked the new phrases in eight languages.
+
+Known limits:
+
+- A stranger can send a great many letters through a relay, and the wallet then takes a lot of memory. Your coins are not at risk. A fix is being prepared.
+- On Linux the words can stay in the clipboard history if your system keeps one.
+- A stranger can occupy the places for receiving over Tor for a while. Receive the payment over Nostr or as a Slatepack.

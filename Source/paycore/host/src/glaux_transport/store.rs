@@ -32,6 +32,10 @@ const LIMIT: usize = 512;
 // Records of one sender, waiting or already read. A contact that sends faster than confirmed
 // time frees its records is refused at this number; the rest of the inbox stays for the others.
 const SENDER_LIMIT: usize = 128;
+// How long after its deadline an unanswered message still waits for the owner, in confirmed time.
+// The sender was told it arrived, so the deadline itself (15 minutes) does not end the wait. The
+// same week as a payment request through Nostr.
+const UNANSWERED_KEPT: u64 = 7 * 24 * 60 * 60;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
 /// A directory of GlauxMail: for its owner only and not a link.
@@ -461,6 +465,11 @@ impl Store {
                 self.move_record(&id, "pending", "bad")?;
                 self.damaged.insert(id);
             }
+            if entry.as_ref().is_some_and(|mail| self.lapsed(&id, mail.deadline)) {
+                // As `done` it still refuses a replay until its place is needed.
+                self.done(&id)?;
+                return Ok(None);
+            }
             Ok(entry)
         });
         self.retry_pending.remove(&id);
@@ -471,6 +480,12 @@ impl Store {
                 Ok(Some((id, None)))
             }
         }
+    }
+    // A stored answer, or one that cannot be read now, keeps its message open:
+    // that same answer has to go out again.
+    fn lapsed(&self, id: &[u8; 32], deadline: u64) -> bool {
+        self.confirmed_expiry(deadline.saturating_add(UNANSWERED_KEPT))
+            && self.reply(id).is_ok_and(|reply| reply.is_none())
     }
     fn archive_dir(&self, id: &[u8; 32]) -> PathBuf {
         self.inbox.join("archive").join(hex(id))
@@ -834,6 +849,65 @@ mod inbox_recovery_tests {
         fs::write(store.record(&waiting_id, "pending"), &read)?;
         assert!(matches!(store.next(None)?, Some((_, None))));
         assert!(store.damaged_inbox());
+        Ok(())
+    }
+
+    #[test]
+    fn unanswered_mail_lapses_a_week_after_its_deadline_and_frees_its_place() -> io::Result<()> {
+        fn offered(store: &mut Store) -> io::Result<Vec<[u8; 32]>> {
+            let (mut found, mut after) = (Vec::new(), None);
+            while let Some((id, entry)) = store.next(after.as_ref())? {
+                if entry.is_some() {
+                    found.push(id);
+                }
+                after = Some(id);
+            }
+            Ok(found)
+        }
+        let contact = |from: &GlauxIdentity, to: &GlauxIdentity| {
+            let peer = GlauxPeer {
+                key: to.key(),
+                recipient: to.recipient(),
+                endpoint: Some(SocketAddr::from(([127, 0, 0, 1], 1234))),
+                i2p: None,
+                also: Vec::new(),
+                signal: None,
+            };
+            checked_contact(from, &peer).map_err(io::Error::other)
+        };
+        let base = tempfile::tempdir()?;
+        let sender = GlauxIdentity::from_profile_root(&[25; 32])?;
+        let receiver = GlauxIdentity::from_profile_root(&[26; 32])?;
+        let to = contact(&sender, &receiver)?;
+        let mut store = Store::open(base.path(), receiver.clone())?;
+        let mut sent = Vec::new();
+        for n in 0..SENDER_LIMIT {
+            let mail = sender.data_at(&to, 500, format!("S1 {n}").as_bytes())?;
+            let id = hash(&mail);
+            store.accept(&id, 500, &mail)?;
+            sent.push((id, mail));
+        }
+        let answered = sent.first().ok_or_else(bad)?.0;
+        let reply = receiver.data(&contact(&receiver, &sender)?, "S2")?;
+        store.save_reply(&answered, &reply)?;
+
+        let end = UNANSWERED_KEPT.saturating_add(500);
+        let later = end.saturating_add(100);
+        store.note_time(end.saturating_sub(1));
+        assert_eq!(offered(&mut store)?.len(), SENDER_LIMIT);
+        store.note_time(end);
+        assert_eq!(offered(&mut store)?, vec![answered]);
+        assert_eq!(store.reply(&answered)?.ok_or_else(bad)?.event_id, reply.event_id);
+        assert!(!store.damaged_inbox() && !store.retrying_inbox());
+
+        let fresh = sender.data_at(&to, later, b"a new S1")?;
+        store.accept(&hash(&fresh), later, &fresh)?;
+        drop(store);
+        // One old record is gone. The saved floor refuses it as well.
+        let store = Store::open(base.path(), receiver)?;
+        for (id, mail) in &sent {
+            assert!(store.accept(id, 500, mail).is_err());
+        }
         Ok(())
     }
 

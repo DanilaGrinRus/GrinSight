@@ -70,9 +70,9 @@ pub trait Connector {
     /// The longest one call of [`Connector::connect`] may take.
     fn timeout(&self) -> Duration;
     /// Open a session with `contact` at relay number `relay` for the
-    /// profile's `keys`. `note` is where the session leaves how far it got
+    /// profile's `keys`; without a contact, an inbox of contact requests. `note` is where the session leaves how far it got
     /// and what the relay said, for the user.
-    fn connect(&mut self, keys: &Keys, contact: PublicKey, relay: usize, note: SharedNote) -> Connecting;
+    fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, relay: usize, note: SharedNote) -> Connecting;
     /// The relay's name for the user, where there is more than one.
     fn name(&self, _relay: usize) -> String {
         String::new()
@@ -466,7 +466,7 @@ impl<C: Connector> NostrMailbox<C> {
             return false;
         };
         let note = SharedNote::default();
-        let way = self.connector.connect(&self.keys, key, relay, note.clone());
+        let way = self.connector.connect(&self.keys, Some(key), relay, note.clone());
         self.connecting.insert(slot, Opening { task: self.rt.spawn(way), note, result: None });
         false
     }

@@ -1,7 +1,7 @@
 //! Independent of the contact list and of the payment and chat outboxes.
 //! One task per configured chat relay. A slow relay holds at most one report
 //! and the latest requested item, never a backlog of sends to old recipients.
-use super::{Connecting, Connector, Keys, NostrMailbox, PublicKey, SharedNote};
+use super::{Connecting, Connector, NostrMailbox, PublicKey, SharedNote};
 use fly_nostr::nostr::contact_session::invitations::InvitationSession;
 use fly_paycore_mailbox::{invitation_frame, Invitation, InvitationBatch, MAX_INVITATIONS};
 use sha2::{Digest, Sha256};
@@ -170,11 +170,7 @@ impl<C: Connector> NostrMailbox<C> {
                 continue;
             }
             let worker = state.workers.entry(relay).or_insert_with(|| {
-                // Connector pins an expected peer locally. Its subscription
-                // always targets our own key. This throwaway pin is never
-                // advertised, stored as a contact or used as a signer.
-                let pin = Keys::generate().public_key();
-                let connect = self.connector.connect(&self.keys, pin, relay, SharedNote::default());
+                let connect = self.connector.connect(&self.keys, None, relay, SharedNote::default());
                 let (request, rx) = watch::channel(None);
                 let (tx, reports) = mpsc::channel(1);
                 let task = self

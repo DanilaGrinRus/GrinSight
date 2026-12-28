@@ -62,6 +62,15 @@ fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid GlauxMail envelope")
 }
 
+/// Whether a contact may be signalled at this key: a point of the curve
+/// (x only, as Nostr keys are) and not this wallet's own.
+pub(crate) fn usable_signal(identity: &GlauxIdentity, key: &[u8; 32]) -> bool {
+    let mut compressed = vec![2];
+    compressed.extend_from_slice(key);
+    identity.signal.as_ref() != Some(key)
+        && bip32::secp256k1::PublicKey::from_sec1_bytes(&compressed).is_ok()
+}
+
 fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact, String> {
     let verify = ed25519_dalek::VerifyingKey::from_bytes(&peer.key)
         .map_err(|_| "invalid GlauxMail contact identity")?;
@@ -86,6 +95,7 @@ fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact
         || peer.endpoint.as_ref().is_some_and(|address| !usable(address))
         || peer.i2p.as_deref().is_some_and(|address| !sam::valid_address(address))
         || (peer.endpoint.is_none() && (peer.i2p.is_none() || !peer.also.is_empty() || peer.signal.is_some()))
+        || peer.signal.as_ref().is_some_and(|key| !usable_signal(identity, key))
         || peer.also.len() > MAX_ALSO
         || !peer.also.iter().all(usable)
         || peer.endpoint.as_ref().is_some_and(|address| peer.also.contains(address))

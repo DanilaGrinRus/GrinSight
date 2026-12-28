@@ -170,8 +170,8 @@ struct Sink {
     file: Option<File>,
     written: u64,
     full: bool,
-    // no file could be made: not tried again at every line
-    refused: bool,
+    // when no file could be made: not tried again at every line
+    refused: Option<std::time::Instant>,
 }
 
 struct Log {
@@ -184,7 +184,7 @@ static LOG: OnceLock<Log> = OnceLock::new();
 fn log() -> &'static Log {
     LOG.get_or_init(|| {
         let switches = std::env::var("GRINSIGHT_LOG").map(|value| Switches::parse(&value)).unwrap_or_default();
-        Log { switches, sink: Mutex::new(Sink { file: None, written: 0, full: false, refused: false }) }
+        Log { switches, sink: Mutex::new(Sink { file: None, written: 0, full: false, refused: None }) }
     })
 }
 
@@ -229,20 +229,21 @@ fn civil(secs: u64) -> (i64, u32, u32, u64, u64, u64) {
 }
 
 fn open(sink: &mut Sink) {
-    if sink.file.is_some() || sink.refused {
+    const AGAIN: std::time::Duration = std::time::Duration::from_secs(60);
+    if sink.file.is_some() || sink.refused.is_some_and(|at| at.elapsed() < AGAIN) {
         return;
     }
     let chosen = std::env::var_os("GRINSIGHT_LOG_DIR").is_some_and(|dir| !dir.is_empty());
     let dir = folder();
     if make_folder(&dir).is_err() {
-        sink.refused = true;
+        sink.refused = Some(std::time::Instant::now());
         return;
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (year, month, day, ..) = civil(now);
     let name = format!("{}-{year:04}{month:02}{day:02}-{}", program(), std::process::id());
     sink.file = new_file(&dir, &name, chosen);
-    sink.refused = sink.file.is_none();
+    sink.refused = sink.file.is_none().then(std::time::Instant::now);
 }
 
 /// The folder of the logs; one made here is for this user alone.

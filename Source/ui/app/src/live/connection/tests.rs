@@ -942,6 +942,8 @@ fn bridges_that_start_slowly_and_the_last_way_get_their_time() {
     assert!(!own.quiet(Mode::Own, at(59)) && own.quiet(Mode::Own, at(60)));
     assert!(!own.hopeless(Mode::Own, at(134)) && own.hopeless(Mode::Own, at(135)));
     own.last = true;
+    assert!(own.hopeless(Mode::Own, at(135)), "there is no network at all");
+    own.hear(0, Trouble::Filtered, at(136));
     assert!(!own.hopeless(Mode::Own, at(290)), "nothing is won by giving up the only way");
 }
 

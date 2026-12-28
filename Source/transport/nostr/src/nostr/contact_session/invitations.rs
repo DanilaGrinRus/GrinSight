@@ -2,10 +2,11 @@
 //! a bounded request and its authenticated author, never a payment or contact.
 
 use super::{
-    not_expired, seal_rumor, valid_timeout, ContactSession, PublicKey, RelayMessage, ensure_active, relay_message,
+    not_expired, seal_rumor, valid_timeout, ContactSession, Event, Keys, PublicKey, RelayMessage, ensure_active, relay_message,
     SessionError, Timestamp, MAX_DELIVERY_TTL,
 };
 use crate::nostr::verified_unwrap::unwrap_verified_sender;
+use ::nostr::prelude::UnwrappedGift;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -25,6 +26,38 @@ fn framed(text: &str) -> bool {
         })
 }
 
+/// A contact request that passed every check, and its authenticated author.
+pub(super) struct Request {
+    sender: PublicKey,
+    text: String,
+    deadline: u64,
+    pub(super) created: u64,
+}
+
+fn request(me: PublicKey, opened: UnwrappedGift, now: u64) -> Option<Request> {
+    let rumor = opened.rumor;
+    let deadline = rumor.tags.expiration()?.as_secs();
+    let created = rumor.created_at.as_secs();
+    (opened.sender != me
+        && rumor.tags.len() == 2
+        && rumor.tags.public_keys().next() == Some(me)
+        && deadline > now
+        && deadline > created
+        && deadline <= created.saturating_add(MAX_DELIVERY_TTL)
+        && created <= now.saturating_add(300)
+        && framed(&rumor.content))
+    .then_some(Request { sender: opened.sender, text: rumor.content, deadline, created })
+}
+
+/// For the backlog under pressure: the request in a wrap, if it is one.
+pub(super) async fn open(keys: &Keys, event: &Event) -> Option<Request> {
+    if event.tags.len() != 1 {
+        return None;
+    }
+    let opened = unwrap_verified_sender(keys, event).await.ok()?;
+    request(keys.public_key(), opened, Timestamp::now().as_secs())
+}
+
 /// An inbox addressed to our key. Consumes a fresh session so it cannot
 /// feed the contact's regular pending, deferred or payment queues.
 pub struct InvitationSession {
@@ -36,6 +69,8 @@ pub struct InvitationSession {
 
 impl InvitationSession {
     /// Use the same route, signer and subscription as an ordinary session.
+    /// Connect `session` without a contact: one made for a contact keeps
+    /// only that contact's mail once the relay holds a long backlog.
     pub fn new(session: ContactSession) -> Self {
         Self {
             inbox: session,
@@ -109,21 +144,8 @@ impl InvitationSession {
                 continue;
             };
             s.remember(event.id);
-            let rumor = opened.rumor;
-            let Some(deadline) = rumor.tags.expiration().map(|t| t.as_secs()) else {
-                continue;
-            };
-            let created = rumor.created_at.as_secs();
-            if opened.sender != s.keys.public_key()
-                && rumor.tags.len() == 2
-                && rumor.tags.public_keys().next() == Some(s.keys.public_key())
-                && deadline > now
-                && deadline > created
-                && deadline <= created.saturating_add(MAX_DELIVERY_TTL)
-                && created <= now.saturating_add(300)
-                && framed(&rumor.content)
-            {
-                return Ok(Some((opened.sender.to_bytes(), rumor.content, deadline)));
+            if let Some(found) = request(s.keys.public_key(), opened, now) {
+                return Ok(Some((found.sender.to_bytes(), found.text, found.deadline)));
             }
         }
         Ok(None)

@@ -40,7 +40,7 @@ impl Connector for RelayConnector {
     fn name(&self, relay: usize) -> String {
         format!("relay {}", relay.saturating_add(1))
     }
-    fn connect(&mut self, keys: &Keys, contact: PublicKey, index: usize, note: SharedNote) -> Connecting {
+    fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, index: usize, note: SharedNote) -> Connecting {
         let Some(url) = self.relays.get(index).cloned() else {
             return Box::pin(async { Err(SessionError::InvalidInput) });
         };

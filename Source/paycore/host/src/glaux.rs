@@ -1,13 +1,13 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
 mod invitations;
 pub(crate) mod reach;
-mod signal;
+pub(crate) mod signal;
 mod transfer;
 pub(crate) use transfer::{transfer_snapshot, GlauxSnapshot};
 #[cfg(test)]
 use crate::checked::{Checked, TestResult};
 
-use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
+use crate::glaux_transport::{usable_signal, validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
 use crate::profile::hex;
 use fly_paycore_bridge::ports::{Envelope, GlauxAddress, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
 use invitations::Issued;
@@ -336,14 +336,18 @@ impl Glaux {
         channel.flush();
         let now = signal::current_time();
         for (from, text) in channel.received() {
-            let Some((contact, _)) = routes.iter().find(|(_, key)| *key == from) else { continue };
+            // A contact can name the signal key of another one in its invitation.
+            let mut senders = routes.iter().filter(|(_, key)| *key == from).map(|(contact, _)| *contact);
             let Some((offer, session, outside)) = signal::decode(&text, now) else { continue };
             if offer {
-                if let Some(mailbox) = self.mailbox.as_mut() {
-                    mailbox.accept_punch(*contact, session, outside);
+                if let (Some(mailbox), Some(contact)) = (self.mailbox.as_mut(), senders.next()) {
+                    mailbox.accept_punch(contact, session, outside);
                 }
             } else {
-                punch.answered(*contact, session, outside);
+                // Only the contact this session was offered to counts.
+                for contact in senders {
+                    punch.answered(contact, session, outside);
+                }
             }
         }
     }
@@ -503,6 +507,9 @@ impl Glaux {
                 Some(text) => Some(decode_hex::<32>(text).filter(|key| hex(key) == *text).ok_or_else(invalid)?),
                 None => None,
             };
+            // Up to 0.6.6 a card was saved without a check of this key. Such a
+            // contact keeps its other ways; a card read for the first time is refused.
+            let signal = signal.filter(|key| now.is_some() || usable_signal(identity, key));
             (invite.contact, invite.also, signal, Some(invite.expires), bytes, signature)
         } else if let Some(body) = wire.strip_prefix(PREFIX).or_else(|| wire.strip_prefix(PREFIX_V5)) {
             let SignedInvite { invite, signature }: SignedInvite<TimedInvite> =
@@ -1180,6 +1187,40 @@ mod invitation_tests {
         assert!(alice.parse_invite(&card(&invite, signature)?, Some(1)).is_err());
         // Without more addresses the card stays readable by earlier versions.
         assert!(bob.advertised_also().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_bad_signal_key_is_refused_in_a_new_card_and_left_out_of_a_saved_one() -> TestResult {
+        let (directory, mut alice, bob) = pair()?;
+        let c_dir = directory.path().join("carol");
+        fs::create_dir(&c_dir).checked()?;
+        let carol = Glaux::new(&[5; 32], 1, None, c_dir).checked()?;
+        let endpoint: SocketAddr = "127.0.0.1:3418".parse().checked()?;
+        let card = |who: &Glaux, signal: [u8; 32]| -> TestResult<String> {
+            let invite = TimedInviteV4 {
+                contact: who.invitation_contact(endpoint),
+                also: Vec::new(),
+                signal: Some(hex(&signal)),
+                expires: u64::MAX,
+                id: [5; 16],
+            };
+            let signature = hex(&who.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V4, &invite).checked()?));
+            Ok(format!("{PREFIX_V4}{}", serde_json::to_string(&SignedInvite { invite, signature }).checked()?))
+        };
+        let own = alice.signal_keys.as_ref().checked()?.public;
+        let good = carol.signal_keys.as_ref().checked()?.public;
+        let good_card = card(&carol, good)?;
+        let carol_key = alice.parse_invite(&good_card, Some(1)).checked()?.1.key;
+        // [3; 32] is not the x of any point, [255; 32] is not even a field element.
+        for bad in [[3; 32], [255; 32], own] {
+            let bad_card = card(&bob, bad)?;
+            assert!(alice.parse_invite(&bad_card, Some(1)).is_err());
+            let saved = alice.parse_invite(&bad_card, None).checked()?.1;
+            alice.update_contacts(&[(saved.key, bad_card), (carol_key, good_card.clone())]);
+            let signals: Vec<_> = alice.contacts.iter().map(|peer| (peer.key, peer.endpoint, peer.signal)).collect();
+            assert_eq!(signals, vec![(saved.key, Some(endpoint), None), (carol_key, Some(endpoint), Some(good))]);
+        }
         Ok(())
     }
 

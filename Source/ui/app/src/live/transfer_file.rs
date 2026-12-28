@@ -463,7 +463,7 @@ fn since_lines(since: Option<&Value>) -> Vec<String> {
         lines.push(tr("The messaging key in this wallet is not the one in the copy.", "Ключ для сообщений в этом кошельке не тот, что в копии.").to_string());
     }
     if since.get("receiving").and_then(Value::as_bool) == Some(true) {
-        lines.push(tr("Automatic receiving was switched on or off after the copy.", "После копии автоприём включали или выключали.").to_string());
+        lines.push(tr("The copy does not hold your present choice about automatic receiving.", "В копии нет вашего нынешнего выбора об автоприёме.").to_string());
     }
     lines.push(if lines.is_empty() {
         tr("Contacts, messages, payments and groups have not changed since the copy.", "Контакты, сообщения, платежи и группы после копии не менялись.")
@@ -714,7 +714,7 @@ mod tests {
         let mut receiving = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
         if let Some(fields) = receiving.as_object_mut() { fields.insert("receiving".into(), json!(true)); }
         let told = with(receiving, "tgrin1own");
-        assert!(told.len() == 6 && told.get(3).is_some_and(|line| line.contains("Automatic receiving")));
+        assert!(told.len() == 6 && told.get(3).is_some_and(|line| line.contains("automatic receiving")));
         // without this wallet's address the owner is not named
         assert_eq!(found_lines(&reply, "").map(|found| found.1), Some(false));
         for missing in ["created", "address", "contacts", "payments"] {

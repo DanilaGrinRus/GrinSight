@@ -219,7 +219,8 @@ pub struct PreparedMessage {
 pub struct ContactSession {
     client: Client,
     keys: Keys,
-    contact: PublicKey,
+    /// `None` for an inbox of contact requests, which may come from anyone.
+    contact: Option<PublicKey>,
     relay: Url,
     subscription: SubscriptionId,
     incoming: broadcast::Receiver<ClientNotification>,
@@ -259,7 +260,8 @@ struct Backlog {
 }
 
 impl Backlog {
-    async fn push(&mut self, event: Event, keys: &Keys, contact: &PublicKey) {
+    /// Without a contact only contact requests are kept, from any sender.
+    async fn push(&mut self, event: Event, keys: &Keys, contact: Option<&PublicKey>) {
 
         if event.kind != Kind::GiftWrap || event.content.len() > protocol::MAX_WRAP_CONTENT
             || !not_expired(&event, Timestamp::now().as_secs())
@@ -281,12 +283,17 @@ impl Backlog {
         self.admit(event, keys, contact).await;
     }
 
-    async fn admit(&mut self, event: Event, keys: &Keys, contact: &PublicKey) {
+    async fn admit(&mut self, event: Event, keys: &Keys, contact: Option<&PublicKey>) {
         if self.pending.iter().any(|old| old.id == event.id) { return; }
-        let Ok(message) = unwrap_from_contact(keys, &event, contact).await else { return };
-        if !tags_not_expired(&message.rumor.tags, Timestamp::now().as_secs()) { return; }
         // The outer timestamp is deliberately randomized by NIP-59.
-        let created = message.rumor.created_at.as_secs();
+        let created = if let Some(contact) = contact {
+            let Ok(message) = unwrap_from_contact(keys, &event, contact).await else { return };
+            if !tags_not_expired(&message.rumor.tags, Timestamp::now().as_secs()) { return; }
+            message.rumor.created_at.as_secs()
+        } else {
+            let Some(request) = invitations::open(keys, &event).await else { return };
+            request.created
+        };
         if self.pending.len() == MAX_PENDING {
             let Some((index, &oldest)) = self.verified.iter().enumerate().min_by_key(|(_, time)| **time) else { return };
             if created <= oldest { return; }
@@ -322,23 +329,23 @@ impl Listing {
 impl ContactSession {
     /// Connect for an explicitly direct messenger. Cleartext WebSocket is
     /// limited to a local test relay; onion names must never reach system DNS.
-    pub async fn connect_direct_chat(keys: Keys, contact: PublicKey, endpoint: &str, timeout: Duration, note: &Note)
+    pub async fn connect_direct_chat(keys: Keys, contact: impl Into<Option<PublicKey>>, endpoint: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        Self::connect_chat_route(keys, contact, endpoint, timeout, note, None).await
+        Self::connect_chat_route(keys, contact.into(), endpoint, timeout, note, None).await
     }
 
     /// Send the relay hostname to an explicitly configured SOCKS5 proxy.
-    pub async fn connect_proxy_chat(keys: Keys, contact: PublicKey, endpoint: &str, timeout: Duration, note: &Note, proxy: std::net::SocketAddr)
+    pub async fn connect_proxy_chat(keys: Keys, contact: impl Into<Option<PublicKey>>, endpoint: &str, timeout: Duration, note: &Note, proxy: std::net::SocketAddr)
         -> Result<Self, SessionError> {
-        Self::connect_chat_route(keys, contact, endpoint, timeout, note, Some(proxy)).await
+        Self::connect_chat_route(keys, contact.into(), endpoint, timeout, note, Some(proxy)).await
     }
 
-    async fn connect_chat_route(keys: Keys, contact: PublicKey, endpoint: &str, timeout: Duration, note: &Note, proxy: Option<std::net::SocketAddr>)
+    async fn connect_chat_route(keys: Keys, contact: Option<PublicKey>, endpoint: &str, timeout: Duration, note: &Note, proxy: Option<std::net::SocketAddr>)
         -> Result<Self, SessionError> {
         let url = Url::parse(endpoint).map_err(|_| SessionError::InvalidInput)?;
         let host = url.host_str().ok_or(SessionError::InvalidInput)?;
         let loopback = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
-        if !valid_timeout(timeout) || contact == keys.public_key() || !url.username().is_empty()
+        if !valid_timeout(timeout) || contact == Some(keys.public_key()) || !url.username().is_empty()
             || url.password().is_some() || url.fragment().is_some() || url.query().is_some()
             || (proxy.is_none() && host.trim_end_matches('.').ends_with(".onion")) || url.port_or_known_default().is_none_or(|p| p == 0)
             || !(url.scheme() == "wss" || (url.scheme() == "ws" && loopback)) {
@@ -354,19 +361,19 @@ impl ContactSession {
     /// Contact identity must already be authenticated by the caller.
     pub async fn connect(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
-        Self::connect_tor(tor, keys, contact, relay, timeout, None).await
+        Self::connect_tor(tor, keys, Some(contact), relay, timeout, None).await
     }
 
     /// [`ContactSession::connect`] that also leaves in `note` how far it
     /// got and what the relay said (see [`Note`]).
-    pub async fn connect_noted(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
+    pub async fn connect_noted(tor: SharedTor, keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        Self::connect_tor(tor, keys, contact, relay, timeout, Some(note)).await
+        Self::connect_tor(tor, keys, contact.into(), relay, timeout, Some(note)).await
     }
 
-    async fn connect_tor(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration,
+    async fn connect_tor(tor: SharedTor, keys: Keys, contact: Option<PublicKey>, relay: &str, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
+        if !valid_timeout(timeout) || contact == Some(keys.public_key()) { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
         let client = tor_transport::client(tor, keys.clone());
@@ -374,15 +381,15 @@ impl ContactSession {
     }
 
     #[cfg(any(test, feature = "loopback-testing"))]
-    async fn connect_client(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration)
+    async fn connect_client(client: Client, keys: Keys, contact: impl Into<Option<PublicKey>>, relay: Url, timeout: Duration)
         -> Result<Self, SessionError> {
-        Self::connect_client_noted(client, keys, contact, relay, timeout, None).await
+        Self::connect_client_noted(client, keys, contact.into(), relay, timeout, None).await
     }
 
     /// Report progress and relay responses when a note is supplied.
     /// When a relay requests authentication (NIP-42), answer with the
     /// profile's key and repeat the subscription within the same deadline.
-    async fn connect_client_noted(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration,
+    async fn connect_client_noted(client: Client, keys: Keys, contact: Option<PublicKey>, relay: Url, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
         let mut incoming = client.raw_notifications();
         client.add_relay(relay.as_str()).await.map_err(|_| SessionError::ConnectionFailed)?;
@@ -443,7 +450,7 @@ impl ContactSession {
                         if id.as_ref() == &subscription => return Ok(()),
                     Some(RelayMessage::Event { subscription_id, event })
                         if subscription_id.as_ref() == &subscription => {
-                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, contact.as_ref()).await; }
                     },
                     Some(RelayMessage::Closed { subscription_id, message })
                         if subscription_id.as_ref() == &subscription => {
@@ -490,7 +497,7 @@ impl ContactSession {
                     // new mail can come under the first subscription meanwhile
                     Some(RelayMessage::Event { subscription_id, event })
                         if subscription_id.as_ref() == &page || subscription_id.as_ref() == &subscription => {
-                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, contact.as_ref()).await; }
                     },
                     Some(RelayMessage::Closed { subscription_id, .. }) if subscription_id.as_ref() == &page => break false,
                     Some(RelayMessage::Closed { subscription_id, message }) if subscription_id.as_ref() == &subscription => {
@@ -512,7 +519,7 @@ impl ContactSession {
 
     /// Create an encrypted v2 envelope; no network request is made here.
     pub async fn prepare(&self, text: &str) -> Result<PreparedMessage, SessionError> {
-        seal_chat(&self.keys, self.contact, text, Duration::from_secs(DELIVERY_TTL_SECS)).await
+        seal_chat(&self.keys, self.contact.ok_or(SessionError::InvalidInput)?, text, Duration::from_secs(DELIVERY_TTL_SECS)).await
     }
 
     /// Format a Goblin-compatible rumor around one supplied armor block.
@@ -521,7 +528,7 @@ impl ContactSession {
     /// must not be used to enable payments without those independent checks.
     #[cfg(test)]
     pub async fn prepare_payment_rumor(&self, armor: &str, note: Option<&str>) -> Result<PreparedMessage, SessionError> {
-        seal_payment(&self.keys, self.contact, armor, note, Duration::from_secs(DELIVERY_TTL_SECS)).await
+        seal_payment(&self.keys, self.contact.ok_or(SessionError::InvalidInput)?, armor, note, Duration::from_secs(DELIVERY_TTL_SECS)).await
     }
 
     /// Convenience for text-only experiments. This immediately acknowledges in
@@ -576,7 +583,7 @@ impl ContactSession {
     async fn accept_event(&mut self, event: &Event) -> Option<ReceivedMessage> {
         if self.seen.contains(&event.id) || self.deferred.contains(&event.id)
             || !not_expired(event, Timestamp::now().as_secs()) { return None; }
-        let opened = unwrap_from_contact(&self.keys, event, &self.contact).await.ok()?;
+        let opened = unwrap_from_contact(&self.keys, event, self.contact.as_ref()?).await.ok()?;
         // a deadline the sender put inside the sealed part (see `seal_payment`)
         if !tags_not_expired(&opened.rumor.tags, Timestamp::now().as_secs()) { return None; }
         Some(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, event: event.clone() })
@@ -718,7 +725,7 @@ impl ContactSession {
     pub async fn publish_envelope_noted(&self, envelope_json: &str, deadline: u64, timeout: Duration, note: Option<&Note>)
         -> Result<Publication, SessionError> {
         if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let event = checked_envelope(envelope_json, self.contact)?;
+        let event = checked_envelope(envelope_json, self.contact.ok_or(SessionError::InvalidInput)?)?;
         let now = Timestamp::now().as_secs();
         if now >= deadline { return Err(SessionError::Expired); }
         let bounded = timeout.min(Duration::from_secs(deadline.saturating_sub(now)));
@@ -736,8 +743,8 @@ impl ContactSession {
     }
 
     #[cfg(feature = "loopback-testing")]
-    fn loopback_relay(keys: &Keys, contact: PublicKey, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
+    fn loopback_relay(keys: &Keys, contact: Option<PublicKey>, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
+        if !valid_timeout(timeout) || contact == Some(keys.public_key()) { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
         if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
@@ -746,8 +753,9 @@ impl ContactSession {
 
     /// A test session limited to `ws://` with a numeric loopback address.
     #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
+    pub async fn connect_loopback(keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
+        let contact = contact.into();
         let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(None).build();
         Self::connect_client(client, keys, contact, relay, timeout).await
@@ -757,8 +765,9 @@ impl ContactSession {
     /// product builds it (it signs with the profile's key, so it can answer
     /// a relay's authentication challenge) and with a [`Note`].
     #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback_noted(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
+    pub async fn connect_loopback_noted(keys: Keys, contact: impl Into<Option<PublicKey>>, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
+        let contact = contact.into();
         let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(Some(keys.clone())).build();
         Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
@@ -1114,12 +1123,37 @@ mod tests {
                 .custom_created_at(Timestamp::from_secs(now.saturating_sub(age as u64)))
                 .finalize_unsigned(alice.public_key());
             let event = GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice).await.checked()?;
-            backlog.push(event, &bob, &alice.public_key()).await;
+            backlog.push(event, &bob, Some(&alice.public_key())).await;
         }
         assert_eq!(backlog.pending.len(), MAX_PENDING);
         assert_eq!(backlog.verified.len(), MAX_PENDING);
         assert_eq!(backlog.verified.iter().max(), Some(&now));
         assert!(!backlog.verified.contains(&now.saturating_sub(MAX_PENDING as u64)));
+        Ok(())
+    }
+
+    // Ordinary mail of a stranger must not take the place of a request.
+    #[tokio::test]
+    async fn a_full_backlog_without_a_contact_keeps_requests_of_unknown_senders() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let other = Keys::generate();
+        let week = Duration::from_secs(MAX_DELIVERY_TTL);
+        let request = seal_rumor(&alice, bob.public_key(), r#"gs-invite-v1:{"id":1}"#.to_owned(), vec![], week).await.checked()?.event;
+        let id = request.id;
+        let mut backlog = Backlog::default();
+        backlog.push(request, &bob, None).await;
+        for n in 0..=MAX_PENDING {
+            let event = seal_rumor(&other, bob.public_key(), format!("chatter {n}"), vec![], week).await.checked()?.event;
+            backlog.push(event, &bob, None).await;
+        }
+        assert_eq!(backlog.pending.iter().map(|event| event.id).collect::<Vec<_>>(), vec![id]);
+        // requests of anyone are still bounded
+        for n in 0..=MAX_PENDING {
+            let text = format!(r#"gs-invite-v1:{{"id":{n}}}"#);
+            backlog.push(seal_rumor(&other, bob.public_key(), text, vec![], week).await.checked()?.event, &bob, None).await;
+        }
+        assert_eq!(backlog.pending.len(), MAX_PENDING);
         Ok(())
     }
 
@@ -1325,7 +1359,7 @@ mod tests {
         let client = session_builder(Some(me.clone())).websocket_transport(relay).build();
         let began = std::time::Instant::now();
         let result = match Url::parse("wss://relay.example") {
-            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), contact.public_key(), url, wait, Some(&note)).await,
+            Ok(url) => ContactSession::connect_client_noted(client, me.clone(), Some(contact.public_key()), url, wait, Some(&note)).await,
             Err(_) => Err(SessionError::InvalidInput),
         };
         let words = note.lock().map(|text| text.clone()).unwrap_or_default();

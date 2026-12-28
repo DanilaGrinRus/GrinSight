@@ -283,7 +283,7 @@ impl Connector for Loopback {
     fn name(&self, relay: usize) -> String {
         format!("relay {relay}")
     }
-    fn connect(&mut self, keys: &Keys, contact: PublicKey, relay: usize, note: SharedNote) -> Connecting {
+    fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, relay: usize, note: SharedNote) -> Connecting {
         let url = self.relays.get(relay).cloned().unwrap_or_default();
         if url == NOBODY {
             KNOCKS.fetch_add(1, Ordering::SeqCst);
@@ -969,8 +969,8 @@ fn a_ready_reply_does_not_wait_for_a_stalled_contact() -> TestResult {
     impl Connector for Stalled {
         fn relays(&self) -> usize { 1 }
         fn timeout(&self) -> Duration { Duration::from_secs(10) }
-        fn connect(&mut self, keys: &Keys, contact: PublicKey, relay: usize, note: SharedNote) -> Connecting {
-            if contact == self.1 { return Box::pin(std::future::pending()); }
+        fn connect(&mut self, keys: &Keys, contact: Option<PublicKey>, relay: usize, note: SharedNote) -> Connecting {
+            if contact == Some(self.1) { return Box::pin(std::future::pending()); }
             self.0.connect(keys, contact, relay, note)
         }
     }
@@ -1668,6 +1668,38 @@ fn invitation_between_strangers_uses_only_the_chat_relay() -> TestResult {
     assert!(b.seal(&alice.public_key().to_bytes(), &ordinary).is_err());
     assert_eq!(b.invitation_step(false, None).checked()?, (false, vec![]));
     assert_eq!(payments.state.connections.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+/// A relay full of a stranger's ordinary mail does not hide a request.
+#[test]
+fn an_invitation_is_found_in_a_long_backlog() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("invite-long-a")?, Temp::new("invite-long-b")?);
+    let to = bob.public_key().to_bytes();
+    let text = r#"gs-invite-v1:{"id":"behind-the-mail"}"#.to_owned();
+    let mut a = mailbox(&alice, &[], &relay.url, &da, timing())?;
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    while !a.invitation_step(false, Some((to, text.clone()))).checked()?.0 {
+        assert!(std::time::Instant::now() < until, "no request receipt");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    for n in 0..300 {
+        let event = fly_nostr::nostr::wrapv3::wrap(&carol, &bob.public_key(), format!("chatter {n}"), vec![]).checked()?;
+        relay.state.events.lock().checked()?.push(event);
+    }
+    let mut b = mailbox_at(&bob, &[], &[&relay.url], Duration::from_secs(45), &db, timing())?;
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(60)).checked()?;
+    loop {
+        let (_, items) = b.invitation_step(true, None).checked()?;
+        if !items.is_empty() {
+            assert_eq!(items, vec![(alice.public_key().to_bytes(), text)]);
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "the request was lost in the backlog");
+        std::thread::sleep(Duration::from_millis(25));
+    }
     Ok(())
 }
 

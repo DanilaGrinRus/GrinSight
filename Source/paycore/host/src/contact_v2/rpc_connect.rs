@@ -23,6 +23,20 @@ fn call(bridge: &mut crate::session::HostBridge, method: &str, params: Value) ->
     answer.get_mut("result").map(Value::take).ok_or("contact not saved")
 }
 
+/// The name to save for a key of this card. Only the contacts the book has
+/// linked with this very person may share it: the other keys in a card are the
+/// word of its sender and can be those of somebody else's contact.
+pub(super) fn name_for(bridge: &mut crate::session::HostBridge, card: &Card, key: &Key, name: &str) -> String {
+    let person = hex::encode(card.id());
+    let own: Vec<String> = crate::board::through_bridge(bridge, "paycore.contacts.list", json!({})).ok()
+        .and_then(|list| list.get("contacts").and_then(Value::as_array).map(|rows| rows.iter()
+            .filter(|row| row.get("person_id").and_then(Value::as_str) == Some(person.as_str()))
+            .filter_map(|row| row.get("key").and_then(Value::as_str).map(str::to_owned)).collect()))
+        .unwrap_or_default();
+    crate::board_contact::name_to_save(
+        &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(key), &own, name)
+}
+
 fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<Key>) -> Result<bool> {
     let c = card.channels();
     if bridge.core().identity().is_some_and(|own| own.public == c.nostr) {
@@ -34,9 +48,7 @@ fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<
     if bridge.core().has_contact(&c.nostr) {
         return Ok(false);
     }
-    let own = [hex::encode(c.nostr), hex::encode(c.signing)];
-    let name = crate::board_contact::name_to_save(
-        &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(c.nostr), &own, &c.name);
+    let name = name_for(bridge, card, &c.nostr, &c.name);
     let mut params = json!({"key":hex::encode(c.nostr),"name":name,"chat_only":true});
     if let (Some(address), Some(fields)) = (address, params.as_object_mut()) {
         fields.insert("address".into(), json!(hex::encode(address)));
@@ -97,7 +109,9 @@ pub(super) fn finish(wallet: &OpenWallet, mut answer: Value, card: Option<Card>)
             // The address of a saved contact is changed by its owner alone.
             if let (Some(row), Some(address)) = (known, c.grin) {
                 if row.address.is_none() {
-                    call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":row.name,"address":hex::encode(address)}))?;
+                    // from now on it can be paid by its name: no other contact may read the same
+                    let name = name_for(bridge, &card, &row.key, &row.name);
+                    call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":name,"address":hex::encode(address)}))?;
                 }
             }
             Ok(())

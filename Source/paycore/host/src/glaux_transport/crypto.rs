@@ -21,6 +21,8 @@ pub(crate) struct GlauxIdentity {
     people: Arc<RwLock<PersonRoutes>>,
     signing: SigningKey,
     decryption: x25519::Identity,
+    /// This wallet's own signal key, which no contact may name as its own.
+    pub(super) signal: Option<[u8; 32]>,
     pub(super) storage_key: Zeroizing<[u8; 32]>,
 }
 
@@ -65,6 +67,7 @@ impl GlauxIdentity {
             people: Arc::default(),
             signing,
             decryption,
+            signal: crate::glaux::signal::keys(root).map(|keys| keys.public),
             storage_key: keys.storage,
         })
     }

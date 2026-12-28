@@ -50,7 +50,8 @@ pub struct Changes {
     pub removed: usize,
     /// The messaging key is another one than in the copy.
     pub messenger: bool,
-    /// Receiving by itself was switched off or on again since the copy.
+    /// The copy does not hold the present choice about receiving by itself.
+    /// A copy of 0.6.6 never does when it is off.
     pub receiving: bool,
 }
 

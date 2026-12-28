@@ -2,7 +2,16 @@
 //! fallback to another generation can change it during a transfer.
 use super::*;
 use crate::node::gszkr::server::Lan;
-use std::{net::TcpListener, sync::OnceLock, thread};
+use std::{
+    net::{IpAddr, Ipv6Addr, TcpListener},
+    sync::{Mutex, MutexGuard, OnceLock},
+    thread,
+};
+
+/// Connections answered at the same time, in total and for one address.
+/// All of them share the upload rate, so even the largest file still fits in FILE.
+const ANSWERS: usize = 6;
+const ANSWERS_PER_SOURCE: usize = 2;
 
 fn instance() -> io::Result<[u8; 16]> {
     static INSTANCE: OnceLock<[u8; 16]> = OnceLock::new();
@@ -104,6 +113,58 @@ impl<'a> Snapshot<'a> {
     }
 }
 
+/// One IPv4 address or one IPv6 /64, which a single host can fill on its own.
+fn source(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(ip) => {
+            let [a, b, c, d, ..] = ip.segments();
+            Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0).into()
+        }
+        ip => ip,
+    }
+}
+
+/// What the listener and the threads answering its connections share.
+#[derive(Default)]
+struct Desk {
+    active: Vec<IpAddr>,
+    advertised: Option<Instant>,
+    outstanding: Vec<u8>,
+}
+
+impl Desk {
+    fn admit(&mut self, source: IpAddr) -> bool {
+        let same = self.active.iter().filter(|a| **a == source).count();
+        if self.active.len() >= ANSWERS || same >= ANSWERS_PER_SOURCE {
+            return false;
+        }
+        self.active.push(source);
+        true
+    }
+
+    fn finish(&mut self, source: IpAddr, answered: Option<u8>) {
+        if let Some(at) = self.active.iter().position(|a| *a == source) {
+            self.active.swap_remove(at);
+        }
+        match answered {
+            Some(CATALOG | HELLO) => {
+                self.advertised = Some(Instant::now());
+                self.outstanding = vec![M3, M5, M6, M51];
+            }
+            Some(kind) => self.outstanding.retain(|k| *k != kind),
+            None => {}
+        }
+    }
+
+    fn nothing_promised(&self) -> bool {
+        self.outstanding.is_empty() || self.advertised.is_none_or(|t| t.elapsed() >= ROUND)
+    }
+}
+
+fn locked(desk: &Mutex<Desk>) -> MutexGuard<'_, Desk> {
+    desk.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub(in crate::node::gszkr) fn serve_scoped(
     listener: TcpListener,
     pair: &VerifiedPair,
@@ -118,42 +179,87 @@ pub(in crate::node::gszkr) fn serve_scoped(
     listener.set_nonblocking(true)?;
     // Keep the listener available to finish serving a catalog just issued
     // near the quota. No new catalog is issued without a complete set budget.
-    let mut advertised = None;
-    let mut outstanding = Vec::with_capacity(4);
-    while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
-        if outstanding.is_empty() || advertised.is_none_or(|t: Instant| t.elapsed() >= ROUND) {
-            traffic.allow_reply(snapshot.whole.saturating_add(224))?;
-        }
-        match listener.accept() {
-            Ok((socket, peer)) => {
-                if lan.is_some_and(|l| !l.allows(peer)) {
-                    continue;
-                }
-                let Ok(mut stream) = Channel::new(socket, stop, traffic, deadline(REQUEST)?) else {
-                    continue;
-                };
-                stream.lan = lan;
-                // A malformed request or disconnected client cannot stop the listener.
-                match snapshot.respond(&mut stream) {
-                    Ok(CATALOG | HELLO) => {
-                        advertised = Some(Instant::now());
-                        outstanding.clear();
-                        outstanding.extend([M3, M5, M6, M51]);
-                    }
-                    Ok(kind) => outstanding.retain(|k| *k != kind),
-                    Err(_) => {}
-                }
+    let desk = Mutex::new(Desk::default());
+    let (desk, snapshot) = (&desk, &snapshot);
+    // The scope returns only after every answer has ended, so the slot, the
+    // port and the snapshot are never released while a thread still uses them.
+    thread::scope(|scope| {
+        while !stop.load(Ordering::Acquire) && lan.is_none_or(|l| l.alive()) {
+            if locked(desk).nothing_promised() {
+                traffic.allow_reply(snapshot.whole.saturating_add(224))?;
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::Interrupted
-                        | io::ErrorKind::ConnectionAborted
-                        | io::ErrorKind::ConnectionReset
-                ) => {}
-            Err(e) => return Err(e),
+            match listener.accept() {
+                Ok((socket, peer)) => {
+                    if lan.is_some_and(|l| !l.allows(peer)) {
+                        continue;
+                    }
+                    let source = source(peer.ip());
+                    if !locked(desk).admit(source) {
+                        continue;
+                    }
+                    let answer = move || {
+                        let mut stream = deadline(REQUEST)
+                            .and_then(|end| Channel::new(socket, stop, traffic, end));
+                        // A malformed request or disconnected client cannot stop the listener.
+                        let answered = stream.as_mut().ok().and_then(|stream| {
+                            stream.lan = lan;
+                            snapshot.respond(stream).ok()
+                        });
+                        // Before the socket closes: the client connects again
+                        // for the next file as soon as it sees the end of this one.
+                        locked(desk).finish(source, answered);
+                        drop(stream);
+                    };
+                    let worker = thread::Builder::new()
+                        .name("gszkr-answer".into())
+                        .spawn_scoped(scope, answer);
+                    if worker.is_err() {
+                        locked(desk).finish(source, None);
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(POLL),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionAborted
+                            | io::ErrorKind::ConnectionReset
+                    ) => {}
+                Err(e) => return Err(e),
+            }
         }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn places_are_limited_in_total_and_for_one_address_or_ipv6_64(
+) -> Result<(), std::net::AddrParseError> {
+    let mut desk = Desk::default();
+    let first = source("2001:db8:1:2::1".parse()?);
+    assert_eq!(first, source("2001:db8:1:2:ffff::9".parse()?));
+    assert_ne!(first, source("2001:db8:1:3::1".parse()?));
+    assert_eq!(
+        source("::ffff:192.0.2.1".parse()?),
+        source("192.0.2.1".parse()?)
+    );
+    for _ in 0..ANSWERS_PER_SOURCE {
+        assert!(desk.admit(first));
     }
+    assert!(!desk.admit(first));
+    for host in ANSWERS_PER_SOURCE..ANSWERS {
+        assert!(desk.admit(source(format!("192.0.2.{host}").parse()?)));
+    }
+    let late = source("198.51.100.1".parse()?);
+    assert!(!desk.admit(late));
+    desk.finish(first, Some(HELLO));
+    assert!(!desk.nothing_promised());
+    assert!(desk.admit(late) && !desk.admit(first));
+    for kind in [M3, M5, M6, M51] {
+        desk.finish(late, Some(kind));
+    }
+    assert!(desk.nothing_promised());
+    assert_eq!(desk.active.len(), ANSWERS - 1);
     Ok(())
 }

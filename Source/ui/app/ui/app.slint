@@ -680,7 +680,8 @@ export component App inherits Window {
             // Another program may hold the clipboard, and on Wayland a window
             // without the focus reads nothing: then nobody knows whether the
             // words are gone. Tried again every five seconds, after an hour every minute.
-            if (words-probe.text != "" && words-probe.text != root.words-clip) {
+            // Four hours in all: the words are not kept here for ever.
+            if ((words-probe.text != "" && words-probe.text != root.words-clip) || root.words-tries >= 900) {
                 root.words-clip = "";
             }
             words-probe.text = "";

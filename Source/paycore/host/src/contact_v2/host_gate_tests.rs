@@ -400,6 +400,81 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     Ok(())
 }
 
+/// Keys in a card are the word of its sender: naming the key of somebody
+/// else's contact there must not give that contact's name away.
+#[test]
+fn a_card_naming_the_key_of_another_contact_never_gets_its_name() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "same name password";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let name_of = |key: Key| -> Result<String> {
+        let list = call("paycore.contacts.list", json!({}))?;
+        let rows = list.get("contacts").and_then(Value::as_array).ok_or("contacts")?;
+        let key = json!(hex::encode(key));
+        let row = rows.iter().find(|row| row.get("key") == Some(&key)).ok_or("contact")?;
+        let name = row.get("name").and_then(Value::as_str).ok_or("name")?;
+        Ok(name.to_owned())
+    };
+    // a key that is valid both as a Nostr key and as the signing key of a card
+    let mut known = None;
+    for n in 20..80 {
+        let key = identity(n)?.id();
+        if call("paycore.contacts.set", json!({"key":hex::encode(key),"name":"Bob"})).is_ok() {
+            known = Some(key);
+            break;
+        }
+    }
+    let known = known.ok_or("fixture key")?;
+    let mut claims = channels()?;
+    claims.signing = known;
+    let nostr = claims.nostr;
+    let forged = identity(7)?.issue(claims, Audience::Personal, 1, 0, |_| Ok(()))?;
+    call("host.contact_v2.add", json!({"link":forged.link(),"confirm_add":true}))?;
+    assert!(name_of(nostr)?.starts_with("Bob \u{b7} "));
+    // a twin saved by an earlier version is told apart when its address comes
+    call("paycore.contacts.set", json!({"key":hex::encode(nostr),"name":"Bob"}))?;
+    let link = card(7)?.link();
+    let token = call("host.contact_v2.preview", json!({"link":link}))?
+        .get("merge_token").and_then(Value::as_str).ok_or("token")?.to_owned();
+    let done = call("host.contact_v2.accept_qr",
+        json!({"link":link,"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}))?;
+    assert_eq!(done.get("connected"), Some(&json!(true)));
+    assert!(name_of(nostr)?.starts_with("Bob \u{b7} "));
+    assert_eq!(name_of(known)?, "Bob");
+    Ok(())
+}
+
+#[test]
+fn a_new_card_and_a_second_channel_of_the_same_person_keep_the_name() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "same person password";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let first = card(7)?;
+    call("host.contact_v2.accept_qr",
+        json!({"link":first.link(),"confirm_mutual":true,"confirm_upgrade":true,"password":password}))?;
+    call("host.contact_v2.enable_glaux",
+        json!({"password":password,"id":hex::encode(first.id()),"serial":"1","confirm_enable":true}))?;
+    let mut next = channels()?;
+    // twice the generator: another valid x-only key
+    next.nostr = hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5")
+        .map_err(|_| "fixture")?
+        .try_into()
+        .map_err(|_| "fixture")?;
+    let next = identity(7)?.issue(next, Audience::Personal, 1, first.serial(), |_| Ok(()))?;
+    call("host.contact_v2.add", json!({"link":next.link(),"confirm_add":true}))?;
+    let list = call("paycore.contacts.list", json!({}))?;
+    let rows = list.get("contacts").and_then(Value::as_array).ok_or("contacts")?;
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().all(|row| row.get("name") == Some(&json!("Bob"))));
+    Ok(())
+}
+
 #[test]
 fn prior_nostr_record_needs_current_merge_approval_without_modifying_the_old_entry() -> Result<()> {
     use serde_json::json;

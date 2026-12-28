@@ -52,6 +52,49 @@ pub(super) fn sharing<T>(
     })
 }
 
+fn closed(socket: &mut TcpStream) -> bool {
+    match socket.read(&mut [0; 1]) {
+        Ok(n) => n == 0,
+        Err(e) => matches!(
+            e.kind(),
+            io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted
+        ),
+    }
+}
+
+// A client that connects and says nothing holds its own place and nobody
+// else's, one address holds no more than two, and a stop waits for neither.
+#[test]
+fn a_silent_client_does_not_hold_up_the_others_or_the_stop() -> io::Result<()> {
+    let pair = release()?;
+    let (silent, stopped) = sharing(&pair, RAW, |source, _| {
+        let mut silent = local(&source, CONNECT)?;
+        let mut peer = Peer {
+            source: &source,
+            dial: local,
+            stop: &AtomicBool::new(false),
+            traffic: &Traffic::default(),
+            end: deadline(ROUND)?,
+        };
+        peer.catalog(Version::V2)?;
+        silent.set_nonblocking(true)?;
+        assert!(
+            !closed(&mut silent),
+            "the catalog waited for the silent client"
+        );
+
+        let _second = local(&source, CONNECT)?;
+        let mut third = local(&source, CONNECT)?;
+        third.set_read_timeout(Some(REQUEST / 2))?;
+        assert!(closed(&mut third), "one address took a third place");
+        assert!(!closed(&mut silent));
+        Ok((silent, Instant::now()))
+    })?;
+    assert!(stopped.elapsed() < REQUEST / 2);
+    drop(silent);
+    Ok(())
+}
+
 fn release() -> io::Result<VerifiedPair> {
     fly_chain_headers::Net::Main.enter();
     VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)

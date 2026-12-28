@@ -2048,6 +2048,9 @@ impl Host {
         }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
+            Some(_) if method == CHECKPOINTS && !window_checkpoint_action(line) => {
+                answer(&id, Err(bad_params("this checkpoint action is asked through host.*")))
+            }
             Some(wallet) => match wallet.runner.call(line) {
                 Ok(text) => Zeroizing::new(text),
                 Err(RunnerError::Busy) => answer(&id, Err(fail(-32050, "busy", ""))),
@@ -2069,6 +2072,17 @@ fn wallet_module(method: &str) -> bool {
             .iter().any(|prefix| method.starts_with(prefix))
 }
 
+const CHECKPOINTS: &str = "paycore.chain.checkpoint_control";
+
+/// The checkpoint actions the window may ask of the chain directly: the ones that name no file.
+/// Those that take or make a file go through `host.*`, which checks every path first.
+fn window_checkpoint_action(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).ok().is_some_and(|asked| {
+        matches!(asked.pointer("/params/request/action").and_then(Value::as_str), Some("status" | "tx_observation"
+            | "peers" | "gszkr" | "retry_genesis_transfer" | "ack_retired_points"))
+    })
+}
+
 /// Numeric IDs belong to the UI. The foreground service has three read-only
 /// probes with string IDs. Never pass arbitrary checkpoint actions through.
 fn background_request(method: &str, id: &Value, line: &str) -> bool {
@@ -2077,7 +2091,7 @@ fn background_request(method: &str, id: &Value, line: &str) -> bool {
         "host.status" | "host.window.suspend" | "host.unlock" | "host.lock" => true,
         "paycore.send.status" => marker.starts_with("core-payment-notice-"),
         "host.glaux.discovery_active" => marker.starts_with("core-lan-discovery-"),
-        "paycore.chain.checkpoint_control" if marker.starts_with("core-genesis-power-") => {
+        CHECKPOINTS if marker.starts_with("core-genesis-power-") => {
             serde_json::from_str::<Value>(line).ok().and_then(|v| v.get("params").cloned())
                 == Some(json!({"request":{"action":"status"}}))
         }
@@ -2245,6 +2259,25 @@ mod note_tests {
         assert!(background_request("paycore.send.status", &json!("core-payment-notice-test"), ""));
         assert!(background_request("host.glaux.discovery_active", &json!("core-lan-discovery-test"), ""));
         assert!(!background_request("paycore.send.prepare", &json!("core-payment-notice-test"), ""));
+    }
+
+    /// An action with a file reaches the chain only from the host's own methods. The last
+    /// request names the action twice: what counts is the one the chain would read.
+    #[test]
+    fn the_window_asks_the_chain_directly_only_for_actions_without_files() {
+        use super::window_checkpoint_action;
+        let asked = |action: &str| window_checkpoint_action(
+            &json!({"jsonrpc":"2.0","id":1,"method":super::CHECKPOINTS,
+                "params":{"request":{"action":action,"file_path":"x"}}}).to_string());
+        for action in ["status", "tx_observation", "peers", "gszkr", "retry_genesis_transfer", "ack_retired_points"] {
+            assert!(asked(action), "{action}");
+        }
+        for action in ["export", "import_zerorisk", "preview_waypoint", "install_waypoint", "remove_waypoint",
+            "old_search_committed", "", "Status"] {
+            assert!(!asked(action), "{action}");
+        }
+        assert!(!window_checkpoint_action(r#"{"params":{}}"#));
+        assert!(!window_checkpoint_action(r#"{"params":{"request":{"action":"status","action":"export"}}}"#));
     }
 
     /// The debug log reads the code of a refusal from the answer as the host

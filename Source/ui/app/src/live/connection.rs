@@ -426,7 +426,9 @@ impl Climb {
 
     /// The whole time of the way would not help any more.
     fn hopeless(&self, mode: Mode, now: Instant) -> bool {
-        !self.last && self.stuck_for(now) >= if self.slow || goes_slowly(mode) { STUCK_SLOW } else { STUCK }
+        // the only way is given up early for one reason: nothing at all can be reached
+        if self.last && self.trouble != Trouble::Offline { return false; }
+        self.stuck_for(now) >= if self.last || self.slow || goes_slowly(mode) { STUCK_SLOW } else { STUCK }
     }
 
     /// Nothing yet: worth trying another way beside this one.
@@ -776,6 +778,9 @@ struct Watch {
     failed: u32,
     /// The wallet left plain Tor by itself, so plain Tor may be tried again.
     from_plain: bool,
+    /// The way in use answered a check while the wallet's own Tor stayed lost:
+    /// next time the others come first.
+    answered: Option<Mode>,
     /// What was allowed when the search began: ways, "Tor is blocked".
     basis: Option<([bool; 5], bool)>,
 }
@@ -2041,7 +2046,8 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         // the way in use may only have stumbled: it is asked first
         if kind == CheckKind::Recover {
             let used = saved.as_ref().map(|(mode, _)| *mode);
-            remaining.make_contiguous().sort_by_key(|attempt| Some(attempt.mode) != used);
+            let late = used.is_some() && state.watch.answered == used;
+            remaining.make_contiguous().sort_by_key(|attempt| (Some(attempt.mode) == used) == late);
         }
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.bridge_program_failed = false;
@@ -2554,7 +2560,10 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
         // without a network the last way would not fare better than the others
         let last = check.remaining.is_empty() && check.second.is_none()
             && !(check.troubles.len() >= 2 && check.verdict() == Outcome::NoInternet);
-        if let Some(mut climb) = check.probing.as_ref().and_then(|probe| probe.climb.lock().ok()) { climb.last = last; }
+        if let Some(mut climb) = check.probing.as_ref().and_then(|probe| probe.climb.lock().ok()) {
+            // a wrong clock does not get right by waiting
+            climb.last = last && climb.trouble != Trouble::Clock;
+        }
     }
     let Some(check) = &mut state.check else { return Step::Idle };
     if check.hear_second(now) {
@@ -2662,7 +2671,7 @@ fn fetched_webtunnel(bridges: &str, fetched: Option<&str>) -> bool {
 fn watch_route(app: &App, now: Instant) {
     let lamps = app.global::<crate::ui::Lamps>();
     // one answer that did not come says nothing about Tor
-    if !lamps.get_tor_known() { return; }
+    let known = lamps.get_tor_known();
     let lost = if lamps.get_tor_lost() { Some(LOST) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
     let check = app.global::<ConnectionCheck>();
     // nothing the owner is in the middle of: a new route restarts the services
@@ -2671,10 +2680,10 @@ fn watch_route(app: &App, now: Instant) {
     let basis = (ticked_ways(app), check.get_blocked());
     let (due, off) = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let due = state.watch.due(lost, now);
+        let due = known && state.watch.due(lost, now);
         // Tor came back, the owner took over, or changed what is allowed
         let off = state.check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover)
-            && (lost.is_none() || !free || state.watch.basis != Some(basis));
+            && ((known && lost.is_none()) || !free || state.watch.basis != Some(basis));
         if !due || !free || check.get_busy() || off { return (false, off); }
         let may = state.unlocked && state.check.is_none() && state.setup.is_none() && state.startup.is_none();
         let route = state.status.as_ref().and_then(|status| match status.route {
@@ -2777,6 +2786,7 @@ fn tick_at(app: &App, now: Instant) {
                 if success.kind == CheckKind::Recover {
                     // the way in use answers to a new client: nothing better was found
                     state.outcome = None;
+                    state.watch.answered = Some(success.mode);
                     state.watch.ended(now);
                 } else {
                     state.outcome = Some(success.outcome());

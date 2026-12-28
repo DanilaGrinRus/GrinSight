@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.7 · Безопасность, поиск Tor и соты / Security, finding Tor and honeycomb buttons
+
+[Заметки к выпуску](Documents/RELEASE-0.6.7.md#ru) · [Release notes](Documents/RELEASE-0.6.7.md#en) · [v0.6.6 → v0.6.7](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7)
+
+Закрыты ошибки безопасности: чужая визитка могла сохраниться под именем вашего контакта, а кошелёк, восстановленный из слов, мог повторить прежний ключ. Кошелёк быстрее находит дорогу через Tor и сам ищет другую, если прежняя перестала отвечать. Скопированные слова остаются в буфере минуту. Кнопки стали сотами. Обновитесь.
+
+Security errors are closed: a stranger’s card could be saved under the name of your contact, and a wallet restored from its words could repeat an earlier key. The wallet finds its way through Tor faster and looks for another one by itself when Tor stops answering. Copied words stay on the clipboard for a minute. The buttons are honeycomb cells. Please update.
+
 ## 0.6.6 · Спокойная главная и калькулятор / A calmer main screen and a calculator
 
 [Заметки к выпуску](Documents/RELEASE-0.6.6.md#ru) · [Release notes](Documents/RELEASE-0.6.6.md#en) · [v0.6.5T → v0.6.6](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5T...v0.6.6)

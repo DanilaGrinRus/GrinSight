@@ -292,7 +292,7 @@ export component Btn inherits Rectangle {
         : root.interactive && touch.has-hover ? Theme.soft
         : root.kind == BtnKind.outline ? (root.raised || root.cell ? Theme.button-raised : Theme.button-fill) : transparent;
     // the frame of the focus must differ from the fill it lies on
-    private property <bool> filled: root.cell && (root.kind == BtnKind.primary || (root.kind == BtnKind.danger && root.danger-filled));
+    private property <bool> filled: root.kind == BtnKind.primary || (root.kind == BtnKind.danger && root.danger-filled);
     border-color: focus.has-focus && root.interactive ? (root.filled ? root.foreground : Theme.accent)
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
