@@ -477,7 +477,9 @@ export component SendSheet inherits Sheet {
                 manual => {
                     if root.valid-method && !root.busy && !root.retrying {
                         root.close-picker();
+                        root.as-text = root.to != -1;
                         root.to = -1;
+                        root.step = 2;
                     }
                 }
                 choose(key, tor) => {

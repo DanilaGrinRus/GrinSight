@@ -25,6 +25,10 @@ pub(crate) fn settling(watch: &BlockWatch, sync: &crate::sync::Facts, now: Insta
     chain::settling(watch, &standing(sync), now)
 }
 
+pub(crate) fn signing_soon(watch: &BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
+    chain::signing_soon(watch, &standing(sync), now)
+}
+
 pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
     chain::new_block(watch, &standing(sync), now)
 }

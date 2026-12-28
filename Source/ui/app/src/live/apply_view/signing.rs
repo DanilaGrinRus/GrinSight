@@ -4,15 +4,15 @@ use super::*;
 
 /// Whether a block is on its way in; a signature put off until then is made or given up here.
 pub(super) fn step(app: &App, view: &View) -> bool {
-    let coming = with(|f| {
+    let (coming, soon) = with(|f| {
         let now = Instant::now();
         let coming = new_block(&mut f.tip_seen, &view.sync, now);
         f.block_coming = calm_block(coming, view.signing_wait, settling(&f.tip_seen, &view.sync, now));
-        f.block_coming
+        (f.block_coming, signing_soon(&f.tip_seen, &view.sync, now))
     });
     app.set_signing_wait(view.signing_wait.words().into());
     // the wallet waits for the block; the owner need not
-    app.set_signing_soon(coming && view.signing_wait != SigningWait::Ready);
+    app.set_signing_soon(coming && soon && view.signing_wait != SigningWait::Ready);
     if let Some(deferred) = with(|f| f.deferred.clone()) {
         let sheet = app.get_sheet();
         if !with(|f| deferred.stands(sheet, f.send.as_ref(), f.invoice.as_ref())) {

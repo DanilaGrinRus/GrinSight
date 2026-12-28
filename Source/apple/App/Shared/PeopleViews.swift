@@ -89,6 +89,7 @@ struct ConversationView: View {
     @State private var error = ""
     @State private var editing = false
     /// The same words wait for the wallet's answer: they are not sent twice.
+    @State private var sending = false
     @State private var unanswered: (text: String, since: Date)?
 
     var body: some View {
@@ -201,8 +202,11 @@ struct ConversationView: View {
     }
 
     private func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let typed = draft
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, contact.active, !sending else { return }
+        sending = true
+        defer { sending = false }
         error = ""
         // the answer to the same words was lost: they may be there already
         if let unanswered, unanswered.text == text, let read = try? await session.wallet.messages(with: contact, history: session.history),
@@ -216,7 +220,8 @@ struct ConversationView: View {
         do {
             try await session.wallet.send(message: text, to: contact)
             Troubles.command("message", failed: false, now: Date())
-            draft = ""
+            // what was typed meanwhile stays
+            if draft == typed { draft = "" }
             unanswered = nil
             messages = (try? await session.wallet.messages(with: contact, history: session.history)) ?? messages
         } catch HostError.timeout {

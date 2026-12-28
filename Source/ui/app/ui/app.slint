@@ -824,6 +824,8 @@ export component App inherits Window {
 
     // A window over the main page: what is typed belongs to it, a password
     // above all, and never to the command line underneath.
+    private property <bool> scene-covered: root.private-screen || root.sheet != 0 || ConnectionCheck.center-open;
+    changed scene-covered => { Scene.covered = root.scene-covered; }
     private property <bool> dialog-open: root.secret-on-screen || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
         || Groups.open || ChatRequests.open || Settings.choose-language || ReleaseNews.menu-open || root.storage-check-open
         || ConnectionCheck.open || Onboarding.open || Onboarding.ways-open || Activity.open >= 0 || Commands.guide

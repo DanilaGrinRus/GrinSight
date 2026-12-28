@@ -30,25 +30,35 @@ fn fit_axis(start: i32, end: i32, origin: i32, size: u32, frame: u32) -> (i32, u
 }
 
 pub(crate) fn fit_on_open(window: &slint::Window) {
+    fit(window, window.size());
+}
+
+/// Gives the window this size, as far as the screen has room for it, and says the size it got.
+/// The size is told: right after a change the window itself still names the one before.
+pub(crate) fn fit(window: &slint::Window, size: PhysicalSize) -> PhysicalSize {
     if window.is_maximized() || window.is_fullscreen() {
-        return;
+        return size;
     }
     let pos = window.position();
-    let size = window.size();
     // The invisible resize border can start on a neighbouring monitor.
     let inside = PhysicalPosition::new(pos.x.saturating_add(24), pos.y.saturating_add(24));
-    let Some(area) = work_area(inside) else { return };
+    let Some(area) = work_area(inside) else {
+        if size != window.size() { window.set_size(size); }
+        return size;
+    };
     // Position is the outer origin, size is the client area. Reserve space
     // for the title and resizable borders in logical units at the current DPI.
     let frame = LogicalSize::new(24., 56.).to_physical(window.scale_factor());
     let (x, w) = fit_axis(area.left, area.right, pos.x, size.width, frame.width);
     let (y, h) = fit_axis(area.top, area.bottom, pos.y, size.height, frame.height);
-    if (w, h) != (size.width, size.height) {
-        window.set_size(PhysicalSize::new(w, h));
+    let fitted = PhysicalSize::new(w, h);
+    if fitted != window.size() {
+        window.set_size(fitted);
     }
     if (x, y) != (pos.x, pos.y) {
         window.set_position(PhysicalPosition::new(x, y));
     }
+    fitted
 }
 
 #[cfg(test)]

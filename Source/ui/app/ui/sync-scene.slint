@@ -80,7 +80,7 @@ export component PerchedBear inherits Rectangle {
     height: 38px;
     Timer {
         interval: 90ms;
-        running: root.awake && Settings.animations;
+        running: root.awake && Settings.animations && !Scene.asleep && !Scene.covered;
         triggered => { root.tick = mod(root.tick + 1, 1008); if root.scratch > 0 { root.scratch -= 1; } }
     }
     perched := Bear {
@@ -210,7 +210,7 @@ component BearHead inherits Rectangle {
     Rectangle { x: 6px; y: 7.8px; width: 2px; height: 1.6px; border-radius: 0.8px; background: Scene.fur-dark; }
 }
 
-// The tip: a flag on the peak, and three others agree about it one after another
+// The tip: a flag on the peak, and three others look at it one after another
 component PeakScene inherits Rectangle {
     in property <int> t;
     for i in 9: Rectangle {
@@ -225,7 +225,7 @@ component PeakScene inherits Rectangle {
         x: 68px + i * 15px;
         // a nod
         y: 21px + (self.since >= 0 && self.since < 8 ? 2.5px * abs(sin(45deg * self.since)) : 0px);
-        if self.since >= 4: Icon { x: 3px; y: -10px; size: 9px; stroke-width: 2.2px; tint: Theme.state-ok; sign: "M 4 13 L 10 19 L 20 6"; }
+        if self.since >= 4: Icon { x: 3px; y: -10px; size: 9px; stroke-width: 2.2px; tint: Theme.muted; sign: "M 4 13 L 10 19 L 20 6"; }
     }
 }
 
@@ -266,7 +266,10 @@ export component SyncScene inherits Rectangle {
     // times a minute, and only then is anything drawn.
     private property <int> rest;
     private property <int> scratch;
-    private property <int> pose: Scene.frozen >= 0 ? Scene.frozen : mod(root.rest, 26);
+    private property <int> gaze;
+    pure function gaze-at(pose: int) -> int {
+        return pose == 20 ? 2 : (pose >= 9 && pose < 14) || (pose >= 16 && pose < 20) ? 1 : 0;
+    }
     // 0 nothing, 1 the stage of the check, 2 the last file is taken, 3 a block falls, 4 a payment flies off
     private property <int> act;
     private property <int> step;
@@ -279,21 +282,23 @@ export component SyncScene inherits Rectangle {
     private property <bool> fits: root.room >= 118px;
     private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.step;
     out property <int> shown: root.fits ? (Scene.frozen-act > 0 ? Scene.frozen-act : root.act > 0 ? root.act : Settings.animations ? 5 : 0) : 0;
+    private property <int> found: Scene.found-turn;
     changed looking => {
-        root.step = 0;
         root.stage = Scene.stage;
-        root.act = root.looking ? 1 : root.act == 1 && Settings.animations ? 2 : 0;
+        if root.looking { root.step = 0; root.act = 1; } else if root.act == 1 { root.step = 0; root.act = 0; }
     }
+    // a check that was given up is over without the last file
+    changed found => { if root.act < 2 && Settings.animations { root.step = 0; root.act = 2; } }
     changed block => { if root.act == 0 && Settings.animations { root.step = 0; root.act = 3; } }
     changed plane => { if (root.act == 0 || root.act == 3) && Settings.animations { root.step = 0; root.act = 4; } }
-    init => { root.stage = Scene.stage; root.act = root.looking ? 1 : 0; }
+    init => { root.stage = Scene.stage; root.act = root.looking ? 1 : 0; Scene.shake = 0px; Scene.hop = 0px; }
     Timer {
-        running: root.shown == 5;
+        running: root.shown == 5 && !Scene.asleep && !Scene.covered;
         interval: root.scratch > 0 ? 110ms : 700ms;
-        triggered => { if root.scratch > 0 { root.scratch -= 1; } else { root.rest = mod(root.rest + 1, 26); } }
+        triggered => { if root.scratch > 0 { root.scratch -= 1; } else { root.rest = mod(root.rest + 1, 26); root.gaze = root.gaze-at(root.rest); } }
     }
     Timer {
-        running: root.act != 0;
+        running: root.act != 0 && root.fits && !Scene.asleep && !Scene.covered;
         interval: root.act >= 3 ? 60ms : 100ms;
         triggered => {
             root.step += 1;
@@ -325,12 +330,12 @@ export component SyncScene inherits Rectangle {
     if root.shown == 1 && root.drawn == 4: WallScene { width: 112px; height: 36px; t: root.t; }
     if root.shown == 1 && root.drawn == 5: PeakScene { width: 112px; height: 36px; t: root.t; }
     if root.shown == 5: idle-bear := Bear {
-        private property <bool> tickled: root.scratch > 0 || (Scene.frozen >= 0 && root.pose >= 100);
+        private property <bool> tickled: root.scratch > 0 || Scene.frozen >= 100;
         x: root.reach > 0px ? 7px - root.reach : 4px;
-        step: root.scratch + (root.pose >= 100 ? root.pose : 0);
+        step: root.scratch + (Scene.frozen >= 100 ? Scene.frozen : 0);
         leans: root.reach > 0px;
         scratches: self.tickled;
-        look: self.tickled ? 3 : root.pose == 20 ? 2 : (root.pose >= 9 && root.pose < 14) || (root.pose >= 16 && root.pose < 20) ? 1 : 0;
+        look: self.tickled ? 3 : Scene.frozen >= 0 ? root.gaze-at(Scene.frozen) : root.gaze;
         bear-touch := TouchArea { mouse-cursor: pointer; clicked => { root.scratch = 18; Scene.tickles += 1; } }
     }
     if root.shown == 4: PlaneScene { width: 112px; height: 36px; t: root.t; }

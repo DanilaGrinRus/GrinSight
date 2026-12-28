@@ -19,4 +19,5 @@ General Public License, version 3**; the license text is inside every package.
 | [Onest](https://github.com/google/fonts/tree/main/ofl/onest) | Onest GrinSight, static weights with tabular digits | SIL OFL 1.1 |
 | Inter, DejaVu Sans Mono | fallback symbols | SIL OFL 1.1 / Bitstream Vera license |
 | Wallet CJK | Chinese, Japanese and Korean text | SIL OFL 1.1 |
+| [OrkoSwap](https://orkoswap.io) mark | the exchange page and its card, unchanged | mark of OrkoSwap, used to name its service |
 | Other Rust crates (versions: the `Cargo.lock` files in the source) | | their own licenses |

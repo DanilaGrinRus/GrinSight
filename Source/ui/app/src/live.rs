@@ -616,7 +616,7 @@ struct Flow {
     /// The last checked block the window has seen.
     block_seen: Option<u64>,
     /// The money last shown in this opening.
-    known_balance: Option<(u64, u64, u64, bool)>,
+    known_balance: Option<fly_ui_rules::chain::Parts>,
     last_chain_refresh: Option<Instant>,
     /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,
@@ -734,8 +734,16 @@ fn file_given(app: &App, word: &str) {
 /// session cleanup, including invalidating pending callbacks. Only the
 /// worker's existing authorisations survive the loss of the foreground.
 #[cfg(target_os = "android")]
+pub(super) fn resume_android_window() {
+    let Some(app) = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref().and_then(|w| w.upgrade())) else { return };
+    app.global::<crate::ui::Scene>().set_asleep(false);
+}
+
+#[cfg(target_os = "android")]
 pub(super) fn suspend_android_window() {
     let Some(app) = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref().and_then(|w| w.upgrade())) else { return };
+    // the bear rests while nobody looks: its clock would wake the phone all day
+    app.global::<crate::ui::Scene>().set_asleep(true);
     app.invoke_clear_copied_words();
     match suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty()) {
         Suspend::Nothing => {}

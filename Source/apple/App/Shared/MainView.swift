@@ -248,11 +248,12 @@ struct HomeView: View {
 
     private func amount(_ money: Home.Balance?) -> some View {
         let covered = model.concealed && money?.visible == true
-        let text = covered ? "••••••" : money?.visible == true ? (money?.spendableText ?? "—") + " GRIN" : "—"
+        // nothing found yet: a zero, with the words below that say the search goes on
+        let text = covered ? "••••••" : money?.visible == true ? (money?.spendableText ?? "—") + " GRIN" : money == nil ? "—" : "0.00 GRIN"
         return Text(text)
             .font(.system(size: 40, weight: .bold, design: .rounded))
             .monospacedDigit()
-            .accessibilityLabel(covered ? L("Available") + " · " + L("the balance is hidden") : money?.visible == true ? L("Available") + " " + text : L("Balance unavailable"))
+            .accessibilityLabel(covered ? L("Available") + " · " + L("the balance is hidden") : money?.visible == true ? L("Available") + " " + text : money == nil ? L("Balance unavailable") : L("Looking for your GRIN"))
     }
 
     private var balance: some View {
@@ -290,6 +291,7 @@ struct HomeView: View {
                     if let kept = money.keptText { Line(L("not to be spent"), kept + " GRIN") }
                 }
             }
+            if let money, !money.visible { Hint(L("Looking for your GRIN")) }
             HStack(spacing: 8) {
                 Image(systemName: session.home.good || session.home.calm ? "checkmark.circle.fill" : "clock")
                     .foregroundStyle(session.home.good || session.home.calm ? Paint.ok : Paint.muted)

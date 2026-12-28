@@ -1042,6 +1042,7 @@ pub(super) fn clear(app: &App) {
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
+    m.set_worth_open(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
     m.set_hidden_offset(0);

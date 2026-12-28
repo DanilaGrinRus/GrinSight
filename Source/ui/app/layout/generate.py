@@ -19,7 +19,8 @@ def main(args):
     # The generator runs here. Flags for the packaged programs are not its own.
     for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTC_WORKSPACE_WRAPPER"):
         env.pop(name, None)
-    env = {k: v for k, v in env.items() if not k.startswith("CARGO_PROFILE_RELEASE_")}
+    # Slint reads switches of its own (SLINT_SCALE_FACTOR, SLINT_LIVE_PREVIEW, …): none of them is in the inputs.
+    env = {k: v for k, v in env.items() if not k.startswith(("CARGO_PROFILE_RELEASE_", "SLINT_"))}
     target = Path(env.pop("CARGO_TARGET_DIR", None) or here.parents[2] / "target").resolve() / "fly-ui-gen"
     config = env.get("GRINSIGHT_CARGO_CONFIG")
     command = ["cargo", "build", "--release", "--locked", "--offline", "--quiet",

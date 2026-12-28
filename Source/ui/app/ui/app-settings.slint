@@ -436,7 +436,7 @@ export component SettingsSheet inherits Sheet {
         || (Glaux.enabled && Glaux.route != "i2p");
     // A setting that the owner has changed stays in sight
     private property <bool> changed-any: Settings.by-hand || !Settings.auto-finalize-contacts || !Settings.compare-new || Settings.notices-muted
-        || Settings.screenshots-allowed || ConnectionCheck.blocked || Settings.renderer-software
+        || (Settings.screenshots-switch && !Settings.screenshots-allowed) || ConnectionCheck.blocked || Settings.renderer-software
         || (root.live && (Settings.till-enabled || Settings.miner-enabled || Settings.other-coins-enabled));
     private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
@@ -528,7 +528,7 @@ export component SettingsSheet inherits Sheet {
                     if !Settings.auto-finalize-contacts: SwitchRow { title: @tr("Confirm contacts' replies automatically"); on: false; toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); } }
                     if !Settings.compare-new: SwitchRow { title: @tr("Compare the check code with a new contact"); on: false; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
                     if Settings.notices-muted: SwitchRow { title: @tr("Notices on"); on: false; toggled(v) => { Settings.notices-muted = !v; Settings.save(); } }
-                    if Settings.screenshots-switch && Settings.screenshots-allowed: SwitchRow { title: @tr("Allow screenshots"); on: true; toggled(v) => { Settings.screenshots-allowed = v; Settings.save(); } }
+                    if Settings.screenshots-switch && !Settings.screenshots-allowed: SwitchRow { title: @tr("Allow screenshots"); on: false; toggled(v) => { Settings.screenshots-allowed = v; Settings.save(); } }
                     if ConnectionCheck.available && ConnectionCheck.blocked: SwitchRow { title: @tr("Start with bridges where Tor is blocked"); on: true; toggled(v) => { ConnectionCheck.choose(v, false); } }
                     if Settings.renderer-available && Settings.renderer-software: LinkRow { title: @tr("Rendering"); value: @tr("Without GPU"); clicked => { root.category = SettingsCategory.appearance; root.asked = true; } }
                 }

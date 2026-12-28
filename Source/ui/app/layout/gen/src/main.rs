@@ -77,7 +77,9 @@ fn main() -> Result<()> {
     let seen = parts.join(format!("inputs-{style}.txt"));
     let own = inputs::hash(&fs::read(env::current_exe()?)?);
     let now = format!("generator {own:016x}\n{}", inputs::list(&app, audit)?);
-    if !divide && fs::read_to_string(&seen).is_ok_and(|old| old == now) {
+    // A release does not take the word of a file that git does not know: it is written anew.
+    let release = env::var_os("GRINSIGHT_RELEASE_SOURCE_TREE").is_some_and(|tree| !tree.is_empty());
+    if !divide && !release && fs::read_to_string(&seen).is_ok_and(|old| old == now) {
         println!("{style}: unchanged {:.1}s", start.elapsed().as_secs_f32());
         return Ok(());
     }
@@ -282,6 +284,8 @@ impl Division {
         }
         let text: String = self.leader.iter().map(|(n, g)| format!("{n} {g}\n")).collect();
         write(&parts.join("plan.txt"), &text)?;
+        // the other styles were written for the division before
+        for style in STYLES { let _ = fs::remove_file(parts.join(format!("inputs-{style}.txt"))); }
         // Generated code: built for size in a release, without debug data
         // and without rustc's per-item memory in development.
         const FROM: &str = "# fly-ui-gen writes from here\n";

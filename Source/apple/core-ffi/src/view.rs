@@ -5,7 +5,7 @@
 use crate::calls::{address_view, flag, hex, hex32, list, nano, shown, text, Answer};
 use fly_safe_display::{address, address_of_key, amount, foreign_line, recipient, Recipient, NAME_CHARS};
 use fly_ui_rules::approval;
-use fly_ui_rules::chain::{self, Behind, BlockWatch, Mark, SigningWait, Standing};
+use fly_ui_rules::chain::{self, Behind, BlockWatch, Mark, Parts, SigningWait, Standing};
 use fly_ui_rules::channel::Reach;
 use fly_ui_rules::coverage::Coverage;
 use fly_ui_rules::payment::{hidden, op_time, to_self, FoundRow, FoundState, IncomingRow, IncomingState, Need, PastRow, Return, SendRow, SendState, Tone};
@@ -77,32 +77,19 @@ impl Memory {
     }
 }
 
-/// The wallet's money in one answer: spendable, reserved, maturing, marked
-/// "not to be spent", and whether the search for old money still runs.
-#[derive(Clone, Copy)]
-struct Balance {
-    spendable: u64,
-    reserved: u64,
-    immature: u64,
-    kept: u64,
-    incomplete: bool,
+fn read_parts(value: &Value) -> Option<Parts> {
+    Some(Parts {
+        spendable: nano(value, "spendable").ok()?,
+        reserved: nano(value, "reserved").ok()?,
+        immature: nano(value, "immature").ok()?,
+        kept: nano(value, "kept").unwrap_or(0),
+        incomplete: value.get("incomplete")?.as_bool()?,
+    })
 }
 
-impl Balance {
-    fn read(value: &Value) -> Option<Self> {
-        Some(Self {
-            spendable: nano(value, "spendable").ok()?,
-            reserved: nano(value, "reserved").ok()?,
-            immature: nano(value, "immature").ok()?,
-            kept: nano(value, "kept").unwrap_or(0),
-            incomplete: value.get("incomplete")?.as_bool()?,
-        })
-    }
-
-    fn write(self) -> Value {
-        json!({ "spendable": self.spendable.to_string(), "reserved": self.reserved.to_string(), "immature": self.immature.to_string(),
-            "kept": self.kept.to_string(), "incomplete": self.incomplete })
-    }
+fn write_parts(parts: Parts) -> Value {
+    json!({ "spendable": parts.spendable.to_string(), "reserved": parts.reserved.to_string(), "immature": parts.immature.to_string(),
+        "kept": parts.kept.to_string(), "incomplete": parts.incomplete })
 }
 
 /// `status`: `host.status`; `chain`: `paycore.wallet.chain_status`;
@@ -138,21 +125,18 @@ pub(crate) fn home(args: &Value) -> Answer {
     let steady = memory.synced && (coming || chain::between_checks(&said, ready, covers(said.selected), since_checked));
     let current = status.is_some() && status_answered && ready && said.at_tip() && covers(said.selected);
 
-    let fresh = answer.get("balance").and_then(Balance::read);
+    let fresh = answer.get("balance").and_then(read_parts);
     let searching = fresh.is_some_and(|b| b.incomplete)
         || part("search").and_then(|s| s.get("state")).and_then(Value::as_str) == Some("reading");
-    let balance = fresh.or_else(|| memory.checked.as_ref().and_then(Balance::read).filter(|_| steady && !searching));
-    if current && !searching {
-        if let Some(fresh) = fresh {
-            memory.checked_at = Some(now);
-            memory.checked = Some(fresh.write());
-        }
-    }
+    // the same rule as in the other window: a shown amount leaves only for another or for a checked zero
+    let balance = chain::money_shown(fresh, memory.checked.as_ref().and_then(read_parts), current);
+    if current && !searching && fresh.is_some() { memory.checked_at = Some(now); }
+    let shown = balance.filter(|b| b.any() || chain::visible_amount(0, current, steady || memory.synced, searching));
+    if let Some(shown) = shown { memory.checked = Some(write_parts(shown)); }
     let money = balance.map(|b| {
-        let visible = chain::visible_amount(b.spendable, current, steady, searching);
-        let total = b.spendable.saturating_add(b.reserved).saturating_add(b.immature).saturating_add(b.kept);
+        let total = b.total();
         json!({
-            "visible": visible, "current": current, "height": said.wallet,
+            "visible": shown.is_some(), "current": current, "height": said.wallet,
             "spendable": b.spendable.to_string(),
             "spendable_text": amount(b.spendable), "total_text": amount(total),
             "reserved_text": (b.reserved > 0).then(|| amount(b.reserved)),
@@ -180,7 +164,7 @@ pub(crate) fn home(args: &Value) -> Answer {
         "good": good, "calm": mark.calm() && memory.synced && !searching, "searching": searching,
         "gauge": scale.map(|(from, to, share)| json!({ "from": from, "to": to, "share": share })),
         "balance": money,
-        "wait": wait.code(), "soon": coming && wait != SigningWait::Ready,
+        "wait": wait.code(), "soon": coming && wait != SigningWait::Ready && chain::signing_soon(&memory.watch, &said, now),
         "not_sent": layer.get("problem").and_then(Value::as_str).is_some_and(chain::not_sent),
         "height": said.wallet, "k_conf": number(answer, "k_conf"),
         "memory": memory.write(),

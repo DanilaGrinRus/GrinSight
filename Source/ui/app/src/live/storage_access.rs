@@ -77,14 +77,18 @@ fn apply(app: &App, report: &Value) -> Option<()> {
     Some(())
 }
 
-/// The folder to show for a line of the lists on the screen: the folder itself
-/// or the one a file is in. A path that is not in a list opens nothing.
+/// Whether this path stands in the lists on the screen. Another one opens nothing.
 #[cfg(not(target_os = "android"))]
-fn place(app: &App, asked: &str) -> Option<std::path::PathBuf> {
+fn listed(app: &App, asked: &str) -> bool {
     use slint::Model;
-    let known = !asked.is_empty() && (app.get_files_path() == asked || app.get_guard_path() == asked
-        || app.get_storage_check_rows().iter().any(|row| row.path == asked));
-    let path = known.then(|| std::path::Path::new(asked).canonicalize().ok())??;
+    !asked.is_empty() && (app.get_files_path() == asked || app.get_guard_path() == asked
+        || app.get_storage_check_rows().iter().any(|row| row.path == asked))
+}
+
+/// The folder to show for a path: the folder itself or the one a file is in.
+#[cfg(not(target_os = "android"))]
+fn place(asked: &str) -> Option<std::path::PathBuf> {
+    let path = std::path::Path::new(asked).canonicalize().ok()?;
     if path.is_dir() { Some(path) } else { path.parent().map(std::path::Path::to_path_buf) }
 }
 
@@ -95,9 +99,12 @@ fn wire_places(app: &App) {
     let weak = app.as_weak();
     settings.on_open_place(move |asked| {
         let Some(app) = weak.upgrade() else { return };
-        if !place(&app, asked.as_str()).is_some_and(super::checkpoint::open_folder) {
-            app.set_storage_check_result(tr("Could not open the folder.", "Не удалось открыть папку.").into());
-        }
+        let say = |app: &App, opened: bool| app.global::<crate::ui::Settings>().set_place_error(
+            if opened { "" } else { tr("Could not open the folder.", "Не удалось открыть папку.") }.into());
+        if !listed(&app, asked.as_str()) { return say(&app, false); }
+        // a folder on a drive that does not answer must not hold the window
+        let asked = asked.to_string();
+        spawn(&app, move || place(&asked).is_some_and(super::checkpoint::open_folder), move |app, opened| say(app, opened));
     });
 }
 
@@ -145,18 +152,18 @@ mod tests {
         let file = inside.join("vault");
         std::fs::write(&file, b"x")?;
         let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
-        assert_eq!(place(&app, &text(&inside)), None, "no list on the screen");
+        assert!(!listed(&app, &text(&inside)), "no list on the screen");
         app.set_files_path(text(&inside).into());
         app.set_storage_check_rows(model(vec![
             StorageAccessRow { path: text(&file).into(), caption: "file".into() },
             StorageAccessRow { path: text(&dir.path().join("gone")).into(), caption: "gone".into() },
         ]));
         let whole = inside.canonicalize()?;
-        assert_eq!(place(&app, &text(&inside)), Some(whole.clone()));
-        assert_eq!(place(&app, &text(&file)), Some(whole), "a file is shown in its folder");
-        for odd in [text(dir.path()), text(&dir.path().join("gone")), String::new(), "calc.exe".into()] {
-            assert_eq!(place(&app, &odd), None, "{odd}");
-        }
+        assert!(listed(&app, &text(&inside)) && listed(&app, &text(&file)));
+        assert_eq!(place(&text(&inside)), Some(whole.clone()));
+        assert_eq!(place(&text(&file)), Some(whole), "a file is shown in its folder");
+        for odd in [text(dir.path()), String::new(), "calc.exe".into()] { assert!(!listed(&app, &odd), "{odd}"); }
+        assert_eq!(place(&text(&dir.path().join("gone"))), None);
         Ok(())
     }
 }

@@ -635,8 +635,13 @@ fn a_new_block_leaves_the_money_and_the_words_as_they_were() -> Result<(), Box<d
     apply(&app, view(Some("behind"), 19, 20, zero));
     assert!(!money.get_known() && !settled() && money.get_looking());
     assert_eq!(app.get_balance().as_str(), amount(0), "a zero with a search beside it, not a dash");
+    let found = || app.global::<crate::ui::Scene>().get_found_turn();
+    // a round in which nobody answered is not the end of the search
+    apply(&app, View { signing_wait: SigningWait::Ready, ..View::default() });
+    assert!(money.get_looking() && found() == 0);
     apply(&app, view(Some("at_tip"), 20, 20, zero));
     assert!(money.get_known() && app.get_verified_good());
+    assert_eq!(found(), 1, "now it is found out");
     let said = app.get_balance();
     assert!(!money.get_looking());
     let blocks = || app.global::<crate::ui::Scene>().get_block_turn();
