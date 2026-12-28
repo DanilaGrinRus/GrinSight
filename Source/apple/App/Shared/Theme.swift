@@ -158,6 +158,11 @@ extension View {
         background(Paint.card, in: RoundedRectangle(cornerRadius: radius)).overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Paint.line))
     }
 
+    /// The frame of something that waits for the owner.
+    func panelled() -> some View {
+        padding(14).frame(maxWidth: .infinity, alignment: .leading).carded(radius: 12)
+    }
+
     /// The whole window in one theme, whatever the system has.
     func themed(_ tint: Tint) -> some View {
         let palette = Palette.of(tint)

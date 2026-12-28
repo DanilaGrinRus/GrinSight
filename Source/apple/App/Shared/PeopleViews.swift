@@ -13,7 +13,7 @@ struct PeopleView: View {
 
     var body: some View {
         @Bindable var session = session
-        SideBySide {
+        ListAndDetail(isOpen: Binding(get: { session.contact(session.chosenContact) != nil }, set: { if !$0 { session.chosenContact = nil } })) {
             VStack(spacing: 0) {
                 List(shown, selection: $session.chosenContact) { contact in
                     HStack {
@@ -27,8 +27,10 @@ struct PeopleView: View {
                         Spacer()
                         if let count = session.unread[contact.key], count > 0 { Text(verbatim: String(count)).font(.caption.bold()) }
                     }
-                    .tag(contact.key)
+                    .choice(contact.key, $session.chosenContact)
+                    .pageRow()
                 }
+                .pageList()
                 .searchable(text: $search, prompt: Text(L("Find")))
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
@@ -43,7 +45,7 @@ struct PeopleView: View {
                         }
                     }
                     ErrorLine(text: error)
-                    HStack {
+                    Row {
                         Button(L("Add a contact")) { adding = true }
                         Button(L("Groups") + (session.groups.unread > 0 ? " · " + String(session.groups.unread) : "")) { session.sheet = .groups }
                         Menu(L("More")) {
@@ -61,7 +63,8 @@ struct PeopleView: View {
                 }
                 .padding(12)
             }
-            .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
+            .contactsSize()
+        } detail: {
             if let contact = session.contact(session.chosenContact) {
                 ConversationView(contact: contact).id(contact.key)
             } else {
@@ -93,13 +96,13 @@ struct ConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            Row {
                 VStack(alignment: .leading) {
                     Text(contact.name.text).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     if contact.name.suspicious { Hint(L("Look-alike or hidden letters in this name: compare the address.")) }
                     if contact.leftAddress { Hint(Say.leftAddress) }
                 }
-                Spacer()
+                Gap()
                 Button(L("Send GRIN")) { session.sheet = .send(Session.SendStart(contact: contact.key)) }.disabled(!contact.active || contact.leftAddress)
                 Button { session.sheet = contact.isGlaux ? .mail(contact) : .mailOffer(contact, nil) } label: { Text(verbatim: "GlauxMail") }
                 Button(L("Contact")) { editing = true }
@@ -159,7 +162,7 @@ struct ConversationView: View {
                 Hint(L("waiting for payment"))
                 WorkButton(L("Cancel the request"), prominent: false) { await answer(ask, "cancelled") }
             } else {
-                HStack {
+                Row {
                     Button(L("Pay")) { session.sheet = .send(Session.SendStart(contact: contact.key, amount: ask.exact)) }.disabled(!contact.active || contact.leftAddress)
                     WorkButton(L("Decline"), prominent: false) { await answer(ask, "declined") }
                 }
@@ -247,14 +250,14 @@ struct ContactView: View {
             if contact == nil {
                 CardField { dismiss() }
                 Divider()
-                TextField(L("Message key"), text: $npub).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField(L("Message key"), text: $npub).textFieldStyle(.roundedBorder).plainField()
             } else if let npub = contact?.npub {
                 HStack {
                     Text(npub).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     CopyButton(text: npub)
                 }
             }
-            TextField(L("Wallet address (optional)"), text: $address).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Wallet address (optional)"), text: $address).textFieldStyle(.roundedBorder).plainField()
             ErrorLine(text: error)
             WorkButton(L("Save")) { await save() }
             if let contact {
@@ -267,7 +270,7 @@ struct ContactView: View {
                 BlockButton(contact: contact)
                 if removing {
                     Hint(L("The conversation with this contact is deleted too."))
-                    HStack {
+                    Row {
                         WorkButton(L("Delete the contact")) { await remove(contact) }
                         Button(L("Back")) { removing = false }
                     }
@@ -294,7 +297,7 @@ struct ContactView: View {
             WorkButton(L("Show six words"), prominent: false) { await show(contact) }
         } else {
             Text(words.joined(separator: " – ")).font(.title3.bold()).textSelection(.enabled)
-            HStack {
+            Row {
                 WorkButton(L("Six words match")) { await mark(contact, true) }
                 WorkButton(L("They differ"), prominent: false) { await mark(contact, false) }
             }

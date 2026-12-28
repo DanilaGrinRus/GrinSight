@@ -151,7 +151,7 @@ struct PointsView: View {
                     ? L("Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block.", spaced(proof))
                     : L("Matching the chain with the zero-knowledge proof up to block {}.", spaced(proof)))
             }
-            saving
+            if !Platform.isPhone { saving }
             if session.network == .main { Divider(); bringing }
             if !note.isEmpty { Text(note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             ErrorLine(text: error)
@@ -165,7 +165,7 @@ struct PointsView: View {
 
     @ViewBuilder private var saving: some View {
         Hint(points.height != nil ? L("Only verified public files are included. Each proof is a separate file.") : L("Saving will be available after the wallet verifies a checkpoint."))
-        HStack {
+        Row {
             WorkButton(L("Save all checkpoints")) { await save(points.all) }
             Button(L("Save selectively")) { picking.toggle() }
         }
@@ -188,7 +188,7 @@ struct PointsView: View {
             Hint(chosen.isBundle
                 ? L("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
                 : L("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."))
-            HStack {
+            Row {
                 WorkButton(L("Verify and import checkpoint")) { await bring(chosen) }
                 Button(L("Cancel")) { self.chosen = nil }
             }
@@ -250,7 +250,7 @@ struct PointsView: View {
     private func confirm(_ question: String, _ yes: String, failure: String? = nil, _ action: @escaping @MainActor () async throws -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(question).fixedSize(horizontal: false, vertical: true)
-            HStack {
+            Row {
                 WorkButton(yes) {
                     await act(failure, action)
                     asks = nil
@@ -280,7 +280,7 @@ struct PointsView: View {
         note = ""
         var paths: [String] = []
         for ending in bundle ? ["gsz"] : ["gsz", "gsk51"] {
-            guard let path = await Platform.chooseFile(ending: ending) else { return }
+            guard let path = await Platform.chooseFile(ending: ending, wholeSet: bundle) else { return }
             paths.append(path)
         }
         do { chosen = try Rules.pointFiles(paths, bundle: bundle) } catch { self.error = Say.point(import: error) }
@@ -362,7 +362,7 @@ private struct SharePoints: View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(L("This device’s IP address and port from 1024 to 65535"), text: $listen).textFieldStyle(.roundedBorder)
             Hint(L("This opens a listening port to share verified public checkpoints. Other devices can see your IP address."))
-            HStack {
+            Row {
                 WorkButton(L("Enable sharing")) {
                     guard Rules.isListenAddress(listen) else { return error = L("Select a specific local IP and a port from 1024 to 65535.") }
                     await turn(.at(listen))
@@ -429,8 +429,8 @@ struct PointRows: View {
             VStack(alignment: .leading, spacing: 8) {
                 Hint(L("Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."))
                 Text(folder).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                HStack {
-                    Button(L("Open folder")) { if !Platform.open(folder: folder, inside: session.profile) { error = L("Could not open the folder. Copy the path to open it yourself.") } }
+                Row {
+                    if !Platform.isPhone { Button(L("Open folder")) { if !Platform.open(folder: folder, inside: session.profile) { error = L("Could not open the folder. Copy the path to open it yourself.") } } }
                     WorkButton(L("Got it"), prominent: false) {
                         do {
                             try await session.wallet.tookRetiredPoint()

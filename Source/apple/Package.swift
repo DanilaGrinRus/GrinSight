@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .systemLibrary(name: "CGrinSight", path: "core-ffi/include"),
         .target(name: "GrinSightKit", dependencies: ["CGrinSight"], path: "GrinSightKit/Sources"),
-        .executableTarget(name: "GrinSight", dependencies: ["GrinSightKit"], path: "App", sources: ["Shared", "macOS"]),
+        .executableTarget(name: "GrinSight", dependencies: ["GrinSightKit"], path: "App", exclude: ["iOS"], sources: ["Shared", "macOS"]),
         .testTarget(name: "GrinSightKitTests", dependencies: ["GrinSightKit"], path: "GrinSightKit/Tests",
                     resources: [.copy("Fixtures")]),
     ],

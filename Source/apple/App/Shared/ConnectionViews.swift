@@ -12,13 +12,13 @@ struct ConnectionChoice: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L("How should the wallet go online?")).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Hint(L("You can change this later under Connection."))
-                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay.") + " " + Say.servicesToo, prominent: true) {
+                option(L("Tor for payments"), Say.torForPayments + " " + Say.servicesToo, prominent: true) {
                     await session.choose(.torForPayments)
                 }
                 option(L("everything through Tor"), L("Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded."), prominent: false) {
                     await session.prove(everything: true)
                 }
-                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text.") + " " + Say.servicesToo, prominent: false) {
+                option(L("Work without Tor"), Say.withoutTor + " " + Say.servicesToo, prominent: false) {
                     await session.choose(.direct)
                 }
                 option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), prominent: false) {
@@ -39,14 +39,35 @@ struct ConnectionChoice: View {
                 Text(title).fontWeight(.semibold)
                 Hint(about)
             }
-            Spacer()
+            Gap()
             WorkButton(L("Choose"), prominent: prominent) { error = await choose() ?? "" }
         }
     }
 }
 
 extension Say {
-    static var servicesToo: String { L("The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off under Connection.") }
+    // what each way shows to others
+    static var torForPayments: String {
+        Platform.isPhone ? L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this phone, not whom you pay.")
+            : L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay.")
+    }
+    static var withoutTor: String {
+        Platform.isPhone ? L("The fastest way. Nodes, relays and services see the address of this phone. Payments go by contact or by text.")
+            : L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text.")
+    }
+    static var goingDirect: String {
+        Platform.isPhone ? L("Nodes, relays and services will see the address of this phone. Payments to your address over Tor will not arrive.")
+            : L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.")
+    }
+    static var goingHalf: String {
+        Platform.isPhone ? L("Nodes and relays will see the address of this phone. Payments to addresses still go over Tor.")
+            : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor.")
+    }
+
+    static var servicesToo: String {
+        Platform.hasExchange ? L("The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off under Connection.")
+            : L("The board, if it is on, will connect directly too and see your IP. You can turn it off under Connection.")
+    }
 }
 
 extension Session {
@@ -98,7 +119,7 @@ struct ConnectionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 FourStates()
-                HStack {
+                Row {
                     if broken { Button(L("Fix it")) { everything = true }.buttonStyle(.main) }
                     Button(L("All details")) { everything = true }
                     Button(L("Problems") + (session.troubles.active > 0 ? " · " + String(session.troubles.active) : "")) { session.sheet = .troubles }
@@ -132,9 +153,9 @@ struct ConnectionView: View {
                 }
                 if let asking {
                     Hint(asking == .direct
-                        ? L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.") + " " + Say.servicesToo
-                        : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor.") + " " + Say.servicesToo)
-                    HStack {
+                        ? Say.goingDirect + " " + Say.servicesToo
+                        : Say.goingHalf + " " + Say.servicesToo)
+                    Row {
                         WorkButton(L("Confirm the choice")) {
                             error = await session.choose(asking) ?? ""
                             self.asking = nil

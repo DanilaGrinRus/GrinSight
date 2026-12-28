@@ -22,6 +22,7 @@ final class TorSetup {
     init(_ session: Session) {
         self.session = session
         options.blocked = session.settings["tor_blocked"] == "on"
+        options.ways.formIntersection(Platform.ways)
     }
 
     var isRunning: Bool {
@@ -179,7 +180,7 @@ struct TorCheckView: View {
                 Text(Say.progress(run)).fixedSize(horizontal: false, vertical: true)
                 ProgressView(value: run.share).frame(maxWidth: 360)
                 Hint(L("{} s of {} s", String(run.seconds), String(run.limit)))
-                HStack {
+                Row {
                     Button(L("Next way")) { TorCheck.skip() }
                     Button(L("Cancel")) { tor.stop() }
                 }
@@ -207,8 +208,8 @@ struct WaysView: View {
     var body: some View {
         @Bindable var tor = session.tor
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(L("Start with bridges where Tor is blocked"), isOn: Binding(get: { tor.options.blocked }, set: { tor.remember(blocked: $0) }))
-            ForEach([TorWay.tor, .webtunnel, .obfs4, .snowflake, .meek]) { way in
+            if Platform.ways.contains(.obfs4) { Toggle(L("Start with bridges where Tor is blocked"), isOn: Binding(get: { tor.options.blocked }, set: { tor.remember(blocked: $0) })) }
+            ForEach([TorWay.tor, .webtunnel, .obfs4, .snowflake, .meek].filter { Platform.ways.contains($0) }) { way in
                 Toggle(way == .tor ? L("Tor directly") : Say.way(way), isOn: Binding(
                     get: { tor.options.ways.contains(way) },
                     set: { if $0 { tor.options.ways.insert(way) } else { tor.options.ways.remove(way) } }))
@@ -234,12 +235,14 @@ struct BridgesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(L("Bridges"), selection: $way) {
-                ForEach(TorWay.allCases) { Text($0 == .tor ? L("Tor without bridges") : Say.way($0)).tag($0) }
+                ForEach(Platform.ways) { Text($0 == .tor ? L("Tor without bridges") : Say.way($0)).tag($0) }
             }
             if way.takesLines {
                 TextField(L("Bridge lines, one a line"), text: $lines, axis: .vertical)
-                    .lineLimit(3...8).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
-                Hint(L("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."))
+                    .lineLimit(3...8).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).plainField()
+                Hint(Platform.ways.contains(.obfs4)
+                    ? L("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again.")
+                    : L("Only plain Tor bridges work on this phone: an address and a fingerprint. Lines with obfs4, Snowflake or WebTunnel need a program that is not in this version."))
             }
             ForEach(Measure.bridges(TorCheck.Choice(way: way, lines: lines))) { bridge($0) }
             ErrorLine(text: error)
@@ -251,12 +254,12 @@ struct BridgesView: View {
     }
 
     private func bridge(_ bridge: Measure.Bridge) -> some View {
-        HStack {
+        Row {
             VStack(alignment: .leading, spacing: 2) {
                 Text(bridge.label).lineLimit(1)
                 if let said = times[bridge.line] { Hint(said) }
             }
-            Spacer()
+            Gap()
             if measuring == bridge.line {
                 ProgressView().controlSize(.small)
                 Button(L("Cancel")) { Measure.stop() }
@@ -333,7 +336,7 @@ struct SetupCard: View {
             Text(tor.isRunning ? L("Checking the connection…") : L("No connection")).font(.headline)
             TorCheckView()
             if !tor.isRunning {
-                HStack {
+                Row {
                     WorkButton(L("Check again")) { await again() }.disabled(tor.options.ways.isEmpty)
                     Button(L("Enter a new bridge…")) { session.page = .connection }
                     WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }

@@ -23,9 +23,11 @@ RULES = (
     (r"\btry!|\bas!|\bfatalError\s*\(|\bpreconditionFailure\s*\(|\bunsafeBitCast\b", "an unexpected answer is said, not a crash", ()),
     (r"\b(?:Text|Button|Label|Toggle|Picker|TextField|SecureField|Section|ProgressView|DisclosureGroup|LabeledContent|navigationTitle|accessibilityLabel|Hint)\(\s*\"",
      "words go through L()", ()),
-    (r"^\s*import (?!Foundation$|SwiftUI$|AppKit$|Observation$|Darwin$|os$|UniformTypeIdentifiers$|UserNotifications$|CoreImage\.CIFilterBuiltins$|Security$|CGrinSight$|GrinSightKit$)\w",
+    (r"^\s*import (?!Foundation$|SwiftUI$|AppKit$|Observation$|Darwin$|os$|UniformTypeIdentifiers$|UserNotifications$|CoreImage\.CIFilterBuiltins$|Security$|UIKit$|CGrinSightHost$|CGrinSight$|GrinSightKit$)\w",
      "no module that ADR-073 does not name", ()),
     (r"^\s*import Security\b|\bSecItem\w+\(", "the Keychain is asked in one place (ADR-074)", ("GrinSightKit/Sources/KeychainVault.swift",)),
+    (r"^\s*import UIKit\b", "what only a phone has lies in one folder", ("App/iOS/GrinSightApp.swift", "App/iOS/Platform.swift")),
+    (r"^\s*import CGrinSightHost\b|\bgs_host_\w+\(", "the wallet inside the program is started in one place", ("GrinSightKit/Sources/EmbeddedHost.swift",)),
     (r"\?[^\n]*\s:\s(?:try|await)\b|\?\?\s*(?:try|await)\b", "the compiler takes no try or await to the right of an operator", ()),
     (r"DEVELOPMENT_TEAM|PROVISIONING_PROFILE|[A-Z]:\\\\Users|/Users/\w+", "no identity and no personal path", ()),
 )

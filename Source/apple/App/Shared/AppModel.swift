@@ -66,24 +66,16 @@ final class AppModel {
 
     // ----- start and end
 
-    /// The folder with the wallet's programs, inside the bundle.
-    static var programs: URL {
-        let program = Bundle.main.executableURL ?? URL(fileURLWithPath: ProcessInfo.processInfo.arguments.first ?? "/")
-        return program.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("bin", isDirectory: true)
-    }
-
     func start() async {
         guard phase == .starting else { return }
         choiceGone = false
         do {
-            let programs = Self.programs
-            // an old folder can be moved to its present name here: off the window's thread
-            let place = try await Task.detached { try Place.open(programs: programs) }.value
+            let place = try await Task.detached { try Platform.findPlace() }.value
             self.place = place
             let saved = (try? place.settings()) ?? [:]
             if let language = saved["lang"].flatMap(Language.init(rawValue:)) { use(language) }
             tint = Tint(saved: saved)
-            loginNote = notice(place.notice)
+            loginNote = Platform.startNote ?? notice(place.notice)
             let list = try place.wallets()
             wallets = list
             await run(list.chosen)
@@ -132,7 +124,7 @@ final class AppModel {
         var started: HostProcess?
         do {
             let launch = try place.launch(number)
-            let process = try HostProcess(program: place.host, arguments: launch.arguments)
+            let process = try Platform.startWallet(place, arguments: launch.arguments)
             started = process
             await process.client.start()
             let wallet = Wallet(host: process.client)
@@ -308,6 +300,53 @@ final class AppModel {
         }
     }
 
+    // ----- a phone puts the window away
+
+    /// The wallet did not say that this window is shut out: the next look at
+    /// the screen starts it anew.
+    @ObservationIgnored private var mustRestart = false
+    /// Counts what `leaveScreen` saw: a page empties its fields then.
+    private(set) var departures = 0
+
+    /// The window left the screen. What it showed goes at once, and the
+    /// password is asked again; the wallet itself keeps what was agreed to
+    /// (`host.window.suspend`, as on Android). What was copied stays: it is
+    /// copied for another program. Gives the part that waits for the wallet.
+    func leaveScreen() -> Task<Void, Never>? {
+        departures += 1
+        switch phase {
+        case .starting, .broken: return nil
+        case .create, .restore:
+            // words and passwords typed or shown; a wallet already made shows
+            // its words again with its password
+            dropBackup()
+            phase = .locked
+            return nil
+        case .locked:
+            // an unlocking under way is let finish, and locked right after it
+            if isUnlocking { openingCancelled = true }
+            return nil
+        case .opening, .open:
+            attempt += 1
+            isUnlocking = false
+            close(keepingCopied: true)
+            phase = .locked
+            guard let wallet else { return nil }
+            busy = true
+            let turn = generation
+            return Task {
+                do { try await wallet.leaveScreen() } catch { if turn == generation { mustRestart = true } }
+                if turn == generation { busy = false }
+            }
+        }
+    }
+
+    func returnToScreen() async {
+        guard mustRestart else { return }
+        mustRestart = false
+        await run(current)
+    }
+
     /// Ends the wallet process and starts it anew; the password is asked again.
     func restart() async {
         close()
@@ -351,16 +390,14 @@ final class AppModel {
     /// Looking through folders can take a while: off the window's thread.
     func search() async throws -> [Place.Found] {
         // without the folder chosen earlier the search starts from the usual one
-        let programs = Self.programs
-        guard let place = try place ?? (choiceGone ? Place.open(programs: programs, usual: true) : nil) else { return [] }
+        guard let place = try place ?? (choiceGone ? Platform.findPlace(usual: true) : nil) else { return [] }
         return try await Task.detached { try place.search() }.value
     }
 
     /// The wallet process ends first: it holds the folder it runs in. Then the
     /// place is found anew, by the choice that was just remembered.
     func take(_ found: Place.Found) async -> String {
-        let programs = Self.programs
-        guard phase == .locked || choiceGone, !busy, let place = place ?? (try? Place.open(programs: programs, usual: true)) else { return "" }
+        guard phase == .locked || choiceGone, !busy, let place = place ?? (try? Platform.findPlace(usual: true)) else { return "" }
         busy = true
         await stop()
         var why = ""
@@ -378,10 +415,10 @@ final class AppModel {
         return why
     }
 
-    private func close() {
+    private func close(keepingCopied: Bool = false) {
         session?.end()
         session = nil
-        Platform.clearCopied()
+        if !keepingCopied { Platform.clearCopied() }
     }
 
     /// The owner deleted the open wallet: only the empty place is left.
@@ -393,8 +430,14 @@ final class AppModel {
 
     // ----- a new wallet
 
-    func startCreate() { if phase == .locked, !hasProfile { loginError = ""; phase = .create } }
-    func startRestore() { if phase == .locked, !hasProfile { loginError = ""; phase = .restore } }
+    func startCreate() { begin(.create) }
+    func startRestore() { begin(.restore) }
+
+    private func begin(_ next: Phase) {
+        guard phase == .locked, !hasProfile else { return }
+        loginError = Platform.refusesNewWallet ?? ""
+        if loginError.isEmpty { phase = next }
+    }
 
     /// The next free place, for one more wallet.
     func addWallet() async {
@@ -415,6 +458,8 @@ final class AppModel {
         let list = try await wallet.create(password: password, network: network, words: words, allowShort: allowShort)
         hasProfile = true
         made.insert(profile)
+        // the window left the screen meanwhile: the password shows the words again
+        guard phase == .create else { return password.wipe() }
         backup = Backup(words: list, password: password)
     }
 

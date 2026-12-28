@@ -84,7 +84,7 @@ struct Panel<Content: View>: View {
                     .padding(20)
             }
         }
-        .frame(minWidth: 440, idealWidth: 520, minHeight: 360, idealHeight: 560)
+        .panelSize()
         .foregroundStyle(palette.text)
         .background(Backdrop())
     }
@@ -189,7 +189,7 @@ struct PasswordField: View {
     var body: some View {
         SecureField(title, text: $text)
             .textFieldStyle(.roundedBorder)
-            .autocorrectionDisabled()
+            .secretField()
             .onSubmit(onSubmit)
     }
 }

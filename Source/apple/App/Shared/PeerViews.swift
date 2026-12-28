@@ -24,7 +24,7 @@ struct PeersView: View {
                     Spacer()
                     Button(revealed ? L("Hide addresses") : L("Show addresses")) { Task { await read(.look, reveal: !revealed) } }
                 }
-                HStack {
+                Row {
                     Picker(L("Sort"), selection: $column) { ForEach(Peers.Column.allCases, id: \.self) { Text(title($0)).tag($0) } }.fixedSize()
                     Button { turned.toggle() } label: { Image(systemName: turned ? "arrow.up" : "arrow.down") }.accessibilityLabel(L("Sort"))
                 }
@@ -46,8 +46,8 @@ struct PeersView: View {
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 8) {
                     Hint(L("Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."))
-                    TextField(text: $targets, prompt: Text(verbatim: "….onion:3414"), axis: .vertical) { Text(verbatim: ".onion") }.labelsHidden().lineLimit(2...8).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                    HStack {
+                    TextField(text: $targets, prompt: Text(verbatim: "….onion:3414"), axis: .vertical) { Text(verbatim: ".onion") }.labelsHidden().lineLimit(2...8).textFieldStyle(.roundedBorder).plainField()
+                    Row {
                         WorkButton(L("Apply"), prominent: false) { await read(.onions(targets), reveal: true) }.disabled(targets.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         WorkButton(L("Clear"), prominent: false) {
                             targets = ""

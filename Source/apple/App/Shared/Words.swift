@@ -90,7 +90,25 @@ enum Say {
     static func error(_ error: any Error) -> String {
         if let error = error as? HostError { return host(error) }
         if let error = error as? RuleError { return rule(error) }
+        if let error = error as? DeviceKeyError { return key(error) }
+        if let error = error as? HostStartError, error == .stillEnding { return L("The wallet before it is still closing. Wait a little and try again.") }
         return L("The wallet refused")
+    }
+
+    /// So many seconds as "1:05".
+    static func span(_ seconds: UInt64) -> String {
+        let rest = seconds % 60
+        return String(seconds / 60) + ":" + (rest < 10 ? "0" : "") + String(rest)
+    }
+
+    /// Nothing is started without the key, and no refusal makes a new one.
+    static func key(_ error: DeviceKeyError) -> String {
+        switch error {
+        case .locked: return L("Unlock the phone and open the wallet again.")
+        case .damaged: return L("The key of this phone in the Keychain is damaged. It was left as it is.")
+        case .noRandomness: return L("The system gave no random numbers for the key of this phone.")
+        case .refused(let code): return L("The Keychain refused the key of this phone (code {}).", String(code))
+        }
     }
 
     static func rule(_ error: RuleError) -> String {

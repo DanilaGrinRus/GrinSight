@@ -180,7 +180,7 @@ private struct NostrCopySection: View {
     @ViewBuilder private var off: some View {
         if asking {
             Hint(L("The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."))
-            HStack {
+            Row {
                 WorkButton(L("Turn the copy on")) { await run(.on) }
                 Button(L("Cancel")) { asking = false }
             }
@@ -191,7 +191,7 @@ private struct NostrCopySection: View {
         if leaving {
             Hint(L("Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."))
             if copy.found > 0 { Hint(L("The copy holds contacts that are not in the book: they will be gone with it.")) }
-            HStack {
+            Row {
                 WorkButton(L("Turn the copy off")) { await run(.off) }
                 Button(L("Cancel")) { leaving = false }
             }

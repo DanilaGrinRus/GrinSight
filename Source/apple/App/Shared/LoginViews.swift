@@ -72,7 +72,7 @@ struct LoginView: View {
             if !model.loginNote.isEmpty { Hint(model.loginNote) }
             if model.hasProfile {
                 PasswordField(L("Password"), text: $password) { unlock() }
-                HStack {
+                Row {
                     Button(L("Unlock")) { unlock() }
                         .buttonStyle(.main)
                         .disabled(password.isEmpty || model.busy)
@@ -82,9 +82,9 @@ struct LoginView: View {
                 ErrorLine(text: model.loginError)
                 if model.guardRefused { guardQuestion }
             } else {
-                Text(L("There is no wallet on this computer yet."))
+                Text(Platform.isPhone ? L("There is no wallet on this phone yet.") : L("There is no wallet on this computer yet."))
                 ErrorLine(text: model.loginError)
-                HStack {
+                Row {
                     Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
                     Button(L("Restore from words")) { model.startRestore() }
                 }
@@ -94,9 +94,12 @@ struct LoginView: View {
                 ForEach(Language.allCases) { Text($0.title).tag($0) }
             }
             .frame(maxWidth: 260)
-            ArchivedWallets()
-            FoundWallets()
+            if !Platform.isPhone {
+                ArchivedWallets()
+                FoundWallets()
+            }
         }
+        .onChange(of: model.departures) { password = "" }
     }
 
     @ViewBuilder private var walletPicker: some View {
@@ -161,7 +164,7 @@ private struct ArchivedWallets: View {
                     Toggle(Words.date(wallet.changed, time: true) + (wallet.network == .test ? " · Testnet" : "") + " · " + wallet.archive,
                            isOn: Binding(get: { picked.contains(wallet.id) }, set: { on in if on { picked.insert(wallet.id) } else { picked.remove(wallet.id) } }))
                 }
-                HStack {
+                Row {
                     WorkButton(L("Bring back the ticked")) { await bring(list.filter { picked.contains($0.id) }) }.disabled(picked.isEmpty)
                     WorkButton(L("Bring back all"), prominent: false) { await bring(list) }
                 }
@@ -200,7 +203,7 @@ private struct FoundWallets: View {
                         if one.state == "ready" {
                             if asking == one.id {
                                 Hint(L("Move this wallet and its protection into the new folder?"))
-                                HStack {
+                                Row {
                                     WorkButton(L("Move")) { await take(one) }
                                     Button(L("Cancel")) { asking = nil }
                                 }
@@ -263,7 +266,9 @@ struct CreateView: View {
 
     var body: some View {
         Front(title: L("New wallet")) {
-            Hint(L("The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."))
+            Hint(Platform.isPhone ? L("The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back.")
+                : L("The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."))
+            if let note = Platform.backupNote { Hint(note) }
             NewPassword(first: $first, second: $second, allowShort: $allowShort)
             Picker(L("Your recovery words"), selection: $count) {
                 Text(L("24 words")).tag(24)
@@ -272,7 +277,7 @@ struct CreateView: View {
             }
             NetworkPicker(network: $network)
             ErrorLine(text: error)
-            HStack {
+            Row {
                 WorkButton(L("Create a wallet")) { await create() }
                 Button(L("Back")) { model.back() }.disabled(model.busy)
             }
@@ -336,10 +341,10 @@ struct BackupView: View {
             ForEach(Array(backup.asked.enumerated()), id: \.offset) { index, number in
                 TextField(L("Word No. {}", String(number)), text: $typed[index])
                     .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
+                    .plainField()
             }
             ErrorLine(text: error)
-            HStack {
+            Row {
                 WorkButton(L("Check")) { await confirm() }
                 Button(L("Show the words again")) {
                     error = ""
@@ -380,7 +385,7 @@ struct RestoreView: View {
             TextField(L("Your recovery words"), text: $words, axis: .vertical)
                 .lineLimit(3...6)
                 .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
+                .plainField()
                 .privateScreen()
             let hints = WordList.complete(words)
             if !hints.isEmpty {
@@ -401,7 +406,7 @@ struct RestoreView: View {
                 PasswordField(L("File password"), text: $copyPassword)
             }
             ErrorLine(text: error)
-            HStack {
+            Row {
                 WorkButton(L("Restore a wallet from words")) { await restore() }
                 Button(L("Back")) { model.back() }.disabled(model.busy)
             }

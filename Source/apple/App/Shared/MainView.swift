@@ -37,6 +37,7 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
+#if os(macOS)
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
@@ -53,36 +54,9 @@ struct MainView: View {
             .scrollContentBackground(.hidden)
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
             .safeAreaInset(edge: .bottom) { foot }
-        } detail: {
-            VStack(spacing: 0) {
-                if !session.note.isEmpty { noteLine }
-                NoticeBar()
-                if session.connection?.isPending == true, session.connection?.asked == false {
-                    ConnectionChoice()
-                } else {
-                    detail
-                }
-            }
-            .background(Backdrop())
-            .navigationTitle((session.page ?? .home).title)
-        }
+        } detail: { PageView(page: session.page ?? .home) }
         .sheet(item: $session.sheet) { SheetView(sheet: $0) }
         .sheet(item: $switching) { SwitchView(slot: $0) }
-    }
-
-    @ViewBuilder private var detail: some View {
-        switch session.page ?? .home {
-        case .home: HomeView()
-        case .payments: PaymentsView()
-        case .people: PeopleView()
-        case .board: BoardView()
-        case .till: TillView()
-        case .payouts: PayoutsView()
-        case .exchange: ExchangeView()
-        case .copies: CopiesView()
-        case .connection: ConnectionView()
-        case .settings: SettingsView()
-        }
     }
 
     private var foot: some View {
@@ -91,7 +65,7 @@ struct MainView: View {
                 Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.accessibilityLabel(L("Wallet"))
             } else { Text(model.currentTitle).font(.callout.bold()).lineLimit(1) }
             if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(Paint.warn) }
-            HStack {
+            Row {
                 Button { session.sheet = .notices } label: { Label(session.notices.unread > 0 ? String(session.notices.unread) : L("Notices"), systemImage: "bell") }
                     .accessibilityLabel(L("Notification history") + " · " + String(session.notices.unread))
                 Button { session.sheet = .help } label: { Label(L("Help"), systemImage: "questionmark.circle") }
@@ -101,6 +75,47 @@ struct MainView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
+    }
+}
+#endif
+
+/// One page with what is said over it.
+struct PageView: View {
+    @Environment(Session.self) private var session
+    let page: Page
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !session.note.isEmpty { noteLine }
+            NoticeBar()
+            if session.connection?.isPending == true, session.connection?.asked == false {
+                ConnectionChoice()
+            } else {
+                contents
+            }
+        }
+        .background(Backdrop())
+        .navigationTitle(page.title)
+    }
+
+    @ViewBuilder private var contents: some View {
+        switch page {
+        case .home: HomeView()
+        case .payments: PaymentsView()
+        case .people: PeopleView()
+        case .board: BoardView()
+        case .till: TillView()
+        case .payouts: PayoutsView()
+        case .exchange:
+            #if os(macOS)
+            ExchangeView()
+            #else
+            EmptyView()
+            #endif
+        case .copies: CopiesView()
+        case .connection: ConnectionView()
+        case .settings: SettingsView()
+        }
     }
 
     private var noteLine: some View {
@@ -115,7 +130,7 @@ struct MainView: View {
 }
 
 /// Another wallet, with its password: the open one is locked first.
-private struct SwitchView: View {
+struct SwitchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let slot: Place.Slot
@@ -191,7 +206,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Paint.muted).carded()
                 balance
-                HStack {
+                Row {
                     Button { session.sheet = .send(Session.SendStart()) } label: { Label(L("Send"), systemImage: "arrow.up.right") }
                         .buttonStyle(.main)
                     Button { session.sheet = .receive } label: { Label(L("Receive"), systemImage: "arrow.down.left") }
@@ -238,7 +253,7 @@ struct HomeView: View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("The wallet is simpler now. Everything it had is in the detailed view.")).fixedSize(horizontal: false, vertical: true)
-                HStack {
+                Row {
                     Button(L("Bring back the detailed view")) { session.save("view", "detailed") }
                     Button(L("Got it")) { session.save("view", "simple") }
                 }
@@ -357,7 +372,7 @@ struct ApprovalRow: View {
                 Text(who).fontWeight(.semibold)
                 Hint(what)
             }
-            Spacer()
+            Gap()
             WorkButton(L("Look")) { await session.open(approval) }
             WorkButton(L("Decline"), prominent: false) { await decline() }
         }
@@ -401,7 +416,7 @@ struct NeedRow: View {
                 Text(need.name ?? (need.code == "confirm" ? L("Recipient") : L("Payment"))).fontWeight(.semibold)
                 Hint(what)
             }
-            Spacer()
+            Gap()
             switch need.code {
             case "confirm": Button(L("Review and confirm")) { session.sheet = .confirm(op: need.op, reply: nil) }.buttonStyle(.main)
             case "reply":
@@ -426,7 +441,7 @@ struct Card<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) { content }
+        Row(alignment: .center, spacing: 12) { content }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .carded(radius: 12)
@@ -512,7 +527,8 @@ struct PaymentsView: View {
                 WorkButton(L("Save the payments to a file"), prominent: false) { await save() }.disabled(shown.isEmpty || session.historyStale)
                 ErrorLine(text: error)
             }
-            List(shown) { PaymentRow(payment: $0) }
+            List(shown) { PaymentRow(payment: $0).pageRow() }
+                .pageList()
                 .overlay { if shown.isEmpty { Text(L("No payments yet")).foregroundStyle(Paint.muted) } }
         }
         .padding(16)

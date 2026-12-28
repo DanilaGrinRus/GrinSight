@@ -221,7 +221,7 @@ final class Session {
         while !ended {
             poked = false
             await read(first: false)
-            if !ended { updates.look(connection: connection, verified: home.good) }
+            if !ended, Platform.hasUpdates { updates.look(connection: connection, verified: home.good) }
             // three seconds, or at once after something the owner did
             for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
         }
@@ -307,6 +307,7 @@ final class Session {
             switch page {
             case .till: return settings["till"] == "on" || taking?.till == true
             case .payouts: return settings["miner"] == "on" || taking?.payouts == true
+            case .exchange: return Platform.hasExchange
             default: return true
             }
         }
@@ -366,8 +367,9 @@ final class Session {
     var settingsWindow: SettingsView.Window?
 
     func setting(_ window: SettingsView.Window) {
+        let wasOpen = sheet != nil
         show(.settings)
-        settingsWindow = window
+        Platform.afterSheet(wasOpen) { [weak self] in self?.settingsWindow = window }
     }
 
     /// After a wait: `window` is what `sheet?.id` was before it. Another window
@@ -616,7 +618,10 @@ final class Session {
         refresh()
     }
 
-    func wish(directServices: Bool) { servicesWished = directServices ? Wallet.Wishes() : nil }
+    func wish(directServices: Bool) {
+        servicesWished = directServices ? Wallet.Wishes() : nil
+        if !Platform.hasExchange { forgetExchangeWish() }
+    }
 
     /// The owner turns the exchange off: the word given with the route is over.
     func forgetExchangeWish() { servicesWished?.exchange = false }

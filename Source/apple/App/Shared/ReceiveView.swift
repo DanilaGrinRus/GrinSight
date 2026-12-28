@@ -26,11 +26,12 @@ struct ReceiveView: View {
                     Spacer()
                 }
                 AddressView(address: address)
+                if Platform.isPhone { ShareLink(item: address.full) { Label(L("Share"), systemImage: "square.and.arrow.up") } }
             } else {
                 Hint(L("address unavailable"))
             }
             state
-            HStack {
+            Row {
                 Button(L("Ask for GRIN")) { asking.toggle() }
                 Button(L("Payment text")) { session.sheet = .read("") }
             }
@@ -71,6 +72,7 @@ struct ReceiveView: View {
     private var ask: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField(L("Amount, GRIN"), text: $typedAmount)
+                .amountField()
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: typedAmount) { _, typed in
                     let limited = Rules.limited(typed: typed)

@@ -30,7 +30,7 @@ struct IntroductionRow: View {
                 Text(introduction.name).fontWeight(.semibold)
                 Hint(introduction.isReply ? L("Your card was answered") : L("Wants to be in your contacts"))
             }
-            Spacer()
+            Gap()
             WorkButton(L("Look")) { await session.open(introduction) }
         }
     }
@@ -43,7 +43,7 @@ struct RequestsRow: View {
     var body: some View {
         Card {
             Text(L("Chat requests") + " · " + String(count)).fontWeight(.semibold)
-            Spacer()
+            Gap()
             Button(L("Look")) { session.sheet = .requests }.buttonStyle(.main)
         }
     }
@@ -136,7 +136,7 @@ struct RequestsView: View {
         .pickerStyle(.segmented).labelsHidden()
         if let asked {
             if !requests.incoming.isEmpty { Hint(L("This will clear pending incoming requests.")) }
-            HStack {
+            Row {
                 WorkButton(L("Confirm")) {
                     // only the requests on the page are agreed to
                     let shown = requests.incoming
@@ -155,7 +155,7 @@ struct RequestsView: View {
             Text(row.npub).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
             if !row.text.isEmpty { Text(row.text).fixedSize(horizontal: false, vertical: true) }
             if let address = row.address { AddressView(address: address) } else { Hint(L("Chat only, no address")) }
-            HStack {
+            Row {
                 WorkButton(L("Accept")) { await act { try await session.wallet.answer(row, .accept) } }
                 WorkButton(L("Decline"), prominent: false) { await act { try await session.wallet.answer(row, .decline) } }
                 WorkButton(L("Block sender"), prominent: false) { await act { try await session.wallet.answer(row, .block) } }

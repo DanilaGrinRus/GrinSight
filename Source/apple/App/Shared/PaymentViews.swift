@@ -87,6 +87,7 @@ struct SendView: View {
             recipient.disabled(replacing != nil)
             // the sum of a deal is paid as it was agreed on
             TextField(L("Amount, GRIN"), text: $typedAmount)
+                .amountField()
                 .textFieldStyle(.roundedBorder)
                 .disabled(start.deal != nil)
                 .onChange(of: typedAmount) { _, typed in
@@ -208,7 +209,7 @@ struct SendView: View {
     private var addressField: some View {
         TextField(way == .byHand ? L("Recipient's address (optional)") : L("Recipient's address"), text: $typedAddress)
             .textFieldStyle(.roundedBorder)
-            .autocorrectionDisabled()
+            .plainField()
             .font(.system(.body, design: .monospaced))
     }
 
@@ -412,7 +413,7 @@ struct ConfirmView: View {
                 if !session.home.ready { Hint(Say.wait(session.home.wait)) }
                 ErrorLine(text: error)
                 if !unsure {
-                    HStack {
+                    Row {
                         Button(working ? L("Confirming…") : L("Confirm and send")) { Task { await confirm() } }
                             .buttonStyle(.main)
                             .controlSize(.large)
@@ -525,8 +526,9 @@ struct PassOnView: View {
             .frame(maxHeight: 130)
             .padding(8)
             .carded(radius: 8)
-            HStack {
+            Row {
                 CopyButton(text: text.text)
+                if Platform.isPhone { ShareLink(item: text.text) { Label(L("Share"), systemImage: "square.and.arrow.up") } }
                 Button(L("Save to a file")) { Task { await save() } }
                 Button(showCode ? L("Hide the QR code") : L("Show the QR code")) { showCode.toggle() }
             }
@@ -539,7 +541,7 @@ struct PassOnView: View {
             if text.answer != .none {
                 Divider()
                 TextField(answerTitle, text: $answer, axis: .vertical)
-                    .lineLimit(3...6).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
+                    .lineLimit(3...6).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).plainField()
                 ErrorLine(text: error)
                 WorkButton(L("Next")) { await take() }
             }
@@ -645,7 +647,7 @@ struct IncomingView: View {
             if let address = incoming.address { AddressView(address: address) }
             Hint(L("Accepting costs nothing. The money arrives when the sender confirms the payment and it is in a block."))
             ErrorLine(text: error)
-            HStack {
+            Row {
                 WorkButton(L("Accept")) { await accept() }
                 if let approval { WorkButton(L("Decline"), prominent: false) { await decline(approval) } }
             }
@@ -802,8 +804,8 @@ struct ReadView: View {
         Panel(title: L("Paste a text")) {
             Hint(L("A Slatepack, a payment request, an invoice or an address. The wallet reads it and shows the payment before you confirm anything."))
             TextField(L("paste the BEGINSLATEPACK… ENDSLATEPACK. text here"), text: $text, axis: .vertical)
-                .lineLimit(6...14).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
-            HStack {
+                .lineLimit(6...14).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).plainField()
+            Row {
                 WorkButton(L("Next")) { await session.open(text: text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button(L("Paste")) { if let pasted = Platform.pasted() { text = pasted } }
                 Button(L("From a file")) { Task { if let read = await Platform.readText() { text = read } } }
@@ -960,7 +962,7 @@ struct PaymentView: View {
         if asked == key {
             VStack(alignment: .leading, spacing: 8) {
                 Hint(why)
-                HStack {
+                Row {
                     WorkButton(title) {
                         await action()
                         asked = ""

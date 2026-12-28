@@ -215,12 +215,6 @@ extension Say {
     }
 
     static func side(_ buy: Bool) -> String { buy ? L("Buy") : L("Sell") }
-
-    /// So many seconds as "1:05".
-    static func span(_ seconds: UInt64) -> String {
-        let rest = seconds % 60
-        return String(seconds / 60) + ":" + (rest < 10 ? "0" : "") + String(rest)
-    }
 }
 
 /// OrkoSwap: the market, an order, the owner's own, and moving GRIN there and
@@ -811,7 +805,7 @@ private struct AccountPart: View {
             } else {
                 Text(L("Sign in to OrkoSwap")).font(.headline)
                 Hint(L("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."))
-                TextField(L("Exchange username"), text: $name).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField(L("Exchange username"), text: $name).textFieldStyle(.roundedBorder).plainField()
                 PasswordField(L("Exchange password"), text: $password)
                 PasswordField(L("2FA code"), text: $code)
                 Toggle(L("Remember exchange login"), isOn: $remember)
@@ -882,12 +876,5 @@ private struct AccountPart: View {
         defer { for bytes in [user, secret, second] { bytes.wipe() } }
         let keep = remember
         await model.act(session) { try await session.wallet.signIn(name: user, password: secret, code: second, remember: keep) }
-    }
-}
-
-extension View {
-    /// The frame of something that waits for the owner.
-    func panelled() -> some View {
-        padding(14).frame(maxWidth: .infinity, alignment: .leading).carded(radius: 12)
     }
 }

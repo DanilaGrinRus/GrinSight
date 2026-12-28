@@ -228,7 +228,7 @@ struct TroubleLine: View {
                     Text(Say.trouble(kind).title).fontWeight(.semibold)
                     if session.troubles.active > 1 { Hint(L("and {} more", String(session.troubles.active - 1))) }
                 }
-                Spacer()
+                Gap()
                 Button(L("Look")) { session.sheet = .troubles }
             }
         }

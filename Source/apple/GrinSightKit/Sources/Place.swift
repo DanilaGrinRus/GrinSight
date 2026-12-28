@@ -29,10 +29,23 @@ public struct Place: Sendable, Equatable {
     /// to its present name, when that is due, happens here, before a start.
     /// `usual`: as if no other folder had been chosen, to search from there.
     public static func open(programs: URL, usual: Bool = false) throws -> Place {
-        let read = try Rules.call("place.open", ["programs": .string(programs.path), "usual": .bool(usual)])
+        try Place(opened: try Rules.call("place.open", ["programs": .string(programs.path), "usual": .bool(usual)]))
+    }
+
+    /// The place on a phone: one folder of the program's own container. The
+    /// wallet and its helpers are inside the program and only named here.
+    public static func container(_ folder: URL) throws -> Place {
+        let programs = folder.appendingPathComponent("built-in", isDirectory: true)
+        return try Place(opened: try Rules.call("place.container", ["folder": .string(folder.path), "programs": .string(programs.path)]))
+    }
+
+    private init(opened read: JSONValue) throws {
         guard let host = read["host"].filled, let first = read["first"].filled else { throw RuleError("layout") }
-        return Place(host: URL(fileURLWithPath: host), folder: read["folder"].string ?? "", notice: read["notice"].string,
-                     first: first, base: read["base"].array.compactMap(\.string))
+        self.host = URL(fileURLWithPath: host)
+        self.first = first
+        folder = read["folder"].string ?? ""
+        notice = read["notice"].string
+        base = read["base"].array.compactMap(\.string)
     }
 
     /// Gives up the choice of another folder. No folder is touched.

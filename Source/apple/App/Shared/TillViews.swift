@@ -132,7 +132,7 @@ struct TillView: View {
             }
             .pickerStyle(.segmented)
         }
-        TextField(rates.market.map { L("Price, {}", $0.asset) } ?? L("Sum, GRIN"), text: $typed).textFieldStyle(.roundedBorder).font(.title2)
+        TextField(rates.market.map { L("Price, {}", $0.asset) } ?? L("Sum, GRIN"), text: $typed).amountField().textFieldStyle(.roundedBorder).font(.title2)
         if rates.market != nil && !typed.isEmpty { Hint(price.map { $0.text + " GRIN · " + worth } ?? L("There is no fresh rate for this sum.")) }
         TextField(L("What for (the buyer sees it)"), text: $comment).textFieldStyle(.roundedBorder)
         WorkButton(L("Show to the buyer")) { await make() }.disabled(typed.isEmpty || session.address == nil)
@@ -150,7 +150,7 @@ struct TillView: View {
                 Hint(L("A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."))
                 if session.taking?.payouts == true { Hint(L("Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off.")) }
                 PasswordField(L("Wallet password"), text: $password)
-                HStack {
+                Row {
                     WorkButton(L("Turn on")) {
                         let secret = taken($password)
                         defer { secret.wipe() }
@@ -201,7 +201,7 @@ struct TillView: View {
                 WorkButton(L("Open the order again"), prominent: false) { await change { try await session.wallet.reopenOrder(order) } }
                 Hint(L("If the buyer has not paid, open the order again. A payment that comes late is not lost."))
             }
-            HStack {
+            Row {
                 if order.standing.code == "open" { WorkButton(L("Close with no payment"), prominent: false) { await change { try await session.wallet.closeOrder(order) } } }
                 Button(L("Next order")) {
                     shown = nil

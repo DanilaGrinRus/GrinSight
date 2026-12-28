@@ -17,7 +17,9 @@ struct HelpView: View {
     @Environment(Session.self) private var session
     @State private var open: Int? = 0
 
-    private var topics: [Topic] {
+    private var topics: [Topic] { Self.all(session).filter { Platform.hasExchange || $0.go != .exchange } }
+
+    private static func all(_ session: Session) -> [Topic] {
         [
             Topic(id: 0, title: L("Is my wallet ready?"),
                   answer: L("The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."),
@@ -43,9 +45,10 @@ struct HelpView: View {
             Topic(id: 7, title: L("Where are my payments?"),
                   answer: L("Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."),
                   action: L("All payments"), go: .payments),
-            Topic(id: 8, title: L("Board and exchange"),
-                  answer: L("Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."),
-                  action: L("Board and exchange"), go: .board),
+            Topic(id: 8, title: Platform.hasExchange ? L("Board and exchange") : L("Board"),
+                  answer: Platform.hasExchange ? L("Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details.")
+                      : L("Open the board from the main screen. Each listing has its own keys. You choose when to share your contact details."),
+                  action: Platform.hasExchange ? L("Board and exchange") : L("Board"), go: .board),
             Topic(id: 9, title: L("Exchange via OrkoSwap"),
                   answer: L("OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."),
                   action: "OrkoSwap", go: .exchange),
@@ -120,7 +123,7 @@ struct CommandView: View {
     var body: some View {
         Panel(title: L("Find or do")) {
             TextField(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), text: $text)
-                .textFieldStyle(.roundedBorder).font(.title3).focused($focused).autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder).font(.title3).focused($focused).plainField()
                 .onSubmit { if let first = hits.first { pick(first.id) } }
             ForEach(hits) { hit in
                 Button { pick(hit.id) } label: {
@@ -176,7 +179,8 @@ struct CommandView: View {
         case .nothing: break
         }
         var hits: [Hit] = []
-        let read = Rules.command(typed, names: names)
+        // the words for a part that is not in this program open nothing
+        let read = Rules.command(typed, names: names).flatMap { $0.place == "exchange" && !Platform.hasExchange ? nil : $0 }
         if let read { hits.append(Hit(id: "run", title: says(read), note: L("opens the window to check it"))) }
         if read?.place != "send", read?.place != "invoice", let index = Rules.named(typed, names: names) {
             hits.append(Hit(id: "pay:" + session.contacts[index].key, title: names[index], note: L("pay")))
@@ -185,6 +189,8 @@ struct CommandView: View {
         let places = Self.places
         let titles = Dictionary(places.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         for id in Rules.places(typed, titles: titles) where id != read?.place && hits.count < 8 {
+            if id == "exchange", !Platform.hasExchange { continue }
+            if id == "updates", !Platform.hasUpdates { continue }
             if id == "till", !session.pages.contains(.till) { continue }
             if id == "miner", !session.pages.contains(.payouts) { continue }
             if let place = places.first(where: { $0.id == id }) { hits.append(place) }

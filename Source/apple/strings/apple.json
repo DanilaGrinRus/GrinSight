@@ -19,6 +19,16 @@
     "tr": "Slatepack, ödeme isteği, fatura ya da adres. Cüzdan onu okur ve siz izin vermeden önce ödemeyi gösterir.",
     "zh": "Slatepack、付款请求、账单或地址。钱包会先读取并显示付款，之后才由您批准。"
   },
+  "A backup of the iPhone does not keep the wallet. Write down the words and save a copy.": {
+    "de": "Ein Backup des iPhones sichert die Wallet nicht. Schreiben Sie die Wörter auf und speichern Sie eine Kopie.",
+    "es": "La copia de seguridad del iPhone no guarda el monedero. Anota las palabras y guarda una copia.",
+    "fr": "La sauvegarde de l’iPhone ne conserve pas le portefeuille. Notez les mots et enregistrez une copie.",
+    "ja": "iPhone のバックアップにウォレットは保存されません。単語を書き留め、コピーを保存してください。",
+    "ko": "iPhone 백업에는 지갑이 저장되지 않습니다. 단어를 적어 두고 사본을 저장하세요.",
+    "ru": "Резервная копия iPhone не сохраняет кошелёк. Запишите слова и сохраните копию.",
+    "tr": "iPhone yedeği cüzdanı saklamaz. Kelimeleri yazın ve bir kopya kaydedin.",
+    "zh": "iPhone 的备份不会保存钱包。请抄写恢复词并保存一份副本。"
+  },
   "A payment confirmed now waits until Tor works again. To send it now, choose another connection for the wallet first.": {
     "de": "Eine jetzt genehmigte Zahlung wartet, bis Tor wieder funktioniert. Um sie sofort zu senden, wählen Sie zuerst eine andere Verbindung für die Wallet.",
     "es": "Un pago autorizado ahora espera a que Tor vuelva a funcionar. Para enviarlo ya, elige antes otra conexión para el monedero.",
@@ -409,6 +419,16 @@
     "tr": "Gizlenen ödemeler: {}",
     "zh": "已隐藏付款：{}"
   },
+  "Hidden while the screen is recorded or shared.": {
+    "de": "Verborgen, solange der Bildschirm aufgezeichnet oder geteilt wird.",
+    "es": "Oculto mientras se graba o se comparte la pantalla.",
+    "fr": "Masqué tant que l’écran est enregistré ou partagé.",
+    "ja": "画面の収録中や共有中は表示されません。",
+    "ko": "화면을 녹화하거나 공유하는 동안 숨겨집니다.",
+    "ru": "Скрыто, пока экран записывается или показывается на другом устройстве.",
+    "tr": "Ekran kaydedilirken veya paylaşılırken gizlenir.",
+    "zh": "录屏或共享屏幕时隐藏。"
+  },
   "Hide finished payments from the list": {
     "de": "Abgeschlossene Zahlungen in der Liste ausblenden",
     "es": "Ocultar los pagos terminados de la lista",
@@ -709,6 +729,16 @@
     "tr": "Düğümler ve relays bu bilgisayarın adresini görecek. Adreslere ödemeler yine Tor üzerinden gider.",
     "zh": "节点和 relays 将看到这台电脑的地址。发往地址的付款仍通过 Tor。"
   },
+  "Nodes and relays will see the address of this phone. Payments to addresses still go over Tor.": {
+    "de": "Knoten und Relays sehen dann die Adresse dieses Telefons. Zahlungen an Adressen gehen weiterhin über Tor.",
+    "es": "Los nodos y los relays verán la dirección de este teléfono. Los pagos a direcciones siguen yendo por Tor.",
+    "fr": "Les nœuds et les relays verront l’adresse de ce téléphone. Les paiements aux adresses passent toujours par Tor.",
+    "ja": "ノードと relays にこのスマートフォンのアドレスが見えるようになります。アドレスへの支払いは引き続き Tor 経由です。",
+    "ko": "노드와 relays가 이 휴대전화의 주소를 보게 됩니다. 주소로 보내는 결제는 계속 Tor로 갑니다.",
+    "ru": "Узлы и реле увидят адрес этого телефона. Платежи на адреса по-прежнему идут через Tor.",
+    "tr": "Düğümler ve relays bu telefonun adresini görecek. Adreslere ödemeler yine Tor üzerinden gider.",
+    "zh": "节点和 relays 将看到这部手机的地址。发往地址的付款仍通过 Tor。"
+  },
   "Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.": {
     "de": "Knoten, Relays und Dienste sehen dann die Adresse dieses Computers. Zahlungen über Tor an Ihre Adresse kommen nicht an.",
     "es": "Los nodos, los relays y los servicios verán la dirección de este ordenador. Los pagos por Tor a tu dirección no llegarán.",
@@ -718,6 +748,16 @@
     "ru": "Узлы, реле и службы увидят адрес этого компьютера. Платежи на ваш адрес через Tor приходить не будут.",
     "tr": "Düğümler, relays ve hizmetler bu bilgisayarın adresini görecek. Tor üzerinden adresinize yapılan ödemeler gelmeyecek.",
     "zh": "节点、relays 和服务将看到这台电脑的地址。通过 Tor 发往您地址的付款将无法到达。"
+  },
+  "Nodes, relays and services will see the address of this phone. Payments to your address over Tor will not arrive.": {
+    "de": "Knoten, Relays und Dienste sehen dann die Adresse dieses Telefons. Zahlungen über Tor an Ihre Adresse kommen nicht an.",
+    "es": "Los nodos, los relays y los servicios verán la dirección de este teléfono. Los pagos por Tor a tu dirección no llegarán.",
+    "fr": "Les nœuds, les relays et les services verront l’adresse de ce téléphone. Les paiements par Tor à votre adresse n’arriveront pas.",
+    "ja": "ノード、relays、サービスにこのスマートフォンのアドレスが見えるようになります。Tor 経由であなたのアドレスへ送られる支払いは届きません。",
+    "ko": "노드, relays, 서비스가 이 휴대전화의 주소를 보게 됩니다. Tor를 통해 내 주소로 보내는 결제는 도착하지 않습니다.",
+    "ru": "Узлы, реле и службы увидят адрес этого телефона. Платежи на ваш адрес через Tor приходить не будут.",
+    "tr": "Düğümler, relays ve hizmetler bu telefonun adresini görecek. Tor üzerinden adresinize yapılan ödemeler gelmeyecek.",
+    "zh": "节点、relays 和服务将看到这部手机的地址。通过 Tor 发往您地址的付款将无法到达。"
   },
   "Not checked yet: compare six words with this contact, by voice or in person.": {
     "de": "Noch nicht geprüft: Vergleichen Sie sechs Wörter mit diesem Kontakt, telefonisch oder persönlich.",
@@ -779,6 +819,16 @@
     "tr": "Şu anda",
     "zh": "当前"
   },
+  "Only plain Tor bridges work on this phone: an address and a fingerprint. Lines with obfs4, Snowflake or WebTunnel need a program that is not in this version.": {
+    "de": "Auf diesem Telefon funktionieren nur einfache Tor-Brücken: Adresse und Fingerabdruck. Zeilen mit obfs4, Snowflake oder WebTunnel brauchen ein Programm, das in dieser Version fehlt.",
+    "es": "En este teléfono solo funcionan los puentes Tor simples: una dirección y una huella. Las líneas con obfs4, Snowflake o WebTunnel necesitan un programa que no está en esta versión.",
+    "fr": "Sur ce téléphone, seuls les ponts Tor simples fonctionnent : une adresse et une empreinte. Les lignes avec obfs4, Snowflake ou WebTunnel exigent un programme absent de cette version.",
+    "ja": "このスマートフォンで使えるのは、アドレスとフィンガープリントだけの通常の Tor ブリッジです。obfs4、Snowflake、WebTunnel の行には、このバージョンに含まれないプログラムが必要です。",
+    "ko": "이 휴대전화에서는 주소와 지문으로 된 일반 Tor 브리지만 작동합니다. obfs4, Snowflake, WebTunnel이 들어간 줄에는 이 버전에 없는 프로그램이 필요합니다.",
+    "ru": "На этом телефоне работают только простые мосты Tor: адрес и отпечаток. Строкам с obfs4, Snowflake или WebTunnel нужна программа, которой в этой версии нет.",
+    "tr": "Bu telefonda yalnızca düz Tor köprüleri çalışır: bir adres ve bir parmak izi. obfs4, Snowflake veya WebTunnel içeren satırlar, bu sürümde olmayan bir program gerektirir.",
+    "zh": "此手机仅支持普通 Tor 网桥：一个地址和一个指纹。含 obfs4、Snowflake 或 WebTunnel 的行需要此版本中没有的程序。"
+  },
   "Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it.": {
     "de": "Offene Aufträge und Guthaben bleiben bei OrkoSwap. Nur diese Wallet spricht nicht mehr mit ihr.",
     "es": "Las órdenes abiertas y los fondos siguen en OrkoSwap. Solo este monedero deja de comunicarse.",
@@ -788,6 +838,16 @@
     "ru": "Открытые заявки и средства останутся на OrkoSwap. Этот кошелёк лишь перестанет к ней обращаться.",
     "tr": "Açık emirler ve para OrkoSwap’ta kalır. Yalnızca bu cüzdan onunla iletişimi keser.",
     "zh": "未完成的订单和资金仍留在 OrkoSwap。只是此钱包不再与其通信。"
+  },
+  "Open the board from the main screen. Each listing has its own keys. You choose when to share your contact details.": {
+    "de": "Öffnen Sie die Kleinanzeigen auf dem Startbildschirm. Jede Anzeige hat eigene Schlüssel. Sie entscheiden, wann Sie Ihre Kontaktdaten teilen.",
+    "es": "Abre el tablón desde la pantalla principal. Cada anuncio tiene sus propias claves. Tú eliges cuándo compartir tus datos de contacto.",
+    "fr": "Ouvrez les annonces depuis l’écran principal. Chaque annonce possède ses propres clés. Vous choisissez quand partager vos coordonnées.",
+    "ja": "メイン画面から掲示板を開きます。掲載ごとに専用の鍵があります。連絡先をいつ共有するかは自分で決められます。",
+    "ko": "기본 화면에서 게시판을 여세요. 게시물마다 자체 키가 있습니다. 연락처를 언제 공유할지는 직접 정합니다.",
+    "ru": "Откройте доску объявлений с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами.",
+    "tr": "İlan panosunu ana ekrandan açın. Her ilanın kendi anahtarları vardır. İletişim bilgilerinizi ne zaman paylaşacağınıza siz karar verirsiniz.",
+    "zh": "从主屏幕打开公告板。每条信息都有自己的密钥。何时分享联系方式由您决定。"
   },
   "Opening the wallet…": {
     "de": "Wallet wird geöffnet…",
@@ -869,6 +929,16 @@
     "tr": "Adresinize ödemeler Tor üzerinden gelir. Bloklar ve mesajlar doğrudan yüklenir: düğümler ve relays bu bilgisayarın adresini görür, kime ödediğinizi görmez.",
     "zh": "发往您地址的付款通过 Tor 到达。区块和消息直接加载：节点和 relays 能看到这台电脑的地址，但看不到您付款给谁。"
   },
+  "Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this phone, not whom you pay.": {
+    "de": "Zahlungen an Ihre Adresse kommen über Tor. Blöcke und Nachrichten werden direkt geladen: Knoten und Relays sehen die Adresse dieses Telefons, aber nicht, wen Sie bezahlen.",
+    "es": "Los pagos a tu dirección llegan por Tor. Los bloques y los mensajes se cargan directamente: los nodos y los relays ven la dirección de este teléfono, no a quién pagas.",
+    "fr": "Les paiements à votre adresse arrivent par Tor. Les blocs et les messages sont chargés directement : les nœuds et les relays voient l’adresse de ce téléphone, pas à qui vous payez.",
+    "ja": "あなたのアドレスへの支払いは Tor 経由で届きます。ブロックとメッセージは直接読み込みます。ノードと relays にはこのスマートフォンのアドレスが見えますが、支払い先は見えません。",
+    "ko": "내 주소로 오는 결제는 Tor로 도착합니다. 블록과 메시지는 직접 불러옵니다. 노드와 relays는 이 휴대전화의 주소를 보지만 누구에게 결제하는지는 모릅니다.",
+    "ru": "Платежи на ваш адрес приходят через Tor. Блоки и сообщения загружаются напрямую: узлы и реле видят адрес этого телефона, но не то, кому вы платите.",
+    "tr": "Adresinize ödemeler Tor üzerinden gelir. Bloklar ve mesajlar doğrudan yüklenir: düğümler ve relays bu telefonun adresini görür, kime ödediğinizi görmez.",
+    "zh": "发往您地址的付款通过 Tor 到达。区块和消息直接加载：节点和 relays 能看到这部手机的地址，但看不到您付款给谁。"
+  },
   "Price, GRIN (optional)": {
     "de": "Preis, GRIN (optional)",
     "es": "Precio, GRIN (opcional)",
@@ -908,6 +978,16 @@
     "ru": "Реле увидят адрес этого компьютера.",
     "tr": "relays bu bilgisayarın adresini görecek.",
     "zh": "relays 将看到这台电脑的地址。"
+  },
+  "Relays will see the address of this phone.": {
+    "de": "Relays sehen dann die Adresse dieses Telefons.",
+    "es": "Los relays verán la dirección de este teléfono.",
+    "fr": "Les relays verront l’adresse de ce téléphone.",
+    "ja": "relays にこのスマートフォンのアドレスが見えるようになります。",
+    "ko": "relays가 이 휴대전화의 주소를 보게 됩니다.",
+    "ru": "Реле увидят адрес этого телефона.",
+    "tr": "relays bu telefonun adresini görecek.",
+    "zh": "relays 将看到这部手机的地址。"
   },
   "Remove from saved": {
     "de": "Aus den Gemerkten entfernen",
@@ -958,6 +1038,16 @@
     "ru": "Отправить напрямую: реле увидят адрес этого компьютера",
     "tr": "Doğrudan gönder: relays bu bilgisayarın adresini görür",
     "zh": "直接发送：relays 能看到这台电脑的地址"
+  },
+  "Send directly: relays see the address of this phone": {
+    "de": "Direkt senden: Relays sehen die Adresse dieses Telefons",
+    "es": "Enviar directamente: los relays ven la dirección de este teléfono",
+    "fr": "Envoyer en direct : les relays voient l’adresse de ce téléphone",
+    "ja": "直接送信：relays にこのスマートフォンのアドレスが見えます",
+    "ko": "직접 보내기: relays가 이 휴대전화의 주소를 봅니다",
+    "ru": "Отправить напрямую: реле увидят адрес этого телефона",
+    "tr": "Doğrudan gönder: relays bu telefonun adresini görür",
+    "zh": "直接发送：relays 能看到这部手机的地址"
   },
   "Send the money back to yourself…": {
     "de": "Geld an sich selbst zurücksenden…",
@@ -1089,6 +1179,16 @@
     "tr": "Testnet coinlerinin değeri yoktur: bu ağ deneme içindir.",
     "zh": "Testnet 的币没有价值：该网络仅用于试用。"
   },
+  "The Keychain refused the key of this phone (code {}).": {
+    "de": "Der Schlüsselbund hat den Schlüssel dieses Telefons verweigert (Code {}).",
+    "es": "El llavero rechazó la clave de este teléfono (código {}).",
+    "fr": "Le trousseau a refusé la clé de ce téléphone (code {}).",
+    "ja": "キーチェーンがこのスマートフォンの鍵を拒否しました（コード {}）。",
+    "ko": "키체인이 이 휴대전화의 키를 내주지 않았습니다(코드 {}).",
+    "ru": "Связка ключей не выдала ключ этого телефона (код {}).",
+    "tr": "Anahtar Zinciri bu telefonun anahtarını vermedi (kod {}).",
+    "zh": "钥匙串拒绝提供此手机的密钥（代码 {}）。"
+  },
   "The amount is below the minimum deposit.": {
     "de": "Der Betrag liegt unter der Mindesteinzahlung.",
     "es": "El importe es inferior al depósito mínimo.",
@@ -1119,6 +1219,16 @@
     "tr": "Panonun Tor olmadan çalışması için izniniz gerekir: aktarıcıları IP adresinizi görür.",
     "zh": "公告板需要您的许可才能在不使用 Tor 的情况下工作：其中继会看到您的 IP。"
   },
+  "The board, if it is on, will connect directly too and see your IP. You can turn it off under Connection.": {
+    "de": "Das Brett verbindet sich, falls eingeschaltet, ebenfalls direkt und sieht Ihre IP. Es lässt sich unter „Verbindung“ ausschalten.",
+    "es": "El tablón, si está activado, también se conectará directamente y verá su IP. Puede desactivarlo en «Conexión».",
+    "fr": "Le tableau, s’il est activé, se connectera aussi directement et verra votre IP. Vous pouvez le désactiver sous « Connexion ».",
+    "ja": "掲示板がオンの場合、掲示板も直接接続され、あなたの IP が見えます。「接続」でオフにできます。",
+    "ko": "게시판이 켜져 있으면 역시 직접 연결되어 회원님의 IP를 보게 됩니다. ‘연결’에서 끌 수 있습니다.",
+    "ru": "Доска, если она включена, тоже подключится напрямую и увидит ваш IP. Её можно выключить на странице «Связь».",
+    "tr": "Pano açıksa o da doğrudan bağlanır ve IP adresinizi görür. “Bağlantı” altında kapatabilirsiniz.",
+    "zh": "公告板如已开启，也会直接连接并看到您的 IP。可在“连接”中将其关闭。"
+  },
   "The connection was changed elsewhere. Look at it and choose again.": {
     "de": "Die Verbindung wurde an anderer Stelle geändert. Sehen Sie nach und wählen Sie erneut.",
     "es": "La conexión se cambió en otro lugar. Revísala y elige de nuevo.",
@@ -1128,6 +1238,16 @@
     "ru": "Подключение изменили в другом месте. Посмотрите его и выберите ещё раз.",
     "tr": "Bağlantı başka bir yerde değiştirildi. Bakıp yeniden seçin.",
     "zh": "连接已在别处更改。请查看后重新选择。"
+  },
+  "The contact will see the address of your phone": {
+    "de": "Der Kontakt sieht die Adresse Ihres Telefons",
+    "es": "El contacto verá la dirección de tu teléfono",
+    "fr": "Le contact verra l’adresse de votre téléphone",
+    "ja": "相手にあなたのスマートフォンのアドレスが見えます",
+    "ko": "상대에게 내 휴대전화의 주소가 보입니다",
+    "ru": "Контакт увидит адрес вашего телефона",
+    "tr": "Kişi, telefonunuzun adresini görecek",
+    "zh": "联系人将看到您手机的地址"
   },
   "The conversation with this contact is deleted too.": {
     "de": "Die Unterhaltung mit diesem Kontakt wird ebenfalls gelöscht.",
@@ -1159,6 +1279,16 @@
     "tr": "En hızlı yol. Düğümler, relays ve hizmetler bu bilgisayarın adresini görür. Ödemeler kişiler üzerinden ya da metinle yapılır.",
     "zh": "最快的方式。节点、relays 和服务能看到这台电脑的地址。付款通过联系人或文本进行。"
   },
+  "The fastest way. Nodes, relays and services see the address of this phone. Payments go by contact or by text.": {
+    "de": "Der schnellste Weg. Knoten, Relays und Dienste sehen die Adresse dieses Telefons. Zahlungen gehen über Kontakte oder als Text.",
+    "es": "La forma más rápida. Los nodos, los relays y los servicios ven la dirección de este teléfono. Los pagos van por contacto o por texto.",
+    "fr": "Le plus rapide. Les nœuds, les relays et les services voient l’adresse de ce téléphone. Les paiements passent par les contacts ou par texte.",
+    "ja": "最も速い方法です。ノード、relays、サービスにこのスマートフォンのアドレスが見えます。支払いは連絡先またはテキストで行います。",
+    "ko": "가장 빠른 방법입니다. 노드, relays, 서비스가 이 휴대전화의 주소를 봅니다. 결제는 연락처나 텍스트로 합니다.",
+    "ru": "Самый быстрый способ. Узлы, реле и службы видят адрес этого телефона. Платежи идут через контакты или текстом.",
+    "tr": "En hızlı yol. Düğümler, relays ve hizmetler bu telefonun adresini görür. Ödemeler kişiler üzerinden ya da metinle yapılır.",
+    "zh": "最快的方式。节点、relays 和服务能看到这部手机的地址。付款通过联系人或文本进行。"
+  },
   "The file is read.": {
     "de": "Die Datei ist gelesen.",
     "es": "El archivo se ha leído.",
@@ -1168,6 +1298,16 @@
     "ru": "Файл прочитан.",
     "tr": "Dosya okundu.",
     "zh": "文件已读取。"
+  },
+  "The file was not saved.": {
+    "de": "Die Datei wurde nicht gespeichert.",
+    "es": "El archivo no se guardó.",
+    "fr": "Le fichier n’a pas été enregistré.",
+    "ja": "ファイルは保存されませんでした。",
+    "ko": "파일이 저장되지 않았습니다.",
+    "ru": "Файл не сохранён.",
+    "tr": "Dosya kaydedilmedi.",
+    "zh": "文件未保存。"
   },
   "The file with your nodes could not be read.": {
     "de": "Die Datei mit Ihren Knoten konnte nicht gelesen werden.",
@@ -1199,6 +1339,36 @@
     "tr": "Koruma, cüzdan dosyalarının daha eski bir kopyayla değiştirildiğini fark eder. Bu kopyayı yalnızca buraya kendiniz koyduysanız açın: sonradan yapılan bir ödemeyi bilmeyebilir.",
     "zh": "当钱包文件被较旧的副本替换时，保护机制会发现。仅当这个副本是您自己放在这里时才打开它：它可能不知道之后进行的付款。"
   },
+  "The iPhone did not agree to leave the wallet's folder out of its backups, so no new wallet is made. Restart the phone and try again.": {
+    "de": "Das iPhone hat den Ordner der Wallet nicht von seinen Backups ausgenommen, daher wird keine neue Wallet angelegt. Starten Sie das Telefon neu und versuchen Sie es noch einmal.",
+    "es": "El iPhone no aceptó excluir la carpeta del monedero de sus copias de seguridad, así que no se crea un monedero nuevo. Reinicia el teléfono e inténtalo de nuevo.",
+    "fr": "L’iPhone n’a pas accepté d’exclure le dossier du portefeuille de ses sauvegardes : aucun nouveau portefeuille n’est créé. Redémarrez le téléphone et réessayez.",
+    "ja": "iPhone がウォレットのフォルダをバックアップから除外しなかったため、新しいウォレットは作成されません。再起動してもう一度お試しください。",
+    "ko": "iPhone이 지갑 폴더를 백업에서 제외하지 않아 새 지갑을 만들지 않습니다. 휴대전화를 재시동한 뒤 다시 시도하세요.",
+    "ru": "iPhone не согласился исключить папку кошелька из резервных копий, поэтому новый кошелёк не создаётся. Перезагрузите телефон и попробуйте снова.",
+    "tr": "iPhone, cüzdan klasörünü yedeklerinin dışında tutmayı kabul etmedi; bu yüzden yeni cüzdan oluşturulmuyor. Telefonu yeniden başlatıp tekrar deneyin.",
+    "zh": "iPhone 未同意将钱包文件夹排除在备份之外，因此不会创建新钱包。请重启手机后重试。"
+  },
+  "The iPhone did not agree to leave the wallet's folder out of its backups: a copy of the wallet can get into them.": {
+    "de": "Das iPhone hat den Ordner der Wallet nicht von seinen Backups ausgenommen: Eine Kopie der Wallet kann hineingelangen.",
+    "es": "El iPhone no aceptó excluir la carpeta del monedero de sus copias de seguridad: una copia del monedero puede acabar en ellas.",
+    "fr": "L’iPhone n’a pas accepté d’exclure le dossier du portefeuille de ses sauvegardes : une copie du portefeuille peut s’y retrouver.",
+    "ja": "iPhone がウォレットのフォルダをバックアップから除外しませんでした。ウォレットのコピーがバックアップに入る可能性があります。",
+    "ko": "iPhone이 지갑 폴더를 백업에서 제외하지 않았습니다. 지갑 사본이 백업에 들어갈 수 있습니다.",
+    "ru": "iPhone не согласился исключить папку кошелька из резервных копий: копия кошелька может в них попасть.",
+    "tr": "iPhone, cüzdan klasörünü yedeklerinin dışında tutmayı kabul etmedi: cüzdanın bir kopyası yedeklere girebilir.",
+    "zh": "iPhone 未同意将钱包文件夹排除在备份之外：备份中可能会包含钱包的副本。"
+  },
+  "The key of this phone in the Keychain is damaged. It was left as it is.": {
+    "de": "Der Schlüssel dieses Telefons im Schlüsselbund ist beschädigt. Er wurde unverändert gelassen.",
+    "es": "La clave de este teléfono en el llavero está dañada. Se dejó tal como está.",
+    "fr": "La clé de ce téléphone dans le trousseau est endommagée. Elle a été laissée telle quelle.",
+    "ja": "キーチェーンにあるこのスマートフォンの鍵が破損しています。変更は加えていません。",
+    "ko": "키체인에 있는 이 휴대전화의 키가 손상되었습니다. 그대로 두었습니다.",
+    "ru": "Ключ этого телефона в Связке ключей повреждён. Он оставлен как есть.",
+    "tr": "Anahtar Zinciri'ndeki bu telefona ait anahtar bozuk. Olduğu gibi bırakıldı.",
+    "zh": "钥匙串中此手机的密钥已损坏。未对其做任何更改。"
+  },
   "The market has not been read yet.": {
     "de": "Der Markt wurde noch nicht gelesen.",
     "es": "Aún no se ha leído el mercado.",
@@ -1218,6 +1388,16 @@
     "ru": "Срок предложения биржи истёк. Ничего не подписано.",
     "tr": "Borsanın teklifi sona erdi. Hiçbir şey imzalanmadı.",
     "zh": "交易所的报价已过期。未签署任何内容。"
+  },
+  "The other person will see your phone's IP address and port. Valid for 1 day.": {
+    "de": "Ihr Gegenüber sieht die IP-Adresse und den Port Ihres Telefons. Gültig für 1 Tag.",
+    "es": "La otra persona verá la dirección IP y el puerto de tu teléfono. Válido durante 1 día.",
+    "fr": "Votre interlocuteur verra l’adresse IP et le port de votre téléphone. Valable 1 jour.",
+    "ja": "相手にスマートフォンの IP アドレスとポートが表示されます。有効期間は1日です。",
+    "ko": "상대방이 휴대전화의 IP 주소와 포트를 볼 수 있습니다. 1일간 유효합니다.",
+    "ru": "Собеседник увидит IP-адрес и порт вашего телефона. Срок — 1 день.",
+    "tr": "Karşı taraf telefonunuzun IP adresini ve portunu görür. 1 gün geçerlidir.",
+    "zh": "对方将看到您手机的 IP 地址和端口。邀请有效期为 1 天。"
   },
   "The password is short. A longer one protects the wallet's files better.": {
     "de": "Das Passwort ist kurz. Ein längeres schützt die Wallet-Dateien besser.",
@@ -1299,6 +1479,16 @@
     "tr": "Hizmet bu bilgisayarın adresini görecek.",
     "zh": "该服务将看到这台电脑的地址。"
   },
+  "The service will see the address of this phone.": {
+    "de": "Der Dienst sieht dann die Adresse dieses Telefons.",
+    "es": "El servicio verá la dirección de este teléfono.",
+    "fr": "Le service verra l’adresse de ce téléphone.",
+    "ja": "サービスにこのスマートフォンのアドレスが見えるようになります。",
+    "ko": "서비스가 이 휴대전화의 주소를 보게 됩니다.",
+    "ru": "Сервис увидит адрес этого телефона.",
+    "tr": "Hizmet bu telefonun adresini görecek.",
+    "zh": "该服务将看到这部手机的地址。"
+  },
   "The settings could not be saved.": {
     "de": "Die Einstellungen konnten nicht gespeichert werden.",
     "es": "No se pudieron guardar los ajustes.",
@@ -1338,6 +1528,26 @@
     "ru": "Система не разрешает GrinSight показывать уведомления. Разрешите это в Системных настройках.",
     "tr": "Sistem, GrinSight'ın bildirim göstermesine izin vermiyor. Sistem Ayarları'nda izin verin.",
     "zh": "系统不允许 GrinSight 显示通知。请在系统设置中允许。"
+  },
+  "The system gave no random numbers for the key of this phone.": {
+    "de": "Das System lieferte keine Zufallszahlen für den Schlüssel dieses Telefons.",
+    "es": "El sistema no proporcionó números aleatorios para la clave de este teléfono.",
+    "fr": "Le système n’a pas fourni de nombres aléatoires pour la clé de ce téléphone.",
+    "ja": "このスマートフォンの鍵に使う乱数をシステムから取得できませんでした。",
+    "ko": "시스템이 이 휴대전화의 키에 쓸 난수를 제공하지 않았습니다.",
+    "ru": "Система не выдала случайных чисел для ключа этого телефона.",
+    "tr": "Sistem, bu telefonun anahtarı için rastgele sayı vermedi.",
+    "zh": "系统未能为此手机的密钥提供随机数。"
+  },
+  "The wallet before it is still closing. Wait a little and try again.": {
+    "de": "Die vorherige Wallet wird noch geschlossen. Warten Sie kurz und versuchen Sie es noch einmal.",
+    "es": "El monedero anterior aún se está cerrando. Espera un poco e inténtalo de nuevo.",
+    "fr": "Le portefeuille précédent se ferme encore. Patientez un peu et réessayez.",
+    "ja": "前のウォレットがまだ終了処理中です。少し待ってからもう一度お試しください。",
+    "ko": "이전 지갑이 아직 닫히는 중입니다. 잠시 후 다시 시도하세요.",
+    "ru": "Прежний кошелёк ещё закрывается. Подождите немного и попробуйте снова.",
+    "tr": "Önceki cüzdan hâlâ kapanıyor. Biraz bekleyip yeniden deneyin.",
+    "zh": "上一个钱包仍在关闭。请稍候再试。"
   },
   "The wallet checks the amount and the fee in the reply, then confirms by itself while it is open.": {
     "de": "Die Wallet prüft Betrag und Gebühr in der Antwort und genehmigt selbst, solange sie geöffnet ist.",
@@ -1488,6 +1698,16 @@
     "ru": "Файлы кошелька удалятся с этого компьютера. Деньги останутся в цепи: вернуть их можно только словами для восстановления. Контакты, сообщения и историю вернёт только файл переноса.",
     "tr": "Cüzdan dosyaları bu bilgisayardan silinir. Para zincirde kalır: yalnızca kurtarma kelimeleri geri getirir. Kişiler, mesajlar ve geçmiş yalnızca aktarım dosyasıyla geri gelir.",
     "zh": "钱包文件将从这台电脑删除。资金仍在链上：只有恢复词能找回。联系人、消息和历史只能通过迁移文件恢复。"
+  },
+  "The wallet's files are deleted from this phone. The money stays in the chain: only the recovery words bring it back. Contacts, messages and the history are brought back only by a transfer file.": {
+    "de": "Die Dateien der Wallet werden von diesem Telefon gelöscht. Das Geld bleibt in der Chain: Nur die Wiederherstellungswörter bringen es zurück. Kontakte, Nachrichten und Verlauf bringt nur eine Übertragungsdatei zurück.",
+    "es": "Los archivos del monedero se borran de este teléfono. El dinero sigue en la cadena: solo las palabras de recuperación lo devuelven. Los contactos, los mensajes y el historial solo vuelven con un archivo de traspaso.",
+    "fr": "Les fichiers du portefeuille sont supprimés de ce téléphone. L’argent reste dans la chaîne : seuls les mots de récupération le ramènent. Les contacts, les messages et l’historique ne reviennent qu’avec un fichier de transfert.",
+    "ja": "ウォレットのファイルはこのスマートフォンから削除されます。お金はチェーンに残り、復元用の単語でのみ取り戻せます。連絡先、メッセージ、履歴は移行ファイルでのみ戻せます。",
+    "ko": "지갑 파일이 이 휴대전화에서 삭제됩니다. 돈은 체인에 남으며 복구 단어로만 되찾을 수 있습니다. 연락처, 메시지, 기록은 이전 파일로만 되돌릴 수 있습니다.",
+    "ru": "Файлы кошелька удалятся с этого телефона. Деньги останутся в цепи: вернуть их можно только словами для восстановления. Контакты, сообщения и историю вернёт только файл переноса.",
+    "tr": "Cüzdan dosyaları bu telefondan silinir. Para zincirde kalır: yalnızca kurtarma kelimeleri geri getirir. Kişiler, mesajlar ve geçmiş yalnızca aktarım dosyasıyla geri gelir.",
+    "zh": "钱包文件将从这部手机删除。资金仍在链上：只有恢复词能找回。联系人、消息和历史只能通过迁移文件恢复。"
   },
   "The words differ: do not pay to this address. Ask the contact for their card again, another way.": {
     "de": "Die Wörter unterscheiden sich: Zahlen Sie nicht an diese Adresse. Bitten Sie den Kontakt auf anderem Weg erneut um seine Karte.",
@@ -1719,6 +1939,16 @@
     "tr": "Kendi köprülerinizle Tor",
     "zh": "通过自有网桥的 Tor"
   },
+  "Transfer file saved. Keep its password separate. Choose the file below and enter its password to check that the copy can be read.": {
+    "de": "Übertragungsdatei gespeichert. Bewahren Sie ihr Passwort getrennt auf. Wählen Sie unten die Datei und geben Sie ihr Passwort ein, um zu prüfen, dass die Kopie lesbar ist.",
+    "es": "Archivo de traspaso guardado. Guarda su contraseña por separado. Elige el archivo abajo y escribe su contraseña para comprobar que la copia se puede leer.",
+    "fr": "Fichier de transfert enregistré. Conservez son mot de passe séparément. Choisissez le fichier ci-dessous et saisissez son mot de passe pour vérifier que la copie est lisible.",
+    "ja": "移行ファイルを保存しました。パスワードは別に保管してください。下でファイルを選び、パスワードを入力して、コピーが読めるか確認してください。",
+    "ko": "이전 파일을 저장했습니다. 암호는 따로 보관하세요. 아래에서 파일을 선택하고 암호를 입력해 사본을 읽을 수 있는지 확인하세요.",
+    "ru": "Файл переноса сохранён. Храните пароль отдельно. Выберите файл ниже и введите его пароль, чтобы проверить, что копия читается.",
+    "tr": "Aktarım dosyası kaydedildi. Parolasını ayrı saklayın. Kopyanın okunabildiğini denetlemek için aşağıdan dosyayı seçip parolasını girin.",
+    "zh": "转移文件已保存。请将密码分开保管。请在下方选择该文件并输入其密码，以检查副本能否读取。"
+  },
   "Turn auto-receive off": {
     "de": "Automatischen Empfang ausschalten",
     "es": "Desactivar la recepción automática",
@@ -1789,6 +2019,16 @@
     "tr": "Kâğıttaki bir hata şimdi bulunsun diye kelimelerden üçünü yazın.",
     "zh": "请输入其中三个词，以便现在就发现纸上的错误。"
   },
+  "Unlock the phone and open the wallet again.": {
+    "de": "Entsperren Sie das Telefon und öffnen Sie die Wallet erneut.",
+    "es": "Desbloquea el teléfono y vuelve a abrir el monedero.",
+    "fr": "Déverrouillez le téléphone et rouvrez le portefeuille.",
+    "ja": "スマートフォンのロックを解除して、ウォレットを開き直してください。",
+    "ko": "휴대전화의 잠금을 해제하고 지갑을 다시 여세요.",
+    "ru": "Разблокируйте телефон и откройте кошелёк снова.",
+    "tr": "Telefonun kilidini açın ve cüzdanı yeniden açın.",
+    "zh": "请解锁手机，然后重新打开钱包。"
+  },
   "Version": {
     "de": "Version",
     "es": "Versión",
@@ -1838,6 +2078,16 @@
     "ru": "Набранное хранится на этом компьютере, пока вы его не опубликуете.",
     "tr": "Yazdıklarınız, siz yayımlayana kadar bu bilgisayarda saklanır.",
     "zh": "您输入的内容会保存在这台电脑上，直到您发布为止。"
+  },
+  "What you have typed is kept on this phone until you publish it.": {
+    "de": "Das Eingegebene bleibt auf diesem Telefon gespeichert, bis du es veröffentlichst.",
+    "es": "Lo que ha escrito se guarda en este teléfono hasta que lo publique.",
+    "fr": "Ce que vous avez saisi est conservé sur ce téléphone jusqu’à la publication.",
+    "ja": "入力した内容は、公開するまでこのスマートフォンに保存されます。",
+    "ko": "입력한 내용은 게시할 때까지 이 휴대전화에 보관됩니다.",
+    "ru": "Набранное хранится на этом телефоне, пока вы его не опубликуете.",
+    "tr": "Yazdıklarınız, siz yayımlayana kadar bu telefonda saklanır.",
+    "zh": "您输入的内容会保存在这部手机上，直到您发布为止。"
   },
   "What you were looking at has changed. Read it again.": {
     "de": "Was Sie angesehen haben, hat sich geändert. Lesen Sie es erneut.",

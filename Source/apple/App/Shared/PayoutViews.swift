@@ -283,8 +283,8 @@ private struct IncomePage: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField(L("Speed, graphs per second"), text: $speed)
             TextField(L("Power, watts"), text: $watts)
-            TextField(L("Electricity price per kWh"), text: $kwh)
-            TextField(L("Price of 1 GRIN in the same money"), text: $price)
+            TextField(L("Electricity price per kWh"), text: $kwh).amountField()
+            TextField(L("Price of 1 GRIN in the same money"), text: $price).amountField()
         }
         .textFieldStyle(.roundedBorder)
         .frame(maxWidth: 320)
@@ -398,7 +398,7 @@ struct OtherCoinsView: View {
         Hint(L("Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."))
         if key.isEmpty {
             PasswordField(L("Password"), text: $password)
-            HStack {
+            Row {
                 WorkButton(L("Show private key")) { await show(network) }.disabled(password.isEmpty)
                 Button(L("Cancel")) { leave() }
             }

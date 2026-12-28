@@ -23,7 +23,7 @@ final class Updates {
     }
 
     private func read() {
-        guard let place, let read = try? place.news(current: Platform.version, profile: profile) else { return }
+        guard Platform.hasUpdates, let place, let read = try? place.news(current: Platform.version, profile: profile) else { return }
         if read != news { news = read }
     }
 
@@ -82,7 +82,7 @@ struct UpdatesView: View {
         Panel(title: L("Updates")) {
             Text(news.version.isEmpty ? L("Installed {}", Platform.version) : L("Installed {}, available v{}", Platform.version, news.version))
             if !news.version.isEmpty { Hint(L("Download v{} from the release page and install it over this version.", news.version)) }
-            HStack {
+            Row {
                 if let page = news.page { Button(L("Open release page")) { Platform.open(page) }.buttonStyle(.main) }
                 if !news.version.isEmpty {
                     Button(L("Hide until the next version")) {

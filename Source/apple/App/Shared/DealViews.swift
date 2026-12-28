@@ -77,7 +77,7 @@ struct DealPanel: View {
         if deal.payment != nil {
             WorkButton(L("Unlink the payment"), prominent: false) { await change { try await session.wallet.unlink(deal) } }
         } else {
-            HStack {
+            Row {
                 WorkButton(deal.pays ? L("Pay") : L("Ask for the payment")) { if deal.pays { pay(deal) } else { await ask(deal) } }
                     .disabled(session.made[deal.id] != nil)
                 Menu(L("More options")) {
@@ -111,9 +111,9 @@ struct DealPanel: View {
                 Text(L("I am paid")).tag(false)
             }
             .pickerStyle(.segmented).labelsHidden()
-            TextField(L("Sum, GRIN"), text: $sum).textFieldStyle(.roundedBorder)
+            TextField(L("Sum, GRIN"), text: $sum).amountField().textFieldStyle(.roundedBorder)
             TextField(L("What you agreed on (optional)"), text: $terms).textFieldStyle(.roundedBorder)
-            HStack {
+            Row {
                 WorkButton(L("Save the deal")) { await make() }.disabled(sum.isEmpty)
                 Button(L("Cancel")) { making = false }
             }

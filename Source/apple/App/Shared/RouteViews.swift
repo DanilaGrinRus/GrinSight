@@ -37,8 +37,8 @@ struct RoutesView: View {
             if let exchange { picker("OrkoSwap", exchange ? connection.route(.exchange) : .off, options) { .service(.exchange, $0) } }
             if let asking {
                 Hint(asking == .messages(direct: true) || asking == .blocks(overTor: false)
-                    ? L("Direct connections reveal your IP to the selected nodes or relays.") : L("The service will see the address of this computer."))
-                HStack {
+                    ? L("Direct connections reveal your IP to the selected nodes or relays.") : Say.serviceSees)
+                Row {
                     WorkButton(L("Confirm the choice")) { await change(asking) }
                     Button(L("Back")) { self.asking = nil }
                 }
@@ -126,7 +126,7 @@ private struct RelayRows: View {
                     WorkButton(off == nil ? L("Switch off") : L("Switch on"), prominent: false) { await turn(url, off != nil) }
                 }
             }
-            HStack {
+            Row {
                 Button(measuring ? L("Checking…") : L("Check the relays")) { measure() }.disabled(measuring || session.tor.isRunning)
                 if measuring { Button(L("Cancel")) { Measure.stop() } }
             }
@@ -182,14 +182,14 @@ struct RelaysView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            Row {
                 Text(on ? L("Messages are on") : L("Messages are off"))
-                Spacer()
+                Gap()
                 if on { Button(L("Switch off")) { asking = true } } else { WorkButton(L("Switch on"), prominent: false) { await turn(on: true) } }
             }
             if asking {
                 Hint(L("Switch Nostr off? This pauses Nostr messages and payments to saved contacts."))
-                HStack {
+                Row {
                     WorkButton(L("Switch off")) {
                         await turn(on: false)
                         asking = false
@@ -214,7 +214,7 @@ struct RelaysView: View {
     private func field(_ name: String, _ help: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name)
-            TextField(text: text, prompt: Text(verbatim: "wss://"), axis: .vertical) { Text(name) }.labelsHidden().lineLimit(1...5).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(text: text, prompt: Text(verbatim: "wss://"), axis: .vertical) { Text(name) }.labelsHidden().lineLimit(1...5).textFieldStyle(.roundedBorder).plainField()
             Hint(help)
         }
     }
@@ -274,7 +274,7 @@ struct NodesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Hint(L("Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."))
-            TextField(text: $text, prompt: Text(verbatim: "https://node.example.org:3413"), axis: .vertical) { Text(L("Own nodes")) }.labelsHidden().lineLimit(2...4).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(text: $text, prompt: Text(verbatim: "https://node.example.org:3413"), axis: .vertical) { Text(L("Own nodes")) }.labelsHidden().lineLimit(2...4).textFieldStyle(.roundedBorder).plainField()
             Button(L("Save")) {
                 do {
                     text = try session.place.save(nodes: text, profile: session.profile)
@@ -293,6 +293,11 @@ struct NodesView: View {
 }
 
 extension Say {
+    static var serviceSees: String {
+        Platform.isPhone ? L("The service will see the address of this phone.")
+            : L("The service will see the address of this computer.")
+    }
+
     static func relays(_ error: any Error) -> String {
         if let error = error as? HostError, case .refused = error { return L("Nostr settings could not be applied. Try again.") }
         guard let error = error as? RuleError else { return Say.error(error) }

@@ -134,7 +134,7 @@ struct GroupsView: View {
                 }
             }
         }
-        .frame(minWidth: 460, minHeight: 520)
+        .groupSize()
     }
 
     private var list: some View {
@@ -184,12 +184,12 @@ private struct GroupChatView: View {
     }
 
     @ViewBuilder private var talk: some View {
-        HStack {
+        Row {
             VStack(alignment: .leading) {
                 Text(session.title(of: group)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Text(session.names(group.members)).font(.caption).foregroundStyle(Paint.muted)
             }
-            Spacer()
+            Gap()
             if !group.leaving {
                 Button(L("Members and name")) { editing = true }
                 if !group.unknown.isEmpty { Button(L("Exchange contacts") + " · " + String(group.unknown.count)) { exchanging = true } }
@@ -200,7 +200,7 @@ private struct GroupChatView: View {
         if leaving {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Leave the group? Only members in your contacts can be notified."))
-                HStack {
+                Row {
                     WorkButton(L("Leave")) { await leave() }
                     Button(L("Cancel")) { leaving = false }
                 }
@@ -315,7 +315,7 @@ private struct GroupForm: View {
                 TextField(L("Name of the group (optional)"), text: $name).textFieldStyle(.roundedBorder)
                 if group == nil { TextField(L("First message"), text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder) }
                 ErrorLine(text: book.error)
-                HStack {
+                Row {
                     if let group {
                         WorkButton(L("Save and tell the members")) { if await book.change(session, group, name: name, picked: ordered, shown: shown) { done(nil) } else { list() } }
                             .disabled(picked.isEmpty)

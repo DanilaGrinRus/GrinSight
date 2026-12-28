@@ -68,8 +68,9 @@ struct BoardView: View {
                 } else {
                     head(board)
                     if shelf == .all { finding }
-                    SideBySide {
+                    ListAndDetail(isOpen: Binding(get: { rows.contains { $0.id == chosen } }, set: { if !$0 { chosen = nil } })) {
                         list(board)
+                    } detail: {
                         if let listing = rows.first(where: { $0.id == chosen }) {
                             ListingView(listing: listing, board: board, start: thread, again: { writing = StoredDraft(again: listing) }, reload: { await read(refresh: false) }).id(listing.id)
                         } else {
@@ -102,14 +103,16 @@ struct BoardView: View {
                 }
             }
             .badge(Int(clamping: row.unseen))
-            .tag(row.id)
+            .choice(row.id, $chosen)
+            .pageRow()
         }
+        .pageList()
         .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(Paint.muted) } }
         .frame(minWidth: 240)
     }
 
     private func head(_ board: Wallet.Board) -> some View {
-        HStack {
+        Row {
             Picker(L("Show"), selection: $shelf) {
                 Text(L("All")).tag(Wallet.Shelf.all)
                 Text(L("Mine")).tag(Wallet.Shelf.mine)
@@ -118,7 +121,7 @@ struct BoardView: View {
             }
             .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
             if shelf == .all { Toggle(L("Other programs too"), isOn: $others) }
-            Spacer()
+            Gap()
             if let deals = session.dealBook?.deals, !deals.isEmpty { Button(L("All deals") + " · " + String(deals.count)) { showsDeals = true } }
             Button(L("New listing")) { writing = session.dealBook?.draft ?? StoredDraft() }.disabled(board.phase != "ready" || board.agreement == nil)
             Button(L("Hidden authors")) { showsHidden = true }
@@ -131,7 +134,7 @@ struct BoardView: View {
     private var kept: Int? { session.dealBook?.searches.firstIndex { $0.isSame(search) } }
 
     @ViewBuilder private var finding: some View {
-        HStack {
+        Row {
             TextField(L("Find"), text: $search.words).textFieldStyle(.roundedBorder)
             TextField(L("Place"), text: $search.place).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
             Picker(L("Category"), selection: $search.category) {
@@ -147,7 +150,7 @@ struct BoardView: View {
             .labelsHidden().fixedSize()
         }
         if let book = session.dealBook, !others {
-            HStack {
+            Row {
                 ForEach(book.searches, id: \.self) { one in
                     let fresh = one.fresh(rows)
                     Button(Say.search(one) + (fresh.count > 0 ? " · +" + String(min(fresh.count, 99)) : "")) { use(one, newest: fresh.newest) }.controlSize(.small)
@@ -206,7 +209,7 @@ struct BoardView: View {
     private func off(_ board: Wallet.Board) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("the board is off")).font(.title3.bold())
-            if direct(board) { Hint(L("Relays will see the address of this computer.")) }
+            if direct(board) { Hint(Platform.isPhone ? L("Relays will see the address of this phone.") : L("Relays will see the address of this computer.")) }
             WorkButton(L("Turn on the board")) {
                 do {
                     if let now = try await session.wallet.turn(.board, on: true, direct: direct(board), from: session.connection) { session.changed(now) }
@@ -313,7 +316,7 @@ struct ListingView: View {
                 Hint([Say.kind(listing.kind), listing.place, listing.tags].filter { !$0.isEmpty }.joined(separator: " · "))
                 Text(listing.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if listing.pending { Hint(L("The publication is under way.")) }
-                if board.route == "direct" { Toggle(L("Send directly: relays see the address of this computer"), isOn: $agreed) }
+                if board.route == "direct" { Toggle(Platform.isPhone ? L("Send directly: relays see the address of this phone") : L("Send directly: relays see the address of this computer"), isOn: $agreed) }
                 if listing.own { ownActions } else { othersActions }
                 Hint(L("We don't check listings or people.") + " " + L("The board holds no money and takes no part in the deal."))
                 Divider()
@@ -330,7 +333,7 @@ struct ListingView: View {
     }
 
     private var othersActions: some View {
-        HStack {
+        Row {
             WorkButton(listing.bookmarked ? L("Remove from saved") : L("Save"), prominent: false) { await act { try await session.wallet.bookmark(listing, !listing.bookmarked) } }
             WorkButton(L("Hide this author"), prominent: false) { await act { try await session.wallet.hide(listing) } }
         }
@@ -341,7 +344,7 @@ struct ListingView: View {
             Hint(isSold ? L("Sold. The listing is no longer on the board.") : L("The listing is no longer on the board."))
             Button(L("Publish again"), action: again).disabled(board.phase != "ready")
         } else {
-            HStack {
+            Row {
                 WorkButton(listing.retryable ? L("Send again") : L("Extend for 30 days"), prominent: false) { await act { try await session.wallet.renew(listing, agreed: agreement) } }
                 WorkButton(L("Withdraw"), prominent: false) { await act { try await session.wallet.withdraw(listing, agreed: agreement) } }
                 if ["sell", "buy", "trade"].contains(listing.kind) {
@@ -400,7 +403,7 @@ struct ListingView: View {
                 if line.mine, line.accepted != true { Text(line.accepted == false ? L("Relay refused the reply") : L("Relay acknowledgement is missing")).font(.caption2).foregroundStyle(Paint.muted) }
                 // an invitation is taken only when it says where it leads
                 if !line.mine && !line.reviewed && (line.kind == "contact_card" || line.destinations != nil) {
-                    HStack {
+                    Row {
                         WorkButton(L("Accept")) { await accept(line, dialog) }
                         WorkButton(L("Decline"), prominent: false) { await act { try await session.wallet.declineCard(line, listing: listing, dialog: dialog) } }
                     }
@@ -415,7 +418,7 @@ struct ListingView: View {
 
     @ViewBuilder private func reply(_ dialog: Wallet.Dialog) -> some View {
         TextField(L("Reply"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
-        HStack {
+        Row {
             WorkButton(L("Send")) { await send(dialog) }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !mayPublish)
             Button(L("Share my contact")) {
                 sharing.toggle()
@@ -452,9 +455,9 @@ struct ListingView: View {
             switch mail.route {
             case .i2p: Hint(["I2P", L("1 day")].joined(separator: " · "))
             case .auto: Hint(L("Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready.") + " · " + L("1 day"))
-            case .direct: Hint(L("The other person will see your computer's IP address and port. Valid for 1 day."))
+            case .direct: Hint(Platform.isPhone ? L("The other person will see your phone's IP address and port. Valid for 1 day.") : L("The other person will see your computer's IP address and port. Valid for 1 day."))
             }
-            HStack {
+            Row {
                 WorkButton(L("Send invitation")) {
                     await act { try await session.wallet.offerMail(mail.route, listing: listing, dialog: dialog, agreed: agreement) }
                     self.mail = nil
@@ -563,7 +566,7 @@ struct DraftView: View {
             Picker(L("Category"), selection: $draft.category) { ForEach(kinds, id: \.self) { Text(Say.kind($0)).tag($0) } }
             TextField(L("Listing title"), text: $draft.title).textFieldStyle(.roundedBorder)
             TextField(L("Description"), text: $draft.text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
-            TextField(L("Price, GRIN (optional)"), text: $draft.price).textFieldStyle(.roundedBorder)
+            TextField(L("Price, GRIN (optional)"), text: $draft.price).amountField().textFieldStyle(.roundedBorder)
             TextField(L("Place (optional)"), text: $draft.place).textFieldStyle(.roundedBorder)
             Picker(L("Listing icon"), selection: $draft.icon) {
                 Text(L("Other")).tag("")
@@ -572,8 +575,8 @@ struct DraftView: View {
             if !draft.icon.isEmpty { ListingIcon(name: draft.icon) }
             TextField(L("Your own hashtags"), text: $draft.tags).textFieldStyle(.roundedBorder)
             Hint(L("Everyone can read a listing. Do not write your words, passwords or your home address in it."))
-            Hint(L("What you have typed is kept on this computer until you publish it."))
-            if board.route == "direct" { Toggle(L("Send directly: relays see the address of this computer"), isOn: $agreed) }
+            Hint(Platform.isPhone ? L("What you have typed is kept on this phone until you publish it.") : L("What you have typed is kept on this computer until you publish it."))
+            if board.route == "direct" { Toggle(Platform.isPhone ? L("Send directly: relays see the address of this phone") : L("Send directly: relays see the address of this computer"), isOn: $agreed) }
             ErrorLine(text: error)
             WorkButton(L("Publish")) { await publish() }.disabled(draft.isEmpty || draft.title.isEmpty || draft.text.isEmpty || (board.route == "direct" && !agreed))
         }

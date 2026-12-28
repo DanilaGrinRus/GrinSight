@@ -58,7 +58,7 @@ struct SettingsView: View {
                     ForEach(Language.allCases) { Text($0.title).tag($0) }
                 }
                 LabeledContent(L("Version"), value: Platform.version)
-                Button(L("Updates")) { session.settingsWindow = .updates }
+                if Platform.hasUpdates { Button(L("Updates")) { session.settingsWindow = .updates } }
             }
             Section(L("Payments")) {
                 if all || session.byHandOnly {
@@ -88,8 +88,10 @@ struct SettingsView: View {
             Section(L("Notices")) {
                 Toggle(L("Notices on"), isOn: Binding(get: { !session.muted }, set: { session.save("notices", $0 ? nil : "off") }))
                 Hint(session.muted ? L("Notices are off: they are kept in the journals, no counters") : L("Notices are on"))
-                Toggle(L("Notifications of the system"), isOn: Binding(get: { session.systemNotices }, set: { on in Task { await session.turn(systemNotices: on) } }))
-                Hint(L("Shown when the window is not in front. They name no person, no sum and no message."))
+                if !Platform.isPhone {
+                    Toggle(L("Notifications of the system"), isOn: Binding(get: { session.systemNotices }, set: { on in Task { await session.turn(systemNotices: on) } }))
+                    Hint(L("Shown when the window is not in front. They name no person, no sum and no message."))
+                }
             }
             Section(L("For sellers")) {
                 Toggle(L("Turn on point of sale mode"), isOn: part("till") { try await session.wallet.endTillByItself() })
@@ -228,7 +230,8 @@ struct DeleteView: View {
 
     var body: some View {
         Panel(title: L("Delete the wallet")) {
-            Text(L("The wallet's files are deleted from this computer. The money stays in the chain: only the recovery words bring it back. Contacts, messages and the history are brought back only by a transfer file."))
+            Text(Platform.isPhone ? L("The wallet's files are deleted from this phone. The money stays in the chain: only the recovery words bring it back. Contacts, messages and the history are brought back only by a transfer file.")
+                : L("The wallet's files are deleted from this computer. The money stays in the chain: only the recovery words bring it back. Contacts, messages and the history are brought back only by a transfer file."))
                 .fixedSize(horizontal: false, vertical: true)
             Toggle(L("My recovery words are written down and I can find them"), isOn: $kept)
             PasswordField(L("Password"), text: $password)
@@ -309,7 +312,7 @@ struct CoinsView: View {
             ErrorLine(text: error)
             if loaded && coins.list.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(Paint.muted) }
             ForEach(coins.list) { coin in
-                HStack {
+                Row {
                     Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coin.amountText + " GRIN").monospacedDigit()
@@ -317,7 +320,7 @@ struct CoinsView: View {
                         }
                     }
                     .disabled(!coin.canBeSpent || coin.kept || plan != nil)
-                    Spacer()
+                    Gap()
                     Toggle(L("Not to be spent"), isOn: Binding(get: { coin.kept }, set: { keep(coin, $0) })).toggleStyle(.switch).disabled(plan != nil)
                 }
             }
@@ -350,7 +353,7 @@ struct CoinsView: View {
             Text(L("Collect {} outputs into one of {} GRIN? The fee is {} GRIN. It is one transaction: whoever looks at the chain sees that these outputs had one owner, and that cannot be taken back. Marked outputs are left alone.",
                    String(plan.count), plan.amountText, plan.feeText))
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
+            Row {
                 WorkButton(L("Collect")) { await collect(plan) }
                 Button(L("Cancel")) { self.plan = nil }
             }
@@ -419,6 +422,7 @@ struct CopiesView: View {
         Form {
             Section(L("Save a copy")) {
                 Hint(L("Coins are not in the file: they are restored from the recovery words."))
+                if let note = Platform.backupNote { Hint(note) }
                 PasswordField(L("Password of this wallet"), text: $wallet)
                 PasswordField(L("File password"), text: $first)
                 PasswordField(L("The password again"), text: $second)
@@ -474,8 +478,15 @@ struct CopiesView: View {
         error = ""
         do {
             try await session.wallet.exportCopy(to: path, wallet: own, file: password, withoutExchange: offerWithout && withoutExchange)
-            note = L("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.")
-            checkPath = path
+            switch await Platform.deliver(path) {
+            case .there(let path):
+                note = L("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.")
+                checkPath = path
+            case .handedOver:
+                note = L("Transfer file saved. Keep its password separate. Choose the file below and enter its password to check that the copy can be read.")
+                checkPath = ""
+            case .cancelled: note = L("The file was not saved.")
+            }
             found = nil
             offerWithout = false
         } catch HostError.timeout {

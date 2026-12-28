@@ -104,6 +104,14 @@ public struct Wallet: Sendable {
 
     public func lock() async throws { _ = try await host.call("host.lock", wait: .slow) }
 
+    /// The window of a phone left the screen: the wallet answers it nothing
+    /// more until the password is given again, and goes on with what was agreed
+    /// to before. The host of a computer does not know this question.
+    public func leaveScreen() async throws {
+        let now = Status(try await host.call("host.window.suspend"))
+        guard ["locked", "none"].contains(now.profile) else { throw HostError.gone }
+    }
+
     public func words(password: SecretBytes) async throws -> [String] {
         try Self.words(await host.call("host.profile.mnemonic", secrets: [Secret("password", password)], wait: .slow))
     }

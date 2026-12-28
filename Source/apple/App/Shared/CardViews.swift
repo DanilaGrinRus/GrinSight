@@ -125,11 +125,11 @@ struct CardReview: View {
         if introduction == nil { Toggle(L("We scanned each other’s QR codes"), isOn: $met) }
         if !quick(card) && !declining { consents(card) }
         if quick(card) && sending(card) && !card.invited {
-            TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.roundedBorder).plainField()
         }
         if needsPassword(card) { PasswordField(L("Wallet password"), text: $password) }
         ErrorLine(text: error)
-        HStack {
+        Row {
             WorkButton(declining ? L("Decline request") : introduction == nil && card.update == nil ? L("Add") : L("Accept")) { await act(card) }.disabled(!ready(card))
             if introduction != nil { Button(declining ? L("Back") : L("Decline")) { declining.toggle() } }
         }
@@ -223,7 +223,7 @@ struct CardField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L("Paste contact card"), text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Paste contact card"), text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).plainField()
             ErrorLine(text: error)
             Button(L("Look")) {
                 do {
@@ -299,7 +299,7 @@ struct PlainCardView: View {
                 TextField(L("Name on the card"), text: $sender).textFieldStyle(.roundedBorder)
                 TextField(L("Message (up to 200 characters)"), text: $message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."))
-                HStack {
+                Row {
                     WorkButton(L("Send with my Grin address")) { await request(sharing: true) }
                     WorkButton(L("Chat only, no address"), prominent: false) { await request(sharing: false) }
                 }
@@ -370,20 +370,20 @@ struct MyCardView: View {
             }
             if card.previousInvalid { Hint(L("The previous QR code no longer works for new requests.")) }
             Hint(L("If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."))
-            HStack {
+            Row {
                 WorkButton(L("Copy the card")) { await copy(link) }
                 Button(L("Edit")) { edit(card) }
             }
             if !publicly {
                 if asking.isEmpty {
-                    HStack {
+                    Row {
                         if card.handle != nil { Button(L("Change code")) { asking = "code" } }
                         Button(L("Revoke all invitations")) { asking = "all" }
                     }
                 } else {
                     Hint(asking == "code" ? L("The old QR code will stop working for new requests. Your other invitations will still work.")
                         : L("All issued invitations will stop working. Pending requests will stay in your inbox."))
-                    HStack {
+                    Row {
                         WorkButton(L("Confirm")) { await replace(card) }
                         Button(L("Cancel")) { asking = "" }
                     }
@@ -418,7 +418,7 @@ struct MyCardView: View {
                 Toggle(L("I agree to upgrade this profile"), isOn: $upgrade)
             }
             PasswordField(L("Wallet password"), text: $password)
-            HStack {
+            Row {
                 WorkButton(L("Sign my contact card")) { await issue(card) }
                     .disabled(form.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || form.relays.isEmpty || password.isEmpty || (card.upgrade && !upgrade))
                 if editing { Button(L("Cancel")) { editing = false } }
@@ -548,7 +548,7 @@ struct SavedPeopleView: View {
         } else {
             Text(words.joined(separator: " – ")).font(.title3.bold()).textSelection(.enabled)
             Hint(L("Compare in person or by a trusted call. Do not send the words in this chat."))
-            HStack {
+            Row {
                 WorkButton(L("All match")) { await verdict(shown, true) }
                 WorkButton(L("Different"), prominent: false) { await verdict(shown, false) }
             }
@@ -658,11 +658,11 @@ struct MoveView: View {
     @ViewBuilder private var fields: some View {
         switch step {
         case .mine: Hint(L("Start in the new wallet. Take its ID to the old wallet."))
-        case .old: TextField(L("New wallet ID"), text: $first).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
-        case .new: TextField(L("Signed offer"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
+        case .old: TextField(L("New wallet ID"), text: $first).textFieldStyle(.roundedBorder).plainField().disabled(move != nil)
+        case .new: TextField(L("Signed offer"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).plainField().disabled(move != nil)
         case .contact:
-            TextField(L("New signed card"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
-            TextField(L("Both signatures"), text: $second, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
+            TextField(L("New signed card"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).plainField().disabled(move != nil)
+            TextField(L("Both signatures"), text: $second, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).plainField().disabled(move != nil)
         }
     }
 
