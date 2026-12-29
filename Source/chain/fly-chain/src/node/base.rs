@@ -11,10 +11,16 @@ use base_point::{BasePoint, Refused, MAX_FILE};
 use fly_chain_headers::chain::HeaderChain;
 use grin_core::core::BlockHeader;
 use grin_util::ToHex;
+use sha2::{Digest, Sha256};
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+
+mod boundary;
+mod point;
+pub(super) use boundary::Boundary;
+pub(super) use point::Point;
 
 const DIR: &str = "base-point-v1";
 const SUFFIX: &str = ".gszkr";
@@ -74,7 +80,7 @@ pub(super) enum NotTaken {
 }
 
 struct Held {
-    point: BasePoint,
+    boundary: Boundary,
     /// `None` for the one built into the program.
     file: Option<PathBuf>,
 }
@@ -97,8 +103,8 @@ impl Base {
         let mut base = Self { dir: root.join(DIR), open, held: Vec::new(), damaged: 0 };
         if let Some(bytes) = built_in {
             // the release is built only with a file that passes
-            let point = open(bytes).map_err(io::Error::other)?;
-            base.insert(Held { point, file: None });
+            let boundary = base.check(bytes).map_err(io::Error::other)?;
+            base.insert(Held { boundary, file: None });
         }
         if exists(&base.dir)? {
             gpu_point::store::Store::check_directory(&base.dir)?;
@@ -107,14 +113,14 @@ impl Base {
                 if !path.to_string_lossy().ends_with(SUFFIX) {
                     continue;
                 }
-                let point = match read_whole(&path, MAX_FILE) {
-                    Ok(Some(bytes)) => open(&bytes).ok(),
+                let boundary = match read_whole(&path, MAX_FILE) {
+                    Ok(Some(bytes)) => base.check(&bytes).ok(),
                     Ok(None) => continue,
                     Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
                     Err(error) => return Err(error),
                 };
-                match point {
-                    Some(point) => base.insert(Held { point, file: Some(path) }),
+                match boundary {
+                    Some(boundary) => base.insert(Held { boundary, file: Some(path) }),
                     None => base.damaged = base.damaged.saturating_add(1),
                 }
             }
@@ -122,34 +128,50 @@ impl Base {
         Ok(base)
     }
 
+    fn check(&self, bytes: &[u8]) -> Result<Boundary, Refused> {
+        Boundary::new((self.open)(bytes)?).ok_or(Refused::Kernels)
+    }
+
+    /// The bytes of a held file, if they are still the same ones.
+    pub(super) fn file(&self, digest: &[u8; 32], built_in: Option<&[u8]>) -> io::Result<Option<Vec<u8>>> {
+        let Some(held) = self.held.iter().find(|held| held.boundary.digest() == *digest) else {
+            return Ok(None);
+        };
+        let bytes = match &held.file {
+            Some(path) => read_whole(path, MAX_FILE)?,
+            None => built_in.map(<[u8]>::to_vec),
+        };
+        Ok(bytes.filter(|bytes| Sha256::digest(bytes).as_slice() == digest))
+    }
+
     fn insert(&mut self, new: Held) {
-        if self.holds(&new.point.digest()) {
+        if self.holds(&new.boundary.digest()) {
             return;
         }
-        let at = self.held.partition_point(|held| held.point.work() >= new.point.work());
+        let at = self.held.partition_point(|held| held.boundary.point().work() >= new.boundary.point().work());
         self.held.insert(at, new);
     }
 
     /// Whether this very file is here already, by its SHA-256.
     pub(super) fn holds(&self, digest: &[u8; 32]) -> bool {
-        self.held.iter().any(|held| held.point.digest() == *digest)
+        self.held.iter().any(|held| held.boundary.digest() == *digest)
     }
 
-    pub(super) fn in_force(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<&BasePoint>> {
+    pub(super) fn in_force(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<&Boundary>> {
         for held in &self.held {
-            if place(&held.point, own(held.point.height())?, now) == Place::InForce {
-                return Ok(Some(&held.point));
+            if place(held.boundary.point(), own(held.boundary.point().height())?, now) == Place::InForce {
+                return Ok(Some(&held.boundary));
             }
         }
         Ok(None)
     }
 
     /// The best point that is not in force, and what it waits for.
-    pub(super) fn waiting(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<(&BasePoint, Place)>> {
+    pub(super) fn waiting(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<(&Boundary, Place)>> {
         for held in &self.held {
-            match place(&held.point, own(held.point.height())?, now) {
+            match place(held.boundary.point(), own(held.boundary.point().height())?, now) {
                 Place::InForce => return Ok(None),
-                at => return Ok(Some((&held.point, at))),
+                at => return Ok(Some((&held.boundary, at))),
             }
         }
         Ok(None)
@@ -163,15 +185,16 @@ impl Base {
         own: impl Fn(u64) -> io::Result<Own>,
         now: u64,
     ) -> Result<Place, NotTaken> {
-        let point = (self.open)(bytes).map_err(NotTaken::Refused)?;
-        let at = place(&point, own(point.height()).map_err(NotTaken::Storage)?, now);
+        let boundary = self.check(bytes).map_err(NotTaken::Refused)?;
+        let point = boundary.point();
+        let at = place(point, own(point.height()).map_err(NotTaken::Storage)?, now);
         if at == Place::OtherBranch {
             return Err(NotTaken::OtherBranch);
         }
         if self.holds(&point.digest()) {
             return Ok(at);
         }
-        let better = self.in_force(&own, now).map_err(NotTaken::Storage)?.is_none_or(|had| point.work() > had.work());
+        let better = self.in_force(&own, now).map_err(NotTaken::Storage)?.is_none_or(|had| point.work() > had.point().work());
         if !better {
             return Err(NotTaken::NotBetter);
         }
@@ -183,7 +206,7 @@ impl Base {
         };
         write().map_err(NotTaken::Storage)?;
         let file = self.dir.join(&name);
-        self.insert(Held { point, file: Some(file.clone()) });
+        self.insert(Held { boundary, file: Some(file.clone()) });
         self.prune(&file, own, now);
         Ok(at)
     }
@@ -192,7 +215,7 @@ impl Base {
     /// force. A failure costs disk space and nothing else.
     fn prune(&mut self, new: &Path, own: impl Fn(u64) -> io::Result<Own>, now: u64) {
         let states: Vec<_> = self.held.iter()
-            .map(|held| own(held.point.height()).map(|own| place(&held.point, own, now)).ok())
+            .map(|held| own(held.boundary.point().height()).map(|own| place(held.boundary.point(), own, now)).ok())
             .collect();
         let mut keep: Vec<usize> = Vec::new();
         keep.extend(self.held.iter().position(|held| held.file.as_deref() == Some(new)));
