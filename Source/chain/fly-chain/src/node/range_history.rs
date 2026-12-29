@@ -10,6 +10,7 @@ use grin_rangeproof_verify::Continuation;
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Instant,
 };
 
@@ -39,7 +40,8 @@ pub(super) struct Status {
 pub(super) struct Candidate {
     net: Net,
     tip: Tip,
-    point: Boundary,
+    outputs: Arc<Continuation>,
+    digest: [u8; 32],
 }
 
 fn tip(header: &BlockHeader) -> Tip {
@@ -66,15 +68,15 @@ fn matches_bitmap(point: &Continuation, bitmap: &Bitmap) -> bool {
 
 impl Candidate {
     pub(super) fn of(point: &Boundary) -> Self {
-        Self { net: Net::Main, tip: tip(point.header()), point: point.clone() }
+        Self { net: Net::Main, tip: tip(point.header()), outputs: point.outputs().clone(), digest: point.digest() }
     }
 
     fn outputs(&self) -> &Continuation {
-        self.point.outputs()
+        &self.outputs
     }
 
     fn digest(&self) -> [u8; 32] {
-        self.point.digest()
+        self.digest
     }
 
     fn check_header(&self, net: Net, header: &BlockHeader) -> Result<(), &'static str> {
@@ -209,7 +211,7 @@ impl Ranges {
     /// The outputs always belong to the point in force.
     pub(super) fn follow_point(&mut self, point: Option<&Boundary>) {
         let same = match (&self.current, point) {
-            (Some(had), Some(point)) => had.point.is(point),
+            (Some(had), Some(point)) => had.digest == point.digest(),
             (None, None) => true,
             _ => false,
         };

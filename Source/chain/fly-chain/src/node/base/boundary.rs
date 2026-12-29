@@ -12,6 +12,7 @@ struct Parts {
     point: BasePoint,
     peaks: Vec<Hash>,
     excess: Commitment,
+    outputs: Arc<Continuation>,
 }
 
 impl Boundary {
@@ -25,7 +26,15 @@ impl Boundary {
         }
         let excess = Commitment::from_pubkey(&secp, &key).ok()?;
         let peaks = point.kernels().peaks().iter().map(|peak| Hash::from_vec(peak)).collect();
-        Some(Self(Arc::new(Parts { point, peaks, excess })))
+        let outputs = Arc::new(point.outputs().clone());
+        Some(Self(Arc::new(Parts { point, peaks, excess, outputs })))
+    }
+
+    /// Real Mainnet parts of block 4,149,868 without a proof.
+    #[cfg(test)]
+    pub(in crate::node) fn unproved() -> Self {
+        use base_point::testkit::{open_unproved, unproved_file};
+        Self::new(open_unproved(&unproved_file(0)).expect("the parts agree")).expect("a sum")
     }
 
     pub(super) fn point(&self) -> &BasePoint {
@@ -45,8 +54,8 @@ impl Boundary {
     pub(in crate::node) fn excess(&self) -> Commitment {
         self.0.excess
     }
-    pub(in crate::node) fn outputs(&self) -> &Continuation {
-        self.0.point.outputs()
+    pub(in crate::node) fn outputs(&self) -> &Arc<Continuation> {
+        &self.0.outputs
     }
     /// SHA-256 of the file.
     pub(in crate::node) fn digest(&self) -> [u8; 32] {

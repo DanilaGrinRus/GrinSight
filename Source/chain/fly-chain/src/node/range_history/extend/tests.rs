@@ -7,9 +7,7 @@
     clippy::arithmetic_side_effects
 )]
 use super::*;
-use crate::node::zerorisk::VerifiedPair;
 use fly_chain_state::archive::Collector;
-use gpu_point::resume::VerifiedPoint;
 use grin_chain::txhashset::{BitmapChunk, BitmapSegment};
 use grin_core::{
     core::TxKernel,
@@ -24,25 +22,14 @@ const NOW: u64 = 2_000_000_000;
 const EXPECTED: &str = "d1d605e3ffca871aef18765a47108895a8e1bcdfe8d7f71d71d28078d1ad1207";
 
 impl Candidate {
-    // Test-only replay of a published M6. Admission by the wallet is tested
-    // separately. Always verify the receipt, bitmap, and both header roots.
-    pub(in crate::node) fn verify_reference_range(
-        header: &BlockHeader,
-        raw: &[u8],
-    ) -> Result<Self, &'static str> {
-        let started = Instant::now();
-        let point = grin_rangeproof_verify::open_point(raw).map_err(|_| "m6_invalid")?;
-        let tip = super::super::tip(header);
-        let mut bytes = vec![Net::Main.tag()];
-        bytes.extend(tip.height.to_be_bytes());
-        bytes.extend(tip.hash);
-        bytes.extend(raw);
+    /// The outputs of a published file, checked against its header.
+    pub(in crate::node) fn of_file(header: &BlockHeader, raw: &[u8]) -> Result<Self, &'static str> {
+        use sha2::{Digest, Sha256};
         let candidate = Self {
-            verify_ms: started.elapsed().as_millis(),
             net: Net::Main,
-            tip,
-            point,
-            bytes,
+            tip: super::super::tip(header),
+            outputs: std::sync::Arc::new(super::super::tests::outputs_of(raw)),
+            digest: Sha256::digest(raw).into(),
         };
         candidate.check_header(Net::Main, header)?;
         Ok(candidate)
@@ -71,22 +58,25 @@ fn file(dir: &Path, h: u64, ext: &str) -> Vec<u8> {
 }
 
 fn check_headers(kit: &Path, rs: &[BlockHeader], a: &BlockHeader) {
-    let mut headers = VerifiedPoint::open(&file(&kit.join("points"), rs[0].height, "gsz")).unwrap();
-    assert_eq!(bytes(headers.tip()), bytes(&rs[0]));
+    let (first, record) =
+        crate::node::kernel_basis::public_fixture::start_of(&file(&kit.join("points"), rs[0].height, "gsz"));
+    assert_eq!(bytes(&first), bytes(&rs[0]));
+    let dir = tempfile::tempdir().unwrap();
+    let (mut headers, _) = fly_chain_headers::chain::HeaderChain::open(dir.path(), Net::Main, &record).unwrap();
     let wire = fs::read(kit.join("m6-study/to-archive.bin")).unwrap();
     let mut rest = wire.as_slice();
     for h in rs[0].height + 1..=a.height {
         let len = usize::from(u16::from_be_bytes(rest[..2].try_into().unwrap()));
         let (raw, tail) = rest[2..].split_at(len);
         rest = tail;
-        headers.append(raw, NOW).unwrap();
+        headers.offer(&[fly_chain_headers::read_header(raw).unwrap()], NOW).unwrap();
         assert_eq!(headers.tip().height, h);
         if let Some(r) = rs.iter().find(|r| r.height == h) {
-            assert_eq!(bytes(headers.tip()), bytes(r));
+            assert_eq!(bytes(headers.tip_header()), bytes(r));
         }
     }
     assert!(rest.is_empty());
-    assert_eq!(bytes(headers.tip()), bytes(a));
+    assert_eq!(bytes(headers.tip_header()), bytes(a));
 }
 
 fn check_early(state: &State, early: &Segment<RangeProof>) {
@@ -209,32 +199,16 @@ fn at_archive() {
     assert_eq!(output_set(&state).unwrap(), EXPECTED);
     check_early(&state, &early);
     let cases = [
-        (1, 354151, 352502, 1649, 2889, 393, 2496, 2195),
-        (1, 354152, 352502, 1650, 2888, 392, 2496, 2195),
-        (2, 354184, 352525, 1659, 2852, 379, 2473, 2172),
-        (2, 354185, 352526, 1659, 2851, 379, 2472, 2171),
-        (2, 354186, 352527, 1659, 2850, 379, 2471, 2170),
+        (354151, 352502, 1649, 2889, 393, 2496, 2195),
+        (354152, 352502, 1650, 2888, 392, 2496, 2195),
+        (354184, 352525, 1659, 2852, 379, 2473, 2172),
+        (354185, 352526, 1659, 2851, 379, 2472, 2171),
+        (354186, 352527, 1659, 2850, 379, 2471, 2170),
     ];
-    for (r, (version, live, kept, spent, appended, spent_new, new, rewards)) in rs.iter().zip(cases)
+    for (r, (live, kept, spent, appended, spent_new, new, rewards)) in rs.iter().zip(cases)
     {
         let h = r.height;
-        let read = |ext| file(&kit.join("points"), h, ext);
-        let (m3, m5, m51) = (read("gsz"), read("gskpoint"), read("gsk51"));
-        let raw = read("gsrpoint");
-        let history = VerifiedPair::verify_history(&m3, &m51, NOW);
-        let range = Candidate::remote(r, &raw);
-        let (p, candidate) = if h == gpu_point::CUT_HEIGHT {
-            (history.unwrap(), range.unwrap())
-        } else {
-            let pair = VerifiedPair::verify_reference_history(&m3, &m5, &m51, NOW).unwrap();
-            let candidate = Candidate::verify_reference_range(r, &raw).unwrap();
-            assert!(matches!(history, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
-            assert!(matches!(range, Err("m6_invalid")));
-            (pair, candidate)
-        };
-        assert_eq!(bytes(p.header()), bytes(r));
-        assert_eq!(p.export_bytes().1, m5);
-        assert_eq!(candidate.raw(), raw);
+        let candidate = Candidate::of_file(r, &file(&kit.join("points"), h, "gsrpoint")).unwrap();
         assert_eq!(candidate.check_header(Net::Main, &a), Err("m6_branch"));
         assert_eq!(
             candidate.check_state(a.height, a.height, |_| None),
@@ -251,7 +225,6 @@ fn at_archive() {
         assert_eq!(result["leaves_a"], end);
         assert_eq!(result["live_a"], 354998);
         for (key, expected) in [
-            ("version", version),
             ("live_r", live),
             ("kept", kept),
             ("spent", spent),
@@ -278,16 +251,6 @@ fn at_archive() {
             }
             reject_corruption(&candidate, r, &mut state, &outputs, &proofs);
         }
-        if matches!(h, 4149868 | 4149902) {
-            let bad = |ext| file(&kit.join("negative"), h, ext);
-            let (m3, m5, m51) = (bad("gsz"), bad("gskpoint"), bad("gsk51"));
-            assert!(VerifiedPair::verify_history(&m3, &m51, NOW).is_err());
-            assert!(
-                VerifiedPair::verify_reference_history(&m3, &m5, &m51, NOW).is_err(),
-                "accepted mixed package {h}"
-            );
-            println!("Rejected mixed package R={h}");
-        }
     }
 }
 
@@ -298,7 +261,7 @@ fn reject_corruption(
     outputs: &[Segment<OutputIdentifier>],
     proofs: &[Segment<RangeProof>],
 ) {
-    let point = &candidate.point;
+    let point = candidate.outputs();
     let start = point.outputs().leaves();
     let end = state.header.output_mmr_count();
     let live = state.bitmap.as_bitmap().unwrap();

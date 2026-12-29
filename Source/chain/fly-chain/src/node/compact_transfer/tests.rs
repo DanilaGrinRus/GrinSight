@@ -138,7 +138,7 @@ fn public_compact_archive_roundtrip() -> io::Result<()> {
     let (_, k) = kernel_history::verified_public_sums(gap.path(), &old, &chain);
     let basis = Basis::new(
         old.header(),
-        old.raw_excess().ok_or_else(invalid)?,
+        old.excess(),
         &header,
         k,
     )
@@ -200,13 +200,7 @@ fn public_compact_archive_roundtrip() -> io::Result<()> {
     );
     assert!(blocks.back()?);
     assert_eq!(blocks.live().tally().ok_or_else(invalid)?.header(), &header);
-    use crate::node::zerorisk::{VerifiedPair, RELEASE_KERNELS, RELEASE_RECEIPT};
-    let release = VerifiedPair::open(
-        RELEASE_RECEIPT,
-        RELEASE_KERNELS,
-        crate::node::kernel_basis::public_fixture::NOW,
-    )
-    .map_err(|_| invalid())?;
+    let release = crate::node::base::Boundary::unproved();
     let r = release.header().height;
     let mut regular = fly_chain_state::advance::Live::new(state).ok_or_else(invalid)?;
     for h in next..=chain.tip().height {
@@ -229,7 +223,7 @@ fn public_compact_archive_roundtrip() -> io::Result<()> {
             assert_eq!(release.header(), &selected);
             assert_eq!(
                 blocks.live().tally().ok_or_else(invalid)?.raw().1,
-                release.raw_excess().ok_or_else(invalid)?
+                release.excess()
             );
         }
     }

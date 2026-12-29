@@ -17,7 +17,6 @@ use grin_core::{
 };
 use grin_util::secp::{constants::SINGLE_BULLET_PROOF_SIZE, pedersen::RangeProof};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, VecDeque},
     net::SocketAddr,

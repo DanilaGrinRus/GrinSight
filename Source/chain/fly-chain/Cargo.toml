@@ -22,10 +22,8 @@ grin_util = { path = "../../vendor/grin/util" }
 chrono = "0.4"
 tempfile = "3.27"
 fly-chain-tor = { path = "../tor" }
-fly-chain-gpu-point = { path = "../gpu-point" }
 grin-base-point = { path = "../base-point" }
 grin-rangeproof-verify = { path = "../range-verify" }
-grin-kernel-verify = { path = "../kernel-verify" }
 fly-update = { path = "../../update" }
 
 [target.'cfg(windows)'.dependencies]
@@ -58,6 +56,8 @@ header-proofs-probe = ["qa-tools"]
 history-proof = ["fly-chain-headers/history-proof"]
 
 [dev-dependencies]
+fly-chain-gpu-point = { path = "../gpu-point" }
+grin-kernel-verify = { path = "../kernel-verify" }
 grin-base-point = { path = "../base-point", features = ["testkit"] }
 grin_keychain = { path = "../../vendor/grin/keychain" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

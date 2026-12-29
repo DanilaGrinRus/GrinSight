@@ -2,6 +2,7 @@
 //! 4,149,868 under a receipt that does not belong to them. The product build
 //! has neither this module nor a way to skip the receipt.
 use crate::*;
+pub use gpu_point::CUT_HEIGHT;
 use bincode::Options;
 use flate2::{write::ZlibEncoder, Compression};
 use risc0_zkvm::Receipt;

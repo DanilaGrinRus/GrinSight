@@ -1,8 +1,8 @@
 //! Optional, read-only Mainnet fixtures for the two opposite archive orderings.
 //! No peer connection, wallet keys, or live profile required.
 use super::*;
-mod gszkr046;
-use crate::node::zerorisk::{VerifiedPair, OLD_M3, OLD_M5, RELEASE_KERNELS, RELEASE_RECEIPT};
+use crate::node::base::Boundary;
+use gpu_point::{resume, VerifiedEndpoint};
 use fly_chain_headers::chain::HeaderChain;
 use fly_chain_state::{
     advance::Maturity,
@@ -49,14 +49,73 @@ pub(in crate::node) fn frame<R: Readable>(kind: u8, idx: u64) -> R {
     decoded
 }
 
-pub(in crate::node) fn selected(path: &Path) -> (VerifiedPair, HeaderChain) {
-    let old = VerifiedPair::open(OLD_M3, OLD_M5, NOW).unwrap();
-    let anchor_dir = tempfile::tempdir().unwrap();
-    let mut store = gpu_point::store::Store::open(anchor_dir.path()).unwrap();
-    store.install_at(OLD_M3, NOW).unwrap();
-    let anchor = store.into_anchor(NOW).unwrap();
-    let record = anchor.verified_start_record().unwrap();
-    let (mut chain, _) = HeaderChain::open(path, Net::Main, &record).unwrap();
+const OLDER_HEADERS: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gsz");
+const OLDER_KERNELS: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gskpoint");
+
+/// The state of the kernels at block 4,144,219, from the point of RISC Zero
+/// 3.1.0 that used to be in the wallet. Its receipts are not looked at. The
+/// tests compare it with the real blocks that follow.
+pub(in crate::node) struct Older {
+    header: BlockHeader,
+    record: Vec<u8>,
+    count: u64,
+    peaks: Vec<grin_core::core::hash::Hash>,
+    excess: grin_util::secp::pedersen::Commitment,
+}
+
+impl Older {
+    pub(in crate::node) fn header(&self) -> &BlockHeader {
+        &self.header
+    }
+    pub(in crate::node) fn record(&self) -> &[u8] {
+        &self.record
+    }
+    pub(in crate::node) fn kernels(&self) -> u64 {
+        self.count
+    }
+    pub(in crate::node) fn peaks(&self) -> &[grin_core::core::hash::Hash] {
+        &self.peaks
+    }
+    pub(in crate::node) fn excess(&self) -> grin_util::secp::pedersen::Commitment {
+        self.excess
+    }
+}
+
+/// `magic 8 | length 4 | container | rest`.
+fn split(file: &[u8]) -> (&[u8], &[u8]) {
+    let end = 12 + u32::from_be_bytes(file[8..12].try_into().unwrap()) as usize;
+    (&file[12..end], &file[end..])
+}
+
+/// The block of a `.gsz` file and a header record that starts at it.
+pub(in crate::node) fn start_of(file: &[u8]) -> (BlockHeader, Vec<u8>) {
+    let (header, context) = split(file);
+    let endpoint = VerifiedEndpoint::from_authenticated(header[8 + 152..8 + 264].try_into().unwrap());
+    let verifier = resume::continue_from(&endpoint, context.strip_prefix(b"GRINCTX1").unwrap()).unwrap();
+    let tip = verifier.tip().clone();
+    let record = verifier.record(u64::try_from(tip.timestamp.timestamp()).unwrap()).unwrap();
+    (tip, record)
+}
+
+pub(in crate::node) fn older() -> Older {
+    use grin_util::secp::{key::PublicKey, pedersen::Commitment, ContextFlag, Secp256k1};
+    let (header, record) = start_of(OLDER_HEADERS);
+    let (kernels, peaks) = split(OLDER_KERNELS);
+    let state = &kernels[8 + 145..8 + 250];
+    let secp = Secp256k1::with_caps(ContextFlag::Commit);
+    let sum = PublicKey::from_slice(&secp, &state[40..73]).unwrap();
+    Older {
+        record,
+        header,
+        count: u64::from_be_bytes(state[..8].try_into().unwrap()),
+        peaks: peaks[1..].chunks_exact(32).map(grin_core::core::hash::Hash::from_vec).collect(),
+        excess: Commitment::from_pubkey(&secp, &sum).unwrap(),
+    }
+}
+
+pub(in crate::node) fn selected(path: &Path) -> (Older, HeaderChain) {
+    let old = older();
+    let (mut chain, _) = HeaderChain::open(path, Net::Main, &old.record).unwrap();
     let mut tail = Vec::new();
     fs::File::open(dir().join("after4144219.bin"))
         .unwrap()
@@ -126,21 +185,7 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         "ordinary verified headers + historical basis ms={}",
         start.elapsed().as_millis()
     );
-    let local_proof = Instant::now();
-    let embedded = VerifiedPair::verify_history(
-        RELEASE_RECEIPT, crate::node::zerorisk::RELEASE_HISTORY, NOW,
-    ).unwrap();
-    assert_eq!(embedded.export_bytes(), (RELEASE_RECEIPT, RELEASE_KERNELS));
-    assert!(embedded.export_history().is_some());
-    println!("source proof ms={}", local_proof.elapsed().as_millis());
-    let exchange = env::var_os("GRINSIGHT_GSZKR_REPLAY").is_some();
-    let pair = if exchange {
-        let incoming = crate::node::gszkr::replay::transfer(&embedded).unwrap();
-        drop(embedded); // A's thread and listening socket have already been joined.
-        incoming
-    } else {
-        embedded
-    };
+    let pair = Boundary::unproved();
     let header = |h| chain.header_at(h).unwrap().unwrap();
     let a = header(A);
     assert!(crate::node::gpu_archive::binds_archive(&chain, &a));
@@ -167,12 +212,12 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
     let state = store.finish().unwrap();
     let gap_dir = tempfile::tempdir().unwrap();
     let (_, ka) = crate::node::kernel_history::verified_public_sums(gap_dir.path(), &old, &chain);
-    let early = Basis::new(old.header(), old.raw_excess().unwrap(), &a, ka).unwrap();
+    let early = Basis::new(old.header(), old.excess(), &a, ka).unwrap();
     let current = Basis::new(
         pair.header(),
-        pair.raw_excess().unwrap(),
+        pair.excess(),
         pair.header(),
-        pair.raw_excess().unwrap(),
+        pair.excess(),
     )
     .unwrap();
     let (mut blocks, _) =
@@ -207,7 +252,7 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         assert_eq!(progress.covers(T), height == T);
         if height == H {
             let (u, k) = blocks.live().tally().unwrap().raw();
-            assert_eq!(k, pair.raw_excess().unwrap());
+            assert_eq!(k, pair.excess());
             assert!(tally::compare_raw(pair.header(), u, ka).is_err());
             stock_check(&blocks, k);
             for n in [1, 2, 4] {
@@ -243,17 +288,6 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         blocks.file_len()
     );
     drop(blocks);
-    if exchange {
-        let b = crate::node::gszkr::replay::linked_chain(path, &chain, &old, &pair).unwrap();
-        let c = tempfile::tempdir().unwrap();
-        let received = crate::node::gszkr::replay::transfer(&b).unwrap();
-        let (_, independent) = selected(c.path());
-        let final_pair =
-            crate::node::gszkr::replay::linked_chain(c.path(), &independent, &old, &received)
-                .unwrap();
-        assert_eq!(final_pair.export_bytes(), b.export_bytes());
-        println!("GSZKR independent C header replay, commit and reopen OK");
-    }
     let restart = Instant::now();
     let (store, _) = Store::open(path, a.clone()).unwrap();
     let (mut reopened, _) = Blocks::open_checking(
@@ -291,7 +325,7 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
     assert_eq!(reopened.live().header(), pair.header());
     assert_eq!(
         reopened.live().tally().unwrap().raw().1,
-        pair.raw_excess().unwrap()
+        pair.excess()
     );
     assert!(reopened.back().unwrap());
     assert!(reopened.live().tally().is_none());
@@ -304,7 +338,7 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         .unwrap();
     assert_eq!(
         reopened.live().tally().unwrap().raw().1,
-        pair.raw_excess().unwrap()
+        pair.excess()
     );
     assert!(!progress
         .with_blocks(
@@ -340,20 +374,6 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
         // without using the M5 frontier or any file from the first run.
         let control_start = Instant::now();
         let control = tempfile::tempdir().unwrap();
-        if exchange {
-            // Use identical public headers and archive. The embedded pair
-            // does not save an ordinary branch or state check in this path.
-            let (_, independent) = selected(control.path());
-            assert_eq!(independent.tip_header(), chain.tip_header());
-            let checked = Instant::now();
-            let embedded = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW).unwrap();
-            assert_eq!(embedded.header(), &header(H));
-            println!(
-                "embedded headers+proof ms={} proof ms={}",
-                control_start.elapsed().as_millis(),
-                checked.elapsed().as_millis()
-            );
-        }
         let state_start = Instant::now();
         let state = archive(control.path(), &a).finish().unwrap();
         let (mut plain, _) =
@@ -386,12 +406,8 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
             outputs.len()
         );
         println!("control total ms={}", control_start.elapsed().as_millis());
-        if exchange {
+        {
             check_continuation(&mut chain, &old, &pair, &mut reopened, &mut plain);
-            let week = env::var_os("GRINSIGHT_GS11_WEEK3");
-            if let Some(file) = &week {
-                gszkr046::extend(PathBuf::from(file), &mut chain, &mut reopened, &mut plain);
-            }
             let result = reopened.live().tally().unwrap().clone();
             drop(reopened);
             let (store, _) = Store::open(path, a.clone()).unwrap();
@@ -437,9 +453,6 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
             assert_eq!(hash_bytes(&forged), hash_bytes(selected));
             assert!(!sums_at(&last, &forged, Some(&current)));
             crate::node::range_history::tests::check_release_import(&chain, &last);
-            if week.is_some() {
-                gszkr046::receipts(PathBuf::from(env::var_os("GSZKR_046_KIT").unwrap()), &chain, &last);
-            }
             last.sum_error = Some(fly_chain_state::tally::Failure::Storage);
             assert!(!sums_at(&last, selected, Some(&current)));
             println!("Follow gate refused unsettled restart, changed pair, wrong branch with identical PoW hash, and storage failure");
@@ -452,8 +465,8 @@ fn public_snapshot_m3_m5_archive_blocks_restart() {
 // H=A uses a model boundary at the actual verified archive, not a third receipt.
 fn check_continuation(
     chain: &mut HeaderChain,
-    old: &VerifiedPair,
-    fresh: &VerifiedPair,
+    old: &Older,
+    fresh: &Boundary,
     paired: &mut Blocks,
     control: &mut Blocks,
 ) {

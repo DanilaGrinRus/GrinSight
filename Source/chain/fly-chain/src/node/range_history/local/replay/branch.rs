@@ -31,11 +31,7 @@ fn advance(chain: &mut HeaderChain, mut data: &[u8], height: u64) {
 pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified: &Value) {
     let kit = PathBuf::from(env::var_os("GSZKR_047_KIT").unwrap());
     let point = fs::read(kit.join("points/4149868/GrinSight-Mainnet-4149868.gsz")).unwrap();
-    let dir = tempdir().unwrap();
-    let mut store = gpu_point::store::Store::open(dir.path()).unwrap();
-    store.install_at(&point, NOW).unwrap();
-    let anchor = store.into_anchor(NOW).unwrap();
-    let record = anchor.verified_start_record().unwrap();
+    let record = crate::node::kernel_basis::public_fixture::start_of(&point).1;
 
     // The kit ends at A. A stream from gszkr_compare adds a rollback above A.
     let m4 = env::var_os("GSZKR_047_M4").map(PathBuf::from);
@@ -55,7 +51,7 @@ pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified:
     advance(&mut chain, &raw, top);
     let home = tempdir().unwrap();
     let mut ranges = Ranges::open(home.path());
-    ranges.staged = Some(p.clone());
+    ranges.current = Some(p.clone());
     let mut old = Old::for_profile(home.path());
     let mut follow = Follow::open(home.path(), snap.0.clone(), &chain).unwrap();
     let start = |f: &Follow| {

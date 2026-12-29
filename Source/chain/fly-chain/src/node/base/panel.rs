@@ -15,6 +15,8 @@ impl Node {
             "hash": point.map(|point| hash_bytes(point.header()).to_hex()),
             "source": if point.is_some() { "local" } else { "none" },
             "serving": false,
+            "received": 0,
+            "sent": 0,
             "phase": "idle",
             "point": self.gpu_point.report(&self.chain, crate::node::clock_ms() / 1000),
             "archive": self.kernel_status().archive_height,

@@ -331,7 +331,7 @@ impl StageLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::zerorisk::{VerifiedPair, RELEASE_KERNELS, RELEASE_RECEIPT};
+    use crate::node::base::Boundary;
 
     fn frontier(h: &BlockHeader, a: &BlockHeader) -> Coverage {
         Coverage {
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn m5_older_archive_requires_the_bridge_and_one_more_checked_block() -> io::Result<()> {
-        let pair = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+        let pair = Boundary::unproved();
         let h = pair.header();
         let t = BlockHeader {
             height: h.height + 1,

@@ -33,7 +33,7 @@ pub(in crate::node::range_history) fn check(
         bitmap: bitmap.clone(),
         r: r.clone(),
         generation: 1,
-        digest: Sha256::digest(p.raw()).into(),
+        digest: p.digest(),
         schedule: Schedule::new(),
         cache: Cache::new(&root.path().join("local-m6-v1")),
         unread: ids(r.output_mmr_count(), state.header.output_mmr_count()).unwrap(),

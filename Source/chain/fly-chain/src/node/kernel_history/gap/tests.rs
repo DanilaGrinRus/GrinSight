@@ -358,7 +358,7 @@ fn public_snapshot_older_pair_and_verified_cache() {
 
 pub(in crate::node) fn verified_public_archive(
     path: &Path,
-    pair: &crate::node::zerorisk::VerifiedPair,
+    pair: &crate::node::kernel_basis::public_fixture::Older,
     chain: &fly_chain_headers::chain::HeaderChain,
 ) -> GapStatus {
     verified_public_sums(path, pair, chain).0
@@ -366,7 +366,7 @@ pub(in crate::node) fn verified_public_archive(
 
 pub(in crate::node) fn verified_public_sums(
     path: &Path,
-    pair: &crate::node::zerorisk::VerifiedPair,
+    pair: &crate::node::kernel_basis::public_fixture::Older,
     chain: &fly_chain_headers::chain::HeaderChain,
 ) -> (GapStatus, Commitment) {
     use crate::node::kernel_basis::public_fixture::{frame, A};
@@ -377,7 +377,7 @@ pub(in crate::node) fn verified_public_sums(
         Gap::new(
             path,
             pair.header(),
-            pair.raw_excess(),
+            Some(pair.excess()),
             pair.kernels(),
             pair.peaks(),
             &a,

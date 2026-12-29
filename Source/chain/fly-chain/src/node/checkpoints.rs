@@ -626,34 +626,9 @@ mod tests {
     }
 
     #[test]
-    fn m51_export_cancel_and_reimport_exact_generation() -> std::io::Result<()> {
-        use super::super::zerorisk::{history::hashes, VerifiedPair, RELEASE_HISTORY, RELEASE_RECEIPT};
-        use std::{fs, io};
-        let root = tempfile::tempdir()?;
-        let output = tempfile::tempdir()?;
-        let h = output.path().join("pair.gsz");
-        let k = output.path().join("pair.gsk51");
-        let first = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, 2_000_000_000)?;
-        let (a,b) = first.export_history().unwrap();
-        assert!(super::publish_receipts(root.path(), &h, a, Some((&k,b)), None, None, || {
-            Err(io::Error::other("selection changed"))
-        }).is_err());
-        assert_eq!(fs::read_dir(output.path())?.count(), 0);
-        super::publish_receipts(root.path(), &h, a, Some((&k,b)), None, None, || Ok(()))?;
-        let (m3, m51) = (fs::read(&h)?, fs::read(&k)?);
-        let digests = hashes(&m3, &m51);
-        assert_eq!(digests, hashes(RELEASE_RECEIPT, RELEASE_HISTORY));
-        let second = VerifiedPair::verify_history(&m3, &m51, 2_000_000_000)?;
-        assert_eq!(first.export_history(), second.export_history());
-        assert_eq!(first.header(),second.header());
-        assert_eq!(first.raw_excess(),second.raw_excess());
-        println!("M5.1 export H={} SHA-256 {} {}", second.header().height, digests[0],digests[1]);
-        Ok(())
-    }
-
-    #[test]
     fn m5_export_is_consistent_and_does_not_overwrite() -> std::io::Result<()> {
-        use super::super::zerorisk::{RELEASE_KERNELS, RELEASE_RECEIPT};
+        const RELEASE_RECEIPT: &[u8] = b"headers";
+        const RELEASE_KERNELS: &[u8] = b"kernels";
         use std::{fs, io};
         let profile = tempfile::tempdir()?;
         let output = tempfile::tempdir()?;

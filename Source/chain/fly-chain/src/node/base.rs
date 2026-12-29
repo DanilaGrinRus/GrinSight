@@ -19,6 +19,8 @@ use std::{
 
 mod boundary;
 mod import;
+#[cfg(test)]
+mod live;
 mod panel;
 mod point;
 pub(super) use boundary::Boundary;

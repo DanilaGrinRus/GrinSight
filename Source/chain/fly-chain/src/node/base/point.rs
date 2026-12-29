@@ -18,6 +18,10 @@ pub(in crate::node) struct Point {
 
 impl Point {
     pub(in crate::node) fn open(root: &Path, net: Net) -> io::Result<Self> {
+        #[cfg(test)]
+        if net == Net::Main && std::env::var_os(super::live::SWITCH).is_some() {
+            return Self::unproved(root);
+        }
         let base = (net == Net::Main).then(|| Base::load(root, BUILT_IN)).transpose()?;
         Ok(Self::over(base))
     }

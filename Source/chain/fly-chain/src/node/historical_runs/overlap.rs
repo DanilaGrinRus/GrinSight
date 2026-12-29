@@ -135,38 +135,27 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::{
-        kernel_basis::public_fixture::{frame, NOW},
-        zerorisk::RELEASE_RECEIPT,
-    };
-    use gpu_point::store::Store;
-    use grin_core::core::Block;
+    use crate::node::kernel_basis::public_fixture::{older, NOW};
 
     #[test]
-    #[ignore = "requires downloaded public block H+1"]
-    fn public_snapshot_m5_repair_checks_overlap_before_appending() -> io::Result<()> {
+    #[ignore = "requires the public Mainnet headers after 4,144,219"]
+    fn headers_before_the_chain_count_only_when_they_end_in_its_start() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let mut store = Store::open(&dir.path().join("anchor"))?;
-        store.install_at(RELEASE_RECEIPT, NOW)?;
-        let mut anchor = store.into_anchor(NOW)?;
-        let base = anchor.point().tip().clone();
-        let block: Block = frame(10, base.height + 1);
-        let next = block.header;
+        let base = older();
+        let kit = tempfile::tempdir()?;
+        let (_, chain) = crate::node::kernel_basis::public_fixture::selected(kit.path());
+        let next = chain.header_at(base.header().height + 1)?.ok_or(io::ErrorKind::NotFound)?;
         let mut different = next.clone();
         different.kernel_mmr_size += 1;
-        let mut fork = Candidate::start(dir.path(), &anchor, &different)?;
+        let mut fork = Candidate::start(dir.path(), base.record(), &different)?;
         assert!(fork.accept(vec![next.clone()], NOW).is_err());
-        let mut gap = Candidate::start(dir.path(), &anchor, &next)?;
-        assert!(gap.accept(vec![base.clone()], NOW).is_err());
+        let mut gap = Candidate::start(dir.path(), base.record(), &next)?;
+        assert!(gap.accept(vec![base.header().clone()], NOW).is_err());
         let run = gap.request(Instant::now(), Vec::new());
-        assert_eq!(run.locator, base.hash());
+        assert_eq!(run.locator, base.header().hash());
         gap.accept(vec![next.clone()], NOW)?;
-        assert_eq!(anchor.point().tip(), &base);
-        anchor.maintain_selected(&gap.chain, NOW)?;
-        assert_eq!(anchor.point().tip(), &next);
-        drop(anchor);
-        let restored = Store::open(&dir.path().join("anchor"))?.into_anchor(NOW)?;
-        assert_eq!(restored.point().tip(), &next);
+        assert_eq!(gap.chain.tip_header(), &next);
+        assert!(Candidate::start(dir.path(), base.record(), base.header()).is_err());
         Ok(())
     }
 }
