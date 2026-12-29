@@ -150,6 +150,7 @@ private struct ReceiveOrWords: View {
 
 /// The window over the page, by what it is about.
 struct SheetView: View {
+    @Environment(Session.self) private var session
     let sheet: Session.Sheet
 
     var body: some View {
@@ -176,7 +177,7 @@ struct SheetView: View {
         case .mail(let contact): MailView(contact: contact)
         case .mailOffer(let contact, let card): MailOffer(from: contact, invitation: card)
         case .move: MoveView()
-        case .otherCoins: OtherCoinsView()
+        case .otherCoins: if session.wordsDue { WordsFirstView() } else { OtherCoinsView() }
         case .points: PointsView()
         case .notices: NoticesView()
         case .help: HelpView()
@@ -196,7 +197,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 UpdateLine()
-                if session.connection?.isPending == true { SetupCard() }
+                if session.connection?.isPending == true || (session.connection?.isDirect == false && session.tor.speaks) { SetupCard() }
                 if session.viewIsNew { viewNews }
                 if session.showsFirstSteps { firstSteps }
                 Button { session.sheet = .commands } label: {

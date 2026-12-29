@@ -310,10 +310,11 @@ struct PlainCardView: View {
                 if card.invite == nil { Hint(L("This card has no invitation. The recipient must allow requests from anyone.")) }
                 TextField(L("Name on the card"), text: $sender).textFieldStyle(.roundedBorder)
                 TextField(L("Message (up to 200 characters)"), text: $message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."))
+                // no address is given away before the words are written down
+                if !session.wordsDue { Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance.")) }
                 HStack {
-                    WorkButton(L("Send with my Grin address")) { await request(sharing: true) }
-                    WorkButton(L("Chat only, no address"), prominent: false) { await request(sharing: false) }
+                    if !session.wordsDue { WorkButton(L("Send with my Grin address")) { await request(sharing: true) } }
+                    WorkButton(L("Chat only, no address"), prominent: session.wordsDue) { await request(sharing: false) }
                 }
                 .disabled(sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sender.utf8.count > 64 || message.count > 200)
             }

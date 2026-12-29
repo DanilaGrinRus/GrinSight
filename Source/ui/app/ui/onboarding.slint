@@ -17,7 +17,9 @@ export global Onboarding {
     in-out property <int> card;
     // 0 all Tor, 1 legacy direct, 2 custom, 3 address payments. Sending transactions and receiving
     // at an onion address use Tor whenever the Tor service is selected.
-    out property <int> default-mode: 3;
+    // the wallet before went through Tor with everything: a new one does the same
+    in property <bool> all-tor;
+    out property <int> default-mode: root.all-tor ? 0 : 3;
     in-out property <int> mode: root.default-mode;
     in-out property <bool> nostr-tor: true;
     in-out property <bool> chain-tor: false;

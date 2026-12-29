@@ -5,6 +5,27 @@ use crate::ui::CopyItself;
 use std::path::Path;
 
 const SHEET: i32 = 28;
+/// How long the folder on a phone may be out of reach before the owner is told.
+#[cfg(any(target_os = "android", test))]
+const STOPPED_AFTER: u64 = 24 * 60 * 60;
+/// How often the wallet is asked while no window shows the copy.
+const EVERY: Duration = Duration::from_secs(5 * 60);
+
+thread_local! {
+    static ASKED: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+/// The copy has not reached its folder for a day: a trouble like the others.
+static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(super) fn stopped() -> bool { STOPPED.load(std::sync::atomic::Ordering::Relaxed) }
+
+/// Called at every look at an open wallet; asks seldom.
+pub(super) fn tick(app: &App) {
+    let now = Instant::now();
+    if app.get_page() == 0 || ASKED.get().is_some_and(|at| now.saturating_duration_since(at) < EVERY) { return; }
+    ASKED.set(Some(now));
+    refresh(app);
+}
 
 fn problem(code: &str) -> &'static str {
     match code {
@@ -38,20 +59,26 @@ fn carried(private: &Path, mut status: Value) -> Value {
         path.symlink_metadata().ok().filter(|m| m.is_file() && m.len() <= 8192)?;
         std::fs::read_to_string(path).ok()
     };
-    let label = read("tree").and_then(|text| text.lines().nth(1).map(str::to_owned)).filter(|label| !label.is_empty());
+    // the wallet's half was stopped: whatever is written here is of before
+    let on = status.get("folder").is_some_and(|folder| !folder.is_null());
+    let label = read("tree").filter(|_| on).and_then(|text| text.lines().nth(1).map(str::to_owned)).filter(|label| !label.is_empty());
     let state = read("state").unwrap_or_default();
-    let at = state.strip_prefix("ok ").and_then(|ms| ms.trim().parse::<u64>().ok()).map(|ms| ms / 1000);
+    let (word, ms) = state.trim().split_once(' ').unwrap_or((state.trim(), ""));
+    let when = ms.parse::<u64>().ok().map(|ms| ms / 1000);
+    let at = when.filter(|_| word == "ok");
     let own = status.get("problem").cloned().filter(|why| !why.is_null());
-    let problem = own.or_else(|| match state.trim() {
+    let late = word != "ok" && when.is_some_and(|since| unix_now().saturating_sub(since) >= STOPPED_AFTER);
+    let problem = own.or_else(|| match word {
         "gone" => Some(json!("copy_folder")),
         "foreign" => Some(json!("copy_foreign")),
         "failed" => Some(json!("copy_write")),
         _ => None,
     });
     if let Some(fields) = status.as_object_mut() {
-        fields.insert("folder".into(), json!(label));
+        fields.insert("folder".into(), json!(&label));
         fields.insert("at".into(), json!(at));
         fields.insert("problem".into(), json!(problem));
+        if label.is_some() && late { fields.insert("stopped".into(), json!(true)); }
     }
     status
 }
@@ -123,6 +150,10 @@ fn show(app: &App, status: &Value) {
     copy.set_last(if folder.is_empty() { SharedString::new() } else { last(status, unix_now()).into() });
     let why = status.get("problem").and_then(Value::as_str).filter(|_| !folder.is_empty());
     copy.set_problem(why.map_or("", problem).into());
+    STOPPED.store(status.get("stopped").and_then(Value::as_bool) == Some(true), std::sync::atomic::Ordering::Relaxed);
+    copy.set_kept(status.get("kept").and_then(Value::as_str).filter(|_| !folder.is_empty()).map_or_else(SharedString::new, |name| fill(
+        tr("The folder held a newer copy than this wallet knew of. It is kept there as {}.", "В папке лежала копия новее, чем известно этому кошельку. Она сохранена там под именем {}."),
+        &[name]).into()));
     let note = if folder.is_empty() {
         crate::copy_note(crate::copy_checked(), unix_now())
     } else if let Some(why) = why {
@@ -147,6 +178,9 @@ pub(super) fn forget(app: &App) {
     copy.set_folder(SharedString::new());
     copy.set_problem(SharedString::new());
     copy.set_remind(false);
+    copy.set_kept(SharedString::new());
+    STOPPED.store(false, std::sync::atomic::Ordering::Relaxed);
+    ASKED.set(None);
 }
 
 /// Nothing is said of a wallet that does not answer: the last words stay.
@@ -298,12 +332,20 @@ mod tests {
         assert_eq!((&none["folder"], &none["at"], &none["problem"]), (&Value::Null, &Value::Null, &Value::Null), "cancelled: nothing was chosen");
         std::fs::write(dir.path().join("GrinSight-copy-0a1b2c3d.gst.tree"), "content://x\nDocuments/GrinSight\nsum\n")?;
         assert_eq!(carried(dir.path(), status())["folder"], "Documents/GrinSight");
-        for (word, at, problem) in [("ok 1798000000123", json!(1_798_000_000u64), Value::Null), ("gone", Value::Null, json!("copy_folder")),
-            ("foreign", Value::Null, json!("copy_foreign")), ("failed", Value::Null, json!("copy_write"))] {
+        let now = unix_now().saturating_mul(1000);
+        let long_ago = now.saturating_sub(STOPPED_AFTER.saturating_mul(1000).saturating_add(5000));
+        let (gone, late) = (format!("gone {now}"), format!("failed {long_ago}"));
+        for (word, at, problem) in [("ok 1798000000123", json!(1_798_000_000u64), Value::Null), (gone.as_str(), Value::Null, json!("copy_folder")),
+            ("foreign 5", Value::Null, json!("copy_foreign")), (late.as_str(), Value::Null, json!("copy_write"))] {
             std::fs::write(dir.path().join("GrinSight-copy-0a1b2c3d.gst.state"), word)?;
             let told = carried(dir.path(), status());
             assert_eq!((&told["at"], &told["problem"]), (&at, &problem), "{word}");
+            assert_eq!(told["stopped"] == true, word == late || word == "foreign 5", "{word}");
         }
+        // stopped in the wallet: a late word of the carrier brings nothing back
+        let mut off = status();
+        off["folder"] = Value::Null;
+        assert_eq!(carried(dir.path(), off)["folder"], Value::Null);
         // a wallet that could not write its own half says why
         let mut own = status();
         own["problem"] = json!("copy_too_large");

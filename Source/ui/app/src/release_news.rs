@@ -114,7 +114,21 @@ fn show(app: &App, dir: &Path) {
     let news = app.global::<ReleaseNews>();
     let shown = notice(dir, news.get_enabled(), APP_VERSION);
     news.set_github_url(release_link(&shown, APP_VERSION).unwrap_or_default().into());
-    news.set_version(shown.into());
+    another(&news, &shown);
+}
+
+/// What was downloaded, or is on its way, belongs to the version named: with
+/// another one, or with none, it is let go.
+fn another(news: &ReleaseNews<'_>, version: &str) {
+    if news.get_version() == version { return; }
+    news.invoke_cancel_download();
+    news.set_version(version.into());
+    if news.get_stage() != crate::ui::DownloadStage::Running {
+        news.set_stage(crate::ui::DownloadStage::Idle);
+        news.set_untrusted(false);
+        news.set_download_note("".into());
+        news.set_file("".into());
+    }
 }
 
 #[cfg(windows)]
@@ -399,7 +413,7 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
         if version(shown.as_str()).is_some() {
             let saved = fs::write(c.dir.join(format!("dismissed-{shown}")), []);
             news.set_save_error(saved.is_err());
-            news.set_version("".into());
+            another(&news, "");
             news.set_github_url(release_link("", APP_VERSION).unwrap_or_default().into());
         }
     });
@@ -408,7 +422,9 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     let c = ctx.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
         if let Some(app) = weak.upgrade() {
-            app.global::<ReleaseNews>().set_direct(crate::live::selected_release_route() == Some(true));
+            let route = crate::live::selected_release_route();
+            app.global::<ReleaseNews>().set_direct(route == Some(true));
+            app.global::<ReleaseNews>().set_route_known(route.is_some());
             if default_enabled != default_on(&app) {
                 default_enabled = default_on(&app);
                 c.generation.fetch_add(1, Ordering::SeqCst);

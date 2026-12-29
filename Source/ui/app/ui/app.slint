@@ -197,7 +197,7 @@ export component App inherits Window {
     // before a restore
     in-out property <int> sheet: 0;
     private property <bool> settings-show-payments;
-    private property <bool> other-coins-active: root.live && Settings.other-coins-enabled
+    private property <bool> other-coins-active: root.live && Settings.other-coins-enabled && !WordsFirst.due
         && root.sheet == 24 && (root.page == 1 || root.page == 4 || root.page == 5);
     changed other-coins-active => {
         if root.other-coins-active { OtherCoins.load(); }
@@ -492,6 +492,12 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        // Everything that takes money begins with the words (ADR-079)
+        if WordsFirst.due && (root.sheet == 24 || root.sheet == 29 || root.sheet == 30) {
+            if root.page != 4 { root.page = 1; }
+            root.sheet = 4;
+            return;
+        }
         if root.sheet-was == 1 && root.sheet != 1 { root.send-ways-open = false; }
         // Another window took the place of the words: they are not kept for
         // the next "Receive", which asks for the password again
@@ -1894,7 +1900,7 @@ export component App inherits Window {
             invoice(a) => { root.invoice-make(a); }
             till => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.sheet = 29; } }
         }
-        if Settings.miner-enabled && (root.page == 1 || root.page == 4) && root.sheet == 30: MinerSheet {
+        if Settings.miner-enabled && !WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 30: MinerSheet {
             groups: root.address-groups;
             address: root.address-full;
             reachable: root.addr-good;
@@ -1905,7 +1911,7 @@ export component App inherits Window {
                 root.finish-sheet();
             }
         }
-        if Settings.till-enabled && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
+        if Settings.till-enabled && !WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
             groups: root.address-groups;
             address: root.address-full;
             reachable: root.addr-good;
@@ -2186,7 +2192,9 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             relays: root.contact-v2-relays;
-            grin-ready: root.address-full != "";
+            // before the words are written down the choice is kept for later
+            grin-ready: root.address-full != "" || (WordsFirst.due && !root.contact-v2-public);
+            grin-note: root.contact-v2-grin;
             link: root.contact-v2-issued;
             invite: root.contact-v2-invite;
             allow-legacy: root.sheet == 23;
@@ -2265,6 +2273,7 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
             wallet-name: root.wallet-name;
             alias: root.contact-edit-name;
+            words-due: WordsFirst.due;
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
             wallet-name: root.wallet-name;

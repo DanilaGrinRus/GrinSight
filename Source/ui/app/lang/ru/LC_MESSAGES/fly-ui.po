@@ -6799,3 +6799,6 @@ msgstr "24 слова вернут деньги, но не контакты и �
 
 msgid "Not needed"
 msgstr "Не нужно"
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "Сначала войдите в кошелёк: обновление скачивается через его соединение."

@@ -180,6 +180,8 @@ static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64
 
 /// The owner of this wallet was asked once about a copy that renews itself.
 pub(crate) static COPY_REMINDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The wallet without a route goes on looking for Tor after a restart.
+pub(crate) static TOR_LOOKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn set_copy_checked(made: u64) {
     COPY_CHECKED.store(made, std::sync::atomic::Ordering::Relaxed);
@@ -370,11 +372,11 @@ fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
-    "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
+    "gather", "requisites", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
-    "copy-checked", "copy-remind", "view", "side", "rate", "window", "torsearch",
+    "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -585,6 +587,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
     if copy_checked() != 0 { values.insert("copy-checked", copy_checked().to_string()); }
     if COPY_REMINDED.load(std::sync::atomic::Ordering::Relaxed) { values.insert("copy-remind", "off".into()); }
+    if TOR_LOOKING.load(std::sync::atomic::Ordering::Relaxed) { values.insert("tor-looking", "on".into()); }
     if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
         values.insert("ip-notice", "accepted-v1".into());
     }

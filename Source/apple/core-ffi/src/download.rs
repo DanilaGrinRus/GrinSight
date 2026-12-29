@@ -2,7 +2,7 @@
 //! in the Slint one, over `fly_update::fetch`. The owner installs the package.
 
 use crate::calls::{text, Answer};
-use fly_update::fetch::{fetch, forget, place, Failure, Order};
+use fly_update::fetch::{fetch, forget, place, renamed, Failure, Order};
 use fly_update::{Asset, VerifiedAsset};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ pub(crate) fn state() -> Answer {
         #[allow(clippy::cast_precision_loss)]
         Stage::Running { done, total, .. } => json!({ "stage": "running", "share": if *total > 0 { *done as f64 / *total as f64 } else { 0. },
             "done": done.div_ceil(1_000_000), "total": total.div_ceil(1_000_000) }),
-        Stage::Ready { path, .. } => json!({ "stage": "ready", "file": path }),
+        Stage::Ready { path, trusted } => json!({ "stage": "ready", "file": path, "renamed": renamed(path, trusted) }),
         Stage::Failed(why) => json!({ "stage": "failed", "why": why }),
     })
 }

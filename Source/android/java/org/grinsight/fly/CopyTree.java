@@ -21,9 +21,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The Android side of {@link CopyFolder}. The window asks for a folder once
@@ -38,7 +39,8 @@ final class CopyTree {
 
     private final Context context;
     private final Path folder;
-    private final ExecutorService work = Executors.newSingleThreadExecutor(task -> {
+    private static final long ROUND = 15;
+    private final ScheduledExecutorService work = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "copy-folder");
         thread.setDaemon(true);
         return thread;
@@ -72,6 +74,21 @@ final class CopyTree {
             String[] names = folder.toFile().list();
             for (String name : names == null ? new String[0] : names) if (name.matches(CopyFolder.NAME)) carry(name);
         });
+        // what did not get there is tried again, also when nothing new is written
+        try {
+            work.scheduleWithFixedDelay(() -> {
+                try { again(System.currentTimeMillis()); } catch (RuntimeException ignored) { /* the next round */ }
+            }, ROUND, ROUND, TimeUnit.MINUTES);
+        } catch (RejectedExecutionException ended) {
+            // the service is going away
+        }
+    }
+
+    private void again(long now) {
+        String[] names = folder.toFile().list();
+        for (String name : names == null ? new String[0] : names) {
+            if (name.matches(CopyFolder.NAME) && CopyFolder.due(folder, name, now)) carry(name);
+        }
     }
 
     void stop() {
@@ -93,9 +110,10 @@ final class CopyTree {
         CopyFolder.Note note = CopyFolder.Note.read(folder, name);
         if (note == null || !Files.exists(folder.resolve(name))) return;
         Uri tree = Uri.parse(note.tree);
-        String word = granted(tree) ? CopyFolder.put(folder, name, new Tree(context.getContentResolver(), tree), System.currentTimeMillis()) : "gone";
-        // the owner may have stopped it meanwhile
-        if (CopyFolder.Note.read(folder, name) != null) CopyFolder.say(folder, name, word);
+        String word = granted(tree) ? CopyFolder.put(folder, name, new Tree(context.getContentResolver(), tree)) : "gone";
+        // the owner may have stopped it meanwhile, or chosen another folder: that one has its own turn
+        CopyFolder.Note now = CopyFolder.Note.read(folder, name);
+        if (now != null && now.tree.equals(note.tree)) CopyFolder.say(folder, name, word, System.currentTimeMillis());
     }
 
     private boolean granted(Uri tree) {
@@ -156,7 +174,7 @@ final class CopyTree {
             try {
                 activity.startActivityForResult(choose, REQUEST);
             } catch (RuntimeException unavailable) {
-                CopyFolder.say(folder, asked, "failed");
+                CopyFolder.say(folder, asked, "failed", System.currentTimeMillis());
                 name = null;
             }
         }
@@ -171,10 +189,11 @@ final class CopyTree {
                 if (!ContentResolver.SCHEME_CONTENT.equals(tree.getScheme()) || !DocumentsContract.isTreeUri(tree)) return;
                 activity.getContentResolver().takePersistableUriPermission(tree, GRANT);
                 Files.createDirectories(folder);
-                // another folder knows nothing of the copy in the one before it
-                new CopyFolder.Note(tree.toString(), label(tree), "").write(folder, mine);
+                // what is said of the folder before it says nothing of this one
+                Files.deleteIfExists(folder.resolve(mine + ".state"));
+                new CopyFolder.Note(tree.toString(), label(tree)).write(folder, mine);
             } catch (IOException | RuntimeException refused) {
-                CopyFolder.say(folder, mine, "failed");
+                CopyFolder.say(folder, mine, "failed", System.currentTimeMillis());
             }
         }
 

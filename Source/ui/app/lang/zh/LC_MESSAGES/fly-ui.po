@@ -13052,3 +13052,30 @@ msgstr "24 个单词能找回资金，但不能找回联系人和消息。只需
 
 msgid "Not needed"
 msgstr "不需要"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "此版本没有 GrinSight 作者的有效签名，或缺少部分文件。请不要安装。"
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "此文件夹中已有另一个同名文件。请只打开上面列出的文件。"
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "请先打开钱包：更新将通过钱包的连接下载。"
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "抄下单词后添加"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "文件夹中有一份比此钱包所知更新的副本，已在其中保留为 {}。"
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "联系人副本没有更新"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "钱包已有一天或更久无法将其写入所选文件夹。资金不受影响。请在设置中打开“保存副本”查看原因，或选择其他文件夹。"

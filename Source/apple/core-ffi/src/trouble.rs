@@ -67,6 +67,7 @@ fn signs(args: &Value) -> Signs {
         auto_receive_error: clean(info.get("auto_receive_error"), 160),
         wallet_info_answered: matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_))),
         branch_budget_exceeded: is(info, "/branch_budget_exceeded"), keys_used_elsewhere: is(info, "/keys_used_elsewhere"), coin_returned: is(info, "/coin_returned"),
+        copy_stopped: is(status, "/copy_stopped"),
         tor_off: is(args, "/tor_off") || route_direct, nostr_off: is(args, "/nostr_off"), legacy_bridges_unreadable: false,
         no_space: space(point).is_some(), verified: count(point, "/genesis_progress/verified"),
         status_answered: standing.state.is_some(), wallet_height: standing.wallet, selected_height: standing.selected, state: standing.state,

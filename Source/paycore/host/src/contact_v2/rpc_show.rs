@@ -81,13 +81,15 @@ pub(super) fn show(
     fields.insert("include_grin".into(), json!(c.grin.is_some()));
     fields.insert("include_i2p".into(), json!(c.i2p.is_some()));
     fields.insert("relays".into(), json!(c.relays));
-    // It was signed before the words were written down; now the address goes in.
-    if personal && c.grin.is_none() && requests.get("address_due").and_then(Value::as_bool) == Some(true)
-        && !wallet.words_due.load(std::sync::atomic::Ordering::SeqCst)
-    {
+    // It was signed before the words were written down: the owner wants the
+    // address in it, and once the words are written it goes in.
+    if personal && c.grin.is_none() && requests.get("address_due").and_then(Value::as_bool) == Some(true) {
         fields.insert("include_grin".into(), json!(true));
-        fields.insert("state".into(), json!("changed"));
-        return Ok(out);
+        fields.insert("address_waits".into(), json!(true));
+        if !wallet.words_due.load(std::sync::atomic::Ordering::SeqCst) {
+            fields.insert("state".into(), json!("changed"));
+            return Ok(out);
+        }
     }
     match relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, c, &r))
     {

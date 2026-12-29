@@ -13052,3 +13052,30 @@ msgstr "Die 24 Wörter bringen das Geld zurück, aber nicht Kontakte und Nachric
 
 msgid "Not needed"
 msgstr "Nicht nötig"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "Diese Version hat keine gültige Signatur der GrinSight-Autoren, oder es fehlen Dateien. Installieren Sie sie nicht."
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "In diesem Ordner lag schon eine andere Datei mit dem üblichen Namen. Öffnen Sie nur die oben genannte Datei."
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "Öffnen Sie zuerst die Wallet: Das Update wird über deren Verbindung geladen."
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "Kommt hinzu, sobald die Wörter notiert sind"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "Im Ordner lag eine neuere Kopie, als diese Wallet kannte. Sie bleibt dort als {} erhalten."
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "Die Kopie Ihrer Kontakte wird nicht erneuert"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "Seit einem Tag oder länger kann die Wallet sie nicht in den gewählten Ordner schreiben. Das Geld ist nicht betroffen. Den Grund sehen Sie in den Einstellungen unter „Kopie speichern“; dort können Sie auch einen anderen Ordner wählen."

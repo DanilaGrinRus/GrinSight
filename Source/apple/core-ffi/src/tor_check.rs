@@ -306,7 +306,7 @@ fn run(mut check: Check, shared: &Shared) -> Value {
     if again {
         return json!({ "phase": "found", "way": check.route.way, "answered": 0, "total": check.route.relays.len(), "apply": "none" });
     }
-    if why == Why::NoReply { why = verdict(&troubles); }
+    why = whole(why, &troubles);
     json!({ "phase": "failed", "why": match why {
         Why::Offline => "offline",
         Why::Clock => "clock",
@@ -356,6 +356,15 @@ fn trouble(said: &str) -> Trouble {
         Some("offline") => Trouble::Offline,
         Some("clock") => Trouble::Clock,
         _ => Trouble::Unknown,
+    }
+}
+
+/// Bridges that could not be fetched, or a way that was skipped, say nothing
+/// once Tor itself has been tried: what it said of the network counts.
+fn whole(why: Why, troubles: &[Trouble]) -> Why {
+    match why {
+        Why::NoReply | Why::Download if !troubles.is_empty() => verdict(troubles),
+        why => why,
     }
 }
 
@@ -820,6 +829,10 @@ mod tests {
         assert_eq!(verdict(&[Offline, Unknown]), Why::NoReply);
         assert_eq!(verdict(&[Unknown, Clock]), Why::Clock);
         assert_eq!(verdict(&[]), Why::NoReply);
+        // bridges that did not come do not cover what Tor said
+        assert_eq!(whole(Why::Download, &[Offline, Offline]), Why::Offline);
+        assert_eq!(whole(Why::Download, &[Unknown]), Why::NoReply);
+        assert_eq!((whole(Why::Download, &[]), whole(Why::Setup, &[Offline])), (Why::Download, Why::Setup));
     }
 
     #[test]

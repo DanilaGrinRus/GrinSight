@@ -34,7 +34,7 @@ mod connection;
 
 pub(crate) use connection::release_recipe;
 #[cfg(not(target_os = "android"))]
-pub(crate) fn open_folder(folder: std::path::PathBuf) -> bool { checkpoint::open_folder(folder) }
+pub(crate) fn show_file(file: &std::path::Path) -> bool { checkpoint::show_file(file) }
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
@@ -2468,6 +2468,7 @@ impl Live {
                 }
                 if app.get_page() != 0 || !app.get_busy() {
                     connection::tick(&app);
+                    copies::tick(&app);
                 }
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);

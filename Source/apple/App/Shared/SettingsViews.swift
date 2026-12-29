@@ -468,6 +468,7 @@ struct CopiesView: View {
             Text(copy.at.map { L("Last renewed: {}", Words.date($0, time: true)) } ?? L("The first copy is being made.")).fontWeight(.semibold)
             Text(copy.folder).font(.caption).foregroundStyle(Paint.muted).textSelection(.enabled)
             if let problem = copy.problem { Hint(Say.copyProblem(problem)) }
+            if let kept = copy.kept { Hint(L("The folder held a newer copy than this wallet knew of. It is kept there as {}.", kept)) }
         }
         ErrorLine(text: ownError)
         WorkButton(copy.folder.isEmpty ? L("Choose a folder") : L("Choose another folder"), prominent: copy.folder.isEmpty) {
@@ -506,6 +507,7 @@ struct CopiesView: View {
         }
         Hint(L("Made {}", Words.date(copy.made, time: true)))
         Hint(L("Contacts: {} · messages: {} · payments: {} · groups: {}", String(copy.contacts), String(copy.messages), String(copy.payments), String(copy.groups)))
+        if copy.unfinished > 0 { Hint(L("Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again.", String(copy.unfinished))) }
     }
 
     private func save() async {

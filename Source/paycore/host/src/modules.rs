@@ -39,6 +39,7 @@ impl Modules {
     pub(super) fn new(
         places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
         contact_slot: crate::contact_v2::Slot, contacts: crate::contact_v2::Access,
+        copy_stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Self {
         Self {
             contact_slot,
@@ -49,7 +50,7 @@ impl Modules {
             senders: crate::senders::Service::new(places, secrets),
             till: crate::till::Service::new(places, secrets),
             deals: crate::deals::Service::new(places, secrets),
-            copies: crate::transfer::copies::Service::new(places, secrets),
+            copies: crate::transfer::copies::Service::new(places, secrets, copy_stopped),
             reach: reach::Reach::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]

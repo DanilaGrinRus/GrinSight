@@ -503,6 +503,8 @@ export global CopyItself {
     callback choose();
     callback take(string);
     callback stop();
+    // a newer copy that was found in the folder and kept
+    in property <string> kept;
     // the wallet said whether there is a folder
     in property <bool> known;
     // asked once, when there is something to lose and no folder

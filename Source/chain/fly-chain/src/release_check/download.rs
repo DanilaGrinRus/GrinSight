@@ -36,7 +36,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tempfile::{NamedTempFile, TempDir};
 
@@ -243,14 +243,7 @@ fn metadata(source: &impl Source, version: &str, filename: &str, limit: usize) -
                 bytes.extend_from_slice(more);
                 Ok(())
             },
-        )
-        .map_err(|err| {
-            if err == AssetError::Missing {
-                Problem::Unavailable
-            } else {
-                err.into()
-            }
-        })?;
+        )?;
     Ok(bytes)
 }
 
@@ -346,7 +339,25 @@ impl<'a> Store<'a> {
                 .open(path),
         )?;
         lock.try_lock().map_err(|_| Problem::Busy)?;
-        Ok(Self { root, _lock: lock })
+        let store = Self { root, _lock: lock };
+        store.clear_forgotten(SystemTime::now());
+        Ok(store)
+    }
+
+    /// What a helper that was killed left here, and a part nobody went on with.
+    fn clear_forgotten(&self, now: SystemTime) {
+        let older = |path: &Path, days: u64| fs::symlink_metadata(path).ok().filter(|meta| !redirected(meta))
+            .and_then(|meta| Some((meta.is_dir(), now.duration_since(meta.modified().ok()?).ok()?)))
+            .filter(|(_, age)| *age > Duration::from_secs(days.saturating_mul(24 * 60 * 60)));
+        if older(&self.root.join(PART), 30).is_some() { let _ = self.clear_partial(); }
+        let Ok(entries) = fs::read_dir(self.root) else { return };
+        for path in entries.take(256).flatten().filter(|e| e.file_name().to_string_lossy().starts_with(".tmp")).map(|e| e.path()) {
+            match older(&path, 1) {
+                Some((true, _)) => { let _ = fs::remove_dir_all(&path); }
+                Some((false, _)) => { let _ = fs::remove_file(&path); }
+                None => {}
+            }
+        }
     }
 
     fn clear_partial(&self) -> Result<()> {
@@ -473,38 +484,41 @@ fn download(
     confirmed(cancelled)?;
     let digest = trusted.asset.sha256();
     let mut data = storage(NamedTempFile::new_in(store.root))?;
-    let offset = store.resume(&mut data, &digest)?;
-    let request = AssetRequest {
-        version: config.version,
-        filename: trusted.asset.filename(),
-        limit: MAX_ASSET_BYTES,
-        offset,
-    };
-    let mut result = stream(&mut data, source, &request, cancelled, &mut progress);
-    if result == Err(AssetError::Response) && offset != 0 && !cancelled() {
-        // The Range may no longer be satisfiable. Try the whole file once.
-        let complete = AssetRequest {
-            offset: 0,
-            ..request
+    let mut offset = store.resume(&mut data, &digest)?;
+    loop {
+        let request = AssetRequest {
+            version: config.version,
+            filename: trusted.asset.filename(),
+            limit: MAX_ASSET_BYTES,
+            offset,
         };
-        result = stream(&mut data, source, &complete, cancelled, &mut progress);
-    }
-    confirmed(cancelled)?;
-    match result {
-        Err(AssetError::Interrupted) => {
-            let bytes = storage(data.as_file().metadata())?.len();
-            if bytes != 0 {
-                store.keep_partial(data, &digest)?;
+        let result = stream(&mut data, source, &request, cancelled, &mut progress);
+        confirmed(cancelled)?;
+        match result {
+            // The Range may no longer be satisfiable. Try the whole file once.
+            Err(AssetError::Response) if offset != 0 => {
+                offset = 0;
+                continue;
             }
-            return Err(Problem::Interrupted);
+            Err(AssetError::Interrupted) => {
+                let bytes = storage(data.as_file().metadata())?.len();
+                if bytes != 0 {
+                    store.keep_partial(data, &digest)?;
+                }
+                return Err(Problem::Interrupted);
+            }
+            Err(err) => return Err(err.into()),
+            Ok(()) => {}
         }
-        Err(err) => return Err(err.into()),
-        Ok(()) => {}
-    }
-    storage(data.as_file_mut().seek(SeekFrom::Start(0)))?;
-    if let Err(error) = trusted.asset.verify_reader(data.as_file_mut()) {
+        storage(data.as_file_mut().seek(SeekFrom::Start(0)))?;
+        let Err(error) = trusted.asset.verify_reader(data.as_file_mut()) else { break };
         store.clear_partial()?;
-        return Err(error.into());
+        // A part kept on this disk may be damaged: that says nothing about the
+        // release. The whole file is asked for once.
+        if offset == 0 {
+            return Err(error.into());
+        }
+        offset = 0;
     }
     confirmed(cancelled)?;
     let ready = ready_directory(store.root, config.version, config.asset);
@@ -673,7 +687,7 @@ mod tests {
                 signing::testkit::verify_test_release,
             )
         };
-        assert!(matches!(verify(None), Err(Problem::Unavailable)));
+        assert!(matches!(verify(None), Err(Problem::Unsigned)), "no signature is a warning, not a missing package");
         assert!(matches!(
             verify(Some(&[0; MAX_SIGNATURE_BYTES])),
             Err(Problem::Signature)
@@ -810,6 +824,46 @@ mod tests {
             Err(Problem::Hash)
         );
         assert!(!dir.path().join("verified-0.4.8-windows-portable").exists());
+        Ok(())
+    }
+
+    /// Gives what is asked for, from the good file.
+    struct Whole;
+
+    impl Source for Whole {
+        fn receive(&self, request: &AssetRequest<'_>, sink: &mut Sink<'_>) -> std::result::Result<(), AssetError> {
+            let at = usize::try_from(request.offset).map_err(|_| AssetError::Size)?;
+            sink(request.offset, 6, GOOD.get(at..).ok_or(AssetError::Response)?)
+        }
+    }
+
+    #[test]
+    fn a_part_damaged_on_this_disk_is_not_a_forged_release() -> Result<()> {
+        let dir = storage(tempfile::tempdir())?;
+        let store = Store::open(dir.path())?;
+        let digest = trusted()?.asset.sha256();
+        storage(fs::write(dir.path().join(PART), b"abX"))?;
+        storage(fs::write(dir.path().join(IDENTITY), digest))?;
+        let staged = download(&store, &Whole, &wanted(), trusted()?, &|| false, |_, _| Ok(()))?;
+        assert_eq!(storage(fs::read(staged.join(trusted()?.asset.filename())))?, GOOD);
+        Ok(())
+    }
+
+    #[test]
+    fn what_a_killed_helper_left_goes_after_a_day() -> Result<()> {
+        let dir = storage(tempfile::tempdir())?;
+        let store = Store::open(dir.path())?;
+        storage(fs::write(dir.path().join(".tmpAbC"), b"x"))?;
+        storage(fs::create_dir(dir.path().join(".tmpDir")))?;
+        storage(fs::write(dir.path().join(".tmpDir").join(SUMS), b"x"))?;
+        storage(fs::write(dir.path().join(PART), b"abc"))?;
+        let later = |days: u64| SystemTime::now().checked_add(Duration::from_secs(days * 86_400 + 60)).ok_or(Problem::Storage);
+        store.clear_forgotten(SystemTime::now());
+        assert!(dir.path().join(".tmpAbC").exists());
+        store.clear_forgotten(later(1)?);
+        assert!(!dir.path().join(".tmpAbC").exists() && !dir.path().join(".tmpDir").exists() && dir.path().join(PART).exists());
+        store.clear_forgotten(later(30)?);
+        assert!(!dir.path().join(PART).exists());
         Ok(())
     }
 

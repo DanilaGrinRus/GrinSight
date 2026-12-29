@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,6 +32,11 @@ const HARDENED: u32 = 0x8000_0000;
 /// the last opening left behind.
 const FIRST: Duration = Duration::from_secs(10);
 const EVERY: Duration = Duration::from_secs(10 * 60);
+/// A folder may be away for a while. After so long without a good copy the
+/// owner is told: what does not work must not look as if it did.
+const STOPPED_AFTER: u64 = 24 * 60 * 60;
+/// The newest writer. An older one, held up by a slow disk, puts nothing in place.
+static TURN: AtomicU64 = AtomicU64::new(0);
 
 /// Made of the words, for copies only. Wiped when the wallet is closed.
 pub(crate) struct Key(Zeroizing<[u8; 32]>);
@@ -127,39 +133,63 @@ pub(super) fn refused(why: Refused) -> HostFail {
     fail(-32056, if why == Refused::Sealed { "transfer_words_or_damaged" } else { why.kind() }, "")
 }
 
-/// Whether the file in the place of the copy is one this wallet wrote.
-fn ours(path: &Path, network: Network, key: &Key) -> Result<bool, &'static str> {
+/// The file in the place of the copy, if it is one this wallet wrote: when it
+/// was made. 0: that cannot be read, but the seal is ours.
+fn ours(path: &Path, network: Network, key: &Key) -> Result<Option<u64>, &'static str> {
+    #[derive(Deserialize)]
+    struct Made { created: u64 }
     match path.symlink_metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("copy_folder"),
         Ok(meta) if meta.is_file() => {}
         Ok(_) => return Err("copy_foreign"),
     }
-    let bytes = Zeroizing::new(file::source(path).map_err(|_| "copy_foreign")?);
+    // One that is held by another program for a moment, or is not here but in
+    // a cloud, is not somebody else's
+    let bytes = Zeroizing::new(file::source(path).map_err(|e| if e.kind == "transfer_read" { "copy_folder" } else { "copy_foreign" })?);
     // An older copy may hold what this version does not read: the seal is enough.
     match reader::body(bytes.as_slice(), network, FRAME, |salt| key.seal(salt).ok_or(Refused::Sealed)) {
-        Ok(_) => Ok(true),
+        Ok(body) => Ok(Some(serde_json::from_slice::<Made>(&body).map_or(0, |made| made.created))),
         Err(_) => Err("copy_foreign"),
     }
 }
 
-/// Beside its place, to the disk, read back and opened, and only then into its place.
-fn write(path: &Path, bytes: &[u8], network: Network, key: &Key) -> Result<(), &'static str> {
-    let failed = |_| "copy_write";
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    match part.symlink_metadata() {
-        Ok(meta) if meta.is_file() => fs::remove_file(&part).map_err(failed)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        _ => return Err("copy_foreign"),
+/// A copy newer than any this profile knows of was made by the same wallet
+/// before its folder was put back from a backup: it holds more. It keeps its
+/// contents under a name of its own, and the new one takes the place.
+fn aside(path: &Path, made: u64) -> Result<String, &'static str> {
+    let stem = path.file_stem().and_then(|s| s.to_str()).ok_or("copy_write")?;
+    for number in 0..100u32 {
+        let name = if number == 0 { format!("{stem}-{made}.gst") } else { format!("{stem}-{made}-{number}.gst") };
+        let kept = path.with_file_name(&name);
+        match kept.symlink_metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            _ => continue,
+        }
+        fs::rename(path, &kept).map_err(|_| "copy_write")?;
+        return Ok(name);
     }
+    Err("copy_write")
+}
+
+/// Beside its place, to the disk, read back and opened, and only then into its place.
+fn write(path: &Path, bytes: &[u8], network: Network, key: &Key, newest: &dyn Fn() -> bool) -> Result<(), &'static str> {
+    let failed = |_| "copy_write";
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(".");
+    clear_parts(path, &name);
+    // a name of its own: an older writer may still hold the one before it
+    let mut random = [0u8; 4];
+    getrandom::getrandom(&mut random).map_err(|_| "copy_write")?;
+    name.push(format!("{}.part", hex::encode(random)));
+    let part = path.with_file_name(name);
     let written = (|| {
         let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(failed)?;
         out.write_all(bytes).and_then(|()| out.sync_all()).map_err(failed)?;
         drop(out);
         let back = fs::read(&part).map_err(failed)?;
         open(&back, network, key).map_err(|_| "copy_write")?;
+        if !newest() { return Err("copy_write"); }
         fs::rename(&part, path).map_err(failed)
     })();
     if written.is_err() {
@@ -168,10 +198,27 @@ fn write(path: &Path, bytes: &[u8], network: Network, key: &Key) -> Result<(), &
     written
 }
 
+/// What a write that was cut off left behind, an hour old and more.
+fn clear_parts(path: &Path, begins: &std::ffi::OsStr) {
+    let (Some(begins), Some(Ok(entries))) = (begins.to_str(), path.parent().map(fs::read_dir)) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_str().is_some_and(|name| name.starts_with(begins) && name.ends_with(".part"))
+            && entry.metadata().is_ok_and(|meta| meta.is_file() && meta.modified().ok()
+                .and_then(|at| at.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(60 * 60)))
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// What the thread that writes was given. It never touches the wallet.
 struct Task {
     copy: Copy,
     unchanged: bool,
+    /// The newest copy this profile knows of.
+    known: u64,
+    turn: u64,
     folder: PathBuf,
     name: String,
     network: Network,
@@ -180,14 +227,20 @@ struct Task {
 }
 
 impl Task {
-    fn run(self) -> Result<(), &'static str> {
+    /// The name a newer copy was put aside under, if there was one.
+    fn run(self) -> Result<Option<String>, &'static str> {
         let folder = file::folder(&self.folder, &self.places).map_err(|_| "copy_folder")?;
         let path = folder.join(&self.name);
-        if ours(&path, self.network, &self.key)? && self.unchanged {
-            return Ok(());
+        let there = ours(&path, self.network, &self.key)?;
+        if there.is_some_and(|made| made <= self.known) && self.unchanged {
+            return Ok(None);
         }
         let bytes = sealed(&self.copy, self.network, &self.key)?;
-        write(&path, &bytes, self.network, &self.key)
+        let newest = || TURN.load(Ordering::SeqCst) == self.turn;
+        if !newest() { return Err("copy_write"); }
+        let kept = there.filter(|made| *made > self.known).map(|made| aside(&path, made)).transpose()?;
+        write(&path, &bytes, self.network, &self.key, &newest)?;
+        Ok(kept)
     }
 }
 
@@ -202,10 +255,19 @@ struct Saved {
     digest: Option<String>,
     #[serde(default)]
     unfinished: usize,
+    /// When the newest copy was made that this profile knows of, in any folder.
+    #[serde(default)]
+    known: u64,
+    /// The name of a newer copy that was found and kept.
+    #[serde(default)]
+    kept: Option<String>,
+    /// Since when no copy could be written, and why.
+    #[serde(default)]
+    failing: Option<(u64, String)>,
 }
 
 struct Writing {
-    done: Receiver<Result<(), &'static str>>,
+    done: Receiver<Result<Option<String>, &'static str>>,
     at: u64,
     digest: String,
     unfinished: usize,
@@ -228,16 +290,20 @@ pub(crate) struct Service {
     own: PathBuf,
     next: Instant,
     writing: Option<Writing>,
-    problem: Option<&'static str>,
+    /// What was chosen cannot be read any more: there is no copy, and no word of it.
+    lost: bool,
+    /// The owner is to be told; `host.status` says it.
+    stopped: Arc<AtomicBool>,
 }
 
 impl Service {
-    pub(crate) fn new(places: &Places, secrets: &Secrets) -> Self {
+    pub(crate) fn new(places: &Places, secrets: &Secrets, stopped: Arc<AtomicBool>) -> Self {
         let directory = places.profile.join(format!("copies-{}", hex::encode(secrets.instance)));
         let file = ModuleFile::new(directory, &secrets.root, DOMAIN, 64 * 1024).ok();
-        let (file, saved) = match file.as_ref().map(ModuleFile::load::<Saved>) {
-            Some(Ok(saved)) => (file, saved),
-            _ => (None, Saved::default()),
+        let (saved, lost) = match file.as_ref().map(ModuleFile::load::<Saved>) {
+            Some(Ok(saved)) => (saved, false),
+            Some(Err(_)) => (Saved::default(), true),
+            None => (Saved::default(), false),
         };
         let key = Key::derive(&secrets.seed, secrets.network).map(Arc::new);
         Self {
@@ -251,15 +317,28 @@ impl Service {
                 .join(if secrets.network == Network::Main { "main.txt" } else { "test.txt" }),
             next: Instant::now().checked_add(FIRST).unwrap_or_else(Instant::now),
             writing: None,
-            problem: None,
+            lost,
+            stopped,
         }
+    }
+
+    fn problem(&self) -> Option<&str> { self.saved.failing.as_ref().map(|(_, why)| why.as_str()) }
+
+    /// Written down when it begins and when it changes, not at every attempt.
+    fn failed(&mut self, now: u64, why: &str) {
+        let since = self.saved.failing.as_ref().map_or(now, |(since, _)| (*since).min(now));
+        let failing = Some((since, why.to_owned()));
+        if self.saved.failing == failing { return; }
+        let next = Saved { failing, ..self.saved.clone() };
+        if self.keep(next.clone()).is_err() { self.saved = next; }
     }
 
     fn told(&self) -> Value {
         json!({
             "available": self.file.is_some() && self.key.is_some(),
             "folder": self.saved.folder, "file": self.name, "at": self.saved.at, "unfinished": self.saved.unfinished,
-            "working": self.writing.is_some(), "problem": self.problem,
+            "working": self.writing.is_some(), "problem": self.problem(),
+            "kept": self.saved.kept, "stopped": self.stopped.load(Ordering::SeqCst),
         })
     }
 
@@ -267,6 +346,7 @@ impl Service {
         let unavailable = || fail(-32056, "copy_unavailable", "");
         self.file.as_ref().ok_or_else(unavailable)?.save(&next).map_err(|_| unavailable())?;
         self.saved = next;
+        self.lost = false;
         Ok(())
     }
 
@@ -282,9 +362,9 @@ impl Service {
                     None => None,
                 };
                 // a copy in another folder says nothing about this one
-                self.keep(Saved { folder, ..Saved::default() })?;
+                self.keep(Saved { folder, known: self.saved.known, ..Saved::default() })?;
                 self.writing = None;
-                self.problem = None;
+                self.stopped.store(false, Ordering::SeqCst);
                 self.next = Instant::now();
             }
             "now" => self.next = Instant::now(),
@@ -294,7 +374,9 @@ impl Service {
     }
 
     pub(crate) fn poll(&mut self, bridge: &HostBridge, senders: &crate::senders::Service, now: u64) {
-        self.finish();
+        self.finish(now);
+        self.stopped.store(self.lost || (self.saved.folder.is_some()
+            && self.saved.failing.as_ref().is_some_and(|(since, _)| now.saturating_sub(*since) >= STOPPED_AFTER)), Ordering::SeqCst);
         if self.writing.is_some() || Instant::now() < self.next || self.saved.folder.is_none()
             || bridge.core().may_receive().is_err()
         {
@@ -302,7 +384,7 @@ impl Service {
         }
         self.next = Instant::now().checked_add(EVERY).unwrap_or(self.next);
         if let Err(why) = self.begin(bridge, senders, now) {
-            self.problem = Some(why);
+            self.failed(now, why);
         }
     }
 
@@ -323,6 +405,8 @@ impl Service {
         copy.validate(self.network).map_err(|_| contents)?;
         let digest = copy.digest().ok_or(contents)?;
         let task = Task {
+            known: self.saved.known,
+            turn: TURN.fetch_add(1, Ordering::SeqCst).saturating_add(1),
             unchanged: self.saved.digest.as_deref() == Some(digest.as_str()),
             copy,
             folder: folder.clone(),
@@ -338,7 +422,7 @@ impl Service {
         Ok(())
     }
 
-    fn finish(&mut self) {
+    fn finish(&mut self, now: u64) {
         let Some(writing) = &self.writing else { return };
         let done = match writing.done.try_recv() {
             Err(TryRecvError::Empty) => return,
@@ -346,13 +430,16 @@ impl Service {
             Ok(done) => done,
         };
         let Some(writing) = self.writing.take() else { return };
-        self.problem = match done {
-            Ok(()) => {
-                let next = Saved { at: Some(writing.at), digest: Some(writing.digest), unfinished: writing.unfinished, ..self.saved.clone() };
-                self.keep(next).err().map(|_| "copy_contents")
+        match done {
+            Ok(kept) => {
+                let next = Saved {
+                    at: Some(writing.at), digest: Some(writing.digest), unfinished: writing.unfinished, known: self.saved.known.max(writing.at),
+                    kept: kept.or_else(|| self.saved.kept.clone()), failing: None, folder: self.saved.folder.clone(),
+                };
+                if self.keep(next).is_err() { self.failed(now, "copy_contents"); }
             }
-            Err(why) => Some(why),
-        };
+            Err(why) => self.failed(now, why),
+        }
     }
 }
 
@@ -406,21 +493,32 @@ mod tests {
         let path = dir.path().canonicalize().checked()?.join("GrinSight-copy-00000000.gst");
         let (own, other) = (key(1)?, key(2)?);
         let net = Network::Automated;
-        assert_eq!(ours(&path, net, &own), Ok(false));
+        let write = |path: &Path, bytes: &[u8]| write(path, bytes, net, &own, &|| true);
+        let alone = || fs::read_dir(dir.path()).map(|all| all.count() == 1).unwrap_or(false);
+        assert_eq!(ours(&path, net, &own), Ok(None));
         let first = sealed(&copy("Bob"), net, &own).checked()?;
-        write(&path, &first, net, &own).checked()?;
-        assert_eq!(ours(&path, net, &own), Ok(true));
+        write(&path, &first).checked()?;
+        assert_eq!(ours(&path, net, &own), Ok(Some(7)));
         assert_eq!(ours(&path, net, &other), Err("copy_foreign"));
         // a leftover of a cut write does not stay in the way
-        let part = path.with_extension("gst.part");
+        let part = path.with_extension("gst.0a1b2c3d.part");
         fs::write(&part, b"half").checked()?;
-        write(&path, &sealed(&copy("Eve"), net, &own).checked()?, net, &own).checked()?;
+        fs::File::options().write(true).open(&part).checked()?
+            .set_modified(std::time::SystemTime::now().checked_sub(Duration::from_secs(7200)).checked()?).checked()?;
+        write(&path, &sealed(&copy("Eve"), net, &own).checked()?).checked()?;
         let now = open(&fs::read(&path).checked()?, net, &own).ok().checked()?;
         assert_eq!(now.wallet.contacts.first().checked()?.name, "Eve");
-        assert!(!part.exists());
-        // bytes that do not open are not put there
-        assert_eq!(write(&path, b"not a copy", net, &own), Err("copy_write"));
-        assert!(!part.exists() && ours(&path, net, &own) == Ok(true));
+        assert!(alone());
+        // bytes that do not open are not put there, nor those of an older writer
+        assert_eq!(write(&path, b"not a copy"), Err("copy_write"));
+        assert_eq!(super::write(&path, &first, net, &own, &|| false), Err("copy_write"));
+        assert!(alone() && open(&fs::read(&path).checked()?, net, &own).ok().checked()?.wallet.contacts.first().checked()?.name == "Eve");
+        // one that is put aside keeps its contents, and nothing is written over
+        let kept = aside(&path, 7).checked()?;
+        assert_eq!(kept, "GrinSight-copy-00000000-7.gst");
+        write(&path, &first).checked()?;
+        assert_eq!(aside(&path, 7).checked()?, "GrinSight-copy-00000000-7-1.gst");
+        assert_eq!(open(&fs::read(path.with_file_name(kept)).checked()?, net, &own).ok().checked()?.wallet.contacts.first().checked()?.name, "Eve");
         for foreign in [b"notes of the owner".as_slice(), b""] {
             fs::write(&path, foreign).checked()?;
             assert_eq!(ours(&path, net, &own), Err("copy_foreign"));

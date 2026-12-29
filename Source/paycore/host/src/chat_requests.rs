@@ -8,7 +8,7 @@ mod personal;
 mod welcome;
 
 use crate::{
-    bad_params,
+    bad_params, fail,
     module_file::ModuleFile,
     profile::{is_lower_hex, Network, Secrets},
     profile_io,
@@ -589,10 +589,10 @@ impl Saved {
         let own = if args["share_address"] == true {
             encode_address(
                 net,
-                bridge
-                    .core()
-                    .receive_address()
-                    .map_err(|_| bad_params("address"))?,
+                {
+                    bridge.core().may_receive().map_err(|_| fail(-32026, "words_first", ""))?;
+                    bridge.core().receive_address().map_err(|_| bad_params("address"))?
+                },
             )?
         } else {
             String::new()
@@ -900,7 +900,11 @@ impl Service {
                 d.unprove(|p| p.is(&person));
                 if let Some(address) = bridge.person_address(&person) { d.refute(person, address); }
             }
-            "address_due" => d.address_due = true,
+            // The owner's last word about the address in the card
+            "address_due" => {
+                d.address_due = args.get("on") == Some(&Value::Bool(true));
+                if !d.address_due { d.address_for.clear(); }
+            }
             "agreed" => d.refuted.retain(|(p, _)| hex::encode(p) != field(&args, "person")),
             // The owner has seen this one, and none of the others by that
             "welcomed" => {

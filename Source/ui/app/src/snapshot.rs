@@ -2395,6 +2395,7 @@ fn review_update() -> Result<(), Box<dyn std::error::Error>> {
             news.set_enabled(true);
             news.set_version("0.6.8".into());
             news.set_can_download(true);
+            news.set_route_known(true);
             news.set_direct(true);
             news.set_menu_open(true);
             for (stage, name, note) in [

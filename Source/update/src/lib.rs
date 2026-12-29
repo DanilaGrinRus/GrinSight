@@ -169,6 +169,8 @@ pub enum Error {
     Manifest,
     Signature,
     AssetMissing,
+    /// The signed list is of another release, not of the one it stands in.
+    OtherRelease,
     /// The release has the package, but not for this machine's
     /// processor (an Intel Mac and a release built for Apple silicon alone).
     OtherMachine,
@@ -186,6 +188,7 @@ impl Error {
             Self::Manifest => "manifest",
             Self::Signature => "signature",
             Self::AssetMissing => "asset-missing",
+            Self::OtherRelease => "other-release",
             Self::OtherMachine => "other-machine",
             Self::AssetSize => "asset-size",
             Self::Hash => "hash",
@@ -367,7 +370,10 @@ fn verify_for(
         if asset == Asset::MacOsDmg && manifest_digest(manifest, &mac_arm64(latest))?.is_some() {
             return Err(Error::OtherMachine);
         }
-        return Err(Error::AssetMissing);
+        // An old signed list put beside new files says nothing about them
+        let own = format!("GrinSight-{latest}-");
+        let named = manifest.split(|b| *b == b'\n').any(|line| line.get(66..).is_some_and(|name| name.starts_with(own.as_bytes())));
+        return Err(if named { Error::AssetMissing } else { Error::OtherRelease });
     };
     Ok(VerifiedAsset {
         filename,

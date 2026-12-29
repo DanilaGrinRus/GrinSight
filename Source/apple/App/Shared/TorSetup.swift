@@ -19,13 +19,21 @@ final class TorSetup {
     private(set) var error = ""
     var options = TorCheck.Options()
 
+    /// The wallet without a route looks for one by itself, until the owner
+    /// stops it or chooses to stay offline. It outlives the program.
+    private(set) var looking = false
+
     @ObservationIgnored private weak var session: Session?
     @ObservationIgnored private var loop: Task<Void, Never>?
-    @ObservationIgnored private var later: Task<Void, Never>?
+    @ObservationIgnored private var lookedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var lostSince: ContinuousClock.Instant?
+    @ObservationIgnored private var notBefore: ContinuousClock.Instant?
+    @ObservationIgnored private var failures = 0
 
     init(_ session: Session) {
         self.session = session
         options.blocked = session.settings["tor_blocked"] == "on"
+        looking = session.personal["tor-looking"] == "on"
     }
 
     /// This device has no network at all, or its clock is wrong: Tor is not to blame.
@@ -38,16 +46,67 @@ final class TorSetup {
         return false
     }
 
-    /// Tries again by itself while no way was found. Only through Tor: a
-    /// direct connection is the owner's own choice.
-    private func tryLater() {
-        later?.cancel()
-        later = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(self?.offline == true ? 30 : 5 * 60)) } catch { return }
-            guard let self, let session = self.session, !session.ended, session.connection?.isPending == true, !self.isRunning else { return }
-            await self.again()
+    /// Every round of an open wallet. A wallet without a route tries again,
+    /// and one whose Tor has been silent for minutes tries the other ways.
+    /// Only through Tor: a direct connection is the owner's own choice.
+    func look() {
+        guard let session, !session.ended, let connection = session.connection else { return }
+        let now = ContinuousClock.now
+        // a computer that slept saw nothing: the time is counted anew
+        if let lookedAt, now - lookedAt > .seconds(60) { lostSince = nil }
+        lookedAt = now
+        guard !isRunning else { return }
+        let rested = notBefore.map { now >= $0 } ?? true
+        if connection.isPending {
+            guard looking, rested, !options.ways.isEmpty else { return }
+            notBefore = now + .seconds(60)
+            Task { await again() }
+            return
+        }
+        keep(looking: false)
+        // bridges of the owner's own stay
+        guard !connection.isDirect, connection.way != TorWay.own.rawValue else { return worked() }
+        switch session.receiving.address {
+        case .ready: return worked()
+        case .connecting, .failed: break
+        // one answer that did not come says nothing about Tor
+        default: return
+        }
+        let since = lostSince ?? now
+        lostSince = since
+        guard now - since >= .seconds(5 * 60), rested, !options.ways.isEmpty else { return }
+        notBefore = now + .seconds(60)
+        check(setup: false)
+    }
+
+    /// Tor answers, or is not asked: what was said of it before is over.
+    private func worked() {
+        lostSince = nil
+        notBefore = nil
+        failures = 0
+        asked = false
+        if case .failed = state { state = .none }
+    }
+
+    /// The next search waits longer each time. No network and a wrong clock
+    /// are over at any moment, and to look costs nothing then.
+    private func rest() {
+        if offline || wrongClock {
+            notBefore = .now + .seconds(60)
+        } else {
+            notBefore = .now + .seconds(15 * 60 * (1 << min(failures, 3)))
+            failures += 1
         }
     }
+
+    private func keep(looking on: Bool) {
+        guard looking != on else { return }
+        looking = on
+        session?.remember(torLooking: on)
+    }
+
+    /// Something to say on the main page of a wallet that has a route.
+    var speaks: Bool { offline || wrongClock || asks }
 
     func keepLooking() async {
         asked = true
@@ -56,11 +115,16 @@ final class TorSetup {
 
     func again() async {
         guard let session, let connection = session.connection else { return }
+        guard connection.isPending else { return check(setup: false) }
+        keep(looking: true)
         do {
             session.changed(try await session.wallet.repeatCheck(from: connection))
             error = ""
             check(setup: true)
-        } catch { self.error = Say.error(error) }
+        } catch {
+            self.error = Say.error(error)
+            rest()
+        }
     }
 
     var isRunning: Bool {
@@ -74,14 +138,15 @@ final class TorSetup {
     func check(setup: Bool, choice: TorCheck.Choice? = nil) {
         guard let session, let connection = session.connection, !applying else { return }
         loop?.cancel()
-        later?.cancel()
         error = ""
         isSetup = setup
+        if connection.isPending { keep(looking: true) }
         do {
             try TorCheck.start(session.place, profile: session.profile, connection: connection, network: session.network, options: options,
                                choice: choice, torUp: session.receiving.address == .ready)
         } catch {
             state = .failed((error as? RuleError)?.code ?? "internal")
+            rest()
             Task { await self.revokeTemporarySync() }
             return
         }
@@ -103,8 +168,8 @@ final class TorSetup {
                 if found.apply == .now { await apply(found) }
                 return
             case .failed:
+                rest()
                 await revokeTemporarySync()
-                tryLater()
                 return
             case .none: return
             }
@@ -118,7 +183,7 @@ final class TorSetup {
         defer { applying = false }
         do {
             session.changed(try await session.wallet.apply(found, profile: session.profile))
-            asked = false
+            worked()
             error = ""
         } catch {
             self.error = L("Could not confirm the saved route. Check the active settings.")
@@ -137,16 +202,18 @@ final class TorSetup {
     /// when another route takes its place at once: two writes would meet.
     func stop(revoking: Bool = true) {
         loop?.cancel()
-        later?.cancel()
         TorCheck.stop()
         state = .none
-        if revoking { Task { await self.revokeTemporarySync() } }
+        guard revoking else { return }
+        // the owner's own word: nothing goes on behind it
+        keep(looking: false)
+        notBefore = .now + .seconds(15 * 60)
+        Task { await self.revokeTemporarySync() }
     }
 
     /// With the session: nothing of it goes on.
     func end() {
         loop?.cancel()
-        later?.cancel()
         TorCheck.stop()
         state = .none
         session = nil
@@ -383,8 +450,15 @@ struct SetupCard: View {
                 Text(L("The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone.")).fixedSize(horizontal: false, vertical: true)
             } else if tor.asks {
                 question(tor)
-            } else {
+            } else if tor.isRunning || tor.looking {
                 search(tor)
+            } else {
+                // stopped, or offline by the owner's choice
+                HStack {
+                    Text(L("No connection")).font(.headline)
+                    Spacer()
+                    WorkButton(L("Try again"), prominent: false) { await tor.again() }.disabled(tor.options.ways.isEmpty)
+                }
             }
             ErrorLine(text: error)
         }

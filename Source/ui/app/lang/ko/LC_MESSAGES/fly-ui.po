@@ -13052,3 +13052,30 @@ msgstr "24개 단어는 돈을 되찾아 주지만 연락처와 메시지는 아
 
 msgid "Not needed"
 msgstr "필요 없음"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "이 릴리스에는 GrinSight 제작자의 유효한 서명이 없거나 일부 파일이 없습니다. 설치하지 마세요."
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "이 폴더에 같은 이름의 다른 파일이 이미 있었습니다. 위에 표시된 파일만 여세요."
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "먼저 지갑을 여세요. 업데이트는 지갑의 연결로 다운로드됩니다."
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "단어를 적어 두면 추가됩니다"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "폴더에 이 지갑이 알고 있는 것보다 새로운 사본이 있었습니다. {} 이름으로 보관됩니다."
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "연락처 사본이 갱신되지 않습니다"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "하루 이상 선택한 폴더에 사본을 쓰지 못하고 있습니다. 자금에는 영향이 없습니다. 설정의 “사본 저장”에서 이유를 확인하거나 다른 폴더를 선택하세요."

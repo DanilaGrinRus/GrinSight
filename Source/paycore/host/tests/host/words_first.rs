@@ -42,6 +42,9 @@ fn nothing_is_taken_until_the_words_are_written_down() -> TestResult {
         ("paycore.request.issue", json!({"payer":own,"amount":GRIN.to_string()})),
         ("paycore.receive.draft", json!({"slate":sent["slate"]})),
         ("host.miner.payouts", json!({"on":true,"min_amount":GRIN.to_string(),"password":PASSWORD})),
+        // addresses of other networks and invitations are of the same words
+        ("other_coins.addresses", json!({})),
+        ("host.glaux.issue", json!({"days":7})),
         ("host.till.auto", json!({"on":true,"password":PASSWORD})),
     ];
     let closed = |new: &mut Proc, when: &str| -> TestResult {
@@ -80,6 +83,7 @@ fn nothing_is_taken_until_the_words_are_written_down() -> TestResult {
 
     new.ok("host.profile.complete_backup", done(said(&words, [7, 19, 2])?))?;
     assert_eq!(new.status()?["words_due"], false);
+    assert!(!new.ok("other_coins.addresses", json!({}))?["tron"].is_null());
     // without a restart: the very payment that was refused
     new.ok("paycore.address", json!({}))?;
     assert!(!new.ok("paycore.receive.draft", json!({"slate":sent["slate"]}))?["slate"].is_null());

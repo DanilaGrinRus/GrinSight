@@ -480,6 +480,7 @@ export component ContactIssueV2 inherits Sheet {
     private property <bool> i2p-ready: Glaux.known && Glaux.enabled && Glaux.i2p-ready;
     in property <bool> signed-i2p;
     in property <bool> signed-grin;
+    in property <string> grin-note;
     in property <string> card-name;
     in property <int> relay-count;
     in property <int> card-mask;
@@ -645,7 +646,7 @@ export component ContactIssueV2 inherits Sheet {
         }
         ContactChannelsV2 {
             relay-count: root.relay-count;
-            has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
+            has-i2p: root.signed-i2p; grin: root.grin-note; invited: root.invite;
         }
     }
     if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }

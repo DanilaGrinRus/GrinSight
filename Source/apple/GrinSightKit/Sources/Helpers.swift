@@ -51,14 +51,15 @@ extension Place {
         case idle
         /// How much of it, and in megabytes.
         case running(share: Double, done: UInt64, total: UInt64)
-        case ready(file: String)
+        /// Where it lies. `renamed`: another file had its usual name.
+        case ready(file: String, renamed: Bool)
         /// A fixed code of the reason.
         case failed(String)
 
         init(_ read: JSONValue) {
             switch read["stage"].string {
             case "running": self = .running(share: read["share"].share ?? 0, done: read["done"].uint ?? 0, total: read["total"].uint ?? 0)
-            case "ready": self = read["file"].filled.map { .ready(file: $0) } ?? .failed("storage")
+            case "ready": self = read["file"].filled.map { .ready(file: $0, renamed: read["renamed"].isTrue) } ?? .failed("storage")
             case "failed": self = .failed(read["why"].string ?? "storage")
             default: self = .idle
             }

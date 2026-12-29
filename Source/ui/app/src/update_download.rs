@@ -3,7 +3,7 @@
 //! and the file lies in the owner's Downloads. The owner installs it.
 use crate::ui::{DownloadStage, ReleaseNews};
 use crate::{fill, tr, update_install, App, Args, APP_VERSION};
-use fly_update::fetch::{fetch, forget, place, Failure, Order};
+use fly_update::fetch::{fetch, forget, place, renamed, Failure, Order};
 use fly_update::{Asset, VerifiedAsset};
 use slint::ComponentHandle;
 use std::path::PathBuf;
@@ -39,6 +39,8 @@ fn why(failure: Failure) -> &'static str {
     match failure {
         Failure::Unavailable => tr("This release has no package for this system. Open the release page.",
             "В этом выпуске нет пакета для вашей системы. Откройте страницу выпуска."),
+        Failure::Unsigned => tr("This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it.",
+            "У этого выпуска нет верной подписи авторов GrinSight или не хватает файлов. Не устанавливайте его."),
         Failure::Network => tr("The download broke off. Press again: it goes on from the same place.",
             "Скачивание прервалось. Нажмите ещё раз: оно продолжится с того же места."),
         Failure::Storage => tr("The file could not be saved. Check the free space and the Downloads folder.",
@@ -87,6 +89,7 @@ fn begin(app: &App, ctx: &Arc<Context>) {
     let (weak, ctx) = (app.as_weak(), ctx.clone());
     let begun = std::thread::Builder::new().name("update-download".into()).spawn(move || {
         let told = weak.clone();
+        let wanted = latest.clone();
         let result = work(&ctx, &latest, &stop, |done, total| {
             let _ = told.upgrade_in_event_loop(move |app| {
                 let news = app.global::<ReleaseNews>();
@@ -97,14 +100,19 @@ fn begin(app: &App, ctx: &Arc<Context>) {
             });
         });
         let _ = weak.upgrade_in_event_loop(move |app| match result {
+            // hidden, or a newer one is out: this result is of no use any more
+            _ if app.global::<ReleaseNews>().get_version() != wanted.as_str() => show(&app, DownloadStage::Idle, ""),
             Ok((path, trusted)) => {
                 app.global::<ReleaseNews>().set_file(path.to_string_lossy().as_ref().into());
-                show(&app, DownloadStage::Ready, "");
+                show(&app, DownloadStage::Ready, if renamed(&path, &trusted) {
+                    tr("Another file with the usual name was already in this folder. Open only the file named above.",
+                        "В этой папке уже лежал другой файл с обычным именем. Открывайте только тот, что назван выше.")
+                } else { "" });
                 if let Ok(mut ready) = ctx.ready.lock() { *ready = Some((path, trusted)); }
             }
             Err(Failure::Cancelled) => show(&app, DownloadStage::Idle, ""),
             Err(failure) => {
-                app.global::<ReleaseNews>().set_untrusted(failure == Failure::Untrusted);
+                app.global::<ReleaseNews>().set_untrusted(failure.warns());
                 show(&app, DownloadStage::Failed, why(failure));
             }
         });
@@ -119,7 +127,7 @@ fn reveal(app: &App, ctx: &Context) {
     let weak = app.as_weak();
     let _ = std::thread::Builder::new().name("update-reveal".into()).spawn(move || {
         let good = trusted.verify_file(&path).is_ok();
-        let opened = good && path.parent().is_some_and(|folder| crate::live::open_folder(folder.to_owned()));
+        let opened = good && crate::live::show_file(&path);
         let _ = weak.upgrade_in_event_loop(move |app| {
             if !good {
                 show(&app, DownloadStage::Failed, tr("The file in Downloads is gone or was changed. Download it again.",
@@ -169,10 +177,13 @@ mod tests {
 
     #[test]
     fn every_failure_is_said_and_a_bad_signature_is_a_warning() {
-        for failure in [Failure::Unavailable, Failure::Network, Failure::Storage, Failure::Untrusted, Failure::Busy] {
+        for failure in [Failure::Unavailable, Failure::Unsigned, Failure::Network, Failure::Storage, Failure::Untrusted, Failure::Busy] {
             assert!(why(failure).ends_with('.'), "{failure:?}");
         }
-        assert!(why(Failure::Untrusted).contains("Do not install"));
+        for failure in [Failure::Untrusted, Failure::Unsigned] {
+            assert!(failure.warns() && why(failure).contains("Do not install"));
+        }
+        assert!(!Failure::Unavailable.warns() && !why(Failure::Unsigned).contains("page"), "nobody is sent to the page of a forged release");
         assert!(why(Failure::Cancelled).is_empty());
         assert_eq!(megabytes(92_752_384), "93");
     }

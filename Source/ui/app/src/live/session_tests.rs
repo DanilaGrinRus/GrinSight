@@ -615,14 +615,18 @@ mod sec_probe {
         for found in 0..3 {
             stage.paint(1100, 900);
             assert_eq!((sheet.get_found(), sheet.get_step()), (found, 2));
-            let number = usize::try_from(sheet.get_number())?;
-            let right = all.get(number - 1).ok_or("a number of a word")?;
+            let right = || -> Result<&String, Box<dyn std::error::Error>> {
+                Ok(all.get(usize::try_from(sheet.get_number())? - 1).ok_or("a number of a word")?)
+            };
             if found == 0 {
-                let other = slint::Model::iter(&sheet.get_choice()).find(|word| word.as_str() != right.as_str()).ok_or("another word")?;
+                let asked = right()?;
+                let other = slint::Model::iter(&sheet.get_choice()).find(|word| word.as_str() != asked.as_str()).ok_or("another word")?;
                 assert!(press(&app, &other));
                 assert!(sheet.get_found() == 0 && !sheet.get_error().is_empty());
+                // other words are asked for after a wrong one
+                stage.paint(1100, 900);
             }
-            assert!(press(&app, right));
+            assert!(press(&app, right()?));
         }
         assert!(stage.pump_until(Duration::from_secs(10), || !sheet.get_due()), "{}", sheet.get_error());
         stage.paint(1100, 900);

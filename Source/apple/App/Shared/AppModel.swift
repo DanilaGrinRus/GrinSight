@@ -370,6 +370,7 @@ final class AppModel {
     private func close() {
         session?.end()
         session = nil
+        updates.leave()
         Platform.clearCopied()
     }
 
@@ -423,6 +424,12 @@ final class AppModel {
         if copy != nil, let contacts = done["contacts"].uint, let messages = done["messages"].uint, let payments = done["payments"].uint, let groups = done["groups"].uint {
             loginNote = L("Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password.",
                           String(contacts), String(messages), String(payments), String(groups))
+            if let unsent = done["unsent"].uint, unsent > 0 {
+                loginNote += " " + L("Messages that had not been sent: {}. They are kept and will not be sent.", String(unsent))
+            }
+            if let open = done["unfinished"].uint, open > 0 {
+                loginNote += " " + L("Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again.", String(open))
+            }
         } else {
             loginNote = L("Wallet restored. Unlock it with the password — it then finds its money in the chain.")
         }

@@ -312,6 +312,8 @@ pub(super) fn gather_from(
         view.storage_shared = status.get("profile_storage_shared").and_then(Value::as_bool);
         view.short_password = status.get("short_password").and_then(Value::as_bool);
         view.words_due = status.get("words_due").and_then(Value::as_bool);
+        // on a phone the last step, into the folder of the owner, is the window's to know
+        view.sync.copy_stopped = status.get("copy_stopped").and_then(Value::as_bool) == Some(true) || copies::stopped();
         view.sync.chain = part("chain");
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();

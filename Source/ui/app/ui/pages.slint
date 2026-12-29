@@ -1378,6 +1378,7 @@ export component ProfileTransferSheet inherits Sheet {
             Text { text: CopyItself.last; color: CopyItself.problem == "" ? Theme.state-ok : Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
             Muted { text: CopyItself.folder; wrap: char-wrap; }
             if CopyItself.problem != "": Muted { text: CopyItself.problem; color: Theme.warn; wrap: word-wrap; }
+            if CopyItself.kept != "": Muted { text: CopyItself.kept; wrap: word-wrap; }
         }
     }
     if root.mode == 2 && CopyItself.typed: HorizontalLayout {

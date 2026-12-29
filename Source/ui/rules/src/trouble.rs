@@ -45,6 +45,8 @@ pub struct Signs {
     pub keys_used_elsewhere: bool,
     /// A coin that was spent is on the chain again.
     pub coin_returned: bool,
+    /// The copy of contacts and messages has not been renewed for a day.
+    pub copy_stopped: bool,
     /// The owner switched it off.
     pub tor_off: bool,
     pub nostr_off: bool,
@@ -113,6 +115,8 @@ pub enum Kind {
     KeysElsewhere,
     /// A coin that was spent is on the chain again.
     CoinReturned,
+    /// The copy of contacts and messages is not renewed any more.
+    CopyStopped,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// Tor for the wallet's address has not announced it for a while.
@@ -202,6 +206,7 @@ impl Kind {
             Self::BranchBudget => "branch_budget",
             Self::KeysElsewhere => "keys_elsewhere",
             Self::CoinReturned => "coin_returned",
+            Self::CopyStopped => "copy_stopped",
             Self::AddressTor => "address_tor",
             Self::AddressQuiet => "address_quiet",
             Self::TorSend => "tor_send",
@@ -337,6 +342,9 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     }
     if f.coin_returned {
         out.push(one(Kind::CoinReturned, ""));
+    }
+    if f.copy_stopped {
+        out.push(one(Kind::CopyStopped, ""));
     }
     if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
@@ -483,6 +491,8 @@ impl Journal {
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
+            // One more attempt, which may last minutes, is not yet a recovery
+            Kind::AddressTor if facts.onion.phase == "starting" && facts.onion.configured && !facts.tor_off => false,
             Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),
             Kind::PaymentCommand | Kind::MessageSend => false,
@@ -823,6 +833,31 @@ mod tests {
         assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::AddressTor)));
     }
 
+    /// Tor for the address tries for three minutes and fails for half of one:
+    /// each attempt is not a new trouble, and the owner hears of it.
+    #[test]
+    fn long_attempts_do_not_hide_a_helper_that_never_works() {
+        let mut journal = Journal::default();
+        let mut now = 1000;
+        let mut look = |journal: &mut Journal, phase: &str, seconds: u64| {
+            for _ in 0..seconds / 5 {
+                let signs = tor(phase);
+                journal.note_observed(now, &troubles(&signs), &signs);
+                now += 5;
+            }
+        };
+        look(&mut journal, "starting", 180);
+        assert!(journal.recent().next().is_none(), "a first attempt is no trouble");
+        look(&mut journal, "failed", 30);
+        look(&mut journal, "starting", 180);
+        assert_eq!(journal.active_count(), 0);
+        look(&mut journal, "failed", 30);
+        look(&mut journal, "starting", 180);
+        assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::AddressTor)));
+        look(&mut journal, "up", 5);
+        assert_eq!(journal.active_count(), 0, "over at once when it works");
+    }
+
     #[test]
     fn a_device_that_slept_gives_the_wallet_its_time_again() {
         let mut journal = Journal::default();
@@ -842,7 +877,7 @@ mod tests {
     #[test]
     fn what_only_the_owner_can_mend_is_told_at_once() {
         for kind in [Kind::DiskSpace, Kind::ClockFar, Kind::ChainHeld, Kind::ChainFailing, Kind::DeliveryFailing, Kind::NoChain,
-            Kind::KeysElsewhere, Kind::CoinReturned, Kind::TorSend, Kind::NoPeers, Kind::SyncStalled, Kind::AddressQuiet, Kind::PaymentCommand] {
+            Kind::KeysElsewhere, Kind::CoinReturned, Kind::CopyStopped, Kind::TorSend, Kind::NoPeers, Kind::SyncStalled, Kind::AddressQuiet, Kind::PaymentCommand] {
             let mut journal = Journal::default();
             journal.note(10, &[Trouble { kind, detail: String::new() }]);
             assert_eq!((journal.active_count(), journal.headline()), (1, Some(kind)));

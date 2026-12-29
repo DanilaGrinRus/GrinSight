@@ -1205,12 +1205,15 @@ public struct Wallet: Sendable {
         public let at: Date?
         /// A fixed code, if the last try did not succeed.
         public let problem: String?
+        /// The name a newer copy found in the folder was kept under.
+        public let kept: String?
 
         init(_ read: JSONValue) {
             available = read["available"].isTrue
             folder = read["folder"].string ?? ""
             at = read["at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
             problem = read["problem"].filled
+            kept = read["kept"].filled
         }
     }
 
@@ -1235,6 +1238,8 @@ public struct Wallet: Sendable {
         public let messages: UInt64
         public let payments: UInt64
         public let groups: UInt64
+        /// Payments that were not finished when the copy was made: they are not in it.
+        public let unfinished: UInt64
         /// `nil`: this wallet's own address was not known to compare with.
         public let isOfThisWallet: Bool?
     }
@@ -1247,6 +1252,6 @@ public struct Wallet: Sendable {
         }
         let own = (try? await host.call("paycore.address"))?["address"].filled
         return Copy(made: Date(timeIntervalSince1970: TimeInterval(made)), contacts: contacts, messages: messages, payments: payments, groups: groups,
-                    isOfThisWallet: own.map { $0 == address })
+                    unfinished: found["unfinished"].uint ?? 0, isOfThisWallet: own.map { $0 == address })
     }
 }

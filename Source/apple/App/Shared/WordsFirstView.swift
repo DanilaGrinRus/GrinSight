@@ -81,13 +81,15 @@ struct WordsFirstView: View {
             password?.wipe()
             password = secret
             self.words = words
-            asked = Array(Array(1...max(words.count, 3)).shuffled().prefix(3)).sorted()
+            asked = Self.three(of: words.count)
             step = .words
         } catch {
             secret.wipe()
             self.error = Say.error(error)
         }
     }
+
+    private static func three(of count: Int) -> [Int] { Array(Array(1...max(count, 3)).shuffled().prefix(3)).sorted() }
 
     private func begin() {
         found = 0
@@ -114,7 +116,10 @@ struct WordsFirstView: View {
         guard !working, asked.indices.contains(found), words.indices.contains(asked[found] - 1) else { return }
         guard words[asked[found] - 1] == word else {
             error = L("Word No. {} is another one. Look at your copy, or at the words again.", String(asked[found]))
-            return
+            // trying them one after another leads nowhere: other words are asked for
+            asked = Self.three(of: words.count)
+            found = 0
+            return offer()
         }
         error = ""
         found += 1

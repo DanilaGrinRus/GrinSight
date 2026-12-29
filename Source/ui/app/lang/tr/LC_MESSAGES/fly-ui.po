@@ -13052,3 +13052,30 @@ msgstr "24 kelime parayı geri getirir, kişileri ve mesajları değil. Bir kez 
 
 msgid "Not needed"
 msgstr "Gerekmez"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "Bu sürümde GrinSight yazarlarının geçerli bir imzası yok veya bazı dosyaları eksik. Kurmayın."
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "Bu klasörde olağan adı taşıyan başka bir dosya zaten vardı. Yalnızca yukarıda adı geçen dosyayı açın."
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "Önce cüzdanı açın: güncelleme onun bağlantısı üzerinden indirilir."
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "Kelimeler yazılınca eklenir"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "Klasörde bu cüzdanın bildiğinden daha yeni bir kopya vardı. Orada {} adıyla saklandı."
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "Kişilerinizin kopyası yenilenmiyor"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "Cüzdan bir gündür veya daha uzun süredir onu seçilen klasöre yazamıyor. Para etkilenmez. Nedenini görmek için Ayarlar'da “Kopya kaydet” bölümünü açın veya başka bir klasör seçin."

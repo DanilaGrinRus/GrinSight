@@ -203,6 +203,40 @@ pub(super) fn open_folder(folder: std::path::PathBuf) -> bool {
         .spawn().is_ok()
 }
 
+/// The file itself, chosen in its folder: another one beside it may have a
+/// name that looks more like the right one.
+#[cfg(not(target_os = "android"))]
+pub(super) fn show_file(file: &Path) -> bool {
+    use std::process::{Command, Stdio};
+    let quiet = |command: &mut Command| { command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()); };
+    #[cfg(windows)]
+    {
+        let Some(system) = std::env::var_os("SystemRoot") else { return false };
+        let mut command = Command::new(Path::new(&system).join("explorer.exe"));
+        let shown = file.to_string_lossy();
+        std::os::windows::process::CommandExt::raw_arg(&mut command, format!("/select,\"{}\"", shown.strip_prefix(r"\\?\").unwrap_or(&shown)));
+        quiet(&mut command);
+        command.spawn().is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let folder = || file.parent().is_some_and(|folder| open_folder(folder.to_owned()));
+        let Ok(address) = url::Url::from_file_path(file) else { return folder() };
+        let mut command = if cfg!(target_os = "macos") {
+            let mut command = Command::new("/usr/bin/open");
+            command.arg("-R").arg(file);
+            command
+        } else {
+            let mut command = Command::new("dbus-send");
+            command.args(["--session", "--print-reply", "--reply-timeout=5000", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems", &format!("array:string:{address}"), "string:"]);
+            command
+        };
+        quiet(&mut command);
+        command.status().is_ok_and(|status| status.success()) || folder()
+    }
+}
+
 fn wire_retired_notice(app: &App) {
     #[cfg(not(target_os = "android"))]
     {

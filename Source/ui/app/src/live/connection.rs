@@ -43,6 +43,7 @@ const LOST_STARTING: Duration = Duration::from_secs(7 * 60);
 const RECOVERY_PAUSE: Duration = Duration::from_secs(15 * 60);
 /// After a search that the owner interrupted by opening something.
 const INTERRUPTED_PAUSE: Duration = Duration::from_secs(120);
+const SOON: Duration = Duration::from_secs(60);
 /// Tor has not reached anything yet while it is no further than this above where
 /// it began: a directory kept from the last time begins far up.
 const REACHED: u8 = 7;
@@ -787,6 +788,8 @@ struct Watch {
     found_nothing: Option<Outcome>,
     /// The owner has been asked what to do, once for this failure.
     asked: bool,
+    /// A wallet without a route goes on looking for one by itself.
+    looking: bool,
 }
 
 impl Watch {
@@ -804,8 +807,12 @@ impl Watch {
     }
 
     fn forget(&mut self) {
-        *self = Self { looked: self.looked, from_plain: self.from_plain, ..Self::default() };
+        *self = Self { looked: self.looked, from_plain: self.from_plain, looking: self.looking, ..Self::default() };
     }
+
+    /// Whether the first search is made again: the owner did not stop it, and
+    /// the pause is over.
+    fn again(&self, now: Instant) -> bool { self.looking && self.not_before.is_none_or(|at| now >= at) }
 
     /// No search before this much time has passed.
     fn wait(&mut self, now: Instant, pause: Duration) {
@@ -830,6 +837,12 @@ impl Watch {
     /// A search found nothing: the next one waits, counted from here.
     fn ended(&mut self, now: Instant) {
         self.basis = None;
+        // No network, or a wrong clock, is over at any moment, and to look
+        // costs nothing then: the wallet does not wait two hours after it
+        if matches!(self.found_nothing, Some(Outcome::NoInternet | Outcome::WrongClock)) {
+            self.not_before = now.checked_add(SOON);
+            return;
+        }
         self.not_before = now.checked_add(RECOVERY_PAUSE.saturating_mul(1 << self.failed.min(3)));
         self.failed = self.failed.saturating_add(1);
     }
@@ -993,6 +1006,36 @@ fn remember_blocked(path: &Path, value: bool) -> io::Result<()> {
     write_preferences(path, |saved| { saved.insert("tor_blocked", if value { "on" } else { "off" }.into()); })
 }
 
+/// Whether the wallet opened last goes through Tor with everything. A new
+/// wallet made beside it does the same: nobody chose anything else for it.
+fn remember_everything(app: &App, status: &HostStatus) {
+    let word = if status.route_profile == 1 { "on" } else { "off" };
+    let Some(path) = preference_path() else { return };
+    if crate::read_ui_preferences(&path).is_ok_and(|saved| saved.get("tor_everything").map_or("off", String::as_str) != word) {
+        let _ = write_preferences(&path, |saved| { saved.insert("tor_everything", word.into()); });
+    }
+    show_everything(app);
+}
+
+fn show_everything(app: &App) {
+    let wizard = app.global::<crate::ui::Onboarding>();
+    wizard.set_all_tor(everything(preference_path().as_deref()));
+    if !wizard.get_pending() && !wizard.get_setup_only() { wizard.set_mode(wizard.get_default_mode()); }
+}
+
+fn everything(path: Option<&Path>) -> bool {
+    path.and_then(|path| crate::read_ui_preferences(path).ok()).is_some_and(|saved| saved.get("tor_everything").is_some_and(|word| word == "on"))
+}
+
+/// The connection of a wallet just made: the usual one, or all through Tor as
+/// the wallet before it. "Start with bridges" belongs to the network this
+/// device is on, not to a wallet: it stays as it is.
+pub(super) fn for_a_new_wallet(app: &App) {
+    let wizard = app.global::<crate::ui::Onboarding>();
+    wizard.set_mode(wizard.get_default_mode());
+    wizard.set_bridges(app.global::<ConnectionCheck>().get_blocked());
+}
+
 fn helper(flag: &str) -> Option<PathBuf> {
     let path = with(|f| f.base_args.windows(2).find_map(|args| match args {
         [word, path] if word == flag => Some(PathBuf::from(path)),
@@ -1065,6 +1108,7 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
     if status.route == Route::Pending {
         app.global::<ConnectionCheck>().set_setup_chain_tor(status.sync_over_tor);
     }
+    if !matches!(status.route, Route::Pending) { remember_everything(app, &status); }
     update(app, status);
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -1072,6 +1116,13 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
         let Some(status) = state.status.as_ref() else { return };
         match status.route {
             Route::Pending if !status.asked => state.setup = Some(SetupStage::Automatic),
+            // The search was cut off by the end of the program: it goes on.
+            // "Don't connect" is the owner's word and stays.
+            Route::Pending if crate::profile_settings::tor_looking() => {
+                state.setup = Some(SetupStage::Failed);
+                state.setup_interrupted = false;
+                state.watch.looking = true;
+            }
             Route::Pending => state.setup = Some(SetupStage::Offline),
             Route::Tor(Mode::Direct) if status.address_profile() && status.checked.is_none() => {
                 state.startup = Some(CheckKind::Payments);
@@ -1751,6 +1802,8 @@ fn start_setup(app: &App, choice: Option<(Mode, String)>) {
         state.retry_sync_revision = None;
         state.setup_result = None;
     });
+    // cut off by the end of the program, it goes on at the next opening
+    crate::profile_settings::set_tor_looking(app, true);
     run(app, app.global::<ConnectionCheck>().get_blocked(), CheckKind::Setup, choice);
     if !STATE.with(|state| state.borrow().check.is_some()) {
         fail_setup(app, false);
@@ -1796,7 +1849,13 @@ fn show_failure(app: &App, interrupted: bool, failure: Outcome) {
         state.setup = Some(SetupStage::Failed);
         state.setup_interrupted = interrupted;
         state.outcome = Some(failure);
+        state.watch.looking = !interrupted;
+        if !interrupted {
+            state.watch.nothing_found(failure);
+            state.watch.ended(Instant::now());
+        }
     });
+    crate::profile_settings::set_tor_looking(app, !interrupted);
     show(app);
 }
 
@@ -1932,7 +1991,12 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
             }
             Decision::Start(_) => start_setup(app, method),
             Decision::Offline => {
-                STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Offline));
+                STATE.with(|state| {
+                    let mut state = state.borrow_mut();
+                    state.setup = Some(SetupStage::Offline);
+                    state.watch.looking = false;
+                });
+                crate::profile_settings::set_tor_looking(app, false);
                 global.set_open(false);
             }
             Decision::Revoke { interrupted, failure } => {
@@ -2206,6 +2270,10 @@ pub(super) fn update(app: &App, status: HostStatus) {
         // An in-flight receipt also checks the revision. Do not interrupt
         // unrelated bridge requests and NIP-05 lookups on the same route.
         bear_transport::clear_wss(app);
+    }
+    if status.route != Route::Pending {
+        STATE.with(|state| state.borrow_mut().watch.looking = false);
+        crate::profile_settings::set_tor_looking(app, false);
     }
     let direct = status.direct();
     crate::set_direct(direct);
@@ -2692,6 +2760,22 @@ fn fetched_webtunnel(bridges: &str, fetched: Option<&str>) -> bool {
 /// Tor, never a direct connection; bridges the owner brought stay; and after
 /// bridges the bare Tor is not tried, for the provider would see it.
 fn watch_route(app: &App, now: Instant) {
+    // A wallet that has no route yet: its first search is made again, through
+    // Tor only, with what the owner has allowed
+    if STATE.with(|state| {
+        let state = state.borrow();
+        state.unlocked && state.setup == Some(SetupStage::Failed) && state.watch.again(now)
+            && state.status.as_ref().is_some_and(|status| status.route == Route::Pending && !status.temporary_sync)
+    }) {
+        let check = app.global::<ConnectionCheck>();
+        if app.global::<Settings>().get_tor_search() && check.get_try_any() && !check.get_busy() && !check.get_open() && !check.get_center_open()
+            && app.get_page() == 1 && app.get_sheet() == 0
+        {
+            STATE.with(|state| state.borrow_mut().watch.wait(now, SOON));
+            submit_decision(app, Decision::Start(false));
+        }
+        return;
+    }
     let lamps = app.global::<crate::ui::Lamps>();
     // one answer that did not come says nothing about Tor
     let known = lamps.get_tor_known();
@@ -2811,6 +2895,8 @@ fn tick_at(app: &App, now: Instant) {
                 if success.kind == CheckKind::Recover {
                     // the way in use answers to a new client: nothing better was found
                     state.outcome = None;
+                    // Tor does open here, whatever was said before
+                    state.watch.found_nothing = None;
                     state.watch.answered = Some(success.mode);
                     state.watch.ended(now);
                 } else {
@@ -2864,7 +2950,9 @@ pub(super) fn show(app: &App) {
         }
         global.set_setup_interrupted(state.setup_interrupted);
         global.set_searching(state.check.as_ref().is_some_and(|check| matches!(check.kind, CheckKind::Recover | CheckKind::Payments)));
-        global.set_tor_word(if state.check.is_some() && state.watch.word() == 3 { 0 } else { state.watch.word() });
+        // while it looks again, nothing is said of the time before; and the
+        // first search has a card of its own
+        global.set_tor_word(if state.check.is_some() || state.setup.is_some() { 0 } else { state.watch.word() });
         global.set_can_resume_direct_sync(state.can_resume_direct_sync());
         global.set_offer_address_start(state.can_offer_address_start() && plain_tor_allowed(app));
         if let Some((mode, answered, total)) = state.setup_result {
@@ -2989,6 +3077,7 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     check.set_busy(false);
     check.set_available(available());
     check.set_managed(managed());
+    show_everything(app);
     check.set_blocked(preference_path().as_deref().and_then(|path| blocked(path).ok().flatten()).unwrap_or(false));
     let weak = app.as_weak();
     check.on_automatic(move |yes| { if let Some(app) = weak.upgrade() { answer_automatic(&app, yes); } });
@@ -3021,6 +3110,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
             // at once, not after the pause: the owner is waiting for it
             watch.not_before = None;
         });
+        // with the search by itself switched off this press is what starts one
+        if !app.global::<Settings>().get_tor_search() { begin(&app); }
         show(&app);
     });
     let weak = app.as_weak();

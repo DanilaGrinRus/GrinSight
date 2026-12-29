@@ -160,8 +160,16 @@ fn touch(app: &App, word: &str) {
         asked.ask.get(found).and_then(|n| n.checked_sub(1)).and_then(|at| asked.phrase.as_str().split_whitespace().nth(at)) == Some(word)
     });
     if !right {
+        // Trying them one after another leads nowhere: other words are asked for
+        let number = window.get_number();
+        ASKED.with(|asked| {
+            let mut asked = asked.borrow_mut();
+            asked.ask = three_of(asked.phrase.split_whitespace().count());
+        });
+        window.set_found(0);
+        ask(app);
         return window.set_error(fill(tr("Word No. {} is another one. Look at your copy, or at the words again.",
-            "Слово № {} другое. Посмотрите в запись или на слова ещё раз."), &[&window.get_number().to_string()]).into());
+            "Слово № {} другое. Посмотрите в запись или на слова ещё раз."), &[&number.to_string()]).into());
     }
     window.set_error(SharedString::new());
     let found = found.saturating_add(1);
@@ -252,9 +260,12 @@ mod tests {
         window.invoke_written();
         assert_eq!((window.get_step(), window.get_words().iter().count(), window.get_line().as_str()), (2, 0, ""), "the words leave with their step");
         let right = |n: i32| PHRASE.split_whitespace().nth(usize::try_from(n - 1).unwrap_or(0)).unwrap_or_default().to_owned();
-        let first = window.get_number();
+        window.invoke_touch(right(window.get_number()).into());
+        assert_eq!(window.get_found(), 1);
         window.invoke_touch("another".into());
-        assert!(window.get_found() == 0 && !window.get_error().is_empty() && window.get_number() == first);
+        assert!(window.get_found() == 0 && !window.get_error().is_empty(), "a wrong one begins anew");
+        assert!(window.get_choice().iter().any(|word| word == right(window.get_number())));
+        let first = window.get_number();
         window.invoke_touch(right(first).into());
         assert!(window.get_found() == 1 && window.get_error().is_empty() && window.get_number() > first, "in the order of the paper");
         window.invoke_again();

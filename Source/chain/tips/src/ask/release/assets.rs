@@ -246,7 +246,8 @@ fn read_headers(
     super::read_header_block(
         |buffer| read_some(stream, buffer, deadline, cancelled),
         AssetError::Interrupted,
-        AssetError::Size,
+        // headers that are too long say nothing about the package
+        AssetError::Network,
     )
 }
 
@@ -389,7 +390,7 @@ mod tests {
         assert!(matches!(read_headers(&mut Cursor::new(&wire), &|| true), Err(AssetError::Cancelled)));
         let mut large = vec![b'a'; MAX_HEADERS.saturating_add(1)];
         large.extend_from_slice(b"\r\n\r\n");
-        assert!(matches!(read_headers(&mut Cursor::new(&large), &|| false), Err(AssetError::Size)));
+        assert!(matches!(read_headers(&mut Cursor::new(&large), &|| false), Err(AssetError::Network)));
         Ok(())
     }
 

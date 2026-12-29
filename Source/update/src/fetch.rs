@@ -7,11 +7,16 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 // The helper has two hours for the transfer, beside the start of Tor.
 const WHOLE: Duration = Duration::from_secs(8_100);
+/// Tor and its bridge programs are given time to end; a direct connection is
+/// cut at once: the owner may have gone over to Tor.
 const AFTER_CANCEL: Duration = Duration::from_secs(20);
+const AFTER_CANCEL_DIRECT: Duration = Duration::from_millis(500);
+/// Before it is whole and checked the package lies in Downloads under such a name.
+const PART: (&str, &str) = (".GrinSight-update-", ".part");
 const MAX_LINE: u64 = 4096;
 
 /// Why there is no package.
@@ -19,6 +24,8 @@ const MAX_LINE: u64 = 4096;
 pub enum Failure {
     /// The release has no package for this system, or cannot be read.
     Unavailable,
+    /// The release has no signed list of its own, or not the files it names.
+    Unsigned,
     /// The connection did not come or broke; what has come is kept.
     Network,
     /// No place on the disk, or no access to it.
@@ -36,6 +43,7 @@ impl Failure {
     pub fn code(self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
+            Self::Unsigned => "unsigned",
             Self::Network => "network",
             Self::Storage => "storage",
             Self::Untrusted => "untrusted",
@@ -44,8 +52,16 @@ impl Failure {
         }
     }
 
+    /// The release is not to be installed, from its page neither.
+    pub fn warns(self) -> bool { matches!(self, Self::Untrusted | Self::Unsigned) }
+
+    fn check(error: &crate::Error) -> Self {
+        if matches!(error, crate::Error::Read(_)) { Self::Storage } else { Self::Untrusted }
+    }
+
     fn read(word: &str) -> Self {
         match word {
+            "unsigned" => Self::Unsigned,
             "network" | "interrupted" | "redirect" => Self::Network,
             "storage" => Self::Storage,
             "cancelled" => Self::Cancelled,
@@ -106,11 +122,11 @@ pub fn fetch(order: &Order<'_>, go: &dyn Fn() -> bool, progress: &mut dyn FnMut(
     let mut command = Command::new(order.helper);
     command.arg("release-update").arg(order.folder).arg(bridges.path()).arg(if order.direct { "direct" } else { "tor" })
         .arg(order.version).arg(order.asset.kind()).arg(order.tor);
-    run(command, go, progress)?;
+    run(command, if order.direct { AFTER_CANCEL_DIRECT } else { AFTER_CANCEL }, go, progress)?;
     ready(order)
 }
 
-fn run(mut command: Command, go: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64, u64)) -> Result<(), Failure> {
+fn run(mut command: Command, patience: Duration, go: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64, u64)) -> Result<(), Failure> {
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -148,7 +164,7 @@ fn run(mut command: Command, go: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64
             drop(child.stdin.take());
             stopped = Some(Instant::now());
         }
-        if stopped.is_some_and(|at| at.elapsed() >= AFTER_CANCEL) { break Err(Failure::Cancelled); }
+        if stopped.is_some_and(|at| at.elapsed() >= patience) { break Err(Failure::Cancelled); }
         if began.elapsed() >= WHOLE { break Err(Failure::Network); }
         match hear.recv_timeout(Duration::from_millis(100)) {
             Ok(Some(Event::Progress(done, total))) => if stopped.is_none() { progress(done, total); },
@@ -178,7 +194,11 @@ fn ready(order: &Order<'_>) -> Result<(PathBuf, VerifiedAsset), Failure> {
     let (sums, signature) = (small(MANIFEST_FILENAME, MAX_SUMS_BYTES)?, small(SIGNATURE_FILENAME, MAX_SIGNATURE_BYTES)?);
     let trusted = verify_release(order.current, order.version, order.asset, &sums, &signature).map_err(|_| Failure::Untrusted)?;
     let package = folder.join(trusted.filename());
-    trusted.verify_file(&package).map_err(|_| Failure::Untrusted)?;
+    if let Err(error) = trusted.verify_file(&package) {
+        let why = Failure::check(&error);
+        if why == Failure::Untrusted { forget(&package); }
+        return Err(why);
+    }
     Ok((package, trusted))
 }
 
@@ -194,6 +214,7 @@ fn numbered(name: &str, number: u32) -> String {
 /// there is never replaced: the same one is taken as it is, beside another one
 /// the package gets a number. What was written is read again before it is shown.
 pub fn place(package: &Path, trusted: &VerifiedAsset, folder: &Path) -> Result<PathBuf, Failure> {
+    clear_parts(folder, SystemTime::now());
     for number in 1..100 {
         let path = folder.join(numbered(trusted.filename(), number));
         match path.symlink_metadata() {
@@ -205,9 +226,9 @@ pub fn place(package: &Path, trusted: &VerifiedAsset, folder: &Path) -> Result<P
             Err(_) => return Err(Failure::Storage),
         }
         // not under its name until it is whole and checked
-        let mut part = tempfile::NamedTempFile::new_in(folder).map_err(|_| Failure::Storage)?;
+        let mut part = tempfile::Builder::new().prefix(PART.0).suffix(PART.1).tempfile_in(folder).map_err(|_| Failure::Storage)?;
         File::open(package).and_then(|mut from| io::copy(&mut from, &mut part)).and_then(|_| part.as_file().sync_all()).map_err(|_| Failure::Storage)?;
-        trusted.verify_file(part.path()).map_err(|_| Failure::Untrusted)?;
+        trusted.verify_file(part.path()).map_err(|error| Failure::check(&error))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -220,6 +241,25 @@ pub fn place(package: &Path, trusted: &VerifiedAsset, folder: &Path) -> Result<P
         }
     }
     Err(Failure::Storage)
+}
+
+/// Another file stood under the usual name, so the package has a number.
+pub fn renamed(path: &Path, trusted: &VerifiedAsset) -> bool {
+    path.file_name().is_none_or(|name| name != trusted.filename())
+}
+
+/// A wallet that was closed while it copied leaves a part: it goes after a day.
+fn clear_parts(folder: &Path, now: SystemTime) {
+    let Ok(entries) = fs::read_dir(folder) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let ours = name.to_str().is_some_and(|name| name.starts_with(PART.0) && name.ends_with(PART.1));
+        if ours && entry.metadata().is_ok_and(|meta| meta.is_file() && meta.modified().ok()
+            .and_then(|at| now.duration_since(at).ok()).is_some_and(|age| age > Duration::from_secs(24 * 60 * 60)))
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Let go of the private copy: only the three files the helper makes.
@@ -261,6 +301,14 @@ mod tests {
         fs::write(&first, b"notes of the owner")?;
         let second = place(&package, &trusted, &out).map_err(|_| io::ErrorKind::Other)?;
         assert!(second.ends_with("GrinSight-0.4.8-linux-x86_64 (2).tar.gz"));
+        assert!(!renamed(&first, &trusted) && renamed(&second, &trusted), "the owner is told that another file is there");
+        fs::write(out.join(".GrinSight-update-x.part"), b"cut")?;
+        fs::write(out.join(".another.part"), b"not ours")?;
+        clear_parts(&out, SystemTime::now());
+        assert_eq!(fs::read_dir(&out)?.count(), 4);
+        clear_parts(&out, SystemTime::now() + Duration::from_secs(90_000));
+        assert_eq!(fs::read_dir(&out)?.count(), 3);
+        fs::remove_file(out.join(".another.part"))?;
         assert_eq!((fs::read(&first)?, fs::read(&second)?), (b"notes of the owner".to_vec(), GOOD.to_vec()));
         // a package that changed meanwhile lands nowhere
         fs::write(&package, b"abcdeX")?;
@@ -277,7 +325,7 @@ mod tests {
         for wrong in [r#"{"state":"progress","downloaded":9,"total":3}"#, r#"{"state":"progress","downloaded":0,"total":0}"#, r#"{"state":"done"}"#, "progress"] {
             assert_eq!(event(wrong.as_bytes()), None, "{wrong}");
         }
-        for (word, why) in [("signature", Failure::Untrusted), ("hash", Failure::Untrusted), ("anything new", Failure::Untrusted),
+        for (word, why) in [("unsigned", Failure::Unsigned), ("signature", Failure::Untrusted), ("hash", Failure::Untrusted), ("anything new", Failure::Untrusted),
             ("interrupted", Failure::Network), ("version", Failure::Unavailable)] {
             assert_eq!(event(format!(r#"{{"state":"error","code":"{word}"}}"#).as_bytes()), Some(Event::Failed(why)), "{word}");
         }

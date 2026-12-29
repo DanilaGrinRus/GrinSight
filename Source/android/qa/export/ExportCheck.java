@@ -185,7 +185,7 @@ public final class ExportCheck extends Instrumentation {
         stage = "the folder is gone";
         shell("rm -r /sdcard/Documents/GrinSightQA");
         place(folder, name, "fourth");
-        waitFor(() -> { String word = state(folder, name); return word.equals("gone") || word.equals("failed"); });
+        waitFor(() -> { String word = state(folder, name); return word.startsWith("gone ") || word.startsWith("failed "); });
         stage = "stopped";
         require(!resolver.getPersistedUriPermissions().isEmpty());
         Files.delete(CopyFolder.Note.path(folder, name));

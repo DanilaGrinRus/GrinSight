@@ -24,6 +24,8 @@ use std::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Problem {
     Unavailable,
+    /// The release has no signed list of its own, or not the files it names.
+    Unsigned,
     Refused,
     Network,
     Redirect,
@@ -45,6 +47,7 @@ impl Problem {
     pub(super) fn code(self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
+            Self::Unsigned => "unsigned",
             Self::Refused => "refused",
             Self::Network => "network",
             Self::Redirect => "redirect",
@@ -65,7 +68,8 @@ impl Problem {
 impl From<AssetError> for Problem {
     fn from(err: AssetError) -> Self {
         match err {
-            AssetError::Missing => Self::Asset,
+            // asked for only after a signed list has named it
+            AssetError::Missing => Self::Unsigned,
             AssetError::Network | AssetError::Response => Self::Network,
             AssetError::Redirect => Self::Redirect,
             AssetError::Size => Self::Size,
@@ -83,6 +87,7 @@ impl From<signing::Error> for Problem {
             signing::Error::Version | signing::Error::NotNewer => Self::Version,
             signing::Error::Manifest | signing::Error::Signature => Self::Signature,
             signing::Error::AssetMissing => Self::Asset,
+            signing::Error::OtherRelease => Self::Unsigned,
             signing::Error::OtherMachine => Self::OtherMachine,
             signing::Error::AssetSize => Self::Size,
             signing::Error::Hash => Self::Hash,

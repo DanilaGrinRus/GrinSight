@@ -757,6 +757,8 @@ struct OpenWallet {
     /// The words are not written down yet: nothing is received (ADR-079). It
     /// is lowered only after the profile on the disk says that they are.
     words_due: Arc<AtomicBool>,
+    /// The copy of the contacts has not been renewed for a day or longer.
+    copy_stopped: Arc<AtomicBool>,
 }
 
 /// The network of automated tests gets a book only where a test asks for it.
@@ -1007,6 +1009,7 @@ impl Host {
             "profile_storage_shared": session::profile_storage_shared(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)),
             // nothing is received until the owner has written the words down
             "words_due": self.words_due(),
+            "copy_stopped": self.runner.as_ref().is_some_and(|wallet| wallet.copy_stopped.load(Ordering::SeqCst)),
             "short_password": self.runner.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
@@ -1716,6 +1719,8 @@ impl Host {
         let worker_held = held.clone();
         let words_due = Arc::new(AtomicBool::new(secrets.backup_pending));
         let worker_due = Arc::clone(&words_due);
+        let copy_stopped = Arc::new(AtomicBool::new(false));
+        let worker_copy = Arc::clone(&copy_stopped);
         let started = Runner::start_with_services(
             move || {
                 let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
@@ -1726,7 +1731,7 @@ impl Host {
                         bridge.set_payouts_hold(worker_held);
                         bridge.close_receiving_while(worker_due);
                         (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                            contact_worker, contacts))), Ok((opened, addresses)))
+                            contact_worker, contacts, worker_copy))), Ok((opened, addresses)))
                     }
                     Err(why) => (Err(String::new()), Err(why)),
                 };
@@ -1757,6 +1762,7 @@ impl Host {
                     other_addresses,
                     held,
                     words_due,
+                    copy_stopped,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
@@ -2059,6 +2065,10 @@ impl Host {
         // processing previously approved operations independently of window RPC.
         if self.window_suspended && !background_request(method, &id, line) {
             return answer(&id, Err(fail(-32040, "locked", "")));
+        }
+        // The keys of these addresses are made of the same words (ADR-079).
+        if method == "other_coins.addresses" && self.words_due() {
+            return answer(&id, Err(fail(-32026, "words_first", "")));
         }
         if method.starts_with("other_coins.") {
             return other_coins::call(method, &id, line,

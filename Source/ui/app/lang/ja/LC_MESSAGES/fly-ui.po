@@ -13052,3 +13052,30 @@ msgstr "24 個の単語で資金は戻りますが、連絡先とメッセージ
 
 msgid "Not needed"
 msgstr "不要"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "このリリースには GrinSight 作者の有効な署名がないか、ファイルが不足しています。インストールしないでください。"
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "このフォルダーには通常の名前の別のファイルがすでにありました。上に示したファイルだけを開いてください。"
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "先にウォレットを開いてください。更新はウォレットの接続でダウンロードされます。"
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "単語を書き留めると追加されます"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "フォルダーには、このウォレットが把握しているものより新しいコピーがありました。{} として保存されています。"
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "連絡先のコピーが更新されていません"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "1 日以上、選んだフォルダーに書き込めていません。資金への影響はありません。設定の「コピーを保存」で理由を確認するか、別のフォルダーを選んでください。"

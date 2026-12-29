@@ -401,10 +401,11 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             p.confirm_upgrade, Some(&wallet.contact_display), sign),
         None => super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, sign),
     }?;
-    if audience == Audience::Personal && address && words_due {
+    if audience == Audience::Personal && (words_due || !address) {
         // The next card gets what this one had to go without, and those who
-        // have this one are told. The worker takes the mark off when it does.
-        invoke(wallet, "host.chat_requests", json!({"action":"address_due"}))?;
+        // have this one are told. The worker takes the mark off when it does,
+        // and a card the owner wants without the address takes it off at once.
+        invoke(wallet, "host.chat_requests", json!({"action":"address_due","on":address}))?;
     }
     display::show(host, wallet, audience == Audience::Personal, None)
 }

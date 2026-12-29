@@ -19,6 +19,8 @@ export global ReleaseNews {
     in property <string> download-how;
     // GitHub sees the address of this device
     in property <bool> direct;
+    // a wallet is open: the download goes its way
+    in property <bool> route-known;
     callback download();
     callback cancel-download();
     callback reveal();
@@ -255,7 +257,8 @@ export component UpdateSheet inherits Sheet {
             wrap: word-wrap;
         }
         if ReleaseNews.stage == DownloadStage.failed: Text { text: ReleaseNews.download-note; color: Theme.warn; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
-        if ReleaseNews.stage == DownloadStage.idle || (ReleaseNews.stage == DownloadStage.failed && !ReleaseNews.untrusted): Btn {
+        if !ReleaseNews.route-known && ReleaseNews.stage == DownloadStage.idle: Muted { text: @tr("Open the wallet first: the update is downloaded over its connection."); wrap: word-wrap; }
+        if ReleaseNews.route-known && (ReleaseNews.stage == DownloadStage.idle || (ReleaseNews.stage == DownloadStage.failed && !ReleaseNews.untrusted)): Btn {
             kind: primary; size: L; text: @tr("Download the update"); clicked => { ReleaseNews.download(); }
         }
         if ReleaseNews.stage == DownloadStage.running: Muted { text: ReleaseNews.download-note; }
@@ -267,12 +270,13 @@ export component UpdateSheet inherits Sheet {
         if ReleaseNews.stage == DownloadStage.ready: Text { text: @tr("Downloaded and checked: the signature of the release fits."); color: Theme.state-ok; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
         if ReleaseNews.stage == DownloadStage.ready: Muted { text: ReleaseNews.file; wrap: char-wrap; }
         if ReleaseNews.stage == DownloadStage.ready: Text { text: ReleaseNews.download-how; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        if ReleaseNews.stage == DownloadStage.ready && ReleaseNews.download-note != "": Muted { text: ReleaseNews.download-note; wrap: word-wrap; }
+        if ReleaseNews.stage == DownloadStage.ready && ReleaseNews.download-note != "": Muted { text: ReleaseNews.download-note; color: Theme.warn; wrap: word-wrap; }
         if ReleaseNews.stage == DownloadStage.ready: Btn { kind: primary; size: L; text: @tr("Show the file"); clicked => { ReleaseNews.reveal(); } }
     }
     Muted { text: @tr("Links open in the system browser and use its network settings."); }
     ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
-    ReleaseLink {
+    // nobody is led to the page of a release that is not to be installed
+    if !ReleaseNews.untrusted: ReleaseLink {
         destination: 1;
         label: @tr("GitHub: release {}", ReleaseNews.version == "" ? root.current : "v" + ReleaseNews.version);
         url: ReleaseNews.github-url;

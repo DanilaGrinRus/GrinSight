@@ -44,6 +44,8 @@ component RequestLimit inherits VerticalLayout {
 export component ChatRequestsSheet inherits Sheet {
     in property <string> wallet-name;
     in property <string> alias;
+    // no address is given away before the words are written down
+    in property <bool> words-due;
     property <string> sender: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
     property <string> message;
     property <string> pending;
@@ -82,14 +84,15 @@ export component ChatRequestsSheet inherits Sheet {
                 filter-edit(s) => { ChatRequests.shorten(s) }
                 enabled: !ChatRequests.busy;
             }
-            Muted { text: @tr("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."); }
-            Btn {
+            if !root.words-due: Muted { text: @tr("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."); }
+            if !root.words-due: Btn {
                 kind: BtnKind.primary;
                 text: @tr("Send with my Grin address");
                 enabled: !ChatRequests.busy && ChatRequests.valid-sender(root.sender);
                 clicked => { ChatRequests.send(root.sender, root.message, true); }
             }
             Btn {
+                kind: root.words-due ? BtnKind.primary : BtnKind.outline;
                 text: @tr("Chat only, no address");
                 enabled: !ChatRequests.busy && ChatRequests.valid-sender(root.sender);
                 clicked => { ChatRequests.send(root.sender, root.message, false); }

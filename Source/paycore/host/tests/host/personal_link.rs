@@ -277,6 +277,16 @@ fn the_address_goes_into_the_card_once_the_words_are_written_down() -> TestResul
     let longer = |link: &str| link.len() > first.len();
     let again = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
     assert!(!longer(&again), "still without an address");
+    // the owner's last word about the address counts, and is kept until then
+    let card = |anna: &mut Proc, grin: bool| -> TestResult<Value> {
+        let shown = anna.ok("host.contact_v2.show", json!({"audience":"personal"}))?;
+        anna.ok("host.contact_v2.issue", json!({"name":"Anna","relays":shown["relays"],"audience":"personal","include_i2p":false,"include_grin":grin,"confirm_upgrade":false}))?;
+        anna.ok("host.contact_v2.show", json!({"audience":"personal"}))
+    };
+    let without = card(&mut anna, false)?;
+    assert_eq!((&without["include_grin"], &without["address_waits"]), (&json!(false), &Value::Null));
+    let with = card(&mut anna, true)?;
+    assert_eq!((&with["include_grin"], &with["address_waits"], &with["state"]), (&json!(true), &json!(true), &json!("ready")));
     // Clara has added her already, by the card without the address
     let (mut clara, _) = town.settle("Clara")?;
     add(&mut clara, &first, "Clara")?;

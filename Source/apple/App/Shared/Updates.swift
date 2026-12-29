@@ -22,13 +22,32 @@ final class Updates {
     @ObservationIgnored private var follow: Task<Void, Never>?
 
     func begin(_ place: Place, profile: UInt64) {
+        leave()
         self.place = place
         self.profile = profile
         read()
     }
 
+    /// The wallet is closed: nothing goes its way any more, a download neither.
+    func leave() {
+        Place.stopDownload()
+        connection = nil
+        route = []
+        direct = false
+    }
+
     private func read() {
         guard let place, let read = try? place.news(current: Platform.version, profile: profile) else { return }
+        take(read)
+    }
+
+    private func take(_ read: ReleaseNews) {
+        // what was downloaded, or is on its way, belongs to the version named
+        if read.version != news.version {
+            Place.stopDownload()
+            follow?.cancel()
+            download = .idle
+        }
         if read != news { news = read }
     }
 
@@ -47,6 +66,12 @@ final class Updates {
         direct = connection.isDirect
         if verified && news.enabled { place.askNews(over: connection) }
         read()
+    }
+
+    /// The release has no valid signature: it is not to be installed.
+    var forged: Bool {
+        if case .failed(let why) = download { return why == "untrusted" || why == "unsigned" }
+        return false
     }
 
     /// Only for an open wallet with a route: a download goes the wallet's own way.
@@ -83,7 +108,7 @@ final class Updates {
     private func change(_ action: (Place) throws -> ReleaseNews) {
         guard let place else { return }
         do {
-            news = try action(place)
+            take(try action(place))
             saved = true
         } catch { saved = false }
     }
@@ -120,7 +145,8 @@ struct UpdatesView: View {
                 Hint(L("Download v{} from the release page and install it over this version.", news.version))
             }
             HStack {
-                if let page = news.page { Button(L("Open release page")) { Platform.open(page) } }
+                // nobody is led to the page of a release that is not to be installed
+                if let page = news.page, !model.updates.forged { Button(L("Open release page")) { Platform.open(page) } }
                 if !news.version.isEmpty {
                     Button(L("Hide until the next version")) {
                         model.updates.dismiss()
@@ -144,15 +170,16 @@ struct UpdatesView: View {
             ProgressView(value: share).frame(maxWidth: 360)
             Hint(total > 0 ? L("{} of {} MB", String(done), String(total)) : L("Connecting…"))
             Button(L("Cancel")) { Place.stopDownload() }
-        case .ready(let file):
+        case .ready(let file, let renamed):
             Text(L("Downloaded and checked: the signature of the release fits.")).foregroundStyle(Paint.ok).fixedSize(horizontal: false, vertical: true)
             Text(file).font(.caption).foregroundStyle(Paint.muted).textSelection(.enabled)
+            if renamed { Text(L("Another file with the usual name was already in this folder. Open only the file named above.")).foregroundStyle(Paint.warn).fixedSize(horizontal: false, vertical: true) }
             Hint(L("Close GrinSight, open this file and install it over this version. The wallet data stays."))
             Button(L("Show the file")) { updates.showDownload() }.buttonStyle(.main)
         case .failed(let why):
             ErrorLine(text: Say.download(why))
             // a package that is not signed by the key of this program is not offered again
-            if why != "untrusted" { offer }
+            if !updates.forged { offer }
         }
     }
 
@@ -167,6 +194,7 @@ extension Say {
     static func download(_ code: String) -> String {
         switch code {
         case "unavailable": return L("This release has no package for this system. Open the release page.")
+        case "unsigned": return L("This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it.")
         case "network": return L("The download broke off. Press again: it goes on from the same place.")
         case "untrusted": return L("The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors.")
         case "busy": return L("Another GrinSight window is downloading the update.")

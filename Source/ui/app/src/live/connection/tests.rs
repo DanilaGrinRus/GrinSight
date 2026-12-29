@@ -1121,6 +1121,43 @@ fn the_owner_is_asked_once_and_only_when_tor_is_blocked() -> TestResult {
     Ok(())
 }
 
+/// A wallet without a route goes on by itself, unless the owner stopped it.
+#[test]
+fn the_first_search_is_made_again_and_soon_where_tor_is_not_to_blame() {
+    let start = Instant::now();
+    let at = |minutes: u64| start + Duration::from_secs(minutes * 60);
+    let mut watch = Watch::default();
+    assert!(!watch.again(start), "stopped, or offline by choice");
+    watch.looking = true;
+    assert!(watch.again(start), "at once after a restart");
+    watch.nothing_found(Outcome::NoReply);
+    watch.ended(start);
+    assert!(!watch.again(at(14)) && watch.again(at(15)));
+    watch.ended(at(15));
+    assert!(!watch.again(at(44)) && watch.again(at(45)));
+    // the network went away: it may be back at any moment
+    for outcome in [Outcome::NoInternet, Outcome::WrongClock] {
+        watch.nothing_found(outcome);
+        watch.ended(at(45));
+        assert!(!watch.again(at(45)) && watch.again(at(46)), "{outcome:?}");
+    }
+    watch.forget();
+    assert!(watch.looking && watch.word() == 0);
+}
+
+/// A wallet made beside one that hides everything does not show the address.
+#[test]
+fn a_new_wallet_goes_the_way_of_the_one_before_it() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    assert!(!everything(Some(&path)) && !everything(None));
+    std::fs::write(&path, "tor_everything=on\ntor_blocked=on\n")?;
+    assert!(everything(Some(&path)) && blocked(&path)? == Some(true));
+    std::fs::write(&path, "tor_everything=off\n")?;
+    assert!(!everything(Some(&path)));
+    Ok(())
+}
+
 #[test]
 fn a_silent_tor_is_replaced_after_a_while_and_searches_grow_rare() -> TestResult {
     let start = Instant::now();

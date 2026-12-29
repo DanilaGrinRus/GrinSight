@@ -177,7 +177,7 @@ final class Session {
     var note = ""
 
     @ObservationIgnored private let scope: String?
-    private var personal: [String: String] = [:]
+    private(set) var personal: [String: String] = [:]
     @ObservationIgnored private var delivered: JSONValue = []
     @ObservationIgnored private var seen: [String: UInt64] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -222,7 +222,10 @@ final class Session {
             if home.balance != nil {
                 // Nobody is asked how to connect: the usual way is taken, and
                 // it can be changed at any time.
-                if isNew, connection?.isPending == true, connection?.asked == false { _ = await choose(.torForPayments) }
+                // A wallet made beside one that works all through Tor does the same.
+                if isNew, connection?.isPending == true, connection?.asked == false {
+                    if settings["tor_everything"] == "on" { _ = await prove(everything: true) } else { _ = await choose(.torForPayments) }
+                }
                 if ended { return false }
                 loop = Task { [weak self] in await self?.follow() }
                 return true
@@ -236,7 +239,11 @@ final class Session {
         while !ended {
             poked = false
             await read(first: false)
-            if !ended { updates.look(connection: connection, verified: home.good) }
+            if !ended {
+                updates.look(connection: connection, verified: home.good)
+                tor.look()
+                rememberEverything()
+            }
             // three seconds, or at once after something the owner did
             for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
         }
@@ -653,6 +660,21 @@ final class Session {
         let left = await wallet.allowServicesDirectly(wishes) { [weak self] in self?.servicesWished?.exchange == true }
         // another choice made meanwhile has its own wish
         if servicesWished == wishes { servicesWished = left.isEmpty ? nil : left }
+    }
+
+    /// Whether this wallet goes through Tor with everything, for the next one made.
+    private func rememberEverything() {
+        guard let connection, !connection.isPending else { return }
+        let word = connection.profile == 1 ? "on" : "off"
+        if (settings["tor_everything"] ?? "off") != word { save("tor_everything", word) }
+    }
+
+    /// The first search for Tor goes on after a restart.
+    func remember(torLooking on: Bool) {
+        guard let scope else { return }
+        do {
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["tor-looking": on ? "on" : nil])
+        } catch { note = Say.error(error) }
     }
 
     func changed(_ connection: Connection) {

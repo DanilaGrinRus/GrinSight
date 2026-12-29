@@ -297,7 +297,10 @@ impl Service {
             let told = tell_the_address(access, bridge, person).map_err(bad_params)?;
             let mut draft = self.state()?.clone();
             if let Some((to, body)) = told {
-                draft.submit(self.net, &json!({"npub":npub(&to)?,"body":body}), now)?;
+                // blocked since the list was made: the others are told all the same
+                if !draft.blocked.contains(&to) && !draft.blocked_chat.contains(&to) {
+                    draft.submit(self.net, &json!({"npub":npub(&to)?,"body":body}), now)?;
+                }
             }
             draft.address_for.retain(|p| *p != person);
             self.save(draft)?;

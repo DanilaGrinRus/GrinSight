@@ -109,6 +109,55 @@ fn a_copy_is_renewed_by_itself_and_given_back_for_the_words() -> TestResult {
     Ok(())
 }
 
+fn all(from: &std::path::Path, to: &std::path::Path) -> TestResult {
+    fs::create_dir_all(to).checked()?;
+    for entry in fs::read_dir(from).checked()?.filter_map(Result::ok) {
+        let there = to.join(entry.file_name());
+        if entry.path().is_dir() { all(&entry.path(), &there)?; } else { fs::copy(entry.path(), there).checked()?; }
+    }
+    Ok(())
+}
+
+/// The disk was lost and an older backup of the profile put back: it is the
+/// same wallet, and the copy in the folder holds more than it does.
+#[test]
+fn an_older_profile_does_not_take_the_place_of_a_fuller_copy() -> TestResult {
+    let t = Temp::new("copies-back")?;
+    let folder = t.0.join("chosen");
+    fs::create_dir(&folder).checked()?;
+    let mut host = Proc::start(HOST_TEST, &t.0, "p", None)?;
+    create(&mut host, PASSWORD, &[])?;
+    host.ok("host.unlock", json!({"password":PASSWORD}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    name(&mut host, "Bob")?;
+    host.ok("host.copies.choose", json!({"folder":folder}))?;
+    let file = folder.join(copied(&mut host)?["file"].as_str().checked()?);
+    assert_eq!(host.end()?.0, 0);
+    all(&t.0.join("p"), &t.0.join("backup"))?;
+
+    let mut host = Proc::start(HOST_TEST, &t.0, "p", None)?;
+    host.ok("host.unlock", json!({"password":PASSWORD}))?;
+    host.ok("paycore.contacts.set", json!({"key":"c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5","name":"Eve"}))?;
+    std::thread::sleep(Duration::from_millis(1100));
+    assert_eq!(copied(&mut host)?["kept"], Value::Null, "its own older copy is renewed in place");
+    assert_eq!((files(&folder)?.len(), host.end()?.0), (1, 0));
+    let fuller = fs::read(&file).checked()?;
+
+    fs::remove_dir_all(t.0.join("p")).checked()?;
+    all(&t.0.join("backup"), &t.0.join("p"))?;
+    let mut host = Proc::start(HOST_TEST, &t.0, "p", None)?;
+    host.ok("host.unlock", json!({"password":PASSWORD}))?;
+    let said = copied(&mut host)?;
+    let kept = folder.join(said["kept"].as_str().checked()?);
+    assert_eq!((fs::read(&kept).checked()?, files(&folder)?.len(), &said["problem"]), (fuller, 2, &Value::Null));
+    assert_eq!(host.ok("host.profile.verify_transfer", json!({"path":kept}))?["contacts"], 2);
+    // once is enough
+    name(&mut host, "Robert")?;
+    copied(&mut host)?;
+    assert_eq!((files(&folder)?.len(), &host.status()?["copy_stopped"]), (2, &json!(false)));
+    Ok(())
+}
+
 #[test]
 fn an_unfinished_payment_does_not_hold_the_copy_back() -> TestResult {
     let t = Temp::new("copies-open")?;

@@ -678,15 +678,20 @@ fn helper() -> Option<PathBuf> {
 pub(super) fn through_bridge(bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, HostFail> {
     let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string();
     let result: Value = serde_json::from_str(&bridge.call(&request)).map_err(|_| module_error("board_wallet"))?;
-    result.get("result").cloned().ok_or_else(|| module_error("board_wallet"))
+    if let Some(done) = result.get("result") { return Ok(done.clone()); }
+    // the owner can do something about this one (ADR-079)
+    Err(if bridge.core().may_receive().is_err() && result.pointer("/error/code").and_then(Value::as_i64) == Some(-32026) { words_first() }
+        else { module_error("board_wallet") })
 }
+
+fn words_first() -> HostFail { fail(-32026, "words_first", "") }
 
 fn own_reference(bridge: &mut HostBridge, fields: &[&str]) -> Result<bool, HostFail> {
     if fields.iter().any(|field| public_reference(&tag_room(field))) { return Ok(true); }
     let identity = through_bridge(bridge, "paycore.identity.get", json!({}))?;
-    let address = through_bridge(bridge, "paycore.address", json!({}))?;
-    let own: Vec<_> = [identity.get("public"), address.get("address")]
-        .into_iter().flatten().filter_map(Value::as_str).collect();
+    // Only compared with, and shown to nobody: also before the words are written down.
+    let address = hex::encode(bridge.core().receive_address().map_err(|_| module_error("board_wallet"))?);
+    let own: Vec<_> = [identity.get("public").and_then(Value::as_str), Some(address.as_str())].into_iter().flatten().collect();
     Ok(fields.iter().any(|field| {
         let field = tag_room(field).to_ascii_lowercase();
         own.iter().any(|value| field.contains(value))
@@ -1514,6 +1519,7 @@ impl Service {
             },
             "glaux_offer" => {
                 let bytes = hash_bytes(&id).ok_or_else(|| bad_params("listing"))?;
+                bridge.core().may_receive().map_err(|_| words_first())?;
                 let card = bridge.issue_board_glaux_invite(bytes).map_err(|_| module_error("board_glaux_settings"))?;
                 Message { kind:MessageKind::GlauxOffer,text:card }
             }
