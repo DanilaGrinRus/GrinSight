@@ -14,6 +14,7 @@
 - **Чужая визитка не притворится вашим контактом.** Раньше составленная с умыслом визитка могла сохраниться под тем же именем, что и знакомый вам человек, и платёж по имени ушёл бы не туда.
 - **Новые монеты получают случайный номер ключа.** Кошелёк, восстановленный из слов, или второй кошелёк с теми же словами больше не выдают ключи по одному и тому же счёту. Обычный grin-wallet находит такие монеты в основном счёте. Автоприём, кроме того, записывает занятые номера и не выдаёт один номер дважды.
 - **Вернувшаяся монета.** Если уже потраченная монета снова появилась в цепи, кошелёк предупреждает и тратит её первой, чтобы её не забрала старая транзакция.
+- **Непрошедший платёж не уйдёт сам второй раз.** В редком случае, после глубокой смены цепи или когда его монету создали заново, такой платёж мог снова отправиться без вопроса. Если вы уже заплатили ещё раз, получатель получил бы деньги дважды. Теперь кошелёк ждёт вашего решения: отправить его или вернуть деньги себе.
 - **Доказательство оплаты проверяется строже.** Адрес, подпись которого может подделать кто угодно, больше не принимается.
 - **Подпись другой стороны сверяется полностью** ещё до того, как кошелёк потратит свою. Раньше платёж мог застрять на последнем шаге.
 - **Отменённый приём не отвечает повторно**, а ответ, который ещё уходит через Nostr, останавливается.
@@ -112,6 +113,7 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **A stranger's card cannot pass for your contact.** A card made on purpose could be saved under the same name as somebody you know, and a payment by name would have gone to the wrong person.
 - **New coins get a random key number.** A wallet restored from its words, or a second wallet with the same words, no longer hands out keys by the same count. The ordinary grin-wallet finds these coins in its main account. Automatic receiving also writes down the numbers it has taken and never gives one out twice.
 - **A coin that comes back.** If a coin you had spent appears on the chain again, the wallet warns you and spends it first, so that the old transaction cannot take it.
+- **A failed payment does not go out a second time by itself.** In a rare case, after a deep change of the chain or when its coin was made anew, such a payment could be sent again without a question. If you had already paid once more, the recipient would have got the money twice. Now the wallet waits for your decision: send it, or take the money back.
 - **Payment proofs are checked more strictly.** An address whose signature anybody can make is no longer accepted.
 - **The other side's signature is compared in full** before the wallet spends its own. A payment could get stuck at the last step.
 - **A cancelled receipt does not answer again**, and a reply still on its way over Nostr is stopped.

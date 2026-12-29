@@ -13079,3 +13079,15 @@ msgstr "連絡先のコピーが更新されていません"
 #. runtime
 msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
 msgstr "1 日以上、選んだフォルダーに書き込めていません。資金への影響はありません。設定の「コピーを保存」で理由を確認するか、別のフォルダーを選んでください。"
+
+#. runtime
+msgid "not sent by itself — decide what to do with it"
+msgstr "自動では送信されません。どうするか決めてください"
+
+#. runtime
+msgid "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details."
+msgstr "ウォレットはこの支払いを自動では送信しません。以前に失敗したか、すでに支払い済みだったにもかかわらず、その資金がチェーン上で再び使える状態になっています。まず受取人に確認してください。すでに受け取っている場合、二重に受け取ることになります。そのうえで送信するか、支払いの詳細から資金を自分に戻してください。"
+
+#. runtime
+msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
+msgstr "もう一度押すと送信します。この支払いまたは別の支払いで受取人がすでにこの資金を受け取っている場合、二重に受け取ることになります。"

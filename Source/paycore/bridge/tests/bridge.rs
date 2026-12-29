@@ -385,19 +385,27 @@ fn priced_prepare_refuses_a_stale_fee_before_holding_any_more_outputs() -> TestR
 
 #[test]
 fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> TestResult {
-    check_archive_publication(false, false, KernelSearch::Complete)
+    check_archive_publication(false, None, KernelSearch::Complete)
 }
 
 #[test]
 fn reanchor_waits_for_the_archive_before_publishing_or_changing_route() -> TestResult {
-    check_archive_publication(true, false, KernelSearch::Complete)?;
-    check_archive_publication(true, true, KernelSearch::Complete)
+    check_archive_publication(true, None, KernelSearch::Complete)?;
+    // the chain without the payment holds the coin where it was
+    check_archive_publication(true, Some(1), KernelSearch::Complete)
+}
+
+/// The coin of a paid payment is there again, at another place: somebody made
+/// it anew. Only the owner can have the payment sent, and is asked plainly.
+#[test]
+fn a_payment_whose_coin_came_back_is_sent_only_at_the_owners_word() -> TestResult {
+    check_archive_publication(true, Some(7), KernelSearch::Complete)
 }
 
 #[test]
 fn partial_kernel_history_only_confirms_a_match_and_never_permits_rebroadcast() -> TestResult {
-    check_archive_publication(false, false, KernelSearch::PartialMatch)?;
-    check_archive_publication(false, false, KernelSearch::PartialMiss)
+    check_archive_publication(false, None, KernelSearch::PartialMatch)?;
+    check_archive_publication(false, None, KernelSearch::PartialMiss)
 }
 
 #[derive(Clone, Copy)]
@@ -407,7 +415,7 @@ enum KernelSearch {
     PartialMiss,
 }
 
-fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch) -> TestResult {
+fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: KernelSearch) -> TestResult {
     use fly_paycore_bridge::chain_port::{
         kernel::{Action, Answer, Coverage, Cursor, Leaf, Query, AUTOMATIC_BYTES},
         ChainFeed, OldOutputs, Posted, Status, Step, Tip, Unknown,
@@ -491,18 +499,18 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
     let tip = Tip { height: 40, hash: [0x40; 32] };
     let queries = Rc::new(RefCell::new(Vec::new()));
     let mut live = Vec::new();
-    if unspent {
+    if let Some(pos) = unspent {
         let k = kc(1)?;
         let key = KeyPath::Legacy { account: 0, index: 0 }.to_identifier();
         let switch = SwitchCommitmentType::Regular;
         let commit = k.commit(input_value, &key, switch).checked()?;
         let proof = proof::create(&k, &ProofBuilder::new(&k), input_value, &key, switch, commit, None).checked()?;
         live.push(fly_paycore_bridge::chain_port::OutputFact {
-            commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos: 1, coinbase: false,
+            commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos, coinbase: false,
         });
     }
     // the wallet's other output is still there: a new payment has what to spend
-    let spare = matches!(search, KernelSearch::Complete) && !unspent && !reanchor;
+    let spare = matches!(search, KernelSearch::Complete) && unspent.is_none() && !reanchor;
     if spare {
         let k = kc(1)?;
         let key = KeyPath::Legacy { account: 0, index: 1 }.to_identifier();
@@ -541,7 +549,20 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
     }
     let yielded = rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     assert!(!a.b.core().old_search_running());
-    if unspent {
+    if unspent == Some(7) {
+        let state = |wallet: &mut Wallet| -> TestResult<Value> {
+            let history = rpc(wallet, "paycore.history", json!({}))?.checked()?;
+            Ok(history.pointer("/sends/0/state").checked()?.clone())
+        };
+        assert_eq!(state(&mut a)?, "stopped");
+        assert_blocked(&mut a)?;
+        let sent = rpc(&mut a, "paycore.send.broadcast", json!({"op": op_field, "again": true}))?.checked()?;
+        assert!(sent.get("outcome").is_some());
+        assert_eq!(*a.posted.borrow(), vec![signed]);
+        assert_eq!(state(&mut a)?, "finalized");
+        return Ok(());
+    }
+    if unspent.is_some() {
         rpc(&mut a, "paycore.send.pump", json!({}))?.checked()?;
         assert_eq!(*a.posted.borrow(), vec![signed.clone()]);
         rpc(&mut a, "paycore.send.broadcast", json!({"op": op_field}))?.checked()?;

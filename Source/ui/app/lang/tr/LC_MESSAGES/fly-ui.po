@@ -13079,3 +13079,15 @@ msgstr "Kişilerinizin kopyası yenilenmiyor"
 #. runtime
 msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
 msgstr "Cüzdan bir gündür veya daha uzun süredir onu seçilen klasöre yazamıyor. Para etkilenmez. Nedenini görmek için Ayarlar'da “Kopya kaydet” bölümünü açın veya başka bir klasör seçin."
+
+#. runtime
+msgid "not sent by itself — decide what to do with it"
+msgstr "kendiliğinden gönderilmez; ne yapılacağına siz karar verin"
+
+#. runtime
+msgid "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details."
+msgstr "Cüzdan bu ödemeyi kendiliğinden göndermez. Ödeme başarısız olmuş veya zaten yapılmış olsa da parası zincirde yeniden serbest. Önce alıcıya sorun: para ondaysa iki kez almış olur. Ardından ödemeyi gönderin veya ödeme ayrıntılarından parayı kendinize geri gönderin."
+
+#. runtime
+msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
+msgstr "Göndermek için bir kez daha basın. Alıcı bu parayı bu ödemeyle veya başka bir ödemeyle zaten aldıysa iki kez almış olur."

@@ -126,6 +126,9 @@ impl Node {
         }
         if !self.refresh_post_gate() { return; }
         let at_tip = self.at_tip();
+        // Nothing goes out while there are blocks not looked at: one of them
+        // may have taken a coin a transaction wants.
+        let mut looked = false;
         if let Some(follow) = self.follow.as_mut() {
             for _ in 0..MAX_LOOKED {
                 let at = self.trail.at();
@@ -133,6 +136,7 @@ impl Node {
                 match follow.step_with_recovery(at, &self.chain, at_tip, recovery) {
                     Ok(Step::Block(block)) => {
                         self.outbox.block(block.height, &block.kernels);
+                        self.outbox.spent(&block.inputs);
                         self.trail.push(Tip {
                             height: block.height,
                             hash: block.hash,
@@ -152,11 +156,18 @@ impl Node {
                         self.trail.clear();
                         self.trail.push(tip);
                     }
-                    Ok(Step::Nothing) | Err(Unknown) => break,
+                    Ok(Step::Nothing) => {
+                        looked = true;
+                        break;
+                    }
+                    Err(Unknown) => break,
                 }
             }
         }
-        if !at_tip { return; }
+        if !at_tip || !looked { return; }
+        if let Some(follow) = self.follow.as_ref() {
+            self.outbox.settle(follow.live());
+        }
         let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
         let todo = self.outbox.tend(now, &peers);
         self.carry_out(todo);

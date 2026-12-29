@@ -71,6 +71,7 @@ impl State {
             Event::DraftAbandon { slate_id } => self.apply_draft_abandon(slate_id),
             Event::ReceiptSeen { op } => self.apply_receipt_seen(op),
             Event::Direct { op } => self.apply_direct(op),
+            Event::SendAgain { op } => self.apply_send_again(op),
             Event::Keep { commit, on } => self.apply_keep(commit, on),
             Event::AutoReceive { on } => self.apply_auto_receive(on),
             Event::ResetLegacyChainEvidence => self.apply_reset_legacy_chain_evidence(),

@@ -319,6 +319,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             by_search: false,
             released: false,
             direct: false,
+            stopped: false,
+            again: None,
         };
         // the signed I2 exists only in memory until this returns
         self.commit_sealed(Event::InvoicePaid(Box::new(rec)))?;

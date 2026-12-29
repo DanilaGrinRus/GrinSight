@@ -172,7 +172,7 @@ enum OpRef {
     Reply(String),
     /// A payment this wallet signed: its final text is kept (K191).
     /// `waiting`: signed and not in a block yet.
-    Signed { op: String, waiting: bool },
+    Signed { op: String, waiting: bool, stopped: bool },
     /// An unconfirmed incoming payment or request. A saved reply or local
     /// invoice can be displayed again.
     Waiting { slate: String, reply: bool, invoice: bool },
@@ -474,6 +474,13 @@ fn resend_params(op: &str, direct: bool) -> Value {
     }
 }
 
+/// The same for a payment the wallet had stopped, after the owner was warned.
+fn send_again_params(op: &str, direct: bool) -> Value {
+    let mut params = resend_params(op, direct);
+    params["again"] = json!(true);
+    params
+}
+
 /// What the wallet is asked to let a payment go: an ordinary cancel, or -
 /// for a payment locked after a rollback, and only after the user was told
 /// what that means - the release of its reserve.
@@ -671,6 +678,8 @@ struct Flow {
     sheet_turn: u64,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
+    /// The wallet stopped that payment: whether the owner was warned yet.
+    resend_again: Option<bool>,
     contact_payments: contact_payment::Attempts,
     contact_cards: Vec<crate::ui::ContactPayment>,
     expired_contacts: std::collections::BTreeMap<String, (String, u64)>,
@@ -1082,6 +1091,7 @@ fn send_words(state: SendState) -> &'static str {
         SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
             tr("in a block", "в блоке"),
         SendState::Contested => tr("contested — check it", "спорный — проверьте"),
+        SendState::Stopped => tr("not sent by itself — decide what to do with it", "сам не отправится — решите, что с ним делать"),
         SendState::Failed => tr("failed", "не прошёл"),
         SendState::Interrupted => interrupted_signing(),
         SendState::SessionEnded => tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."),
@@ -1390,7 +1400,7 @@ fn outgoing_action(row: &SendRow) -> OpRef {
     }
     if row.signed {
         let waiting = row.state == "finalized" && row.kernel_height.is_none() && row.replaced_by.is_none();
-        return OpRef::Signed { op: row.op.clone(), waiting };
+        return OpRef::Signed { op: row.op.clone(), waiting, stopped: row.state == "stopped" };
     }
     OpRef::None
 }
@@ -1822,7 +1832,7 @@ fn install_rest(app: &App) {
                 });
             }
             (Wait::KernelHistory { .. }, false) => {}
-            (Wait::Unsent(op), _) => show_signed(&app, op, true),
+            (Wait::Unsent(op), _) => show_signed(&app, op, true, false),
             (Wait::Reply(op), true) => reopen_by_hand(&app, op),
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => cancel_op(&app, op, false, true),
             (Wait::Locked { op, amount: value, session_expired }, _) => {
@@ -2009,9 +2019,17 @@ fn waiting_signed_note() -> &'static str {
     )
 }
 
+fn stopped_note() -> &'static str {
+    tr(
+        "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details.",
+        "Сам кошелёк этот платёж не отправит. Его деньги в цепи снова свободны, хотя раньше он не прошёл или уже был оплачен. Сначала спросите получателя: если деньги у него есть, он получил бы их дважды. Потом отправьте платёж или верните деньги себе в его подробностях.",
+    )
+}
+
 /// The final text of a payment this wallet signed (K191), and - while it
 /// waits for a block - what can be done about it.
-fn show_signed(app: &App, op: String, waiting: bool) {
+/// `stopped`: the wallet does not send it by itself, only the owner does.
+fn show_signed(app: &App, op: String, waiting: bool, stopped: bool) {
     let Some(client) = client() else { return };
     let asked = op.clone();
     spawn(app, move || client.call("paycore.send.result", json!({ "op": asked }), QUICK), move |app, out| {
@@ -2021,7 +2039,7 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
+        let note = if stopped { stopped_note() } else if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
@@ -2030,8 +2048,11 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         show_out(app, tr("Final text of the payment", "Итоговый текст платежа"), &note, &slate, false);
         // K198: an agreement given once is kept with the payment and is not asked for again
         let agreed = with(|f| f.direct_ops.contains(&op));
-        with(|f| f.resend = waiting.then_some(op));
-        app.set_out_can_resend(waiting);
+        with(|f| {
+            f.resend = (waiting || stopped).then_some(op);
+            f.resend_again = stopped.then_some(false);
+        });
+        app.set_out_can_resend(waiting || stopped);
         // the direct way is a choice only while Tor is in use
         let legacy = !connection::managed();
         app.set_out_can_direct(waiting && legacy && !crate::tor_off() && !agreed);

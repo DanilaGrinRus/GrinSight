@@ -13,7 +13,8 @@ impl State {
             let parent = rec.replaces.and_then(|op| self.sends.get(&hex(&op))).ok_or(CoreError::Corrupt)?;
             let paid = parent.invoice && parent.fin.is_some();
             let uncertain = parent.locked && self.interrupted_send(&parent.op).is_some();
-            if !(paid || uncertain) || parent.inputs.is_empty()
+            let stopped = self.stopped_send(&parent.op).is_some();
+            if !(paid || uncertain || stopped) || parent.inputs.is_empty()
                 || rec.inputs != parent.inputs || rec.change.is_some() || rec.late || rec.delivery.is_some()
             {
                 return Err(CoreError::Corrupt);
@@ -292,6 +293,17 @@ impl State {
         }
         let s = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
         s.direct = true;
+        Ok(())
+    }
+
+    pub(super) fn apply_send_again(&mut self, op: &OpId) -> Result<(), CoreError> {
+        if self.stopped_send(op).is_none() {
+            return Err(CoreError::Refused("only a stopped payment is sent again at the owner's word"));
+        }
+        let at = self.tip.as_ref().map(|(height, _)| *height);
+        let s = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
+        s.stopped = false;
+        s.again = at;
         Ok(())
     }
 }

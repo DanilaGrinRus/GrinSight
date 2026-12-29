@@ -231,9 +231,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// A lost suffix may contain the signed transaction. The only recovery
     /// offered for its unspent reserve is an exact-input local replacement.
+    /// A stopped payment gives its coins back the same way.
     pub fn send_can_return_interrupted(&self, op: &OpId) -> bool {
-        self.reopened_arms.contains(&Interrupted::Send(*op))
-            && self.st.interrupted_send(op).is_some_and(|s| s.locked)
+        self.st.stopped_send(op).is_some()
+            || (self.reopened_arms.contains(&Interrupted::Send(*op))
+                && self.st.interrupted_send(op).is_some_and(|s| s.locked))
     }
 
     /// Whether the operation is prepared and locked after a detected
