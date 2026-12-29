@@ -52,15 +52,23 @@ final class EmbeddedHostTests: XCTestCase {
         let password = SecretBytes("a throwaway \"password\"")
         var process = try await start(Self.key(7))
         var wallet = Wallet(host: process.client)
-        let words = try await wallet.create(password: password, network: .test, words: 12, allowShort: false)
+        try await wallet.create(password: password, network: .test, words: 12, allowShort: false)
+        // it opens at once, and takes nothing until the words are written down
+        let status = try await wallet.unlock(password: password)
+        XCTAssertEqual(status.profile, "unlocked")
+        XCTAssertTrue(status.wordsDue)
+        let words = try await wallet.dueWords(password: password) ?? []
+        guard words.count == 12 else { return XCTFail("no words") }
         try await wallet.completeBackup(password: password, numbered: SecretBytes("1 \(words[0]) 5 \(words[4]) 12 \(words[11])"))
-        guard case .open(let status) = try await wallet.unlock(password: password) else { return XCTFail("not opened") }
+        let written = try await wallet.status()
+        XCTAssertFalse(written.wordsDue)
         XCTAssertEqual(status.connection?.isPending, true, "nothing is loaded before the owner chose")
 
         try await wallet.leaveScreen()
         let shut = await failure { try await wallet.words(password: password) }
         XCTAssertEqual(shut?.name, "locked")
-        guard case .open = try await wallet.unlock(password: password) else { return XCTFail("not opened again") }
+        let again = try await wallet.unlock(password: password)
+        XCTAssertEqual(again.profile, "unlocked")
         try await wallet.lock()
         await process.stop()
 
@@ -79,8 +87,7 @@ final class EmbeddedHostTests: XCTestCase {
         let status = try await wallet.status()
         XCTAssertEqual(status.raw["guard_binding"].string, "unavailable")
         let password = SecretBytes("a throwaway password")
-        let words = try? await wallet.create(password: password, network: .test, words: 12, allowShort: false)
-        if let words { try? await wallet.completeBackup(password: password, numbered: SecretBytes("1 \(words[0]) 5 \(words[4]) 12 \(words[11])")) }
+        try? await wallet.create(password: password, network: .test, words: 12, allowShort: false)
         let error = await failure { try await wallet.unlock(password: password) }
         XCTAssertNotNil(error, "it opened without the key of the device")
         await process.stop()
