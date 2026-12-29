@@ -86,7 +86,7 @@
 
 ### Mac
 
-Есть пакеты для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот и сценок в нём нет.
+Один пакет для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот и сценок в нём нет.
 
 ### Обновление
 
@@ -185,7 +185,7 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 ### Mac
 
-There are packages for Apple silicon and for Intel, and both need macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells and the scenes.
+There is one package for Apple silicon and for Intel. It needs macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells and the scenes.
 
 ### Updating
 

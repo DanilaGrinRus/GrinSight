@@ -35,8 +35,7 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 | System | Package |
 |---|---|
 | Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-portable.exe) |
-| macOS 26, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-macos-arm64.dmg) |
-| macOS 26, Intel | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-macos-x64.dmg) |
+| macOS 26, Apple silicon and Intel | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-macos-universal.dmg) |
 | Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.tar.gz) |
 | Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.tar.gz) |
 | Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-android-arm64.apk) |
