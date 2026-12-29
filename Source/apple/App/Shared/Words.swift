@@ -370,6 +370,7 @@ enum Say {
         case "signed": return L("going to the network")
         case "in_block": return L("in a block")
         case "contested": return L("contested — check it")
+        case "stopped": return L("not sent by itself — decide what to do with it")
         case "failed": return L("failed")
         case "proved_at_least": return L("Kernel proved in history · at least {} confirmations", n)
         case "proved": return L("Kernel proved in history · confirmations: {}", n)

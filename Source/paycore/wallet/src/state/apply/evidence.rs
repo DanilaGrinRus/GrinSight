@@ -29,7 +29,7 @@ impl State {
                     if !from_block {
                         send.conflict_height = None;
                         send.conflict_from_archive = false;
-                        send.dead = false;
+                        send.revive();
                         rescan = true;
                     }
                 }
@@ -52,7 +52,7 @@ impl State {
                     if !self.undo.iter().any(|u| u.height == height && u.conflicts.contains(id)) {
                         send.conflict_height = None;
                         send.conflict_from_archive = false;
-                        send.dead = false;
+                        send.revive();
                     }
                 }
             }

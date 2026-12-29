@@ -299,6 +299,8 @@ fn send(op: u8, late: bool, inputs: Vec<Vec<u8>>, amount: u64, fee: u64) -> Send
         by_search: false,
         released: false,
         direct: false,
+        stopped: false,
+        again: None,
     }
 }
 

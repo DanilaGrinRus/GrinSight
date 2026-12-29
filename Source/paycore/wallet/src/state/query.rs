@@ -241,6 +241,25 @@ impl State {
             .find(|s| expired != Some(&s.op) && Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
     }
 
+    /// Whether the wallet must not hand this payment over by itself: it was
+    /// dead once, or a coin of it was made anew after it was signed. Then it
+    /// may have been paid already, by itself or by a second payment.
+    pub(crate) fn needs_the_owners_word(&self, s: &SendRec) -> bool {
+        // The height by which these coins were chosen, or agreed to anew.
+        let known = s.r_height.max(s.armed_sel.as_ref().map_or(0, |(height, _)| *height)).max(s.again.unwrap_or(0));
+        s.stopped || s.inputs.iter().any(|input| self.outputs.get(&hex(input))
+            .is_some_and(|o| o.returned && o.height > known))
+    }
+
+    /// A signed payment in no block that waits for the owner's word.
+    pub(crate) fn stopped_send(&self, op: &OpId) -> Option<&SendRec> {
+        self.sends.get(&hex(op)).filter(|s| {
+            !s.invoice && s.fin.as_ref().is_some_and(|fin| !fin.tx.is_empty())
+                && self.effective_status(s) == SendStatus::Finalized
+                && self.needs_the_owners_word(s) && self.replaced_by(op).is_none()
+        })
+    }
+
     pub(crate) fn expired_contact(&self, op: &OpId) -> bool {
         self.send_status(op) == Some(SendStatus::Prepared)
             && self.sends.get(&hex(op)).is_some_and(|send| send.locked && send.session_expired && send.delivery.is_some())

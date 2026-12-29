@@ -6,6 +6,14 @@ use super::*;
 /// Not a height: the record of a coin from before the chain was begun anew.
 pub(super) const GONE: u64 = 0;
 
+impl SendRec {
+    /// The evidence that it was dead is gone. That it was stays known.
+    pub(super) fn revive(&mut self) {
+        self.stopped |= self.dead;
+        self.dead = false;
+    }
+}
+
 impl State {
     pub(super) fn begin_archive_search(&mut self, since: Option<(u64, Vec<u8>)>) {
         if self.archive_instances {
@@ -17,7 +25,7 @@ impl State {
                 if send.conflict_from_archive {
                     send.conflict_height = None;
                     send.conflict_from_archive = false;
-                    send.dead = false;
+                    send.revive();
                 }
             }
         }
@@ -43,7 +51,7 @@ impl State {
             s.binding_interrupted = true;
             s.conflict_height = None;
             s.conflict_from_archive = false;
-            s.dead = false;
+            s.revive();
         }
         for d in self.drafts.values_mut() {
             d.kernel_height = None;
@@ -217,7 +225,7 @@ impl State {
                 if s.conflict_from_archive {
                     s.conflict_height = None;
                     s.conflict_from_archive = false;
-                    s.dead = false;
+                    s.revive();
                 }
                 if live_input {
                     // Archive observations cannot establish a conflict here.
@@ -444,7 +452,7 @@ impl State {
             }
             for k in &u.died {
                 if let Some(s) = self.sends.get_mut(k) {
-                    s.dead = false;
+                    s.revive();
                 }
             }
             // K3: the reserve returns in the same event that removes the conflict
@@ -458,7 +466,7 @@ impl State {
                 if let Some(s) = self.sends.get_mut(id) {
                     s.conflict_height = None;
                     s.conflict_from_archive = false;
-                    s.dead = false;
+                    s.revive();
                 }
                 recheck_archive = true;
             }

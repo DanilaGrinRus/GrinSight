@@ -380,6 +380,8 @@ pub struct Outbox {
     trouble_tor: bool,
     /// The last new transaction was not taken: there was no room.
     turned_away: bool,
+    /// There was a gap in the blocks: the coins are to be looked at again.
+    unsettled: bool,
 }
 
 impl Outbox {
@@ -690,10 +692,35 @@ impl Outbox {
         }
     }
 
-    /// The chain turned onto another branch at the block `to` (`None`:
-    /// somewhere below everything remembered): what was in a block above
-    /// it is in no block until it is found in one again.
+    /// A block took these coins. A transaction that wanted one of them and is
+    /// in no block is forgotten: should the coin be there again, only the
+    /// wallet knows whether it still wants it sent, and hands it over anew.
+    pub fn spent(&mut self, inputs: &[[u8; 33]]) {
+        self.sent.retain(|sent| {
+            let mine: Vec<CommitWrapper> = sent.tx.inputs().into();
+            sent.mined.is_some() || !mine.iter().any(|input| inputs.contains(&input.commitment().0))
+        });
+    }
+
+    /// After a gap in the blocks, with the verified state at the tip: a
+    /// transaction whose coin was taken in the gap is forgotten as well.
+    pub fn settle(&mut self, live: &Live) {
+        if std::mem::take(&mut self.unsettled) {
+            self.sent.retain(|sent| sent.mined.is_some() || !spent_elsewhere(&sent.tx, live));
+        }
+    }
+
+    /// The chain turned onto another branch at the block `to`: what was in a
+    /// block above it is in no block until it is found in one again. `None`:
+    /// somewhere below everything remembered. Whether what was in a block is
+    /// still wanted only the wallet knows then, and hands it over anew; the
+    /// coins of the others are looked at by [`Self::settle`].
     pub fn taken_back(&mut self, to: Option<u64>) {
+        if to.is_none() {
+            self.sent.retain(|sent| sent.mined.is_none());
+            self.unsettled = true;
+            return;
+        }
         for sent in &mut self.sent {
             if sent.mined.is_some_and(|height| to.is_none_or(|to| height > to)) {
                 sent.mined = None;

@@ -175,7 +175,7 @@ pub struct Offer {
 /// More payments than this are not offered for one deal.
 const OFFERED: usize = 6;
 
-pub fn given_up(row: &SendRow) -> bool { matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested") }
+pub fn given_up(row: &SendRow) -> bool { matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested" | "stopped") }
 
 impl Deal {
     pub fn read(v: &Value) -> Option<Self> {
@@ -200,7 +200,7 @@ impl Deal {
         let (height, failed) = if self.pays {
             let Some(row) = sends.iter().find(|row| &row.op == payment) else { return Standing::Reading };
             // it may have been paid while the wallet was away
-            if row.kernel_height.is_none() && row.state == "contested" { return Standing::Contested; }
+            if row.kernel_height.is_none() && matches!(row.state.as_str(), "contested" | "stopped") { return Standing::Contested; }
             (row.kernel_height, given_up(row))
         } else {
             let Some(row) = incoming.iter().find(|row| &row.slate_id == payment) else { return Standing::Reading };
