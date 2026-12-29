@@ -306,9 +306,7 @@ final class AppModel {
         switch phase {
         case .starting, .broken: return nil
         case .create, .restore:
-            // words and passwords typed or shown; a wallet already made shows
-            // its words again with its password
-            dropBackup()
+            // words and passwords typed: the pages forget them as they go
             phase = .locked
             return nil
         case .locked:
