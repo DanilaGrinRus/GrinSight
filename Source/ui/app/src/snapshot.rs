@@ -2268,6 +2268,7 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
+    let label = |app: &App, text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(app, text).next().is_some();
     let tr = language::shown;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
@@ -2321,6 +2322,28 @@ fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
             app.set_page(1);
             shot("4-main")?;
             words_first_screens(&app, |name| shot(&format!("5-words-{name}")))?;
+            // the search for Tor: on the main screen, looked at, and what it can come to
+            settings.set_first_steps_hidden(true);
+            connection.set_searching(true);
+            connection.set_stage(ui::ConnectionStage::Running);
+            connection.set_scene(4);
+            connection.set_attempt(format!("{} · Tor 45 %", tr("Trying: {}", "Пробуем: {}").replace("{}", "Snowflake")).into());
+            connection.set_progress(0.45);
+            shot("6-tor-search")?;
+            // the other languages of a text of the window are not in this list
+            let known = matches!(lang, "ru" | "en");
+            assert!(!known || label(&app, tr("Looking for Tor", "Ищу Tor")), "{lang} {width}");
+            connection.set_open(true);
+            shot("7-tor-scene")?;
+            connection.set_open(false);
+            connection.set_searching(false);
+            connection.set_stage(ui::ConnectionStage::Idle);
+            for (word, name) in [(3, "8-tor-blocked"), (1, "9-no-internet"), (2, "9-wrong-clock")] {
+                connection.set_tor_word(word);
+                shot(name)?;
+                assert!(!known || label(&app, tr("Keep looking", "Продолжать искать")) == (word == 3), "{lang} {width} {name}");
+            }
+            connection.set_tor_word(0);
             settings.set_first_steps_due(false);
             connection.set_managed(false);
         }

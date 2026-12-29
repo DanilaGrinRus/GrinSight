@@ -162,6 +162,7 @@ fly-ui-part-syncscene = { incremental = false, debug = 0 }
 fly-ui-part-textbox = { incremental = false, debug = 0 }
 fly-ui-part-togglechip = { incremental = false, debug = 0 }
 fly-ui-part-torchscene = { incremental = false, debug = 0 }
+fly-ui-part-torquestion = { incremental = false, debug = 0 }
 fly-ui-part-torscene = { incremental = false, debug = 0 }
 fly-ui-part-trustchip = { incremental = false, debug = 0 }
 fly-ui-part-walletactions = { incremental = false, debug = 0 }
@@ -247,6 +248,7 @@ fly-ui-part-syncscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-togglechip = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torchscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-torquestion = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-trustchip = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-walletactions = { opt-level = "z", codegen-units = 1 }

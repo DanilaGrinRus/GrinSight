@@ -1088,6 +1088,39 @@ fn a_wrong_clock_and_no_internet_are_named_when_every_way_failed() -> TestResult
     Ok(())
 }
 
+/// One question when no way opened, and none for a missing network or a wrong
+/// clock. Tor that works again takes the word back, and may ask anew later.
+#[test]
+fn the_owner_is_asked_once_and_only_when_tor_is_blocked() -> TestResult {
+    use Trouble::{Clock, Filtered, Offline};
+    for kind in [CheckKind::Payments, CheckKind::Recover] {
+        for (trouble, word) in [(Offline, 1), (Clock, 2), (Filtered, 3)] {
+            let (send, mut state) = test_attempt(true, false, false);
+            let check = state.check.as_mut().checked()?;
+            check.kind = kind;
+            check.troubles = vec![trouble, trouble];
+            check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, trouble, Instant::now());
+            assert_eq!(state.watch.word(), 0, "nothing is said while the search goes on");
+            send.send(Ok(Evidence::default())).checked()?;
+            assert!(matches!(advance(&mut state), Step::Refresh));
+            assert_eq!(state.watch.word(), word, "{kind:?} {trouble:?}");
+            state.watch.asked = true;
+            assert_eq!(state.watch.word(), if word == 3 { 0 } else { word });
+            state.watch.nothing_found(Outcome::NoReply);
+            assert_eq!(state.watch.word(), 0, "one question for one failure");
+            assert!(!state.watch.due(None, Instant::now()));
+            assert_eq!((state.watch.word(), state.watch.asked), (0, false), "Tor works");
+        }
+    }
+    // a check the owner asked for answers in its own window
+    let (send, mut state) = test_attempt(true, false, false);
+    state.check.as_mut().checked()?.kind = CheckKind::Foreground;
+    send.send(Ok(Evidence::default())).checked()?;
+    assert!(matches!(advance(&mut state), Step::Refresh));
+    assert_eq!(state.watch.word(), 0);
+    Ok(())
+}
+
 #[test]
 fn a_silent_tor_is_replaced_after_a_while_and_searches_grow_rare() -> TestResult {
     let start = Instant::now();

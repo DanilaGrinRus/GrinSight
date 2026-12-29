@@ -12878,3 +12878,30 @@ msgstr "什么是 Grin？"
 
 msgid "Write down"
 msgstr "抄写"
+
+msgid "Looking for Tor"
+msgstr "正在寻找 Tor"
+
+msgid "Tor did not open here"
+msgstr "此处无法打开 Tor"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "钱包会自动继续尝试。付款到地址将等待 Tor。"
+
+msgid "Keep looking"
+msgstr "继续寻找"
+
+msgid "Paste your own bridge"
+msgstr "粘贴自己的网桥"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "不使用 Tor 时，节点和中继能看到您的 IP，付款到地址也无法送达。"
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "此设备目前没有网络。钱包正在等待连接。"
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "此设备的时钟不正确，Tor 因此无法工作。请设置日期、时间和时区。"
+
+msgid "You can close this window: the search goes on."
+msgstr "您可以关闭此窗口：搜索会继续。"

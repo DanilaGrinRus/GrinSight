@@ -783,6 +783,10 @@ struct Watch {
     answered: Option<Mode>,
     /// What was allowed when the search began: ways, "Tor is blocked".
     basis: Option<([bool; 5], bool)>,
+    /// What the last search of the wallet's own came to, until Tor works.
+    found_nothing: Option<Outcome>,
+    /// The owner has been asked what to do, once for this failure.
+    asked: bool,
 }
 
 impl Watch {
@@ -806,6 +810,21 @@ impl Watch {
     /// No search before this much time has passed.
     fn wait(&mut self, now: Instant, pause: Duration) {
         self.not_before = self.not_before.max(now.checked_add(pause));
+    }
+
+    /// Every way of the wallet's own search failed. No network and a wrong
+    /// clock are not "Tor is blocked", and ask nothing.
+    fn nothing_found(&mut self, verdict: Outcome) { self.found_nothing = Some(verdict); }
+
+    /// 1: no network, 2: a wrong clock, 3: no way to Tor opened and the owner
+    /// has not answered yet, 0: nothing to say.
+    fn word(&self) -> i32 {
+        match self.found_nothing {
+            Some(Outcome::NoInternet) => 1,
+            Some(Outcome::WrongClock) => 2,
+            Some(_) if !self.asked => 3,
+            _ => 0,
+        }
     }
 
     /// A search found nothing: the next one waits, counted from here.
@@ -2646,8 +2665,12 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
     }
     let setup = check.kind == CheckKind::Setup;
     let quiet = check.kind == CheckKind::Recover;
+    let own = matches!(check.kind, CheckKind::Recover | CheckKind::Payments);
     check.probing = None;
     start_next(state);
+    if own && state.check.is_none() {
+        if let Some(verdict) = state.outcome { state.watch.nothing_found(verdict); }
+    }
     // nobody asked for this search, so nobody is told that it found nothing
     if quiet && state.check.is_none() {
         state.outcome = None;
@@ -2674,8 +2697,10 @@ fn watch_route(app: &App, now: Instant) {
     let known = lamps.get_tor_known();
     let lost = if lamps.get_tor_lost() { Some(LOST) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
     let check = app.global::<ConnectionCheck>();
-    // nothing the owner is in the middle of: a new route restarts the services
-    let free = app.global::<Settings>().get_tor_search() && !check.get_open() && !check.get_center_open()
+    // nothing the owner is in the middle of: a new route restarts the services.
+    // Looking at how the search goes does not end it
+    let looking = STATE.with(|state| state.borrow().check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover));
+    let free = app.global::<Settings>().get_tor_search() && (looking || !check.get_open()) && !check.get_center_open()
         && app.get_page() == 1 && app.get_sheet() == 0 && check.get_try_any();
     let basis = (ticked_ways(app), check.get_blocked());
     let (due, off) = STATE.with(|state| {
@@ -2838,6 +2863,8 @@ pub(super) fn show(app: &App) {
             global.set_setup_stage(setup);
         }
         global.set_setup_interrupted(state.setup_interrupted);
+        global.set_searching(state.check.as_ref().is_some_and(|check| matches!(check.kind, CheckKind::Recover | CheckKind::Payments)));
+        global.set_tor_word(if state.check.is_some() && state.watch.word() == 3 { 0 } else { state.watch.word() });
         global.set_can_resume_direct_sync(state.can_resume_direct_sync());
         global.set_offer_address_start(state.can_offer_address_start() && plain_tor_allowed(app));
         if let Some((mode, answered, total)) = state.setup_result {
@@ -2984,6 +3011,17 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
             });
             show(&app);
         }
+    });
+    let weak = app.as_weak();
+    check.on_keep_looking(move || {
+        let Some(app) = weak.upgrade() else { return };
+        STATE.with(|state| {
+            let watch = &mut state.borrow_mut().watch;
+            watch.asked = true;
+            // at once, not after the pause: the owner is waiting for it
+            watch.not_before = None;
+        });
+        show(&app);
     });
     let weak = app.as_weak();
     check.on_details(move || {

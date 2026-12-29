@@ -4226,6 +4226,7 @@ dependencies = [
  "fly-ui-part-sheetheader",
  "fly-ui-part-syncscene",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torquestion",
  "fly-ui-part-walletactions",
  "slint",
 ]
@@ -4682,6 +4683,15 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-torquestion"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
  "slint",
 ]
 

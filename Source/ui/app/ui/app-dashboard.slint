@@ -17,7 +17,7 @@ import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor,
 import { PathLine, OpLine } from "pages.slint";
 import { Sheet } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
-import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard } from "connection.slint";
+import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard, TorQuestion } from "connection.slint";
 import { Welcome } from "welcome.slint";
 import { Commands, CommandPanel, FlowRail, CommandLine, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -460,6 +460,7 @@ export component Dashboard inherits Rectangle {
     private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
     private property <string> one-word: root.state-note != "" ? root.state-note
         : root.active-problems > 0 ? @tr("There are problems")
+        : ConnectionCheck.searching ? @tr("Looking for Tor")
         : root.settled ? @tr("Everything works") : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
@@ -874,6 +875,7 @@ export component Dashboard inherits Rectangle {
                                 ack-retired-point => { root.ack-retired-point(); }
                             }
                             if ConnectionCheck.has-card: ConnectionSetupCard {}
+                            if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card: TorQuestion {}
                             if ConnectionCheck.offer != "": Card {
                                 VerticalLayout { padding: 12px; ConnectionReturnOffer {} }
                             }
@@ -1231,6 +1233,7 @@ export component Dashboard inherits Rectangle {
                 width: root.width - 24px;
                 if root.in-main && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
+                if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card && root.in-main: TorQuestion {}
                 spacing: 10px;
                 alignment: start;
                 if root.phone-tab == 0: BalanceSurface {

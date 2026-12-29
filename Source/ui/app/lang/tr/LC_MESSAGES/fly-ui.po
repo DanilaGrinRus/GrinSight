@@ -12878,3 +12878,30 @@ msgstr "Grin nedir?"
 
 msgid "Write down"
 msgstr "Yaz"
+
+msgid "Looking for Tor"
+msgstr "Tor aranıyor"
+
+msgid "Tor did not open here"
+msgstr "Tor burada açılmadı"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "Cüzdan kendi kendine denemeyi sürdürür. Adrese yapılan ödemeler Tor’u bekler."
+
+msgid "Keep looking"
+msgstr "Aramaya devam et"
+
+msgid "Paste your own bridge"
+msgstr "Kendi köprünüzü yapıştırın"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "Tor olmadan düğümler ve röleler IP adresinizi görür, adrese yapılan ödemeler ulaşmaz."
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "Bu cihazda şu anda internet yok. Cüzdan bekliyor."
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "Bu cihazın saati yanlış ve Tor bununla çalışmaz. Tarihi, saati ve saat dilimini ayarlayın."
+
+msgid "You can close this window: the search goes on."
+msgstr "Bu pencereyi kapatabilirsiniz: arama sürer."

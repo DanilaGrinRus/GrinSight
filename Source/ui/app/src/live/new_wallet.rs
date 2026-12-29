@@ -142,6 +142,14 @@ pub(super) fn wire(app: &App) {
         if let Some(ending) = ENDING.with(|e| e.borrow_mut().take()) {
             let _ = ending.join();
         }
+        // Nothing is asked of a new wallet: it takes the usual connection, gets
+        // its message key and shows its first steps, as the first one does.
+        let wizard = app.global::<crate::ui::Onboarding>();
+        wizard.set_for_wallet(i32::try_from(number).unwrap_or(1));
+        wizard.set_mode(wizard.get_default_mode());
+        wizard.set_pending(true);
+        wizard.set_key_due(true);
+        app.global::<crate::ui::Settings>().set_first_steps_due(true);
         // the same switch as to any other wallet, with the password just typed
         app.global::<crate::ui::Commands>().invoke_switch_wallet_with(i32::try_from(number).unwrap_or(0), password.as_str().into());
     });

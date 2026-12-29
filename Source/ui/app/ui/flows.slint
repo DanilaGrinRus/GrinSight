@@ -1020,7 +1020,7 @@ export component CreatePage inherits Rectangle {
                 color: Theme.text; font-size: 26px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap;
             }
             Muted {
-                text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
+                text: (root.testnet ? @tr("Testnet. ") : "") + (Device.phone
                     ? @tr("It opens the wallet on this phone.")
                     : @tr("It opens the wallet on this computer."));
                 horizontal-alignment: center;

@@ -12878,3 +12878,30 @@ msgstr "Qu'est-ce que Grin ?"
 
 msgid "Write down"
 msgstr "Noter"
+
+msgid "Looking for Tor"
+msgstr "Recherche de Tor"
+
+msgid "Tor did not open here"
+msgstr "Tor ne s'est pas ouvert ici"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "Le portefeuille continue d’essayer. Les paiements vers une adresse attendent Tor."
+
+msgid "Keep looking"
+msgstr "Continuer à chercher"
+
+msgid "Paste your own bridge"
+msgstr "Coller votre propre pont"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "Sans Tor, les nœuds et les relais voient votre IP, et les paiements vers une adresse n’arrivent pas."
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "Cet appareil n’a pas internet pour le moment. Le portefeuille l’attend."
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "L’horloge de cet appareil est fausse, et Tor ne fonctionne pas ainsi. Réglez la date, l’heure et le fuseau horaire."
+
+msgid "You can close this window: the search goes on."
+msgstr "Vous pouvez fermer cette fenêtre : la recherche continue."

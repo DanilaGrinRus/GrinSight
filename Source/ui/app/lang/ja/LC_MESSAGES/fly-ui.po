@@ -12878,3 +12878,30 @@ msgstr "Grin とは？"
 
 msgid "Write down"
 msgstr "書き留める"
+
+msgid "Looking for Tor"
+msgstr "Tor を探しています"
+
+msgid "Tor did not open here"
+msgstr "ここでは Tor を開けませんでした"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "ウォレットは自動で試し続けます。アドレスへの支払いは Tor を待ちます。"
+
+msgid "Keep looking"
+msgstr "探し続ける"
+
+msgid "Paste your own bridge"
+msgstr "自分のブリッジを貼り付ける"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "Tor を使わないと、ノードとリレーに IP が見え、アドレスへの支払いは届きません。"
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "この端末は今インターネットにつながっていません。ウォレットは接続を待っています。"
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "この端末の時計がずれているため、Tor が動きません。日付、時刻、タイムゾーンを直してください。"
+
+msgid "You can close this window: the search goes on."
+msgstr "この画面は閉じてもかまいません。検索は続きます。"

@@ -12878,3 +12878,30 @@ msgstr "Grin이란?"
 
 msgid "Write down"
 msgstr "적기"
+
+msgid "Looking for Tor"
+msgstr "Tor를 찾는 중"
+
+msgid "Tor did not open here"
+msgstr "여기서는 Tor가 열리지 않았습니다"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "지갑이 계속 스스로 시도합니다. 주소로 보내는 결제는 Tor를 기다립니다."
+
+msgid "Keep looking"
+msgstr "계속 찾기"
+
+msgid "Paste your own bridge"
+msgstr "내 브리지 붙여넣기"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "Tor가 없으면 노드와 릴레이가 내 IP를 볼 수 있고, 주소로 보낸 결제가 도착하지 않습니다."
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "지금 이 기기에 인터넷이 없습니다. 지갑이 연결을 기다립니다."
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "이 기기의 시계가 맞지 않아 Tor가 작동하지 않습니다. 날짜, 시간, 시간대를 맞추세요."
+
+msgid "You can close this window: the search goes on."
+msgstr "이 창을 닫아도 검색은 계속됩니다."
