@@ -881,10 +881,15 @@ pub(crate) fn check_i2<K: Keychain>(
 ) -> Result<(), CoreError> {
     let i1 = from_json(i1)?;
     let mut reply = from_json(i2)?;
+    // Not compared with the invoice: a payer may set a deadline of its own, as
+    // grin-wallet does with `ttl_blocks`. It is not signed; it only has to be
+    // still ahead.
     check_ttl(reply.ttl_cutoff_height, tip_height)?;
     let ok = i1.state == SlateState::Invoice1
         && reply.state == SlateState::Invoice2
         && i1.id == reply.id
+        && i1.version_info.version == reply.version_info.version
+        && i1.version_info.block_header_version == reply.version_info.block_header_version
         && reply.num_participants == 2
         && reply.kernel_features == 0
         && reply.kernel_features_args.is_none()
@@ -1135,6 +1140,30 @@ mod invoice_replies {
                 assert!(matches!(shifted, Err(CoreError::BadSlate("the payment could not enter a block"))), "{shifted:?}");
             }
         }
+        Ok(())
+    }
+
+    /// A payer may set its own deadline, but not another slate version.
+    #[test]
+    fn a_paid_invoice_keeps_the_version_and_may_name_a_deadline() -> Tested {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let (payee, payer) = (ExtKeychain::from_random_seed(true).map_err(told)?, ExtKeychain::from_random_seed(true).map_err(told)?);
+        let fee = grin_core::libtx::tx_fee(1, 2, 1);
+        let picked = Picked { inputs: vec![coin(&payer, 2, fee.saturating_add(1_500))?], fee, change: 500 };
+        let issued = build_i1(&payee, &key(0), 1_000, &key(1), 1).map_err(told)?;
+        let parsed = parse_i1(&issued.i1).map_err(told)?;
+        let paid = build_i2(&payer, &key(0), &parsed, &picked, &key(3), || Ok(())).map_err(told)?;
+        let changed = |change: &dyn Fn(&mut Slate)| -> Result<Result<(), CoreError>, String> {
+            let mut slate = from_json(&paid.i2).map_err(told)?;
+            change(&mut slate);
+            Ok(check_i2(&payee, &issued.i1, &to_json(&slate).map_err(told)?, Some(5)))
+        };
+        changed(&|_| {})?.map_err(told)?;
+        changed(&|slate| slate.ttl_cutoff_height = 6)?.map_err(told)?;
+        let late = changed(&|slate| slate.ttl_cutoff_height = 5)?;
+        assert!(matches!(late, Err(CoreError::BadSlate("time-to-live passed"))), "{late:?}");
+        let other = changed(&|slate| slate.version_info.block_header_version = slate.version_info.block_header_version.saturating_add(1))?;
+        assert!(matches!(other, Err(CoreError::BadSlate("I2 does not match the issued invoice"))), "{other:?}");
         Ok(())
     }
 
