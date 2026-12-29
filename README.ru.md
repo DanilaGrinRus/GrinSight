@@ -1,4 +1,4 @@
-<p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
+<p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a> · <a href="https://x.com/GrinSightWallet">X</a> · <a href="https://www.youtube.com/@GSWMC">YouTube</a></p>
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
@@ -59,7 +59,7 @@
 
 ## Что проверили перед выпуском
 
-[Проверки и ограничения выпуска](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
+[Проверки и ограничения 0.6.6](Documents/RELEASE-0.6.6.md#ru) · [Проверка кода, RISC Zero и зависимости](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
 
 ## Карта кода
 
