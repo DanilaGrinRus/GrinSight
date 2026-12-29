@@ -344,7 +344,7 @@ impl Host {
         // The point has no samples: the whole history is in its proof.
         let samples = if let Some(expected) = p.expected_height {
             let confirmed = digest(file, MAX_POINT).is_some_and(|(bytes, sha256)|
-                out["bytes"].as_u64() == Some(bytes) && out["sha256"].as_str() == Some(sha256.as_str()));
+                out.get("bytes").and_then(Value::as_u64) == Some(bytes) && out.get("sha256").and_then(Value::as_str) == Some(sha256.as_str()));
             if height != expected || !confirmed {
                 return Err(refused());
             }

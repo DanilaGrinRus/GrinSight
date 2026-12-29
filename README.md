@@ -53,7 +53,7 @@ The Windows and macOS packages have no publisher certificate. [Check your downlo
 
 ## What the wallet verifies
 
-The bundled Mainnet checkpoint covers block **4,149,868**. The wallet verifies header and kernel history. The range proof applies to the state at that block when the branch and verification mode match. The wallet then checks newer blocks and finds your coins locally.
+The bundled Mainnet point proves the history up to its block: headers, kernels, unspent outputs and their balance. The wallet checks the headers by itself and uses the point only when its block is on the best chain it has checked. It then checks newer blocks and finds your coins locally.
 
 [Plain-language explanation](Documents/PROOFS_EN.md) · [Math and trust assumptions](Documents/MATHEMATICS_EN.md) · [Run the verifier](Documents/VERIFY_EN.md#point)
 

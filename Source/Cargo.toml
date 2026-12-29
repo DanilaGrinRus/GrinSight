@@ -16,8 +16,6 @@ exclude = [
     "chain/base-point",
     "chain/gpu-point",
     "chain/headers",
-    "chain/history-verify",
-    "chain/kernel-verify",
     "chain/range-verify",
     "chain/state",
     "chain/tips",

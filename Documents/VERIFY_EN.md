@@ -2,7 +2,7 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [How verification works](PROOFS_EN.md) · [Русский](VERIFY_RU.md)
 
-**GrinSight 0.6.7.** The publisher signs a list of release files. The proof inside GrinSight covers Grin header history. You can check both without a password, recovery words or a wallet.
+**GrinSight 0.6.7.** The publisher signs a list of release files. The proof inside GrinSight covers the history of the Grin chain. You can check both without a password, recovery words or a wallet.
 
 ## 1. Did you download the expected file?
 
@@ -43,20 +43,20 @@ Expect `Signature Verified Successfully`. If verification fails, do not run the 
 Yes. The app checks it automatically. To run the verifier yourself, get Rust, Cargo, your platform's build tools and [the v0.6.7 source archive](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip). Extract the archive. Open a terminal at the repository root, **next to the Source directory**. Cargo may download dependencies on the first build.
 
 ```sh
-cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz
+cargo run --release --locked --manifest-path Source/chain/base-point/Cargo.toml -- Source/chain/fly-chain/point/base.gszkr
 ```
 
-Use this program only on the file from the release. Because of a flaw in RISC Zero 3.1.0, VALID for somebody else's file proves nothing. [Details](RELEASE-0.6.2.md#en).
-
-The output should begin with
+The program needs neither a network nor a wallet. The output should begin with
 
 ```text
-VALID point (receipt + context)
-image_id            1c99e2d29577e11b24d5b95379068a39bbbeed7d6b5c0c9fb9013e3d54cd1da7
-height              4149868
-header_hash         0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f
+VALID point
+program          2cc64eeb287228bee319b6cdc2176ebd2e6c80fbe7cd1d10f2ed0aa277217947
 ```
 
-This checks the receipt and the data needed to continue checking headers. Height 4,149,868 is the endpoint of this file and stays the same. The wallet separately checks the current tip, the network state and your outputs.
+Then come the SHA-256 of the file, the height and hash of the block, the total work, and the numbers of kernels and unspent outputs. The `program` line must match in full. A file from somebody else is checked the same way: a receipt of another program cannot stand in for this one.
 
-[Verifier source](../Source/chain/history-verify/) · [Assumptions and limits](MATHEMATICS_EN.md)
+**What it means.** The history up to this block passed the rules of the program, and its coins balance. **What it does not mean.** The receipt does not say that the block is on the best chain. Compare its hash with a node you trust. The wallet does this itself: it looks for the block on the chain it has checked from its own starting record. It also checks old spends and the maturity of rewards by itself.
+
+Points of earlier versions were made for RISC Zero 3.1.0, whose receipts can be forged. The program answers `REJECTED`, and the wallet does not take them. [Details](RELEASE-0.6.2.md#en).
+
+[Verifier source](../Source/chain/base-point/) · [Assumptions and limits](MATHEMATICS_EN.md)

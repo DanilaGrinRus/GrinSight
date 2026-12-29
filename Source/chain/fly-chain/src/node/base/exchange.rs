@@ -138,7 +138,7 @@ impl Source {
         let found = route.lookup(&self.0, None);
         let until = after(within)?;
         let mut failed = io::Error::from(io::ErrorKind::NotFound);
-        for (addr, waiting) in found.iter().zip((1..=found.len() as u32).rev()) {
+        for (addr, waiting) in found.iter().zip((1..=u32::try_from(found.len()).unwrap_or(u32::MAX)).rev()) {
             if stop.load(Ordering::Relaxed) {
                 return Err(io::ErrorKind::Interrupted.into());
             }

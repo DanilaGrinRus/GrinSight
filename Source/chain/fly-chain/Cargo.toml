@@ -60,7 +60,6 @@ sha2 = "0.10"
 
 [dev-dependencies]
 fly-chain-gpu-point = { path = "../gpu-point" }
-grin-kernel-verify = { path = "../kernel-verify" }
 grin-base-point = { path = "../base-point", features = ["testkit"] }
 grin_keychain = { path = "../../vendor/grin/keychain" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

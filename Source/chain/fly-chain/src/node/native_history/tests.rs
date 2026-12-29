@@ -23,7 +23,6 @@ use grin_core::{
     ser::{self, DeserializationMode, ProtocolVersion},
 };
 use grin_p2p::msg::SegmentResponse;
-use grin_util::secp::{key::PublicKey, pedersen::Commitment, ContextFlag, Secp256k1};
 use std::{
     env,
     io::{BufReader, Read},
@@ -388,17 +387,9 @@ fn native_public_early() -> Test {
     }
     assert!(input.is_empty());
     assert_eq!(file.read(&mut [0; 1])?, 0);
-    let point = grin_kernel_verify::open_point(&fs::read(dir.join("Mainnet-1604.gskpoint"))?)
-        .map_err(|e| format!("point {e:?}"))?;
-    let secp = Secp256k1::with_caps(ContextFlag::Commit);
-    let key = PublicKey::from_slice(&secp, &point.kernels.sum()).map_err(|_| "sum key")?;
-    let expected = Boundary {
-        header: verifier.tip().clone(),
-        count: point.kernels.kernels(),
-        peaks: point.peaks.iter().map(|p| Hash::from_vec(p)).collect(),
-        excess: Commitment::from_pubkey(&secp, &key).map_err(|_| "commitment")?,
-    };
-    assert_eq!(expected.header.kernel_root.as_bytes(), point.kernels.root());
+    // what the file says is compared with the kernels, its receipt is not looked at
+    let (count, peaks, excess) = crate::node::kernel_basis::public_fixture::kernels_of(&fs::read(dir.join("Mainnet-1604.gskpoint"))?);
+    let expected = Boundary { header: verifier.tip().clone(), count, peaks, excess };
     individual.seal(&expected)?;
     grouped.seal(&expected)?;
     assert_eq!(individual.count, 1712);

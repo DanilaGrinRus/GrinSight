@@ -199,15 +199,18 @@ impl Base {
         Ok(None)
     }
 
-    /// The best point that is not in force, and what it waits for.
+    /// What to say when no point is in force: the best one that can still come
+    /// into force, or else the best one of another branch.
     pub(super) fn waiting(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<(&Boundary, Place)>> {
+        let mut foreign = None;
         for held in &self.held {
             match place(held.boundary.point(), own(held.boundary.point().height())?, now) {
                 Place::InForce => return Ok(None),
+                Place::OtherBranch => foreign = foreign.or(Some((&held.boundary, Place::OtherBranch))),
                 at => return Ok(Some((&held.boundary, at))),
             }
         }
-        Ok(None)
+        Ok(foreign)
     }
 
     /// Take a file from outside. It is written only when everything that can

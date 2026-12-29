@@ -97,20 +97,24 @@ pub(in crate::node) fn start_of(file: &[u8]) -> (BlockHeader, Vec<u8>) {
     (tip, record)
 }
 
-pub(in crate::node) fn older() -> Older {
+/// Number, MMR peaks and sum of the kernels a `.gskpoint` file names.
+pub(in crate::node) fn kernels_of(file: &[u8]) -> (u64, Vec<grin_core::core::hash::Hash>, grin_util::secp::pedersen::Commitment) {
     use grin_util::secp::{key::PublicKey, pedersen::Commitment, ContextFlag, Secp256k1};
-    let (header, record) = start_of(OLDER_HEADERS);
-    let (kernels, peaks) = split(OLDER_KERNELS);
+    let (kernels, peaks) = split(file);
     let state = &kernels[8 + 145..8 + 250];
     let secp = Secp256k1::with_caps(ContextFlag::Commit);
     let sum = PublicKey::from_slice(&secp, &state[40..73]).unwrap();
-    Older {
-        record,
-        header,
-        count: u64::from_be_bytes(state[..8].try_into().unwrap()),
-        peaks: peaks[1..].chunks_exact(32).map(grin_core::core::hash::Hash::from_vec).collect(),
-        excess: Commitment::from_pubkey(&secp, &sum).unwrap(),
-    }
+    (
+        u64::from_be_bytes(state[..8].try_into().unwrap()),
+        peaks[1..].chunks_exact(32).map(grin_core::core::hash::Hash::from_vec).collect(),
+        Commitment::from_pubkey(&secp, &sum).unwrap(),
+    )
+}
+
+pub(in crate::node) fn older() -> Older {
+    let (header, record) = start_of(OLDER_HEADERS);
+    let (count, peaks, excess) = kernels_of(OLDER_KERNELS);
+    Older { record, header, count, peaks, excess }
 }
 
 pub(in crate::node) fn selected(path: &Path) -> (Older, HeaderChain) {
