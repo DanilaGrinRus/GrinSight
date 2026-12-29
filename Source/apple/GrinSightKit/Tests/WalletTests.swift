@@ -226,7 +226,8 @@ final class WalletTests: XCTestCase {
             return refusals.take() ? .refusal("busy") : .result(["profile": "unlocked"])
         }
         let wallet = Wallet(host: await connected(host))
-        guard case .open = try await wallet.unlock(password: SecretBytes("p")) else { return XCTFail("not open") }
+        let status = try await wallet.unlock(password: SecretBytes("p"))
+        XCTAssertEqual(status.profile, "unlocked")
         XCTAssertEqual(host.asked.filter { $0 == "host.unlock" }.count, 1, "the password is given once")
         XCTAssertEqual(host.asked.filter { $0 == "host.status" }.count, 3)
     }
