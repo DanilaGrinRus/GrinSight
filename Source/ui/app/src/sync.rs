@@ -848,6 +848,8 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
             tr("Tor is not working on this device now", "Tor на этом устройстве сейчас не работает").to_string()
         } else if nodes.starts_with("no node address is known") {
             tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись").to_string()
+        } else if nodes.contains("; nodes close the connection") {
+            tr("nodes close the connection: another wallet or node seems to use them from the same internet address", "ноды закрывают соединение: похоже, другой кошелёк или нода уже подключены к ним с того же интернет-адреса").to_string()
         } else if nodes.starts_with("no node is connected yet") {
             tr("no node is connected yet", "пока не подключена ни одна нода").to_string()
         } else {

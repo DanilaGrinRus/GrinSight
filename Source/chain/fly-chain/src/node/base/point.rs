@@ -147,6 +147,11 @@ impl Point {
         Some((held.header().height, at))
     }
 
+    pub(in crate::node) fn waits_for_headers(&self, chain: &HeaderChain, now: u64) -> bool {
+        self.trouble.is_none()
+            && matches!(self.waits(chain, now), Some((_, Place::WaitingHeaders | Place::InForce | Place::BelowStart)))
+    }
+
     pub(in crate::node) fn report(&self, chain: &HeaderChain, now: u64) -> Value {
         if !self.required() {
             return json!({"state": "absent"});

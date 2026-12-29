@@ -12759,3 +12759,7 @@ msgstr "Ce portefeuille n’a pas encore de point de la chaîne. Choisissez un f
 #. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "En attente de lecture des points de ce portefeuille."
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "les nœuds ferment la connexion : un autre portefeuille ou nœud semble déjà les utiliser depuis la même adresse Internet"

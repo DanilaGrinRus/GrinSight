@@ -223,10 +223,11 @@ impl Node {
         {
             self.request_sources(now, true);
         }
-        // A phone need not keep all of the extra named connections alive.
+        // The extra named connections of a long transfer are given back. A
+        // node takes one guest of an IP address: a wallet that keeps them all
+        // leaves none for another device behind the same address.
         // Keep the original control set. Never retire a link during posting,
         // fork investigation, archive rotation or outstanding data requests.
-        #[cfg(target_os = "android")]
         if self.links.len() > super::TARGET_PEERS && !bulk_wanted && self.at_tip()
             && !self.outbox.waiting() && self.fork_probe.is_none() && self.rolling.is_none()
             && self.asked.is_empty() && !self.bulk_still_in_use(now)
@@ -376,6 +377,26 @@ mod tests {
         assert_eq!(got, [addr(8, 2), addr(9, 1), addr(1, 1), addr(2, 1)]);
         for last in 2..=4 { remember(&mut pool, addr(8, last), now); }
         assert_eq!(referrals(&pool, (5..=30).map(|n| addr(8, n)), false), [addr(8, 5)]);
+    }
+
+    #[test]
+    fn a_node_that_closes_the_connection_is_asked_again_within_half_a_minute() {
+        let now = Instant::now();
+        let mut c = Candidate::new("9.9.9.9:3414".parse().unwrap(), false, now);
+        let mut pauses = |why: &str, times: usize| (0..times).map(|_| {
+            c.failed(why, now);
+            (c.next_try.duration_since(now).as_secs(), c.closed)
+        }).collect::<Vec<_>>();
+        assert_eq!(pauses("no answer in time", 8).last(), Some(&(300, false)));
+        // the long pause of a silent node does not outlive its first answer
+        assert_eq!(pauses(crate::greeting::CLOSED, 3), [(30, true); 3]);
+        assert_eq!(pauses("connection refused", 2), [(30, false), (60, false)]);
+        let mut c = Candidate::new("9.9.9.8:3414".parse().unwrap(), false, now);
+        let first: Vec<_> = (0..5).map(|_| {
+            c.failed(crate::greeting::CLOSED, now);
+            c.next_try.duration_since(now).as_secs()
+        }).collect();
+        assert_eq!(first, [5, 10, 20, 30, 30]);
     }
 
     #[test]

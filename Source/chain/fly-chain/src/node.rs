@@ -59,6 +59,7 @@ pub(crate) mod donors;
 mod tend;
 mod parallel_dns;
 mod report;
+mod spare;
 pub(crate) use checkpoints::WaypointState;
 
 fn invalid_data() -> std::io::Error {
@@ -97,6 +98,9 @@ const SILENT_AFTER_TEST_NET: Duration = Duration::from_secs(25);
 const STOOD_STILL_MS: u64 = 5_000;
 const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
+/// A node that closed the connection is there, and welcomes this address again
+/// within a minute after another wallet left it: it is asked more often.
+const RETRY_CLOSED: Duration = Duration::from_secs(30);
 const DNS_ROUND: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(200);
 
@@ -369,6 +373,8 @@ struct Candidate {
     // A fresh socket must not erase a previous unanswered higher tip.
     claim: header_claim::Claim,
     wait: Duration,
+    /// The last attempt ended with [`greeting::CLOSED`](crate::greeting::CLOSED).
+    closed: bool,
     dropped: bool,
     last_named: Instant,
     // Persist only the last DNS/configured-source observation, never a
@@ -381,9 +387,18 @@ impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
         Self {
             onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now,
-            claim: Default::default(), wait: RETRY_FIRST, dropped: false, last_named: now,
+            claim: Default::default(), wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
             named_unix: unix_now(), dialing_since: None,
         }
+    }
+
+    fn failed(&mut self, why: &str, now: Instant) {
+        self.closed = why == crate::greeting::CLOSED;
+        let longest = if self.closed { RETRY_CLOSED } else { RETRY_MAX };
+        self.wait = self.wait.min(longest);
+        self.state = Try::Idle;
+        self.next_try = later(now, self.wait);
+        self.wait = self.wait.saturating_mul(2).min(longest);
     }
 }
 
@@ -655,6 +670,7 @@ struct Node {
     history_rates: crate::bootstrap::peers::Rates,
     retry_transfer: bool,
     discovery: Names,
+    spare: spare::Spare,
     peer_survey: peer_survey::Survey,
     bulk_discovery_at: Option<Instant>,
     extra_dial_after: Instant,
@@ -1198,6 +1214,7 @@ fn run_generation(
         history_rates: crate::bootstrap::peers::Rates::default(),
         retry_transfer: false,
         discovery,
+        spare: spare::Spare::default(),
         peer_survey: peer_survey::Survey::default(),
         bulk_discovery_at: None,
         extra_dial_after: Instant::now(),

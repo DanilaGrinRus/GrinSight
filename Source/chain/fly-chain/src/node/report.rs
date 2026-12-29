@@ -195,8 +195,41 @@ impl Node {
         self.accept.took(news, &facts);
     }
 
+    /// Why nobody is connected, if nobody is.
+    fn no_nodes(&self) -> Option<String> {
+        if !self.links.is_empty() {
+            return None;
+        }
+        if let Some((remark, _)) = &self.remark {
+            return Some(format!("{remark}; no other node is connected"));
+        }
+        if let Some(reason) = self.route.peer_wait() {
+            return Some(reason.into());
+        }
+        if self.discovery.pending > 0 && self.candidates.is_empty() {
+            return Some("looking up nodes".to_string());
+        }
+        if self.candidates.is_empty() {
+            return Some("no node address is known: the names of the network's nodes did not resolve".to_string());
+        }
+        let tried = self.candidates.len();
+        // one node may be full or refuse us; several at once hold a neighbour
+        if self.candidates.iter().filter(|c| !c.bulk_only && c.closed).count() >= 3 {
+            return Some(format!("no node is connected ({tried} known; nodes close the connection)"));
+        }
+        Some(match &self.last_failure {
+            Some(why) => format!("no node is connected ({tried} known; last attempt: {why})"),
+            None => format!("no node is connected yet ({tried} known)"),
+        })
+    }
+
     pub(super) fn problem(&self) -> Option<String> {
-        if let Some(reason) = self.gpu_point.pending_reason(&self.chain, clock_ms() / 1000) { return Some(reason); }
+        let now = clock_ms() / 1000;
+        if let Some(reason) = self.gpu_point.pending_reason(&self.chain, now) {
+            // a point waits for headers, and headers wait for a node
+            let why = self.gpu_point.waits_for_headers(&self.chain, now).then(|| self.no_nodes()).flatten();
+            return Some(why.unwrap_or(reason));
+        }
         if self.gpu_point.required() && self.archive_wait.is_some() {
             if let Some(note) = &self.state_note { return Some(note.clone()); }
         }
@@ -268,24 +301,8 @@ impl Node {
         if self.follow.as_ref().is_some_and(Follow::file_trouble) {
             return Some("the blocks could not be written to the disk".to_string());
         }
-        if self.links.is_empty() {
-            if let Some((remark, _)) = &self.remark {
-                return Some(format!("{remark}; no other node is connected"));
-            }
-            if let Some(reason) = self.route.peer_wait() {
-                return Some(reason.into());
-            }
-            if self.discovery.pending > 0 && self.candidates.is_empty() {
-                return Some("looking up nodes".to_string());
-            }
-            if self.candidates.is_empty() {
-                return Some("no node address is known: the names of the network's nodes did not resolve".to_string());
-            }
-            let tried = self.candidates.len();
-            return Some(match &self.last_failure {
-                Some(why) => format!("no node is connected ({tried} known; last attempt: {why})"),
-                None => format!("no node is connected yet ({tried} known)"),
-            });
+        if let Some(why) = self.no_nodes() {
+            return Some(why);
         }
         if let Some((remark, _)) = &self.remark {
             return Some(remark.clone());

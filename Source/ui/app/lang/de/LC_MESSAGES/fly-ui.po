@@ -12759,3 +12759,7 @@ msgstr "Diese Wallet hat noch keinen Punkt der Chain. Wählen Sie eine Punktdate
 #. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "Es wird gewartet, bis die Punkte dieser Wallet lesbar sind."
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "Knoten schließen die Verbindung: Offenbar nutzt sie bereits eine andere Wallet oder ein Knoten über dieselbe Internetadresse"

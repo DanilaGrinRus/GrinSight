@@ -12759,3 +12759,7 @@ msgstr "Este monedero aún no tiene un punto de la cadena. Elija un archivo de p
 #. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "A la espera de leer los puntos de este monedero."
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "los nodos cierran la conexión: parece que otro monedero o nodo ya los usa desde la misma dirección de internet"

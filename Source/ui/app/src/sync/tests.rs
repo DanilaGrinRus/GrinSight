@@ -950,6 +950,9 @@ fn the_stages_of_following_the_network_are_each_shown_as_they_stand() {
     assert_eq!(stage(&waiting, "Nodes"), ("Tor · connecting".into(), 3));
     let unavailable = chain_says("no node is connected (Tor route unavailable)");
     assert_eq!(stage(&unavailable, "Nodes").1, 2);
+    let taken = chain_says("no node is connected (14 known; nodes close the connection)");
+    assert!(stage(&taken, "Nodes").0.contains("another wallet"));
+    assert_eq!(stage(&taken, "Nodes").1, 2);
     // headers under way, no node yet
     let f = chain_says("headers verified to 4115520 from a release starting point: public nodes of two operators named it when it was made (4115520); no block has been applied yet; not at the tip yet; no node is connected yet (15 known)");
     assert_eq!(labels(&f), ["Nodes", "Block headers", "Network state", "Blocks", "Tip", "Wallet"]);

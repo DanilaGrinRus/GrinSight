@@ -12759,3 +12759,7 @@ msgstr "Bu cüzdanın henüz zincir noktası yok. Bir nokta dosyası seçin."
 #. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "Bu cüzdanın noktalarının okunması bekleniyor."
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "düğümler bağlantıyı kapatıyor: aynı internet adresinden başka bir cüzdan veya düğüm onları zaten kullanıyor gibi görünüyor"

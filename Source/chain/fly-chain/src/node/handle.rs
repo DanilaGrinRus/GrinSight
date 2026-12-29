@@ -97,6 +97,7 @@ impl Node {
                         let Some(c) = self.candidate(addr) else { return };
                         c.state = Try::Connected;
                         c.wait = RETRY_FIRST;
+                        c.closed = false;
                         let work = if bulk_only { work } else { c.claim.observe(work, ours, now) };
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.last_failure = None;
@@ -132,13 +133,11 @@ impl Node {
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
                         self.book.failed(addr);
+                        if let Some(c) = self.candidate(addr) {
+                            c.failed(&why, now);
+                        }
                         self.last_failure = Some(why);
                         self.last_failed_addr = Some(addr);
-                        if let Some(c) = self.candidate(addr) {
-                            c.state = Try::Idle;
-                            c.next_try = later(now, c.wait);
-                            c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
-                        }
                     }
                 }
             }

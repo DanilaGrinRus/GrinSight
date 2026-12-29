@@ -12759,3 +12759,7 @@ msgstr "此钱包还没有链上的点。请选择点文件。"
 #. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "正在等待读取此钱包的点。"
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "节点关闭了连接：似乎已有其他钱包或节点从同一互联网地址连接到它们"

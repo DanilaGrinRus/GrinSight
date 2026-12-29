@@ -173,3 +173,56 @@ fn a_profile_of_0_6_6_is_taken_over_through_a_crash_at_every_step() -> Result<()
     assert_eq!(files(&old)?, before, "the original folder");
     Ok(())
 }
+
+/// Nodes tell their guests apart by the IP address alone and close a second
+/// connection from it. A phone and a computer at home share one address: here
+/// a neighbour holds every named node, a new wallet starts, the neighbour goes.
+#[test]
+#[ignore = "talks to public Mainnet nodes"]
+fn a_wallet_finds_nodes_soon_after_a_neighbour_let_them_go() -> Result<(), String> {
+    std::env::set_var(SWITCH, "1");
+    Net::Main.enter();
+    let genesis = Net::Main.genesis_hash();
+    let named = crate::node::addresses_on(Net::Main, &[], &crate::net::Route::Native);
+    let hold = |addr: std::net::SocketAddr| std::thread::spawn(move || {
+        Net::Main.enter();
+        crate::probe::Session::connect(addr, genesis, 1, 0).ok()
+    });
+    let held: Vec<_> = named.iter().map(|addr| hold(*addr)).collect::<Vec<_>>()
+        .into_iter().filter_map(|worker| worker.join().ok().flatten()).collect();
+    println!("the neighbour holds {} of {} named nodes", held.len(), named.len());
+    assert!(held.len() >= 3, "too few nodes answer for this trial");
+
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let sending = crate::Sending { tor_off: true, ..Default::default() };
+    let (view, _events, thread) = crate::start(
+        Net::Main, Net::Main.genesis_hash(), dir.path().to_owned(), Vec::new(), sending, stop.clone())?;
+    let see = || view.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let (began, mut held, mut told, mut left) = (Instant::now(), Some(held), false, None::<Instant>);
+    let outcome = loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let now = see();
+        told |= now.problem.as_deref().is_some_and(|why| why.contains("nodes close the connection"));
+        if now.peers > 0 {
+            break Ok(left.map(|at| at.elapsed()));
+        }
+        if left.is_none() && began.elapsed() > Duration::from_secs(45) {
+            println!("{:?} without a node, told why: {told}; the neighbour goes", began.elapsed());
+            held = None;
+            left = Some(Instant::now());
+        }
+        if left.is_some_and(|at| at.elapsed() > Duration::from_secs(150)) {
+            break Err(format!("no node: {:?}", now.problem));
+        }
+    };
+    drop(held);
+    stop.store(true, Ordering::Relaxed);
+    thread.join().map_err(|_| "the node panicked")?;
+    match outcome? {
+        None => println!("a node was found beside the neighbour after {:?}, told why: {told}", began.elapsed()),
+        Some(after) => println!("the first node {after:?} after the neighbour left, told why: {told}"),
+    }
+    assert!(told, "the reason was not told");
+    Ok(())
+}
