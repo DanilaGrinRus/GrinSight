@@ -18,7 +18,11 @@ struct Decision {
     link: String,
     #[serde(default)]
     password: Option<Secret>,
+    /// Empty: the card the wallet keeps.
+    #[serde(default)]
     own_link: String,
+    name: Option<String>,
+    #[serde(default)]
     confirm_upgrade: bool,
     #[serde(default)]
     merge_token: String,
@@ -207,7 +211,14 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         None
     } else {
         require_nostr(host)?;
-        let card = Card::parse(&p.own_link, wallet.network)?;
+        let card = if p.own_link.is_empty() {
+            match display::mine(host, wallet, p.name.as_deref())? {
+                display::Mine::Ready(card) => card,
+                display::Mine::Not(state) => return Ok(json!({"accepted":false,"state":state})),
+            }
+        } else {
+            Card::parse(&p.own_link, wallet.network)?
+        };
         check_own_nostr(wallet, &card)?;
         Some(card)
     };

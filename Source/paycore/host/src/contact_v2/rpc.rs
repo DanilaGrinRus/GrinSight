@@ -187,6 +187,8 @@ struct Issue {
 #[serde(deny_unknown_fields)]
 struct Share {
     purpose: super::Mark,
+    /// How the owner is to be called, where no card says it yet.
+    name: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -457,7 +459,7 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         }
         "share" => {
             let p: Share = request(line).map_err(bad_params)?;
-            display::share(host, wallet, p.purpose).map_err(bad_params)
+            display::share(host, wallet, p.purpose, p.name.as_deref()).map_err(bad_params)
         }
         "propose_move" => {
             let p: Proposal = request(line).map_err(bad_params)?;

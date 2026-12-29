@@ -78,7 +78,7 @@ impl Saved {
             used: 0,
             personal: Some(Personal { purpose, until, first: None, second: None, settled: false }),
         };
-        let issued = json!({"id":card.handle,"code":card.code,"until":until});
+        let issued = json!({"id":card.handle,"code":card.code,"until":until,"lasts":lasts(purpose)});
         self.separate.push(card);
         Ok(issued)
     }

@@ -754,6 +754,11 @@ struct OpenWallet {
     held: Arc<AtomicBool>,
 }
 
+/// The network of automated tests gets a book only where a test asks for it.
+fn tested_book() -> bool {
+    cfg!(feature = "test-chain") && std::env::var_os("GRINSIGHT_TEST_BOOK").is_some()
+}
+
 impl OpenWallet {
     fn contact_access(&self) -> contact_v2::Access {
         contact_v2::Access {
@@ -1657,7 +1662,7 @@ impl Host {
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
         let (mut secrets, mut routes, mut display) = self.unlock_secrets(&lease, &pass)?;
-        if display.is_none() && !secrets.backup_pending && secrets.network != Network::Automated {
+        if display.is_none() && !secrets.backup_pending && (secrets.network != Network::Automated || tested_book()) {
             // Once in the life of a profile. A failure leaves it as it was, or
             // already changed: it is read again to know which. The wallet opens
             // all the same, only the contacts go on asking for the password.

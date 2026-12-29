@@ -14,6 +14,8 @@ struct Add {
     /// The same with the card the wallet keeps, which the window need not hold.
     #[serde(default)]
     introduce: bool,
+    /// How the owner is to be called, where no card says it yet.
+    name: Option<String>,
     #[serde(default)]
     code: String,
     #[serde(default)]
@@ -63,13 +65,6 @@ fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<
     Ok(true)
 }
 
-/// The card the owner shares with one person, as the book keeps it.
-fn own_card(wallet: &OpenWallet) -> Result<String> {
-    let locked = wallet.contact_display.lock().map_err(|_| "display unavailable")?;
-    let draft = locked.as_ref().ok_or(super::super::vault::CLOSED)?.read(&wallet.lease)?;
-    Ok(draft.cards.get(true, wallet.network, draft.book.owner, draft.last_issue)?.ok_or("issue your card first")?.link())
-}
-
 /// Add the person of a link. A link does not prove that its Nostr key and its
 /// Grin address belong together, so the address waits for the signed reply:
 /// the chat could be with the real person and the money go to somebody else.
@@ -80,7 +75,13 @@ pub(super) fn add(host: &Host, wallet: &OpenWallet, line: &str) -> std::result::
     }
     let card = Card::parse(&p.link, wallet.network).map_err(bad_params)?;
     let own_link = if p.introduce && p.own_link.is_empty() {
-        own_card(wallet).map_err(bad_params)?
+        match display::mine(host, wallet, p.name.as_deref()).map_err(bad_params)? {
+            display::Mine::Ready(card) => card.link(),
+            // the owner is asked first: nothing is added yet
+            display::Mine::Not(state) if state == "name" => return Ok(json!({"added":false,"state":state})),
+            // without a card to send the person is added all the same
+            display::Mine::Not(_) => String::new(),
+        }
     } else {
         p.own_link
     };

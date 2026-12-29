@@ -1,6 +1,6 @@
 //! People who add each other by a one-time link: whole host processes, a folder
-//! in place of the relay, a chain that the test writes. After the first card the
-//! password is given at the door only.
+//! in place of the relay, a chain that the test writes. The password is given at
+//! the door and nowhere else.
 use super::*;
 
 const PASSWORD: &str = "asked at the door";
@@ -31,11 +31,12 @@ impl Town {
     fn start(&self, name: &str) -> TestResult<Proc> {
         let mut command = host_command(HOST_TEST, &self.temp.0, name);
         command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(self.chain.peer()?).arg("--chain-no-tor")
-            .arg("--transport").arg(STUB).arg("--relay").arg(self.temp.relay()?);
+            .arg("--transport").arg(STUB).arg("--relay").arg(self.temp.relay()?)
+            .env("GRINSIGHT_TEST_BOOK", "1");
         Proc::spawn(command)
     }
 
-    /// A new wallet with a card to share. Answers with its recovery phrase.
+    /// A new wallet whose owner has not said a name yet. Answers with its recovery phrase.
     fn settle(&self, name: &str) -> TestResult<(Proc, String)> {
         let mut host = self.start(name)?;
         let phrase = create(&mut host, PASSWORD, &[])?;
@@ -45,10 +46,6 @@ impl Town {
         wait_for("the relay and the time", || {
             Ok(host.phase()? == "ready" && host.ok("paycore.wallet.chain_status", json!({}))?["confirmed_time"].as_u64().is_some())
         })?;
-        host.ok("host.contact_v2.issue", json!({
-            "password":PASSWORD,"name":name,"relays":["wss://relay.test"],"audience":"personal",
-            "include_i2p":false,"include_grin":true,"confirm_upgrade":true
-        }))?;
         Ok((host, phrase))
     }
 
@@ -60,15 +57,22 @@ impl Town {
     }
 }
 
-fn share(host: &mut Proc) -> TestResult<String> {
+/// The name is asked once: the second link of the same owner needs none.
+fn share(host: &mut Proc, name: &str) -> TestResult<String> {
+    assert_eq!(host.ok("host.contact_v2.share", json!({"purpose":"link"}))?, json!({"state":"name"}));
+    assert_eq!(host.ok("host.contact_v2.share", json!({"purpose":"link","name":name}))?["state"], "ready");
     let shared = host.ok("host.contact_v2.share", json!({"purpose":"link"}))?;
-    assert_eq!(shared["state"], "ready", "{shared}");
+    assert_eq!((&shared["state"], &shared["name"], &shared["lasts"]), (&json!("ready"), &json!(name), &json!(7 * 86400)));
     Ok(shared["link"].as_str().checked()?.to_owned())
 }
 
 /// The guest: opened the link, pressed "Add".
-fn add(host: &mut Proc, link: &str) -> TestResult {
-    let added = host.ok("host.contact_v2.add", json!({"link":link,"confirm_add":true,"introduce":true}))?;
+fn add(host: &mut Proc, link: &str, name: &str) -> TestResult {
+    let before = contacts(host)?;
+    let asked = host.ok("host.contact_v2.add", json!({"link":link,"confirm_add":true,"introduce":true}))?;
+    assert_eq!(asked, json!({"added":false,"state":"name"}));
+    assert_eq!(contacts(host)?, before, "nobody is added until the name is said");
+    let added = host.ok("host.contact_v2.add", json!({"link":link,"confirm_add":true,"introduce":true,"name":name}))?;
     assert_eq!((&added["new"], &added["queued"]), (&json!(true), &json!(true)));
     Ok(())
 }
@@ -104,12 +108,12 @@ fn pays_without_a_question(from: &mut Proc, to: &mut Proc, name: &str) -> TestRe
 fn two_wallets_that_never_meet_online_add_each_other_by_a_one_time_link() -> TestResult {
     let mut town = Town::new("personal-link")?;
     let (mut anna, phrase) = town.settle("Anna")?;
-    let link = share(&mut anna)?;
+    let link = share(&mut anna, "Anna")?;
     assert_eq!(anna.end()?.0, 0);
 
     let (mut boris, _) = town.settle("Boris")?;
     let before = town.letters();
-    add(&mut boris, &link)?;
+    add(&mut boris, &link, "Boris")?;
     // until Anna answers, the address in the link is only her word
     let waiting = person(&mut boris, "Anna")?.checked()?;
     assert!(waiting["address"].is_null() && waiting.get("proof").is_none());
@@ -152,12 +156,12 @@ fn two_people_with_one_link_are_one_question_and_no_automatic_payment() -> TestR
     for whose in ["first", "second", "neither"] {
         let town = Town::new(&format!("one-link-{whose}"))?;
         let (mut anna, _) = town.settle("Anna")?;
-        let link = share(&mut anna)?;
+        let link = share(&mut anna, "Anna")?;
         let (mut boris, _) = town.settle("Boris")?;
-        add(&mut boris, &link)?;
+        add(&mut boris, &link, "Boris")?;
         wait_for("the first", || proved(&mut anna, "Boris"))?;
         let (mut clara, _) = town.settle("Clara")?;
-        add(&mut clara, &link)?;
+        add(&mut clara, &link, "Clara")?;
         wait_for("the question", || Ok(requests(&mut anna)?["doubts"].as_array().checked()?.len() == 1))?;
         let doubt = requests(&mut anna)?["doubts"][0].clone();
         assert_eq!((&doubt["first"]["name"], &doubt["second"]["name"]), (&json!("Boris"), &json!("Clara")));
@@ -179,6 +183,10 @@ fn two_people_with_one_link_are_one_question_and_no_automatic_payment() -> TestR
             _ => {
                 assert!(!proved(&mut anna, "Boris")? && person(&mut anna, "Clara")?.is_none());
                 assert_eq!(requests(&mut anna)?["introductions"].as_array().checked()?.len(), 1, "Clara may still be let in by hand");
+                let waiting = anna.ok("host.contact_v2.inbox", json!({}))?["incoming"][0].clone();
+                let taken = anna.ok("host.contact_v2.decide", json!({"id":waiting["id"],"link":waiting["link"],"accept":true}))?;
+                assert_eq!((&taken["accepted"], &taken["connected"]), (&json!(true), &json!(true)));
+                assert!(person(&mut anna, "Clara")?.checked()?.get("proof").is_none(), "one press lets a person in and proves nothing");
             }
         }
     }
@@ -191,11 +199,11 @@ fn two_people_with_one_link_are_one_question_and_no_automatic_payment() -> TestR
 fn nobody_is_taken_behind_a_locked_window_and_a_removed_person_proves_nothing() -> TestResult {
     let town = Town::new("locked-window")?;
     let (mut anna, _) = town.settle("Anna")?;
-    let link = share(&mut anna)?;
+    let link = share(&mut anna, "Anna")?;
     let (mut boris, _) = town.settle("Boris")?;
     anna.ok("host.window.suspend", json!({}))?;
     let before = town.letters();
-    add(&mut boris, &link)?;
+    add(&mut boris, &link, "Boris")?;
     wait_for("the request at the relay", || Ok(town.letters() > before))?;
     std::thread::sleep(Duration::from_secs(4));
     anna.ok("host.unlock", json!({"password":PASSWORD}))?;

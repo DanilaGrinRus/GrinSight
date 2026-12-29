@@ -128,3 +128,39 @@ fn upgrade_keeps_money_history_contacts_and_messages_through_crashes() -> TestRe
     assert_eq!((a.end()?.0, b.end()?.0), (0, 0));
     Ok(())
 }
+
+/// The first unlock gives a profile its book of contacts. Whoever goes back to
+/// the previous release finds a profile that opens, with no card of theirs in it.
+#[test]
+#[ignore = "needs the test host of the previous release and host-chain-stub beside it"]
+fn a_profile_with_a_prepared_book_opens_in_the_previous_release_and_here_again() -> TestResult {
+    let old = std::env::var("FLY_PREVIOUS_TEST_HOST").checked()?;
+    let t = Temp::new("prepared-book")?;
+    let unlock = |program: &str| -> TestResult<Proc> {
+        let mut host = Proc::start(program, &t.0, "a", None)?;
+        host.ok("host.unlock", json!({"password": PASSWORD}))?;
+        Ok(host)
+    };
+    let mut new = Proc::start(HOST_TEST, &t.0, "a", None)?;
+    new.ok("host.profile.create", json!({"password": PASSWORD, "network": "test"}))?;
+    new.ok("host.unlock", json!({"password": PASSWORD}))?;
+    let address = new.ok("paycore.address", json!({}))?;
+    assert_eq!(new.ok("host.contact_v2.list", json!({}))?["contacts"], json!([]));
+    assert_eq!(new.end()?.0, 0);
+    for _ in 0..2 {
+        let mut before = unlock(&old)?;
+        assert_eq!(before.ok("paycore.address", json!({}))?, address);
+        assert_eq!(before.ok("host.contact_v2.list", json!({"password": PASSWORD}))?["contacts"], json!([]));
+        let shown = before.ok("host.contact_v2.show", json!({"audience": "personal"}))?;
+        assert_eq!((&shown["state"], &shown["upgrade_required"]), (&json!("missing"), &json!(false)));
+        // the card that holds the place is offered to be issued anew, never as a link
+        let shown = before.ok("host.contact_v2.show", json!({"audience": "public"}))?;
+        assert!(shown["state"] != "ready" && shown.get("link").is_none(), "{shown}");
+        assert_eq!(before.end()?.0, 0);
+        let mut again = unlock(HOST_TEST)?;
+        assert_eq!(again.ok("paycore.address", json!({}))?, address);
+        assert_eq!(again.ok("host.contact_v2.list", json!({}))?["contacts"], json!([]));
+        assert_eq!(again.end()?.0, 0);
+    }
+    Ok(())
+}
