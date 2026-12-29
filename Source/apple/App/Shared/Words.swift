@@ -214,6 +214,7 @@ enum Say {
         case "transfer_other_wallet": return L("This copy is of another wallet: it does not fit these words. No wallet was made.")
         case "transfer_password": return L("A file password has at least 12 characters.")
         case "transfer_damaged": return L("The file is damaged: its length does not fit. It may be cut off or joined with something else.")
+        case "transfer_words_or_damaged": return L("The copy did not open: it is of another wallet, or the file was changed.")
         case "transfer_password_or_damaged": return L("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.")
         case "transfer_contents": return L("The file opened, but its contents do not pass the check of this version.")
         case "transfer_invalid": return L("The wallet could not verify all profile data. No file was saved.")

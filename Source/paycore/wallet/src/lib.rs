@@ -130,6 +130,9 @@ pub enum CoreError {
     /// The output this key and amount would make is already one of the
     /// wallet's outputs; it is not made a second time.
     RepeatedCommitment,
+    /// The owner has not written the recovery words down yet: without them
+    /// money taken now would be lost with the device.
+    WordsFirst,
 }
 
 impl From<CommitError> for CoreError {
@@ -319,6 +322,8 @@ pub struct OwnOutput {
     /// The `n` of a standard path `m/0/0/n`: the key number other wallets
     /// show for it too.
     pub key_index: Option<u32>,
+    /// It was spent before and is on the chain again; spent first.
+    pub returned: bool,
 }
 
 /// Fingerprint of the canonical JSON preparation parameters under a client intent id.
@@ -408,7 +413,20 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Payments whose kernel was looked for there to the end. In memory, as
     /// above ([`Core::set_history_checked`]).
     history_checked: std::collections::BTreeSet<OpId>,
+    /// While it says so, nothing is taken: see [`Core::may_receive`]. The host
+    /// opens it once the profile says that the words are written down.
+    words_due: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Keys for replies without a record; read from the folder when first needed.
+    automatic_keys: std::sync::Mutex<Option<fly_paycore_keys::automatic::AutomaticKeys>>,
 }
+
+/// The blocks of key numbers taken for replies without a record. Earlier
+/// versions do not know the file and leave it alone.
+const AUTOMATIC_KEYS: &str = "automatic-keys";
+const AUTOMATIC_ENTRY: u64 = fly_paycore_keys::automatic::ENTRY as u64;
+/// A reply without a record is refused for now: its key could not be written
+/// down. The request is as good as before and can be answered later.
+pub const NO_KEY_RECORD: &str = "the record of automatic keys cannot be written";
 
 /// The wallet state a snapshot and the frames after it make: the single
 /// path from files to state, shared by [`Core::open`] and the golden-journal
@@ -744,6 +762,7 @@ mod repeated_commitment {
             bound: false,
             spent: None,
             old: false,
+            returned: false,
         };
         core.st.outputs.insert(state::hex(&commit.0), rec);
         Ok(())
@@ -753,26 +772,39 @@ mod repeated_commitment {
     fn a_planted_match_is_refused_and_nothing_is_written() -> Result<(), String> {
         let sim = Sim::new();
         let mut core = wallet(&sim)?;
-        let (branch, index) = core.st.branch.peek().ok_or("no branch")?;
-        let next = KeyPath::Branch { account: 0, branch, index }.to_identifier();
-        plant(&mut core, &next, GRIN)?;
-        let drafts = core.st.drafts.len();
-        // the invoice would make exactly the planted output
-        assert_eq!(core.invoice_issue(GRIN, None).err(), Some(CoreError::RepeatedCommitment));
-        // nothing was handed out: the same path is still next, no draft
-        assert_eq!(core.st.branch.peek(), Some((branch, index)));
-        assert_eq!(core.st.drafts.len(), drafts);
-        // another amount makes another commitment and goes through
+        // an invoice is on no chain yet, and its output is not made twice
         core.invoice_issue(2_000_000_000, None).map_err(|e| format!("{e:?}"))?;
-        assert_ne!(core.st.branch.peek(), Some((branch, index)));
-        // that invoice is on no chain yet, and its output is not made twice
-        assert_eq!(core.refuse_known_commitment(&next, 2_000_000_000), Err(CoreError::RepeatedCommitment));
+        let key = core.st.drafts.values().next().ok_or("no draft")?.key_id.clone();
+        assert!(core.st.key_known(&key));
+        let key = Identifier::from_bytes(&key);
+        assert_eq!(core.refuse_known_commitment(&key, 2_000_000_000), Err(CoreError::RepeatedCommitment));
+        assert_eq!(core.refuse_known_commitment(&key, GRIN), Ok(()));
 
         // the same check covers a stateless key
         let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();
         plant(&mut core, &stateless, GRIN)?;
         assert_eq!(core.refuse_known_commitment(&stateless, GRIN), Err(CoreError::RepeatedCommitment));
         assert_eq!(core.refuse_known_commitment(&stateless, 3_000_000_000), Ok(()));
+        Ok(())
+    }
+
+    /// Closed for receiving, the wallet neither signs, nor writes, nor tells
+    /// its address, and the same calls work once the words are written down.
+    #[test]
+    fn nothing_is_received_before_the_words_are_written_down() -> Result<(), String> {
+        let sim = Sim::new();
+        let mut core = wallet(&sim)?;
+        let due = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        core.close_receiving_while(due.clone());
+        let closed = || Err(CoreError::WordsFirst);
+        assert_eq!(core.invoice_issue(GRIN, None).map(|_| ()), closed());
+        assert_eq!(core.receive_addresses().map(|_| ()), closed());
+        assert_eq!(core.request_issue(GRIN, "tgrin1").map(|_| ()), closed());
+        assert_eq!(core.receive_payout(b"", 1).map(|_| ()), closed());
+        assert!(core.st.drafts.is_empty());
+        due.store(false, std::sync::atomic::Ordering::SeqCst);
+        core.receive_addresses().map_err(|e| format!("{e:?}"))?;
+        core.invoice_issue(GRIN, None).map_err(|e| format!("{e:?}"))?;
         Ok(())
     }
 

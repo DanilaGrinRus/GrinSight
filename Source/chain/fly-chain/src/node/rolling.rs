@@ -382,7 +382,7 @@ impl Node {
                 store.finish().ok_or(BlocksError::State)
             },
             &self.chain,
-            self.ranges.heights(),
+            self.gpu_point.heights(),
         );
         match opened {
             Ok(follow) => {
@@ -437,10 +437,10 @@ impl Node {
             return;
         }
         roll.transfer.sums();
-        if self.gpu_point.pair_required() {
+        if self.gpu_point.required() {
             let (Some(old), Some(pair)) = (self.follow.as_ref(), self.active_boundary()) else { return };
             let Some(verified) = old.live().tally() else { return };
-            let Some(origin_k) = pair.raw_excess() else { return };
+            let origin_k = pair.excess();
             let anchor = pair.header().clone();
             let origin = &anchor;
             let compare_base = base >= origin.height;
@@ -506,6 +506,6 @@ impl Node {
         self.blocks_note = None;
         self.again_from = None;
         self.roll_retry = None;
-        if !keep_previous && !self.gpu_point.pair_required() { self.retire_superseded(&dir); }
+        if !keep_previous && !self.gpu_point.required() { self.retire_superseded(&dir); }
     }
 }

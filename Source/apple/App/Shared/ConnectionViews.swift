@@ -190,7 +190,7 @@ struct ConnectionView: View {
                 troubles
                 Button(L("Problems") + (session.troubles.active > 0 ? " · " + String(session.troubles.active) : "")) { session.sheet = .troubles }
                 Button(L("Grin peers")) { session.sheet = .peers }
-                Button(L("Proof checkpoints")) { session.sheet = .points }
+                Button(L("Point of the chain")) { session.sheet = .points }
             }
             Section(L("Search for old money")) {
                 Hint(L("Looks through the chain for coins of these words that this wallet does not know yet."))

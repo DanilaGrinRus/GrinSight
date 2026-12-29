@@ -13,11 +13,11 @@ import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { BearPeers, PeerRow } from "bear-peers.slint";
 import { GszkrPanel } from "gszkr.slint";
-import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets } from "theme.slint";
+import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets, CopyItself } from "theme.slint";
 import { PathLine, OpLine } from "pages.slint";
 import { Sheet } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
-import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard } from "connection.slint";
+import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard, TorQuestion } from "connection.slint";
 import { Welcome } from "welcome.slint";
 import { Commands, CommandPanel, FlowRail, CommandLine, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -26,12 +26,13 @@ import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
 import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
-import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
+import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
+import { Meet } from "meet.slint";
 import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
@@ -459,6 +460,7 @@ export component Dashboard inherits Rectangle {
     private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
     private property <string> one-word: root.state-note != "" ? root.state-note
         : root.active-problems > 0 ? @tr("There are problems")
+        : ConnectionCheck.searching ? @tr("Looking for Tor")
         : root.settled ? @tr("Everything works") : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
@@ -670,11 +672,9 @@ export component Dashboard inherits Rectangle {
                             // The money stays where it is: no spare height between its lines
                             alignment: start;
                             HorizontalLayout {
-                                alignment: start;
                                 spacing: 10px;
                                 Muted { text: @tr("Available"); vertical-alignment: center; }
                                 BalanceEye { width: 32px; }
-                                Rectangle { horizontal-stretch: 1; }
                                 flow-details := Btn {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
@@ -688,6 +688,8 @@ export component Dashboard inherits Rectangle {
                                         if root.phone-details { people-scroll.content-y = 0px; }
                                     }
                                 }
+                                // a scene with no room beside the amount is played here
+                                flow-above := Rectangle { horizontal-stretch: 1; min-width: 0px; }
                             }
                             HorizontalLayout {
                                 spacing: 12px;
@@ -697,12 +699,13 @@ export component Dashboard inherits Rectangle {
                                     color: Theme.text;
                                     font-weight: 500;
                                     // Shrink long balances rather than ellipsizing a monetary amount.
-                                    font-size: min(64px, max(12px, (feed-pane.money-space - 50px) * 1.43 / max(1, self.text.character-count)));
+                                    font-size: min(64px, max(12px, (feed-pane.money-space - (Money.has-parts ? 134px : 50px)) * 1.43 / max(1, self.text.character-count)));
                                     vertical-alignment: center;
                                 }
                                 VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; flow-unit := GrinSign { x: Scene.shake; y: Scene.hop; size: 34px; tint: Theme.muted; } } }
                                 HeldToggle {}
-                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px); } }
+                                VerticalLayout { alignment: center; flow-scene := SyncScene { reach: Money.has-parts ? 0px : 32px; room: feed-pane.money-space - flow-balance.preferred-width - 70px - (Money.has-parts ? 50px : 0px);
+                                    above: { x: flow-above.absolute-position.x, y: flow-above.absolute-position.y + (flow-above.height - 36px) / 2 }; above-room: flow-above.width; } }
                             }
                             rate-row := HorizontalLayout {
                                 min-height: 24px; spacing: 8px;
@@ -872,6 +875,8 @@ export component Dashboard inherits Rectangle {
                                 ack-retired-point => { root.ack-retired-point(); }
                             }
                             if ConnectionCheck.has-card: ConnectionSetupCard {}
+                            if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card: TorQuestion {}
+                            if CopyItself.remind && ConnectionCheck.tor-word == 0: CopyReminder { choose => { root.open(28); } }
                             if ConnectionCheck.offer != "": Card {
                                 VerticalLayout { padding: 12px; ConnectionReturnOffer {} }
                             }
@@ -882,6 +887,7 @@ export component Dashboard inherits Rectangle {
                                 make-key => { root.make-identity(); }
                                 add-contact => { root.open(6); }
                                 receive => { InvoiceFor.name = ""; root.open(4); }
+                                connection => { ConnectionCheck.center-open = true; }
                             }
                             if Marketplace.board-available && (Marketplace.unseen > 0 || root.flow-kind == 4) && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
                                 title: Marketplace.unseen > 0 ? @tr("Replies to your listings: {}", Marketplace.unseen) : @tr("No new replies to your listings");
@@ -959,7 +965,7 @@ export component Dashboard inherits Rectangle {
                                 auto-on: root.auto-on;
                                 auto-known: root.auto-known;
                                 make-identity => { root.make-identity(); }
-                                show-contact-card => { root.open(23); }
+                                show-contact-card => { Meet.show(); }
                                 network-settings => { root.tor-options(); }
                                 set-auto(v) => { root.set-auto(v); }
                                 with-sync-link: true;
@@ -995,9 +1001,9 @@ export component Dashboard inherits Rectangle {
                                     { sign: Icons.key, name: @tr("My address, key and backup") }
                                 ]: IconBtn {
                                     sign: action.sign; glyph-size: i == 0 ? 22px : 18px; says: action.name;
-                                    width: 34px; border-width: 0px;
+                                    width: 34px; border-color: transparent;
                                     ink: self.hover || (i == 1 && Groups.unread > 0) ? Theme.accent : Theme.muted;
-                                    background: self.hover ? Theme.soft : transparent;
+                                    paint: self.hover ? Theme.soft : transparent;
                                     clicked => {
                                         if i == 1 { Groups.view = 0; Groups.open = true; }
                                         else { root.open(i == 0 ? 14 : 27); }
@@ -1006,7 +1012,7 @@ export component Dashboard inherits Rectangle {
                                 flow-add-contact := IconBtn {
                                     width: 34px; sign: Icons.plus; says: @tr("Add a contact");
                                     ink: Theme.accent; border-color: Theme.accent.with-alpha(0.26);
-                                    background: Theme.accent.with-alpha(self.hover ? 0.2 : 0.09);
+                                    paint: Theme.accent.with-alpha(self.hover ? 0.2 : 0.09);
                                     clicked => { root.open(6); }
                                 }
                             }
@@ -1228,6 +1234,8 @@ export component Dashboard inherits Rectangle {
                 width: root.width - 24px;
                 if root.in-main && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
+                if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card && root.in-main: TorQuestion {}
+                if CopyItself.remind && ConnectionCheck.tor-word == 0 && root.in-main: CopyReminder { choose => { root.open(28); } }
                 spacing: 10px;
                 alignment: start;
                 if root.phone-tab == 0: BalanceSurface {
@@ -1251,13 +1259,16 @@ export component Dashboard inherits Rectangle {
                             phrase-label: root.phrase-label;
                             identity-made: root.identity-made;
                             make-identity => { root.make-identity(); }
-                            show-contact-card => { root.open(23); }
+                            show-contact-card => { Meet.show(); }
                         }
                         if root.phone-details: BalanceTools { open(n) => { root.open(n); } }
-                        HorizontalLayout {
+                        pay-row := HorizontalLayout {
                             spacing: 8px;
-                            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
-                            Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            // A new wallet has nothing to send: receiving comes first
+                            private property <bool> fresh: Settings.first-steps-due && root.ops.length == 0;
+                            if pay-row.fresh: Btn { kind: primary; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            Btn { kind: pay-row.fresh ? BtnKind.outline : BtnKind.primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
+                            if !pay-row.fresh: Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
                         }
                         // A finished check is said once, by the word above the card.
@@ -1295,6 +1306,7 @@ export component Dashboard inherits Rectangle {
                     make-key => { root.make-identity(); }
                     add-contact => { root.open(6); }
                     receive => { InvoiceFor.name = ""; root.open(4); }
+                    connection => { ConnectionCheck.center-open = true; }
                 }
                 if root.in-main && root.compact-nav && root.contacts.length == 0 && Marketplace.board-available: Card {
                     VerticalLayout {
@@ -1353,7 +1365,7 @@ export component Dashboard inherits Rectangle {
                     auto-on: root.auto-on;
                     auto-known: root.auto-known;
                     make-identity => { root.make-identity(); }
-                    show-contact-card => { root.open(23); }
+                    show-contact-card => { Meet.show(); }
                     network-settings => { root.tor-options(); }
                     set-auto(v) => { root.set-auto(v); }
                 }
@@ -1380,6 +1392,7 @@ export component Dashboard inherits Rectangle {
             sent: root.thread-state.sent;
             error: root.thread-state.error;
             can-write: root.thread-state.can-write;
+            auto-on: root.auto-on;
             payments: root.contact-payments;
             payment-action(key, action) => { root.contact-payment-action(key, action); }
             open(n) => { root.open(n); }

@@ -171,6 +171,24 @@ impl State {
             .max()
     }
 
+    /// Whether a new block holds an output on a drawn key with a record, which
+    /// no record of this wallet explains: another wallet of the same words made
+    /// it. A wallet that was restored, or went back to an older copy, may have
+    /// lost the record itself, so it does not say so.
+    pub(crate) fn given_out_elsewhere(&self, found: &[FoundOut]) -> bool {
+        self.old.is_none() && self.branch.branches().len() == 1
+            && found.iter().any(|o| {
+                own_path(&o.key_id).is_some_and(|path| path.is_drawn()) && !self.commitment_known(&o.commit)
+            })
+    }
+
+    /// Whether an output seen on the chain or a record of the wallet has this key.
+    pub(crate) fn key_known(&self, key_id: &[u8]) -> bool {
+        self.outputs.values().any(|o| o.key_id == key_id)
+            || self.drafts.values().any(|d| d.key_id == key_id)
+            || self.sends.values().any(|s| s.change.as_ref().is_some_and(|(key, _, _)| key == key_id))
+    }
+
     /// Whether an output with this commitment was seen on the chain, or was
     /// already promised in one of the wallet's own records.
     pub(crate) fn commitment_known(&self, commit: &[u8]) -> bool {

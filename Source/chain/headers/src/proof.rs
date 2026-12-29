@@ -23,6 +23,7 @@ use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::merkle_proof::MerkleProof;
 use grin_core::core::pmmr;
 use grin_core::core::BlockHeader;
+use grin_core::global;
 use grin_core::pow::{self, Difficulty};
 
 mod stream;
@@ -144,10 +145,23 @@ pub fn verify_sample_run(run: &[BlockHeader]) -> Result<(), Why> {
         }
     }
     for one in run {
-        // the first block has no proof of work to check
-        if one.height > 0 && pow::verify_size(one).is_err() {
+        if one.height == 0 {
+            // the first block has no proof of work to check: it is the one
+            // everybody knows, or none
+            let net = [Net::Main, Net::Test, Net::Automated].into_iter()
+                .find(|net| net.chain_type() == global::get_chain_type()).ok_or(Why::Run)?;
+            // field by field: the hash of a header covers only its solution
+            if one != &crate::genesis::genesis(net) {
+                return Err(Why::Run);
+            }
+        } else if pow::verify_size(one).is_err() {
             return Err(Why::Pow);
+        } else {
+            rules::check_any_era(one).map_err(Why::Header)?;
         }
+    }
+    for (before, after) in run.iter().zip(run.iter().skip(1)) {
+        rules::linked_work(before, after).map_err(Why::Header)?;
     }
     // from the fourth hard fork on: this crate's own check, the one a header passes on its way into the wallet
     if let [.., older, prev, last] = run {
@@ -582,5 +596,30 @@ mod sampling_assumptions_tests {
         assert_eq!(sampled_work_lower_bound_bps(POINTS), Some(8_095));
         assert_eq!(sampled_work_lower_bound_bps(419), Some(8_091));
         assert_eq!(sampled_work_lower_bound_bps(422), Some(8_103));
+    }
+}
+
+#[cfg(test)]
+mod first_block_tests {
+    use super::*;
+
+    /// A run that begins with the first block must begin with the real one:
+    /// it carries no proof of work that would show a made-up one.
+    #[test]
+    fn a_run_from_another_first_block_is_refused() {
+        Net::Main.enter();
+        let real = grin_core::genesis::genesis_main().header;
+        let next = |first: &BlockHeader| {
+            let mut header = first.clone();
+            header.height = 1;
+            header.prev_hash = first.hash();
+            header.timestamp += std::time::Duration::from_secs(60);
+            header
+        };
+        let mut other = real.clone();
+        other.timestamp += std::time::Duration::from_secs(1);
+        assert_eq!(verify_sample_run(&[other.clone(), next(&other)]), Err(Why::Run));
+        // the real one passes this check and stops at the invented second block
+        assert_eq!(verify_sample_run(&[real.clone(), next(&real)]), Err(Why::Pow));
     }
 }

@@ -48,7 +48,11 @@ extension Say {
         case "branch_budget":
             return (L("This wallet has opened many key branches"), L("More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."))
         case "keys_elsewhere":
-            return (L("These words are used in another wallet too"), L("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."))
+            return (L("These words are used in another wallet too"), L("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."))
+        case "coin_returned":
+            return (L("A coin you had spent is back"), L("A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."))
+        case "copy_stopped":
+            return (L("The copy of your contacts is not renewed"), L("For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."))
         case "auto_receive_setup":
             return (L("Automatic receive could not be enabled"), L("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually."))
         case "address_quiet":
@@ -204,7 +208,7 @@ struct TroublesView: View {
             HStack {
                 Text(said.title).fontWeight(entry.open ? .semibold : .regular)
                 Spacer()
-                Text(entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(Paint.muted)
+                Text(entry.mending ? L("{} · the wallet is fixing it", when) : entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(Paint.muted)
             }
             if entry.open {
                 Hint(said.help)

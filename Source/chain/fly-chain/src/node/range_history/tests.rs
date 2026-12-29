@@ -1,8 +1,17 @@
 use super::*;
 use fly_paycore_chain_port::OutputFact;
 use grin_core::core::hash::Hash;
-use grin_rangeproof_verify::open_point;
 use std::io;
+
+/// The outputs of a `.gsrpoint` file. Its receipt is of RISC Zero 3.1.0 and is
+/// not looked at: only the outputs next to it are of use to the tests.
+pub(in crate::node::range_history) fn outputs_of(file: &[u8]) -> Continuation {
+    let word = |at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+    let end = 12 + word(8);
+    let body = end + 4 + word(end);
+    let state = file[12 + 8 + 184..12 + 8 + 328].try_into().unwrap();
+    Continuation::from_authenticated(state, &file[end + 4..body], &file[body..]).unwrap()
+}
 
 #[test]
 fn every_order_requires_actual_coverage() {
@@ -19,14 +28,12 @@ fn every_order_requires_actual_coverage() {
 }
 
 #[test]
-fn optional_damage_is_reported_but_damaged_policy_never_downgrades() -> io::Result<()> {
+fn a_damaged_policy_never_downgrades() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    std::fs::write(root.join("range-pending-v1.gsrpoint"), b"bad")?;
     let open = Ranges::open(root);
     assert_eq!(open.policy, Policy::Optional);
-    assert_eq!(open.reason, "m6_invalid");
-    assert!(open.current.is_none() && open.staged.is_none() && open.bound.is_none());
+    assert!(open.current.is_none() && open.bound.is_none());
     let config = root.join("range-policy-v1.txt");
     std::fs::write(&config, b"requi")?;
     assert_eq!(Ranges::open(root).policy, Policy::Damaged);
@@ -39,24 +46,35 @@ fn optional_damage_is_reported_but_damaged_policy_never_downgrades() -> io::Resu
     Ok(())
 }
 
+/// The outputs change with the point and are bound anew each time.
+#[test]
+fn the_outputs_always_belong_to_the_point_in_force() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut ranges = Ranges::open(dir.path());
+    let point = Boundary::unproved();
+    ranges.follow_point(Some(&point));
+    let had = ranges.current.as_ref().map(|c| (c.tip, c.digest));
+    assert_eq!(had, Some((tip(point.header()), point.digest())));
+    assert_eq!(ranges.current.as_ref().map(|c| c.check_header(Net::Main, point.header())), Some(Ok(())));
+    ranges.follow_point(Some(&point));
+    assert_eq!(ranges.current.as_ref().map(|c| (c.tip, c.digest)), had);
+    ranges.follow_point(None);
+    assert!(ranges.current.is_none() && ranges.bound.is_none());
+    Ok(())
+}
+
 #[test]
 fn synthetic_roots_need_the_exact_selected_header_and_bitmap(
 ) -> Result<(), Box<dyn std::error::Error>> {
     Net::Test.enter();
-    let point = open_point(SAMPLE)?;
+    let point = outputs_of(SAMPLE);
     let mut header = grin_core::genesis::genesis_test().header;
     header.version.0 = 3;
     header.height = 42;
     header.output_mmr_size = point.outputs().output_mmr_size();
     header.output_root = Hash::from_vec(&point.outputs().output_root());
     header.range_proof_root = Hash::from_vec(&point.outputs().range_proof_root());
-    let candidate = Candidate {
-        verify_ms: 0,
-        net: Net::Test,
-        tip: tip(&header),
-        point,
-        bytes: Vec::new(),
-    };
+    let candidate = Candidate { net: Net::Test, tip: tip(&header), outputs: Arc::new(point), digest: [0; 32] };
     assert_eq!(candidate.check_header(Net::Test, &header), Ok(()));
     assert_eq!(candidate.check_header(Net::Main, &header), Err("m6_branch"));
     assert!(candidate
@@ -91,19 +109,19 @@ fn synthetic_roots_need_the_exact_selected_header_and_bitmap(
         Err("m6_header_roots")
     );
     let mut bitmap = Bitmap::new();
-    for leaf in 0..candidate.point.outputs().leaves() {
-        if candidate.point.covers(leaf) {
+    for leaf in 0..candidate.outputs().outputs().leaves() {
+        if candidate.outputs().covers(leaf) {
             bitmap.add(u32::try_from(leaf)?);
         }
     }
-    assert!(matches_bitmap(&candidate.point, &bitmap));
+    assert!(matches_bitmap(candidate.outputs(), &bitmap));
     let first = bitmap
         .minimum()
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
     bitmap.remove(first);
-    assert!(!matches_bitmap(&candidate.point, &bitmap));
-    bitmap.add(u32::try_from(candidate.point.outputs().leaves())?);
-    assert!(!matches_bitmap(&candidate.point, &bitmap));
+    assert!(!matches_bitmap(candidate.outputs(), &bitmap));
+    bitmap.add(u32::try_from(candidate.outputs().outputs().leaves())?);
+    assert!(!matches_bitmap(candidate.outputs(), &bitmap));
     Ok(())
 }
 
@@ -142,7 +160,6 @@ fn native_batch_checks_the_first_leaf_and_rejects_one_damaged_proof() -> io::Res
 #[test]
 #[ignore = "read-only public GRINRPD1 dump for the selected H1 header"]
 fn public_m6_native_h1() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::node::zerorisk::{VerifiedPair, RELEASE_KERNELS, RELEASE_RECEIPT};
     use fly_chain_state::{chunks::Chunks, mmr::Builder};
     use grin_core::{
         core::{pmmr, OutputFeatures, OutputIdentifier},
@@ -163,7 +180,7 @@ fn public_m6_native_h1() -> Result<(), Box<dyn std::error::Error>> {
     const EARLY: u64 = 1_516_976;
     const WORKERS: usize = 4;
     let began = Instant::now();
-    let pair = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+    let pair = Boundary::unproved();
     let header = pair.header();
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
     let path = std::env::var_os("GRINSIGHT_M6_PUBLIC").ok_or_else(invalid)?;
@@ -324,118 +341,49 @@ fn public_m6_native_h1() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!((ordinary, coinbase, early_leaves), (9_919, 958, 3_389));
     assert!(bitmap.contains(0));
     println!("native H={} PMMR + bitmap + SHA256 OK leaves={leaves} spent_subtrees={pruned} verified={checked} first_leaf=live pre-HF1 ordinary={ordinary} coinbase={coinbase} first_262079_leaves={early_leaves} workers={WORKERS} elapsed_ms={}",header.height,began.elapsed().as_millis());
-    // An optional second input, never replaced by the synthetic receipt.
-    // Supplying a path makes the comparison mandatory for this run.
-    if let Some(path) = std::env::var_os("GRINSIGHT_M6_H1_POINT") {
-        let mut data = Vec::new();
-        let limit = u64::try_from(grin_rangeproof_verify::MAX_POINT_BYTES)?;
-        File::open(path)?
-            .take(limit.saturating_add(1))
-            .read_to_end(&mut data)?;
-        let candidate = Candidate {
-            verify_ms: 0,
-            net: Net::Main,
-            tip: tip(header),
-            point: open_point(&data)?,
-            bytes: data,
-        };
-        assert_eq!(candidate.check_header(Net::Main, header), Ok(()));
-        assert!(matches_bitmap(&candidate.point, &bitmap));
-        println!(
-            "M6 final point H={} verified against M3/M5 and native state sha256={:x}",
-            header.height,
-            Sha256::digest(&candidate.bytes)
-        );
-    } else {
-        println!("M6 final point NOT VERIFIED (GRINSIGHT_M6_H1_POINT unset)");
-    }
+    // The same set of outputs, counted from the dump and named by the point.
+    let candidate = Candidate::of(&pair);
+    assert_eq!(candidate.check_header(Net::Main, header), Ok(()));
+    assert!(matches_bitmap(candidate.outputs(), &bitmap));
     Ok(())
 }
 
 /// Uses the same selected chain and recovered block journal as the sums gate.
 pub(in crate::node) fn check_release_import(chain: &HeaderChain, follow: &Follow) {
-    crate::node::gszkr::replay::check_range(chain, follow).unwrap();
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path();
-    let context = root.join("range-pending-v1.txt");
-    let slot = root.join("range-current-v1.bin");
-    let r = crate::node::zerorisk::HEIGHT;
+    let point = Boundary::unproved();
+    let r = point.header().height;
     let mut old = Old::new();
     for required in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         if required {
             std::fs::write(root.join("range-policy-v1.txt"), "required").unwrap();
         }
-        let mut automatic = Ranges::for_node(root, Net::Main);
-        assert_eq!(automatic.status(chain, Some(follow)).receipt_height, None);
-        assert_eq!(automatic.ready(chain, Some(follow)), !required);
-        assert!(automatic.heights().contains(&Some(r)));
-        automatic.tick(chain, follow, &mut old, Instant::now());
-        assert_eq!(
-            automatic.status(chain, Some(follow)).receipt_height,
-            Some(r)
-        );
-        assert!(automatic.ready(chain, Some(follow)));
-        assert!(automatic.accepts_remote());
-        assert!(!slot.exists() && !context.exists());
+        // twice: nothing about the outputs is kept over a restart
+        for _ in 0..2 {
+            let mut ranges = Ranges::open(root);
+            assert_eq!(ranges.ready(chain, Some(follow)), !required);
+            ranges.follow_point(Some(&point));
+            assert_eq!(ranges.status(chain, Some(follow)).receipt_height, None);
+            ranges.tick(chain, follow, &mut old, Instant::now());
+            assert_eq!(ranges.status(chain, Some(follow)).receipt_height, Some(r));
+            assert!(ranges.ready(chain, Some(follow)));
+            assert!(ranges.may_roll(chain, Some(follow), r));
+            assert_eq!(ranges.may_roll(chain, Some(follow), r + 1), !required);
+            ranges.follow_point(None);
+            assert_eq!(ranges.ready(chain, Some(follow)), !required);
+        }
     }
-    println!("M6 automatic compatible binding and required restart OK");
-    let missing = Ranges::open(root);
-    assert!(!missing.ready(chain, Some(follow)));
-    std::fs::write(&context, "bundled-4149868").unwrap();
-    let mut ranges = Ranges::open(root);
-    assert!(!ranges.ready(chain, Some(follow)));
-    let point = ranges.staged.as_ref().unwrap();
-    assert_eq!(point.tip, tip(&chain.header_at(r).unwrap().unwrap()));
+    let candidate = Candidate::of(&point);
+    assert_eq!(candidate.tip, tip(&chain.header_at(r).unwrap().unwrap()));
     let live = follow.live();
     let bitmap = live.bitmap_at(r).unwrap();
     assert_eq!(bitmap.cardinality(), 354151);
-    // Same real map and receipt, modeled archive boundaries.
-    assert_eq!(point.check_state(r, r, |_| Some(bitmap.clone())), Ok(()));
-    assert_eq!(
-        point.check_state(r + 1, r + 1, |_| Some(bitmap.clone())),
-        Err("m6_before_archive")
-    );
-    assert_eq!(
-        point.check_state(r - 1, r - 1, |_| None),
-        Err("m6_waiting_blocks")
-    );
-    assert_eq!(
-        point.check_state(r, r, |_| Some(live.bitmap().clone())),
-        Err("m6_bitmap")
-    );
+    // Same real map and point, modeled archive boundaries.
+    assert_eq!(candidate.check_state(r, r, |_| Some(bitmap.clone())), Ok(()));
+    assert_eq!(candidate.check_state(r + 1, r + 1, |_| Some(bitmap.clone())), Err("m6_before_archive"));
+    assert_eq!(candidate.check_state(r - 1, r - 1, |_| None), Err("m6_waiting_blocks"));
+    assert_eq!(candidate.check_state(r, r, |_| Some(live.bitmap().clone())), Err("m6_bitmap"));
     assert!(follow.base() < r);
-    ranges.tick(chain, follow, &mut old, Instant::now());
-    assert!(ranges.ready(chain, Some(follow)));
-    assert_eq!(ranges.status(chain, Some(follow)).receipt_height, Some(r));
-    assert!(ranges.may_roll(chain, Some(follow), r));
-    assert!(!ranges.may_roll(chain, Some(follow), r + 1));
-    std::fs::remove_file(context).unwrap();
-    let mut restarted = Ranges::open(root);
-    assert!(!restarted.ready(chain, Some(follow)));
-    restarted.tick(chain, follow, &mut old, Instant::now());
-    assert!(restarted.ready(chain, Some(follow)));
-    let mut bytes = std::fs::read(&slot).unwrap();
-    bytes[500] ^= 1;
-    std::fs::write(&slot, bytes).unwrap();
-    let mut corrupt = Ranges::for_node(root, Net::Main);
-    corrupt.tick(chain, follow, &mut old, Instant::now());
-    assert!(!corrupt.ready(chain, Some(follow)));
-    assert_eq!(corrupt.status(chain, Some(follow)).reason, "m6_invalid");
-    println!("M6 required R>A verified from actual journal, restart/rollback guard and corrupted seal OK");
-}
-
-#[test]
-fn automatic_receipt_respects_network_manual_native_and_damage() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
-    let root = dir.path();
-    assert!(Ranges::for_node(root, Net::Test).current.is_none());
-    std::fs::write(root.join("range-pending-v1.txt"), "bad")?;
-    assert!(Ranges::for_node(root, Net::Main).current.is_none());
-    let dir = tempfile::tempdir()?;
-    let root = dir.path();
-    std::fs::write(root.join("range-policy-v1.txt"), "native")?;
-    assert!(Ranges::for_node(root, Net::Main).current.is_none());
-    std::fs::write(root.join("range-policy-v1.txt"), "required")?;
-    assert_eq!(Ranges::for_node(root, Net::Main).policy, Policy::Damaged);
-    Ok(())
+    println!("the outputs of the point match the replayed state at {r}");
 }

@@ -293,7 +293,7 @@ extension Say {
         case "immature": words = L("a block reward that cannot be spent yet")
         default: words = L("cannot be spent now")
         }
-        return (coin.height.map { L("block {}", spaced($0)) + " · " } ?? "") + words
+        return (coin.height.map { L("block {}", spaced($0)) + " · " } ?? "") + words + (coin.returned ? " · " + L("came back after it was spent") : "")
     }
 }
 
@@ -320,7 +320,7 @@ struct CoinsView: View {
                     Toggle(isOn: Binding(get: { picked.contains(coin.commit) }, set: { on in if on { picked.insert(coin.commit) } else { picked.remove(coin.commit) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coin.amountText + " GRIN").monospacedDigit()
-                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "")).font(.caption).foregroundStyle(Paint.muted)
+                            Text(Say.coin(coin) + (coin.standard == false ? " · " + L("only in GrinSight") : "") ).font(.caption).foregroundStyle(Paint.muted)
                         }
                     }
                     .disabled(!coin.canBeSpent || coin.kept || plan != nil)
@@ -421,10 +421,14 @@ struct CopiesView: View {
     @State private var checkPassword = ""
     @State private var found: Wallet.Copy?
     @State private var checkError = ""
+    @State private var own: Wallet.OwnCopy?
+    @State private var ownError = ""
 
     var body: some View {
         Form {
-            Section(L("Save a copy")) {
+            // a phone has no folder of the owner for the wallet to write into yet
+            if !Platform.isPhone, let own, own.available { Section(L("By itself")) { byItself(own) } }
+            Section(!Platform.isPhone && own?.available == true ? L("With a password") : L("Save a copy")) {
                 Hint(L("Coins are not in the file: they are restored from the recovery words."))
                 if let note = Platform.backupNote { Hint(note) }
                 PasswordField(L("Password of this wallet"), text: $wallet)
@@ -442,7 +446,11 @@ struct CopiesView: View {
                     Spacer()
                     Button(L("Choose the file")) { Task { if let path = await Platform.chooseFile(ending: "gst") { checkPath = path; found = nil } } }
                 }
-                PasswordField(L("File password"), text: $checkPassword)
+                if Wallet.opensByWords(checkPath) {
+                    Hint(L("This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."))
+                } else {
+                    PasswordField(L("File password"), text: $checkPassword)
+                }
                 ErrorLine(text: checkError)
                 if let found { result(found) }
                 WorkButton(L("Check"), prominent: false) { await check() }
@@ -450,6 +458,42 @@ struct CopiesView: View {
             BookSections()
         }
         .themedForm()
+        .task {
+            while !Task.isCancelled, !session.ended {
+                if let now = try? await session.wallet.ownCopy() { own = now }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    @ViewBuilder private func byItself(_ copy: Wallet.OwnCopy) -> some View {
+        Hint(L("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."))
+        Hint(L("Whoever has both this file and your words reads your messages too. Keep them apart."))
+        if !copy.folder.isEmpty {
+            Text(copy.at.map { L("Last renewed: {}", Words.date($0, time: true)) } ?? L("The first copy is being made.")).fontWeight(.semibold)
+            Text(copy.folder).font(.caption).foregroundStyle(Paint.muted).textSelection(.enabled)
+            if let problem = copy.problem { Hint(Say.copyProblem(problem)) }
+            if let kept = copy.kept { Hint(L("The folder held a newer copy than this wallet knew of. It is kept there as {}.", kept)) }
+        }
+        ErrorLine(text: ownError)
+        WorkButton(copy.folder.isEmpty ? L("Choose a folder") : L("Choose another folder"), prominent: copy.folder.isEmpty) {
+            guard let folder = await Platform.chooseFolder() else { return }
+            await keep(in: folder)
+        }
+        if !copy.folder.isEmpty { WorkButton(L("Stop renewing the copy"), prominent: false) { await keep(in: nil) } }
+    }
+
+    private func keep(in folder: String?) async {
+        do {
+            own = try await session.wallet.keepCopy(in: folder)
+            ownError = ""
+        } catch {
+            switch (error as? HostError)?.name {
+            case "transfer_path": ownError = L("This folder does not suit: choose one on this computer, outside the wallet folders.")
+            case "words_first": ownError = L("Write down the 24 words first: they open the copy.")
+            default: ownError = Say.error(error)
+            }
+        }
     }
 
     private var lastCopy: String {
@@ -468,6 +512,7 @@ struct CopiesView: View {
         }
         Hint(L("Made {}", Words.date(copy.made, time: true)))
         Hint(L("Contacts: {} · messages: {} · payments: {} · groups: {}", String(copy.contacts), String(copy.messages), String(copy.payments), String(copy.groups)))
+        if copy.unfinished > 0 { Hint(L("Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again.", String(copy.unfinished))) }
     }
 
     private func save() async {
@@ -515,5 +560,17 @@ struct CopiesView: View {
             found = copy
             session.checked(copy: copy)
         } catch { checkError = Say.error(error) }
+    }
+}
+
+extension Say {
+    static func copyProblem(_ code: String) -> String {
+        switch code {
+        case "copy_folder": return L("The folder cannot be reached now. The copy goes on when it is back, or choose another folder.")
+        case "copy_foreign": return L("There is another file in the place of the copy. The wallet does not touch it: choose another folder.")
+        case "copy_too_large": return L("The copy would be larger than 64 MiB. It is not renewed.")
+        case "copy_write": return L("The copy could not be written. Check the free space in the folder; the wallet tries again by itself.")
+        default: return L("The wallet could not prepare the copy. It tries again by itself.")
+        }
     }
 }

@@ -1,0 +1,114 @@
+// The recovery words, asked for at the first "Receive" (ADR-079). Until they
+// are written down the wallet takes no money, whatever the window shows. When
+// they are, this sheet gives its place to "Receive" by itself.
+import { Theme, Device } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, Muted } from "parts.slint";
+import { Field, Sheet } from "flows.slint";
+
+export global WordsFirst {
+    // The wallet says so: nothing is received yet
+    in-out property <bool> due;
+    // 0: the password, 1: the words, 2: three of them touched
+    in-out property <int> step;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    in-out property <[string]> words;
+    in-out property <string> line;
+    // Which word is asked for now, and those to choose from
+    in-out property <int> number;
+    in-out property <int> found;
+    in-out property <[string]> choice;
+    callback show(string);
+    callback written();
+    callback again();
+    callback touch(string);
+    callback copy() -> bool;
+    callback forget();
+}
+
+export component WordsFirstSheet inherits Sheet {
+    private property <string> password;
+    private property <bool> copied;
+    private property <bool> copy-failed;
+    private property <int> cols: Device.phone ? 3 : 4;
+    private property <int> step: WordsFirst.step;
+    changed step => { root.password = ""; root.copied = false; root.copy-failed = false; root.rewind-body(); }
+    title: WordsFirst.step == 2 ? @tr("Check your copy") : @tr("First write down your words");
+    card-width: 560px;
+    can-close: !WordsFirst.busy;
+    close-icon: true;
+    footer-label: WordsFirst.step == 0 ? @tr("Show the words") : WordsFirst.step == 1 ? @tr("I wrote them down") : "";
+    footer-enabled: !WordsFirst.busy && (WordsFirst.step != 0 || root.password != "");
+    footer-busy: WordsFirst.busy && WordsFirst.step == 0;
+    footer-action => {
+        if WordsFirst.step == 0 { WordsFirst.show(root.password); root.password = ""; }
+        else if WordsFirst.step == 1 { WordsFirst.written(); }
+    }
+    if WordsFirst.step == 0: VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."); color: Theme.text; font-size: 15px; wrap: word-wrap; }
+        Muted { text: @tr("Take paper and a pen. It is done once, and then you can receive money."); wrap: word-wrap; }
+        Field {
+            label: @tr("Wallet password"); password-field: true; enabled: !WordsFirst.busy; text <=> root.password;
+            accepted => { if root.password != "" { WordsFirst.show(root.password); root.password = ""; } }
+        }
+    }
+    if WordsFirst.step == 1: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Write the words on paper in this order. Whoever knows them controls the money."); wrap: word-wrap; }
+        GridLayout {
+            spacing: Device.phone ? 5px : 8px;
+            for word[i] in WordsFirst.words: Rectangle {
+                col: mod(i, root.cols);
+                row: floor(i / root.cols);
+                height: Device.phone ? 30px : 34px;
+                border-radius: Theme.corner(8px);
+                background: Theme.veil(0.05);
+                accessible-role: text;
+                accessible-label: (i + 1) + ". " + word;
+                HorizontalLayout {
+                    padding-left: 6px; padding-right: 4px; spacing: 4px;
+                    Text { text: i + 1; color: Theme.muted; font-size: 11px; width: 15px; horizontal-alignment: right; vertical-alignment: center; accessible-role: none; }
+                    Text { text: word; color: Theme.text; font-size: Device.phone ? 14px : 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; accessible-role: none; }
+                }
+            }
+        }
+        if !Device.phone: HorizontalLayout {
+            alignment: start;
+            Btn {
+                kind: BtnKind.text; size: BtnSize.S; link-arrow: false;
+                text: root.copied ? @tr("Copied") : @tr("Copy the words");
+                clicked => { root.copied = WordsFirst.copy(); root.copy-failed = !root.copied; }
+            }
+        }
+        if root.copied: Muted { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; wrap: word-wrap; }
+        if root.copy-failed: Muted { text: @tr("Could not copy the words: another program is using the clipboard. Press the button again."); color: Theme.failure; wrap: word-wrap; }
+    }
+    if WordsFirst.step == 2: VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 6px;
+            for i in 3: Rectangle {
+                height: 6px; border-radius: 3px; horizontal-stretch: 1;
+                background: i < WordsFirst.found ? Theme.state-ok : Theme.veil(0.12);
+            }
+        }
+        Text {
+            text: @tr("Touch word No. {}", WordsFirst.number); color: Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap;
+            accessible-role: text; accessible-label: self.text;
+        }
+        GridLayout {
+            spacing: 8px;
+            for word[i] in WordsFirst.choice: Btn {
+                col: mod(i, 2); row: floor(i / 2);
+                text: word; enabled: !WordsFirst.busy;
+                clicked => { WordsFirst.touch(word); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Btn { kind: BtnKind.text; size: BtnSize.S; link-arrow: false; text: @tr("Show the words again"); enabled: !WordsFirst.busy; clicked => { WordsFirst.again(); } }
+        }
+    }
+    if WordsFirst.error != "": Muted { text: WordsFirst.error; color: Theme.failure; wrap: word-wrap; }
+}

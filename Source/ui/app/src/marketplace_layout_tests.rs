@@ -1339,14 +1339,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     crate::set_language(&app, "en");
     crate::words::wire(&app);
     app.global::<Device>().set_phone(true);
-    app.set_page(2);
-    app.set_create_step(2);
-    app.set_ask(Rc::new(VecModel::from(vec![3, 11, 20])).into());
-    let checked = Rc::new(RefCell::new(Vec::<String>::new()));
-    app.on_check({
-        let checked = checked.clone();
-        move |a, b, c| checked.borrow_mut().extend([a.to_string(), b.to_string(), c.to_string()])
-    });
+    app.set_page(3);
     let restored = Rc::new(RefCell::new(Vec::<String>::new()));
     app.on_restore({
         let (restored, weak) = (restored.clone(), app.as_weak());
@@ -1371,11 +1364,12 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
         Ok(button(&app, name)?.accessible_value().map(|value| value.to_string()).unwrap_or_default())
     };
     paint();
-    // the three words asked for are not fields of the system
-    for name in ["Word No. 3", "Word No. 11", "Word No. 20"] {
+    // the words are not typed into a field of the system
+    for name in ["The words, separated by spaces", "Word No. 1"] {
         assert!(input(&app, name).is_err(), "{name} is a field of the system");
-        assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
+    assert!(inside(&button(&app, "Word No. 1")?), "the place of the word leaves the screen");
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     // every key is on the screen and large enough for a finger
     for key in "qwertyuiopasdfghjklzxcvbnm".chars() {
         let key = button(&app, &key.to_string())?;
@@ -1383,47 +1377,18 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
         assert!(key.size().width >= 30. && key.size().height >= 44., "a key is too small: {:?}", key.size());
     }
     assert!(inside(&button(&app, "Erase")?));
-    assert!(inside(&button(&app, "Check")?), "the button under the keys leaves the screen");
+    let keys_at = button(&app, "q")?.absolute_position().y;
     // letters offer words of the list; one more letter than the list has offers none
     tap("z")?;
     tap("o")?;
-    assert_eq!(shown("Word No. 3")?, "zo");
+    assert_eq!(shown("Word No. 1")?, "zo");
     button(&app, "zone")?;
     button(&app, "zoo")?;
     tap("q")?;
     assert!(button(&app, "zone").is_err());
     tap("Erase")?;
-    assert_eq!(shown("Word No. 3")?, "zo");
-    // a word that is picked goes to its place, and the next place is typed
-    tap("zone")?;
-    assert_eq!(shown("Word No. 3")?, "zone");
-    for key in ["a", "c", "t"] {
-        tap(key)?;
-    }
-    assert_eq!(shown("Word No. 11")?, "act");
-    tap("act")?;
-    for key in ["z", "o", "o"] {
-        tap(key)?;
-    }
-    tap("zoo")?;
-    assert_eq!(shown("Word No. 20")?, "zoo");
-    // a place touched again is typed again
-    tap("Word No. 11")?;
-    tap("Erase")?;
-    assert_eq!(shown("Word No. 11")?, "ac");
-    tap("t")?;
-    tap("Check")?;
-    assert_eq!(*checked.borrow(), ["zone", "act", "zoo"]);
-
-    // restoring: the 24 words one by one on the same keys
-    app.set_page(3);
-    paint();
-    assert!(input(&app, "The words, separated by spaces").is_err());
-    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
-    let keys_at = button(&app, "q")?.absolute_position().y;
-    for key in ["z", "o"] {
-        tap(key)?;
-    }
+    assert_eq!(shown("Word No. 1")?, "zo");
+    // a word that is picked goes to its place, and the next one is typed
     tap("zone")?;
     assert_eq!(shown("Word No. 2")?, "");
     // the words already typed are listed under the keys: a key stays where the finger expects it

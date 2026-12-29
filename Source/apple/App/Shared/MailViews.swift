@@ -195,6 +195,7 @@ private struct MailReception: View {
             if session.detailed, !mail.also.isEmpty { Hint(L("Also in the invitation") + ": " + mail.also) }
             if session.detailed || mail.punch == "no_stun", mail.route != .i2p, let punch { Hint(punch) }
             if mail.inbox == "inbox_read_retry" { Hint(L("GlauxMail could not read an inbox file. It will retry.")) }
+            if mail.sharedKey { Hint(L("Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card.")) }
             switch mail.problem {
             case "no_connection": Hint(L("The connection is unavailable."))
             case "no_receipt": Hint(L("Waiting for delivery confirmation. Check the connection."))

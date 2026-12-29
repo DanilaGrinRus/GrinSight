@@ -23,6 +23,15 @@ fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
 }
 
 fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<Value> {
+    run(root, pass, &[], method, params)
+}
+
+/// The same after some calls in the same session.
+fn rpc_after(root: &Path, pass: &str, before: &[&str], method: &str, params: Value) -> Result<Value> {
+    run(root, Some(pass), before, method, params)
+}
+
+fn run(root: &Path, pass: Option<&str>, before: &[&str], method: &str, params: Value) -> Result<Value> {
     let mut setup = crate::Setup::product();
     setup.kdf_min_log_n = 10;
     setup.kdf_log_n = 10;
@@ -38,6 +47,9 @@ fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<V
     if let Some(pass) = pass {
         let unlock = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"host.unlock","params":{"password":pass}});
         request.push_str(&format!("{unlock}\n"));
+    }
+    for method in before {
+        request.push_str(&format!("{}\n", serde_json::json!({"jsonrpc":"2.0","id":3,"method":method,"params":{}})));
     }
     request.push_str(&format!("{input}\n"));
     if crate::run(setup, &args, request.as_bytes(), replies.clone()) != 0 {
@@ -100,9 +112,16 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
             }),
         )
     };
-    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    // the first unlock has given the profile its book, once and with nothing in it
     let previewed = preview()?;
-    assert_eq!(previewed.get("upgrade_required"), Some(&Value::Bool(true)));
+    assert_eq!(previewed.get("upgrade_required"), Some(&Value::Bool(false)));
+    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    let book = fs::read(dir.join(ACTIVE)).map_err(|_| "book")?;
+    for audience in ["personal", "public"] {
+        let shown = rpc(root, Some(password), "host.contact_v2.show", serde_json::json!({"audience":audience}))?;
+        assert_eq!(shown.get("state"), Some(&Value::from("missing")), "{audience}: the place holder is no card");
+        assert!(shown.get("link").is_none() && shown.get("name").is_none());
+    }
     assert_eq!(previewed.get("has_invitation"), Some(&Value::Bool(true)));
     assert!(previewed.get("code").is_none());
     for internal in [
@@ -126,14 +145,13 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
     )
     .is_err());
     assert!(accept(false, true, password).is_err());
-    assert!(accept(true, false, password).is_err());
     assert!(accept(true, true, "wrong").is_err());
-    assert!(!dir.join(ACTIVE).exists());
+    assert_eq!(fs::read(dir.join(ACTIVE)).map_err(|_| "book")?, book);
     assert_eq!(
         fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
         before
     );
-    let result = accept(true, true, password)?;
+    let result = accept(true, false, password)?;
     assert_eq!(result.get("accepted"), Some(&Value::Bool(true)));
     assert_eq!(result.get("checked"), Some(&Value::Bool(false)));
     assert_eq!(
@@ -367,15 +385,17 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     };
     let (link, own) = (card(7)?.link(), card(8)?.link());
     let add = |params: Value| call("host.contact_v2.add", params);
-    // nothing without the owner's word, the right network and the right password
+    // nothing without the owner's word, the right network, and the right password where one is given
     assert!(add(json!({"link":link,"confirm_add":false})).is_err());
     assert!(add(json!({"link":link.replace("d=", "d=A"),"confirm_add":true})).is_err());
     assert!(add(json!({"link":link,"confirm_add":true,"own_link":own,"password":"wrong"})).is_err());
-    assert!(add(json!({"link":link,"confirm_add":true,"own_link":own})).is_err());
     assert!(contacts()?.is_empty());
     let first = add(json!({"link":link,"confirm_add":true,"own_link":own,"password":password}))?;
     // there is no relay in this test: the contact stays, the card is not sent, and both are said
     assert_eq!((first.get("new"), first.get("queued")), (Some(&json!(true)), Some(&json!(false))));
+    // no password while the window is open: the same contact, and no second one
+    let again = add(json!({"link":link,"confirm_add":true,"own_link":own}))?;
+    assert_eq!((again.get("new"), again.get("queued")), (Some(&json!(false)), Some(&json!(false))));
     let rows = contacts()?;
     assert_eq!(rows.len(), 1);
     let row = rows.first().ok_or("row")?;
@@ -397,6 +417,115 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     assert_eq!(row.get("address"), Some(&json!(hex::encode(card(7)?.channels().grin.ok_or("address")?))));
     assert_eq!(row.get("person_id"), Some(&json!(hex::encode(card(7)?.id()))));
     assert_eq!((row.get("chat_only"), row.get("checked")), (Some(&json!(true)), Some(&json!(false))));
+    Ok(())
+}
+
+/// The owner is asked for the password at the door and no more. Behind a locked
+/// window nothing about contacts is answered.
+#[test]
+fn contacts_need_no_password_while_the_window_is_open_and_nothing_behind_it() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "asked at the door";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |op: &str, params: Value| rpc(root, Some(password), &format!("host.contact_v2.{op}"), params);
+    let friend = card(7)?;
+    let id = hex::encode(friend.id());
+    let done = call("accept_qr", json!({"link":friend.link(),"confirm_mutual":true,"confirm_upgrade":false}))?;
+    assert_eq!((done.get("accepted"), done.get("connected")), (Some(&json!(true)), Some(&json!(true))));
+    let words = call("words", json!({"id":id}))?.get("words").cloned().ok_or("words")?;
+    assert_eq!(call("compare", json!({"id":id,"words":words,"confirmed":true}))?.get("checked"), Some(&json!(true)));
+    let list = call("list", json!({}))?;
+    assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(true)));
+    assert_eq!(call("routes", json!({"id":id}))?.get("active_nostr"), Some(&json!(true)));
+    // a password that is given is still checked, and signing away an identity needs one
+    assert!(call("list", json!({"password":"wrong"})).is_err());
+    let to = hex::encode(card(8)?.id());
+    assert!(call("propose_move", json!({"from":id,"to":to,"confirm_identity_only":true})).is_err());
+    assert!(call("apply_move", json!({"link":friend.link(),"record":"A".repeat(274),"confirm_move":true})).is_err());
+    for (op, params) in [("list", json!({})), ("words", json!({"id":id})), ("compare", json!({"id":id,"words":words,"confirmed":false}))] {
+        let method = format!("host.contact_v2.{op}");
+        assert!(rpc(root, None, &method, params.clone()).is_err(), "{op}: the wallet is locked");
+        let locked = rpc_after(root, password, &["host.window.suspend"], &method, params);
+        assert!(locked.is_err(), "{op}: the window is locked");
+    }
+    assert_eq!(call("list", json!({}))?, list, "and nothing has changed behind it");
+    Ok(())
+}
+
+/// Keys in a card are the word of its sender: naming the key of somebody
+/// else's contact there must not give that contact's name away.
+#[test]
+fn a_card_naming_the_key_of_another_contact_never_gets_its_name() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "same name password";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let name_of = |key: Key| -> Result<String> {
+        let list = call("paycore.contacts.list", json!({}))?;
+        let rows = list.get("contacts").and_then(Value::as_array).ok_or("contacts")?;
+        let key = json!(hex::encode(key));
+        let row = rows.iter().find(|row| row.get("key") == Some(&key)).ok_or("contact")?;
+        let name = row.get("name").and_then(Value::as_str).ok_or("name")?;
+        Ok(name.to_owned())
+    };
+    // a key that is valid both as a Nostr key and as the signing key of a card
+    let mut known = None;
+    for n in 20..80 {
+        let key = identity(n)?.id();
+        if call("paycore.contacts.set", json!({"key":hex::encode(key),"name":"Bob"})).is_ok() {
+            known = Some(key);
+            break;
+        }
+    }
+    let known = known.ok_or("fixture key")?;
+    let mut claims = channels()?;
+    claims.signing = known;
+    let nostr = claims.nostr;
+    let forged = identity(7)?.issue(claims, Audience::Personal, 1, 0, |_| Ok(()))?;
+    call("host.contact_v2.add", json!({"link":forged.link(),"confirm_add":true}))?;
+    assert!(name_of(nostr)?.starts_with("Bob \u{b7} "));
+    // a twin saved by an earlier version is told apart when its address comes
+    call("paycore.contacts.set", json!({"key":hex::encode(nostr),"name":"Bob"}))?;
+    let link = card(7)?.link();
+    let token = call("host.contact_v2.preview", json!({"link":link}))?
+        .get("merge_token").and_then(Value::as_str).ok_or("token")?.to_owned();
+    let done = call("host.contact_v2.accept_qr",
+        json!({"link":link,"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}))?;
+    assert_eq!(done.get("connected"), Some(&json!(true)));
+    assert!(name_of(nostr)?.starts_with("Bob \u{b7} "));
+    assert_eq!(name_of(known)?, "Bob");
+    Ok(())
+}
+
+#[test]
+fn a_new_card_and_a_second_channel_of_the_same_person_keep_the_name() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "same person password";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let first = card(7)?;
+    call("host.contact_v2.accept_qr",
+        json!({"link":first.link(),"confirm_mutual":true,"confirm_upgrade":true,"password":password}))?;
+    call("host.contact_v2.enable_glaux",
+        json!({"password":password,"id":hex::encode(first.id()),"serial":"1","confirm_enable":true}))?;
+    let mut next = channels()?;
+    // twice the generator: another valid x-only key
+    next.nostr = hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5")
+        .map_err(|_| "fixture")?
+        .try_into()
+        .map_err(|_| "fixture")?;
+    let next = identity(7)?.issue(next, Audience::Personal, 1, first.serial(), |_| Ok(()))?;
+    call("host.contact_v2.add", json!({"link":next.link(),"confirm_add":true}))?;
+    let list = call("paycore.contacts.list", json!({}))?;
+    let rows = list.get("contacts").and_then(Value::as_array).ok_or("contacts")?;
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().all(|row| row.get("name") == Some(&json!("Bob"))));
     Ok(())
 }
 

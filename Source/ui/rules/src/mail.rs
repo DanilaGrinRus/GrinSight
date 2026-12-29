@@ -153,6 +153,8 @@ pub struct Status {
     pub problem: String,
     pub inbox_issue: String,
     pub damaged_inbox: bool,
+    /// Two contacts name one encryption key: one of them is not reached.
+    pub shared_key: bool,
     pub tor_route: bool,
     pub beside_tor: bool,
 }
@@ -207,6 +209,7 @@ impl Status {
                 .filter(|issue| matches!(*issue, "damaged_inbox" | "inbox_read_retry"))
                 .unwrap_or_default().to_owned(),
             damaged_inbox: reply.get("damaged_inbox").and_then(Value::as_bool) == Some(true),
+            shared_key: reply.get("shared_key").and_then(Value::as_bool) == Some(true),
             tor_route: reply.get("tor_route").and_then(Value::as_bool) == Some(true),
             beside_tor: reply.get("beside_tor").and_then(Value::as_bool) == Some(true),
         })

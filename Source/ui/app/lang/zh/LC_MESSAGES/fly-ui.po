@@ -639,9 +639,6 @@ msgstr "如何连接 Tor"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "钱包的网络验证进度和各组件状态"
 
-msgid "I wrote the words down"
-msgstr "我已写下这些词"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
 
@@ -697,9 +694,6 @@ msgstr "语言"
 
 msgid "Let the wallet choose the outputs"
 msgstr "让钱包选择输出"
-
-msgid "Let's check the words are written down"
-msgstr "检查一下是否已写下这些词"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "输入金额"
 msgid "Type the recipient's grin1… address"
 msgstr "请输入收款人的 grin1… 地址"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "输入这些编号对应的词 — 以确认抄写无误。"
-
 msgid "Unlock"
 msgstr "解锁"
 
@@ -2122,10 +2113,6 @@ msgstr "钱包地址（可选）"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "钱包地址（grin1…），选填"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "钱包已创建，请输入密码解锁。"
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "选用网桥后，钱包只通过网桥连接 Tor。网桥无响应时�
 
 msgid "Word No. "
 msgstr "第几个词："
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "第 {} 个词不匹配。请核对抄写的备份，或重新查看恢复词。"
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "请按顺序把它们写在纸上，完成后关闭此窗口。"
@@ -2826,6 +2809,10 @@ msgstr "{} 秒"
 #. runtime
 msgid "{} set · they get transactions first; from the next unlock"
 msgstr "已设置 {} 个 · 下次解锁后会优先向它们发送交易"
+
+#. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · 钱包正在修复"
 
 #. runtime
 msgid "{} · gone"
@@ -3909,12 +3896,6 @@ msgstr "请直接覆盖安装当前版本。如果先卸载 GrinSight，此手�
 msgid "Open release page"
 msgstr "打开版本页面"
 
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "请按顺序把这些词抄在纸上，并与电脑分开保存。知道这些词的人就能动用资金。我们只显示一次，绝不以明文保存。"
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "请按顺序把这些词抄在纸上，并与手机分开保存。知道这些词的人就能动用资金。我们只显示一次，绝不以明文保存。"
-
 msgid "Password for this computer"
 msgstr "这台电脑的密码"
 
@@ -4348,6 +4329,7 @@ msgstr "确认"
 msgid "Confirm withdrawal"
 msgstr "确认提现"
 
+#. runtime
 msgid "Connecting…"
 msgstr "正在连接…"
 
@@ -6466,18 +6448,6 @@ msgstr "18 个单词"
 msgid "24 words"
 msgstr "24 个单词"
 
-msgid "Your recovery words"
-msgstr "您的恢复词"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "密码用于在此手机上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "密码用于在此电脑上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
-
-msgid "I wrote down all the words"
-msgstr "我已写下所有单词"
-
 msgid "The words, in their order"
 msgstr "按顺序填写单词"
 
@@ -6550,9 +6520,6 @@ msgstr "您的信息收到的回复：{}"
 
 msgid "No new replies to your listings"
 msgstr "您的信息没有新回复"
-
-msgid "Make sure nobody sees the screen"
-msgstr "请确认没有人能看到屏幕"
 
 msgid "Open wallet {}"
 msgstr "打开钱包 {}"
@@ -6999,9 +6966,6 @@ msgstr "区块 {} / {} · 还剩 {}"
 msgid "the network checker is missing"
 msgstr "缺少网络检查组件"
 
-msgid "Where is the first window?"
-msgstr "第一个窗口在哪里？"
-
 #. runtime
 msgid "Pavel"
 msgstr "帕维尔"
@@ -7065,8 +7029,8 @@ msgstr "我们无法知道谁在何处使用它。请自行查明你所在国家
 msgid "Skip"
 msgstr "跳过"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“开始使用”会在新建或恢复的钱包首次打开时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "“开始使用”介绍连接、消息、公告板和交易所。它不会自动打开：请在这里或网络中心打开。"
 
 msgid "Name of this wallet"
 msgstr "此钱包的名称"
@@ -7091,35 +7055,11 @@ msgstr "正在打开 {}…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "已打开的钱包已锁定；这个钱包用它自己的密码打开。"
 
-msgid "Hi! Glad you dropped by."
-msgstr "你好！很高兴你来了。"
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "这是一个 Grin 钱包。几分钟即可就绪：三个简短的窗口，然后创建钱包或用助记词恢复。"
-
-msgid "Do you already know Grin?"
-msgstr "你已经了解 Grin 了吗？"
-
-msgid "Yes, I do"
-msgstr "是的，了解"
-
-msgid "straight to the setup"
-msgstr "直接进入设置"
-
-msgid "No, tell me"
-msgstr "不，介绍一下"
-
-msgid "3 cards, about a minute"
-msgstr "3 张卡片，约一分钟"
-
 msgid "Grin in short"
 msgstr "Grin 简介"
 
 msgid "Setup"
 msgstr "设置"
-
-msgid "You can change it later in Settings."
-msgstr "以后可以在设置中更改。"
 
 msgid "No addresses"
 msgstr "没有地址"
@@ -7232,18 +7172,6 @@ msgstr "公告板和兑换在登录后开启。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "这里 Tor 被封锁：先用网桥"
 
-msgid "Create a Nostr key: one click"
-msgstr "创建 Nostr 密钥：一键完成"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "用于消息和向联系人付款；不会暴露你的钱包地址"
-
-msgid "Publish my contact so that people can find me"
-msgstr "公开我的联系方式，方便别人找到我"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "登录后钱包会再确认一次；之后可以撤下"
-
 msgid "Start loading blocks right away"
 msgstr "立即开始下载区块"
 
@@ -7253,14 +7181,8 @@ msgstr "直接同步时，即使 Tor 检查已结束，Grin 节点仍能看到�
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "区块等待 Tor 检查完成：1–2 分钟"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "接下来是 24 个助记词。助记词就是钱：写在纸上，不要给任何人看。"
-
 msgid "Skip the cards"
 msgstr "跳过卡片"
-
-msgid "To the setup"
-msgstr "前往设置"
 
 msgid "I have the words"
 msgstr "我有助记词"
@@ -7414,8 +7336,8 @@ msgid "These words are used in another wallet too"
 msgstr "这些助记词也在另一个钱包中使用"
 
 #. runtime
-msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail."
-msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。本钱包已跳过这些密钥。不要同时打开两个钱包：两个钱包可能发放同一个密钥，导致付款失败。"
+msgid "Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."
+msgstr "链上出现了本钱包未发放的这些助记词的密钥：另一个钱包（grin-wallet 或第二个 GrinSight）在使用相同的助记词。不要同时打开两个钱包：两个钱包可能会使用相同的币，导致付款失败。"
 
 msgid "The card says «{}». How should others see you? Type a name below, it is kept for the next cards."
 msgstr "名片上写的是「{}」。别人应该看到什么名字？请在下面输入，之后的名片都会沿用。"
@@ -7485,14 +7407,8 @@ msgstr "创建钱包"
 msgid "I have the words of a wallet"
 msgstr "我有钱包的助记词"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "请按顺序把助记词写在纸上。只有凭它们才能找回这个钱包里的钱。"
-
 msgid "I wrote them down"
 msgstr "我已抄写"
-
-msgid "Type three of the words from your copy."
-msgstr "请根据您的抄写输入其中三个词。"
 
 msgid "Word No. {}"
 msgstr "第 {} 个词"
@@ -9434,24 +9350,6 @@ msgstr "请选择同一检查点中可读取的 .gsz 和 .gsk51 文件各一个�
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "请选择 .gsz 和 .gsk51 文件各一个"
 
-msgid "Proof checkpoints"
-msgstr "证明检查点"
-
-msgid "Save all checkpoints"
-msgstr "保存所有检查点"
-
-msgid "Save selectively"
-msgstr "选择要保存的内容"
-
-msgid "Save selected"
-msgstr "保存所选"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "只包含已验证的公开数据。每个证明单独保存为一个文件。"
-
-msgid "Transaction kernel history"
-msgstr "交易内核历史"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "交易内核"
@@ -9459,18 +9357,6 @@ msgstr "交易内核"
 #. runtime
 msgid "Range proofs"
 msgstr "范围证明"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "导入检查点需要同时提供区块头和内核历史。"
-
-msgid "Choose block headers and kernel history"
-msgstr "选择区块头与内核历史"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "已选择两个文件。导入后钱包将需要内核历史，缺少该历史的旧检查点将不再可用。"
-
-msgid "Verify and import checkpoint"
-msgstr "验证并导入检查点"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9390,6 @@ msgstr "范围证明与此链不匹配"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "范围证明早于归档。需要连续的历史记录。"
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "钱包验证检查点后即可保存。"
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "同步已暂停。如果现在恢复同步，Grin 节点将在检查 Tor 期间看到您的 IP 地址。"
 
@@ -9525,6 +9408,7 @@ msgstr "共享检查点"
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 检查点"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "已开启共享"
 
@@ -9539,9 +9423,6 @@ msgstr "正在检查可用性…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "只能在 Mainnet 上传输检查点。"
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "仅接受内置检查点。结束会话或切换线路时将停止共享。"
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "无法通过 Tor 共享检查点。"
@@ -9563,12 +9444,6 @@ msgstr "将打开监听端口以共享已验证的公开检查点。其他设备
 
 msgid "Enable sharing"
 msgstr "开启共享"
-
-msgid "Active headers and kernels"
-msgstr "当前区块头和内核"
-
-msgid "Last checked"
-msgstr "上次检查"
 
 msgid "This session"
 msgstr "本次会话"
@@ -9835,15 +9710,6 @@ msgstr "关联联系人"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "仅接受与内置 Mainnet 第 4 149 868 区块检查点完全一致的副本。导入整套文件时，电脑上选择一个文件，Android 上选择全部四个文件。"
-
-msgid "Choose a complete checkpoint"
-msgstr "选择完整检查点"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "已选择四个文件。导入后，此钱包将要求提供内核历史。范围证明只会在核对本地状态后应用。"
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -10119,9 +9985,6 @@ msgstr "查看事件"
 msgid "Compare six words"
 msgstr "核对六个词"
 
-msgid "Signature valid"
-msgstr "签名有效"
-
 msgid "Identity not verified"
 msgstr "身份未核实"
 
@@ -10189,23 +10052,14 @@ msgstr "联系人已保存。请另行核对六个词。"
 msgid "Please wait…"
 msgstr "请稍候…"
 
-msgid "Decline request"
-msgstr "拒绝请求"
-
 msgid "Hide details"
 msgstr "隐藏详情"
-
-msgid "Show signed details"
-msgstr "显示签名信息"
 
 msgid "Invitation code (if required)"
 msgstr "邀请码（如需要）"
 
 msgid "Existing contacts"
 msgstr "已有联系人"
-
-msgid "Link these contacts and compare six words again"
-msgstr "关联这些联系人并重新核对六个词"
 
 msgid "Signed requests via Nostr"
 msgstr "通过 Nostr 收到的签名请求"
@@ -10425,9 +10279,6 @@ msgstr "未包含"
 msgid "Public keys"
 msgstr "公钥"
 
-msgid "Show in person"
-msgstr "当面出示"
-
 msgid "This address can reveal when you are online."
 msgstr "此地址可能会透露您何时在线。"
 
@@ -10522,9 +10373,6 @@ msgstr "启用邀请制后，个人名片会包含固定邀请码。"
 
 msgid "Blocked contacts"
 msgstr "已屏蔽的联系人"
-
-msgid "By phone or in person"
-msgstr "通过电话或当面"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "发送时可为单笔付款选择 Tor。"
@@ -12234,26 +12082,14 @@ msgstr "付款最多等待收款方 7 天。"
 msgid "The relay sees your IP address."
 msgstr "中继可以看到你的 IP 地址。"
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "你还没有与该联系人核对六个单词。大额付款前请先核对。"
-
 msgid "Continue via {}"
 msgstr "通过 {} 继续"
-
-msgid "Make my card"
-msgstr "制作我的名片"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "请制作或更新你的名片，以便对方也能添加你。"
 
 msgid "New card of a contact"
 msgstr "联系人的新名片"
 
 msgid "Send my card back"
 msgstr "回发我的名片"
-
-msgid "Then you can write and pay each other."
-msgstr "之后你们就可以互相发消息和付款。"
 
 msgid "This completes your contact: {}"
 msgstr "更新你的联系人：{}"
@@ -12573,3 +12409,673 @@ msgstr "余额旁的小熊、新区块和付款的动态效果。"
 #. runtime
 msgid "The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more."
 msgstr "钱包中已有一笔相同金额的付款。如果是为此请求支付的，请不要再次付款。如果不是，请再按一次“支付”。"
+
+msgid "Could not copy the words: another program is using the clipboard. Press the button again."
+msgstr "无法复制恢复词：其他应用正在使用剪贴板。请再次点击按钮。"
+
+msgid "Could not copy the key: another program is using the clipboard. Press the button again."
+msgstr "无法复制密钥：其他应用正在使用剪贴板。请再次点击按钮。"
+
+msgid "Peeling the onion: Tor wraps the connection in three layers."
+msgstr "正在连接 Tor：连接受到三层加密保护。"
+
+msgid "Slipping past in a box: WebTunnel looks like an ordinary website."
+msgstr "藏在箱子里通过：WebTunnel 看起来像普通网站。"
+
+msgid "Putting on a disguise: bridges make the connection look like noise."
+msgstr "正在伪装：使用网桥时，连接看起来像随机数据。"
+
+msgid "Catching a snowflake: volunteers around the world pass the connection on."
+msgstr "正在使用 Snowflake：世界各地的用户帮助转发连接。"
+
+msgid "Walking in the flock: meek hides behind a large web service."
+msgstr "meek 隐藏在大型网络服务后面。"
+
+msgid "Fishing for fresh bridges at the Tor Project."
+msgstr "正在向 Tor Project 获取新的网桥。"
+
+msgid "Tor is up. Calling the Nostr relays."
+msgstr "Tor 已启动。正在联系 Nostr 中继。"
+
+msgid "An answer came. Jumping on the bridge to see whether it holds."
+msgstr "已收到响应。正在检查网桥是否稳定。"
+
+msgid "Find another way by itself when Tor stops answering"
+msgstr "Tor 停止响应时自动寻找其他路径"
+
+msgid "Only ways of Tor that you allowed. Your own bridges are not replaced."
+msgstr "仅使用您允许的 Tor 路径。不会替换您自己的网桥。"
+
+#. runtime
+msgid "No way could open a single connection. Check whether the internet works on this device. If it does, the network blocks Tor: get a fresh bridge."
+msgstr "所有方式都无法建立任何连接。请检查此设备的网络是否正常。如果正常，说明网络屏蔽了 Tor：请获取新的网桥。"
+
+#. runtime
+msgid "The clock of this device looks wrong, and Tor does not work with a wrong clock. Set the date, time and time zone, then try again."
+msgstr "此设备的时间似乎不正确，时间不正确时 Tor 无法工作。请设置日期、时间和时区，然后重试。"
+
+#. runtime
+msgid "Tor stopped answering. The wallet found another way by itself: {}."
+msgstr "Tor 停止响应。钱包已自动找到其他路径：{}。"
+
+#. runtime
+msgid "The copy does not hold your present choice about automatic receiving."
+msgstr "副本中没有您当前的自动接收设置。"
+
+#. runtime
+msgid "A coin you had spent is back"
+msgstr "已花费的币又出现了"
+
+#. runtime
+msgid "A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."
+msgstr "有一笔付款到达了本钱包已经使用并花费过的密钥。当初花费它的旧交易可以被再次发送，这枚币就会转给原来的收款人。您的下一次付款会优先花费它，除非您已将它标记为不花费，或它的价值低于手续费。您也可以在“管理币”中找到带有“花费后再次出现”标记的这枚币，并转移到新的密钥。"
+
+msgid "Remove the conversation"
+msgstr "删除对话"
+
+msgid "Remove this conversation from this device? The person is not told."
+msgstr "要从此设备删除这个对话吗？对方不会收到通知。"
+
+msgid "Too many conversations are open. To let the next person in, remove: {}."
+msgstr "打开的对话太多。要让下一个人进来，请删除：{}。"
+
+#. runtime
+msgid "came back after it was spent"
+msgstr "花费后再次出现"
+
+msgid "Decline this request? The person is not told."
+msgstr "要拒绝这个请求吗？对方不会收到通知。"
+
+msgid "The deal with this person stays in “All deals”."
+msgstr "与此人的交易仍保留在“所有交易”中。"
+
+msgid "Messages from this person that will be removed — {}."
+msgstr "将删除此人的消息 — {}。"
+
+msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
+msgstr "两个联系人使用了相同的 GlauxMail 加密密钥，因此只能联系到其中一个。请向两人索取新的名片。"
+
+msgid "“Block sender” also turns away what this person writes here later. With a new key they can start again."
+msgstr "“屏蔽发送者”还会拒收此人以后在这里写的内容。对方换用新密钥后仍可再次写信。"
+
+msgid "Blocked here — {}."
+msgstr "此处已屏蔽 — {}。"
+
+msgid "Unblock all"
+msgstr "全部解除屏蔽"
+
+#. runtime
+msgid "Point of the chain"
+msgstr "链上的点"
+
+msgid "Source of points: {}"
+msgstr "点的来源：{}"
+
+msgid "Save the point"
+msgstr "保存该点"
+
+msgid "Choose a point file"
+msgstr "选择点文件"
+
+#. runtime
+msgid "Choose a point file .gszkr"
+msgstr "选择 .gszkr 点文件"
+
+msgid "Do not ask"
+msgstr "不再询问"
+
+msgid "Take new points from an address you choose"
+msgstr "从您指定的地址获取新的点"
+
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "本机、本地网络或互联网。来源会看到您的 IP 地址。钱包会自行验证每个点。"
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "互联网上的地址。通过 Tor 向来源请求，来源看不到您的 IP 地址。钱包会自行验证每个点。"
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "这是本地网络的地址，无法通过 Tor 访问。请输入互联网上的地址。"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "钱包会自行检查每个点。退出会话或更换路由后，分享即停止。"
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "一个公开文件：证明所有区块头、核、输出和币的总量。其中不含钱包数据。"
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "当该点已启用且币量与其相符时，即可保存。"
+
+msgid "Checking the point…"
+msgstr "正在检查该点…"
+
+msgid "Ask this source"
+msgstr "询问此来源"
+
+#. runtime
+msgid "Asking the source…"
+msgstr "正在询问来源…"
+
+#. runtime
+msgid "Choose one readable .gszkr file."
+msgstr "请选择一个可读取的 .gszkr 文件。"
+
+#. runtime
+msgid "Could not read the file."
+msgstr "无法读取该文件。"
+
+#. runtime
+msgid "Could not save the point. Check free space."
+msgstr "无法保存该点。请检查可用空间。"
+
+#. runtime
+msgid "Could not save the setting. Check free space."
+msgstr "无法保存设置。请检查可用空间。"
+
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "请输入 IP 地址或网站名称，以及 1024 到 65535 之间的端口。"
+
+#. runtime
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "导入未得到确认。重试前请检查正在使用的点。"
+
+#. runtime
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "正在加载更早的区块头，以便与区块 {} 处的点比对。"
+
+#. runtime
+msgid "Point in use: block {}"
+msgstr "正在使用的点：区块 {}"
+
+#. runtime
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "该点所在区块的时间晚于本设备的时钟。请检查时间。"
+
+#. runtime
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "区块 {} 处的点已保存。钱包自己的区块头到达该区块后就会开始使用它。"
+
+#. runtime
+msgid "The point did not pass the check."
+msgstr "该点未通过检查。"
+
+#. runtime
+msgid "The point in use is not older."
+msgstr "正在使用的点并不更旧。"
+
+#. runtime
+msgid "The point is not verified yet"
+msgstr "该点尚未通过验证"
+
+#. runtime
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "无法读取此钱包的点。请检查文件访问权限。"
+
+#. runtime
+msgid "The source described another point than it sent."
+msgstr "来源描述的点与发来的点不一致。"
+
+#. runtime
+msgid "The source does not answer. The wallet will ask again."
+msgstr "来源没有响应。钱包稍后会再次询问。"
+
+#. runtime
+msgid "This point belongs to another chain."
+msgstr "该点属于另一条链。"
+
+#. runtime
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "该点没有证明币的总量。请选择包含此证明的 base.gszkr。"
+
+#. runtime
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "该点是为早期版本制作的，已不再接受。"
+
+#. runtime
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "此钱包还没有链上的点。请选择点文件。"
+
+#. runtime
+msgid "Waiting to read the points of this wallet."
+msgstr "正在等待读取此钱包的点。"
+
+#. runtime
+msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
+msgstr "节点关闭了连接：似乎已有其他钱包或节点从同一互联网地址连接到它们"
+
+#. runtime
+msgid "The point of the source is here already."
+msgstr "来源的点已经在本机。"
+
+#. runtime
+msgid "The point is given out when the wallet is at the tip of the network."
+msgstr "钱包与网络同步到最新后，才会分享该点。"
+
+#. runtime
+msgid "The wallet is still checking the chain. Choose the file again in a moment."
+msgstr "钱包仍在验证链。请稍后重新选择文件。"
+
+msgid "The code has expired."
+msgstr "二维码已过期。"
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "您通过单人链接认识了 {}。密钥和地址属于同一所有者。"
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "请将此链接发送给一个人。对方点击“添加”后，你们就可以互相发消息和付款。"
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "您已关闭请求，因此无人能回应链接。"
+
+msgid "Show a new code"
+msgstr "显示新二维码"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "可通过任何聊天软件发送，7 天内有效。"
+
+msgid "A card for everyone"
+msgstr "公开名片"
+
+msgid "Which of them is your person?"
+msgstr "哪一位是您要找的人？"
+
+msgid "Verified in person"
+msgstr "当面验证"
+
+msgid "Share your contact"
+msgstr "分享我的联系方式"
+
+msgid "You can change it at any time."
+msgstr "您可以随时更改。"
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} 将收到您的名片：名称、消息密钥和 Grin 地址。"
+
+msgid "{}, came second"
+msgstr "{}，第二位"
+
+msgid "{} left"
+msgstr "剩余 {}"
+
+msgid "By a link, in person or by six words"
+msgstr "通过链接、当面或六个词"
+
+msgid "A link for another person"
+msgstr "给另一个人的链接"
+
+msgid "Payments from them are accepted without a question."
+msgstr "此人的付款会自动接受，无需确认。"
+
+msgid "Details match"
+msgstr "信息一致"
+
+msgid "The people you share your contact with will see this name."
+msgstr "您分享联系方式的人会看到此名称。"
+
+msgid "Verified by link"
+msgstr "通过链接验证"
+
+msgid "{} was added by your link"
+msgstr "{} 已通过您的链接添加"
+
+#. runtime
+msgid "Contact saved."
+msgstr "联系人已保存。"
+
+msgid "A link for one person"
+msgstr "单人链接"
+
+msgid "Show your screen"
+msgstr "请出示屏幕"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} 扫描了您屏幕上的二维码。密钥和地址属于对方。"
+
+msgid "It works for 10 minutes."
+msgstr "10 分钟内有效。"
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "该链接仅供一人使用，但还有其他人到来。在您回答之前，不会自动接受 {} 的付款。"
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "用于网站或公告板。每个人都由您亲自批准。"
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "想更放心：可通过电话或当面核对"
+
+msgid "None of them"
+msgstr "都不是"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "密钥和地址属于同一所有者。钱包不知道对方是谁。"
+
+msgid "Ask your person which name they opened the link with."
+msgstr "请询问对方打开链接时使用的名称。"
+
+msgid "{}, came first"
+msgstr "{}，第一位"
+
+msgid "You will be able to write and pay each other."
+msgstr "你们将可以互相发消息和付款。"
+
+msgid "How should people see you?"
+msgstr "您想以什么名称显示？"
+
+msgid "Join these contacts into one person"
+msgstr "将这些联系人合并为一个人"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "您已与 {} 核对六个词。密钥和地址属于对方。"
+
+msgid "Each person needs a link of their own."
+msgstr "每个人都需要单独的链接。"
+
+msgid "Copy the link"
+msgstr "复制链接"
+
+msgid "Show a QR code in person"
+msgstr "当面出示二维码"
+
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "7 天内有效，仅限第一个点击“添加”的人。"
+
+msgid "The link was for one person, but others came too."
+msgstr "该链接仅供一人使用，但还有其他人到来。"
+
+msgid "With a permanent code"
+msgstr "带永久代码"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "对方扫描二维码并点击“添加”。您无需任何操作。"
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "钱包尚未确认此密钥属于谁。"
+
+#. runtime
+msgid "came by one link — which of them is your person?"
+msgstr "通过同一链接到来——哪一位是您要找的人？"
+
+#. runtime
+msgid "The wallet is still checking the time on the Grin network. Try again in a minute."
+msgstr "钱包仍在 Grin 网络上核对时间。请一分钟后重试。"
+
+#. runtime
+msgid "There are too many open links. Wait for one to be used."
+msgstr "未使用的链接过多。请等待其中一个被使用。"
+
+#. runtime
+msgid "Could not make a link. Check Nostr in the connection settings."
+msgstr "无法创建链接。请在连接设置中检查 Nostr。"
+
+#. runtime
+msgid "Someone"
+msgstr "某人"
+
+#. runtime
+msgid "The answer was not saved. Try again."
+msgstr "回答未保存。请重试。"
+
+#. runtime
+msgid "Done: you can write and pay each other."
+msgstr "完成：你们可以互相发消息和付款。"
+
+#. runtime
+msgid "Contact added. As soon as this person is online, you can pay each other. You have nothing more to do."
+msgstr "联系人已添加。对方上线后，你们就可以互相付款。您无需再做任何操作。"
+
+#. runtime
+msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "无法签发名片。请检查已验证的时间和所选通道。尝试更短的名称或更少的中继。"
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "链接、二维码或公开名片"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "许多人通过此链接到来，说明它已被公开。请为您要找的人创建新链接。"
+
+msgid "First write down your words"
+msgstr "请先抄写助记词"
+
+msgid "Check your copy"
+msgstr "核对抄写内容"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "设备丢失或损坏时，这些词可以找回您的资金。其他任何人都做不到，包括我们。"
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "请准备纸和笔。只需做一次，之后就可以收款。"
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "请按此顺序将这些词抄在纸上。知道它们的人就能支配资金。"
+
+msgid "Touch word No. {}"
+msgstr "请点选第 {} 个词"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "付款正在等待。请先抄写可以找回资金的助记词。"
+
+msgid "Write down the words"
+msgstr "抄写助记词"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "第 {} 个词不是这个。请查看抄写内容，或再看一次助记词。"
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "请先抄写恢复助记词：点击“收款”。"
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "区块直接下载：Grin 节点能看到您的 IP。"
+
+msgid "It opens the wallet on this computer."
+msgstr "它用于在这台电脑上打开钱包。"
+
+msgid "It opens the wallet on this phone."
+msgstr "它用于在这部手机上打开钱包。"
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet 用于试用：其中的币没有价值。"
+
+msgid "What is Grin?"
+msgstr "什么是 Grin？"
+
+msgid "Write down"
+msgstr "抄写"
+
+msgid "Looking for Tor"
+msgstr "正在寻找 Tor"
+
+msgid "Tor did not open here"
+msgstr "此处无法打开 Tor"
+
+msgid "The wallet keeps trying by itself. Payments to an address wait for Tor."
+msgstr "钱包会自动继续尝试。付款到地址将等待 Tor。"
+
+msgid "Keep looking"
+msgstr "继续寻找"
+
+msgid "Paste your own bridge"
+msgstr "粘贴自己的网桥"
+
+msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
+msgstr "不使用 Tor 时，节点和中继能看到您的 IP，付款到地址也无法送达。"
+
+msgid "There is no internet on this device right now. The wallet waits for it."
+msgstr "此设备目前没有网络。钱包正在等待连接。"
+
+msgid "The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."
+msgstr "此设备的时钟不正确，Tor 因此无法工作。请设置日期、时间和时区。"
+
+msgid "You can close this window: the search goes on."
+msgstr "您可以关闭此窗口：搜索会继续。"
+
+msgid "By itself"
+msgstr "自动"
+
+msgid "With a password"
+msgstr "使用密码"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "只需选择一次文件夹。钱包会自动在其中保存联系人、消息和历史记录的最新副本。您的 24 个单词即可打开它，无需其他密码。"
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "同时拥有此文件和您的单词的人也能读到您的消息。请分开保存。"
+
+msgid "Folder for the copy"
+msgstr "副本文件夹"
+
+msgid "Choose a folder"
+msgstr "选择文件夹"
+
+msgid "Choose another folder"
+msgstr "选择其他文件夹"
+
+msgid "Stop renewing the copy"
+msgstr "停止更新副本"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "此副本由钱包自动生成。它用本钱包的单词打开并读取，不会写入任何内容。"
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "此副本用单词打开，无需密码。"
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "文件夹目前无法访问。恢复后会继续保存副本，或选择其他文件夹。"
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "副本的位置上有另一个文件。钱包不会改动它：请选择其他文件夹。"
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "副本将超过 64 MiB，不再更新。"
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "无法写入副本。请检查文件夹的可用空间；钱包会自动重试。"
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "钱包无法准备副本，会自动重试。"
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "上次更新：{}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "正在生成首个副本。"
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "副本自动更新。"
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "此文件夹不合适：请选择本机上钱包文件夹以外的文件夹。"
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "请先抄下 24 个单词：它们用于打开副本。"
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "副本无法打开：它属于其他钱包，或文件已被更改。"
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "当时未完成的付款：{}。它们不在副本中：再次付款前请与对方核对。"
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "钱包会下载适用于本系统的 v{} 并验证签名。由您自己安装。"
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub 会看到您的 IP 地址。"
+
+msgid "Download the update"
+msgstr "下载更新"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "已下载并验证：发行版签名有效。"
+
+msgid "Show the file"
+msgstr "显示文件"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "此版本没有适用于本系统的安装包。请打开发行页面。"
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "下载中断。再按一次即可从断点继续。"
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "无法保存文件。请检查可用空间和“下载”文件夹。"
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "安装包的签名或校验和不符。文件已删除。请勿安装此版本，并告知作者。"
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "另一个 GrinSight 窗口正在下载更新。"
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "“下载”中的文件已不存在或被更改。请重新下载。"
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "文件夹未能打开。文件位于上方所示位置。"
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "关闭 GrinSight，用此文件替换旧文件，放在 data 文件夹旁边。"
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "关闭 GrinSight，打开此文件并覆盖安装。钱包数据会保留。"
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} / {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "保护好您的联系人"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "24 个单词能找回资金，但不能找回联系人和消息。只需选择一次文件夹，钱包就会自动在其中保存副本。"
+
+msgid "Not needed"
+msgstr "不需要"
+
+#. runtime
+msgid "This release has no valid signature of the GrinSight authors, or some of its files are missing. Do not install it."
+msgstr "此版本没有 GrinSight 作者的有效签名，或缺少部分文件。请不要安装。"
+
+#. runtime
+msgid "Another file with the usual name was already in this folder. Open only the file named above."
+msgstr "此文件夹中已有另一个同名文件。请只打开上面列出的文件。"
+
+msgid "Open the wallet first: the update is downloaded over its connection."
+msgstr "请先打开钱包：更新将通过钱包的连接下载。"
+
+#. runtime
+msgid "Added once the words are written down"
+msgstr "抄下单词后添加"
+
+#. runtime
+msgid "The folder held a newer copy than this wallet knew of. It is kept there as {}."
+msgstr "文件夹中有一份比此钱包所知更新的副本，已在其中保留为 {}。"
+
+#. runtime
+msgid "The copy of your contacts is not renewed"
+msgstr "联系人副本没有更新"
+
+#. runtime
+msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
+msgstr "钱包已有一天或更久无法将其写入所选文件夹。资金不受影响。请在设置中打开“保存副本”查看原因，或选择其他文件夹。"

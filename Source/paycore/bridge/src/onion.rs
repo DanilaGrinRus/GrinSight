@@ -515,6 +515,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The user said yes to a payment that waits (K154): sign the reply
     /// and give it to the sender, who is still connected.
     pub(crate) fn onion_accept(&mut self, id: u64, shown_slate: &[u8; 16]) -> Result<Value, Fail> {
+        // asked first: the payment stays in the list while its sender waits
+        self.core.may_receive()?;
         let Some(at) = self.onion.asks.iter().position(|ask| ask.id == id && ask.slate_id == *shown_slate) else {
             return Err(CoreError::Refused("the sender no longer waits").into());
         };

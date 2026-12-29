@@ -91,7 +91,7 @@ struct HelpView: View {
         case .connection: session.show(.connection)
         case .send: session.sheet = .send(Session.SendStart())
         case .receive: session.sheet = .receive
-        case .card: session.sheet = .myCard
+        case .card: session.sheet = .meet
         case .mail: session.sheet = .mail(nil)
         case .people: session.show(.people)
         case .payments: session.show(.payments)
@@ -268,7 +268,7 @@ struct CommandView: View {
         case "send": session.sheet = .send(Session.SendStart())
         case "receive": session.sheet = .receive
         case "invoice": session.sheet = .ask(nil, "")
-        case "my-contact": session.sheet = .myCard
+        case "my-contact": session.sheet = .meet
         case "message-key": session.setting(.key)
         case "glaux": session.sheet = .mail(nil)
         case "password": session.setting(.password)

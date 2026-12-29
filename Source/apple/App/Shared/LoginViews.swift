@@ -21,8 +21,7 @@ struct RootView: View {
                 .padding(40)
                 .frame(maxWidth: 520, maxHeight: .infinity)
             case .locked: LoginView()
-            case .create:
-                if let backup = model.backup { BackupView(backup: backup) } else { CreateView() }
+            case .create: CreateView()
             case .restore: RestoreView()
             case .opening:
                 VStack(spacing: 16) {
@@ -86,7 +85,7 @@ struct LoginView: View {
                 ErrorLine(text: model.loginError)
                 Row {
                     Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
-                    Button(L("Restore from words")) { model.startRestore() }
+                    Button(L("I have the words")) { model.startRestore() }
                 }
                 .disabled(model.busy)
             }
@@ -265,20 +264,24 @@ struct CreateView: View {
     @State private var error = ""
 
     var body: some View {
-        Front(title: L("New wallet")) {
-            Hint(Platform.isPhone ? L("The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back.")
-                : L("The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."))
+        Front(title: L("Choose a password")) {
+            Hint(Platform.isPhone ? L("It opens the wallet on this phone.") : L("It opens the wallet on this computer."))
             if let note = Platform.backupNote { Hint(note) }
             NewPassword(first: $first, second: $second, allowShort: $allowShort)
-            Picker(L("Your recovery words"), selection: $count) {
-                Text(L("24 words")).tag(24)
-                Text(L("18 words")).tag(18)
-                Text(L("12 words")).tag(12)
+            DisclosureGroup(L("More")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker(L("Your recovery words"), selection: $count) {
+                        Text(L("24 words")).tag(24)
+                        Text(L("18 words")).tag(18)
+                        Text(L("12 words")).tag(12)
+                    }
+                    NetworkPicker(network: $network)
+                }
+                .padding(.top, 8)
             }
-            NetworkPicker(network: $network)
             ErrorLine(text: error)
             Row {
-                WorkButton(L("Create a wallet")) { await create() }
+                WorkButton(L("Done")) { await create() }
                 Button(L("Back")) { model.back() }.disabled(model.busy)
             }
         }
@@ -294,7 +297,7 @@ struct CreateView: View {
         }
         error = ""
         do {
-            // on success the model keeps the bytes until the words are confirmed
+            // on success the model opens the wallet with them and wipes them
             try await model.create(password: password, network: network, words: count, allowShort: allowShort)
         } catch {
             password.wipe()
@@ -313,57 +316,6 @@ struct NetworkPicker: View {
         }
         .pickerStyle(.segmented)
         if network == .test { Hint(L("Testnet coins have no value: this network is for trying things out.")) }
-    }
-}
-
-struct BackupView: View {
-    @Environment(AppModel.self) private var model
-    let backup: Backup
-    @State private var written = false
-    @State private var typed = ["", "", ""]
-    @State private var error = ""
-
-    var body: some View {
-        if written { check } else { show }
-    }
-
-    private var show: some View {
-        Front(title: L("Write down the recovery words")) {
-            Hint(L("These words are the wallet. Whoever has them has the money. Write them on paper, in this order, and keep it away from other people. They are not copied to the clipboard."))
-            WordsGrid(words: backup.words)
-            Button(L("I wrote the words down")) { written = true }.buttonStyle(.main)
-        }
-    }
-
-    private var check: some View {
-        Front(title: L("Check the words")) {
-            Hint(L("Type three of the words, so that a mistake on the paper is found now."))
-            ForEach(Array(backup.asked.enumerated()), id: \.offset) { index, number in
-                TextField(L("Word No. {}", String(number)), text: $typed[index])
-                    .textFieldStyle(.roundedBorder)
-                    .plainField()
-            }
-            ErrorLine(text: error)
-            Row {
-                WorkButton(L("Check")) { await confirm() }
-                Button(L("Show the words again")) {
-                    error = ""
-                    written = false
-                }
-            }
-        }
-        .privateScreen()
-    }
-
-    private func confirm() async {
-        do {
-            try await model.confirmBackup(typed)
-            typed = ["", "", ""]
-        } catch BackupError.word(let number) {
-            error = L("Word No. {} does not match. Check your copy or look at the words again.", String(number))
-        } catch {
-            self.error = Say.error(error)
-        }
     }
 }
 
@@ -403,7 +355,11 @@ struct RestoreView: View {
                     Text(copyPath.isEmpty ? L("No file chosen") : (copyPath as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Button(L("Choose the file")) { Task { if let path = await Platform.chooseFile(ending: "gst") { copyPath = path } } }
                 }
-                PasswordField(L("File password"), text: $copyPassword)
+                if Wallet.opensByWords(copyPath) {
+                    Hint(L("This copy opens with the words. It needs no password."))
+                } else {
+                    PasswordField(L("File password"), text: $copyPassword)
+                }
             }
             ErrorLine(text: error)
             Row {

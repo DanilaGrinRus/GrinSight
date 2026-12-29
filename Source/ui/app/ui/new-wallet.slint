@@ -1,33 +1,25 @@
-// A new wallet made over the open one, in a small window: its
-// name and password, its 12, 18 or 24 words, three of them typed back, and then the
-// question whether to go to it now. The open wallet stays open until the
-// owner goes; on a phone the old way stays (the page of a new wallet).
-import { Theme, Device } from "theme.slint";
+// A new wallet made over the open one, in a small window: its name and
+// password, and then the question whether to go to it now. Its words are asked
+// for at its first "Receive", as those of any new wallet. The open wallet stays
+// open until the owner goes; on a phone the old way stays (the page of a new wallet).
+import { Theme } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Muted } from "parts.slint";
 import { Field, Sheet, ShortPasswordChoice, WordCountChoice } from "flows.slint";
 
 export global NewWallet {
     in-out property <bool> open;
-    // 0: name and password, 1: the words, 2: three words back, 3: made
-    in-out property <int> step;
+    // false: name and password, true: the wallet is there
+    in-out property <bool> made;
     in-out property <bool> busy;
     in-out property <string> error;
     in-out property <string> title;
-    in-out property <[string]> words;
-    in-out property <string> line;
-    in-out property <[int]> ask;
     // name, password twice, 12, 18 or 24 words, and a short password allowed (0.5.3B)
     callback make(string, string, string, int, bool);
-    callback written();
-    // from the three words back to the words (audit 29 A1)
-    callback again();
-    callback check(string, string, string);
     callback go();
     callback stay();
     callback cancel();
     // the words are already there: the page of a new wallet, as before
     callback by-words();
-    callback copy-words() -> bool;
 }
 
 export component NewWalletSheet inherits Sheet {
@@ -36,23 +28,15 @@ export component NewWalletSheet inherits Sheet {
     property <string> second;
     property <int> count: 24;
     property <bool> short-ok;
-    property <string> a;
-    property <string> b;
-    property <string> c;
-    property <bool> copied;
-    property <int> cols: root.width < 600px ? 2 : 4;
-    title: NewWallet.step == 3 ? @tr("The wallet is made") : @tr("New wallet");
+    private property <bool> more;
+    title: NewWallet.made ? @tr("The wallet is made") : @tr("New wallet");
     card-width: 520px;
     can-close: !NewWallet.busy;
     close => { root.first = ""; root.second = ""; NewWallet.cancel(); }
-    // The passwords leave the window once the wallet is
-    // made, and the three words typed back once they are checked
-    property <int> step: NewWallet.step;
-    changed step => {
-        if root.step != 0 { root.first = ""; root.second = ""; }
-        if root.step == 0 || root.step == 3 { root.a = ""; root.b = ""; root.c = ""; }
-    }
-    if NewWallet.step == 0: VerticalLayout {
+    // The passwords leave the window once the wallet is made
+    private property <bool> made: NewWallet.made;
+    changed made => { if root.made { root.first = ""; root.second = ""; } }
+    if !NewWallet.made: VerticalLayout {
         spacing: 10px;
         Muted { text: @tr("The wallet you have open stays open while the new one is made."); }
         Field { label: @tr("Name (optional)"); text <=> root.name; }
@@ -60,7 +44,8 @@ export component NewWalletSheet inherits Sheet {
         Field { label: @tr("The password again"); password-field: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
         // As on the page of a new wallet
         ShortPasswordChoice { password: root.first; enabled: !NewWallet.busy; checked <=> root.short-ok; }
-        WordCountChoice { count <=> root.count; enabled: !NewWallet.busy; }
+        if !root.more: HorizontalLayout { alignment: start; new-wallet-more := Btn { kind: BtnKind.text; size: BtnSize.S; link-arrow: false; text: @tr("More"); clicked => { root.more = true; } } }
+        if root.more: WordCountChoice { count <=> root.count; enabled: !NewWallet.busy; }
         if NewWallet.error != "": Text { text: NewWallet.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
         Btn {
             kind: BtnKind.primary;
@@ -76,56 +61,7 @@ export component NewWalletSheet inherits Sheet {
             Btn { kind: BtnKind.text; size: BtnSize.S; text: @tr("I have the words of a wallet"); enabled: !NewWallet.busy; clicked => { NewWallet.by-words(); } }
         }
     }
-    if NewWallet.step == 1: VerticalLayout {
-        spacing: 10px;
-        Muted { text: @tr("Write the words on paper in their order. They are the only way back to this wallet's money."); }
-        GridLayout {
-            spacing: 8px;
-            for w[i] in NewWallet.words: HorizontalLayout {
-                col: mod(i, root.cols);
-                row: floor(i / root.cols);
-                spacing: 6px;
-                Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-                Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
-            }
-        }
-        HorizontalLayout {
-            spacing: 10px;
-            Btn { kind: BtnKind.primary; size: BtnSize.L; text: @tr("I wrote them down"); horizontal-stretch: 1; clicked => { root.copied = false; NewWallet.written(); } }
-            if !Device.phone: Btn {
-                text: root.copied ? @tr("Copied") : @tr("Copy the words");
-                horizontal-stretch: 1;
-                clicked => { root.copied = NewWallet.copy-words(); }
-            }
-        }
-        if root.copied: Text {
-            text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there.");
-            color: Theme.warn;
-            font-size: 14px;
-            wrap: word-wrap;
-        }
-    }
-    if NewWallet.step == 2: VerticalLayout {
-        spacing: 10px;
-        Muted { text: @tr("Type three of the words from your copy."); }
-        if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[0]); text <=> root.a; }
-        if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[1]); text <=> root.b; }
-        if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[2]); text <=> root.c; accepted => { if !NewWallet.busy { NewWallet.check(root.a, root.b, root.c); } } }
-        if NewWallet.error != "": Text { text: NewWallet.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-        HorizontalLayout {
-            spacing: 10px;
-            Btn {
-                kind: BtnKind.primary;
-                size: BtnSize.L;
-                horizontal-stretch: 1;
-                busy: NewWallet.busy;
-                text: @tr("Check");
-                clicked => { if !NewWallet.busy { NewWallet.check(root.a, root.b, root.c); } }
-            }
-            Btn { text: @tr("Show the words again"); horizontal-stretch: 1; enabled: !NewWallet.busy; clicked => { NewWallet.again(); } }
-        }
-    }
-    if NewWallet.step == 3: VerticalLayout {
+    if NewWallet.made: VerticalLayout {
         spacing: 10px;
         Muted { text: @tr("{} is ready. Go to it now? The wallet open now is locked then; you come back to it from the list of wallets.", NewWallet.title); wrap: word-wrap; }
         HorizontalLayout {

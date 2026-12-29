@@ -85,66 +85,61 @@ pub(crate) fn introductions(status: &Value) -> Vec<(String, bool, String)> {
     }).collect()
 }
 
-/// The wallet's own personal card, for the person whose card is open. The
-/// owner sees it under the details and sends it only with the button.
-pub(super) fn own_card(app: &App) {
-    let Some(link) = with(|f| f.card_v2.clone()) else { return };
-    if !app.get_nostr_on() { return; }
-    let Some(client) = client() else { return };
-    app.set_contact_v2_own_state("loading".into());
-    spawn(app, move || client.call("host.contact_v2.show", json!({"audience":"personal"}), QUICK), move |app, result| {
-        if !current(app, &link) || app.get_contact_v2_saved() { return; }
-        let state = result.as_ref().ok().and_then(|v| v["state"].as_str()).unwrap_or_default();
-        let card = result.as_ref().ok().and_then(|v| v["link"].as_str()).filter(|_| state == "ready");
-        app.set_contact_v2_own_state(if card.is_some() { "loading" } else { "missing" }.into());
-        if let Some(card) = card { prepare(app, card.into()); }
-    });
-}
-
 pub(super) fn connected(answer: &Value) -> bool {
     answer.get("connected").and_then(Value::as_bool) == Some(true)
 }
 
 pub(super) fn ready_words() -> &'static str {
-    tr("Done: you can write and pay each other. Compare the six words before a large payment.",
-        "Готово: можно писать и платить друг другу. Перед крупным платежом сверьте шесть слов.")
+    tr("Done: you can write and pay each other.", "Готово: можно писать и платить друг другу.")
 }
 
-fn add(app: &App, password: SharedString, invitation: SharedString, share: bool) {
+/// The owner's name is asked in the same window, and once: the wallet signs
+/// the card with it and keeps it.
+fn ask_name(app: &App, answer: &Value) -> bool {
+    let asked = answer.get("state").and_then(Value::as_str) == Some("name");
+    if asked { app.set_contact_v2_ask_name(true); }
+    asked
+}
+
+fn named(app: &App, name: &SharedString) -> Option<Option<String>> {
+    if !app.get_contact_v2_ask_name() { return Some(None); }
+    let shown = foreign_line(name.trim(), 64);
+    if shown.changed || shown.cut || shown.text.is_empty() || name.trim().len() > 64 {
+        sheet_error(app, tr("Choose a shorter name without control characters.", "Укажите более короткое имя без управляющих знаков."));
+        return None;
+    }
+    Some(Some(shown.text))
+}
+
+fn add(app: &App, name: SharedString, invitation: SharedString, share: bool) {
     if !editing(app) || with(|f| f.card_v2_selected.is_some()) || app.get_contact_v2_refused() { return; }
     let Some((link, (id, _))) = with(|f| f.card_v2.clone().zip(f.card_v2_review.clone())) else { return };
     if app.get_contact_v2_id().as_str() != id { return; }
-    let own = if share {
-        let Some(own) = with(|f| f.card_v2_own.clone()) else { return };
-        if !(1..=1024).contains(&password.len()) { return; }
-        if !valid_code(&invitation) || (app.get_contact_v2_invite() && !invitation.is_empty()) {
-            return sheet_error(app, tr("Check the 32-character invitation code.", "Проверьте код приглашения из 32 знаков."));
-        }
-        own
-    } else { Zeroizing::new(String::new()) };
+    let Some(name) = named(app, &name) else { return };
+    if share && (!valid_code(&invitation) || (app.get_contact_v2_invite() && !invitation.is_empty())) {
+        return sheet_error(app, tr("Check the 32-character invitation code.", "Проверьте код приглашения из 32 знаков."));
+    }
     let Some(client) = client() else { return };
-    let password = Zeroizing::new(password.to_string());
     let code = Zeroizing::new(invitation.to_string());
     let request = link.clone();
     app.set_sheet_error(SharedString::new());
     app.set_sheet_busy(true);
     spawn(app, move || {
         let mut fields = vec![("link", request.as_str())];
-        if share { fields.extend([("own_link", own.as_str()), ("password", password.as_str()), ("code", code.as_str())]); }
-        client.call_secrets("host.contact_v2.add", json!({"confirm_add":true}), &fields, SLOW)
+        if share && !code.is_empty() { fields.push(("code", code.as_str())); }
+        client.call_secrets("host.contact_v2.add", json!({"confirm_add":true,"introduce":share,"name":name}), &fields, SLOW)
     }, move |app, result| {
         if !current(app, &link) { return; }
         app.set_sheet_busy(false);
         let queued = match &result {
             Ok(v) if v["added"].as_bool() == Some(true) => v["queued"].as_bool() == Some(true),
-            Err(CallError::Rpc { name, .. }) if name == "wrong_password" => return sheet_error(app, tr("Wrong password", "Неверный пароль")),
+            Ok(v) if ask_name(app, v) => return,
             _ => return sheet_error(app, tr("The contact was not added. Check the card and try again.", "Контакт не добавлен. Проверьте визитку и повторите.")),
         };
-        with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; f.card_v2_own = None; });
-        app.set_contact_v2_own(SharedString::new());
+        with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; });
         app.set_contact_v2_result(match (share, queued) {
-            (true, true) => tr("Contact added, your card is on its way. The answer will appear in “Waiting for you”.",
-                "Контакт добавлен, ваша визитка отправляется. Ответ появится в «Ждут вас»."),
+            (true, true) => tr("Contact added. As soon as this person is online, you can pay each other. You have nothing more to do.",
+                "Контакт добавлен. Как только человек появится в сети, можно будет платить друг другу. Больше ничего делать не нужно."),
             (true, false) => tr("Contact added, but your card was not sent. Check Nostr and open the card again.",
                 "Контакт добавлен, но ваша визитка не отправлена. Проверьте Nostr и откройте визитку ещё раз."),
             _ => tr("Contact added. This person does not know about you until you send your card.",
@@ -160,42 +155,12 @@ fn editing(app: &App) -> bool {
         && !app.get_contact_v2_saved() && !app.get_secret_covered()
 }
 
-fn prepare(app: &App, own: SharedString) {
-    if !editing(app) { return; }
-    let Some((link, testnet)) = with(|f| {
-        f.card_v2_own = None;
-        f.card_v2.clone().zip(f.testnet)
-    }) else { return };
-    app.set_contact_v2_own(SharedString::new());
-    if !own.starts_with(PREFIX) || own.len() > contact_card::LINK_MAX || own.as_str() == link.as_str() {
-        return invalid(app);
-    }
-    let Some(client) = client() else { return };
-    let card = Zeroizing::new(own.trim().to_owned());
-    app.set_sheet_busy(true);
-    app.set_sheet_error(SharedString::new());
-    spawn(app, move || {
-        let result = client.call_secret("host.contact_v2.preview", json!({}), "link", card.as_str(), QUICK);
-        (card, result)
-    }, move |app, (card, response)| {
-        if !current(app, &link) { return; }
-        app.set_sheet_busy(false);
-        let Some(v) = response.as_ref().ok() else { return invalid(app) };
-        let Some(preview) = read(v, testnet) else { return invalid(app) };
-        if v.get("npub").and_then(Value::as_str) != Some(app.get_phrase().as_str()) { return invalid(app); }
-        with(|f| f.card_v2_own = Some(card));
-        app.set_contact_v2_own_state("ready".into());
-        app.set_contact_v2_own(format!("{}\nID · {}\n{}", preview.name, preview.id, preview.details).into());
-    });
-}
-
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum Action { Request, Accept, Reply, Decline }
+enum Action { Accept, Reply, Decline }
 
 fn action(incoming: Option<bool>, decline: bool, upgrade: bool, consent: bool) -> Option<Action> {
     match (incoming, decline) {
-        (None, false) => Some(Action::Request),
-        (None, true) => None,
+        (None, _) => None,
         (Some(_), true) => Some(Action::Decline),
         (Some(_), false) if upgrade && !consent => None,
         (Some(true), false) => Some(Action::Reply),
@@ -207,22 +172,17 @@ fn valid_code(code: &str) -> bool {
     code.is_empty() || (code.len() == 32 && code.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
 }
 
-fn send(app: &App, password: SharedString, invitation: SharedString, confirmed: bool, consent: bool, decline: bool, merge: bool) {
-    if !editing(app) || !confirmed || !(1..=1024).contains(&password.len()) { return; }
+fn send(app: &App, password: SharedString, name: SharedString, confirmed: bool, consent: bool, decline: bool, merge: bool) {
+    if !editing(app) || !confirmed { return; }
     let Some(((link, (id, upgrade)), selected)) = with(|f| {
         f.card_v2.clone().zip(f.card_v2_review.clone()).map(|v| (v, f.card_v2_selected.clone()))
     }) else { return };
     if app.get_contact_v2_id().as_str() != id || app.get_contact_v2_upgrade() != upgrade { return; }
     let Some(action) = action(selected.as_ref().map(|(_, reply)| *reply), decline, upgrade, consent) else { return };
-    let own = if matches!(action, Action::Request | Action::Accept) {
-        let Some(own) = with(|f| f.card_v2_own.clone()) else { return };
-        own
-    } else { Zeroizing::new(String::new()) };
-    if matches!(action, Action::Request | Action::Accept) && !app.get_nostr_on() {
+    if upgrade && !decline && !(1..=1024).contains(&password.len()) { return; }
+    let Some(name) = (if action == Action::Accept { named(app, &name) } else { Some(None) }) else { return };
+    if action == Action::Accept && !app.get_nostr_on() {
         return sheet_error(app, tr("Nostr is off. Exchange QR codes in person.", "Nostr выключен. Обменяйтесь QR-кодами лично."));
-    }
-    if action == Action::Request && (!valid_code(&invitation) || (app.get_contact_v2_invite() && !invitation.is_empty())) {
-        return sheet_error(app, tr("Check the 32-character invitation code.", "Проверьте код приглашения из 32 знаков."));
     }
     let token = if matches!(action, Action::Accept | Action::Reply) {
         let Some(token) = merge_token(merge) else { return };
@@ -230,38 +190,29 @@ fn send(app: &App, password: SharedString, invitation: SharedString, confirmed: 
     } else { Zeroizing::new(String::new()) };
     let Some(client) = client() else { return };
     let password = Zeroizing::new(password.to_string());
-    let code = Zeroizing::new(invitation.to_string());
     let request = link.clone();
-    let done = selected.clone();
+    let Some((mail_id, _)) = selected.clone() else { return };
+    let done = selected;
     app.set_sheet_error(SharedString::new());
     app.set_sheet_busy(true);
     spawn(app, move || {
-        let values = [("link", request.as_str()), ("own_link", own.as_str()), ("password", password.as_str())];
-        if let Some((mail_id, _)) = selected {
-            let mut fields = values.to_vec();
-            fields.push(("merge_token", token.as_str()));
-            client.call_secrets("host.contact_v2.decide", json!({
-                "id": mail_id, "confirm_upgrade": !decline && upgrade && consent, "accept": !decline,
-            }), &fields, SLOW)
-        } else {
-            let mut fields = values.to_vec();
-            fields.push(("code", code.as_str()));
-            client.call_secrets("host.contact_v2.request", json!({"confirm_send": confirmed}), &fields, SLOW)
-        }
+        let mut fields = vec![("link", request.as_str()), ("merge_token", token.as_str())];
+        if upgrade && !decline { fields.push(("password", password.as_str())); }
+        client.call_secrets("host.contact_v2.decide", json!({
+            "id": mail_id, "confirm_upgrade": !decline && upgrade && consent, "accept": !decline, "name": name,
+        }), &fields, SLOW)
     }, move |app, result| {
         if !current(app, &link) { return; }
         app.set_sheet_busy(false);
         let open = result.as_ref().is_ok_and(connected);
         let behind = result.as_ref().is_ok_and(|v| v.get("address_behind").and_then(Value::as_bool) == Some(true));
-        let success = result.is_ok_and(|v| if action == Action::Request {
-            v.get("queued").and_then(Value::as_bool) == Some(true)
-        } else { v.get("accepted").and_then(Value::as_bool) == Some(!decline) });
+        if result.as_ref().is_ok_and(|v| ask_name(app, v)) { return; }
+        let success = result.is_ok_and(|v| v.get("accepted").and_then(Value::as_bool) == Some(!decline));
         if !success {
             return sheet_error(app, tr("Action not confirmed. Check your requests before retrying.", "Действие не подтверждено. Перед повтором проверьте запросы."));
         }
         with(|f| {
             f.card_v2 = None;
-            f.card_v2_own = None;
             f.card_v2_review = None;
             f.card_v2_selected = None;
             f.card_v2_merge = None;
@@ -269,12 +220,10 @@ fn send(app: &App, password: SharedString, invitation: SharedString, confirmed: 
         });
         let note = match action {
             Action::Decline => tr("Request declined.", "Запрос отклонён."),
-            Action::Request => tr("Request queued. The contact has not been added yet.", "Запрос в очереди. Контакт пока не добавлен."),
             _ if behind => address_behind(),
             _ if open => ready_words(),
-            _ => tr("Contact saved. Compare the six words separately.", "Контакт сохранён. Сверьте шесть слов отдельно."),
+            _ => tr("Contact saved.", "Контакт сохранён."),
         };
-        app.set_contact_v2_own(SharedString::new());
         app.set_contact_v2_result(note.into());
         app.set_contact_v2_saved(true);
         if done.is_some() { notices::decided(app, action != Action::Decline, &app.get_contact_v2_name(), tr("contact card", "визитка")); }
@@ -287,14 +236,12 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contact_v2_read(move |i| { if let Some(app) = weak.upgrade() { inbox(&app, i); } });
     let weak = app.as_weak();
-    app.on_contact_v2_prepare(move |link| { if let Some(app) = weak.upgrade() { prepare(&app, link); } });
-    let weak = app.as_weak();
-    app.on_contact_v2_add(move |pw, code, share| {
-        if let Some(app) = weak.upgrade() { add(&app, pw, code, share); }
+    app.on_contact_v2_add(move |name, code, share| {
+        if let Some(app) = weak.upgrade() { add(&app, name, code, share); }
     });
     let weak = app.as_weak();
-    app.on_contact_v2_mail(move |pw, code, confirmed, upgrade, decline, merge| {
-        if let Some(app) = weak.upgrade() { send(&app, pw, code, confirmed, upgrade, decline, merge); }
+    app.on_contact_v2_mail(move |pw, name, confirmed, upgrade, decline, merge| {
+        if let Some(app) = weak.upgrade() { send(&app, pw, name, confirmed, upgrade, decline, merge); }
     });
 }
 
@@ -309,7 +256,7 @@ mod tests {
             assert!(action(Some(reply), true, true, false) == Some(Action::Decline));
         }
         assert!(action(None, true, true, true).is_none());
-        assert!(action(None, false, true, false) == Some(Action::Request));
+        assert!(action(None, false, true, true).is_none(), "a link is added, not answered");
         assert!(valid_code("") && valid_code(&"ef".repeat(16)));
         assert!(!valid_code(&"EF".repeat(16)) && !valid_code(&"ab".repeat(17)));
     }

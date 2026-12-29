@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// Not a height: the record of a coin from before the chain was begun anew.
+pub(super) const GONE: u64 = 0;
+
 impl State {
     pub(super) fn begin_archive_search(&mut self, since: Option<(u64, Vec<u8>)>) {
         if self.archive_instances {
@@ -23,8 +26,17 @@ impl State {
 
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
-    pub(super) fn discard_chain_evidence(&mut self) {
-        self.outputs.clear();
+    pub(super) fn discard_chain_evidence(&mut self, remember: bool) {
+        // Where a coin stands on another chain is not known, only that it was
+        // spent once. `GONE` keeps that and shows nothing: should the coin
+        // appear at another place, it has come back. An event of an earlier
+        // version forgets all, as it did when what follows it was written.
+        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some()));
+        for o in self.outputs.values_mut() {
+            o.spent = Some(GONE);
+            o.bound = false;
+            o.old = false;
+        }
         for s in self.sends.values_mut() {
             s.kernel_height = None;
             s.by_search = false;
@@ -39,6 +51,22 @@ impl State {
             d.bound_spent = None;
             d.binding_interrupted = true;
         }
+    }
+
+    /// The coins that were spent once, for a copy: those that came back first,
+    /// then the newest.
+    pub(crate) fn spent_before(&self, most: usize) -> Vec<&OutputRec> {
+        let mut coins: Vec<&OutputRec> = self.outputs.values().filter(|o| o.returned || o.spent.is_some()).collect();
+        coins.sort_by(|a, b| b.returned.cmp(&a.returned).then(b.pos.cmp(&a.pos)).then(a.commit.cmp(&b.commit)));
+        coins.truncate(most);
+        coins
+    }
+
+    /// Such a coin from a copy. Nothing of it is shown.
+    pub(crate) fn remember_spent(&mut self, commit: Vec<u8>, key_id: Vec<u8>, value: u64, pos: u64, returned: bool) {
+        self.outputs.insert(hex(&commit), OutputRec {
+            commit, key_id, value, coinbase: false, height: GONE, pos, bound: false, spent: Some(GONE), old: false, returned,
+        });
     }
 
     /// The block up to which the wallet knows every output of its own, if
@@ -94,6 +122,9 @@ impl State {
         }
         for f in found {
             let key = hex(&f.commit);
+            // at another place in the set it is another one, not the same one found again
+            let returned = self.outputs.get(&key)
+                .is_some_and(|previous| previous.returned || previous.pos != f.pos);
             if !search.again {
                 search.seen.insert(key.clone());
             }
@@ -106,7 +137,7 @@ impl State {
                         return Err(CoreError::Refused("archive output position conflicts with checked blocks"));
                     }
                 }
-                if self.archive_instances && previous.pos != f.pos {
+                if self.archive_instances && (previous.pos != f.pos || previous.spent == Some(GONE)) {
                     if let Some(undo) = self.undo.last_mut().filter(|u| u.height == at_height) {
                         undo.archive_replacements.push(previous.clone());
                     }
@@ -127,6 +158,7 @@ impl State {
                     bound: false,
                     spent: None,
                     old: true,
+                    returned,
                 },
             );
             search.found = search.found.saturating_add(1);
@@ -312,6 +344,8 @@ impl State {
                     bound,
                     spent: None,
                     old: false,
+                    // a reorganisation takes the record back before this
+                    returned: self.outputs.get(&key).is_some_and(|previous| previous.returned || previous.pos != f.pos),
                 },
             );
             u.created.push(key);
@@ -404,8 +438,9 @@ impl State {
             let u = self.undo.pop().ok_or(CoreError::Corrupt)?;
             // Archive updates were made after applying this block.
             for previous in u.archive_replacements.into_iter().rev() {
+                // What is only remembered says nothing about this chain.
+                recheck_archive |= previous.spent != Some(GONE);
                 self.outputs.insert(hex(&previous.commit), previous);
-                recheck_archive = true;
             }
             for k in &u.died {
                 if let Some(s) = self.sends.get_mut(k) {

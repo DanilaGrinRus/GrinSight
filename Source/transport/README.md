@@ -2,7 +2,7 @@
 
 | Модуль | Назначение |
 |---|---|
-| [nostr](nostr/src/nostr/contact_session.rs) | Подписки, проверка отправителя, шифрование и отправка конвертов |
+| [nostr](nostr/src/nostr/contact_session.rs) | Одно подключение на реле для всех контактов ([inbox.rs](nostr/src/nostr/contact_session/inbox.rs)), проверка отправителя, шифрование и отправка конвертов |
 | [mailbox-nostr](mailbox-nostr/src/lib.rs) | Почтовый транспорт платежей, сообщений и приглашений |
 | [board-nostr](board-nostr/src/main.rs) | Объявления, отклики и изолированная резервная копия адресной книги |
 | [tor](tor/src/lib.rs) | Клиент Tor и изоляция потоков |

@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment } from "parts.slint";
+import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, BtnSize, Segmented, Segment } from "parts.slint";
 import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
@@ -570,6 +570,8 @@ export component Login inherits Rectangle {
     callback tor();
     // The window of choices of the first start, again
     callback setup();
+    // Three cards for one who does not know Grin
+    callback about();
     in property <bool> profile-search-enabled;
     in property <bool> profile-unavailable;
     in-out property <bool> profile-search-open;
@@ -693,13 +695,15 @@ export component Login inherits Rectangle {
                     flipped => { root.bear-awake = true; }
                 }
             }
+            // without the logo the bear still needs a place over the name
+            if root.options-open && root.height < 650px: Rectangle { height: 12px; }
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
                 name-end := Text {
                     text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700;
                     // on the last letters, beside the logo and never over it
-                    if Settings.animations && (!root.options-open || root.height >= 650px): login-bear := PerchedBear {
+                    if Settings.animations: login-bear := PerchedBear {
                         x: name-end.width - 27px;
                         y: -22px;
                         awake: !root.busy;
@@ -821,13 +825,17 @@ export component Login inherits Rectangle {
             if !root.has-profile: Btn { enabled: !root.busy; kind: primary; size: L; text: @tr("Create a wallet"); clicked => { root.create(); } }
             // O58: the three buttons stand together above the options, so that
             // restoring is seen without scrolling, whatever the options take
-            if !root.has-profile || !root.live: Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
+            if !root.has-profile || !root.live: login-restore := Btn { enabled: !root.busy; text: root.has-profile ? (Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words")) : @tr("I have the words"); clicked => { root.restore(); } }
+            if !root.has-profile: HorizontalLayout {
+                alignment: center;
+                login-about := Btn { kind: BtnKind.text; size: BtnSize.S; link-arrow: false; enabled: !root.busy; text: @tr("What is Grin?"); clicked => { root.about(); } }
+            }
             // nothing to choose from while there is no wallet at all
             if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
                 enabled: !root.busy && !root.profile-search-busy;
                 before-switch => { root.clear-login(); }
             }
-            Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }
+            Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : root.has-profile ? @tr("Options") : @tr("More"); clicked => { root.options-open = !root.options-open; } }
             if root.options-open: Card {
                 VerticalLayout {
                     padding: 8px;
@@ -842,6 +850,13 @@ export component Login inherits Rectangle {
                             font-size: 13px;
                             wrap: word-wrap;
                         }
+                    }
+                    if !root.has-profile: OptionRow {
+                        enabled: !root.busy;
+                        title: @tr("Network");
+                        why: @tr("Testnet is for trying things out: its coins are worth nothing.");
+                        note: root.testnet ? "Testnet" : "Mainnet";
+                        VerticalLayout { alignment: center; login-network := Btn { enabled: !root.busy; text: root.testnet ? "Mainnet" : "Testnet"; clicked => { root.testnet = !root.testnet; } } }
                     }
                     // The same window of choices as on the first start (Tor,
                     // bridges, Nostr, how blocks load, and the network while there is

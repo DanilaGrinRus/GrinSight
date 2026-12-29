@@ -254,6 +254,11 @@ public struct Contact: Sendable, Equatable, Identifiable {
     public let linkedKey: String?
     /// The owner compared the six words with this contact.
     public let checked: Bool
+    /// How far the wallet knows the person: 4 the six words, 3 met in person,
+    /// 2 a one-time link, 1 the card and the channel agree, 0 nothing yet.
+    public let level: UInt64
+    /// Payments of this contact are answered without the owner.
+    public let automatic: Bool
     /// The person moved and left this address: it is not paid.
     public let leftAddress: Bool
     /// This channel may be used.
@@ -271,6 +276,8 @@ public struct Contact: Sendable, Equatable, Identifiable {
         isGlaux = value["glaux"].isTrue
         linkedKey = value["linked_key"].filled
         checked = value["checked"].isTrue
+        level = value["level"].uint ?? 0
+        automatic = value["automatic"].isTrue
         leftAddress = value["left_address"].isTrue
         active = value["active"].isTrue
     }

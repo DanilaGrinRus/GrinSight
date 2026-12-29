@@ -27,6 +27,10 @@ struct PayoutsView: View {
                     Hint(L("This is a test network: its coins have no price, and pools pay only on the main network."))
                 }
                 switch page {
+                // no address to give to a pool before the words are written down
+                case .payouts where session.wordsDue, .pools where session.wordsDue, .programs where session.wordsDue:
+                    Text(L("First write down your words")).font(.headline)
+                    Button(L("Write down the words")) { session.sheet = .receive }.buttonStyle(.main)
                 case .payouts: ReceivedPayouts()
                 case .pools: PoolsPage()
                 case .programs: ProgramsPage()

@@ -128,7 +128,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let opened = h.ok("host.unlock", json!({"password": "pw one"}))?;
     // "caught_up": the blocks a profile starts with are not steps the guard
     // is moved for; it follows at the next opening
-    assert_eq!(opened, json!({"guard": "caught_up", "guard_key": "existing", "recovered": false, "word_count": 24}));
+    assert_eq!(opened, json!({"guard": "caught_up", "guard_key": "existing", "recovered": false, "word_count": 24, "words_due": false}));
     assert_eq!((*h.status()?.get_or_null("profile")), "unlocked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "already_unlocked");
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), "0");
@@ -253,7 +253,7 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     std::fs::rename(&journal, &newer).checked()?;
     copy_dir(&old, &journal)?;
     let opened = h.ok("host.unlock", json!({"password": "pw"}))?;
-    assert_eq!(opened, json!({"guard": "rolled_back", "guard_key": "existing", "recovered": true, "word_count": 24}));
+    assert_eq!(opened, json!({"guard": "rolled_back", "guard_key": "existing", "recovered": true, "word_count": 24, "words_due": false}));
     assert_eq!((*h.ok("paycore.identity.get", json!({}))?.get_or_null("public")), Value::Null, "the old state, and said so");
     h.ok("host.lock", json!({}))?;
     assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("recovered")), false, "reported once");
@@ -276,11 +276,11 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     assert_eq!((&(*e.get_or_null("message")), &(*(*e.get_or_null("data")).get_or_null("reason"))), (&json!("guard"), &json!("foreign")));
     // replaced only on request, and then the wallet says it cannot vouch
     let opened = h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?;
-    assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24}));
+    assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24, "words_due": false}));
     h.ok("host.lock", json!({}))?;
     assert_eq!(
         h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?,
-        json!({"guard": "match", "guard_key": "existing", "recovered": false, "word_count": 24}),
+        json!({"guard": "match", "guard_key": "existing", "recovered": false, "word_count": 24, "words_due": false}),
         "a good key is not reset"
     );
     h.ok("host.lock", json!({}))?;
@@ -311,7 +311,7 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
         assert_eq!(std::fs::read(&key).checked()?, key_before, "the key is left as it was");
         assert_eq!(std::fs::read(&value).checked()?, damaged, "and so is the value");
         let opened = h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?;
-        assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24}), "cut: {cut}");
+        assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24, "words_due": false}), "cut: {cut}");
         h.ok("host.lock", json!({}))?;
         assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "match");
         h.ok("host.lock", json!({}))?;
@@ -320,7 +320,7 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     // the guard is gone altogether: the profile came from elsewhere
     std::fs::rename(&guard, t.0.join("guard-moved")).checked()?;
     let opened = h.ok("host.unlock", json!({"password": "pw"}))?;
-    assert_eq!(opened, json!({"guard": "missing", "guard_key": "created", "recovered": true, "word_count": 24}));
+    assert_eq!(opened, json!({"guard": "missing", "guard_key": "created", "recovered": true, "word_count": 24, "words_due": false}));
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (5 * GRIN).to_string());
     h.ok("host.lock", json!({}))?;
 
@@ -457,7 +457,7 @@ fn the_device_key_binds_the_guard() -> TestResult {
 
     // this device again
     let mut h = with_device_key(&t.0, &device_key_line(&this))?;
-    assert_eq!(h.ok("host.unlock", json!({"password": "pw"}))?, json!({"guard": "match", "guard_key": "existing", "recovered": false, "word_count": 24}));
+    assert_eq!(h.ok("host.unlock", json!({"password": "pw"}))?, json!({"guard": "match", "guard_key": "existing", "recovered": false, "word_count": 24, "words_due": false}));
     assert_eq!(h.end()?.0, 0);
 
     // another device, and a device with no key of its own
@@ -479,7 +479,7 @@ fn the_device_key_binds_the_guard() -> TestResult {
     let mut h = with_device_key(&t.0, &device_key_line(&other))?;
     assert_eq!(
         h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?,
-        json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24})
+        json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24, "words_due": false})
     );
     assert_eq!(h.end()?.0, 0);
     let mut h = with_device_key(&t.0, &device_key_line(&this))?;

@@ -480,11 +480,15 @@ impl Drop for HostChain {
     }
 }
 
-// Reject obsolete download requests before starting or reconnecting the
-// chain worker. Reads and explicit publication never need remote sources.
-fn gszkr_publication_only(request: &serde_json::Value) -> bool {
+// Lists of remote sources belong to versions 1 and 2 of the exchange, whose
+// points are no longer accepted. Version 3 has one source, named by the owner
+// (`receive_from`); the chain worker checks the address itself.
+fn gszkr_request_allowed(request: &serde_json::Value) -> bool {
     use serde_json::Value;
     if request.get("sources").is_some_and(|s| !s.as_array().is_some_and(Vec::is_empty)) {
+        return false;
+    }
+    if request.get("receive_from").is_some_and(|from| !from.is_string() || request.get("mode").is_some()) {
         return false;
     }
     match request.get("mode") {
@@ -599,7 +603,7 @@ impl ChainFeed for HostChain {
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
         let control = serde_json::from_str::<serde_json::Value>(request).ok();
         let action = control.as_ref().and_then(|v| v.get("action")?.as_str());
-        if action == Some("gszkr") && !control.as_ref().is_some_and(gszkr_publication_only) {
+        if action == Some("gszkr") && !control.as_ref().is_some_and(gszkr_request_allowed) {
             return Err("GSZKR checkpoint downloads are disabled".into());
         }
         if action == Some("tx_observation") {
@@ -844,17 +848,21 @@ mod tests {
             json!({"action":"gszkr","keep_lan":"127.0.0.1:2456"}),
             json!({"action":"gszkr","mode":"local","sources":[]}),
             json!({"action":"gszkr","mode":"lan"}),
+            json!({"action":"gszkr","receive_from":"127.0.0.1:2456"}),
+            json!({"action":"gszkr","receive_from":""}),
             json!({"action":"gszkr","mode":"share","sources":[],"listen":"127.0.0.1:2456"}),
         ] {
-            assert!(gszkr_publication_only(&request));
+            assert!(gszkr_request_allowed(&request));
         }
         for request in [
+            json!({"action":"gszkr","receive_from":7}),
+            json!({"action":"gszkr","receive_from":"127.0.0.1:2456","mode":"local"}),
             json!({"action":"gszkr","mode":"receive","sources":[]}),
             json!({"action":"gszkr","mode":"receive","sources":["127.0.0.1:2456"]}),
             json!({"action":"gszkr","mode":"share","listen":"127.0.0.1:2456","sources":["dns:points.example:19451"]}),
             json!({"action":"gszkr","mode":"share","listen":"127.0.0.1:2456","sources":null}),
         ] {
-            assert!(!gszkr_publication_only(&request));
+            assert!(!gszkr_request_allowed(&request));
         }
     }
 

@@ -168,8 +168,8 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_words_closed(move || {
         if let Some(app) = weak.upgrade() {
-            // O74: what was copied from the sheet leaves the clipboard with it
-            app.invoke_clear_copied_words();
+            // O74: what was copied stays on the clipboard for the minute
+            // promised in the sheet: the owner closes it to paste elsewhere
             app.set_words(model(Vec::new()));
             app.set_words_line(SharedString::new());
         }

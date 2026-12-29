@@ -1,4 +1,4 @@
-//! Remove verified packages left behind by older versions.
+//! Remove checked packages that were left behind: of this version or an older one.
 use crate::{update_install, Args, APP_VERSION};
 use fly_update::{Asset, MANIFEST_FILENAME, SIGNATURE_FILENAME};
 use std::{

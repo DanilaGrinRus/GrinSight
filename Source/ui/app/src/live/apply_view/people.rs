@@ -76,6 +76,8 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     f.links.clone_from(&view.links);
     f.moved.clone_from(&view.moved);
     f.reach.clone_from(&view.reach);
+    f.levels.clone_from(&view.levels);
+    f.automatic.clone_from(&view.automatic);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
@@ -168,6 +170,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     }
     contact_routes::show(app, f, &mut rows);
     app.set_contacts(model(rows));
+    super::super::copies::consider(app);
     // The keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
     let chat_index = open_chat.as_ref()

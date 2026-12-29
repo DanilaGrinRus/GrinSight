@@ -528,6 +528,9 @@ fn too_many_key_branches_are_a_trouble() {
     f.keys_used_elsewhere = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
+    f.keys_used_elsewhere = false;
+    f.coin_returned = true;
+    assert_eq!(troubles(&f), vec![Trouble { kind: Kind::CoinReturned, detail: String::new() }]);
 }
 
 /// The line of services in the error report holds fixed words and counts:
@@ -558,7 +561,7 @@ fn the_services_line_of_the_report_takes_no_foreign_words() {
 /// Every trouble has a name and a line of help, in both languages.
 #[test]
 fn every_trouble_has_help() {
-    for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget, Kind::KeysElsewhere] {
+    for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget, Kind::KeysElsewhere, Kind::CoinReturned] {
         let (what, help) = words(kind);
         assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
     }
@@ -664,6 +667,12 @@ fn report_groups_changed_details_and_tracks_real_episodes() {
     assert!(!format!("{rows:?}").contains("private"));
 }
 
+/// Every trouble that is still there, told to the owner already or not: those
+/// the wallet mends by itself are not in the header for a while.
+fn still_open(journal: &Journal) -> usize {
+    journal.report().iter().filter(|row| row.kind.needs_owner()).map(|row| row.instances).sum()
+}
+
 #[test]
 fn report_does_not_mark_unobserved_services_as_recovered() {
     let mut journal = Journal::default();
@@ -676,21 +685,21 @@ fn report_does_not_mark_unobserved_services_as_recovered() {
     journal.note_observed(10, &troubles(&f), &f);
     let unavailable = Facts::default();
     journal.note_observed(11, &troubles(&unavailable), &unavailable);
-    assert_eq!(journal.active_count(), 5); // four old conditions and the host itself
+    assert_eq!(still_open(&journal), 5); // four old conditions and the host itself
     f.onion.phase.clear();
     f.auto_receive_error.clear();
     f.wallet_info_answered = false;
     f.history_read = None;
     f.contacts_read = Some(true);
     journal.note_observed(12, &troubles(&f), &f);
-    assert_eq!(journal.active_count(), 3);
+    assert_eq!(still_open(&journal), 3);
     assert!(journal.report().iter().filter(|r| r.resolved_at.is_none()).all(|r|
         matches!(r.kind, Kind::AddressTor | Kind::HistoryRead | Kind::AutoReceiveSetup)));
     f.onion.phase = "up".into();
     f.wallet_info_answered = true;
     f.history_read = Some(true);
     journal.note_observed(13, &troubles(&f), &f);
-    assert_eq!(journal.active_count(), 0);
+    assert_eq!(still_open(&journal), 0);
     assert_eq!(journal.report().iter().filter(|r| r.resolved_at == Some(13)).count(), 3);
 }
 
@@ -706,7 +715,7 @@ fn anchor_and_archive_io_failures_survive_partial_status_until_storage_recovers(
     ] {
         facts.checkpoint = crate::live::checkpoint::Summary::read(&value);
         journal.note_observed(t, &troubles(&facts), &facts);
-        assert_eq!(journal.active_count(), active);
+        assert_eq!(still_open(&journal), active);
     }
     assert_eq!(journal.report().len(), 2);
 }
@@ -742,7 +751,8 @@ fn report_keeps_an_unresolved_command_and_full_count_when_short_cards_overflow()
     assert!(journal.recent().any(|e| e.trouble.kind == Kind::PaymentCommand && e.open));
     let unavailable = Facts::default();
     journal.note_observed(3, &troubles(&unavailable), &unavailable);
-    assert_eq!(journal.active_count(), KEPT + 5);
+    // the silence is young: it is written down and not announced yet
+    assert_eq!((still_open(&journal), journal.active_count()), (KEPT + 5, KEPT + 4));
     f.onion_failed.clear();
     journal.note_observed(4, &troubles(&f), &f);
     assert_eq!(journal.active_count(), 1);
@@ -947,6 +957,9 @@ fn the_stages_of_following_the_network_are_each_shown_as_they_stand() {
     assert_eq!(stage(&waiting, "Nodes"), ("Tor · connecting".into(), 3));
     let unavailable = chain_says("no node is connected (Tor route unavailable)");
     assert_eq!(stage(&unavailable, "Nodes").1, 2);
+    let taken = chain_says("no node is connected (14 known; nodes close the connection)");
+    assert!(stage(&taken, "Nodes").0.contains("another wallet"));
+    assert_eq!(stage(&taken, "Nodes").1, 2);
     // headers under way, no node yet
     let f = chain_says("headers verified to 4115520 from a release starting point: public nodes of two operators named it when it was made (4115520); no block has been applied yet; not at the tip yet; no node is connected yet (15 known)");
     assert_eq!(labels(&f), ["Nodes", "Block headers", "Network state", "Blocks", "Tip", "Wallet"]);

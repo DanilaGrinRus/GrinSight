@@ -22,6 +22,8 @@ public struct Wallet: Sendable {
         /// The folder of this wallet's own settings; only of an open wallet.
         public let scope: String?
         public let shortPassword: Bool
+        /// Nothing is received until the recovery words are written down.
+        public let wordsDue: Bool
         public let storageShared: Bool
         public let raw: JSONValue
 
@@ -35,6 +37,7 @@ public struct Wallet: Sendable {
             torOff = value["tor_off"].isTrue
             scope = value["ui_scope"].filled
             shortPassword = value["short_password"].isTrue
+            wordsDue = value["words_due"].isTrue
             storageShared = value["profile_storage_shared"].isTrue
             raw = value
         }
@@ -42,13 +45,20 @@ public struct Wallet: Sendable {
 
     public func status() async throws -> Status { Status(try await host.call("host.status")) }
 
-    /// Makes a wallet and gives its words, once. It stays locked.
-    public func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws -> [String] {
-        let answer = try await host.call("host.profile.create", [
+    /// Makes a wallet. It stays locked. Its words are asked for at the first
+    /// "Receive": until then the wallet takes no money.
+    public func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws {
+        _ = try await host.call("host.profile.create", [
             "network": .string(network.rawValue), "allow_short_password": .bool(allowShort),
             "require_backup_confirmation": true, "word_count": .integer(Int64(words)),
         ], secrets: [Secret("password", password)], wait: .slow)
-        return try Self.words(answer)
+    }
+
+    /// The words that wait to be written down; `nil`: they are already.
+    public func dueWords(password: SecretBytes) async throws -> [String]? {
+        do {
+            return try Self.words(await host.call("host.profile.resume_backup", secrets: [Secret("password", password)], wait: .slow))
+        } catch let error as HostError where error.name == "backup_not_pending" { return nil }
     }
 
     /// `numbered`: "3 word 11 word 20 word", as they were written down.
@@ -76,30 +86,19 @@ public struct Wallet: Sendable {
                                    secrets: [Secret("password", password), Secret("mnemonic", words), Secret("transfer_password", copy.password)], wait: .slow)
     }
 
-    public enum Opened: Sendable {
-        case open(Status)
-        /// The words of this wallet were never confirmed: they are shown again.
-        case backup([String])
-    }
-
     /// `newGuard`: the owner confirmed that the rollback guard is replaced.
-    public func unlock(password: SecretBytes, newGuard: Bool = false) async throws -> Opened {
+    public func unlock(password: SecretBytes, newGuard: Bool = false) async throws -> Status {
         var params: [String: JSONValue] = ["setup_pending": false]
         if newGuard { params["reset_guard"] = true }
-        do {
-            _ = try await host.call("host.unlock", .object(params), secrets: [Secret("password", password)], wait: .slow)
-        } catch let error as HostError where error.name == "backup_pending" {
-            let answer = try await host.call("host.profile.resume_backup", secrets: [Secret("password", password)], wait: .slow)
-            return .backup(try Self.words(answer))
-        }
+        _ = try await host.call("host.unlock", .object(params), secrets: [Secret("password", password)], wait: .slow)
         // It is open now. A state that does not come at once is asked for again:
         // it does not make the unlocking fail.
         for _ in 0..<4 {
-            do { return .open(try await status()) } catch HostError.gone { throw HostError.gone } catch {
+            do { return try await status() } catch HostError.gone { throw HostError.gone } catch {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
-        return .open(try await status())
+        return try await status()
     }
 
     public func lock() async throws { _ = try await host.call("host.lock", wait: .slow) }
@@ -757,6 +756,8 @@ public struct Wallet: Sendable {
         let nano: String
         /// `false`: on a path other wallets do not look at.
         public let standard: Bool?
+        /// It was spent before and is on the chain again.
+        public var returned = false
         public var id: String { commit }
         public var canBeSpent: Bool { state == "spendable" }
     }
@@ -773,7 +774,7 @@ public struct Wallet: Sendable {
         let list = try Rules.call("view.outputs", ["outputs": all["outputs"]]).array.compactMap { row -> Coin? in
             guard let commit = row["commit"].filled else { return nil }
             return Coin(commit: commit, amountText: row["amount_text"].string ?? "", height: row["height"].uint,
-                        state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool)
+                        state: row["state"].string ?? "held", kept: row["kept"].isTrue, nano: row["nano"].string ?? "", standard: row["main_account"].bool, returned: row["returned"].isTrue)
         }
         return Coins(list: list, standardReady: all["standard_ready"].isTrue)
     }
@@ -1118,6 +1119,9 @@ public struct Wallet: Sendable {
         public let person: String?
         /// Older messages stand before this one.
         public let older: UInt64?
+
+        /// One that was removed, for the deals that are left of it.
+        public static func removed(_ id: String) -> Dialog { Dialog(id: id, name: "", lines: [], person: nil, older: nil) }
     }
 
     /// The conversations about a listing, and who waits to be let in.
@@ -1128,7 +1132,23 @@ public struct Wallet: Sendable {
         public let overflow: Bool
         /// The message by which the next person is let in.
         public let next: String?
-        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil)
+        /// The listing is the owner's: a conversation can be removed here.
+        public let own: Bool
+        /// Nobody is let in until so many conversations are removed.
+        public let excess: UInt64
+        /// Senders blocked under this listing.
+        public let blocked: UInt64
+        /// The first who waits: the message, and what it says.
+        public let waiter: Waiter?
+        public struct Waiter: Sendable, Equatable {
+            public let id: String
+            public let kind: String
+            /// One line of a stranger's words.
+            public let text: String
+            /// How many messages of this person wait: all go together.
+            public let count: UInt64
+        }
+        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil, own: false, excess: 0, blocked: 0, waiter: nil)
     }
 
     /// The conversations about a listing. The wallet gives the messages of one
@@ -1145,7 +1165,13 @@ public struct Wallet: Sendable {
             return Dialog(id: id, name: Rules.clean(thread["name"].string ?? "", as: .name).text, lines: thread["messages"].array.compactMap { Self.line($0, network: network) },
                           person: person, older: thread["before"].uint)
         }
-        return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled)
+        return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled,
+                       own: read["own"].isTrue, excess: read["to_remove"].uint ?? 0, blocked: read["blocked"].uint ?? 0,
+                       waiter: read["next_waiting"]["id"].filled.map { id in
+                           let kind = read["next_waiting"]["kind"].string ?? ""
+                           let words = kind == "text" ? read["next_waiting"]["text"].string ?? "" : ""
+                           return Dialogs.Waiter(id: id, kind: kind, text: Rules.clean(words, as: .line).text, count: read["next_waiting"]["count"].uint ?? 0)
+                       })
     }
 
     private static func line(_ row: JSONValue, network: Network) -> Dialog.Line? {
@@ -1179,12 +1205,49 @@ public struct Wallet: Sendable {
         guard let bytes = done["bytes"].uint, bytes > 0 else { throw RuleError("unconfirmed") }
     }
 
+    /// The copy the wallet renews by itself in a folder chosen once. The words open it.
+    public struct OwnCopy: Sendable, Equatable {
+        public let available: Bool
+        /// Empty: no folder was chosen.
+        public let folder: String
+        public let at: Date?
+        /// A fixed code, if the last try did not succeed.
+        public let problem: String?
+        /// The name a newer copy found in the folder was kept under.
+        public let kept: String?
+
+        init(_ read: JSONValue) {
+            available = read["available"].isTrue
+            folder = read["folder"].string ?? ""
+            at = read["at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            problem = read["problem"].filled
+            kept = read["kept"].filled
+        }
+    }
+
+    public func ownCopy() async throws -> OwnCopy { OwnCopy(try await host.call("host.copies.status")) }
+
+    /// `nil` stops the copies; the file that is there stays.
+    public func keepCopy(in folder: String?) async throws -> OwnCopy {
+        OwnCopy(try await host.call("host.copies.choose", ["folder": folder.map { .string($0) } ?? .null], wait: .slow))
+    }
+
+    /// Whether a file is such a copy: it needs the words and no password.
+    /// Only its first bytes are looked at; the wallet checks it all.
+    public static func opensByWords(_ path: String) -> Bool {
+        guard !path.isEmpty, let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 17)) == Data("GrinSight-Move-1".utf8) + [2]
+    }
+
     public struct Copy: Sendable, Equatable {
         public let made: Date
         public let contacts: UInt64
         public let messages: UInt64
         public let payments: UInt64
         public let groups: UInt64
+        /// Payments that were not finished when the copy was made: they are not in it.
+        public let unfinished: UInt64
         /// `nil`: this wallet's own address was not known to compare with.
         public let isOfThisWallet: Bool?
     }
@@ -1197,6 +1260,6 @@ public struct Wallet: Sendable {
         }
         let own = (try? await host.call("paycore.address"))?["address"].filled
         return Copy(made: Date(timeIntervalSince1970: TimeInterval(made)), contacts: contacts, messages: messages, payments: payments, groups: groups,
-                    isOfThisWallet: own.map { $0 == address })
+                    unfinished: found["unfinished"].uint ?? 0, isOfThisWallet: own.map { $0 == address })
     }
 }

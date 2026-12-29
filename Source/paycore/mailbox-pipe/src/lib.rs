@@ -302,6 +302,9 @@ impl Mailbox for PipeMailbox {
     fn stop_payment(&mut self, event: &[u8; 32]) -> Option<Published> {
         self.stop_offer(event)
     }
+    fn stop_reply(&mut self, incoming: &[u8; 32]) {
+        self.stop_resend(incoming);
+    }
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.publish_envelope(envelope, wire::PUBLISH_CHAT)
     }

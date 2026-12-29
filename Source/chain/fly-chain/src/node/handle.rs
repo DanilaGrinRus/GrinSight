@@ -97,11 +97,12 @@ impl Node {
                         let Some(c) = self.candidate(addr) else { return };
                         c.state = Try::Connected;
                         c.wait = RETRY_FIRST;
+                        c.closed = false;
                         let work = if bulk_only { work } else { c.claim.observe(work, ours, now) };
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.last_failure = None;
                         self.last_failed_addr = None;
-                        if self.onion(addr).is_none() {
+                        if self.onion(addr).is_none() && !self.candidate(addr).is_some_and(|c| c.spare) {
                             self.book.connected(addr, bulk_only, named_unix, now);
                         }
                         if peer.is_connected() && !header_gap.load(Ordering::Acquire) {
@@ -132,13 +133,11 @@ impl Node {
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
                         self.book.failed(addr);
+                        if let Some(c) = self.candidate(addr) {
+                            c.failed(&why, now);
+                        }
                         self.last_failure = Some(why);
                         self.last_failed_addr = Some(addr);
-                        if let Some(c) = self.candidate(addr) {
-                            c.state = Try::Idle;
-                            c.next_try = later(now, c.wait);
-                            c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
-                        }
                     }
                 }
             }
@@ -250,7 +249,7 @@ impl Node {
             }
             Event::PeerPanel { data, deadline, reply } => {
                 let result = if data.get("action").and_then(serde_json::Value::as_str) == Some("gszkr") {
-                    self.point_panel(&data, deadline)
+                    Ok(self.point_panel(&data))
                 } else {
                     self.peer_panel(&data, deadline)
                 };
@@ -261,12 +260,6 @@ impl Node {
                     let _ = reply.try_send(Err("invalid checkpoint request".into()));
                     return;
                 };
-                if data.get("action").and_then(serde_json::Value::as_str) == Some("import_zerorisk") {
-                    if let Err(error) = self.start_history_import(&data, &reply) {
-                        let _ = reply.try_send(Err(error));
-                    }
-                    return;
-                }
                 if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
                     if let Err(error) = self.start_waypoint_preview(&data, &reply) {
                         let _ = reply.try_send(Err(error));

@@ -271,7 +271,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
         "miner" if app.global::<crate::ui::Settings>().get_miner_enabled() => app.set_sheet(30),
         "till" if app.global::<crate::ui::Settings>().get_till_enabled() => app.set_sheet(29),
         "contacts" => app.invoke_address_book(),
-        "my-contact" => app.set_sheet(23),
+        "my-contact" => app.global::<crate::ui::Meet>().invoke_show(),
         "message-key" => app.set_sheet(26),
         "glaux" => app.global::<crate::ui::Glaux>().invoke_open(),
         "relays" => app.set_sheet(20),

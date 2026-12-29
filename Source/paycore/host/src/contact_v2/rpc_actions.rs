@@ -13,14 +13,16 @@ struct ApplyMove {
 #[serde(deny_unknown_fields)]
 struct Words {
     id: String,
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Compare {
     id: String,
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     words: [String; 6],
     confirmed: bool,
 }
@@ -35,12 +37,12 @@ pub(super) fn apply_move(host: &Host, wallet: &OpenWallet, line: &str) -> Result
     super::super::slot::change(
         host,
         wallet,
-        &p.password,
+        Some(&p.password),
         false,
-        move |_, draft, secrets, bridge| {
+        move |keys, draft, bridge| {
             let (source, ..) = movement.details();
             let own = draft.book().lookup(source)?.map(|person| person.references.to_vec()).unwrap_or_default();
-            let old = legacy::approved(bridge, &card, secrets, "", &own)?;
+            let old = legacy::approved(bridge, &card, keys, "", &own)?;
             draft.book().relocate(&movement, &card, &old)?;
             let row = draft.book().lookup(card.id())?.ok_or("missing target")?;
             if row.card.id() != card.id() {
@@ -54,7 +56,7 @@ pub(super) fn apply_move(host: &Host, wallet: &OpenWallet, line: &str) -> Result
 pub(super) fn words(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Words = request(line)?;
     let id = key_id(&p.id)?;
-    let book = active_book(host, wallet, &p.password)?.ok_or("no active contacts")?;
+    let book = active_book(host, wallet, p.password.as_ref())?.ok_or("no active contacts")?;
     let words = book.words(id)?;
     let person = book.lookup(id)?.ok_or("unknown contact")?;
     Ok(json!({"words":words,"moved":person.moved,"checked":person.checked}))
@@ -64,7 +66,7 @@ pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Va
     let p: Compare = request(line)?;
     let id = key_id(&p.id)?;
     let confirmed = p.confirmed;
-    let mut answer = super::super::slot::change(host, wallet, &p.password, false, move |_, draft, _, bridge| {
+    let mut answer = super::super::slot::change(host, wallet, p.password.as_ref(), false, move |_, draft, bridge| {
         if draft.book().words(id)?.as_slice() != p.words.as_slice() {
             return Err("check words changed");
         }
@@ -75,7 +77,12 @@ pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Va
         Ok(json!({"checked":p.confirmed,"marked":marked}))
     })?;
     let marked = answer.as_object_mut().and_then(|fields| fields.remove("marked"));
-    if !confirmed {
+    if confirmed {
+        // The mark is saved and counts. At worst an earlier "differ" stays beside it.
+        let _ = invoke(wallet, "host.chat_requests", json!({"action":"agreed","person":hex::encode(id)}));
+    } else {
+        // Said first: whatever fails after it, nothing is accepted by itself.
+        invoke(wallet, "host.chat_requests", json!({"action":"unproved","person":hex::encode(id)}))?;
         // The words differ: the owner's earlier check of the working contact
         // does not keep the mark alive.
         for key in marked.iter().filter_map(Value::as_array).flatten() {

@@ -260,9 +260,9 @@ pub(super) fn release_copy() {
 
 /// Takes away the folders of a run that was killed while a file was chosen.
 #[cfg(any(target_os = "android", test))]
-pub(crate) fn sweep_copies(root: &std::path::Path) {
+pub(crate) fn sweep_copies(root: &std::path::Path, prefix: &str) {
     for left in std::fs::read_dir(root).into_iter().flatten().flatten() {
-        if left.file_name().to_str().is_some_and(|name| name.len() == 16 && name.starts_with("gst-"))
+        if left.file_name().to_str().is_some_and(|name| name.len() == 16 && name.starts_with(prefix))
             && left.file_type().is_ok_and(|kind| kind.is_dir()) {
             let _ = std::fs::remove_dir_all(left.path());
         }
@@ -275,7 +275,7 @@ fn ask_copy(check: Option<PathBuf>) -> bool {
     let Some(root) = crate::export_android::private_files() else { return false };
     release_copy();
     ASKED.with_borrow_mut(|asked| *asked = None);
-    sweep_copies(&root);
+    sweep_copies(&root, "gst-");
     let Ok(folder) = tempfile::Builder::new().prefix("gst-").rand_bytes(12).tempdir_in(root) else { return false };
     let Some(name) = folder.path().file_name().and_then(|name| name.to_str()) else { return false };
     if !crate::export_android::request_bytes(name, "application/x-grinsight-transfer", b"pick") { return false; }
@@ -377,6 +377,11 @@ pub(super) fn restored_line(reply: &Value) -> Option<String> {
         line.push_str(&fill(tr("Messages that had not been sent: {}. They are kept and will not be sent.",
             "Не отправлено до копии сообщений: {}. Они сохранены, но отправляться не будут."), &[&unsent.to_string()]));
     }
+    if let Some(open) = count("unfinished").filter(|n| *n > 0) {
+        line.push(' ');
+        line.push_str(&fill(tr("Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again.",
+            "Незаконченных тогда платежей: {}. В копии их нет: прежде чем платить снова, сверьтесь с получателем."), &[&open.to_string()]));
+    }
     Some(line)
 }
 
@@ -407,6 +412,7 @@ fn check_refusal(err: &CallError) -> String {
         "transfer_password" => tr("A file password has at least 12 characters.", "В пароле файла не меньше 12 символов."),
         "transfer_damaged" => tr("The file is damaged: its length does not fit. It may be cut off or joined with something else.", "Файл повреждён: длина не сходится. Возможно, он оборван или склеен с чем-то ещё."),
         "transfer_password_or_damaged" => tr("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.", "Файл не открылся: неверный пароль или файл изменён. Отличить одно от другого нельзя."),
+        "transfer_words_or_damaged" => tr("The copy did not open: it is of another wallet, or the file was changed.", "Копия не открылась: она от другого кошелька или файл изменён."),
         "transfer_contents" => tr("The file opened, but its contents do not pass the check of this version.", "Файл открылся, но его содержимое не проходит проверку этой версии."),
         "locked" => tr("Unlock the wallet first.", "Сначала откройте кошелёк."),
         _ => tr("The file could not be checked.", "Файл не удалось проверить."),
@@ -461,6 +467,9 @@ fn since_lines(since: Option<&Value>) -> Vec<String> {
     }
     if messenger {
         lines.push(tr("The messaging key in this wallet is not the one in the copy.", "Ключ для сообщений в этом кошельке не тот, что в копии.").to_string());
+    }
+    if since.get("receiving").and_then(Value::as_bool) == Some(true) {
+        lines.push(tr("The copy does not hold your present choice about automatic receiving.", "В копии нет вашего нынешнего выбора об автоприёме.").to_string());
     }
     lines.push(if lines.is_empty() {
         tr("Contacts, messages, payments and groups have not changed since the copy.", "Контакты, сообщения, платежи и группы после копии не менялись.")
@@ -708,6 +717,10 @@ mod tests {
         let mut key = same;
         if let Some(fields) = key.as_object_mut() { fields.insert("messenger".into(), json!(true)); fields.insert("removed".into(), json!(1)); }
         assert_eq!(with(key, "tgrin1own").len(), 7);
+        let mut receiving = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
+        if let Some(fields) = receiving.as_object_mut() { fields.insert("receiving".into(), json!(true)); }
+        let told = with(receiving, "tgrin1own");
+        assert!(told.len() == 6 && told.get(3).is_some_and(|line| line.contains("automatic receiving")));
         // without this wallet's address the owner is not named
         assert_eq!(found_lines(&reply, "").map(|found| found.1), Some(false));
         for missing in ["created", "address", "contacts", "payments"] {

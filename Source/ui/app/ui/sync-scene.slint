@@ -6,7 +6,7 @@ import { Theme, Money, Scene, Settings } from "theme.slint";
 import { Icon, Icons } from "parts.slint";
 
 // On two legs and the same from both sides: every renderer draws it, also one that cannot turn things.
-component Bear inherits Rectangle {
+export component Bear inherits Rectangle {
     in property <int> step;
     in property <bool> runs;
     // running away it shows its back
@@ -201,7 +201,7 @@ component WallScene inherits Rectangle {
     }
 }
 
-component BearHead inherits Rectangle {
+export component BearHead inherits Rectangle {
     width: 14px; height: 13px;
     for x in [0px, 9px]: Rectangle { x: x; y: 0px; width: 5px; height: 5px; border-radius: 2.5px; background: Scene.fur-shade; }
     Rectangle { x: 1px; y: 1px; width: 12px; height: 12px; border-radius: 6px; background: Scene.fur; }
@@ -258,8 +258,12 @@ export component SendScene inherits Rectangle {
 }
 
 export component SyncScene inherits Rectangle {
-    // what is free beside the amount: a long amount leaves no room, and then there is no scene
+    // what is free beside the amount. The bear that leans on the sign fits always; a scene
+    // with no room there is played in the line over the amount, so it is seen in any window.
     in property <length> room;
+    // the free part of that line: where it is in the window and how wide
+    in property <Point> above;
+    in property <length> above-room;
     // how far to the left the sign of Grin ends; 0 when something else stands between
     in property <length> reach;
     // nothing goes on: the bear leans on the sign of Grin and waits. Its pose changes a few
@@ -279,9 +283,10 @@ export component SyncScene inherits Rectangle {
     // the stage on the screen: 1 nodes, 2 headers, 3 the state, 4 blocks, 5 the tip, 6 the wallet's own money
     private property <int> stage: 6;
     private property <int> drawn: Scene.frozen-stage > 0 ? Scene.frozen-stage : root.stage;
-    private property <bool> fits: root.room >= 118px;
+    private property <bool> beside: root.room >= 118px;
+    private property <float> scale: root.beside ? 1 : clamp(root.above-room / 112px, 0.5, 1);
     private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.step;
-    out property <int> shown: root.fits ? (Scene.frozen-act > 0 ? Scene.frozen-act : root.act > 0 ? root.act : Settings.animations ? 5 : 0) : 0;
+    out property <int> shown: Scene.frozen-act > 0 ? Scene.frozen-act : root.act > 0 ? root.act : Settings.animations ? 5 : 0;
     private property <int> found: Scene.found-turn;
     changed looking => {
         root.stage = Scene.stage;
@@ -298,7 +303,7 @@ export component SyncScene inherits Rectangle {
         triggered => { if root.scratch > 0 { root.scratch -= 1; } else { root.rest = mod(root.rest + 1, 26); root.gaze = root.gaze-at(root.rest); } }
     }
     Timer {
-        running: root.act != 0 && root.fits && !Scene.asleep && !Scene.covered;
+        running: root.act != 0 && !Scene.asleep && !Scene.covered;
         interval: root.act >= 3 ? 60ms : 100ms;
         triggered => {
             root.step += 1;
@@ -318,17 +323,11 @@ export component SyncScene inherits Rectangle {
     private property <length> hop: root.shown == 2 && root.t < 16 ? -5px * abs(sin(22.5deg * root.t)) : 0px;
     changed shake => { Scene.shake = root.shake; }
     changed hop => { Scene.hop = root.hop; }
-    width: root.shown == 0 ? 0px : root.shown == 5 ? 34px : 112px;
+    width: root.shown == 0 ? 0px : root.shown == 5 || !root.beside ? clamp(root.room, 0px, 34px) : 112px;
     height: 36px;
-    // the leaning bear goes out of the box, up to the sign
-    clip: root.shown != 5;
+    // the leaning bear goes out of the box, up to the sign, and a scene up to the line above
     accessible-role: image;
     accessible-label: Money.looking ? @tr("Looking for your GRIN") : "";
-    if root.shown == 1 && root.drawn == 1: TorchScene { width: 112px; height: 36px; t: root.t; found: Scene.peers; }
-    if root.shown == 1 && root.drawn == 2: BookScene { width: 112px; height: 36px; t: root.t; }
-    if root.shown == 1 && root.drawn == 3: PuzzleScene { width: 112px; height: 36px; t: root.t; }
-    if root.shown == 1 && root.drawn == 4: WallScene { width: 112px; height: 36px; t: root.t; }
-    if root.shown == 1 && root.drawn == 5: PeakScene { width: 112px; height: 36px; t: root.t; }
     if root.shown == 5: idle-bear := Bear {
         private property <bool> tickled: root.scratch > 0 || Scene.frozen >= 100;
         x: root.reach > 0px ? 7px - root.reach : 4px;
@@ -338,40 +337,54 @@ export component SyncScene inherits Rectangle {
         look: self.tickled ? 3 : Scene.frozen >= 0 ? root.gaze-at(Scene.frozen) : root.gaze;
         bear-touch := TouchArea { mouse-cursor: pointer; clicked => { root.scratch = 18; Scene.tickles += 1; } }
     }
-    if root.shown == 4: PlaneScene { width: 112px; height: 36px; t: root.t; }
-    if (root.shown == 1 && root.drawn == 6) || root.shown == 2: Bear {
-        x: root.bear-x;
-        y: self.runs && mod(root.t, 4) < 2 ? -1px : 0px;
-        step: root.t;
-        runs: root.shown == 1 && (root.t < 26 || root.t >= 54);
-        away: root.shown == 1 && root.t >= 54;
-        arm-up: root.shown == 2 || (root.t >= 28 && root.t < 54);
-    }
-    if (root.shown == 1 && root.drawn == 6 && root.t < 80) || root.shown == 2: Paper {
-        x: root.bear-x - 12px;
-        y: root.shown == 2 || (root.t >= 28 && root.t < 54) ? 1px : 15px;
-        mark: root.shown == 2 ? 2 : root.t >= 38 ? 1 : 0;
-    }
-    // The well: two rows of six with a gap the falling piece has the shape of
-    if root.shown == 3: Rectangle {
-        private property <length> cell: 6px;
-        private property <int> fall: min(root.t, 14);
-        private property <bool> landed: root.t >= 14;
-        private property <float> glow: root.t < 14 ? 0 : root.t < 26 ? abs(sin(45deg * (root.t - 14))) : 0;
-        x: 6px; y: 0px;
-        width: 6 * self.cell; height: 36px;
-        opacity: root.t < 28 ? 1 : max(0, 1 - (root.t - 28) / 11);
-        for place in [
-            { c: 0, r: 4 }, { c: 1, r: 4 }, { c: 5, r: 4 },
-            { c: 0, r: 5 }, { c: 1, r: 5 }, { c: 2, r: 5 }, { c: 4, r: 5 }, { c: 5, r: 5 },
-        ]: Rectangle {
-            x: place.c * 6px; y: place.r * 6px; width: 5px; height: 5px; border-radius: 1px;
-            background: Theme.muted.mix(Theme.accent, 1 - parent.glow);
+    if root.shown > 0 && root.shown != 5: picture := Rectangle {
+        x: root.beside ? 0px : root.above.x - root.absolute-position.x;
+        y: root.beside ? 0px : root.above.y - root.absolute-position.y;
+        width: 112px; height: 36px;
+        clip: true;
+        transform-scale-x: root.scale;
+        transform-scale-y: root.scale;
+        transform-origin: { x: 0px, y: 18px };
+        if root.shown == 1 && root.drawn == 1: TorchScene { width: 112px; height: 36px; t: root.t; found: Scene.peers; }
+        if root.shown == 1 && root.drawn == 2: BookScene { width: 112px; height: 36px; t: root.t; }
+        if root.shown == 1 && root.drawn == 3: PuzzleScene { width: 112px; height: 36px; t: root.t; }
+        if root.shown == 1 && root.drawn == 4: WallScene { width: 112px; height: 36px; t: root.t; }
+        if root.shown == 1 && root.drawn == 5: PeakScene { width: 112px; height: 36px; t: root.t; }
+        if root.shown == 4: PlaneScene { width: 112px; height: 36px; t: root.t; }
+        if (root.shown == 1 && root.drawn == 6) || root.shown == 2: Bear {
+            x: root.bear-x;
+            y: self.runs && mod(root.t, 4) < 2 ? -1px : 0px;
+            step: root.t;
+            runs: root.shown == 1 && (root.t < 26 || root.t >= 54);
+            away: root.shown == 1 && root.t >= 54;
+            arm-up: root.shown == 2 || (root.t >= 28 && root.t < 54);
         }
-        for part in [{ c: 2, r: 0 }, { c: 3, r: 0 }, { c: 4, r: 0 }, { c: 3, r: 1 }]: Rectangle {
-            // a step down at a time, as the game does it
-            x: part.c * 6px; y: (part.r + 4 * floor(parent.fall / 3.5) / 4) * 6px; width: 5px; height: 5px; border-radius: 1px;
-            background: Theme.accent;
+        if (root.shown == 1 && root.drawn == 6 && root.t < 80) || root.shown == 2: Paper {
+            x: root.bear-x - 12px;
+            y: root.shown == 2 || (root.t >= 28 && root.t < 54) ? 1px : 15px;
+            mark: root.shown == 2 ? 2 : root.t >= 38 ? 1 : 0;
+        }
+        // The well: two rows of six with a gap the falling piece has the shape of
+        if root.shown == 3: Rectangle {
+            private property <length> cell: 6px;
+            private property <int> fall: min(root.t, 14);
+            private property <bool> landed: root.t >= 14;
+            private property <float> glow: root.t < 14 ? 0 : root.t < 26 ? abs(sin(45deg * (root.t - 14))) : 0;
+            x: 6px; y: 0px;
+            width: 6 * self.cell; height: 36px;
+            opacity: root.t < 28 ? 1 : max(0, 1 - (root.t - 28) / 11);
+            for place in [
+                { c: 0, r: 4 }, { c: 1, r: 4 }, { c: 5, r: 4 },
+                { c: 0, r: 5 }, { c: 1, r: 5 }, { c: 2, r: 5 }, { c: 4, r: 5 }, { c: 5, r: 5 },
+            ]: Rectangle {
+                x: place.c * 6px; y: place.r * 6px; width: 5px; height: 5px; border-radius: 1px;
+                background: Theme.muted.mix(Theme.accent, 1 - parent.glow);
+            }
+            for part in [{ c: 2, r: 0 }, { c: 3, r: 0 }, { c: 4, r: 0 }, { c: 3, r: 1 }]: Rectangle {
+                // a step down at a time, as the game does it
+                x: part.c * 6px; y: (part.r + 4 * floor(parent.fall / 3.5) / 4) * 6px; width: 5px; height: 5px; border-radius: 1px;
+                background: Theme.accent;
+            }
         }
     }
 }

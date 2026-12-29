@@ -112,6 +112,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let began = std::time::Instant::now();
         let found = self.rewind_outputs(&a.outputs, Some(a.height))?;
         self.timing.keys = self.timing.keys.saturating_add(began.elapsed());
+        let strange = self.st.given_out_elsewhere(&found);
         self.commit_plain(Event::Advance {
             height: a.height,
             hash: a.hash.to_vec(),
@@ -120,6 +121,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
             v_delta: a.v_delta.clone(),
         })?;
+        self.keys_elsewhere |= strange;
         self.after_outputs_found()
     }
 
@@ -153,6 +155,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    /// Whether a coin of this wallet that was spent before is on the chain
+    /// again. The old transaction can take it: the next payment spends it first.
+    pub fn coin_returned(&self) -> bool {
+        self.st.coin_returned()
+    }
+
     /// Whether, in this opening, standard keys of these
     /// words were found on the chain that this wallet did not hand out:
     /// the same words are used in another wallet too. The counter has been
@@ -161,12 +169,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.keys_elsewhere
     }
 
-    /// Whether new outputs take the standard keys `m/0/0/n` now. Until
-    /// then (a restore or a wallet of 0.5.2B before the chain is followed to
-    /// the top and the search is over) they come from a branch, and moving
-    /// outputs onto the standard keys has to wait.
+    /// Whether older outputs on other keys can be moved onto standard ones
+    /// now: the wallet has followed the chain and its search is over, so it
+    /// knows them all. New outputs take standard keys always (ADR-075).
     pub fn standard_keys_ready(&self) -> bool {
-        self.st.branch.legacy_next().is_some()
+        self.st.tip.is_some() && !self.st.old_search_running()
     }
 
     /// Make the counter of standard keys known once the wallet knows what
@@ -231,7 +238,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn chain_reanchor(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
         fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height}");
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: None, extends: Some(false),
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false),
         })
     }
 

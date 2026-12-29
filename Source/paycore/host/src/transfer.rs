@@ -1,5 +1,6 @@
 //! Profile migration is deliberately separate from book, backup and identity RPCs.
 //! The runner returns only an acknowledgement. The one-use slot is never serialized.
+pub(crate) mod copies;
 mod file;
 mod reader;
 mod settings;
@@ -61,8 +62,10 @@ struct CheckRequest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CheckParams {
-    /// The password of the file, not of the profile.
-    transfer_password: Secret,
+    /// The password of the file, not of the profile. A copy the wallet made by
+    /// itself has none.
+    #[serde(default)]
+    transfer_password: Option<Secret>,
     path: PathBuf,
 }
 
@@ -219,20 +222,29 @@ pub(super) fn restore(host: &mut Host, p: &crate::HostParams) -> Result<Value, H
     if crate::profile::exists(&host.places.profile) {
         return Err(crate::ProfileError::Exists.into());
     }
-    let (Some(Secret(password)), Some(path)) = (&p.transfer_password, &p.transfer_path) else {
-        return Err(bad_params("transfer_password or transfer_path: missing"));
-    };
+    let missing = || bad_params("transfer_password or transfer_path: missing");
+    let path = p.transfer_path.as_ref().ok_or_else(missing)?;
     let bytes = file::source(path)?;
-    let document = reader::read(bytes.as_slice(), host.network(p)?, password)
-        .map_err(|why| fail(-32056, why.kind(), ""))?;
-    let automatic = document.snapshot.automatic.len();
-    let window = document.settings.into_window();
-    let taken = host.restore(p, Some(document.snapshot.wallet))?.ok_or_else(invalid)?;
+    let network = host.network(p)?;
+    let (wallet, automatic, window, unfinished) = if copies::is(&bytes) {
+        let key = copies::Key::derive(&crate::seed_of(p)?, network).ok_or_else(invalid)?;
+        let copy = copies::open(&bytes, network, &key).map_err(copies::refused)?;
+        (copy.wallet, 0, copy.window, Some(copy.unfinished))
+    } else {
+        let Secret(password) = p.transfer_password.as_ref().ok_or_else(missing)?;
+        let document = reader::read(bytes.as_slice(), network, password)
+            .map_err(|why| fail(-32056, why.kind(), ""))?;
+        let automatic = document.snapshot.automatic.len();
+        (document.snapshot.wallet, automatic, document.settings.into_window(), None)
+    };
+    let taken = host.restore(p, Some(wallet))?.ok_or_else(invalid)?;
     let mut found = json!(taken);
     if let Some(fields) = found.as_object_mut() {
         // told, because these are in the file and not in the new profile
         fields.insert("automatic_left".into(), json!(automatic));
         fields.insert("window".into(), json!(window));
+        // only of a copy the wallet made by itself
+        if let Some(unfinished) = unfinished { fields.insert("unfinished".into(), json!(unfinished)); }
     }
     Ok(found)
 }
@@ -326,10 +338,18 @@ pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
         .ok_or_else(|| fail(-32040, "locked", ""))?;
     let CheckRequest { params } = serde_json::from_str(line).map_err(|_| bad_params("transfer"))?;
     let bytes = file::source(&params.path)?;
-    let document = reader::read(bytes.as_slice(), wallet.network, &params.transfer_password.0)
-        .map_err(|why| fail(-32056, why.kind(), ""))?;
-    let Document { header, snapshot, settings: _ } = document;
-    let w = &snapshot.wallet;
+    let (header, copied, automatic, unfinished) = if copies::is(&bytes) {
+        let key = wallet.copy_key.as_ref().ok_or_else(invalid)?;
+        let copies::Copy { version, network, created, unfinished, wallet, window: _ } =
+            copies::open(&bytes, wallet.network, key).map_err(copies::refused)?;
+        (Header { version, network, created }, wallet, 0, Some(unfinished))
+    } else {
+        let password = params.transfer_password.as_ref().ok_or_else(|| bad_params("transfer_password: missing"))?;
+        let Document { header, snapshot, settings: _ } = reader::read(bytes.as_slice(), wallet.network, &password.0)
+            .map_err(|why| fail(-32056, why.kind(), ""))?;
+        (header, snapshot.wallet, snapshot.automatic.len(), None)
+    };
+    let w = &copied;
     let mut found = json!({
         "bytes": bytes.len(),
         "version": header.version,
@@ -342,12 +362,16 @@ pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
         "groups": w.groups.len(),
         "payments": w.payments.len(),
         "kept": w.kept.len(),
-        "automatic": snapshot.automatic.len(),
+        "automatic": automatic,
         "since": null,
     });
-    let since = wallet.transfer.changes(snapshot.wallet, || wallet.runner.call(CHANGES));
+    let since = wallet.transfer.changes(copied, || wallet.runner.call(CHANGES));
     if let Some(place) = found.get_mut("since") {
         *place = json!(since);
+    }
+    // only of a copy the wallet made by itself
+    if let (Some(unfinished), Some(fields)) = (unfinished, found.as_object_mut()) {
+        fields.insert("unfinished".into(), json!(unfinished));
     }
     Ok(found)
 }

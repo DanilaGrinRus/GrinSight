@@ -298,3 +298,31 @@ fn transfer_restores_only_an_empty_wallet_of_the_same_words() -> TestResult {
     assert!(back.transfer_restore(&copy).is_err(), "a second copy into the same wallet");
     Ok(())
 }
+
+/// Unattended receive that the owner switched off stays off in the wallet made
+/// from the copy; a wallet whose owner never chose says nothing about it, and
+/// its copy has the fields it always had.
+#[test]
+fn transfer_keeps_unattended_receive_switched_off() -> TestResult {
+    let Setup { mut core, .. } = funded(1, &[4 * GRIN])?;
+    let silent = serde_json::to_string(&snapshot(&core)?).checked()?;
+    assert!(!silent.contains("auto_receive_off"));
+    let never: WalletSnapshot = serde_json::from_str(&silent).checked()?;
+    let first = Sim::new();
+    let mut fresh = create(&first, 1)?;
+    fresh.transfer_restore(&never).checked()?;
+    assert!(!fresh.auto_receive_chosen());
+
+    core.set_auto_receive(true, true).checked()?;
+    assert!(!snapshot(&core)?.auto_receive_off);
+    core.set_auto_receive(false, true).checked()?;
+    let written = serde_json::to_string(&snapshot(&core)?).checked()?;
+    let copy: WalletSnapshot = serde_json::from_str(&written).checked()?;
+    let second = Sim::new();
+    let mut back = create(&second, 1)?;
+    back.transfer_restore(&copy).checked()?;
+    drop(back);
+    let (back, _) = open(&second, 1)?;
+    assert!(back.auto_receive_chosen() && back.auto_receive_since().is_none());
+    Ok(())
+}

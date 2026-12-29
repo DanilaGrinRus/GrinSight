@@ -6,6 +6,45 @@ use super::*;
 /// and is inert without the authenticated person book for this session.
 pub const PERSON_I2P: &str = "gsc2:i2p";
 
+/// What the wallet itself has proved about a person, with no word of the owner.
+/// It is not the comparison of the six words and is never shown as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Proof {
+    /// The first to answer a one-time personal link.
+    Link,
+    /// The first to answer a one-time code read off a screen.
+    Meeting,
+}
+
+impl Proof {
+    /// The name in the answers of the wallet.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Link => "link",
+            Self::Meeting => "meeting",
+        }
+    }
+}
+
+/// A proof is of exactly these keys and this address. Any other makes it void,
+/// with nothing to clear: it is compared each time it is used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proven {
+    /// The Nostr and GlauxMail keys of the card that was proved.
+    pub keys: [[u8; 32]; 2],
+    /// The Grin address of that card.
+    pub address: Option<[u8; 32]>,
+    /// How it was proved.
+    pub proof: Proof,
+}
+
+/// The proofs in force, by the public identity of the person.
+pub type Proofs = BTreeMap<[u8; 32], Proven>;
+
+/// The persons whose six words differed, with the address of the card the words
+/// were read for. Another address makes it void.
+pub type Refuted = BTreeMap<[u8; 32], Option<[u8; 32]>>;
+
 /// A local channel binding. Historical keys are retained for history only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactChannel {
@@ -90,6 +129,48 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The person of the signed book this contact belongs to.
     pub fn person_id(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
+    }
+
+    /// What was proved about this contact as it is saved now: the person of the
+    /// signed book, a live channel, the keys and the address that were proved.
+    /// The words the two wallets exchanged alone are stronger: they say that one
+    /// of the two has another key or address than the other thinks.
+    pub(crate) fn contact_proof(&self, contact: &fly_paycore_wallet::Contact) -> Option<Proof> {
+        if self.words_differ(&contact.key) { return None; }
+        let channel = self.mailboxes.people.get(&contact.key).filter(|c| c.active)?;
+        if self.refuted.get(&channel.id) == Some(&channel.address) { return None; }
+        let proven = self.proofs.get(&channel.id)?;
+        (proven.keys.contains(&contact.key) && proven.address == channel.address && proven.address == contact.address)
+            .then_some(proven.proof)
+    }
+
+    /// How far the wallet knows who this contact is, the same for every window:
+    /// 4 the owner compared the words, 3 and 2 the wallet proved it by a one-time
+    /// code, 1 the card names this very key and address, 0 nothing is confirmed.
+    /// `checked` and `active` are those of the list.
+    pub(crate) fn trust(&self, contact: &fly_paycore_wallet::Contact, checked: bool, active: bool) -> u8 {
+        // what is wrong now is stronger than what was compared before
+        if self.words_differ(&contact.key) || !active { return 0; }
+        if checked { return 4; }
+        match self.contact_proof(contact) {
+            Some(Proof::Meeting) => 3,
+            Some(Proof::Link) => 2,
+            None => u8::from(self.mailboxes.people.get(&contact.key).is_some_and(|c| {
+                c.address == contact.address && self.refuted.get(&c.id) != Some(&c.address)
+            })),
+        }
+    }
+
+    /// The address on the card of a person of the book.
+    pub fn person_address(&self, id: &[u8; 32]) -> Option<Option<[u8; 32]>> {
+        let of = |active| self.mailboxes.people.0.values().find(|c| c.id == *id && c.active == active).map(|c| c.address);
+        of(true).or_else(|| of(false))
+    }
+
+    /// Whether a payment of this contact is answered without the owner.
+    pub(crate) fn answers_by_itself(&self, key: &[u8; 32]) -> bool {
+        self.core.contact_allows_auto_receive(key) && self.mailboxes.people.allows_automatic(key)
+            || self.core.contacts().iter().any(|c| c.key == *key && self.contact_proof(c).is_some())
     }
 
     /// The person of these keys has just moved: the words of the address the
@@ -185,9 +266,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     /// No pending operation may switch its recipient or transport. A change
-    /// limited to revoking an identity comparison must always be possible.
+    /// limited to revoking an identity comparison must always be possible, and
+    /// so must one that only adds people: what waits for others does not
+    /// concern them.
     pub fn person_transition_ready(&self, proposed: &PersonRoutes) -> bool {
         let current = &self.mailboxes.people;
+        if self.only_adds(proposed) { return true; }
         let revocations_only = current.0.len() == proposed.0.len()
             && proposed.0.iter().all(|(key, next)| {
                 current.get(key).is_some_and(|old| {
@@ -206,6 +290,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 && self.core.message_pending().is_empty()
                 && self.core.delivery_contacts().is_empty()
                 && self.core.held_ops().is_empty())
+    }
+
+    /// Every channel of now stays as it is. A new one is open, and where its key
+    /// is a contact already, it goes the way it went.
+    fn only_adds(&self, proposed: &PersonRoutes) -> bool {
+        let current = &self.mailboxes.people;
+        current.0.iter().all(|(key, old)| proposed.get(key) == Some(old))
+            && proposed.0.iter().filter(|(key, _)| current.get(key).is_none()).all(|(key, new)| {
+                new.active && !new.i2p_only && self.core.contacts().iter().find(|c| c.key == *key)
+                    .is_none_or(|c| c.glaux_invite.is_some() == new.glaux)
+            })
     }
 
     /// Publication can fail after the rename. Keep either possibly affected

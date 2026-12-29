@@ -84,6 +84,12 @@ export global ConnectionCheck {
             + @tr("Tor") + " · " + @tr("Address payments only") + "\n" + root.ip-notice + "\n" + root.services-notice;
     }
     in property <bool> setup-interrupted;
+    // The wallet is looking for a way to Tor by itself; nothing waits for the owner
+    in property <bool> searching;
+    // Every way failed: 1 there is no internet, 2 the clock is wrong, 3 Tor does
+    // not open here, and the owner may choose. 0: nothing to say
+    in property <int> tor-word;
+    callback keep-looking();
     in property <string> setup-way;
     in property <int> relay-answered;
     in property <int> relay-total;
@@ -118,6 +124,10 @@ export global ConnectionCheck {
         return root.error != "" && root.error-target == target;
     }
     in property <string> attempt;
+    // what the picture beside the check shows (tor-scene.slint), 0 for none, and the relays of Nostr
+    in property <int> scene;
+    in property <int> relays-asked;
+    in property <int> relays-answered;
     in property <string> elapsed;
     in property <string> result;
     in property <string> status;

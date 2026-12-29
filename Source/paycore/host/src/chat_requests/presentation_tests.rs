@@ -36,7 +36,7 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
             last: None,
             active: false,
             cursor: 0,
-            attempt: None,
+            attempt: None, put_off: Vec::new(), left_at_relay: false, asked_again: None, failed: None, unwelcome: None, address_tried: None,
         })
     };
     let args = json!({"operation":"de".repeat(32),"nostr":hex::encode([3;32]),"pair":null});

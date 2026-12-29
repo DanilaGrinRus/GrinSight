@@ -1,7 +1,8 @@
 import XCTest
 
-/// Makes a Testnet wallet in the simulator, writes its words down, opens it,
-/// leaves it offline and looks at every page. Pictures of the pages are kept.
+/// Makes a Testnet wallet in the simulator, which opens by itself, looks at
+/// every page and writes the words down at the first "Receive". Pictures of the
+/// pages are kept.
 /// The wallet is thrown away with the simulator: it never has a coin.
 @MainActor
 final class WalkTests: XCTestCase {
@@ -53,39 +54,13 @@ final class WalkTests: XCTestCase {
         keep("02-create")
         type(password, into: app.secureTextFields["New password"], app)
         type(password + "\n", into: app.secureTextFields["The password again"], app)
+        press(app.buttons["More"].firstMatch, app)
         press(app.buttons["Testnet"], app)
-        press(app.buttons["Create a wallet"], app)
+        press(app.buttons["Done"].firstMatch, app)
 
-        // the words stand as "1., word" for VoiceOver
-        let written = app.buttons["I wrote the words down"]
-        expect(written, 90)
-        keep("03-words")
-        var words: [Int: String] = [:]
-        for line in spoken(app) {
-            let parts = line.components(separatedBy: CharacterSet(charactersIn: ".,: ")).filter { !$0.isEmpty }
-            if parts.count == 2, let number = Int(parts[0]) { words[number] = parts[1] }
-        }
-        XCTAssertGreaterThanOrEqual(words.count, 24, "the words are not read by VoiceOver")
-        press(written, app)
-        expect(app.staticTexts["Check the words"], 20)
-        for number in 1...24 {
-            let field = app.textFields["Word No. \(number)"]
-            let asked = field.exists
-            if asked { type((words[number] ?? "") + "\n", into: field, app) }
-        }
-        press(app.buttons["Check"], app)
-
-        let unlock = app.secureTextFields["Password"]
-        expect(unlock, 90)
-        keep("04-locked")
-        type(password + "\n", into: unlock, app)
-        expect(app.staticTexts["How should the wallet go online?"], 120)
-        keep("05-connection-choice")
-        // the last of the four choices: nothing is loaded and nothing is sent
-        let choices = app.buttons.matching(identifier: "Choose")
-        press(choices.element(boundBy: choices.count - 1), app)
-        expect(app.buttons["Receive"], 60)
-        keep("06-home")
+        // nothing more is asked: the wallet is open and looks for Tor by itself
+        expect(app.buttons["Receive"], 120)
+        keep("03-home")
 
         for page in ["All payments", "People", "Board", "More"] {
             press(app.tabBars.buttons[page], app)
@@ -109,6 +84,35 @@ final class WalkTests: XCTestCase {
         expect(app.buttons["Receive"], 90)
         // one stands among the first steps, one under the balance: both open the same page
         press(app.buttons["Receive"].firstMatch, app)
-        keep("10-receive")
+        writeTheWordsDown(app)
+        expect(app.buttons["Ask for GRIN"], 90, "the wallet does not receive after the words")
+        keep("13-receive")
+    }
+
+    /// No address before the words: password, paper, three words touched.
+    private func writeTheWordsDown(_ app: XCUIApplication) {
+        expect(app.staticTexts["First write down your words"], 20)
+        XCTAssertFalse(app.buttons["Ask for GRIN"].exists, "an address before the words are written down")
+        keep("10-words-first")
+        type(password + "\n", into: app.secureTextFields["Wallet password"], app)
+
+        // the words stand as "1., word" for VoiceOver
+        let written = app.buttons["I wrote them down"]
+        expect(written, 90)
+        keep("11-words")
+        var words: [Int: String] = [:]
+        for line in spoken(app) {
+            let parts = line.components(separatedBy: CharacterSet(charactersIn: ".,: ")).filter { !$0.isEmpty }
+            if parts.count == 2, let number = Int(parts[0]) { words[number] = parts[1] }
+        }
+        XCTAssertGreaterThanOrEqual(words.count, 24, "the words are not read by VoiceOver")
+        press(written, app)
+        for _ in 0..<3 {
+            let asked = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Touch word No. '")).firstMatch
+            expect(asked, 20)
+            keep("12-touch")
+            let number = Int(asked.label.filter(\.isNumber)) ?? 0
+            press(app.buttons[words[number] ?? "no such word"].firstMatch, app)
+        }
     }
 }

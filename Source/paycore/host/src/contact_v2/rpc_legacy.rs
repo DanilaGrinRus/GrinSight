@@ -64,7 +64,7 @@ pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) ->
 pub(super) fn approved(
     bridge: &crate::session::HostBridge,
     card: &Card,
-    secrets: &Secrets,
+    keys: &Keys,
     token: &str,
     mover: &[Key],
 ) -> Result<Vec<Legacy>> {
@@ -85,8 +85,6 @@ pub(super) fn approved(
     if expected != token {
         return Err("review matching contacts again");
     }
-    let local =
-        GlauxIdentity::from_profile_root(&secrets.root).map_err(|_| "GlauxMail identity")?;
     let mut refs = Vec::new();
     for row in rows {
         let reference = key_hex(row, "key")?;
@@ -100,7 +98,7 @@ pub(super) fn approved(
                 continue;
             }
             let peer =
-                crate::glaux::Glaux::historical_channel(&local, secrets.network.tag(), invite)
+                crate::glaux::Glaux::historical_channel(&keys.glaux, keys.network.tag(), invite)
                     .map_err(|_| "renew signed GlauxMail invitation")?;
             if peer.key != reference {
                 return Err("GlauxMail key mismatch");
@@ -126,6 +124,20 @@ pub(super) fn approved(
         }
     }
     Ok(refs)
+}
+
+/// The consent the wallet gives itself: to join a person with the contact that
+/// has the very key the person has just signed with. It is the same one, found
+/// again. Anything else, a GlauxMail contact above all, is the owner's choice.
+pub(super) fn same_key(bridge: &crate::session::HostBridge, card: &Card, own: &[Key]) -> Result<String> {
+    let rows: Vec<Value> = bridge.core().contacts().into_iter().filter(|c| !own.contains(&c.key))
+        .map(|c| json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})).collect();
+    for row in &rows {
+        if matching(row, card)? && row.get("invite").is_some_and(Value::is_string) {
+            return Err("the owner joins these contacts");
+        }
+    }
+    Ok(review(&rows, card)?.1)
 }
 
 #[cfg(test)]

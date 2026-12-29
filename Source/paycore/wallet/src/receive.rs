@@ -4,6 +4,18 @@
 use super::*;
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
+    /// Whether receiving waits for the owner to write the words down.
+    pub fn close_receiving_while(&mut self, words_due: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.words_due = words_due;
+    }
+
+    /// Every way to take money asks here, before anything is signed, written
+    /// or shown: an invoice, a payment let in by hand or by itself, a payout,
+    /// a request for a payment, and the address.
+    pub fn may_receive(&self) -> Result<(), CoreError> {
+        if self.words_due.load(std::sync::atomic::Ordering::SeqCst) { Err(CoreError::WordsFirst) } else { Ok(()) }
+    }
+
     /// Fingerprint an incoming S1 and check whether it already has a manual
     /// reply. A different request with the same slate ID cannot use that draft.
     pub fn delivery_request(&self, s1: &[u8]) -> Result<([u8; 32], bool), CoreError> {
@@ -15,7 +27,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let Some(draft) = self.st.drafts.get(&state::hex(&id)) else {
             return Ok((fingerprint, false));
         };
-        if draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint || draft.s2.is_empty() {
+        if draft.invoice.is_some() || draft.abandoned || draft.key_reused
+            || draft.s1_fp.as_slice() != fingerprint || draft.s2.is_empty()
+        {
             return Err(CoreError::Conflict);
         }
         Ok((fingerprint, true))
@@ -26,12 +40,29 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn check_delivery_reply(&self, fingerprint: &[u8; 32], s2: &[u8]) -> Result<(), CoreError> {
         let id = slates::slate_id_of(s2)?;
         let draft = self.st.drafts.get(&state::hex(&id)).ok_or(CoreError::NotFound)?;
-        if draft.abandoned || draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint
+        if draft.abandoned || draft.key_reused || draft.invoice.is_some() || draft.s1_fp.as_slice() != fingerprint
             || draft.s2.as_slice() != s2
         {
             return Err(CoreError::Conflict);
         }
         Ok(())
+    }
+
+    /// Whether the reply to this request may not leave any more: the owner
+    /// gave the payment up, or its key turned out to be used. The transport
+    /// keeps a sealed reply of its own, so this is asked before that one is
+    /// sent again.
+    pub fn reply_withdrawn(&self, fingerprint: &[u8; 32]) -> bool {
+        self.st.drafts.values()
+            .any(|d| d.s1_fp.as_slice() == fingerprint && (d.abandoned || d.key_reused))
+    }
+
+    /// Whether this is the reply of a payment that still stands: made here,
+    /// not given up, its key not used elsewhere.
+    pub fn reply_stands(&self, s2: &[u8]) -> bool {
+        slates::slate_id_of(s2).ok()
+            .and_then(|id| self.st.drafts.get(&state::hex(&id)))
+            .is_some_and(|d| !d.abandoned && !d.key_reused && d.s2 == s2)
     }
 
     /// Receive with a draft (the user approved this payment): the record,
@@ -47,6 +78,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     pub(crate) fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
+        self.may_receive()?;
         let key = state::hex(&parsed.slate_id);
         if self.received_before_restore(&parsed.slate_id) {
             return Err(CoreError::Conflict);
@@ -133,7 +165,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// Receive without state (unattended receive, grin-wallet issue 844).
-    /// Writes nothing. Only available while unattended receive is switched on.
+    /// Writes no record of the payment. Only available while unattended receive is switched on.
     /// Returns the S2 and the commitment of the new output, which a local
     /// delivery service can follow after replying. Only the S2 goes to the
     /// sender. No draft is created for this path.
@@ -178,15 +210,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     fn build_stateless(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
+        self.may_receive()?;
         let parsed = slates::parse_s1(s1, self.st.tip.as_ref().map(|t| t.0))?;
         if parsed.amount < min_amount {
             return Err(CoreError::Refused("amount below the configured minimum"));
         }
-        let path = KeyPath::stateless_random(self.st.account).map_err(|_| CoreError::Rng)?;
-        self.st
-            .branch
-            .check_issue(self.st.account, &path)
-            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        let path = self.new_automatic_key()?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         let built = slates::build_s2(
             &self.keychain,

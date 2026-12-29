@@ -43,6 +43,10 @@ pub struct Signs {
     pub wallet_info_answered: bool,
     pub branch_budget_exceeded: bool,
     pub keys_used_elsewhere: bool,
+    /// A coin that was spent is on the chain again.
+    pub coin_returned: bool,
+    /// The copy of contacts and messages has not been renewed for a day.
+    pub copy_stopped: bool,
     /// The owner switched it off.
     pub tor_off: bool,
     pub nostr_off: bool,
@@ -109,6 +113,10 @@ pub enum Kind {
     BranchBudget,
     /// Another wallet is using the same recovery words.
     KeysElsewhere,
+    /// A coin that was spent is on the chain again.
+    CoinReturned,
+    /// The copy of contacts and messages is not renewed any more.
+    CopyStopped,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// Tor for the wallet's address has not announced it for a while.
@@ -148,9 +156,33 @@ impl Kind {
     /// problem log only: nothing the owner needs is broken by them.
     pub fn needs_owner(self) -> bool {
         !matches!(self, Self::OfflineConnection | Self::RelayProbeFallback | Self::RelaysPartly
-            | Self::ChainDown | Self::ChainSilent | Self::DeliveryDown | Self::BranchBudget)
+            | Self::ChainDown | Self::ChainSilent | Self::DeliveryDown | Self::BranchBudget
+            // the search for a way through Tor goes on with the built-in bridges
+            | Self::LegacyBridgesUnreadable)
+    }
+
+    /// For so many seconds the wallet mends it by itself without a word in
+    /// the header. Then the owner is told: a failure is never hidden, only
+    /// not announced while its repair is under way. What the wallet cannot
+    /// mend, and what `Watch` has already waited for, is told at once.
+    pub fn patience(self) -> u64 {
+        match self {
+            // asked again every few seconds
+            Self::NoAnswer => 20,
+            Self::HistoryRead | Self::ContactsRead => 60,
+            Self::AnchorStorage | Self::AutoReceiveSetup => 2 * 60,
+            // sent again every few minutes; a helper that failed is started again
+            Self::NotSent | Self::DeliveryProblem | Self::AddressTor | Self::ArchiveStorage => 5 * 60,
+            _ => 0,
+        }
     }
 }
+
+/// A trouble that was away for less than this is the same one: between two
+/// attempts of a failing helper there is a moment without a complaint. The
+/// same time without a look at the wallet, a sleeping device for example,
+/// says nothing about how long the trouble lasts.
+const CALM_AFTER: u64 = 2 * 60;
 
 impl Kind {
     /// Its name for a window.
@@ -173,6 +205,8 @@ impl Kind {
             Self::AutoReceiveSetup => "auto_receive_setup",
             Self::BranchBudget => "branch_budget",
             Self::KeysElsewhere => "keys_elsewhere",
+            Self::CoinReturned => "coin_returned",
+            Self::CopyStopped => "copy_stopped",
             Self::AddressTor => "address_tor",
             Self::AddressQuiet => "address_quiet",
             Self::TorSend => "tor_send",
@@ -306,6 +340,12 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     if f.keys_used_elsewhere {
         out.push(one(Kind::KeysElsewhere, ""));
     }
+    if f.coin_returned {
+        out.push(one(Kind::CoinReturned, ""));
+    }
+    if f.copy_stopped {
+        out.push(one(Kind::CopyStopped, ""));
+    }
     if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
@@ -327,6 +367,25 @@ pub struct Entry {
     pub trouble: Trouble,
     /// It is still there.
     pub open: bool,
+    /// It is still there and the owner is told: it is not one the wallet
+    /// mends by itself, or the wallet has tried for long enough.
+    pub told: bool,
+}
+
+impl Entry {
+    /// It is still there and the wallet is mending it by itself.
+    pub fn mending(&self) -> bool {
+        self.open && !self.told && (self.trouble.kind.patience() > 0
+            || matches!(self.trouble.kind, Kind::ChainDown | Kind::ChainSilent | Kind::DeliveryDown))
+    }
+}
+
+/// How long a trouble of one kind has been there, through short pauses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Lasting {
+    kind: Kind,
+    since: u64,
+    seen: u64,
 }
 
 /// Session summary for one known failure. Only the category and its timeline
@@ -390,6 +449,8 @@ pub struct Journal {
     active_count: usize,
     // New issues waiting for the log reader.
     fresh: Vec<Trouble>,
+    // At most one record per enum variant.
+    lasting: Vec<Lasting>,
 }
 
 /// How many troubles are remembered.
@@ -426,10 +487,12 @@ impl Journal {
             Kind::AnchorStorage => facts.answered && facts.anchor_failed.is_some(),
             Kind::ArchiveStorage => facts.answered && facts.archive_failed.is_some(),
             Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
+            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere | Kind::CoinReturned => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
+            // One more attempt, which may last minutes, is not yet a recovery
+            Kind::AddressTor if facts.onion.phase == "starting" && facts.onion.configured && !facts.tor_off => false,
             Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),
             Kind::PaymentCommand | Kind::MessageSend => false,
@@ -458,7 +521,7 @@ impl Journal {
         }
         for trouble in current {
             if !self.entries.iter().any(|e| e.open && &e.trouble == trouble) {
-                self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true });
+                self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true, told: false });
                 if self.fresh.len() < KEPT { self.fresh.push(trouble.clone()); }
             }
             if trouble.kind == Kind::OfflineConnection {
@@ -481,9 +544,34 @@ impl Journal {
                 row.instances = self.entries.iter().filter(|e| e.open && e.trouble.kind == row.kind).count();
             }
         }
-        self.active_count = self.report.iter().filter(|row| row.kind.needs_owner())
+        // Silence about an open trouble does not end it, so it lasts on.
+        let open: Vec<Kind> = self.report.iter().filter(|row| row.resolved_at.is_none()).map(|row| row.kind).collect();
+        self.last(now, &open);
+        for index in 0..self.entries.len() {
+            let Some(entry) = self.entries.get(index) else { break };
+            let told = entry.open && self.told(now, entry.trouble.kind);
+            if let Some(entry) = self.entries.get_mut(index) { entry.told = told; }
+        }
+        self.active_count = self.report.iter().filter(|row| self.told(now, row.kind))
             .fold(0, |count, row| count.saturating_add(row.instances));
         self.trim_entries();
+    }
+
+    fn last(&mut self, now: u64, open: &[Kind]) {
+        for &kind in open {
+            if let Some(row) = self.lasting.iter_mut().find(|row| row.kind == kind) {
+                if now < row.since || now.saturating_sub(row.seen) > CALM_AFTER { row.since = now; }
+                row.seen = now;
+            } else {
+                self.lasting.push(Lasting { kind, since: now, seen: now });
+            }
+        }
+    }
+
+    /// Whether the owner hears of an open trouble of this kind.
+    fn told(&self, now: u64, kind: Kind) -> bool {
+        kind.needs_owner() && self.lasting.iter().find(|row| row.kind == kind)
+            .is_some_and(|row| now.saturating_sub(row.since) >= kind.patience())
     }
 
     fn trim_entries(&mut self) {
@@ -538,7 +626,8 @@ impl Journal {
 
     /// A resolved problem can be newer than one that still needs attention.
     pub fn featured(&self) -> Option<&Entry> {
-        self.entries.iter().rev().find(|entry| entry.open).or_else(|| self.entries.last())
+        self.entries.iter().rev().find(|entry| entry.told)
+            .or_else(|| self.entries.iter().rev().find(|entry| entry.open)).or_else(|| self.entries.last())
     }
 
     /// How many are remembered.
@@ -549,9 +638,9 @@ impl Journal {
     /// What the header says instead of "Everything works": the newest problem
     /// that needs the owner, or that the owner chose to stay offline.
     pub fn headline(&self) -> Option<Kind> {
-        let open = |wanted: fn(Kind) -> bool| self.entries.iter().rev()
-            .find(|entry| entry.open && wanted(entry.trouble.kind)).map(|entry| entry.trouble.kind);
-        open(Kind::needs_owner).or_else(|| open(|kind| kind == Kind::OfflineConnection))
+        let open = |wanted: fn(&Entry) -> bool| self.entries.iter().rev()
+            .find(|entry| wanted(entry)).map(|entry| entry.trouble.kind);
+        open(|entry| entry.told).or_else(|| open(|entry| entry.open && entry.trouble.kind == Kind::OfflineConnection))
     }
 
     /// Nothing went wrong in this session.
@@ -700,11 +789,99 @@ mod tests {
         assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::DiskSpace)));
         let silent = Signs::default();
         journal.note_observed(20, &troubles(&silent), &silent);
-        assert_eq!(journal.active_count(), 2, "the pause is still there beside the silence");
+        assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::DiskSpace)), "the pause is still there, the silence is young");
         signs.no_space = false;
         journal.note_observed(30, &troubles(&signs), &signs);
         assert_eq!((journal.active_count(), journal.headline()), (0, None));
         assert!(journal.report().iter().all(|row| row.resolved_at == Some(30) && row.episodes == 1));
+    }
+
+    fn tor(phase: &str) -> Signs {
+        Signs { onion: Helper { configured: true, phase: phase.into(), ..Helper::default() }, ..up() }
+    }
+
+    #[test]
+    fn what_the_wallet_mends_is_told_only_when_it_lasts() {
+        let mut journal = Journal::default();
+        let mut look = |now, signs: &Signs| {
+            journal.note_observed(now, &troubles(signs), signs);
+            (journal.active_count(), journal.headline(), journal.featured().is_some_and(Entry::mending))
+        };
+        let silent = Signs::default();
+        assert_eq!(look(100, &silent), (0, None, true));
+        assert_eq!(look(119, &silent), (0, None, true));
+        assert_eq!(look(120, &silent), (1, Some(Kind::NoAnswer), false));
+        assert_eq!(look(123, &up()), (0, None, false));
+        // the same failure a while after a recovery begins from nothing
+        assert_eq!(look(400, &silent), (0, None, true));
+    }
+
+    #[test]
+    fn attempts_of_a_failing_helper_do_not_start_the_time_again() {
+        let mut journal = Journal::default();
+        let mut now = 1000;
+        while now < 1000 + Kind::AddressTor.patience() {
+            for phase in ["failed", "starting"] {
+                let signs = tor(phase);
+                journal.note_observed(now, &troubles(&signs), &signs);
+                assert_eq!((journal.active_count(), journal.headline()), (0, None), "{now}");
+                now += 30;
+            }
+        }
+        let signs = tor("failed");
+        journal.note_observed(now, &troubles(&signs), &signs);
+        assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::AddressTor)));
+    }
+
+    /// Tor for the address tries for three minutes and fails for half of one:
+    /// each attempt is not a new trouble, and the owner hears of it.
+    #[test]
+    fn long_attempts_do_not_hide_a_helper_that_never_works() {
+        let mut journal = Journal::default();
+        let mut now = 1000;
+        let mut look = |journal: &mut Journal, phase: &str, seconds: u64| {
+            for _ in 0..seconds / 5 {
+                let signs = tor(phase);
+                journal.note_observed(now, &troubles(&signs), &signs);
+                now += 5;
+            }
+        };
+        look(&mut journal, "starting", 180);
+        assert!(journal.recent().next().is_none(), "a first attempt is no trouble");
+        look(&mut journal, "failed", 30);
+        look(&mut journal, "starting", 180);
+        assert_eq!(journal.active_count(), 0);
+        look(&mut journal, "failed", 30);
+        look(&mut journal, "starting", 180);
+        assert_eq!((journal.active_count(), journal.headline()), (1, Some(Kind::AddressTor)));
+        look(&mut journal, "up", 5);
+        assert_eq!(journal.active_count(), 0, "over at once when it works");
+    }
+
+    #[test]
+    fn a_device_that_slept_gives_the_wallet_its_time_again() {
+        let mut journal = Journal::default();
+        let signs = tor("failed");
+        journal.note_observed(1000, &troubles(&signs), &signs);
+        journal.note_observed(9000, &troubles(&signs), &signs);
+        assert_eq!(journal.active_count(), 0);
+        // a clock set back neither hides the trouble for ever nor tells it early
+        for now in [500, 600, 700, 799] {
+            journal.note_observed(now, &troubles(&signs), &signs);
+            assert_eq!(journal.active_count(), 0, "{now}");
+        }
+        journal.note_observed(800, &troubles(&signs), &signs);
+        assert_eq!(journal.active_count(), 1);
+    }
+
+    #[test]
+    fn what_only_the_owner_can_mend_is_told_at_once() {
+        for kind in [Kind::DiskSpace, Kind::ClockFar, Kind::ChainHeld, Kind::ChainFailing, Kind::DeliveryFailing, Kind::NoChain,
+            Kind::KeysElsewhere, Kind::CoinReturned, Kind::CopyStopped, Kind::TorSend, Kind::NoPeers, Kind::SyncStalled, Kind::AddressQuiet, Kind::PaymentCommand] {
+            let mut journal = Journal::default();
+            journal.note(10, &[Trouble { kind, detail: String::new() }]);
+            assert_eq!((journal.active_count(), journal.headline()), (1, Some(kind)));
+        }
     }
 
     #[test]

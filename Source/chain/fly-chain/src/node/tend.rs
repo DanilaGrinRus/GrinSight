@@ -66,9 +66,7 @@ impl Node {
             let archives = self.links.iter()
                 .filter(|l| super::donors::Request::HistoricalBlock.eligible(l) && self.bulk_available(l.addr,now))
                 .map(|l|l.addr).collect::<Vec<_>>();
-            let sources = (self.ranges.accepts_remote() && self.gpu_point.public_basis(&self.profile_root))
-                .then_some(&self.points);
-            if let Some((addr,hash))=self.ranges.local.gap_plan(&self.chain,sources,&self.route,now,&archives) {
+            if let Some((addr,hash))=self.ranges.local.gap_plan(&self.chain,now,&archives) {
                 if let Some(link)=self.links.iter().find(|l|l.addr==addr) {
                     if link.peer.send_block_request(hash,grin_chain::Options::SYNC).is_err() {
                         self.leave(addr,false,"archive block request failed");
@@ -336,7 +334,8 @@ impl Node {
 
     pub(super) fn keep_house(&mut self, now: Instant) {
         self.gpu_point.advance(&self.chain, clock_ms() / 1000);
-        self.maintain_points();
+        self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
+        self.tend_exchange(now);
         // A local queue overflow cancels the affected request without
         // attributing a timeout or invalid data to the remote peer.
         let interrupted: Vec<_> = self.links.iter()
@@ -405,6 +404,12 @@ impl Node {
             }
         }
         self.discover(now);
+        // never beside nodes the owner chose, nor before Tor is there to ask them over
+        if self.chain.net() == Net::Main && self.book.automatic() && self.route.peer_wait().is_none() {
+            let networks: std::collections::HashSet<_> = self.control_links()
+                .filter(|link| link.peer.is_connected()).map(|link| peer_survey::group(link.addr.ip())).collect();
+            self.spare.tend(now, networks.len(), &mut self.candidates);
+        }
         // the request that is out: answered in full, or not at all
         // Removing a link also retires its request. Work from a bounded snapshot.
         let pending = [self.asked.first().copied(), self.asked.get(1).copied()];

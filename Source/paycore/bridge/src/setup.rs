@@ -20,8 +20,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
             blocked_chat: BTreeSet::new(),
+            proofs: Default::default(),
+            refuted: Default::default(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
+            resending: VecDeque::new(),
             auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
             pump_cursor: 0,
@@ -159,7 +162,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn update_glaux_contacts(&mut self) {
-        let mut contacts: Vec<_> = self.core.contacts().into_iter()
+        let mut known = self.core.contacts();
+        // Of two with one encryption key only the first is reached: whoever the
+        // owner compared goes before the rest, also after a restart. The mark
+        // stands at the Nostr contact this one is linked with.
+        let compared: std::collections::BTreeSet<_> = known.iter().filter(|c| c.checked).map(|c| c.key).collect();
+        known.sort_by_key(|c| !self.core.contact_linked_key(&c.key).is_some_and(|other| compared.contains(&other)));
+        let mut contacts: Vec<_> = known.into_iter()
             .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
         contacts.retain(|(key, _)| self.mailboxes.people.permits(key, true));
@@ -353,6 +362,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// layer reports a selected tip and the wallet state stands on it.
     pub fn set_auto_sign(&mut self, on: bool) {
         self.auto_sign = on;
+    }
+
+    /// The proofs in force. The host keeps them and leaves out those on hold.
+    pub fn set_proofs(&mut self, proofs: crate::Proofs) {
+        self.proofs = proofs;
+    }
+
+    /// While `words_due` says so the wallet takes no money and gives no address.
+    pub fn close_receiving_while(&mut self, words_due: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.core.close_receiving_while(words_due);
+    }
+
+    /// The persons whose words differed. The host keeps them until the owner
+    /// compares the words again and they match.
+    pub fn set_refuted(&mut self, refuted: crate::Refuted) {
+        self.refuted = refuted;
     }
 
     /// The host owns this list in encrypted profile storage. The receiver

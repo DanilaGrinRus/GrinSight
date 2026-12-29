@@ -17,4 +17,5 @@ fly-ui-part-chatbox = { path = "../part-chatbox" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }
+fly-ui-part-torscene = { path = "../part-torscene" }
 fly-ui-part-walletactions = { path = "../part-walletactions" }

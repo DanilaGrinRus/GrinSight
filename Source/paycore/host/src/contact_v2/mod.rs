@@ -15,7 +15,9 @@ mod present;
 pub(crate) use present::Permit;
 mod queue;
 mod slot;
-pub(super) use slot::Slot;
+pub(super) use slot::{Access, Slot};
+mod personal;
+pub(crate) use personal::{marked, Mark};
 pub(super) mod rpc;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -26,7 +28,7 @@ pub use exchange::{GlauxData, Introduction};
 pub use movement::{Move, MoveOffer};
 pub use queue::{Draft, Outbound};
 pub use vault::transaction;
-pub(crate) use vault::{check_active, Display, ACTIVE, STAGING};
+pub(crate) use vault::{check_active, prepare, Display, Keys, ACTIVE, STAGING};
 
 /// Public identity, channel key or address.
 pub type Key = [u8; 32];
@@ -37,6 +39,10 @@ fn net(network: Network) -> Result<u8> {
     match network {
         Network::Main => Ok(0),
         Network::Test => Ok(1),
+        // the network of automated tests, in the program built for them alone
+        #[cfg(feature = "test-chain")]
+        Network::Automated => Ok(1),
+        #[cfg(not(feature = "test-chain"))]
         Network::Automated => Err("unsupported contact network"),
     }
 }
@@ -80,7 +86,7 @@ pub struct Identity {
 impl Identity {
     /// Restore the signing capability from a decrypted profile, never from UI input.
     pub fn from_profile(profile: &Secrets) -> Result<Self> {
-        if profile.backup_pending || !matches!(profile.seed.len(), 16 | 20 | 24 | 28 | 32) {
+        if !matches!(profile.seed.len(), 16 | 20 | 24 | 28 | 32) {
             return Err("profile unavailable");
         }
         let mut seed = Zeroizing::new([0u8; 32]);

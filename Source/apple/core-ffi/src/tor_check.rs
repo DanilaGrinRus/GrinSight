@@ -228,7 +228,7 @@ struct Check {
 
 /// Why no way was found, the last reason of weight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Why { NoReply, Setup, Download, Bridges(OwnError) }
+enum Why { NoReply, Offline, Clock, Setup, Download, Bridges(OwnError) }
 
 /// `status`: the route as the wallet tells it; `choice`: a way the owner
 /// wants checked, `{way, lines}`; `ways`: the ticked ways; `blocked`: start
@@ -283,6 +283,7 @@ fn start(args: &Value) -> Answer {
 fn run(mut check: Check, shared: &Shared) -> Value {
     let mut why = Why::NoReply;
     let mut program_failed = false;
+    let mut troubles = Vec::new();
     let partial = check.route.partial() && check.chosen.is_none();
     let mut again = false;
     while let Some(mode) = check.ways.pop_front() {
@@ -294,7 +295,7 @@ fn run(mut check: Check, shared: &Shared) -> Value {
                 check.ways.retain(|mode| matches!(mode, Mode::Direct | Mode::Own));
             }
             Err(Stop::Why(reason)) => why = reason,
-            Ok((_, evidence)) if !evidence.node => {}
+            Ok((_, evidence)) if !evidence.node => troubles.push(evidence.trouble),
             // the route in use is as good: a better one is looked for first
             Ok((_, evidence)) if partial && evidence.relays == 0 => again = true,
             Ok((bridges, evidence)) => return found(&check.route, mode, &bridges, evidence),
@@ -304,7 +305,10 @@ fn run(mut check: Check, shared: &Shared) -> Value {
     if again {
         return json!({ "phase": "found", "way": check.route.way, "answered": 0, "total": check.route.relays.len(), "apply": "none" });
     }
+    why = whole(why, &troubles);
     json!({ "phase": "failed", "why": match why {
+        Why::Offline => "offline",
+        Why::Clock => "clock",
         Why::NoReply if program_failed => "bridge_program",
         Why::NoReply => "no_reply",
         Why::Setup => "setup",
@@ -331,12 +335,44 @@ fn found(route: &Route, mode: Mode, bridges: &str, evidence: Evidence) -> Value 
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Evidence { node: bool, relays: u16 }
+struct Evidence { node: bool, relays: u16, trouble: Trouble }
 
 impl Evidence {
     fn confirmed_by(self, second: Self) -> Self {
-        if self.node && second.node { Self { node: true, relays: self.relays & second.relays } } else { Self::default() }
+        if self.node && second.node { Self { node: true, relays: self.relays & second.relays, ..Self::default() } } else { Self::default() }
     }
+}
+
+/// Why Tor did not come up on one way, as far as it knows itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Trouble { #[default] Unknown, Offline, Clock }
+
+/// The last line the node probe wrote about its Tor: `tor 45 offline`.
+fn trouble(said: &str) -> Trouble {
+    let line = said.rfind('\n').and_then(|end| said.get(..end))
+        .and_then(|whole| whole.lines().rev().find_map(|line| line.trim_end().strip_prefix("tor ")));
+    match line.and_then(|line| line.split_once(' ')).map(|(_, reason)| reason) {
+        Some("offline") => Trouble::Offline,
+        Some("clock") => Trouble::Clock,
+        _ => Trouble::Unknown,
+    }
+}
+
+/// Bridges that could not be fetched, or a way that was skipped, say nothing
+/// once Tor itself has been tried: what it said of the network counts.
+fn whole(why: Why, troubles: &[Trouble]) -> Why {
+    match why {
+        Why::NoReply | Why::Download if !troubles.is_empty() => verdict(troubles),
+        why => why,
+    }
+}
+
+/// What all the ways together mean: a wrong clock stops each of them, and
+/// only a device without any network says so on every one.
+fn verdict(troubles: &[Trouble]) -> Why {
+    if troubles.contains(&Trouble::Clock) { Why::Clock }
+    else if !troubles.is_empty() && troubles.iter().all(|one| *one == Trouble::Offline) { Why::Offline }
+    else { Why::NoReply }
 }
 
 enum Stop {
@@ -405,7 +441,9 @@ struct Probe { child: Started, receipt: PathBuf, node: bool, done: Option<u16> }
 
 impl Probe {
     fn start(program: &Path, args: &[&OsStr], input: &Path, receipt: PathBuf, node: bool) -> io::Result<Self> {
-        let child = Started::files(program, args, input, &receipt)?;
+        // the node probe tells there how its Tor comes up
+        let told = if node { Some(receipt.with_extension("progress")) } else { None };
+        let child = Started::files(program, args, input, &receipt, told.as_deref())?;
         Ok(Self { child, receipt, node, done: None })
     }
 
@@ -419,6 +457,12 @@ impl Probe {
             };
         }
         Ok(self.done)
+    }
+
+    fn trouble(&self) -> Trouble {
+        let mut said = String::new();
+        let read = File::open(self.receipt.with_extension("progress")).and_then(|file| file.take(64 * 1024).read_to_string(&mut said));
+        if read.is_ok() { trouble(&said) } else { Trouble::Unknown }
     }
 
     fn read(&self) -> Option<u16> {
@@ -462,10 +506,10 @@ fn probe(check: &Check, state: &Path, cache: &Path, bridges: &Path, seconds: u64
         if node_said == Some(1) && relays_said.is_none() { shared.show(|view| if view.step == "node" { view.step = "relays"; }); }
         // without the network of Grin the relays are not waited for
         if node_said == Some(0) && (relays_said.is_some() || failed_at.get_or_insert_with(Instant::now).elapsed() >= GRACE) {
-            return Ok(Evidence::default());
+            return Ok(Evidence { trouble: node.trouble(), ..Evidence::default() });
         }
         if (node_said.is_some() && relays_said.is_some()) || Instant::now() >= deadline {
-            return Ok(Evidence { node: node_said == Some(1), relays: relays_said.unwrap_or_default() });
+            return Ok(Evidence { node: node_said == Some(1), relays: relays_said.unwrap_or_default(), trouble: node.trouble() });
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -747,7 +791,7 @@ mod tests {
 
     #[test]
     fn only_a_route_that_answered_twice_is_offered() -> Result<(), &'static str> {
-        let (first, second) = (Evidence { node: true, relays: 0b111 }, Evidence { node: true, relays: 0b101 });
+        let (first, second) = (Evidence { node: true, relays: 0b111, ..Evidence::default() }, Evidence { node: true, relays: 0b101, ..Evidence::default() });
         assert_eq!(first.confirmed_by(second), second);
         assert_eq!(first.confirmed_by(Evidence::default()), Evidence::default());
         let route = check("pending")?.route;
@@ -763,6 +807,22 @@ mod tests {
         let same = Route::read(&same, "test").ok_or("route")?;
         assert_eq!(found(&same, Mode::Direct, "", second)["apply"], "none");
         Ok(())
+    }
+
+    #[test]
+    fn a_missing_network_and_a_wrong_clock_are_not_a_blocked_tor() {
+        use Trouble::{Clock, Offline, Unknown};
+        assert_eq!(trouble("tor 5 none\ntor 10 offline\n"), Offline);
+        assert_eq!(trouble("tor 45 clock\ntor 50 cl"), Clock, "a line that is still being written does not count");
+        assert_eq!((trouble("tor 45 filtering\n"), trouble(""), trouble("offline\n")), (Unknown, Unknown, Unknown));
+        assert_eq!(verdict(&[Offline, Offline]), Why::Offline);
+        assert_eq!(verdict(&[Offline, Unknown]), Why::NoReply);
+        assert_eq!(verdict(&[Unknown, Clock]), Why::Clock);
+        assert_eq!(verdict(&[]), Why::NoReply);
+        // bridges that did not come do not cover what Tor said
+        assert_eq!(whole(Why::Download, &[Offline, Offline]), Why::Offline);
+        assert_eq!(whole(Why::Download, &[Unknown]), Why::NoReply);
+        assert_eq!((whole(Why::Download, &[]), whole(Why::Setup, &[Offline])), (Why::Download, Why::Setup));
     }
 
     #[test]

@@ -95,8 +95,13 @@ fn sums_at(follow: &crate::follow::Follow, selected: &BlockHeader, basis: Option
 }
 
 impl Node {
-    /// Below the compact start, use journal headers only after authenticating
-    /// an overlap with this selected branch. A matching height is insufficient.
+    /// The point in force, on the selected chain as it is now.
+    pub(super) fn active_boundary(&self) -> Option<&super::base::Boundary> {
+        self.gpu_point.boundary(&self.chain)
+    }
+
+    /// Also below a chain that begins above the point, once the headers between
+    /// the built-in record and that start have been checked.
     pub(super) fn m5_header(&self, height: u64) -> io::Result<Option<BlockHeader>> {
         if self.chain.net() != Net::Main
             || self.chain.switch_pending()
@@ -104,17 +109,7 @@ impl Node {
         {
             return Ok(None);
         }
-        let start = self.chain.start();
-        if height >= start.height() {
-            return self.chain.header_at(height);
-        }
-        let Some(anchor) = self.gpu_point.anchor() else {
-            return Ok(None);
-        };
-        if anchor.verified_header_at(start.height())?.as_ref() != Some(&start.anchor) {
-            return Ok(None);
-        }
-        anchor.verified_header_at(height)
+        self.gpu_point.header_below(&self.chain, height)
     }
 
     /// Both boundary headers must belong to this selected branch. The gap
@@ -130,7 +125,7 @@ impl Node {
         if self.m5_header(h.height).ok()?? != *h {
             return None;
         }
-        let k = pair.raw_excess()?;
+        let k = pair.excess();
         if archive.height > h.height {
             Basis::new(h, k, archive, self.m5_excess()?).ok()
         } else {
@@ -142,7 +137,7 @@ impl Node {
     }
 
     pub(super) fn tend_sums(&mut self, now: Instant) {
-        if !self.gpu_point.pair_required() || self.chain.switch_pending() {
+        if !self.gpu_point.required() || self.chain.switch_pending() {
             return;
         }
         let Some(basis) = self.sum_basis() else {
@@ -159,7 +154,17 @@ impl Node {
             && follow.on_chain(&self.chain)
             && !follow.file_trouble()
         {
-            if !follow.check_sums(&basis) || follow.header() != self.chain.tip_header() {
+            if !follow.check_sums(&basis) {
+                // The archive answers to the headers, so a wrong sum at its very
+                // start is the point's. A block that fails later is not.
+                let wrong = follow.failed_sum_header().is_none()
+                    && follow.sum_failure() == Some(fly_chain_state::tally::Failure::Mismatch);
+                if wrong && self.gpu_point.put_aside(&self.chain, super::clock_ms() / 1000) {
+                    self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
+                }
+                return;
+            }
+            if follow.header() != self.chain.tip_header() {
                 return;
             }
             if !follow.durable() {
@@ -236,7 +241,7 @@ impl Node {
         let mut state = Coverage {
             phase: "disabled",
             reason: "m3_only",
-            required: self.gpu_point.pair_required(),
+            required: self.gpu_point.required(),
             height: None,
             verified_height: None,
             kernels: None,
@@ -245,27 +250,16 @@ impl Node {
         let archive = self.fetch.as_ref().filter(|_| self.gpu_archive_bound());
         state.archive_height = archive.filter(|f| f.complete()).map(|f| f.header().height);
         if !state.required {
-            return if self.gpu_point.configured() {
-                state.at("legacy", "m3_only")
-            } else {
-                state
-            };
+            return state;
         }
         // A newer linked M5 can be used after the local mandatory pair has
         // authenticated the history. For H < A the existing, independently
         // verified frontier starts even earlier and must still reach A.
         let Some(pair) = self.active_boundary() else {
-            return if self.gpu_point.incompatible_release(&self.chain) {
-                state.at("blocked", "incompatible_branch")
-            } else if self.gpu_point.anchor().is_some() {
-                state.at("checking", "checking_headers")
-            } else {
-                state.at("blocked", "recovery")
-            };
+            return state.at("checking", "checking_headers");
         };
         let h = pair.header();
-        let (boundary, _) = pair.boundary_excess();
-        state.height = Some(boundary);
+        state.height = Some(h.height);
         match self.m5_header(h.height) {
             Ok(Some(header)) if header == *h => {}
             Ok(Some(_)) => return state.at("blocked", "incompatible_branch"),
@@ -347,7 +341,7 @@ impl StageLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::zerorisk::{VerifiedPair, RELEASE_KERNELS, RELEASE_RECEIPT};
+    use crate::node::base::Boundary;
 
     fn frontier(h: &BlockHeader, a: &BlockHeader) -> Coverage {
         Coverage {
@@ -363,7 +357,7 @@ mod tests {
 
     #[test]
     fn m5_older_archive_requires_the_bridge_and_one_more_checked_block() -> io::Result<()> {
-        let pair = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, 2_000_000_000)?;
+        let pair = Boundary::unproved();
         let h = pair.header();
         let t = BlockHeader {
             height: h.height + 1,

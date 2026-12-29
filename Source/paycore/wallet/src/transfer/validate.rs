@@ -41,6 +41,8 @@ pub(super) fn binary<const N: usize>(text: &str) -> Result<[u8; N], String> {
 }
 
 fn address(text: &str) -> Result<VerifyingKey, String> {
+    // A weak key is refused where a payment would use it: one bad contact must
+    // not keep the whole copy from being written or read.
     VerifyingKey::from_bytes(&binary::<32>(text)?).map_err(|_| INVALID.into())
 }
 
@@ -58,6 +60,7 @@ impl WalletSnapshot {
     /// Reject malformed or inconsistent records. This does not authenticate a chain tip.
     pub fn validate(&self) -> Result<(), String> {
         address(&self.address)?;
+        require(fly_paycore_keys::automatic::AutomaticKeys::record_of(&self.automatic_blocks).is_some())?;
         let secp = Secp256k1::new();
         if let Some(id) = &self.nostr {
             identity(&secp, id)?;
@@ -111,6 +114,13 @@ impl WalletSnapshot {
         for output in &self.unrecorded {
             binary::<33>(&output.commit)?;
             require(found.insert(&output.commit))?;
+        }
+        require(self.spent_before.len() <= MAX_SPENT_COINS)?;
+        let mut spent = BTreeSet::new();
+        for coin in &self.spent_before {
+            binary::<33>(&coin.commit)?;
+            binary::<17>(&coin.key)?;
+            require(spent.insert(&coin.commit))?;
         }
         let mut kept = BTreeSet::new();
         for key in &self.kept {
@@ -212,7 +222,9 @@ impl WalletSnapshot {
                     receiver_address: binary::<32>(&proof.receiver)?.to_vec(),
                     signature: binary::<64>(&proof.signature)?.to_vec(),
                 };
-                require(claim.verify())?;
+                // taken by the version that made the payment: one weak proof
+                // must not keep the whole copy from being written or read
+                require(claim.was_accepted())?;
             }
         }
         Ok(())

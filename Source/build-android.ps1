@@ -10,7 +10,6 @@
 # Run: powershell -File Source\build-android.ps1
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
-# Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
 # The window code is generated first and built with a memory-based job limit.
 # -StagedLayout changes nothing and stays for old callers.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
@@ -21,12 +20,9 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { Join-Path (Split-Path -Parent $PSScriptRoot) '.build\android' }),
-      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout)
+      [switch]$LocalXT, [switch]$StagedLayout)
 if ($StagedLayout -and ($NoBuild -or $CoreOnly)) {
     throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
-}
-if ($M51Acceptance -and !$LocalXT) {
-    throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
 }
 if ($LocalXT -and (!$PackageOnly -or $CoreOnly -or $NoBuild -or $SigningPasswordFile -or $UnsignedCandidate -or
     $env:GRINSIGHT_RELEASE_SOURCE_TREE -or $env:GRINSIGHT_ANDROID_STORE_PASS -or $env:GRINSIGHT_ANDROID_KEY_PASS)) {
@@ -149,7 +145,7 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
 $hostFlags = @('--bin', 'fly-paycore-host')
 if ($hostFeatures) { $hostFlags += '--features', ($hostFeatures -join ',') }
-$chainFlags = if ($M51Acceptance) { @('--features', 'm51-acceptance') } else { @() }
+$chainFlags = @()
 . (Join-Path $core 'tools-release\build-lanes.ps1')
 $coreJobs = @(
     @{name='host'; dir="$core\paycore\host"; bin='fly-paycore-host'; cargo=$hostFlags; lane=0},

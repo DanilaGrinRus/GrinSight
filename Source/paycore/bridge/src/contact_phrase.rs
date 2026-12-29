@@ -281,6 +281,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn set_contact_checked(&mut self, key: Peer, on: bool) -> Result<(), CoreError> {
         let changed = on && self.core.contacts().iter().any(|contact| contact.key == key && !contact.checked);
         self.core.contact_check(&key, on)?;
+        // The owner has read the words since: an earlier failure is settled.
+        if on && self.phrases.checks.get(&key).is_some_and(|check| check.state == State::Mismatch) {
+            self.phrases.checks.remove(&key);
+        }
         if !on {
             self.phrases.notices.remove(&key);
         } else if changed {
@@ -340,6 +344,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         check.queue(Step::Word(1), now).ok_or(CoreError::Build)?;
         self.phrases.install(key, check);
         Ok(json!({ "check": "waiting" }))
+    }
+
+    /// The wallets compared the words by themselves, and they were not the same.
+    pub fn words_differ(&self, key: &Peer) -> bool {
+        self.phrases.checks.get(key).is_some_and(|check| matches!(check.state, State::Mismatch)
+            && self.core.contact_phrase_binding(key).ok() == Some(check.binding))
     }
 
     pub(super) fn contact_phrase_state(

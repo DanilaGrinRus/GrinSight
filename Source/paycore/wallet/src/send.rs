@@ -276,7 +276,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 };
                 OwnOutput {
                     commit: o.commit.clone(), value: o.value, height: o.height,
-                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index,
+                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index, returned: o.returned,
                 }
             })
             .collect()

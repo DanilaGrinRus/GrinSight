@@ -354,9 +354,21 @@ export global Marketplace {
     in-out property <string> thread-id;
     // its place among the conversations; new ones can change it
     in-out property <int> thread-at: -1;
+    /// Opened from a deal, and removed since: there is nobody to answer.
+    out property <bool> thread-gone: root.thread-own && root.thread-id != "" && root.thread-at < 0;
     in-out property <string> thread-draft;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
+    in-out property <bool> thread-own;
+    in-out property <int> thread-excess;
+    in-out property <string> next-waiting;
+    in-out property <string> next-text;
+    in-out property <string> next-kind;
+    in-out property <int> next-count;
+    /// Senders the owner blocked under this listing.
+    in-out property <int> blocked-count;
+    in-out property <string> request-declining;
+    in-out property <bool> thread-removing;
     in-out property <string> next-request;
     in-out property <string> thread-title;
     in-out property <[DealRow]> deals;
@@ -659,6 +671,15 @@ export global Marketplace {
         root.thread-draft = "";
         root.waiting-count = 0;
         root.waiting-full = false;
+        root.thread-own = false;
+        root.thread-excess = 0;
+        root.next-waiting = "";
+        root.next-text = "";
+        root.next-kind = "";
+        root.next-count = 0;
+        root.blocked-count = 0;
+        root.request-declining = "";
+        root.thread-removing = false;
         root.next-request = "";
         root.thread-title = "";
         root.thread-choices = [];
@@ -1641,6 +1662,7 @@ component BoardIconPicker inherits VerticalLayout {
             width: 44px;
             height: 44px;
             says: BoardWords.icon-label(item);
+            cell: false;
             border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.frame;
             background: item == root.symbol ? Theme.soft : Theme.card;
             clicked => { root.symbol = item; root.expanded = false; }
@@ -1944,6 +1966,12 @@ export component BoardListingSheet inherits Sheet {
     for row in (Marketplace.tab == 4 ? Marketplace.dialogs : Marketplace.personal): VerticalLayout {
         if row.id == Marketplace.detail-id: ListingCard { listing: row; personal: true; }
     }
+    // the same line as under the feed
+    MarketText {
+        text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
 }
 
 // The acknowledgement belongs to this window and this route revision.
@@ -2149,14 +2177,14 @@ component DealPanel inherits VerticalLayout {
 export component BoardThread inherits Sheet {
     private property <bool> sharing;
     title: Marketplace.thread-title;
-    private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != ""
+    private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != "" && !Marketplace.thread-gone
         && Marketplace.reply-fits(Marketplace.thread-draft);
     card-width: 640px;
     in property <bool> reading;
     close => { Marketplace.close-thread(); }
-    if Marketplace.thread-id != "": Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone: Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
     // Agreeing on a deal stands at the top; what tells the person about you waits beside it
-    if Marketplace.thread-id != "": HorizontalLayout {
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
@@ -2171,7 +2199,7 @@ export component BoardThread inherits Sheet {
             clicked => { root.sharing = !root.sharing; }
         }
     }
-    if Marketplace.thread-id != "" && root.sharing: HorizontalLayout {
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
@@ -2200,16 +2228,113 @@ export component BoardThread inherits Sheet {
         text: @tr("The queue filled up. Some replies may not have been saved.");
         color: Theme.warn; wrap: word-wrap;
     }
-    if Marketplace.next-request != "": Btn {
-        text: @tr("Open next conversation");
-        enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
-        clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
+    if Marketplace.next-waiting != "" && Marketplace.next-text != "": MarketText {
+        text: "“" + Marketplace.next-text + "”";
+        color: Theme.muted;
     }
-    if Marketplace.thread-choices.length > 1: FilterChips {
+    if Marketplace.next-waiting != "" && (Marketplace.next-kind == "contact_card" || Marketplace.next-kind == "glaux_offer"): MarketText {
+        text: Marketplace.next-kind == "contact_card" ? @tr("Contact card") : @tr("Contact offers GlauxMail");
+        color: Theme.muted;
+    }
+    if Marketplace.next-waiting != "" && Marketplace.request-declining != Marketplace.next-waiting: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        if Marketplace.next-request != "": Btn {
+            text: @tr("Open next conversation");
+            enabled: !Marketplace.board-busy && Marketplace.thread-draft == "";
+            clicked => { Marketplace.thread-action("admit_thread", Marketplace.next-request, false); }
+        }
+        Btn {
+            text: @tr("Decline");
+            kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.request-declining = Marketplace.next-waiting; }
+        }
+    }
+    // the question is about this request: another one in its place asks anew
+    if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: Text {
+        text: @tr("Decline this request? The person is not told.")
+            + (Marketplace.next-count > 1 ? " " + @tr("Messages from this person that will be removed — {}.", Marketplace.next-count) : "")
+            + " " + @tr("“Block sender” also turns away what this person writes here later. With a new key they can start again.");
+        color: Theme.text; wrap: word-wrap;
+    }
+    if Marketplace.next-waiting != "" && Marketplace.request-declining == Marketplace.next-waiting: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn {
+            text: @tr("Decline");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("decline_request", Marketplace.next-waiting, true); }
+        }
+        Btn {
+            text: @tr("Block sender");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("block_request", Marketplace.next-waiting, true); }
+        }
+        Btn {
+            text: @tr("Cancel");
+            size: S;
+            clicked => { Marketplace.request-declining = ""; }
+        }
+    }
+    if Marketplace.waiting-count > 0 && Marketplace.thread-excess > 0: Text {
+        text: @tr("Too many conversations are open. To let the next person in, remove: {}.", Marketplace.thread-excess);
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if Marketplace.blocked-count > 0: HorizontalLayout {
+        spacing: 6px;
+        Text { text: @tr("Blocked here — {}.", Marketplace.blocked-count); color: Theme.muted; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn {
+            text: @tr("Unblock all");
+            size: S; kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("unblock_senders", "", false); }
+        }
+    }
+    // after a removal nobody is chosen: also the only one left is named here
+    if Marketplace.thread-choices.length > 1 || (Marketplace.thread-choices.length > 0 && Marketplace.thread-at < 0): FilterChips {
         for option[index] in Marketplace.thread-choices: FilterChip {
             text: option;
             selected: index == Marketplace.thread-at;
             clicked => { Marketplace.thread-choose(index); }
+        }
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && !Marketplace.thread-removing: HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: @tr("Remove the conversation");
+            size: S; kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-removing = true; }
+        }
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && Marketplace.thread-removing: Text {
+        text: @tr("Remove this conversation from this device? The person is not told.")
+            + (Marketplace.deals.length > 0 ? " " + @tr("The deal with this person stays in “All deals”.") : "")
+            + " " + @tr("“Block sender” also turns away what this person writes here later. With a new key they can start again.");
+        color: Theme.text; wrap: word-wrap;
+    }
+    if Marketplace.thread-own && Marketplace.thread-id != "" && !Marketplace.thread-gone && Marketplace.thread-removing: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Btn {
+            text: @tr("Delete");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("decline_thread", Marketplace.thread-id, true); }
+        }
+        Btn {
+            text: @tr("Block sender");
+            size: S; kind: BtnKind.danger;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.thread-action("block_thread", Marketplace.thread-id, true); }
+        }
+        Btn {
+            text: @tr("Cancel");
+            size: S;
+            clicked => { Marketplace.thread-removing = false; }
         }
     }
     if Marketplace.thread-has-older: HorizontalLayout {
@@ -2220,7 +2345,7 @@ export component BoardThread inherits Sheet {
             clicked => { Marketplace.thread-older(); }
         }
     }
-    if Marketplace.messages.length == 0: MarketText { text: @tr("No replies yet."); color: Theme.muted; horizontal-alignment: center; }
+    if Marketplace.messages.length == 0 && !Marketplace.thread-gone && (Marketplace.thread-id != "" || Marketplace.thread-choices.length == 0): MarketText { text: @tr("No replies yet."); color: Theme.muted; horizontal-alignment: center; }
     // the messages as a conversation: the other side on the left, yours on the right
     for entry in Marketplace.messages: HorizontalLayout {
         row := Timer {
@@ -2291,7 +2416,7 @@ export component BoardThread inherits Sheet {
     if Marketplace.board-phase == "ready": HorizontalLayout {
         spacing: 6px;
         Field {
-            hint: @tr("Reply"); enabled: Marketplace.thread-id != "";
+            hint: @tr("Reply"); enabled: Marketplace.thread-id != "" && !Marketplace.thread-gone;
             input-label: @tr("Reply");
             input-height: 42px;
             horizontal-stretch: 1;

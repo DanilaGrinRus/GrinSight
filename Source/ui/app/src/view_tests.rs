@@ -158,7 +158,11 @@ fn payments_are_confirmed_and_cards_are_signed() -> Result<(), Box<dyn std::erro
         assert!(!said.contains("Платёж подтверждён") && !said.contains("платёж подтверждён"), "{entry}");
         if ["подпис", "Подпис", "подпиш"].iter().any(|word| said.contains(word)) {
             about_cards = about_cards.saturating_add(1);
-            assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос"].iter().any(|what| said.contains(what)), "{entry}");
+            // how the owner is called on their card: the owner's own words of 29.12.2026
+            if said.contains("Как вас подписать?") { continue; }
+            assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос",
+                // a release is signed by its authors, and the wallet checks that (ADR-081)
+                "подпись выпуска"].iter().any(|what| said.contains(what)), "{entry}");
         }
     }
     assert!(about_cards >= 10, "cards, invitations and moves are still signed: {about_cards}");
@@ -848,10 +852,15 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
         assert_eq!(send(), place, "{width}: the buttons stay where they were");
         let scene_end = ElementHandle::find_by_element_id(&app, id).next().map(|it| it.absolute_position().x + it.size().width);
         assert!(scene_end.is_some_and(|end| end <= width as f32), "{width}");
-        // a long amount leaves no room: the amount is never pushed or cut for a scene
+        // a long amount leaves no room: the scene goes to the line above, the amount stays whole
         app.set_balance("123 456 789.123456789".into());
         run(2);
-        if width != 1280 { assert_eq!(wide(), 0., "{width}: no room"); }
+        if width != 1280 {
+            assert!(wide() < 40., "{width}: nothing is pushed");
+            let over = ElementHandle::find_by_element_id(&app, "SyncScene::picture").next().ok_or("no scene")?.absolute_position();
+            let amount = ElementHandle::find_by_element_id(&app, id).next().ok_or("no place")?.absolute_position();
+            assert!(over.x >= 0. && over.y >= 0. && over.y + 36. <= amount.y + 2., "{width}: {over:?} {amount:?}");
+        }
         app.set_balance("0.00".into());
         // given up, not finished: nobody is glad
         money.set_looking(false);
@@ -895,6 +904,62 @@ fn the_scene_beside_the_amount_moves_nothing_and_ends() -> Result<(), Box<dyn st
         assert_eq!(send(), place, "{width}");
     }
     app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_bear_is_seen_in_a_window_of_any_size() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_bear_is_seen_in_a_window_of_any_size");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.show()?;
+    let (money, scene) = (app.global::<crate::ui::Money>(), app.global::<crate::ui::Scene>());
+    let find = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let run = || for _ in 0..2 {
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+    };
+    let mut missing = Vec::new();
+    for width in (320u32..=1400).step_by(60) {
+        app.set_page(1);
+        app.global::<crate::ui::Device>().set_phone(width < 500);
+        window.set_size(slint::PhysicalSize::new(width, 800));
+        for (amount, parts) in [("0.00", false), ("1 234.56", true), ("12 345.123456789", false), ("123 456 789.123456789", true)] {
+            app.set_balance(amount.into());
+            money.set_known(true);
+            money.set_has_reserved(parts);
+            scene.set_frozen_act(0);
+            run();
+            let inside = |id: &str, wide: Option<f32>| find(id).is_some_and(|it| {
+                let (at, size) = (it.absolute_position(), it.size());
+                at.x >= 0. && at.y >= 0. && at.x + wide.unwrap_or(size.width) <= width as f32
+            });
+            if !inside("SyncScene::idle-bear", None) { missing.push(format!("{width} {amount}: the bear")); }
+            scene.set_frozen_act(1);
+            run();
+            // the scene in the line above lies on none of its neighbours
+            if let (Some(scene), Some(card)) = (find("SyncScene::picture"), find("Dashboard::flow-details")) {
+                let (at, to, size) = (scene.absolute_position(), card.absolute_position(), card.size());
+                if at.x < to.x + size.width && at.x + 56. > to.x && at.y < to.y + size.height && at.y + 36. > to.y {
+                    missing.push(format!("{width} {amount}: the scene lies on the button"));
+                }
+            }
+            // half of its size is the least a scene is drawn at
+            if !inside("SyncScene::picture", Some(56.)) { missing.push(format!("{width} {amount}: the scene")); }
+        }
+        scene.set_frozen_act(0);
+        app.set_page(0);
+        app.set_has_profile(false);
+        for height in [420u32, 600, 800] {
+            window.set_size(slint::PhysicalSize::new(width, height));
+            run();
+            if !find("Login::login-bear").is_some_and(|it| it.absolute_position().y >= 0.) { missing.push(format!("{width}x{height}: the start")); }
+        }
+        app.set_has_profile(true);
+    }
+    app.hide()?;
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
     Ok(())
 }
 

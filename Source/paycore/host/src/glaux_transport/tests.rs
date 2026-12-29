@@ -234,6 +234,11 @@ fn reserve() -> TestResult<SocketAddr> {
         .local_addr()
         .checked()?)
 }
+/// An address that answers nobody. A port that was reserved and let go can be taken
+/// by a listener of another test; the system never gives port 1 out by itself.
+fn silent() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 1))
+}
 fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
     GlauxPeer {
         key: i.key(),
@@ -704,6 +709,26 @@ fn replacing_an_invitation_revokes_the_old_plan_even_if_the_key_returns() -> Tes
 }
 
 #[test]
+fn a_stopped_reply_is_marked_and_another_one_is_not() -> TestResult {
+    let (a, b) = (identity(116)?, identity(117)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx) = (reserve()?, reserve()?);
+    let mut sender = GlauxMailbox::start(a.clone(), ax, vec![peer(&b, bx)], ad.path()).checked()?;
+    let mut receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    let original = sender.seal(&b.key(), "S1").checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish(&original)))?, Published::Accepted);
+    let req = receiver.next_incoming().checked()?;
+    let reply = receiver.store_reply(&req.id, "S2").checked()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    receiver.sending.insert(reply.event_id, (Instant::now(), thread::spawn(|| Ok(())), stop.clone()));
+    receiver.stop_reply(&[9; 32]);
+    assert!(!stop.load(Ordering::Acquire));
+    receiver.stop_reply(&req.id);
+    assert!(stop.load(Ordering::Acquire));
+    Ok(())
+}
+
+#[test]
 fn expiry_while_dialing_stops_both_chat_and_reply_before_the_first_byte() -> TestResult {
     let (a, b) = (identity(113)?, identity(114)?);
     let dir = tempdir().checked()?;
@@ -772,7 +797,7 @@ fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResul
 fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> TestResult {
     let (a, b) = (identity(41)?, identity(42)?);
     let dir = tempdir().checked()?;
-    let dead = reserve()?;
+    let dead = silent();
     let live = TcpListener::bind("127.0.0.1:0").checked()?;
     let alive = live.local_addr().checked()?;
     let mut contact = peer(&b, dead);
@@ -823,7 +848,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         }
         Err(TestFailure::new("no free TCP/UDP port for the local fixture"))
     }
-    let dead = reserve()?;
+    let dead = silent();
     let signalled = |i: &GlauxIdentity| GlauxPeer { signal: Some([7; 32]), ..peer(i, dead) };
     let ax = dual_port()?;
     let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![signalled(&b)], ad.path(), None, Some(Vec::new())).checked()?;
@@ -849,7 +874,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         for signal in to_a.take_signals() {
             if let Signal::Offer { to, session, outside } = signal {
                 assert_eq!(to, b.key());
-                assert!(receiver.accept_punch(a.key(), session, outside));
+                assert!(receiver.accept_punch(&[a.key()], session, outside));
             }
         }
         for signal in to_b.take_signals() {
@@ -875,7 +900,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     while Instant::now() < limit {
         for signal in to_a.take_signals() {
             if let Signal::Offer { session, outside, .. } = signal {
-                assert!(receiver.accept_punch(a.key(), session, outside));
+                assert!(receiver.accept_punch(&[a.key()], session, outside));
             }
         }
         for signal in to_b.take_signals() {
@@ -900,9 +925,9 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     assert_eq!(arrived.checked()?.text, "S1 over a punched path");
     // One contact does not take every path, and none is taken for a stranger.
     let outside = SocketAddr::from(([127, 0, 0, 1], ax.port()));
-    let taken = (10..20u8).filter(|n| receiver.accept_punch(a.key(), [*n; 16], outside)).count();
+    let taken = (10..20u8).filter(|n| receiver.accept_punch(&[a.key()], [*n; 16], outside)).count();
     assert!((1..=2).contains(&taken), "{taken}");
-    assert!(!receiver.accept_punch([9; 32], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
+    assert!(!receiver.accept_punch(&[[9; 32]], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
     Ok(())
 }
 
@@ -928,7 +953,7 @@ fn exchange_funded_slatepacks_over_udp() -> TestResult {
         for signal in x.take_signals() {
             if let Signal::Offer {to: peer, session, outside} = signal {
                 assert_eq!(peer, to);
-                assert!(recipient.accept_punch(from, session, outside));
+                assert!(recipient.accept_punch(&[[9; 32], from], session, outside));
             }
         }
         for signal in y.take_signals() {

@@ -65,16 +65,17 @@ struct CardDetails: View {
 /// it changes nothing; the button is the owner's word.
 struct CardReview: View {
     @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
     let link: String
     let introduction: Requests.Introduction?
     @State private var card: ContactCard?
-    @State private var own: ContactCard?
-    @State private var ownMissing = false
+    /// No card says yet how the owner is called.
+    @State private var asksName = false
+    @State private var ownName = ""
     @State private var share = true
     @State private var met = false
     @State private var linking = false
     @State private var upgrade = false
-    @State private var declining = false
     @State private var code = ""
     @State private var password = ""
     @State private var error = ""
@@ -84,9 +85,8 @@ struct CardReview: View {
     /// A saved contact, or no Nostr: only what was exchanged in person counts.
     private func inPerson(_ card: ContactCard) -> Bool { introduction == nil && (card.update != nil || met || !nostrOn) }
     private func quick(_ card: ContactCard) -> Bool { introduction == nil && !inPerson(card) }
-    /// Somebody asks: the answer is the owner's own card.
-    private var answering: Bool { introduction?.isReply == false && !declining }
-    private func sending(_ card: ContactCard) -> Bool { quick(card) ? share && own != nil : answering }
+    /// Somebody asks: the answer is the owner's own card, which the wallet keeps.
+    private var answering: Bool { introduction?.isReply == false }
 
     private var title: String {
         if let introduction { return introduction.isReply ? L("Your card was answered") : L("Wants to be in your contacts") }
@@ -97,7 +97,10 @@ struct CardReview: View {
         Panel(title: title) {
             if let card {
                 Text(card.name).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
-                Hint(L("Signature valid") + " · " + L("Identity not verified"))
+                if introduction != nil && done.isEmpty {
+                    TrustMark(level: 1)
+                    Hint(Say.trust(1, of: card.name))
+                }
                 if card.mixed { Hint(L("The name mixes alphabets. Check the identity carefully.")) }
                 if done.isEmpty { questions(card) } else { Text(done).fixedSize(horizontal: false, vertical: true) }
                 CardDetails(card: card)
@@ -112,26 +115,32 @@ struct CardReview: View {
 
     @ViewBuilder private func questions(_ card: ContactCard) -> some View {
         if let update = card.update { Text(Say.update(update, serial: card.serial)).fixedSize(horizontal: false, vertical: true) }
-        if quick(card) || answering {
-            if ownMissing {
-                Hint(L("Make or update your contact card so that this person can add you back."))
-                Button(L("Make my card")) { session.sheet = .myCard }
-            } else if quick(card) {
-                Toggle(L("Send my card back"), isOn: $share)
-                Hint(share ? L("Then you can write and pay each other.") : L("This person will not know that you added them."))
-            }
+        if quick(card) {
+            Text(share ? L("You will be able to write and pay each other.") : L("This person will not know that you added them.")).fixedSize(horizontal: false, vertical: true)
+            if share && !asksName { Hint(L("{} will get your contact card: your name, message key and Grin address.", card.name)) }
         }
+        if asksName { NameQuestion(name: $ownName) }
+        if answering && !nostrOn { Hint(L("Turn on Nostr to answer this request.")) }
         if introduction == nil && !nostrOn { Hint(L("Nostr is off. Exchange QR codes in person.")) }
-        if introduction == nil { Toggle(L("We scanned each other’s QR codes"), isOn: $met) }
-        if !quick(card) && !declining { consents(card) }
-        if quick(card) && sending(card) && !card.invited {
-            TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.roundedBorder).plainField()
-        }
+        if !quick(card) { consents(card) }
+        if inPerson(card) { Toggle(L("We scanned each other’s QR codes"), isOn: $met) }
         if needsPassword(card) { PasswordField(L("Wallet password"), text: $password) }
         ErrorLine(text: error)
         Row {
-            WorkButton(declining ? L("Decline request") : introduction == nil && card.update == nil ? L("Add") : L("Accept")) { await act(card) }.disabled(!ready(card))
-            if introduction != nil { Button(declining ? L("Back") : L("Decline")) { declining.toggle() } }
+            WorkButton(introduction == nil && card.update == nil ? L("Add") : L("Accept")) { await act(card) }.disabled(!ready(card))
+            if introduction == nil { Button(L("Not now")) { dismiss() } } else { WorkButton(L("Decline"), prominent: false) { await decline(card) } }
+        }
+        if quick(card) {
+            DisclosureGroup(L("More")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(L("Send my card back"), isOn: $share)
+                    Toggle(L("We scanned each other’s QR codes"), isOn: $met)
+                    if share && !card.invited {
+                        TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.roundedBorder).plainField()
+                    }
+                }
+                .padding(.top, 8)
+            }
         }
     }
 
@@ -141,7 +150,7 @@ struct CardReview: View {
             Hint(card.same ? L("This completes your contact: {}", names) : L("Existing contacts") + "\n" + names)
             if !card.same {
                 Hint(L("Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."))
-                Toggle(L("Link these contacts and compare six words again"), isOn: $linking)
+                Toggle(L("Join these contacts into one person"), isOn: $linking)
             }
         }
         if card.upgrade {
@@ -150,55 +159,58 @@ struct CardReview: View {
         }
     }
 
-    private func needsPassword(_ card: ContactCard) -> Bool { !quick(card) || sending(card) }
+    /// Only where the book of contacts could not be made at the door.
+    private func needsPassword(_ card: ContactCard) -> Bool { card.upgrade && !quick(card) }
 
     private func ready(_ card: ContactCard) -> Bool {
-        if needsPassword(card) && password.isEmpty { return false }
-        if declining { return true }
-        if card.update?.refused == true { return false }
-        // the owner's own card is still being read: adding now would leave it out unsaid
-        if quick(card) { return !share || own != nil || ownMissing }
+        if needsPassword(card) && (password.isEmpty || !upgrade) { return false }
+        if card.update?.refused == true || (asksName && !NameQuestion.fits(ownName)) { return false }
+        if quick(card) { return true }
         if introduction == nil && !met { return false }
-        if answering && (own == nil || !nostrOn) { return false }
-        return (!card.upgrade || upgrade) && (card.legacy.isEmpty || card.same || linking)
+        if answering && !nostrOn { return false }
+        return card.legacy.isEmpty || card.same || linking
     }
 
     private func read() async {
-        do { card = try await session.wallet.review(card: link, network: session.network) } catch {
-            self.error = Say.error(error)
-            return
-        }
-        // the answer to one's own card needs no card of one's own again
-        guard introduction?.isReply != true, nostrOn else { return }
-        if let mine = try? await session.wallet.myCard(publicly: false), let link = mine.link, link != self.link,
-           let read = try? await session.wallet.review(card: link, network: session.network), read.npub == session.npub {
-            own = read
-        } else { ownMissing = true }
+        ownName = session.cardName
+        do { card = try await session.wallet.review(card: link, network: session.network) } catch { self.error = Say.error(error) }
+    }
+
+    private func decline(_ card: ContactCard) async {
+        guard let introduction else { return }
+        error = ""
+        do {
+            _ = try await session.wallet.decide(introduction, card: card, name: nil, accept: false, upgrade: false, linking: false, password: nil)
+            done = L("Request declined.")
+        } catch { self.error = Say.contact(error) }
+        session.refresh()
     }
 
     private func act(_ card: ContactCard) async {
-        let secret = taken($password)
-        defer { secret.wipe() }
+        let secret = needsPassword(card) ? taken($password) : nil
+        defer { secret?.wipe() }
         error = ""
+        let called = asksName ? ownName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         let invitation = code.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let added: Wallet.Added
             if let introduction {
-                added = try await session.wallet.decide(introduction, card: card, own: answering ? own : nil, accept: !declining, upgrade: upgrade,
+                added = try await session.wallet.decide(introduction, card: card, name: called, accept: true, upgrade: upgrade,
                                                         linking: card.same || linking, password: secret)
-                done = declining ? L("Request declined.") : said(added)
             } else if inPerson(card) {
                 added = try await session.wallet.acceptInPerson(card, upgrade: upgrade, linking: card.same || linking, password: secret)
-                done = said(added)
             } else {
-                let sends = sending(card)
-                guard !sends || invitation.isEmpty || (invitation.count == 32 && invitation.allSatisfy { $0.isHexDigit && !$0.isUppercase }) else {
+                guard !share || invitation.isEmpty || (invitation.count == 32 && invitation.allSatisfy { $0.isHexDigit && !$0.isUppercase }) else {
                     error = L("Check the 32-character invitation code.")
                     return
                 }
-                added = try await session.wallet.add(card, own: sends ? own : nil, code: card.invited ? "" : invitation, password: sends ? secret : nil)
-                done = !sends ? L("Contact added. This person does not know about you until you send your card.")
-                    : added.queued ? L("Contact added, your card is on its way. The answer will appear in “Waiting for you”.")
+                added = try await session.wallet.add(card, sharing: share, name: called, code: card.invited ? "" : invitation)
+            }
+            asksName = added.asksName
+            if added.asksName { return }
+            if introduction != nil || inPerson(card) { done = said(added) } else {
+                done = !share ? L("Contact added. This person does not know about you until you send your card.")
+                    : added.queued ? L("Contact added. As soon as this person is online, you can pay each other. You have nothing more to do.")
                     : L("Contact added, but your card was not sent. Check Nostr and open the card again.")
             }
         } catch { self.error = Say.contact(error) }
@@ -210,7 +222,7 @@ struct CardReview: View {
             return L("The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face.")
         }
         if added.checked { return L("The contact is updated. The six-word check of this contact stays.") }
-        return added.connected ? L("Done: you can write and pay each other. Compare the six words before a large payment.") : L("Contact saved. Compare the six words separately.")
+        return added.connected ? L("Done: you can write and pay each other.") : L("Contact saved.")
     }
 }
 
@@ -298,10 +310,11 @@ struct PlainCardView: View {
                 if card.invite == nil { Hint(L("This card has no invitation. The recipient must allow requests from anyone.")) }
                 TextField(L("Name on the card"), text: $sender).textFieldStyle(.roundedBorder)
                 TextField(L("Message (up to 200 characters)"), text: $message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."))
+                // no address is given away before the words are written down
+                if !session.wordsDue { Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance.")) }
                 Row {
-                    WorkButton(L("Send with my Grin address")) { await request(sharing: true) }
-                    WorkButton(L("Chat only, no address"), prominent: false) { await request(sharing: false) }
+                    if !session.wordsDue { WorkButton(L("Send with my Grin address")) { await request(sharing: true) } }
+                    WorkButton(L("Chat only, no address"), prominent: session.wordsDue) { await request(sharing: false) }
                 }
                 .disabled(sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sender.utf8.count > 64 || message.count > 200)
             }
@@ -345,7 +358,7 @@ struct MyCardView: View {
     var body: some View {
         Panel(title: L("My contact card")) {
             Picker(L("My contact card"), selection: $publicly) {
-                Text(L("Show in person")).tag(false)
+                Text(L("With a permanent code")).tag(false)
                 Text(L("For publication")).tag(true)
             }
             .pickerStyle(.segmented).labelsHidden()
@@ -417,10 +430,10 @@ struct MyCardView: View {
                 Hint(L("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."))
                 Toggle(L("I agree to upgrade this profile"), isOn: $upgrade)
             }
-            PasswordField(L("Wallet password"), text: $password)
+            if card.upgrade { PasswordField(L("Wallet password"), text: $password) }
             Row {
                 WorkButton(L("Sign my contact card")) { await issue(card) }
-                    .disabled(form.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || form.relays.isEmpty || password.isEmpty || (card.upgrade && !upgrade))
+                    .disabled(form.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || form.relays.isEmpty || (card.upgrade && (!upgrade || password.isEmpty)))
                 if editing { Button(L("Cancel")) { editing = false } }
             }
         }
@@ -482,8 +495,8 @@ struct MyCardView: View {
     }
 
     private func issue(_ card: MyCard) async {
-        let secret = taken($password)
-        defer { secret.wipe() }
+        let secret = card.upgrade ? taken($password) : nil
+        defer { secret?.wipe() }
         do {
             self.card = try await session.wallet.issueCard(form, publicly: publicly, upgrade: card.upgrade && upgrade, password: secret)
             editing = false
@@ -491,7 +504,7 @@ struct MyCardView: View {
         } catch let error as HostError where error.name == "wrong_password" {
             self.error = L("Wrong password")
         } catch {
-            self.error = L("Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays.")
+            self.error = L("Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays.")
         }
     }
 }

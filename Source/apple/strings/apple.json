@@ -189,26 +189,6 @@
     "tr": "Röleleri denetle",
     "zh": "检查中继"
   },
-  "Check the words": {
-    "de": "Wörter prüfen",
-    "es": "Comprobar las palabras",
-    "fr": "Vérifier les mots",
-    "ja": "単語を確認",
-    "ko": "단어 확인",
-    "ru": "Проверьте слова",
-    "tr": "Kelimeleri denetle",
-    "zh": "核对恢复词"
-  },
-  "Checked: you compared the six words with this contact.": {
-    "de": "Geprüft: Sie haben die sechs Wörter mit diesem Kontakt verglichen.",
-    "es": "Comprobado: comparaste las seis palabras con este contacto.",
-    "fr": "Vérifié : vous avez comparé les six mots avec ce contact.",
-    "ja": "確認済み：この連絡先と 6 つの単語を照合しました。",
-    "ko": "확인됨: 이 연락처와 여섯 단어를 비교했습니다.",
-    "ru": "Проверен: вы сверили шесть слов с этим контактом.",
-    "tr": "Denetlendi: bu kişiyle altı kelimeyi karşılaştırdınız.",
-    "zh": "已核对：您已与此联系人比对六个词。"
-  },
   "Choose a listing": {
     "de": "Wählen Sie eine Anzeige",
     "es": "Elige un anuncio",
@@ -749,16 +729,6 @@
     "tr": "Düğümler, relays ve hizmetler bu telefonun adresini görecek. Tor üzerinden adresinize yapılan ödemeler gelmeyecek.",
     "zh": "节点、relays 和服务将看到这部手机的地址。通过 Tor 发往您地址的付款将无法到达。"
   },
-  "Not checked yet: compare six words with this contact, by voice or in person.": {
-    "de": "Noch nicht geprüft: Vergleichen Sie sechs Wörter mit diesem Kontakt, telefonisch oder persönlich.",
-    "es": "Aún sin comprobar: compara seis palabras con este contacto, de viva voz o en persona.",
-    "fr": "Pas encore vérifié : comparez six mots avec ce contact, de vive voix ou en personne.",
-    "ja": "未確認：電話または対面で、この連絡先と 6 つの単語を照合してください。",
-    "ko": "아직 확인하지 않음: 통화나 직접 만나서 이 연락처와 여섯 단어를 비교하세요.",
-    "ru": "Ещё не проверен: сверьте шесть слов с этим контактом голосом или при встрече.",
-    "tr": "Henüz denetlenmedi: bu kişiyle altı kelimeyi sesli ya da yüz yüze karşılaştırın.",
-    "zh": "尚未核对：请通过语音或当面与此联系人比对六个词。"
-  },
   "Not chosen yet": {
     "de": "Noch nicht gewählt",
     "es": "Aún sin elegir",
@@ -1058,6 +1028,16 @@
     "ru": "Отправлено через Tor. Теперь должен ответить кошелёк по этому адресу.",
     "tr": "Tor üzerinden gönderildi. Adresteki cüzdanın yanıt vermesi gerekiyor.",
     "zh": "已通过 Tor 发送。需等待该地址的钱包回复。"
+  },
+  "Show signed details": {
+    "de": "Signierte Daten anzeigen",
+    "es": "Ver datos firmados",
+    "fr": "Afficher les données signées",
+    "ja": "署名済みの情報を表示",
+    "ko": "서명된 정보 보기",
+    "ru": "Показать реквизиты подписи",
+    "tr": "İmzalı bilgileri göster",
+    "zh": "显示签名信息"
   },
   "Show the QR code": {
     "de": "QR-Code anzeigen",
@@ -1999,16 +1979,6 @@
     "tr": "Diğer cüzdana yazın. Bu anahtara sahip olan sizin adınıza mesaj okur ve yazar; para taşımaz. Panoya kopyalanmaz.",
     "zh": "请在另一个钱包中输入。拥有此密钥的人可以您的身份读写消息；它不能动用资金。它不会被复制到剪贴板。"
   },
-  "Type three of the words, so that a mistake on the paper is found now.": {
-    "de": "Geben Sie drei der Wörter ein, damit ein Fehler auf dem Papier jetzt auffällt.",
-    "es": "Escribe tres de las palabras para detectar ahora un error en el papel.",
-    "fr": "Saisissez trois des mots pour repérer dès maintenant une erreur sur le papier.",
-    "ja": "紙の書き間違いを今見つけるため、単語を 3 つ入力してください。",
-    "ko": "종이에 잘못 적은 것을 지금 찾을 수 있도록 단어 세 개를 입력하세요.",
-    "ru": "Впишите три слова, чтобы ошибка на бумаге нашлась сейчас.",
-    "tr": "Kâğıttaki bir hata şimdi bulunsun diye kelimelerden üçünü yazın.",
-    "zh": "请输入其中三个词，以便现在就发现纸上的错误。"
-  },
   "Unlock the phone and open the wallet again.": {
     "de": "Entsperren Sie das Telefon und öffnen Sie die Wallet erneut.",
     "es": "Desbloquea el teléfono y vuelve a abrir el monedero.",
@@ -2168,6 +2138,16 @@
     "ru": "Ваше имя для сообщений и визиток (npub). Слова для восстановления его не вернут: чтобы он был в другом кошельке, перенесите его туда. Деньги он не двигает, но у кого он есть, тот читает и пишет от вашего имени.",
     "tr": "Mesajlar ve kişi kartları için adınız (npub). Kurtarma kelimeleri onu geri getirmez: başka cüzdanda kullanmak için oraya taşıyın. Para taşımaz, ama ona sahip olan sizin adınıza okur ve yazar.",
     "zh": "您用于消息和联系人名片的身份（npub）。恢复词无法找回它：要在另一个钱包中使用，请转移过去。它不能动用资金，但拥有它的人可以您的身份读写消息。"
+  },
+  "Your recovery words": {
+    "de": "Ihre Wiederherstellungswörter",
+    "es": "Tus palabras de recuperación",
+    "fr": "Vos mots de récupération",
+    "ja": "復元用の単語",
+    "ko": "복구 단어",
+    "ru": "Ваши слова для восстановления",
+    "tr": "Kurtarma kelimeleriniz",
+    "zh": "您的恢复词"
   },
   "done": {
     "de": "erledigt",

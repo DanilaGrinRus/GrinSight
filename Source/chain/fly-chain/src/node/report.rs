@@ -45,13 +45,8 @@ impl Node {
     pub(super) fn update_headers(&mut self, apply: impl FnOnce(&mut Self)) {
         let shared = Arc::clone(&self.published);
         let slot = guard_header_change(&shared, self.waypoint.tip().is_some());
-        let old_tip = self.chain.tip();
         apply(self);
-        if self.chain.switch_pending() || self.chain.tip() != old_tip {
-            self.invalidate_history_import();
-        }
         self.drop_noncanonical_archive();
-        self.revoke_changed_generation();
         if let Some(mut slot) = slot {
             self.refresh_waypoint();
             let mut fresh = self.current_view();
@@ -200,9 +195,42 @@ impl Node {
         self.accept.took(news, &facts);
     }
 
+    /// Why nobody is connected, if nobody is.
+    fn no_nodes(&self) -> Option<String> {
+        if !self.links.is_empty() {
+            return None;
+        }
+        if let Some((remark, _)) = &self.remark {
+            return Some(format!("{remark}; no other node is connected"));
+        }
+        if let Some(reason) = self.route.peer_wait() {
+            return Some(reason.into());
+        }
+        if self.discovery.pending > 0 && self.candidates.is_empty() {
+            return Some("looking up nodes".to_string());
+        }
+        if self.candidates.is_empty() {
+            return Some("no node address is known: the names of the network's nodes did not resolve".to_string());
+        }
+        let tried = self.candidates.len();
+        // one node may be full or refuse us; several at once hold a neighbour
+        if self.candidates.iter().filter(|c| !c.bulk_only && c.closed).count() >= 3 {
+            return Some(format!("no node is connected ({tried} known; nodes close the connection)"));
+        }
+        Some(match &self.last_failure {
+            Some(why) => format!("no node is connected ({tried} known; last attempt: {why})"),
+            None => format!("no node is connected yet ({tried} known)"),
+        })
+    }
+
     pub(super) fn problem(&self) -> Option<String> {
-        if let Some(reason) = self.gpu_point.pending_reason(&self.chain) { return Some(reason); }
-        if self.gpu_point.configured() && self.archive_wait.is_some() {
+        let now = clock_ms() / 1000;
+        if let Some(reason) = self.gpu_point.pending_reason(&self.chain, now) {
+            // a point waits for headers, and headers wait for a node
+            let why = self.gpu_point.waits_for_headers(&self.chain, now).then(|| self.no_nodes()).flatten();
+            return Some(why.unwrap_or(reason));
+        }
+        if self.gpu_point.required() && self.archive_wait.is_some() {
             if let Some(note) = &self.state_note { return Some(note.clone()); }
         }
         if self.fetch.is_some() && !self.gpu_archive_bound() {
@@ -221,7 +249,7 @@ impl Node {
             let progress = self.ranges.status(&self.chain, self.follow.as_ref());
             return Some(format!("ZeroRisk: waiting for range proofs ({}){donor_note}", progress.reason));
         }
-        if self.gpu_point.pair_required() {
+        if self.gpu_point.required() {
             let m5 = self.kernel_status();
             if m5.reason == "sum_failed" {
                 return Some("ZeroRisk: global UTXO and kernel sum verification failed. Payments paused.".into());
@@ -273,24 +301,8 @@ impl Node {
         if self.follow.as_ref().is_some_and(Follow::file_trouble) {
             return Some("the blocks could not be written to the disk".to_string());
         }
-        if self.links.is_empty() {
-            if let Some((remark, _)) = &self.remark {
-                return Some(format!("{remark}; no other node is connected"));
-            }
-            if let Some(reason) = self.route.peer_wait() {
-                return Some(reason.into());
-            }
-            if self.discovery.pending > 0 && self.candidates.is_empty() {
-                return Some("looking up nodes".to_string());
-            }
-            if self.candidates.is_empty() {
-                return Some("no node address is known: the names of the network's nodes did not resolve".to_string());
-            }
-            let tried = self.candidates.len();
-            return Some(match &self.last_failure {
-                Some(why) => format!("no node is connected ({tried} known; last attempt: {why})"),
-                None => format!("no node is connected yet ({tried} known)"),
-            });
+        if let Some(why) = self.no_nodes() {
+            return Some(why);
         }
         if let Some((remark, _)) = &self.remark {
             return Some(remark.clone());
@@ -358,7 +370,6 @@ impl Node {
         let gpu_basis_ready = self.gpu_basis_ready();
         View {
             gpu_basis_pending: !gpu_basis_ready,
-            gpu_replay_height: None,
             waypoint: self.waypoint,
             ready: true,
             failed: None,
@@ -420,7 +431,7 @@ impl Node {
     }
 
     pub(super) fn publish(&mut self) {
-        if self.gpu_point.pair_required() {
+        if self.gpu_point.required() {
             self.kernel_stage.observe(self.kernel_status(), self.chain.tip().height);
         }
         let mut fresh = self.current_view();

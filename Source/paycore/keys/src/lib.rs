@@ -5,6 +5,7 @@
 //! * [`ledger`] - the instance branch and its counter, kept in the journal so
 //!   that a path is handed out at most once (invariant K7), with a new branch
 //!   after a detected rollback or move (K15).
+//! * [`automatic`] - standard keys for replies without a record, each used once.
 //! * [`scan`] - rewinding a range proof with the wallet seed and classifying
 //!   the output it belongs to.
 #![forbid(unsafe_code)]
@@ -18,6 +19,7 @@
     missing_docs
 )]
 
+pub mod automatic;
 pub mod ledger;
 pub mod path;
 pub mod scan;

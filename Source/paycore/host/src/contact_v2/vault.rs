@@ -36,6 +36,12 @@ pub(crate) fn check_active(
     Ok((book.routes()?, Some(display)))
 }
 
+/// Give the profile a book of its own while the password is here, so that
+/// nothing about contacts asks for it later.
+pub(crate) fn prepare(lease: &Lease, password: &[u8], minimum: u8, expected: (Network, [u8; 16])) -> Result<()> {
+    with_display(lease, password, minimum, expected, true, None, present::hold_place)
+}
+
 pub(super) fn read_active(lease: &Lease, secrets: &Secrets, generation: Key) -> Result<Book> {
     let owner = Identity::from_profile(secrets)?;
     let vault = Vault::new(secrets, owner.id(), Some(generation))?;
@@ -205,7 +211,7 @@ pub fn transaction<T>(
         minimum,
         expected,
         allow_activation,
-        |identity, draft, _| operation(identity, draft),
+        |keys, draft| operation(&keys.identity, draft),
     )
 }
 
@@ -215,7 +221,7 @@ pub(super) fn with_lease<T>(
     minimum: u8,
     expected: (Network, [u8; 16]),
     allow_activation: bool,
-    operation: impl FnOnce(&Identity, &mut Draft, &Secrets) -> Result<T>,
+    operation: impl FnOnce(&Keys, &mut Draft) -> Result<T>,
 ) -> Result<T> {
     with_display(
         lease,
@@ -228,20 +234,43 @@ pub(super) fn with_lease<T>(
     )
 }
 
-/// Only the per-generation store cipher and public values survive unlock.
+/// What signs a card and answers a request. Derived at unlock and dropped with
+/// the lock. No words, no root of the profile and no key of a coin: whoever had
+/// these could name themselves the owner to a contact, and spend nothing.
+pub(crate) struct Keys {
+    pub(super) identity: Identity,
+    pub(super) glaux: crate::glaux_transport::GlauxIdentity,
+    pub(super) network: Network,
+    pub(super) instance: [u8; 16],
+    account: u32,
+}
+
+impl Keys {
+    fn new(s: &Secrets) -> Result<Self> {
+        Ok(Self {
+            identity: Identity::from_profile(s)?,
+            glaux: crate::glaux_transport::GlauxIdentity::from_profile_root(&s.root)
+                .map_err(|_| "GlauxMail unavailable")?,
+            network: s.network,
+            instance: s.instance,
+            account: s.account,
+        })
+    }
+}
+
+/// The per-generation store cipher and the keys of the cards survive unlock.
 pub(crate) struct Display {
     vault: Vault,
     pub(super) glaux: (String, String),
-    account: u32,
+    keys: Keys,
 }
 impl Display {
     fn new(s: &Secrets, vault: Vault) -> Result<Self> {
-        let g = crate::glaux_transport::GlauxIdentity::from_profile_root(&s.root)
-            .map_err(|_| "GlauxMail unavailable")?;
+        let keys = Keys::new(s)?;
         Ok(Self {
             vault,
-            glaux: (g.public(), g.recipient()),
-            account: s.account,
+            glaux: (keys.glaux.public(), keys.glaux.recipient()),
+            keys,
         })
     }
     pub(super) fn operation(&self, card: &Card) -> String {
@@ -250,7 +279,7 @@ impl Display {
             Sha256::new()
                 .chain_update(b"GrinSight/presentation/v2")
                 .chain_update(&self.vault.aad)
-                .chain_update(self.account.to_be_bytes())
+                .chain_update(self.keys.account.to_be_bytes())
                 .chain_update(card.bytes())
                 .finalize(),
         )
@@ -265,6 +294,47 @@ impl Display {
     }
 }
 
+/// The book is read, changed and written under one lock. It is not waited for
+/// without end: the window may hold it while it asks the worker, and the worker
+/// takes people by itself.
+fn held(display: &std::sync::Mutex<Option<Display>>) -> Result<std::sync::MutexGuard<'_, Option<Display>>> {
+    for _ in 0..40 {
+        match display.try_lock() {
+            Ok(lock) => return Ok(lock),
+            Err(std::sync::TryLockError::Poisoned(_)) => return Err("display unavailable"),
+            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(25)),
+        }
+    }
+    Err("contacts are busy")
+}
+
+/// The same with no password: the keys of the window that is unlocked now.
+pub(super) fn unlocked<T>(
+    lease: &Lease,
+    display: &std::sync::Mutex<Option<Display>>,
+    expected: (Network, [u8; 16]),
+    operation: impl FnOnce(&Keys, &mut Draft) -> Result<T>,
+) -> Result<T> {
+    let lock = held(display)?;
+    let open = lock.as_ref().ok_or(CLOSED)?;
+    if (open.keys.network, open.keys.instance) != expected {
+        return Err("wrong session");
+    }
+    let mut draft = open.read(lease)?;
+    let output = operation(&open.keys, &mut draft)?;
+    if draft.book.owner != open.vault.owner
+        || draft.book.network != open.vault.network
+        || (draft.book.rows.is_empty() && draft.cards.empty())
+    {
+        return Err("wrong contact book");
+    }
+    open.persist(lease, draft)?;
+    Ok(output)
+}
+
+/// The window is locked, or the profile has no book of its own yet.
+pub(super) const CLOSED: &str = "contact book is closed";
+
 pub(super) fn with_display<T>(
     lease: &Lease,
     password: &[u8],
@@ -272,8 +342,9 @@ pub(super) fn with_display<T>(
     expected: (Network, [u8; 16]),
     allow_activation: bool,
     display: Option<&std::sync::Mutex<Option<Display>>>,
-    operation: impl FnOnce(&Identity, &mut Draft, &Secrets) -> Result<T>,
+    operation: impl FnOnce(&Keys, &mut Draft) -> Result<T>,
 ) -> Result<T> {
+    let mut lock = display.map(held).transpose()?;
     let dir = lease.contact_directory();
     let opened =
         profile::open_profile(dir, password, minimum).map_err(|_| "profile authentication")?;
@@ -281,7 +352,8 @@ pub(super) fn with_display<T>(
     if (s.network, s.instance) != expected {
         return Err("wrong session");
     }
-    let owner = Identity::from_profile(s)?;
+    let keys = Keys::new(s)?;
+    let owner = &keys.identity;
     let generation = opened.contact_generation();
     let vault = Vault::new(s, owner.id(), generation)?;
     let path = dir.join(if generation.is_some() {
@@ -290,7 +362,7 @@ pub(super) fn with_display<T>(
         STAGING
     });
     let mut draft = vault.load(&path, generation.is_some())?;
-    let output = operation(&owner, &mut draft, s)?;
+    let output = operation(&keys, &mut draft)?;
     if draft.book.owner != owner.id()
         || draft.book.network != s.network
         || (generation.is_some() && draft.book.rows.is_empty() && draft.cards.empty())
@@ -316,8 +388,8 @@ pub(super) fn with_display<T>(
             vault.publish(dir, &path, draft)?;
             vault
         };
-    if let Some(lock) = display {
-        *lock.lock().map_err(|_| "display unavailable")? = Some(Display::new(s, active_vault)?);
+    if let Some(open) = lock.as_mut() {
+        **open = Some(Display::new(s, active_vault)?);
     }
     Ok(output)
 }

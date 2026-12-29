@@ -11,6 +11,11 @@ struct Add {
     /// The owner's own signed card; empty: tell the person nothing.
     #[serde(default)]
     own_link: String,
+    /// The same with the card the wallet keeps, which the window need not hold.
+    #[serde(default)]
+    introduce: bool,
+    /// How the owner is to be called, where no card says it yet.
+    name: Option<String>,
     #[serde(default)]
     code: String,
     #[serde(default)]
@@ -21,6 +26,25 @@ fn call(bridge: &mut crate::session::HostBridge, method: &str, params: Value) ->
     let command = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
     let mut answer: Value = serde_json::from_str(&bridge.call(&command.to_string())).map_err(|_| "contact save")?;
     answer.get_mut("result").map(Value::take).ok_or("contact not saved")
+}
+
+/// A question to the wallet from its own worker.
+pub(super) fn ask(bridge: &mut crate::session::HostBridge, method: &str) -> Result<Value> {
+    call(bridge, method, json!({})).map_err(|_| "wallet status")
+}
+
+/// The name to save for a key of this card. Only the contacts the book has
+/// linked with this very person may share it: the other keys in a card are the
+/// word of its sender and can be those of somebody else's contact.
+pub(super) fn name_for(bridge: &mut crate::session::HostBridge, card: &Card, key: &Key, name: &str) -> String {
+    let person = hex::encode(card.id());
+    let own: Vec<String> = crate::board::through_bridge(bridge, "paycore.contacts.list", json!({})).ok()
+        .and_then(|list| list.get("contacts").and_then(Value::as_array).map(|rows| rows.iter()
+            .filter(|row| row.get("person_id").and_then(Value::as_str) == Some(person.as_str()))
+            .filter_map(|row| row.get("key").and_then(Value::as_str).map(str::to_owned)).collect()))
+        .unwrap_or_default();
+    crate::board_contact::name_to_save(
+        &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(key), &own, name)
 }
 
 fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<Key>) -> Result<bool> {
@@ -34,9 +58,7 @@ fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<
     if bridge.core().has_contact(&c.nostr) {
         return Ok(false);
     }
-    let own = [hex::encode(c.nostr), hex::encode(c.signing)];
-    let name = crate::board_contact::name_to_save(
-        &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(c.nostr), &own, &c.name);
+    let name = name_for(bridge, card, &c.nostr, &c.name);
     let mut params = json!({"key":hex::encode(c.nostr),"name":name,"chat_only":true});
     if let (Some(address), Some(fields)) = (address, params.as_object_mut()) {
         fields.insert("address".into(), json!(hex::encode(address)));
@@ -57,17 +79,28 @@ pub(super) fn add(host: &Host, wallet: &OpenWallet, line: &str) -> std::result::
         return Err(bad_params("confirm adding the contact"));
     }
     let card = Card::parse(&p.link, wallet.network).map_err(bad_params)?;
-    let introduce = !p.own_link.is_empty();
+    let own_link = if p.introduce && p.own_link.is_empty() {
+        match display::mine(host, wallet, p.name.as_deref()).map_err(bad_params)? {
+            display::Mine::Ready(card) => card.link(),
+            // the owner is asked first: nothing is added yet
+            display::Mine::Not(state) if state == "name" => return Ok(json!({"added":false,"state":state})),
+            // without a card to send the person is added all the same
+            display::Mine::Not(_) => String::new(),
+        }
+    } else {
+        p.own_link
+    };
+    let introduce = !own_link.is_empty();
     if introduce {
-        // a wrong password must leave nothing behind
-        let password = p.password.as_ref().ok_or_else(|| bad_params("password required"))?;
-        host.profile_for_session(password.0.as_bytes())?;
+        // a wrong password, or a closed book, must leave nothing behind
+        match &p.password {
+            Some(password) => { host.profile_for_session(password.0.as_bytes())?; }
+            None => opened(wallet).map_err(bad_params)?,
+        }
     }
     let added = super::super::slot::Slot::execute(wallet, move |bridge| create(bridge, &card, None)).map_err(bad_params)?;
-    let queued = match (introduce, p.password) {
-        (true, Some(password)) => mail::introduce(host, wallet, &p.link, &p.own_link, p.code, &password).is_ok(),
-        _ => false,
-    };
+    let queued = introduce
+        && mail::introduce(host, wallet, &p.link, &own_link, p.code, p.password.as_ref()).is_ok();
     Ok(json!({"added":true,"new":added,"queued":queued}))
 }
 
@@ -84,25 +117,29 @@ pub(super) fn reserve(draft: &mut Draft, card: &Card, bridge: &crate::session::H
         && draft.book().reserve_nostr(card.id(), card.serial()).is_ok()
 }
 
+/// The working contact of an accepted card.
+pub(super) fn link(bridge: &mut crate::session::HostBridge, card: &Card) -> Result<()> {
+    let c = card.channels();
+    if create(bridge, card, c.grin)? {
+        return Ok(());
+    }
+    let known = bridge.core().contacts().into_iter().find(|row| row.key == c.nostr);
+    // The address of a saved contact is changed by its owner alone.
+    if let (Some(row), Some(address)) = (known, c.grin) {
+        if row.address.is_none() {
+            // from now on it can be paid by its name: no other contact may read the same
+            let name = name_for(bridge, card, &row.key, &row.name);
+            call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":name,"address":hex::encode(address)}))?;
+        }
+    }
+    Ok(())
+}
+
 /// After the transaction: the durable reference came first, so a failure here
 /// opens no channel and accepting the card again repeats this step.
 pub(super) fn finish(wallet: &OpenWallet, mut answer: Value, card: Option<Card>) -> Result<Value> {
     let connected = card.is_some_and(|card| {
-        super::super::slot::Slot::execute(wallet, move |bridge| {
-            let c = card.channels();
-            if create(bridge, &card, c.grin)? {
-                return Ok(());
-            }
-            let known = bridge.core().contacts().into_iter().find(|row| row.key == c.nostr);
-            // The address of a saved contact is changed by its owner alone.
-            if let (Some(row), Some(address)) = (known, c.grin) {
-                if row.address.is_none() {
-                    call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":row.name,"address":hex::encode(address)}))?;
-                }
-            }
-            Ok(())
-        })
-        .is_ok()
+        super::super::slot::Slot::execute(wallet, move |bridge| link(bridge, &card)).is_ok()
     });
     answer.as_object_mut().ok_or("contact answer")?.insert("connected".into(), json!(connected));
     Ok(answer)

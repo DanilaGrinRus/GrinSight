@@ -369,7 +369,8 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
     }) else { view.set_timing(failed.into()); return };
     // Time a real Grin handshake through this bridge only, without changing the wallet route.
     targets.nostr = false;
-    let seconds = budget(if tor::starts_slowly(&recipe) { Mode::Snowflake } else { one });
+    let way = if tor::starts_slowly(&recipe) { Mode::Snowflake } else { one };
+    let seconds = budget(way);
     let timer = BridgeTimer::new(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE));
     let Some(deadline) = timer.began.checked_add(timer.limit) else {
         view.set_timing(failed.into());
@@ -388,7 +389,7 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
             std::fs::write(&file, recipe.as_bytes()).map_err(|_| ProbeStart)?;
             if cancelled.load(Ordering::Acquire) { return Err(ProbeStart); }
             targets.probe(state.path(), state.path(), &file, ProbeBudget { seconds, deadline },
-                &cancelled, &AtomicBool::new(false))
+                &cancelled, &AtomicBool::new(false), way, &Mutex::new(Climb::new(start)))
                 .map(|result| result.node)
         })();
         let elapsed = start.elapsed().as_millis();
@@ -427,7 +428,7 @@ fn sample(program: &Path, scratch: &Path, status: &HostStatus, cancelled: &Atomi
     let input = Stdio::from(std::fs::File::open(list).ok()?);
     if cancelled.load(Ordering::Acquire) { return None; }
     let mut child = ProbeChild::start(program, &[OsStr::new(mode), state.path().as_os_str(), file.as_os_str(),
-        OsStr::new(&seconds.to_string())], input, state.path().join("results"), false).ok()?;
+        OsStr::new(&seconds.to_string())], input, state.path().join("results"), None).ok()?;
     let start = Instant::now();
     while !cancelled.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(seconds.saturating_add(30)) {
         if let Some(exit) = child.child.try_wait().ok()? {

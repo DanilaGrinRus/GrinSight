@@ -103,6 +103,10 @@ struct PostState {
     round: BTreeSet<[u8; 32]>,
     replies: BTreeMap<[u8; 32], Envelope>,
     reply_store_full: bool,
+    /// Until when incoming requests are answered.
+    answered_until: Option<u64>,
+    /// Incoming payments whose reply was to be stopped.
+    stopped: Vec<[u8; 32]>,
     seals: u32,
 }
 #[derive(Clone)]
@@ -195,7 +199,11 @@ impl Mailbox for Post {
         }
     }
     fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
-        Ok((self.0.borrow().replies.contains_key(id), None))
+        let s = self.0.borrow();
+        Ok((s.replies.contains_key(id), s.answered_until))
+    }
+    fn stop_reply(&mut self, incoming: &[u8; 32]) {
+        self.0.borrow_mut().stopped.push(*incoming);
     }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         let stored = self.0.borrow().replies.get(incoming).cloned()?;
@@ -347,6 +355,8 @@ impl Wallet {
             sim,
             post: Post(Rc::new(RefCell::new(PostState {
                 reply_store_full: false,
+                answered_until: None,
+                stopped: vec![],
                 me: contact(seed)?,
                 relay: relay.clone(),
                 done: BTreeSet::new(),
@@ -492,6 +502,113 @@ fn chat_approval_does_not_answer_a_payment_even_when_auto_receive_is_on() -> Tes
     assert_eq!(result.pointer("/events/0/kind"), Some(&json!("needs_approval")));
     assert_eq!(relay.borrow().publishes, 1);
     assert_eq!(b.sim.ops(), before);
+    Ok(())
+}
+
+/// A payment of a contact added from a request is answered by itself only
+/// while what was proved about the person holds for this very contact.
+#[test]
+fn a_proved_person_is_paid_from_without_a_question_and_nobody_else() -> TestResult {
+    use fly_paycore_bridge::{ContactChannel, PersonRoutes, Proof, Proven};
+    let relay = Relay::new();
+    let address = |n| -> TestResult<Option<[u8; 32]>> {
+        Ok(Some(Wallet::new(n, &relay)?.b()?.core().receive_address().checked()?))
+    };
+    let (own, other) = (address(1)?, address(3)?);
+    let key = contact(1)?;
+    let (person, stranger) = ([5; 32], [6; 32]);
+    let link = |id, key, address| Some((id, Proven { keys: [key, [7; 32]], address, proof: Proof::Link }));
+    let meeting = Some((person, Proven { keys: [[7; 32], key], address: own, proof: Proof::Meeting }));
+    // name, what was proved, the channel is open, address of the card, address of the contact, answered
+    let cases = [
+        ("link", link(person, key, own), true, own, own, true),
+        ("meeting, by the other key", meeting, true, own, own, true),
+        ("no address anywhere", link(person, key, None), true, None, None, true),
+        ("nothing was proved", None, true, own, own, false),
+        ("somebody else was proved", link(stranger, key, own), true, own, own, false),
+        ("another key was proved", link(person, [8; 32], own), true, own, own, false),
+        ("another address was proved", link(person, key, other), true, own, own, false),
+        ("the card has changed", link(person, key, own), true, other, own, false),
+        ("the contact has another address", link(person, key, own), true, own, other, false),
+        ("the address was taken out", link(person, key, own), true, own, None, false),
+        ("the address was added later", link(person, key, None), true, None, own, false),
+        ("closed channel", link(person, key, own), false, own, own, false),
+    ];
+    for (name, proven, active, card, saved, answered) in cases {
+        let World { mut a, mut b, relay, .. } = world(true)?;
+        b.b()?.core_mut().contact_remove(&key).checked()?;
+        let mut params = json!({"key": hex(&key), "name":"Alice", "chat_only":true});
+        if let Some(address) = saved { params["address"] = json!(hex(&address)); }
+        b.rpc("paycore.contacts.add", params)?.checked()?;
+        let mut routes = PersonRoutes::default();
+        assert!(routes.bind(key, ContactChannel {
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: person,
+            glaux: false, active, checked: false, moved: false, address: card,
+        }));
+        b.b()?.set_person_routes(routes);
+        let shown = proven.as_ref().filter(|_| answered).map(|(_, p)| p.proof.name());
+        b.b()?.set_proofs(proven.into_iter().collect());
+        let list = b.rpc("paycore.contacts.list", json!({}))?.checked()?;
+        assert_eq!(list.pointer("/contacts/0/proof").and_then(Value::as_str), shown, "{name}");
+        assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)), "{name}: nobody compared the words");
+        // "Details match" is said only of the address on the card
+        let level = match shown { Some("meeting") => 3, Some(_) => 2, None => u8::from(active && card == saved) };
+        assert_eq!(list.pointer("/contacts/0/level"), Some(&json!(level)), "{name}");
+        if active { assert_eq!(list.pointer("/contacts/0/automatic"), Some(&json!(answered)), "{name}"); }
+        // the words differed: neither the proof nor the card counts, until the address is another one
+        b.b()?.set_refuted(std::iter::once((person, card)).collect());
+        let list = b.rpc("paycore.contacts.list", json!({}))?.checked()?;
+        assert_eq!((list.pointer("/contacts/0/level"), list.pointer("/contacts/0/proof")), (Some(&json!(0)), None), "{name}");
+        b.b()?.set_refuted(std::iter::once((person, Some([9; 32]))).collect());
+        assert_eq!(b.rpc("paycore.contacts.list", json!({}))?.checked()?.pointer("/contacts/0/level"), Some(&json!(level)), "{name}");
+        prepare(&mut a, 2, GRIN)?;
+        a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+        let asked = result.pointer("/events/0/kind") == Some(&json!("needs_approval"));
+        if active { assert_eq!(asked, !answered, "{name}: {result}"); }
+        b.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        assert_eq!(relay.borrow().publishes, if answered { 2 } else { 1 }, "{name}");
+        if answered {
+            // put on hold: the next payment is asked about again
+            b.b()?.set_proofs(Default::default());
+            prepare(&mut a, 2, GRIN)?;
+            a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+            let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+            assert!(result.to_string().contains("needs_approval"), "{name}: {result}");
+        }
+    }
+    Ok(())
+}
+
+/// A payment that waits for somebody does not keep a new person out. It does
+/// keep the contacts it concerns from being switched under it.
+#[test]
+fn a_waiting_payment_does_not_stop_a_new_person_from_being_added() -> TestResult {
+    use fly_paycore_bridge::{ContactChannel, PersonRoutes};
+    let World { mut a, .. } = world(true)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let channel = |id: u8, glaux: bool, active: bool| ContactChannel {
+        owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [id; 32],
+        glaux, active, checked: false, moved: false, address: None,
+    };
+    let with = |rows: &[([u8; 32], ContactChannel)]| {
+        let mut routes = PersonRoutes::default();
+        for (key, channel) in rows { assert!(routes.bind(*key, channel.clone())); }
+        routes
+    };
+    let (friend, new) = (contact(2)?, contact(3)?);
+    assert!(a.b()?.person_transition_ready(&with(&[(new, channel(5, false, true))])));
+    // the contact who is being paid turns out to be a person of the book: the same way stays open
+    assert!(a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, true))])));
+    for (what, row) in [("closed", channel(6, false, false)), ("another way", channel(6, true, true))] {
+        assert!(!a.b()?.person_transition_ready(&with(&[(friend, row)])), "{what}");
+    }
+    let known = with(&[(friend, channel(6, false, true))]);
+    a.b()?.set_person_routes(known);
+    assert!(a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, true)), (new, channel(5, false, true))])));
+    assert!(!a.b()?.person_transition_ready(&with(&[(new, channel(5, false, true))])), "the one being paid is gone");
+    assert!(!a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, false)), (new, channel(5, false, true))])));
     Ok(())
 }
 
@@ -1568,6 +1685,76 @@ fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestRes
     Ok(())
 }
 
+/// Giving a receipt up stops the reply that is on its way to a relay.
+#[test]
+fn an_abandoned_receipt_stops_its_reply() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let s1 = event.pointer("/events/0/slate").checked()?.clone();
+    let slate_id = event.pointer("/events/0/slate_id").checked()?.clone();
+    b.rpc("paycore.receive.draft", json!({"slate": s1}))?.checked()?;
+    assert!(b.post.0.borrow().stopped.is_empty());
+    b.rpc("paycore.receive.abandon", json!({"slate_id": slate_id}))?.checked()?;
+    let id = b.post.0.borrow().stopped.first().copied().checked()?;
+    assert_eq!(event.pointer("/events/0/id").and_then(Value::as_str), Some(id.iter().map(|b| format!("{b:02x}")).collect::<String>().as_str()));
+    assert_eq!(b.kinds()?, vec!["dropped"], "and the request goes with it");
+    Ok(())
+}
+
+/// A disk that does not take the record of the key puts the answer off. The
+/// request is not lost with it.
+#[test]
+fn an_automatic_answer_waits_for_the_record_of_its_key() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    b.rpc("paycore.receive.set_auto", json!({"on":true}))?.checked()?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    b.sim.set_fault(Some(Fault::Fail(b.sim.ops())));
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!((event.pointer("/events/0/kind"), event.pointer("/events/0/reason")), (Some(&json!("deferred")), Some(&json!("key_record"))));
+    assert!(b.post.0.borrow().replies.is_empty());
+    b.sim.set_fault(None);
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    Ok(())
+}
+
+/// The same after a restart, when only the saved reply tells of the approval.
+#[test]
+fn a_receipt_abandoned_after_a_restart_stops_its_saved_reply() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let event = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let (id, slate_id) = (event.pointer("/events/0/id").checked()?.clone(), event.pointer("/events/0/slate_id").checked()?.clone());
+    let draft = b.rpc("paycore.receive.draft", json!({"slate": event.pointer("/events/0/slate").checked()?}))?.checked()?;
+    relay.borrow_mut().mode = Mode::Down;
+    b.rpc("paycore.delivery.reply", json!({"id": id, "slate": draft.get("slate").checked()?}))?.checked()?;
+    b.restart()?;
+    assert_eq!(b.kinds()?, vec!["reply_pending"]);
+    b.rpc("paycore.receive.abandon", json!({"slate_id": slate_id}))?.checked()?;
+    assert_eq!(b.post.0.borrow().stopped.len(), 1);
+    assert_eq!(b.kinds()?, vec!["dropped"]);
+    Ok(())
+}
+
+/// A request that ran out leaves the screen and is not answered by itself.
+#[test]
+fn a_request_that_ran_out_is_dropped_and_never_answered() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    b.post.0.borrow_mut().answered_until = Some(u64::MAX);
+    assert_eq!(b.kinds()?, vec!["needs_approval"]);
+    b.post.0.borrow_mut().answered_until = Some(1);
+    b.rpc("paycore.receive.set_auto", json!({"on":true}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["dropped"]);
+    assert!(b.kinds()?.is_empty() && b.post.0.borrow().replies.is_empty());
+    Ok(())
+}
+
 #[test]
 fn a_manual_draft_survives_queue_failure_restart_and_auto_receive() -> TestResult {
     let World { relay, mut a, mut b, mut chain } = world(false)?;
@@ -1698,6 +1885,35 @@ fn an_incoming_payment_can_wait_for_approval() -> TestResult {
     b.rpc("paycore.delivery.ack", json!({"id": (*(*(*ev.get("events").checked()?).get(0).checked()?).get("id").checked()?)}))?
         .checked()?;
     assert!(b.kinds()?.is_empty());
+    Ok(())
+}
+
+/// The owner approves a payment, its sealed reply does not get through, and the
+/// owner gives the payment up. The transport still keeps the reply: neither the
+/// owner's press nor the request coming again may send it.
+#[test]
+fn a_payment_given_up_is_not_answered_with_the_kept_reply() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(false)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let ev = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let asked = ev.pointer("/events/0").checked()?.clone();
+    let id = asked.get("id").checked()?.clone();
+    let made = b.rpc("paycore.receive.draft", json!({"slate": asked.get("slate").checked()?}))?.checked()?;
+    let s2 = made.get("slate").checked()?.clone();
+    relay.borrow_mut().mode = Mode::Down;
+    let sent = b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.checked()?;
+    assert_eq!(sent.get("stored"), Some(&json!(true)));
+    b.rpc("paycore.receive.abandon", json!({"slate_id": asked.get("slate_id").checked()?}))?.checked()?;
+    relay.borrow_mut().mode = Mode::Up;
+    let held = relay.borrow().held_for(contact(1)?);
+
+    assert!(b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.is_err());
+    b.kinds()?;
+    b.restart()?;
+    assert!(b.rpc("paycore.delivery.reply", json!({"id": id, "slate": s2}))?.is_err(), "nor after a restart, without an approval");
+    b.kinds()?;
+    assert_eq!(relay.borrow().held_for(contact(1)?), held, "the reply left");
     Ok(())
 }
 
@@ -1838,6 +2054,8 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
             me: [0; 32],
             relay: post_relay.clone(),
             reply_store_full: false,
+            answered_until: None,
+            stopped: vec![],
             done: BTreeSet::new(),
             round: BTreeSet::new(),
             replies: BTreeMap::new(),
@@ -1896,7 +2114,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         "glaux_route": null,
         "address": null,
         "phrase": "unavailable",
-        "checked": false
+        "checked": false,
+        // nothing is known of who this is; without an address a payment names nobody else
+        "level": 0,
+        "automatic": true
     }));
     for (params, kind) in [
         (json!({"npub": "npub1nonsense", "name": "X"}), "invalid_params"),

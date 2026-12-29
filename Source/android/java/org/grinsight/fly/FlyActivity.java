@@ -14,6 +14,7 @@ import android.view.WindowManager;
 public class FlyActivity extends NativeActivity {
     private ContactCardIntents contactCards;
     private FileExports exports;
+    private CopyTree.Picker copies;
     private ScreenGuard screens;
     private FileObserver fileEvents;
 
@@ -23,6 +24,7 @@ public class FlyActivity extends NativeActivity {
         if (state == null) contactCards.start(getIntent());
         exports = new FileExports(this);
         exports.start(state);
+        copies = new CopyTree.Picker(this, state == null ? null : state.getString(CopyTree.ASK));
         // Install before NativeActivity can create a surface holding wallet words.
         // The window stays closed to screenshots unless the owner allowed them
         // and the window says nothing secret is shown (ScreenGuard).
@@ -64,6 +66,7 @@ public class FlyActivity extends NativeActivity {
                     if ((event & FileObserver.MOVED_TO) != 0) {
                         exports.moved(path);
                         contactCards.moved(path);
+                        copies.moved(path);
                     }
                 });
             }
@@ -78,6 +81,7 @@ public class FlyActivity extends NativeActivity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && exports != null) exports.focused();
+        if (focused && copies != null) copies.ask();
     }
 
     @Override
@@ -95,12 +99,14 @@ public class FlyActivity extends NativeActivity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         exports.save(state);
+        if (copies.waiting() != null) state.putString(CopyTree.ASK, copies.waiting());
     }
 
     @Override
     protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
         exports.result(request, code, data);
+        copies.result(request, code, data);
     }
 
     @Override

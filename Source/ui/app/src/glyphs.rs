@@ -2,20 +2,27 @@
 //! them, while pictures arrive: draw the outline here, on the processor.
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::{cell::RefCell, collections::HashMap};
-use zeno::{Cap, Mask, Stroke, Transform};
+use zeno::{Cap, Fill, Mask, Stroke, Style, Transform};
 
 const MAX_SIDE: u32 = 1024;
 const MAX_KEPT: usize = 512;
+// Cells are as wide as their buttons, and a window being resized asks for many.
+const MAX_CELLS: usize = 96;
+const MAX_WIDTH: u32 = 4096;
+const MAX_CELL_BYTES: usize = 24 * 1024 * 1024;
 
 type Key = (String, u32, u32, u32);
 
 thread_local! {
     // Every row of a list shows the same few icons.
     static KEPT: RefCell<HashMap<Key, Image>> = RefCell::default();
+    static CELLS: RefCell<HashMap<([u32; 4], bool), Image>> = RefCell::default();
 }
 
 pub(crate) fn wire(glyphs: &crate::ui::Glyphs) {
     glyphs.on_picture(|outline, view, side, line| picture(&outline, view, side, line));
+    glyphs.on_cell(|width, height, tip, line| cell(width, height, tip, line, false));
+    glyphs.on_cell_side(|width, height, tip, up| cell(width, height, tip, up, true));
     glyphs.set_ready(true);
 }
 
@@ -37,6 +44,56 @@ fn picture(outline: &str, view: f32, side: f32, line: f32) -> Image {
     })
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
+fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
+    if !(width >= 1. && height >= 1. && tip >= 0. && line >= 0. && line < height) {
+        return Image::default();
+    }
+    let (wide, high) = ((width.round() as u32).min(MAX_WIDTH), (height.round() as u32).min(MAX_SIDE));
+    let key = ([wide, high, tip.to_bits(), line.to_bits()], side);
+    CELLS.with_borrow_mut(|kept| {
+        if let Some(image) = kept.get(&key) {
+            return image.clone();
+        }
+        let bytes = |image: &Image| {
+            let size = image.size();
+            (size.width as usize).saturating_mul(size.height as usize).saturating_mul(4)
+        };
+        if kept.len() >= MAX_CELLS || kept.values().map(bytes).fold(0, usize::saturating_add) >= MAX_CELL_BYTES {
+            kept.clear();
+        }
+        let image = Image::from_rgba8(if side { draw_side(wide, high, tip, line) } else { draw_cell(wide, high, tip, line) });
+        kept.insert(key, image.clone());
+        image
+    })
+}
+
+/// Six corners, a point at each side. A line lies wholly inside the shape.
+fn draw_cell(wide: u32, high: u32, tip: f32, line: f32) -> SharedPixelBuffer<Rgba8Pixel> {
+    let (w, h) = (wide as f32, high as f32);
+    let (tip, d) = (tip.min(w / 2.), line / 2.);
+    // how far the slanted sides move along the width when the shape shrinks by d
+    let side = d * (tip * tip + h * h / 4.).sqrt() * 2. / h;
+    let corner = tip * (1. - 2. * d / h) + side;
+    let path = format!("M {corner} {d} L {} {d} L {} {} L {} {} L {corner} {} L {side} {} Z",
+        w - corner, w - side, h / 2., w - corner, h - d, h - d, h / 2.);
+    let style: Style = if line > 0. { Stroke::new(line).into() } else { Fill::NonZero.into() };
+    let (alpha, _) = Mask::new(path.as_str()).style(style).size(wide, high).render();
+    white(wide, high, alpha)
+}
+
+/// The cell drawn downwards by `up` pixels, without what the face covers.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
+fn draw_side(wide: u32, high: u32, tip: f32, up: f32) -> SharedPixelBuffer<Rgba8Pixel> {
+    let up = (up.round() as u32).min(high.saturating_sub(1));
+    let face = draw_cell(wide, high.saturating_sub(up), tip, 0.);
+    let covered = |x: u32, y: u32| face.as_slice().get(y.saturating_mul(wide).saturating_add(x) as usize).map_or(0, |pixel| pixel.a);
+    let alpha = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y)))
+        .map(|(x, y)| (y.saturating_sub(up)..y).map(|above| covered(x, above)).max().unwrap_or(0).saturating_sub(covered(x, y)))
+        .collect();
+    white(wide, high, alpha)
+}
+
 /// White, with the line in the alpha channel. The window adds the colour.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
 fn draw(outline: &str, view: f32, side: f32, line: f32) -> SharedPixelBuffer<Rgba8Pixel> {
@@ -50,7 +107,11 @@ fn draw(outline: &str, view: f32, side: f32, line: f32) -> SharedPixelBuffer<Rgb
         .transform(Some(Transform::scale(scale, scale)))
         .size(pixels, pixels)
         .render();
-    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(pixels, pixels);
+    white(pixels, pixels, alpha)
+}
+
+fn white(wide: u32, high: u32, alpha: Vec<u8>) -> SharedPixelBuffer<Rgba8Pixel> {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(wide, high);
     for (pixel, a) in buffer.make_mut_slice().iter_mut().zip(alpha) {
         *pixel = Rgba8Pixel { r: 255, g: 255, b: 255, a };
     }
@@ -93,6 +154,31 @@ mod tests {
             assert!(covered > 255 * 4, "{text}");
         }
         assert!(found > 30, "{found}");
+    }
+
+    #[test]
+    fn a_cell_has_a_point_at_each_side_and_a_line_inside() {
+        let at = |b: &SharedPixelBuffer<Rgba8Pixel>, x: usize, y: usize| b.as_slice()[y * b.width() as usize + x].a;
+        for (wide, high) in [(200u32, 44u32), (44, 44), (460, 55)] {
+            let (right, bottom, middle) = (wide as usize - 1, high as usize - 1, high as usize / 2);
+            let full = draw_cell(wide, high, high as f32 * 0.2887, 0.);
+            for (x, y) in [(0, 0), (right, 0), (0, bottom), (right, bottom)] { assert_eq!(at(&full, x, y), 0); }
+            for (x, y) in [(2, middle), (right - 2, middle), (wide as usize / 2, 0), (wide as usize / 2, bottom)] { assert!(at(&full, x, y) > 200, "{wide} {x} {y}"); }
+            let edge = draw_cell(wide, high, high as f32 * 0.2887, 2.);
+            assert!(at(&edge, wide as usize / 2, 0) > 200 && at(&edge, wide as usize / 2, bottom) > 200);
+            assert_eq!(at(&edge, wide as usize / 2, middle), 0);
+            assert!(at(&edge, 2, middle) > 100 && at(&edge, right - 2, middle) > 100);
+        }
+        for (w, h, tip, line) in [(0., 44., 12., 0.), (44., 0., 12., 0.), (f32::NAN, 44., 12., 1.), (90., 44., f32::NAN, 1.), (90., 44., 12., 44.)] {
+            assert_eq!(cell(w, h, tip, line, false).size().width, 0);
+            assert_eq!(cell(w, h, tip, line, true).size().width, 0);
+        }
+        // the side is seen under the face only
+        let side = draw_side(200, 44, 12., 3.);
+        assert_eq!((side.width(), side.height()), (200, 44));
+        for y in 0..41 { assert_eq!(at(&side, 100, y), 0, "{y}"); }
+        for y in 41..44 { assert!(at(&side, 100, y) > 200, "{y}"); }
+        for x in [0, 199] { assert_eq!(at(&side, x, 0), 0); }
     }
 
     #[test]

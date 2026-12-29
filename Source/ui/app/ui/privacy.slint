@@ -6,8 +6,8 @@ import { Theme, Lamps, Money } from "theme.slint";
 export component BalanceEye inherits IconBtn {
     sign: Money.concealed ? Icons.eye-off : Icons.eye;
     says: Money.concealed ? @tr("Show balance") : @tr("Hide balance");
-    border-width: root.highlighted ? 1px : 0px;
-    background: root.highlighted ? Theme.soft : transparent;
+    border-color: root.highlighted ? Theme.accent : transparent;
+    paint: root.highlighted ? Theme.soft : transparent;
     ink: root.highlighted || Money.concealed ? Theme.accent : Theme.muted;
     clicked => { Money.concealed = !Money.concealed; }
 }

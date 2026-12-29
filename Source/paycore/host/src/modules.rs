@@ -12,12 +12,14 @@ use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
     contact_slot: crate::contact_v2::Slot,
+    contacts: crate::contact_v2::Access,
     transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
     senders: crate::senders::Service,
     till: crate::till::Service,
     deals: crate::deals::Service,
+    copies: crate::transfer::copies::Service,
     reach: reach::Reach,
     history: history::Snapshots,
     #[cfg(feature = "exchange-orkoswap")]
@@ -36,16 +38,19 @@ struct Request<'a> {
 impl Modules {
     pub(super) fn new(
         places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
-        contact_slot: crate::contact_v2::Slot,
+        contact_slot: crate::contact_v2::Slot, contacts: crate::contact_v2::Access,
+        copy_stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Self {
         Self {
             contact_slot,
+            contacts,
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::with_witness(places, secrets, witnesses.board),
             senders: crate::senders::Service::new(places, secrets),
             till: crate::till::Service::new(places, secrets),
             deals: crate::deals::Service::new(places, secrets),
+            copies: crate::transfer::copies::Service::new(places, secrets, copy_stopped),
             reach: reach::Reach::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
@@ -99,6 +104,8 @@ impl ProfileServices<HostBridge> for Modules {
                 self.till.accept_shown(bridge, params)?
             } else if let Some(method) = request.method.strip_prefix("host.deals.") {
                 self.deals.call(bridge, method, params, now())
+            } else if let Some(method) = request.method.strip_prefix("host.copies.") {
+                self.copies.call(bridge, method, params)
             } else if let Some(method) = request.method.strip_prefix("host.board.") {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
@@ -120,6 +127,21 @@ impl ProfileServices<HostBridge> for Modules {
                         Err(crate::bad_params("exchange unavailable in this build"))
                     }
                 }
+            } else if request.method == "paycore.contacts.check" {
+                // The owner read the words with this contact and they differ.
+                let args: Value = serde_json::from_str(params).ok()?;
+                if args.get("on").and_then(Value::as_bool) == Some(false) {
+                    if let Err(error) = self.requests.differs(bridge, args.get("key").and_then(Value::as_str).unwrap_or_default(), now()) {
+                        return Some(answer(&request.id, Err(error)).to_string());
+                    }
+                    return None;
+                }
+                let raw = bridge.call(line);
+                if serde_json::from_str::<Value>(&raw).is_ok_and(|v| v.pointer("/result/checked") == Some(&Value::Bool(true))) {
+                    // The mark stands; at worst the earlier "differ" is still shown
+                    let _ = self.requests.agrees(bridge, args.get("key").and_then(Value::as_str).unwrap_or_default(), now());
+                }
+                return Some(raw);
             } else if request.method == "paycore.contacts.list" {
                 let raw = bridge.call(line);
                 return Some(self.reach.decorate(&raw, now()).unwrap_or(raw));
@@ -161,7 +183,10 @@ impl ProfileServices<HostBridge> for Modules {
     fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
         self.reach.poll();
         self.requests.poll(_bridge, now());
+        self.requests.welcome(_bridge, &self.contacts, now());
+        self.requests.give_the_address(_bridge, &self.contacts, now());
         self.till.poll(_bridge);
+        self.copies.poll(_bridge, &self.senders, now());
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.poll(_bridge);

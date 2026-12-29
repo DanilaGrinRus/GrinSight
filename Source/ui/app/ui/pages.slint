@@ -4,7 +4,7 @@ import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon
 import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Find, CopyItself } from "theme.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -1341,6 +1341,7 @@ export component ProfileTransferSheet inherits Sheet {
     callback choose-existing();
     callback check(string, string);
     callback mode-changed();
+    private property <bool> by-words: root.mode == 1 && root.path != "" && CopyItself.by-words(root.path);
     // the passwords, held here: a field that is not shown has no name to ask
     private property <string> wallet-password;
     private property <string> file-password;
@@ -1349,26 +1350,67 @@ export component ProfileTransferSheet inherits Sheet {
     title-icon: Icons.file-text;
     can-close: !root.busy;
     row-spacing: 8px;
-    Segmented {
+    if CopyItself.available: Segmented {
+        Row {
+            Segment { text: @tr("By itself"); enabled: !root.busy; selected: root.mode == 2; clicked => { root.mode = 2; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+            Segment { text: Device.phone ? @tr("Password") : @tr("With a password"); enabled: !root.busy; selected: root.mode == 0; clicked => { root.mode = 0; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+            Segment { text: Device.phone ? @tr("Check") : @tr("Check a copy"); enabled: !root.busy; selected: root.mode == 1; clicked => { root.mode = 1; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+        }
+    }
+    if !CopyItself.available: Segmented {
         Row {
             Segment { text: @tr("Save a copy"); enabled: !root.busy; selected: root.mode == 0; clicked => { root.mode = 0; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
             Segment { text: @tr("Check a copy"); enabled: !root.busy; selected: root.mode == 1; clicked => { root.mode = 1; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
         }
     }
+    if root.mode == 2: Muted {
+        text: @tr("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed.");
+        wrap: word-wrap;
+    }
+    if root.mode == 2: Muted {
+        text: @tr("Whoever has both this file and your words reads your messages too. Keep them apart.");
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if root.mode == 2 && CopyItself.folder != "": Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            Text { text: CopyItself.last; color: CopyItself.problem == "" ? Theme.state-ok : Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+            Muted { text: CopyItself.folder; wrap: char-wrap; }
+            if CopyItself.problem != "": Muted { text: CopyItself.problem; color: Theme.warn; wrap: word-wrap; }
+            if CopyItself.kept != "": Muted { text: CopyItself.kept; wrap: word-wrap; }
+        }
+    }
+    if root.mode == 2 && CopyItself.typed: HorizontalLayout {
+        spacing: 8px;
+        typed-folder := Field { hint: @tr("Folder for the copy"); enabled: !root.busy; input-height: 42px; horizontal-stretch: 1; accepted => { CopyItself.take(self.text); } }
+        Btn { text: @tr("Choose"); enabled: !root.busy && typed-folder.text != ""; clicked => { CopyItself.take(typed-folder.text); } }
+    }
+    if root.mode == 2: Btn {
+        kind: CopyItself.folder == "" ? BtnKind.primary : BtnKind.outline; busy: root.busy; busy-text: @tr("Checking…");
+        text: CopyItself.folder == "" ? @tr("Choose a folder") : @tr("Choose another folder");
+        enabled: !root.busy; clicked => { CopyItself.choose(); }
+    }
+    if root.mode == 2 && CopyItself.folder != "": Btn {
+        text: @tr("Stop renewing the copy"); enabled: !root.busy; clicked => { CopyItself.stop(); }
+    }
+    Timer { interval: 3s; running: root.mode == 2; triggered => { CopyItself.refresh(); } }
+    init => { CopyItself.refresh(); }
     if root.mode == 0: Muted {
         text: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
         wrap: word-wrap;
     }
     if root.mode == 1: Muted {
-        text: @tr("The file is opened with its password and read. Nothing is written and this wallet is not changed.");
+        text: root.by-words ? @tr("This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written.")
+            : @tr("The file is opened with its password and read. Nothing is written and this wallet is not changed.");
         wrap: word-wrap;
     }
     Muted {
         text: @tr("Keep your recovery words. You still need them to recover your coins.");
         color: Theme.warn; wrap: word-wrap;
     }
-    if root.last-note != "": Muted { text: root.last-note; wrap: word-wrap; }
-    if !root.system-picker: HorizontalLayout {
+    if root.last-note != "" && root.mode != 2: Muted { text: root.last-note; wrap: word-wrap; }
+    if !root.system-picker && root.mode != 2: HorizontalLayout {
         spacing: 8px;
         Field {
             hint: root.mode == 1 ? @tr("Transfer file (.gst)") : @tr("New local file (.gst)");
@@ -1389,7 +1431,7 @@ export component ProfileTransferSheet inherits Sheet {
         label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;
         text <=> root.wallet-password;
     }
-    Field {
+    if root.mode == 0 || (root.mode == 1 && !root.by-words): Field {
         label: @tr("File password"); password-field: true; enabled: !root.busy; input-height: 42px;
         text <=> root.file-password;
     }
@@ -1434,7 +1476,7 @@ export component ProfileTransferSheet inherits Sheet {
     }
     if root.mode == 1: Btn {
         kind: primary; busy: root.busy; busy-text: @tr("Checking…"); text: @tr("Check the file");
-        enabled: !root.busy && root.path != "" && root.file-password != "";
+        enabled: !root.busy && root.path != "" && (root.by-words || root.file-password != "");
         clicked => {
             root.check(root.file-password, root.path);
             root.file-password = "";
@@ -1696,6 +1738,7 @@ export component WordsSheet inherits Sheet {
     // O74: the words as one line, for the clipboard
     in property <string> line;
     property <bool> copied: false;
+    property <bool> copy-failed;
     callback copy-words() -> bool;
     property <int> cols: root.width < 600px ? 2 : 4;
     title: @tr("Your 24 words");
@@ -1716,9 +1759,10 @@ export component WordsSheet inherits Sheet {
         if !Device.phone && root.line != "": Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the words");
             horizontal-stretch: 1;
-            clicked => { root.copied = root.copy-words(); }
+            clicked => { root.copied = root.copy-words(); root.copy-failed = !root.copied; }
         }
     }
+    if root.copy-failed: Text { text: @tr("Could not copy the words: another program is using the clipboard. Press the button again."); color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
@@ -1727,6 +1771,7 @@ export component WordsSheet inherits Sheet {
 export component KeySheet inherits Sheet {
     in property <string> key;
     property <bool> copied: false;
+    property <bool> copy-failed;
     callback copy-key() -> bool;
     title: @tr("Your message key");
     Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
@@ -1743,9 +1788,10 @@ export component KeySheet inherits Sheet {
         if !Device.phone && root.key != "": copy-secret-key := Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the key");
             horizontal-stretch: 1;
-            clicked => { root.copied = root.copy-key(); }
+            clicked => { root.copied = root.copy-key(); root.copy-failed = !root.copied; }
         }
     }
+    if root.copy-failed: Text { text: @tr("Could not copy the key: another program is using the clipboard. Press the button again."); color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.copied: Text { text: Theme.caution + @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 

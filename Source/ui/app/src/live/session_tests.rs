@@ -302,10 +302,58 @@ mod sec_probe {
         log.lock().map(|l| l.iter().filter(|line| line.contains(part)).cloned().collect()).unwrap_or_default()
     }
 
+    const PASSWORD: &str = "fixture-password";
+
+    /// The main screen of a new wallet: its words are not written down yet,
+    /// and its wallet process gives them for the password.
+    fn words_stage() -> Result<(Stage, App, Log), Box<dyn std::error::Error>> {
+        let stage = Stage::new()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        app.set_live(true);
+        words_first::wire(&app);
+        let (client, log) = fake_host(|_, method, params| (Duration::ZERO, match method {
+            "host.profile.resume_backup" if params.get("password") == Some(&json!(PASSWORD)) => Ok(json!({ "mnemonic": words().join(" ") })),
+            "host.profile.resume_backup" => Err((-32001, "wrong_password")),
+            "host.profile.complete_backup" => Ok(json!({})),
+            _ => Err((-32601, "method_not_found")),
+        }))?;
+        with(|f| f.client = Some(client));
+        words_first::apply(&app, true);
+        Ok((stage, app, log))
+    }
+
+    /// The sheet as "Receive" opens it, and its words shown for the password.
+    fn open_the_words(stage: &Stage, app: &App) -> Res {
+        let sheet = app.global::<crate::ui::WordsFirst>();
+        app.set_sheet(4);
+        stage.paint(1100, 900);
+        assert_eq!(sheet.get_step(), 0, "the password is asked for first");
+        input(app, "Wallet password").ok_or("no password field")?.set_accessible_value(PASSWORD);
+        stage.paint(1100, 900);
+        assert!(press(app, "Show the words"));
+        assert!(stage.pump_until(Duration::from_secs(10), || sheet.get_step() == 1), "{}", sheet.get_error());
+        stage.paint(1100, 900);
+        Ok(())
+    }
+
+    /// How many of the words are drawn at their numbers.
+    fn numbered(app: &App) -> usize {
+        words().iter().enumerate().filter(|(i, word)| drawn(app, &format!("{}. {word}", i + 1)) > 0).count()
+    }
+
+    /// The words, their line and the six to choose from, as the window holds them.
+    fn held(app: &App) -> (usize, usize, usize) {
+        let sheet = app.global::<crate::ui::WordsFirst>();
+        (slint::Model::row_count(&sheet.get_words()), sheet.get_line().len(), slint::Model::row_count(&sheet.get_choice()))
+    }
+
     // Audit 16.12.2026, report-23 A1: when Android takes the screen away,
-    // the pages that hold the words of a new wallet (2) and the words typed
-    // to restore one (3) are closed and what they held is wiped. The pause
-    // function itself is compiled for Android only; what it decides
+    // the page of a new wallet's password (2) and the page of the words typed
+    // to restore one (3) are closed and what they held is wiped; the words of
+    // a new wallet stand in a sheet of an open wallet, which is locked. The
+    // pause function itself is compiled for Android only; what it decides
     // (`suspend_action`) and what it does to these pages (`close_setup`) are
     // the product's own and run here. Not run on a device.
     #[test]
@@ -322,38 +370,20 @@ mod sec_probe {
         assert!(source.contains("match suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty()) {"));
         assert!(source.contains("Suspend::CloseSetup => close_setup(&app),"));
         let decide = |app: &App| suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty());
-        let words = words();
-        let on_screen = |app: &App| words.iter().filter(|w| drawn(app, w) > 0).count();
-        let kept = || with(|f| (f.phrase.len(), f.backup_password.len(), f.ask));
+        let entered = Rc::new(RefCell::new(Vec::<String>::new()));
+        let seen = entered.clone();
+        app.on_enter(move |password| seen.borrow_mut().push(password.to_string()));
 
         // the form of the password of a new wallet
         app.invoke_go_create();
         stage.paint(360, 1600);
-        assert_eq!((app.get_page(), app.get_create_step()), (2, 0));
-        assert_eq!(decide(&app), Suspend::CloseSetup);
-        close_setup(&app);
-        assert_eq!(app.get_page(), 0);
-
-        // the words of a new wallet, shown
-        wallet_open::show_backup(&app, Zeroizing::new(words.join(" ")), Zeroizing::new("fixture-password".to_owned()));
-        stage.paint(360, 1600);
-        assert_eq!((app.get_page(), app.get_create_step(), on_screen(&app)), (2, 1, 24));
+        assert_eq!(app.get_page(), 2);
+        let password_page = |app: &App| ElementHandle::find_by_element_id(app, "CreatePage::create-title").count();
+        assert_eq!(password_page(&app), 1);
         assert_eq!(decide(&app), Suspend::CloseSetup);
         close_setup(&app);
         stage.paint(360, 1600);
-        assert_eq!(app.get_page(), 0);
-        assert_eq!((slint::Model::row_count(&app.get_words()), app.get_words_line().len(), on_screen(&app)), (0, 0, 0));
-        assert_eq!(kept(), (0, 0, [0; 3]));
-        assert!(app.get_has_profile(), "the wallet is there: its password shows the words again");
-
-        // the three questions about the words
-        wallet_open::show_backup(&app, Zeroizing::new(words.join(" ")), Zeroizing::new("fixture-password".to_owned()));
-        app.invoke_check(SharedString::new(), SharedString::new(), SharedString::new());
-        assert_eq!((app.get_page(), app.get_create_step()), (2, 2));
-        assert_eq!(decide(&app), Suspend::CloseSetup);
-        close_setup(&app);
-        assert_eq!(app.get_page(), 0);
-        assert_eq!((slint::Model::row_count(&app.get_words()), kept()), (0, (0, 0, [0; 3])));
+        assert_eq!((app.get_page(), password_page(&app)), (0, 0), "the page is gone, and with it the password typed on it");
 
         // restoring from the words: the page and what was typed on it go
         app.invoke_go_restore();
@@ -367,8 +397,8 @@ mod sec_probe {
         assert_eq!(app.get_page(), 0);
         assert_eq!(restore_page(&app), 0, "the page is gone, and with it the words and passwords typed on it");
 
-        // the wallet is still being made when the screen goes: its words do
-        // not come to the closed page; the password asks for them again
+        // the wallet is still being made when the screen goes: it does not
+        // open unseen, and its words come to no part of the window
         let (client, log) = fake_host(|_, method, _| match method {
             "host.profile.create" => (Duration::from_millis(400), Ok(json!({ "mnemonic": (1..=24).map(|n| format!("probeword{n:02}")).collect::<Vec<_>>().join(" ") }))),
             _ => (Duration::ZERO, Err((-32601, "method_not_found"))),
@@ -384,13 +414,21 @@ mod sec_probe {
         assert!(stage.pump_until(Duration::from_secs(20), || !app.get_busy()));
         stage.paint(360, 1600);
         assert_eq!(of(&log, "host.profile.create").len(), 1);
-        assert_eq!((app.get_page(), slint::Model::row_count(&app.get_words()), app.get_words_line().len(), on_screen(&app)), (0, 0, 0, 0));
-        assert_eq!(kept(), (0, 0, [0; 3]));
+        assert_eq!((app.get_page(), slint::Model::row_count(&app.get_words()), app.get_words_line().len(), held(&app)), (0, 0, 0, (0, 0, 0)));
+        assert!(app.get_has_profile() && entered.borrow().is_empty());
+
+        // left alone, the page opens the new wallet with the password just chosen
+        app.set_has_profile(false);
+        app.invoke_go_create();
+        app.invoke_make(PASSWORD.into(), PASSWORD.into(), false);
+        assert!(stage.pump_until(Duration::from_secs(20), || !app.get_busy()));
+        assert_eq!((app.get_page(), slint::Model::row_count(&app.get_words()), app.get_words_line().len(), held(&app)), (0, 0, 0, (0, 0, 0)));
         assert!(app.get_has_profile());
+        assert_eq!(*entered.borrow(), [PASSWORD]);
         with(|f| f.client = None);
 
         // the sheets with the words and the keys are on the pages that lock
-        for (page, sheet) in [(1, 8), (1, 25), (1, 26), (1, 7), (4, 8), (5, 8)] {
+        for (page, sheet) in [(1, 4), (1, 8), (1, 25), (1, 26), (1, 7), (4, 4), (4, 8), (5, 8)] {
             app.set_page(page);
             app.set_sheet(sheet);
             assert_eq!(decide(&app), Suspend::Leave, "page {page} sheet {sheet}");
@@ -400,9 +438,9 @@ mod sec_probe {
     }
 
     // Audit 16.12.2026, report-28 A2: the words (or the message key) the
-    // wallet put on the clipboard leave it when what showed them closes: the
-    // sheet, the page or the small window of a new wallet, the session, the
-    // main window. What the owner copied meanwhile is never touched.
+    // wallet put on the clipboard leave it a minute later, with the session or
+    // with the main window; closing what showed them keeps them for that
+    // minute. What the owner copied meanwhile is never touched.
     #[test]
     fn copied_words_leave_the_clipboard_with_what_showed_them() -> Res {
         crate::package01_tests::own_process!("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them");
@@ -412,8 +450,6 @@ mod sec_probe {
         app.set_page(1);
         app.set_live(true);
         more::wire_more(&app);
-        new_wallet::wire(&app);
-        wallet_open::wire_create(&app);
         app.show()?;
         let words = words();
         let line = words.join(" ");
@@ -437,14 +473,18 @@ mod sec_probe {
         assert!(press(&app, "Close"));
         stage.paint(1100, 760);
         assert_eq!(app.get_sheet(), 0);
-        assert_eq!(stage.clip(), EMPTIED, "the sheet of the words closed");
+        assert_eq!(stage.clip(), line, "closing the sheet to paste them keeps the words");
+        app.invoke_clear_copied_words();
+        assert_eq!(stage.clip(), EMPTIED, "the minute is over");
 
         // the sheet of the message key (nsec) uses the same clipboard
         let key = "nsec1fixturefixturefixturefixture";
         copy(&stage, 25, key);
         assert!(press(&app, "Close"));
         stage.paint(1100, 760);
-        assert_eq!(stage.clip(), EMPTIED, "the sheet of the message key closed");
+        assert_eq!(stage.clip(), key, "closing the sheet keeps the key");
+        app.invoke_clear_copied_words();
+        assert_eq!(stage.clip(), EMPTIED);
 
         // what the owner copied after the words stays
         copy(&stage, 8, &line);
@@ -470,116 +510,163 @@ mod sec_probe {
         end_session(Some(&app));
         assert_eq!(stage.clip(), EMPTIED, "the session ended");
 
-        // the small window of a new wallet: «I wrote them down», and closing it
-        app.set_sheet(0);
-        app.set_words(model(Vec::new()));
-        app.set_words_line(SharedString::new());
-        let new = app.global::<crate::ui::NewWallet>();
-        let offer = |stage: &Stage| {
-            *stage.clipboard.borrow_mut() = String::new();
-            new_wallet::open(&app);
-            new.set_line(line.as_str().into());
-            new.set_words(shared(&words));
-            new.set_step(1);
-            stage.paint(1100, 760);
-            assert!(press(&app, "Copy the words"));
-            assert_eq!(stage.clip(), line);
-            stage.paint(1100, 760);
-            assert_eq!(drawn(&app, "!  Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."), 1);
-        };
-        offer(&stage);
-        assert!(press(&app, "I wrote them down"));
-        stage.paint(1100, 760);
-        assert_eq!(new.get_step(), 2);
-        assert_eq!(stage.clip(), EMPTIED, "the words left the small window");
-        offer(&stage);
-        new_wallet::close(&app);
-        stage.paint(1100, 760);
-        assert!(!new.get_open());
-        assert_eq!(stage.clip(), EMPTIED, "the small window closed");
-
-        // the page of a new wallet: the words leave it for the three questions, or by «Back»
-        let page = |stage: &Stage| {
-            *stage.clipboard.borrow_mut() = String::new();
-            wallet_open::show_backup(&app, Zeroizing::new(line.clone()), Zeroizing::new("fixture-password".to_owned()));
-            stage.paint(1100, 760);
-            assert_eq!((app.get_page(), app.get_create_step()), (2, 1));
-            app.invoke_copy_words();
-            assert_eq!(stage.clip(), line);
-        };
-        page(&stage);
-        app.invoke_check(SharedString::new(), SharedString::new(), SharedString::new());
-        assert_eq!(app.get_create_step(), 2);
-        assert_eq!(stage.clip(), EMPTIED, "the words left the page");
-        page(&stage);
-        app.invoke_back_to_login();
-        assert_eq!(app.get_page(), 0);
-        assert_eq!(stage.clip(), EMPTIED, "the page of the words closed");
         app.hide()?;
         Ok(())
     }
 
-    // Audit 16.12.2026, report-29 A1: «Show the words again» in the small
-    // window of a new wallet shows the words again: they are kept for the
-    // check of the three words anyway. The making of the wallet needs a
-    // wallet process, so `make` is a stand-in that hands the product's own
-    // `made` a process that ends at once; the rest is the product's.
+    // The same for the words of a new wallet, shown at the first "Receive":
+    // the next step and closing the sheet keep the copied words for their
+    // minute, the lock and the end of the program take them.
     #[test]
-    fn the_new_wallet_window_shows_its_words_again() -> Res {
-        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again");
-        let stage = Stage::new()?;
-        let app = App::new()?;
-        crate::set_language(&app, "en");
-        app.set_page(1);
-        app.set_live(true);
-        more::wire_more(&app);
-        new_wallet::wire(&app);
+    fn words_copied_at_the_first_receive_stay_for_their_minute() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::words_copied_at_the_first_receive_stay_for_their_minute");
+        let (stage, app, _log) = words_stage()?;
         app.show()?;
-        let new = app.global::<crate::ui::NewWallet>();
-        let words = words();
-        let line = words.join(" ");
-        let weak = app.as_weak();
-        let given = line.clone();
-        new.on_make(move |_, first, _, _, _| {
-            let Some(app) = weak.upgrade() else { return };
-            let Ok(program) = std::env::current_exe() else { return };
-            let Ok(host) = Host::spawn(&program, &["--exact".to_owned(), "no-such-test".to_owned()], Box::new(|_| {})) else { return };
-            new_wallet::made(&app, host, 9, Zeroizing::new(given.clone()), Zeroizing::new(first.to_string()), String::new());
-        });
-        new_wallet::open(&app);
-        stage.paint(1100, 760);
-        for label in ["Password", "The password again"] {
-            input(&app, label).ok_or("no password field")?.set_accessible_value("probe-pass-not-a-wallet");
-        }
-        stage.paint(1100, 760);
-        assert!(press(&app, "Make the wallet"));
-        stage.paint(1100, 760);
-        let on_screen = |app: &App| words.iter().filter(|w| drawn(app, w) > 0).count();
-        let rows = || slint::Model::row_count(&new.get_words());
-        assert_eq!((new.get_step(), rows(), on_screen(&app)), (1, 24, 24), "the words of the new wallet");
+        let line = words().join(" ");
+        const EMPTIED: &str = " ";
+        let copy = |stage: &Stage| -> Res {
+            *stage.clipboard.borrow_mut() = String::new();
+            open_the_words(stage, &app)?;
+            assert!(press(&app, "Copy the words"));
+            assert_eq!(stage.clip(), line);
+            assert!(app.get_words_line().is_empty(), "the main window keeps no line of its own");
+            stage.paint(1100, 900);
+            assert_eq!(drawn(&app, "!  Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."), 1);
+            Ok(())
+        };
+        copy(&stage)?;
         assert!(press(&app, "I wrote them down"));
-        stage.paint(1100, 760);
-        assert_eq!((new.get_step(), rows(), new.get_line().len(), on_screen(&app)), (2, 0, 0, 0), "the words left the window for the three questions");
-        // a word of the copy does not match: the owner looks at the words again
-        assert!(press(&app, "Show the words again"));
-        stage.paint(1100, 760);
-        assert_eq!((new.get_step(), rows(), on_screen(&app)), (1, 24, 24), "«Show the words again» shows an empty sheet");
-        assert!(drawn(&app, "I wrote them down") > 0);
-        assert!(press(&app, "Copy the words"));
-        assert_eq!(stage.clip(), line);
-        // and they leave again, the clipboard too
-        assert!(press(&app, "I wrote them down"));
-        stage.paint(1100, 760);
-        assert_eq!((new.get_step(), rows(), new.get_line().len(), on_screen(&app)), (2, 0, 0, 0));
-        assert_eq!(stage.clip(), " ");
-        // nothing is shown once the window let the wallet go
-        new_wallet::close(&app);
-        new.set_open(true);
-        new.set_step(2);
-        new.invoke_again();
-        assert_eq!((new.get_step(), rows(), new.get_line().len()), (2, 0, 0));
-        new_wallet::close(&app);
+        stage.paint(1100, 900);
+        assert_eq!(stage.clip(), line, "the next step keeps the words");
+        assert!(press(&app, "Close"));
+        stage.paint(1100, 900);
+        assert_eq!((app.get_sheet(), stage.clip()), (0, line.clone()), "closing the sheet to paste them keeps the words");
+        app.invoke_clear_copied_words();
+        assert_eq!(stage.clip(), EMPTIED, "the minute is over");
+        copy(&stage)?;
+        end_session(Some(&app));
+        assert_eq!(stage.clip(), EMPTIED, "the lock takes them");
+        app.set_sheet(0);
+        stage.paint(1100, 900);
+        words_first::apply(&app, true);
+        copy(&stage)?;
+        crate::main_window_closing(&app);
+        assert_eq!(stage.clip(), EMPTIED, "closing the program takes them");
+        with(|f| f.client = None);
         app.hide()?;
+        Ok(())
+    }
+
+    // The words of a new wallet stand in the window on their step alone. They
+    // leave it for the three touches, come back when the owner asks (audit
+    // 16.12.2026, report-29 A1), and are gone with the third word, with the
+    // sheet and with the lock.
+    #[test]
+    fn the_words_are_in_the_window_only_on_their_step() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_words_are_in_the_window_only_on_their_step");
+        let (stage, app, log) = words_stage()?;
+        app.show()?;
+        let sheet = app.global::<crate::ui::WordsFirst>();
+        let all = words();
+        let line = all.join(" ");
+        app.set_sheet(4);
+        stage.paint(1100, 900);
+        assert!(app.get_secret_on_screen(), "never captured, from the password on");
+        assert_eq!((numbered(&app), held(&app)), (0, (0, 0, 0)));
+        open_the_words(&stage, &app)?;
+        assert_eq!((numbered(&app), held(&app)), (24, (24, line.len(), 0)));
+        // written down: only six words to choose from are left
+        assert!(press(&app, "I wrote them down"));
+        stage.paint(1100, 900);
+        assert_eq!((sheet.get_step(), numbered(&app), held(&app)), (2, 0, (0, 0, 6)));
+        assert!(press(&app, "Show the words again"));
+        stage.paint(1100, 900);
+        assert_eq!((sheet.get_step(), numbered(&app), held(&app)), (1, 24, (24, line.len(), 0)), "«Show the words again» shows an empty sheet");
+
+        // closed by its button, taken over by another window, locked
+        for how in ["closed", "another window", "locked"] {
+            for step in [1, 2] {
+                if sheet.get_step() == 0 { open_the_words(&stage, &app)?; }
+                if step == 2 { assert!(press(&app, "I wrote them down")); }
+                stage.paint(1100, 900);
+                assert_eq!(sheet.get_step(), step);
+                match how {
+                    "closed" => assert!(press(&app, "Close")),
+                    "another window" => app.set_sheet(14),
+                    _ => end_session(Some(&app)),
+                }
+                stage.paint(1100, 900);
+                assert_eq!((sheet.get_step(), numbered(&app), held(&app)), (0, 0, (0, 0, 0)), "{how}, step {step}");
+                // nothing is shown without the password
+                sheet.invoke_again();
+                sheet.invoke_written();
+                assert_eq!((sheet.get_step(), held(&app)), (0, (0, 0, 0)), "{how}, step {step}");
+                app.set_sheet(0);
+                stage.paint(1100, 900);
+                app.set_sheet(0);
+                stage.paint(1100, 900);
+                words_first::apply(&app, true);
+            }
+        }
+
+        // three words touched: the sheet is "Receive", and the words are gone
+        open_the_words(&stage, &app)?;
+        assert!(press(&app, "I wrote them down"));
+        for found in 0..3 {
+            stage.paint(1100, 900);
+            assert_eq!((sheet.get_found(), sheet.get_step()), (found, 2));
+            let right = || -> Result<&String, Box<dyn std::error::Error>> {
+                Ok(all.get(usize::try_from(sheet.get_number())? - 1).ok_or("a number of a word")?)
+            };
+            if found == 0 {
+                let asked = right()?;
+                let other = slint::Model::iter(&sheet.get_choice()).find(|word| word.as_str() != asked.as_str()).ok_or("another word")?;
+                assert!(press(&app, &other));
+                assert!(sheet.get_found() == 0 && !sheet.get_error().is_empty());
+                // other words are asked for after a wrong one
+                stage.paint(1100, 900);
+            }
+            assert!(press(&app, right()?));
+        }
+        assert!(stage.pump_until(Duration::from_secs(10), || !sheet.get_due()), "{}", sheet.get_error());
+        stage.paint(1100, 900);
+        assert_eq!((app.get_sheet(), sheet.get_step(), numbered(&app), held(&app)), (4, 0, 0, (0, 0, 0)));
+        assert!(!app.get_secret_on_screen());
+        assert_eq!(of(&log, "host.profile.complete_backup").len(), 1);
+        with(|f| f.client = None);
+        app.hide()?;
+        Ok(())
+    }
+
+    // The words come only to the opening of the sheet that asked for them,
+    // like the words and the key of the settings (the test below).
+    #[test]
+    fn late_words_do_not_open_after_the_sheet_was_left() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::late_words_do_not_open_after_the_sheet_was_left");
+        let (stage, app, _log) = words_stage()?;
+        let sheet = app.global::<crate::ui::WordsFirst>();
+        for (left, again) in [(true, false), (true, true), (false, false)] {
+            app.set_sheet(4);
+            stage.paint(1100, 900);
+            answer_waits(&stage, |method| match method {
+                "host.profile.resume_backup" => Ok(json!({ "mnemonic": words().join(" ") })),
+                _ => REFUSED,
+            }, || sheet.invoke_show(PASSWORD.into()))?;
+            assert!(sheet.get_busy());
+            if left {
+                app.set_sheet(0);
+                stage.paint(1100, 900);
+                assert!(!sheet.get_busy());
+            }
+            if again {
+                app.set_sheet(4);
+                stage.paint(1100, 900);
+            }
+            stage.pump();
+            assert_eq!((sheet.get_step(), held(&app).0), if left { (0, 0) } else { (1, 24) }, "left {left}, again {again}");
+            app.set_sheet(0);
+            stage.paint(1100, 900);
+        }
         Ok(())
     }
 
@@ -746,14 +833,13 @@ mod sec_probe {
     }
 
     // Task 0.5.4A, item 8 (audit 29 A2): the two passwords typed into the
-    // small window of a new wallet leave it once the wallet is made, and the
-    // three words typed back leave it once they are checked. They are private
-    // properties of the sheet, read here the only way the window itself
-    // reads them: the form is shown again and its button pressed. `make` and
-    // `check` are stand-ins that do what the product does on success.
+    // small window of a new wallet leave it once the wallet is made. They are
+    // private properties of the sheet, read here the only way the window itself
+    // reads them: the form is shown again and its button pressed. `make` is a
+    // stand-in that hands the product's own `made` a process already ended.
     #[test]
-    fn the_new_wallet_window_forgets_its_passwords_and_typed_words() -> Res {
-        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words");
+    fn the_new_wallet_window_forgets_its_passwords() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -769,17 +855,7 @@ mod sec_probe {
         new.on_make(move |_, first, second, _, _| {
             seen.borrow_mut().push((first.to_string(), second.to_string()));
             let Some(app) = weak.upgrade() else { return };
-            let window = app.global::<crate::ui::NewWallet>();
-            window.set_words(shared(&words()));
-            window.set_ask(model(vec![3, 11, 20]));
-            window.set_step(1);
-        });
-        let typed_back = Rc::new(RefCell::new(Vec::<[String; 3]>::new()));
-        let seen = typed_back.clone();
-        let weak = app.as_weak();
-        new.on_check(move |a, b, c| {
-            seen.borrow_mut().push([a.to_string(), b.to_string(), c.to_string()]);
-            if let Some(app) = weak.upgrade() { app.global::<crate::ui::NewWallet>().set_step(3); }
+            new_wallet::made(&app, std::thread::spawn(|| {}), 9, Zeroizing::new(first.to_string()), "");
         });
         new_wallet::open(&app);
         stage.paint(1100, 760);
@@ -790,7 +866,8 @@ mod sec_probe {
         stage.paint(1100, 760);
         assert!(press(&app, "Make the wallet"));
         stage.paint(1100, 760);
-        assert_eq!(new.get_step(), 1);
+        // no words are shown: the question whether to go to it comes at once
+        assert!(new.get_made() && drawn(&app, "Go to it now") > 0 && drawn(&app, "I wrote them down") == 0);
         assert_eq!(*passwords.borrow(), vec![(typed.to_owned(), typed.to_owned())], "the window gave the passwords to make()");
         // the wallet is made: the form shown again holds no password
         let enabled = |app: &App, label: &str| {
@@ -798,7 +875,7 @@ mod sec_probe {
                 .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
                 .find_map(|e| e.accessible_enabled())
         };
-        new.set_step(0);
+        new.set_made(false);
         stage.paint(1100, 760);
         let offered = enabled(&app, "Make the wallet");
         press(&app, "Make the wallet");
@@ -806,23 +883,63 @@ mod sec_probe {
         let again: Vec<(String, String)> = passwords.borrow().iter().skip(1).cloned().collect();
         assert!(again.iter().all(|(first, second)| first.is_empty() && second.is_empty()), "the passwords were still in the window after the wallet was made");
         assert_eq!(offered, Some(false), "the button of the form is enabled only while both passwords are there");
-        // the three words typed back
-        new.set_step(2);
-        stage.paint(1100, 760);
-        for (label, word) in [("Word No. 3", "probeword03"), ("Word No. 11", "probeword11"), ("Word No. 20", "probeword20")] {
-            input(&app, label).ok_or("no field of a word")?.set_accessible_value(word);
-        }
-        stage.paint(1100, 760);
-        assert!(press(&app, "Check"));
-        stage.paint(1100, 760);
-        assert_eq!(new.get_step(), 3);
-        assert_eq!(*typed_back.borrow(), vec![["probeword03".to_owned(), "probeword11".to_owned(), "probeword20".to_owned()]]);
-        new.set_step(2);
-        stage.paint(1100, 760);
-        assert!(press(&app, "Check"));
-        let again: Vec<[String; 3]> = typed_back.borrow().iter().skip(1).cloned().collect();
-        assert_eq!(again, vec![[String::new(), String::new(), String::new()]], "the three words were still in the window after they were checked");
+        // the password kept for going there goes when the window closes
+        let asked = Rc::new(RefCell::new(Vec::<(i32, String)>::new()));
+        let seen = asked.clone();
+        app.global::<crate::ui::Commands>().on_switch_wallet_with(move |number, password| seen.borrow_mut().push((number, password.to_string())));
+        let made = || new_wallet::made(&app, std::thread::spawn(|| {}), 9, Zeroizing::new(typed.to_owned()), "");
+        made();
         new_wallet::close(&app);
+        new.invoke_go();
+        assert!(asked.borrow().is_empty() && !new.get_open());
+        // closed meanwhile: nobody is asked, and nothing is kept
+        made();
+        assert!(!new.get_made());
+        new.invoke_go();
+        assert!(asked.borrow().is_empty());
+        new_wallet::open(&app);
+        made();
+        new.invoke_go();
+        assert_eq!(*asked.borrow(), [(9, typed.to_owned())]);
+        app.hide()?;
+        Ok(())
+    }
+
+    // The password typed for the words leaves the sheet as soon as it is
+    // asked with, also when the wallet refuses it, and with the sheet.
+    #[test]
+    fn the_words_first_sheet_forgets_its_password() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_words_first_sheet_forgets_its_password");
+        let (stage, app, _log) = words_stage()?;
+        app.show()?;
+        let sheet = app.global::<crate::ui::WordsFirst>();
+        // the button is enabled only while a password is there: the window says no more of it
+        let typed = |app: &App| ElementHandle::find_by_accessible_label(app, "Show the words")
+            .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+            .find_map(|e| e.accessible_enabled());
+        let fill_in = |app: &App, text: &str| -> Res {
+            input(app, "Wallet password").ok_or("no password field")?.set_accessible_value(text);
+            stage.paint(1100, 900);
+            assert_eq!(typed(app), Some(true));
+            Ok(())
+        };
+        app.set_sheet(4);
+        stage.paint(1100, 900);
+        assert_eq!(typed(&app), Some(false));
+        fill_in(&app, "another-password")?;
+        assert!(press(&app, "Show the words"));
+        assert!(stage.pump_until(Duration::from_secs(10), || !sheet.get_busy()));
+        stage.paint(1100, 900);
+        assert!(sheet.get_step() == 0 && !sheet.get_error().is_empty());
+        assert_eq!((typed(&app), held(&app)), (Some(false), (0, 0, 0)), "a refused password stays in the sheet");
+        fill_in(&app, PASSWORD)?;
+        assert!(press(&app, "Close"));
+        stage.paint(1100, 900);
+        app.set_sheet(4);
+        stage.paint(1100, 900);
+        assert_eq!(typed(&app), Some(false), "the sheet opens empty");
+        assert!(sheet.get_error().is_empty());
+        with(|f| f.client = None);
         app.hide()?;
         Ok(())
     }

@@ -30,6 +30,32 @@ pub struct WalletSnapshot {
     pub payments: Vec<Payment>,
     pub unrecorded: Vec<FoundOutput>,
     pub kept: Vec<String>,
+    /// The owner switched unattended receive off. Written only then, so that a
+    /// copy without it stays readable by earlier versions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_receive_off: bool,
+    /// The blocks of key numbers taken for replies without a record: a new
+    /// folder must not take them again. Written only when there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automatic_blocks: Vec<u32>,
+    /// Coins that were spent once: should one appear again, the new folder has
+    /// to know it. Written only when there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spent_before: Vec<SpentCoin>,
+}
+
+/// The newest are kept: a file has a limit of its own.
+pub const MAX_SPENT_COINS: usize = 16_384;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpentCoin {
+    pub commit: String,
+    pub key: String,
+    pub amount: u64,
+    /// Its place among all outputs of the chain: at another one it came back.
+    pub pos: u64,
+    pub returned: bool,
 }
 
 /// What the open wallet holds and an earlier copy of it does not. Counts only.
@@ -46,6 +72,9 @@ pub struct Changes {
     pub removed: usize,
     /// The messaging key is another one than in the copy.
     pub messenger: bool,
+    /// The copy does not hold the present choice about receiving by itself.
+    /// A copy of 0.6.6 never does when it is off.
+    pub receiving: bool,
 }
 
 /// What a new profile took from a copy. Counts only.

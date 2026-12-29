@@ -1,0 +1,222 @@
+// While a way through Tor is looked for, the bear shows what is being tried: an
+// onion is peeled for plain Tor, a box walks past the guard for WebTunnel, and so
+// on. One scene for every way and one for every step after it. Nothing here
+// knows more than the check says: the words under the picture name the way.
+import { Theme, Scene, Settings } from "theme.slint";
+import { Icon } from "parts.slint";
+import { Bear, BearHead } from "sync-scene.slint";
+import { ConnectionCheck } from "connection-state.slint";
+
+// Plain Tor: three layers of an onion come off one after another, and it stings
+component OnionScene inherits Rectangle {
+    in property <int> t;
+    Bear { x: 24px; y: 8px; step: root.t; arm-up: mod(root.t, 26) < 13; look: mod(root.t, 26) > 17 ? 3 : 0; }
+    for i in 2: Rectangle {
+        private property <int> fall: mod(root.t + i * 6, 12);
+        visible: mod(root.t, 26) > 13;
+        x: 30px + i * 7px; y: 18px + self.fall * 1.2px; width: 2px; height: 3px; border-radius: 1px; background: Scene.water;
+    }
+    // the sprout
+    Icon { x: 80px; y: -1px; size: 16px; stroke-width: 2px; tint: Scene.taken; sign: "M 12 22 C 12 14 8 10 5 5 M 12 22 C 12 13 13 8 12 2 M 12 22 C 12 14 16 10 19 6"; }
+    for i in 4: Rectangle {
+        private property <int> off: root.t - 20 - i * 26;
+        private property <bool> gone: i < 3 && self.off > 0;
+        private property <length> size: 32px - i * 7px;
+        visible: !self.gone || self.off < 14;
+        opacity: self.gone ? 1 - self.off / 14 : 1;
+        x: 88px - self.size / 2 + (self.gone ? self.off * 2.4px : 0px);
+        y: 28px - self.size / 2 - (self.gone ? self.off * 1.1px : 0px);
+        width: self.size; height: self.size; border-radius: self.size / 2;
+        background: i == 0 ? Scene.onion-skin : i == 1 ? Scene.onion-mid : i == 2 ? Scene.onion-pale : Scene.onion-heart;
+    }
+}
+
+// WebTunnel: a box with the name of an ordinary site tiptoes past the guard
+component BoxScene inherits Rectangle {
+    in property <int> t;
+    private property <bool> seen: root.t >= 34 && root.t < 58;
+    private property <float> way: root.t < 34 ? root.t : root.t < 58 ? 34 : root.t - 24;
+    private property <length> at: root.way * 1.75px - 10px;
+    private property <bool> up: !root.seen && mod(root.t, 4) < 2;
+    // the guard and its glass
+    BearHead { x: 86px; y: 0px; }
+    for x[i] in [8px, 20px]: Rectangle { x: root.at + x; y: (root.up && i == 0) || (!root.up && !root.seen && i == 1) ? 38px : 40px; width: 6px; height: 5px; border-radius: 2px; background: Scene.fur-shade; }
+    Rectangle {
+        x: root.at; y: root.seen ? 19px : root.up ? 16px : 17px; width: 36px; height: 23px; border-radius: 2px;
+        background: Scene.board; border-width: 1px; border-color: Scene.board-edge;
+        Rectangle { x: 0px; y: 5px; width: 100%; height: 1px; background: Scene.board-edge; }
+        Text { y: 7px; width: 100%; text: "https"; color: Scene.board-ink; font-size: 9px; font-weight: 700; horizontal-alignment: center; }
+        // eyes in the slit, gone while the guard looks
+        for x in [12px, 20px]: Rectangle { visible: !root.seen; x: x; y: 1.5px; width: 3px; height: 2.4px; border-radius: 1.2px; background: Scene.fur-dark; }
+    }
+    Icon { x: root.seen ? 70px + 5px * sin(30deg * root.t) : 74px; y: root.seen ? 10px : 4px; size: 15px; stroke-width: 2.4px; tint: Theme.text; sign: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21"; }
+}
+
+// obfs4: a hat, dark glasses and a moustache; what goes by looks like noise
+component DisguiseScene inherits Rectangle {
+    in property <int> t;
+    private property <length> hat: root.t < 14 ? -14px : min(5px, -14px + (root.t - 14) * 3px);
+    for i in 26: Rectangle {
+        private property <int> cell: mod(i * 37 + floor(root.t / 3) * 11, 97);
+        visible: root.t > 34;
+        x: 12px + mod(i * 13 + floor(root.t / 2), 38) * 4px; y: 6px + mod(self.cell, 9) * 4px; width: 3px; height: 3px;
+        background: mod(self.cell, 5) == 0 ? Theme.accent : Theme.muted.with-alpha(0.55);
+    }
+    Bear { x: 72px; y: 9px; step: root.t; look: root.t > 60 && root.t < 70 ? 2 : 0; }
+    Rectangle { x: 73px; y: root.hat + 5px; width: 20px; height: 3px; border-radius: 1px; background: Scene.hat; }
+    Rectangle { x: 77px; y: root.hat - 2px; width: 12px; height: 8px; border-radius: 2px; background: Scene.hat; }
+    Rectangle { x: 77px; y: root.hat + 3px; width: 12px; height: 2px; background: Theme.accent; }
+    if root.t > 24: Rectangle {
+        x: 76px; y: 15px; width: 14px; height: 5px;
+        for x in [0px, 8px]: Rectangle { x: x; width: 6px; height: 4px; border-radius: 1.5px; background: Scene.lens; }
+        Rectangle { x: 5px; y: 1px; width: 4px; height: 1px; background: Scene.lens; }
+    }
+    if root.t > 30: Icon { x: 76px; y: 17px; size: 14px; stroke-width: 3.4px; tint: Scene.hat; sign: "M 12 11 C 9 7 5 9 2 13 M 12 11 C 15 7 19 9 22 13"; }
+}
+
+// Snowflake: they fall, and one of them is caught
+component SnowScene inherits Rectangle {
+    in property <int> t;
+    private property <string> flake: "M 12 2 L 12 22 M 3 7 L 21 17 M 21 7 L 3 17";
+    private property <bool> caught: root.t >= 44 && root.t < 76;
+    for i in 11: Icon {
+        private property <int> fall: mod(root.t + i * 17, 52);
+        x: 8px + i * 14px + 3px * sin(14deg * (root.t + i * 9)); y: -8px + self.fall * 1px;
+        size: mod(i, 3) == 0 ? 10px : 7px; stroke-width: 2px; tint: Scene.flake; sign: root.flake;
+    }
+    for i in 9: Rectangle { x: 10px + i * 17px; y: 43px - mod(i, 2) * 1px; width: 20px; height: 4px; border-radius: 2px; background: Scene.paper; }
+    Bear { x: 72px; y: 7px + (root.t >= 38 && root.t < 44 ? -4px : 0px); step: root.t; arm-up: root.t > 30; look: root.caught ? 3 : 0; }
+    if root.t >= 20 && root.t < 76: Icon {
+        x: 66px; y: root.t < 44 ? -8px + (root.t - 20) * 0.9px : 13px; size: 13px; stroke-width: 2.4px;
+        tint: root.caught && mod(root.t, 8) < 4 ? Theme.accent : Scene.flake; sign: root.flake;
+    }
+}
+
+component Fleece inherits Rectangle {
+    in property <int> t;
+    in property <bool> bear;
+    private property <bool> odd: mod(root.t, 8) < 4;
+    width: 32px; height: 28px;
+    for x[i] in [7px, 19px]: Rectangle { x: x; y: 20px; width: 4px; height: (i == 0) == root.odd ? 6px : 8px; border-radius: 1.5px; background: root.bear ? Scene.fur-shade : Scene.feather; }
+    for at in [{ x: 2px, y: 6px }, { x: 8px, y: 3px }, { x: 15px, y: 4px }, { x: 4px, y: 11px }, { x: 14px, y: 11px }]: Rectangle {
+        x: at.x; y: at.y; width: 12px; height: 12px; border-radius: 6px; background: Scene.paper; border-width: 0.6px; border-color: Scene.paper-line;
+    }
+    if !root.bear: Rectangle {
+        x: 22px; y: 3px; width: 9px; height: 11px; border-radius: 4px; background: Scene.feather;
+        for x in [2px, 5.5px]: Rectangle { x: x; y: 3px; width: 1.6px; height: 1.8px; border-radius: 0.8px; background: Scene.fleece; }
+    }
+    if root.bear: BearHead { x: 19px; y: 0px; }
+}
+
+// meek: a flock goes by, and one of the sheep is not a sheep
+component FlockScene inherits Rectangle {
+    in property <int> t;
+    for i in 9: Rectangle { x: mod(i * 21, 176) * 1px; y: 41px; width: 9px; height: 2px; border-radius: 1px; background: Scene.taken.with-alpha(0.55); }
+    for i in 5: Fleece {
+        x: mod(root.t * 2 + i * 44, 220) * 1px - 36px;
+        y: 14px + (mod(root.t + i * 3, 8) < 4 ? 0px : -1.5px);
+        t: root.t + i * 3; bear: i == 2;
+    }
+}
+
+// Fresh bridges are asked for: a line in the water, a bite, and a bridge comes up
+component FishingScene inherits Rectangle {
+    in property <int> t;
+    private property <bool> bite: root.t >= 52 && root.t < 68;
+    private property <float> pull: clamp((root.t - 68) / 16, 0, 1);
+    private property <length> float-y: 34px + (root.bite ? (mod(root.t, 4) < 2 ? 4px : 1px) : 1.2px * sin(18deg * root.t));
+    Rectangle { x: 14px; y: 36px; width: 46px; height: 4px; border-radius: 1px; background: Scene.board-edge; }
+    Bear { x: 32px; y: 1px; step: root.t; sits: true; swing: 2.4px * sin(20deg * root.t); arm-up: root.pull > 0; look: root.bite ? 1 : 0; }
+    Icon { x: 48px; y: root.pull > 0 ? -5px : 0px; size: 30px; stroke-width: 1.8px; tint: Scene.board-edge; sign: "M 2 20 C 8 10 14 5 22 3"; }
+    if root.pull == 0: Rectangle { x: 75px; y: 4px; width: 1px; height: root.float-y - 4px; background: Theme.muted; }
+    if root.pull == 0: Rectangle { x: 72.5px; y: root.float-y; width: 6px; height: 6px; border-radius: 3px; background: Scene.refused; }
+    for i in 6: Rectangle { x: 64px + i * 18px + 3px * sin(12deg * root.t + i * 40deg); y: 40px; width: 14px; height: 2px; border-radius: 1px; background: Scene.water; }
+    if root.pull > 0: Icon {
+        x: 70px - 6px * root.pull; y: 30px - 26px * sin(120deg * root.pull); size: 32px; stroke-width: 1.6px;
+        tint: Theme.accent; sign: "M 1 17 L 23 17 M 2 21 L 2 13 M 22 21 L 22 13 M 2 14 C 7 18 17 18 22 14 M 8 17 L 8 21 M 16 17 L 16 21";
+    }
+}
+
+// The relays of Nostr, whose animal is the ostrich: a call, and the heads come up
+component RelayScene inherits Rectangle {
+    in property <int> t;
+    private property <int> birds: clamp(ConnectionCheck.relays-asked, 3, 6);
+    Bear { x: 6px; y: 7px; step: root.t; arm-up: true; }
+    Icon { x: 26px; y: 14px; size: 14px; stroke-width: 2.2px; tint: Theme.accent; sign: "M 3 10 L 14 4 L 14 20 L 3 14 Z"; }
+    for i in 3: Rectangle {
+        private property <int> wave: mod(root.t + i * 6, 18);
+        x: 38px + self.wave * 0.9px; y: 18px - self.wave * 0.3px; width: 2px; height: 5px + self.wave * 0.6px; border-radius: 1px;
+        background: Theme.accent.with-alpha(0.8 - self.wave * 0.04);
+    }
+    for i in root.birds: Rectangle {
+        // those that answered stay up; the others look out for a moment now and then
+        private property <bool> up: i < ConnectionCheck.relays-answered || mod(root.t + i * 23, 90) < 12;
+        x: 60px + i * 19px; y: 8px; width: 18px; height: 36px;
+        for x in [6px, 10px]: Rectangle { x: x; y: 24px; width: 1.6px; height: 11px; background: Scene.ostrich; }
+        Rectangle { x: 2px; y: 13px; width: 14px; height: 12px; border-radius: 6px; background: Scene.feather; }
+        Rectangle { x: 0px; y: 14px; width: 5px; height: 6px; border-radius: 2.5px; background: Scene.paper; }
+        Rectangle { x: 14px; y: parent.up ? 1px : 18px; width: 2.4px; height: parent.up ? 16px : 17px; border-radius: 1px; background: Scene.ostrich; }
+        if self.up: Rectangle {
+            x: 12px; y: -2px; width: 6px; height: 5px; border-radius: 2.5px; background: Scene.ostrich;
+            Rectangle { x: 2.6px; y: 1.2px; width: 1.4px; height: 1.6px; border-radius: 0.7px; background: Scene.fur-dark; }
+        }
+    }
+    Rectangle { x: 54px; y: 43px; width: 120px; height: 3px; border-radius: 1.5px; background: Scene.sand; }
+}
+
+// The second look: does the bridge hold when it is jumped on
+component BridgeScene inherits Rectangle {
+    in property <int> t;
+    private property <float> way: root.t < 50 ? root.t / 50 : 2 - root.t / 50;
+    private property <length> at: 34px + 86px * root.way;
+    private property <length> jump: 6px * abs(sin(22.5deg * root.t));
+    private property <length> dip: root.jump < 2px ? 3px : 0px;
+    for x in [22px, 148px]: Rectangle { x: x; y: 27px; width: 5px; height: 21px; border-radius: 1px; background: Scene.board-edge; }
+    for i in 15: Rectangle {
+        private property <length> here: 27px + i * 8.1px;
+        x: self.here; y: 41px + root.dip * max(0, 1 - abs((self.here - root.at - 11px) / 34px));
+        width: 7.4px; height: 3.4px; border-radius: 1px; background: Scene.board;
+    }
+    Bear { x: root.at; y: 6px + root.dip - root.jump; step: root.t; look: root.jump < 2px ? 3 : 0; }
+}
+
+export component TorScene inherits VerticalLayout {
+    // on the page: it rests while a window lies over it
+    in property <bool> under;
+    private property <int> step;
+    private property <int> scene: ConnectionCheck.scene;
+    private property <int> t: Scene.frozen >= 0 ? Scene.frozen : root.step;
+    private property <bool> shown: root.scene > 0 && Settings.animations;
+    private property <int> turn: root.scene == 1 ? 104 : root.scene == 2 ? 118 : root.scene == 3 ? 90 : root.scene == 4 ? 84
+        : root.scene == 5 ? 110 : root.scene == 6 ? 92 : root.scene == 7 ? 90 : 100;
+    changed scene => { root.step = 0; }
+    Timer { running: root.shown && !Scene.asleep && !(root.under && Scene.covered); interval: 90ms; triggered => { root.step = root.step + 1 >= root.turn ? 0 : root.step + 1; } }
+    spacing: 4px;
+    if root.shown: Rectangle {
+        height: 48px;
+        clip: true;
+        accessible-role: none;
+        Rectangle {
+            width: 176px; height: 48px;
+            if root.scene == 1: OnionScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 2: BoxScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 3: DisguiseScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 4: SnowScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 5: FlockScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 6: FishingScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 7: RelayScene { width: 100%; height: 100%; t: root.t; }
+            if root.scene == 8: BridgeScene { width: 100%; height: 100%; t: root.t; }
+        }
+    }
+    if root.scene > 0: Text {
+        text: root.scene == 1 ? @tr("Peeling the onion: Tor wraps the connection in three layers.")
+            : root.scene == 2 ? @tr("Slipping past in a box: WebTunnel looks like an ordinary website.")
+            : root.scene == 3 ? @tr("Putting on a disguise: bridges make the connection look like noise.")
+            : root.scene == 4 ? @tr("Catching a snowflake: volunteers around the world pass the connection on.")
+            : root.scene == 5 ? @tr("Walking in the flock: meek hides behind a large web service.")
+            : root.scene == 6 ? @tr("Fishing for fresh bridges at the Tor Project.")
+            : root.scene == 7 ? @tr("Tor is up. Calling the Nostr relays.")
+            : @tr("An answer came. Jumping on the bridge to see whether it holds.");
+        color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-alignment: center;
+    }
+}

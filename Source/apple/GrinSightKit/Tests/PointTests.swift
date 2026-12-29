@@ -1,8 +1,8 @@
 import XCTest
 @testable import GrinSightKit
 
-/// The files of the public proofs: whole or not at all, and only the wallet
-/// says that a set was taken.
+/// The file of the point: whole or not at all, and only the wallet says that
+/// one was taken.
 final class PointTests: XCTestCase {
     private func folder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -14,31 +14,33 @@ final class PointTests: XCTestCase {
     func testALostAnswerLeavesNoFiles() async throws {
         let folder = try folder()
         let host = FakeHost { _, params in
-            for key in ["file_path", "kernel_path"] {
-                if let path = params[key].string { FileManager.default.createFile(atPath: path, contents: Data([1])) }
-            }
+            if let path = params["file_path"].string { FileManager.default.createFile(atPath: path, contents: Data([1])) }
             return .refusal("checkpoint_export_refused")
         }
-        let points = Points(["height": 7, "pair": true])
-        XCTAssertEqual(points.all, [.headers, .kernels])
         do {
-            _ = try await Wallet(host: await connected(host)).savePoint(points.all, of: points, network: .main, into: folder.path)
+            _ = try await Wallet(host: await connected(host)).savePoint(7, into: folder.path)
             XCTFail("refused")
         } catch { XCTAssertEqual((error as? HostError)?.name, "checkpoint_export_refused") }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
-    func testASetIsCheckedByTheWallet() async throws {
+    func testAPointIsCheckedByTheWallet() async throws {
         let folder = try folder()
-        for ending in ["gsz", "gsk51"] { FileManager.default.createFile(atPath: folder.appendingPathComponent("a." + ending).path, contents: Data([1])) }
-        let paths = ["gsz", "gsk51"].map { folder.appendingPathComponent("a." + $0).path }
-        XCTAssertThrowsError(try Rules.pointFiles([paths[0]], bundle: true)) { XCTAssertEqual($0 as? RuleError, RuleError("incomplete")) }
-        let files = try Rules.pointFiles(paths, bundle: false)
-        let host = FakeHost { _, _ in .result(["imported": true]) }
+        let file = folder.appendingPathComponent("base.gszkr").path
+        FileManager.default.createFile(atPath: file, contents: Data([1]))
+        let half = FakeHost { _, _ in .result(["imported": true]) }
         do {
-            _ = try await Wallet(host: await connected(host)).bringPoint(files)
+            _ = try await Wallet(host: await connected(half)).bringPoint(file)
             XCTFail("half an answer is not a yes")
         } catch { XCTAssertEqual(error as? RuleError, RuleError("unconfirmed")) }
+        let whole = FakeHost { _, _ in .result(["imported": true, "state": "waiting_headers", "height": 7]) }
+        let wallet = Wallet(host: await connected(whole))
+        let taken = try await wallet.bringPoint(file)
+        XCTAssertEqual(taken, TakenPoint(state: "waiting_headers", height: 7))
+        do {
+            _ = try await wallet.bringPoint(folder.appendingPathComponent("old.gsz").path)
+            XCTFail("another kind of file")
+        } catch { XCTAssertEqual(error as? RuleError, RuleError("file")) }
     }
 
     func testSharingStaysOffUntilAsked() async throws {

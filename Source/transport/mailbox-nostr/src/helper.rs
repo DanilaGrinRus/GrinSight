@@ -1,9 +1,9 @@
 //! The transport helper's service as a function of the library;
 //! the program `fly-mailbox` and, where no program may start another
 //! (iOS), the wallet's own program run it.
-use crate::{from_config, relays_of, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT};
-use fly_nostr::nostr::contact_session::{ContactSession, SessionError};
-use ::nostr::prelude::{Keys, PublicKey};
+use crate::{from_config, relays_of, Audience, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT};
+use fly_nostr::nostr::contact_session::{RelayInbox, SessionError};
+use ::nostr::prelude::Keys;
 use fly_paycore_mailbox_pipe::{serve, Config, HelperStop};
 use std::net::SocketAddr;
 use std::path::Path;
@@ -27,16 +27,16 @@ impl Connector for RelayConnector {
     fn name(&self, relay: usize) -> String {
         format!("relay {}", relay.saturating_add(1))
     }
-    fn connect(&mut self, keys: &Keys, contact: PublicKey, index: usize, note: SharedNote) -> Connecting {
+    fn connect(&mut self, keys: &Keys, audience: Audience, index: usize, note: SharedNote) -> Connecting {
         let Some(url) = self.relays.get(index).cloned() else {
             return Box::pin(async { Err(SessionError::InvalidInput) });
         };
         let (route, timeout, keys) = (self.route.clone(), self.timeout(), keys.clone());
         Box::pin(async move {
             match route {
-                Route::Tor(tor) => ContactSession::connect_noted(tor, keys, contact, &url, timeout, &note).await,
-                Route::Direct => ContactSession::connect_direct_chat(keys, contact, &url, timeout, &note).await,
-                Route::Socks5(proxy) => ContactSession::connect_proxy_chat(keys, contact, &url, timeout, &note, proxy).await,
+                Route::Tor(tor) => RelayInbox::connect(tor, keys, audience, &url, timeout, &note).await,
+                Route::Direct => RelayInbox::connect_direct_chat(keys, audience, &url, timeout, &note).await,
+                Route::Socks5(proxy) => RelayInbox::connect_proxy_chat(keys, audience, &url, timeout, &note, proxy).await,
             }
         })
     }

@@ -51,8 +51,8 @@ pub(super) fn show(
         .map_err(|_| "display unavailable")?;
     let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)
         .map_err(|_| "profile error")?;
-    let mode = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
-    let mode = mode
+    let requests = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
+    let mode = requests
         .get("mode")
         .and_then(Value::as_str)
         .ok_or("request mode")?;
@@ -81,6 +81,16 @@ pub(super) fn show(
     fields.insert("include_grin".into(), json!(c.grin.is_some()));
     fields.insert("include_i2p".into(), json!(c.i2p.is_some()));
     fields.insert("relays".into(), json!(c.relays));
+    // It was signed before the words were written down: the owner wants the
+    // address in it, and once the words are written it goes in.
+    if personal && c.grin.is_none() && requests.get("address_due").and_then(Value::as_bool) == Some(true) {
+        fields.insert("include_grin".into(), json!(true));
+        fields.insert("address_waits".into(), json!(true));
+        if !wallet.words_due.load(std::sync::atomic::Ordering::SeqCst) {
+            fields.insert("state".into(), json!("changed"));
+            return Ok(out);
+        }
+    }
     match relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, c, &r))
     {
         Ok(true) => (),
@@ -89,6 +99,11 @@ pub(super) fn show(
             return Ok(out);
         }
         Err(_) => {
+            // all but the I2P address is as the card says; that one cannot be read now
+            let mut rest = c.clone();
+            let asleep = rest.i2p.take().is_some()
+                && relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, &rest, &r)) == Ok(true);
+            fields.insert("only_i2p_unknown".into(), json!(asleep));
             fields.insert("state".into(), json!("unavailable"));
             return Ok(out);
         }
@@ -143,6 +158,73 @@ pub(super) fn show(
     fields.insert("has_invitation".into(), json!(code.is_some()));
     fields.insert("qr_modules".into(), json!(qr.size()));
     Ok(out)
+}
+
+/// What stands between the owner and a card to give.
+pub(super) enum Mine {
+    Ready(Card),
+    /// "name": nobody has said yet how to sign it. "time": the wallet does not
+    /// know the time yet. Or a state of `show`.
+    Not(String),
+}
+
+/// The card the owner gives to a person. An outdated one is signed anew with
+/// what it said; the first one takes the name given here. The address in I2P
+/// goes in only where the owner has put it: it tells when they are online.
+pub(super) fn mine(host: &Host, wallet: &OpenWallet, name: Option<&str>) -> Result<Mine> {
+    let shown = show(host, wallet, true, None)?;
+    let state = shown.get("state").and_then(Value::as_str).ok_or("presentation")?;
+    let said = |field: &str| shown.get(field).and_then(Value::as_bool) == Some(true);
+    let (name, grin, i2p) = match state {
+        "ready" => return saved(wallet).map(Mine::Ready),
+        "unavailable" if said("only_i2p_unknown") => return saved(wallet).map(Mine::Ready),
+        "changed" => (shown.get("name").and_then(Value::as_str).ok_or("presentation")?, said("include_grin"), said("include_i2p")),
+        "missing" => match name {
+            Some(name) => (name, true, false),
+            None => return Ok(Mine::Not("name".into())),
+        },
+        other => return Ok(Mine::Not(other.into())),
+    };
+    if instant_ms(&query(wallet, "paycore.wallet.chain_status")?).is_err() {
+        return Ok(Mine::Not("time".into()));
+    }
+    let i2p = i2p && query(wallet, "host.glaux.status").and_then(|status| destination(&status)).is_ok();
+    let relays = relays(host)?.into_iter().take(3).map(str::to_owned).collect();
+    issue(host, wallet, Issue {
+        password: None, name: name.to_owned(), relays, audience: Visibility::Personal,
+        include_i2p: i2p, include_grin: grin, confirm_upgrade: false,
+    })?;
+    saved(wallet).map(Mine::Ready)
+}
+
+fn saved(wallet: &OpenWallet) -> Result<Card> {
+    let locked = wallet.contact_display.lock().map_err(|_| "display unavailable")?;
+    let draft = locked.as_ref().ok_or(super::super::vault::CLOSED)?.read(&wallet.lease)?;
+    draft.cards.get(true, wallet.network, draft.book.owner, draft.last_issue)?.ok_or("presentation")
+}
+
+/// The owner's card with a new code for one person. Each call is another
+/// person: the same link given to two would make each doubt the other.
+pub(super) fn share(host: &Host, wallet: &OpenWallet, purpose: super::super::Mark, name: Option<&str>) -> Result<Value> {
+    let requests = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
+    // Without a message key nothing is off: there is nobody to answer yet.
+    if requests.get("ready").and_then(Value::as_bool) != Some(true) {
+        return Ok(json!({"state":"nostr"}));
+    }
+    if requests.get("mode").and_then(Value::as_str) == Some("off") {
+        return Ok(json!({"state":"off"}));
+    }
+    let card = match mine(host, wallet, name)? {
+        Mine::Ready(card) => card,
+        Mine::Not(state) => return Ok(json!({"state":state})),
+    };
+    let answer = invoke(wallet, "host.chat_requests", json!({"action":"share","purpose":purpose}))?;
+    let issued = answer.get("issued").ok_or("no code")?;
+    let mut code = [0; 16];
+    hex::decode_to_slice(issued.get("code").and_then(Value::as_str).ok_or("no code")?, &mut code).map_err(|_| "code")?;
+    let (link, qr) = card.present(Some(code))?;
+    Ok(json!({"state":"ready","name":card.channels().name,"link":link,"qr_modules":qr.size(),
+        "id":issued.get("id"),"until":issued.get("until"),"lasts":issued.get("lasts")}))
 }
 
 #[test]

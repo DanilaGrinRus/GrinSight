@@ -194,8 +194,6 @@ export component SendSheet inherits Sheet {
         : @tr("The payment waits for the recipient for up to 7 days.");
     private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
         && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
-    private property <bool> known-person: root.to < ContactRoutes.rows.length
-        && PayRoute.checked(root.to, root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
     private property <string> contact-reason: root.over-tor
         ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
         : root.contact-chosen
@@ -569,10 +567,6 @@ export component SendSheet inherits Sheet {
                 enabled: !root.busy;
                 clicked => { root.over-tor = true; }
             }
-        }
-        if !root.known-person && !root.check-code-mismatch: Muted {
-            text: @tr("You have not compared the six words with this contact yet. Do it before a large payment.");
-            wrap: word-wrap;
         }
     }
     // how it goes, said in a line while the ways are folded

@@ -9,6 +9,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
             None => 7,
         };
+        // An invitation carries the address, and the words both sides compare are made with it.
+        self.core.may_receive()?;
         let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
         if p.0.contains_key("expected_route") && mailbox.status()["route"] != p.text("expected_route")? {
             return Err(bad_params("GlauxMail route changed"));
@@ -101,8 +103,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         if !self.mailboxes.running() { return Err(no_mailbox()); }
         let unavailable = |reason: String| fail(-32035, "incoming_unavailable", &reason);
-        let approval = self.approvals.iter().find(|item| item.id == id);
-        let stored_reply = if approval.is_some_and(|item| item.relay_accepted) {
+        let approval = self.approvals.iter().find(|item| item.id == id)
+            .map(|item| (item.fingerprint, item.relay_accepted));
+        // A payment given up meanwhile is not answered with the reply the
+        // transport still keeps.
+        let withdrawn = match approval {
+            Some((fingerprint, _)) => self.core.reply_withdrawn(&fingerprint),
+            // after a restart nobody remembers the request: the reply itself must be one that stands
+            None => { let s2 = self.slate_in(p)?; !self.core.reply_stands(&s2) }
+        };
+        if withdrawn {
+            return Err(CoreError::Conflict.into());
+        }
+        let stored_reply = if approval.is_some_and(|(_, accepted)| accepted) {
             Some(Published::Accepted)
         } else {
             self.mailboxes.for_reply(&id).map_err(unavailable)?.resend_reply(&id)
@@ -110,7 +123,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let outcome = match stored_reply {
             Some(o) => o,
             None => {
-                let fingerprint = approval.ok_or_else(|| unavailable("Payment needs a fresh approval".into()))?.fingerprint;
+                let fingerprint = approval.ok_or_else(|| unavailable("Payment needs a fresh approval".into()))?.0;
                 let s2 = self.slate_in(p)?;
                 self.core.check_delivery_reply(&fingerprint, &s2)?;
                 self.mailboxes.for_reply(&id).map_err(unavailable)?.reply(&id, text)
@@ -145,6 +158,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_onion_payouts(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        if p.flag("on")? { self.core.may_receive()?; }
         match (p.flag("on")?, p.flag("till")?) {
             (true, true) => self.set_till_leave()?,
             (true, false) => self.set_payouts(p.amount("min_amount")?)?,

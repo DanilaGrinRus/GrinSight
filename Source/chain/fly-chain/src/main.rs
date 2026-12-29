@@ -1200,6 +1200,7 @@ fn main() -> ExitCode {
                 Err(_) => ExitCode::FAILURE,
             }
         }
+        Some("release-update") => release_check::download::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
         // WebTunnel bridges from the Tor Project's service
         Some("moat-webtunnel") => fly_chain::moat_fetch::run(&args),

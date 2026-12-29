@@ -15,6 +15,11 @@ use std::time::{Duration, Instant};
 /// Longest handshake on an open stream.
 pub(crate) const WITHIN: Duration = Duration::from_secs(20);
 
+/// A node tells its guests apart by the IP address alone. While another wallet
+/// or node of the same address is with it, or for as long as it takes to notice
+/// that one left, it closes a new connection without a word.
+pub(crate) const CLOSED: &str = "the connection was closed";
+
 /// Close `socket` from outside, also under a read another thread waits in.
 pub(crate) fn hang_up(socket: &TcpStream) {
     let _ = socket.shutdown(Shutdown::Both);
@@ -66,7 +71,7 @@ pub(crate) fn greet(conn: TcpStream, addr: SocketAddr, work: u64, handshake: &Ha
 fn handshake_error(e: &grin_p2p::Error) -> &'static str {
     match e {
         grin_p2p::Error::GenesisMismatch { .. } => "a node of another chain",
-        grin_p2p::Error::Connection(_) | grin_p2p::Error::ConnectionClose => "the connection was closed",
+        grin_p2p::Error::Connection(_) | grin_p2p::Error::ConnectionClose => CLOSED,
         grin_p2p::Error::Timeout => "no answer in time",
         grin_p2p::Error::Serialization(_) | grin_p2p::Error::BadMessage | grin_p2p::Error::UnexpectedMessage => {
             "not a Grin node, or one this program cannot talk to"

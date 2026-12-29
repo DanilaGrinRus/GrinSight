@@ -108,6 +108,8 @@ struct Publication {
     threads: Vec<Thread>,
     waiting: Vec<IncomingRequest>,
     overflow: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -279,7 +281,10 @@ impl BoardSnapshot {
                     messages: conversation(rows)?,
                 });
             }
-            for (peer, msg) in &item.waiting {
+            // Next to more conversations than are let in now a few may wait. The
+            // file holds as many together as every version takes: the newest.
+            let room = MAX_ADMITTED.saturating_sub(item.threads.len());
+            for (peer, msg) in item.waiting.iter().skip(item.waiting.len().saturating_sub(room)) {
                 waiting.push(IncomingRequest {
                     peer: peer.clone(),
                     message: Reply::try_from(msg)?,
@@ -305,6 +310,7 @@ impl BoardSnapshot {
                 threads,
                 waiting,
                 overflow: item.overflow,
+                blocked: item.blocked.clone(),
             });
         }
         let mut favorites = Vec::new();
@@ -485,6 +491,7 @@ impl BoardSnapshot {
         for item in &self.own {
             let mut peers = BTreeSet::new();
             let mut waiting = BTreeSet::new();
+            let mut blocked = BTreeSet::new();
             if !item.draft.valid(true)
                 || !item.view.valid()
                 || !ids.insert(&item.view.id)
@@ -506,6 +513,8 @@ impl BoardSnapshot {
                         || !t.message.valid()
                         || !waiting.insert(&t.message.id)
                 })
+                || item.blocked.len() > MAX_BLOCKED
+                || !item.blocked.iter().all(|key| digest_id(key) && blocked.insert(key))
             {
                 return Err(INVALID.into());
             }
@@ -605,6 +614,7 @@ mod tests {
                 threads: BTreeMap::from([(peer, vec![message])]),
                 waiting: vec![],
                 overflow: false,
+                blocked: vec!["09".repeat(32)],
             },
         );
         Ok(src)
@@ -625,6 +635,24 @@ mod tests {
         assert!(BoardSnapshot::from_saved(&src, BTreeMap::new()).is_err(), "it may still be sent again");
         rows(&mut src, 101);
         BoardSnapshot::from_saved(&src, BTreeMap::new())?;
+        Ok(())
+    }
+
+    // Every version takes 114 together: all conversations go, and of those who
+    // wait the newest that still fit.
+    #[test]
+    fn a_transfer_takes_as_many_of_the_waiting_as_fit() -> Result<(), String> {
+        let mut src = sample()?;
+        let own = src.own.values_mut().next().ok_or(INVALID)?;
+        let first = own.threads.values().flatten().next().ok_or(INVALID)?.clone();
+        let said = |n: usize| Chat { id: format!("{n:064x}"), ..first.clone() };
+        own.threads = (0..110).map(|n| (format!("{n:064x}"), vec![said(n)])).collect();
+        own.waiting = (200..208).map(|n| (format!("{n:064x}"), said(n))).collect();
+        let snapshot = BoardSnapshot::from_saved(&src, BTreeMap::new())?;
+        let item = snapshot.own.first().ok_or(INVALID)?;
+        assert_eq!(item.threads.len(), 110);
+        let waiting: Vec<_> = item.waiting.iter().map(|w| w.peer.clone()).collect();
+        assert_eq!(waiting, (204..208).map(|n| format!("{n:064x}")).collect::<Vec<_>>());
         Ok(())
     }
 

@@ -394,7 +394,7 @@ impl Node {
         let gap = self.history_kernels.gap.as_ref()?;
         let end = gap.frontier.as_ref()?;
         (end.boundary == gap.archive && end.pending.is_empty()
-            && gap.initial.as_ref()?.closed == self.active_boundary()?.raw_excess()?)
+            && gap.initial.as_ref()?.closed == self.active_boundary()?.excess())
             .then_some(end.closed)
     }
 
@@ -428,7 +428,7 @@ impl Node {
                 && (gap.status.ready || gap.source == gap.archive
                     || matches!(self.m5_header(gap.source.height), Ok(Some(selected)) if selected == gap.source))
         }).unwrap_or_else(|| {
-            let mut gap = Gap::new(&self.history_kernels.payments.root, pair.header(), pair.raw_excess(), pair.kernels(), pair.peaks(), archive);
+            let mut gap = Gap::new(&self.history_kernels.payments.root, pair.header(), Some(pair.excess()), pair.kernels(), pair.peaks(), archive);
             if let Some(fetch) = self.fetch.as_ref().filter(|f|f.local_archive) {
                 gap.local = local::Reader::open(fetch.directory(),pair.header(),archive).ok();
                 if gap.local.is_none() {

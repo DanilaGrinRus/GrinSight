@@ -21,6 +21,8 @@ pub(crate) struct GlauxIdentity {
     people: Arc<RwLock<PersonRoutes>>,
     signing: SigningKey,
     decryption: x25519::Identity,
+    /// This wallet's own signal key, which no contact may name as its own.
+    pub(super) signal: Option<[u8; 32]>,
     pub(super) storage_key: Zeroizing<[u8; 32]>,
 }
 
@@ -65,8 +67,14 @@ impl GlauxIdentity {
             people: Arc::default(),
             signing,
             decryption,
+            signal: crate::glaux::signal::keys(root).map(|keys| keys.public),
             storage_key: keys.storage,
         })
+    }
+
+    /// The same keys with a list of people of its own.
+    pub(crate) fn apart(&self) -> Self {
+        Self { people: Arc::default(), ..self.clone() }
     }
 
     pub(crate) fn public(&self) -> String {
@@ -90,6 +98,11 @@ impl GlauxIdentity {
     /// False for a contact whose channel is switched off for now.
     pub(crate) fn channel_open(&self, key: &[u8; 32]) -> bool {
         self.route(key).is_ok()
+    }
+
+    /// Whether the key is of a person whose card was accepted, not only of an invitation.
+    pub(crate) fn is_person(&self, key: &[u8; 32]) -> bool {
+        self.route(key).is_ok_and(|route| route.is_some())
     }
 
     pub(crate) fn accepts_peer(&self, peer: &GlauxPeer) -> bool {
@@ -142,7 +155,7 @@ impl GlauxIdentity {
     pub(crate) fn recipient(&self) -> String {
         self.decryption.to_public().to_string()
     }
-    pub(super) fn key(&self) -> [u8; 32] {
+    pub(crate) fn key(&self) -> [u8; 32] {
         self.signing.verifying_key().to_bytes()
     }
 

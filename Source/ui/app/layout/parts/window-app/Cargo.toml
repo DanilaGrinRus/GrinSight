@@ -37,6 +37,7 @@ fly-ui-part-glauxsheet = { path = "../part-glauxsheet" }
 fly-ui-part-groupssheet = { path = "../part-groupssheet" }
 fly-ui-part-hiddenauthors = { path = "../part-hiddenauthors" }
 fly-ui-part-login = { path = "../part-login" }
+fly-ui-part-meetsheet = { path = "../part-meetsheet" }
 fly-ui-part-minersheet = { path = "../part-minersheet" }
 fly-ui-part-onboardingwindow = { path = "../part-onboardingwindow" }
 fly-ui-part-outputssheet = { path = "../part-outputssheet" }
@@ -54,3 +55,4 @@ fly-ui-part-walletactions = { path = "../part-walletactions" }
 fly-ui-part-walletguide = { path = "../part-walletguide" }
 fly-ui-part-wayssheet = { path = "../part-wayssheet" }
 fly-ui-part-welcomesheet = { path = "../part-welcomesheet" }
+fly-ui-part-wordsfirstsheet = { path = "../part-wordsfirstsheet" }

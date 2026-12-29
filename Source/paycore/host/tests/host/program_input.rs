@@ -216,7 +216,7 @@ fn unknown_parameter_names_are_refused_and_named() -> TestResult {
             "require_backup_confirmaton")?;
         assert_eq!(host.status()?.get_or_null("profile"), "none", "a refused creation leaves no profile");
         host.ok("host.profile.create", json!({"network":"test","password":password,"require_backup_confirmation":true}))?;
-        assert_eq!(host.kind("host.unlock", json!({"password":password}))?, "backup_pending");
+        assert_eq!(host.ok("host.unlock", json!({"password":password}))?["words_due"], true);
     }
     let tmp = Temp::new("params-connection")?;
     let mut host = Proc::start(HOST, &tmp.0, "p", None)?;

@@ -222,7 +222,7 @@ impl Node {
             // a completed archive. With a GPU point that archive would block
             // both wallet readiness and normal rolling indefinitely. Release
             // its handles and let ordinary state acquisition choose another.
-            if self.gpu_point.configured() && maturity_floor(header.height) < self.chain.start().height() {
+            if self.gpu_point.required() && maturity_floor(header.height) < self.chain.start().height() {
                 return false;
             }
             // A running follower can still build on a valid archive below a
@@ -248,7 +248,7 @@ impl Node {
     /// Wallet data must come from the selected headers and the independently
     /// checked archive. The proof journal never supplies wallet outputs.
     pub(super) fn gpu_archive_bound(&self) -> bool {
-        !self.gpu_point.configured() || self.fetch.as_ref()
+        !self.gpu_point.required() || self.fetch.as_ref()
             .is_some_and(|fetch| gpu_archive::binds_archive(&self.chain, fetch.header()))
     }
 
@@ -258,9 +258,9 @@ impl Node {
 
     /// Only used for binding a verified M6 and composing the full gate.
     pub(super) fn basis_before_range(&self) -> bool {
-        self.history_gate() && self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+        self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
             && (self.chain.net() != Net::Main || self.native_status().ready)
-            && (!self.gpu_point.pair_required() || self.kernel_status().covers(self.chain.tip().height))
+            && (!self.gpu_point.required() || self.kernel_status().covers(self.chain.tip().height))
     }
 
     pub(super) fn refresh_post_gate(&mut self) -> bool {

@@ -104,12 +104,13 @@ fn texts(args: &[impl AsRef<OsStr>]) -> io::Result<Vec<String>> {
 pub(crate) enum Started { Process(Child), Thread(Box<dyn Running>) }
 
 impl Started {
-    pub(crate) fn files(program: &Path, args: &[&OsStr], input: &Path, output: &Path) -> io::Result<Self> {
+    pub(crate) fn files(program: &Path, args: &[&OsStr], input: &Path, output: &Path, told: Option<&Path>) -> io::Result<Self> {
         let (input, output) = (std::fs::File::open(input)?, std::fs::File::create(output)?);
         if let Some(helpers) = built_in(program) {
             return helpers.start(program, texts(args)?, Box::new(input), Box::new(output)).map(Self::Thread);
         }
-        command(program).args(args).stdin(Stdio::from(input)).stdout(output).stderr(Stdio::null()).spawn().map(Self::Process)
+        let told = match told { Some(path) => Stdio::from(std::fs::File::create(path)?), None => Stdio::null() };
+        command(program).args(args).stdin(Stdio::from(input)).stdout(output).stderr(told).spawn().map(Self::Process)
     }
 
     /// Its exit code once it has ended; `Some(None)`: it was ended from outside.
@@ -223,10 +224,10 @@ pub(crate) mod fake {
         let dir = tempfile::tempdir()?;
         let (input, output) = (dir.path().join("in"), dir.path().join("out"));
         std::fs::write(&input, "peers")?;
-        let mut started = Started::files(&program, &[OsStr::new("probe-node")], &input, &output)?;
+        let mut started = Started::files(&program, &[OsStr::new("probe-node")], &input, &output, None)?;
         assert_eq!(started.ended()?, Some(Some(0)));
         assert_eq!(std::fs::read_to_string(&output)?, "probe-node|peers");
-        assert_eq!(Started::files(&program, &[], &input, &output)?.ended()?, Some(Some(3)), "the code of a bridge program that failed");
+        assert_eq!(Started::files(&program, &[], &input, &output, None)?.ended()?, Some(Some(3)), "the code of a bridge program that failed");
         Ok(())
     }
 

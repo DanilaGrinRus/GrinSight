@@ -645,10 +645,15 @@ struct IncomingView: View {
             Line(L("From"), incoming.name?.text ?? L("Sender unverified"))
             Hint(addressNote)
             if let address = incoming.address { AddressView(address: address) }
+            if session.wordsDue { Hint(L("The payment waits. First write down the words that bring your money back.")) }
             Hint(L("Accepting costs nothing. The money arrives when the sender confirms the payment and it is in a block."))
             ErrorLine(text: error)
             Row {
-                WorkButton(L("Accept")) { await accept() }
+                if session.wordsDue {
+                    Button(L("Write down the words")) { session.sheet = .receive }.buttonStyle(.main)
+                } else {
+                    WorkButton(L("Accept")) { await accept() }
+                }
                 if let approval { WorkButton(L("Decline"), prominent: false) { await decline(approval) } }
             }
         }

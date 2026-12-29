@@ -7,9 +7,8 @@ pub(crate) struct Summary {
     origin: String,
     retired_points: String,
     reason: String,
-    gpu_replay_height: Option<u64>,
-    gpu_catchup: Option<(u64, u64)>,
-    gpu_header_gap: Option<(u64, u64)>,
+    /// What keeps the point from being in force, and its block.
+    point_waits: Option<(PointState, Option<u64>)>,
     gpu_wait_detail: Option<String>,
     pub(crate) gpu_storage_failure: Option<bool>,
     pub(crate) archive_storage_failure: Option<bool>,
@@ -19,19 +18,51 @@ pub(crate) struct Summary {
     restarted: bool,
     waypoint: Option<(String, u64)>,
     sampled_history: Option<(u32, u16)>,
-    /// The height the zero-knowledge proof of the header history
-    /// reaches, and whether the selected chain was already matched with it.
-    gpu_proof: Option<(u64, bool)>,
+    /// The block of the point in force on the selected chain.
+    gpu_proof: Option<u64>,
     coverage: Option<coverage::Coverage>,
     receipt: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PointState {
+    Missing,
+    Headers,
+    Clock,
+    Branch,
+    Gap,
+}
+
+impl PointState {
+    fn read(state: &str) -> Option<Self> {
+        Some(match state {
+            "missing" => Self::Missing,
+            "catching_up" => Self::Headers,
+            "ahead_of_clock" => Self::Clock,
+            "other_branch" => Self::Branch,
+            "awaiting_overlap" => Self::Gap,
+            _ => return None,
+        })
+    }
+
+    /// The same words as after a file was chosen.
+    fn code(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Headers => "waiting_headers",
+            Self::Clock => "ahead_of_clock",
+            Self::Branch => "other_branch",
+            Self::Gap => "below_start",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Sampled,
     Extended,
-    /// The ZeroRisk receipt itself, a `.gspoint` file
-    Gspoint,
+    /// The point of the chain itself, a `.gszkr` file
+    Point,
 }
 
 impl Kind {
@@ -39,7 +70,7 @@ impl Kind {
         match value {
             "sampled" => Some(Self::Sampled),
             "extended" => Some(Self::Extended),
-            "gspoint" => Some(Self::Gspoint),
+            "gszkr" => Some(Self::Point),
             _ => None,
         }
     }
@@ -53,7 +84,7 @@ impl Kind {
                 "Extension of the starting point",
                 "Продолжение стартовой точки",
             ),
-            Self::Gspoint => tr("ZeroRisk point", "Точка ZeroRisk"),
+            Self::Point => tr("Point of the chain", "Точка цепи"),
         }
     }
 }
@@ -89,7 +120,7 @@ impl Summary {
             // The timestamp is optional after pruning the receipt header.
             receipt: v.get("height").and_then(Value::as_u64).filter(|height| {
                 reason.is_empty() && *height > 0
-                    && v.get("export_kind").and_then(Value::as_str) == Some("gspoint")
+                    && v.get("export_kind").and_then(Value::as_str) == Some("gszkr")
                     && v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")
                     && v.pointer("/gpu_point/proof_height").and_then(Value::as_u64) == Some(*height)
             }),
@@ -100,22 +131,13 @@ impl Summary {
                 .into(),
             retired_points: v.get("retired_points").and_then(Value::as_str).unwrap_or_default().into(),
             reason: reason.into(),
-            gpu_catchup: v.pointer("/gpu_point/selected_height").and_then(Value::as_u64)
-                .zip(v.pointer("/gpu_point/anchor_height").and_then(Value::as_u64))
-                .filter(|(selected, anchor)| selected < anchor &&
-                    v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("catching_up")),
-            gpu_header_gap: v.pointer("/gpu_point/anchor_height").and_then(Value::as_u64)
-                .zip(v.pointer("/gpu_point/selected_start_height").and_then(Value::as_u64))
-                .filter(|(anchor, first)| anchor < first &&
-                    v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("awaiting_overlap")),
-            gpu_replay_height: v.pointer("/gpu_point/height").and_then(Value::as_u64)
-                .filter(|_| v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("replaying")),
+            point_waits: v.pointer("/gpu_point/state").and_then(Value::as_str).and_then(PointState::read)
+                .map(|state| (state, v.pointer("/gpu_point/waiting_height").and_then(Value::as_u64))),
             gpu_wait_detail: v.pointer("/gpu_point/error").and_then(Value::as_str)
-                .filter(|_| v.pointer("/gpu_point/kernel_history_needed").and_then(Value::as_u64).is_none())
                 .filter(|detail| !detail.is_empty()).map(str::to_owned),
             gpu_storage_failure: match (v.pointer("/gpu_point/state").and_then(Value::as_str), v.pointer("/gpu_point/error_kind")) {
                 (Some("error"), Some(kind)) if kind.as_str() == Some("storage") => Some(true),
-                (Some("current" | "advancing" | "rebasing" | "catching_up" | "awaiting_overlap" | "checking"), Some(Value::Null)) => Some(false),
+                (Some("current" | "catching_up" | "awaiting_overlap" | "ahead_of_clock" | "other_branch" | "missing"), Some(Value::Null)) => Some(false),
                 _ => None,
             },
             archive_storage_failure: v.get("archive_storage_error").and_then(Value::as_bool),
@@ -136,38 +158,25 @@ impl Summary {
                 .into(),
             restarted: v.pointer("/transfer/restarted").and_then(Value::as_bool).unwrap_or(false),
             sampled_history,
-            gpu_proof: v.pointer("/gpu_point/proof_height").and_then(Value::as_u64).and_then(|height| {
-                match v.pointer("/gpu_point/state").and_then(Value::as_str)? {
-                    "current" | "advancing" | "rebasing" => Some((height, true)),
-                    "checking" => Some((height, false)),
-                    _ => None,
-                }
-            }),
+            gpu_proof: v.pointer("/gpu_point/proof_height").and_then(Value::as_u64)
+                .filter(|_| v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")),
         }
     }
 
     /// The block the zero-knowledge proof reaches, once the wallet's chain
     /// was matched with it.
     pub(crate) fn proved_height(&self) -> Option<u64> {
-        self.gpu_proof.filter(|(_, matched)| *matched).map(|(height, _)| height)
+        self.gpu_proof
     }
 
     /// What the history before the starting point rests on, when the
     /// program carries the zero-knowledge proof of it.
     pub(crate) fn proof_words(&self) -> Option<(String, i32)> {
-        let (height, matched) = self.gpu_proof?;
-        let height = crate::sync::spaced(height);
-        Some(if matched {
-            (fill(tr(
-                "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block.",
-                "Заголовки от первого блока до блока {} покрыты доказательством с нулевым разглашением (RISC Zero). Кошелёк проверил его на этом устройстве, и его цепь проходит через этот блок.",
-            ), &[&height]), 1)
-        } else {
-            (fill(tr(
-                "Matching the chain with the zero-knowledge proof up to block {}.",
-                "Сверяем цепь с доказательством с нулевым разглашением до блока {}.",
-            ), &[&height]), 0)
-        })
+        let height = crate::sync::spaced(self.gpu_proof?);
+        Some((fill(tr(
+            "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block.",
+            "Заголовки от первого блока до блока {} покрыты доказательством с нулевым разглашением (RISC Zero). Кошелёк проверил его на этом устройстве, и его цепь проходит через этот блок.",
+        ), &[&height]), 1))
     }
 
     pub(crate) fn sampled_history_words(&self) -> Option<String> {
@@ -227,28 +236,16 @@ impl Summary {
             );
         }
         if self.reason == "gpu_rejected" {
-            let title = tr("Could not open the verified ZeroRisk point. Check access to the files or restore the point file.",
-                "Не удалось открыть проверенную точку ZeroRisk. Проверьте доступ к файлам или восстановите файл точки.");
+            let title = tr("The points of this wallet cannot be read. Check access to the files.",
+                "Не удалось прочитать точки этого кошелька. Проверьте доступ к файлам.");
             return match &self.gpu_wait_detail {
                 Some(detail) => format!("{title} {detail}"),
                 None => title.to_owned(),
             };
         }
         if self.reason == "gpu_pending" {
-            if let Some((selected, anchor)) = self.gpu_catchup {
-                return fill(tr("Checking headers up to the saved ZeroRisk anchor. Block {} of {}.",
-                    "Проверяем заголовки до сохранённого якоря ZeroRisk. Блок {} из {}."),
-                    &[&crate::sync::spaced(selected), &crate::sync::spaced(anchor)]);
-            }
-            if let Some(note) = self.header_gap_note() {
-                return note;
-            }
-            if let Some(height) = self.gpu_replay_height {
-                return fill(tr("Checking the saved ZeroRisk anchor at block {}.",
-                    "Проверяем сохранённый якорь ZeroRisk на блоке {}."), &[&crate::sync::spaced(height)]);
-            }
-            let mut note = tr("Waiting to open the verified ZeroRisk point.",
-                "Ожидаем открытия проверенной точки ZeroRisk.").to_owned();
+            let mut note = tr("Waiting to read the points of this wallet.",
+                "Ждём чтения точек этого кошелька.").to_owned();
             if let Some(detail) = &self.gpu_wait_detail {
                 note.push(' ');
                 note.push_str(detail);
@@ -280,25 +277,18 @@ impl Summary {
         .into()
     }
 
-    fn header_gap_note(&self) -> Option<String> {
-        let (anchor, first) = self.gpu_header_gap?;
-        Some(fill(tr(
-            "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers.",
-            "Якорь ZeroRisk находится на блоке {}. Сохранённые заголовки начинаются с блока {}. Загрузите более свежую проверенную точку с общей историей.",
-        ), &[&crate::sync::spaced(anchor), &crate::sync::spaced(first)]))
+    fn point_note(&self) -> Option<(String, i32)> {
+        let (state, height) = self.point_waits?;
+        Some(crate::live::gszkr::point_words(state.code(), height))
     }
 
     pub(crate) fn kernels_cover(&self, tip: Option<u64>) -> bool {
         self.coverage.as_ref().is_none_or(|info| info.covers(tip))
     }
 
-    fn can_export_pair(&self) -> bool {
-        self.receipt.zip(self.coverage.as_ref()).is_some_and(|(height, info)| info.legacy_export(height))
-    }
-
-    fn history_export(&self) -> Option<u64> {
-        self.receipt?;
-        self.coverage.as_ref()?.history_export()
+    /// The point that can be saved, in force and in balance.
+    fn point_export(&self) -> Option<u64> {
+        self.receipt.filter(|height| self.coverage.as_ref().and_then(|c| c.point_export()) == Some(*height))
     }
 
     pub(crate) fn rows(&self) -> Vec<crate::sync::Row> {
@@ -306,11 +296,10 @@ impl Summary {
         if let Some(info) = &self.coverage {
             info.rows(&mut rows);
         }
-        if self.gpu_header_gap.is_some() || matches!(self.reason.as_str(), "gpu_pending" | "gpu_rejected") {
-            rows.push(crate::sync::Row {
-                label: "ZeroRisk".into(), value: self.header_gap_note().unwrap_or_else(|| self.note()),
-                tone: if self.gpu_replay_height.is_some() || self.gpu_catchup.is_some() { 0 } else { 2 },
-            });
+        if let Some((value, tone)) = self.point_note() {
+            rows.push(crate::sync::Row { label: tr("Point of the chain", "Точка цепи").into(), value, tone });
+        } else if matches!(self.reason.as_str(), "gpu_pending" | "gpu_rejected") {
+            rows.push(crate::sync::Row { label: tr("Point of the chain", "Точка цепи").into(), value: self.note(), tone: 2 });
         }
         if self.restarted {
             rows.push(crate::sync::Row {
@@ -363,10 +352,7 @@ impl Summary {
 }
 
 pub(crate) fn show_status(app: &App, info: &Summary) {
-    app.set_zerorisk_height(info.receipt.map(|height| height.to_string()).unwrap_or_default().into());
-    app.set_zerorisk_pair(info.can_export_pair());
-    app.set_zerorisk_range(info.receipt.is_some() && info.coverage.as_ref().is_some_and(|c| c.range_export()));
-    app.set_zerorisk_history(info.history_export().map(|h| h.to_string()).unwrap_or_default().into());
+    app.set_point_height(info.point_export().map(|height| height.to_string()).unwrap_or_default().into());
     app.set_checkpoint_has_waypoint(info.waypoint.is_some());
     app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
     app.set_checkpoint_can_retry(info.transfer == "retry");
@@ -385,12 +371,21 @@ pub(crate) fn show_status(app: &App, info: &Summary) {
 mod tests {
     use super::*;
 
+    fn whole() -> Value {
+        json!({"height":4169700,"created":1767000000,"export_kind":"gszkr",
+            "gpu_point":{"state":"current","proof_height":4169700,"pair_height":4169700,"pair_required":true,"selected_height":4169710,
+                "m5":{"required":true,"height":4169700,"phase":"ready","reason":"ready","verified_height":4169710,
+                    "kernels":6509000,"archive_height":4167360,"excess_height":4169700,
+                    "sum_height":4169710,"carried_excess_height":4169710,
+                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}})
+    }
+
     #[test]
-    fn m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages() -> Result<(), Box<dyn std::error::Error>> {
-        const NAME: &str = "live::checkpoint::summary::tests::m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages";
+    fn the_sheet_shows_the_point_and_the_blocks_after_it_in_both_languages() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "live::checkpoint::summary::tests::the_sheet_shows_the_point_and_the_blocks_after_it_in_both_languages";
         // Slint and Rust locale are process-wide. Isolate this rendering
         // test from readers of the default English language.
-        const CHILD: &str = "GRINSIGHT_M51_RENDER_TEST";
+        const CHILD: &str = "GRINSIGHT_POINT_RENDER_TEST";
         if std::env::var_os(CHILD).is_none() {
             let run = std::process::Command::new(std::env::current_exe()?)
                 .args(["--exact", NAME, "--nocapture"]).env(CHILD, "1").output()?;
@@ -400,147 +395,71 @@ mod tests {
         }
         let window = crate::keys_tests::window()?;
         let app = App::new()?;
-        let status = json!({"height":4149868,"export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
-                "proof_kind":"m3_m5","pair_required":true,"pair_height":4149868,
-                "kernel_history_required":true,"kernel_history_height":4149868,"kernel_history_error":null,
-                "m5":{"required":true,"height":4149868,"phase":"ready","verified_height":4149869,
-                    "kernels":6487075,"archive_height":4146480,"excess_height":4149868,
-                    "sum_height":4149869,"carried_excess_height":4149869,
-                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}},
-            "ranges":{"required":true,"ready":true,"receipt_height":4149868}});
-        let summary = Summary::read(&status);
-        assert_eq!(summary.history_export(), Some(4149868));
-        assert!(!summary.can_export_pair());
+        let summary = Summary::read(&whole());
         app.set_live(true);
         app.set_page(1);
-        app.set_zerorisk_import(true);
+        app.set_point_import(true);
         app.set_sheet(15);
         app.show()?;
         window.set_size(slint::PhysicalSize::new(870, 1040));
-        for lang in ["en","ru"] {
+        for (lang, label) in [("en", "Point of the chain"), ("ru", "Точка цепи")] {
             crate::set_language(&app, lang);
             show_status(&app, &summary);
+            assert_eq!(app.get_point_height().as_str(), "4169700");
             let rows = summary.rows();
-            let label = if lang == "ru" { "История корней ядер проверена до блока 4 149 868" }
-                else { "Kernel root history verified through block 4 149 868" };
-            assert!(rows.iter().any(|row| row.label.starts_with("M5.1 · ") && row.value == label));
-            assert!(rows.iter().any(|row| row.value == "1 / 1"));
+            assert!(rows.iter().any(|row| row.label == label && row.value == "4 169 700" && row.tone == 1));
+            assert!(rows.iter().any(|row| row.value == "10 / 10"));
             app.set_sync_rows(model(rows.into_iter().map(|row| crate::ui::SyncRow {
                 label: row.label.into(), value: row.value.into(), tone: row.tone,
             }).collect()));
-            assert!(!app.get_verified_good());
             if let Some(dir) = std::env::var_os("GRINSIGHT_M51_SHOTS") {
-                crate::snapshot::draw(&window, &Path::new(&dir).join(format!("m51-fixture-{lang}.bmp")))?;
+                crate::snapshot::draw(&window, &Path::new(&dir).join(format!("point-{lang}.bmp")))?;
             }
         }
         Ok(())
     }
 
     #[test]
-    fn gszkr_046_verified_bundle_exports_without_claiming_local_m6_or_readiness() {
-        let mut status = json!({"height":4149868,"export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149904,
-                "proof_kind":"m3_m5","pair_required":true,"pair_height":4149903,
-                "kernel_history_required":false,"kernel_history_height":4149903,"kernel_history_error":null,
-                "bundle_height":4149903,"bundle_status":"waiting","bundle_reason":"m6_before_archive",
-                "m5":{"required":true,"height":4149903,"phase":"ready","verified_height":4149904,
-                    "kernels":6487111,"sum_height":4149904,"carried_excess_height":4149904,
-                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}},
-            "ranges":{"required":true,"ready":false,"receipt_height":null,"reason":"m6_before_archive"}});
-        let view = Summary::read(&status);
-        assert_eq!(view.history_export(), Some(4149903));
-        assert!(view.coverage.as_ref().unwrap().range_export());
-        assert!(!view.kernels_cover(Some(4149904)));
-        let rows = view.rows();
-        assert!(rows.iter().any(|row| row.label == "GSZKR 0.4.6–0.4.8"));
-        for code in ["M3 · ", "M5 · ", "M5.1 · ", "M6 · "] {
-            assert!(rows.iter().any(|row| row.label.starts_with(code)));
+    fn a_point_is_offered_only_in_force_and_in_balance() {
+        let good = Summary::read(&whole());
+        assert_eq!(good.point_export(), Some(4169700));
+        assert!(good.kernels_cover(Some(4169710)) && !good.kernels_cover(Some(4169711)));
+        for (at, bad) in [
+            ("/export_kind", json!("gspoint")), ("/height", json!(4169701)), ("/export_reason", json!("unconfirmed")),
+            ("/gpu_point/state", json!("catching_up")), ("/gpu_point/pair_height", json!(4169701)),
+            ("/gpu_point/m5/phase", json!("checking")), ("/gpu_point/m5/verified_height", json!(4169709)),
+            ("/gpu_point/m5/height", json!(4149868)), ("/gpu_point/m5/sum_status", json!("waiting")),
+            ("/gpu_point/m5/sum_height", json!(4169709)), ("/gpu_point/m5/carried_excess_height", json!(4169700)),
+            ("/gpu_point/m5/sum_hash", json!("b".repeat(64))), ("/gpu_point/m5/sum_hash", Value::Null),
+            ("/gpu_point/m5", Value::Null),
+        ] {
+            let mut status = whole();
+            status["export_reason"] = json!("");
+            if let Some(old) = status.pointer_mut(at) { *old = bad; }
+            assert_eq!(Summary::read(&status).point_export(), None, "{at}");
+            if at.starts_with("/gpu_point") {
+                assert!(!Summary::read(&status).kernels_cover(Some(4169710)), "{at}");
+            }
         }
-        assert!(rows.iter().any(|r| r.label.starts_with("M3 · ") && r.value == "4 149 903"));
-        assert!(rows.iter().any(|r| r.label.starts_with("M6 · ") && r.value.contains("4 149 903") && r.tone == 0));
-        assert!(rows.iter().any(|r| r.label == tr("Active range proof", "Действующее доказательство диапазонов") && r.value == "—"));
-        status["gpu_point"]["bundle_height"] = json!(4149902);
-        assert!(!Summary::read(&status).coverage.unwrap().range_export());
-        let damaged = Summary::read(&json!({"export_reason":"gpu_rejected","gpu_point":{
-            "state":"error","kernel_history_needed":4149903,"error":"private.example"
-        }}));
-        assert!(!damaged.kernels_cover(Some(4149904)));
-        assert!(damaged.rows().iter().any(|r| r.tone == 2 && r.value.contains("4 149 903")
-            && r.value.contains(".gsz") && r.value.contains(".gsk51")));
-        assert!(!damaged.rows().iter().any(|r| r.value.contains("private.example")));
     }
 
     #[test]
-    fn m51_follows_the_active_pair_and_reports_the_tail_separately() {
-        let mut status = json!({"height":100,"export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":100,"selected_height":130,
-                "proof_kind":"m3_m5","pair_required":true,"pair_height":120,
-                "kernel_history_required":true,"kernel_history_height":120,"kernel_history_error":null,
-                "m5":{"required":true,"height":120,"phase":"checking","verified_height":123,
-                    "kernels":400,"sum_height":130,"carried_excess_height":130,
-                    "sum_status":"verified","sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
-        let partial = Summary::read(&status);
-        assert!(!partial.kernels_cover(Some(130)));
-        assert!(partial.history_export().is_none());
-        assert!(partial.rows().iter().any(|r| r.label.starts_with("M5.1 · ") && r.value.ends_with("120")));
-        assert!(partial.rows().iter().any(|r| r.value == "3 / 10"));
-        status["gpu_point"]["m5"]["phase"] = json!("ready");
-        status["gpu_point"]["m5"]["verified_height"] = json!(130);
-        let ready = Summary::read(&status);
-        assert!(ready.kernels_cover(Some(130)));
-        assert_eq!(ready.history_export(), Some(120));
-        for (height, allowed) in [(None, false), (Some(100), false), (Some(120), true)] {
-            let mut offered = status.clone();
-            offered["ranges"] = json!({"required":true,"ready":true,"receipt_height":height});
-            let view = Summary::read(&offered);
-            assert_eq!(view.coverage.as_ref().unwrap().range_export(), allowed);
-        }
-        assert!(!ready.can_export_pair());
-        for (key,value) in [("kernel_history_height", Value::Null), ("kernel_history_height", json!(100)),
-            ("pair_height", json!(110)), ("kernel_history_error", json!("private diagnostic")),
-            ("proof_kind", json!("awaiting_pair_overlap"))] {
-            let mut bad = status.clone();
-            bad["gpu_point"][key] = value;
-            let model = Summary::read(&bad);
-            assert!(!model.kernels_cover(Some(130)));
-            assert!(model.history_export().is_none());
-            assert!(!model.rows().iter().any(|r| r.value.contains("private diagnostic")));
-        }
-        status["gpu_point"] = json!({"state":"error","kernel_history_required":true,
-            "kernel_history_height":null,"kernel_history_error":"history_required"});
-        let blocked = Summary::read(&status);
-        assert!(!blocked.kernels_cover(Some(130)));
-        assert!(blocked.rows().iter().any(|r| r.label.starts_with("M5.1 · ") && r.value.contains(".gsk51")));
-    }
-
-    #[test]
-    fn m5_displays_receipt_archive_tip_and_excess_independently() {
-        let mut status = json!({"height":4149868, "created":null, "export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,
-                "m5":{"phase":"ready","required":true,"height":4149868,"verified_height":4149869,
-                      "kernels":6487075,"archive_height":4146480,"excess_height":4149868,"reason":"ready",
-                      "sum_height":4149869,"carried_excess_height":4149869,"sum_status":"verified",
-                      "sum_hash":"a".repeat(64),"selected_hash":"a".repeat(64)}}});
-        let model = Summary::read(&status);
-        assert!(model.can_export_pair());
-        assert!(model.history_export().is_none());
-        assert!(!model.rows().iter().any(|r| r.label.starts_with("M5.1 · ")));
-        assert!(model.kernels_cover(Some(4149869)));
-        let rows = model.rows();
+    fn the_details_name_the_point_the_archive_the_tip_and_the_sums() {
+        let status = whole();
+        let rows = Summary::read(&status).rows();
         for (label, value) in [
-            ("M3 · Proof through block", "4 149 868"), ("Kernels checked through", "4 149 869"),
-            ("Checked kernels", "6 487 075"), ("Excess sum through", "4 149 868"),
-            ("Archive", "4 146 480"), ("Network tip", "4 149 869"),
+            ("Point of the chain", "4 169 700"), ("Kernels checked through", "4 169 710"),
+            ("Checked kernels", "6 509 000"), ("Excess sum through", "4 169 700"),
+            ("Archive", "4 167 360"), ("Network tip", "4 169 710"),
         ] {
             assert!(rows.iter().any(|r| r.label == label && r.value == value), "{label}");
         }
         // the range row says what was checked, and why when it was not
         for (local, proof, newer) in [
-            (json!({"stage":"verified","reason":null,"r":4149868,"a":4152240}), "4 149 868",
-                Some("Verified on this device through block 4 152 240")),
-            (json!({"stage":"segments","reason":null,"r":4149868,"a":4152240}), "Not verified", Some("Checking on this device…")),
-            (json!({"stage":"waiting","reason":null,"r":4149868,"a":4152240}), "Not verified", Some("Not verified: waiting for a newer archive of the chain")),
+            (json!({"stage":"verified","reason":null,"r":4169700,"a":4172000}), "4 169 700",
+                Some("Verified on this device through block 4 172 000")),
+            (json!({"stage":"segments","reason":null,"r":4169700,"a":4172000}), "Not verified", Some("Checking on this device…")),
+            (json!({"stage":"waiting","reason":null,"r":4169700,"a":4172000}), "Not verified", Some("Not verified: waiting for a newer archive of the chain")),
             (json!({"stage":"inactive","reason":"m6_tail_unavailable"}), "Not verified",
                 Some("Not verified: the built-in proof is out of date. Update the wallet.")),
             (json!({"stage":"refused","reason":"m6_native_proof"}), "Not verified", Some("A range proof did not pass the check")),
@@ -551,95 +470,47 @@ mod tests {
             status["ranges"] = json!({"required":false,"ready":true,"receipt_height":null,"local_m6":local});
             let rows = Summary::read(&status).rows();
             let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.as_str());
-            assert_eq!(value("M6 · Range proof at block"), Some(proof));
+            assert_eq!(value("Range proof at block"), Some(proof));
             assert_eq!(value("Outputs newer than the proof"), newer);
         }
-        let mut pending = status.clone();
-        pending["ranges"] = json!({"required":true,"ready":false,"receipt_height":null});
-        assert!(!Summary::read(&pending).kernels_cover(Some(4149869)));
-        let mut partial = status.clone();
-        partial["native_history"] = json!({"required":true,"complete":false,"roots_height":1604});
-        assert!(!Summary::read(&partial).kernels_cover(Some(4149869)));
-        for (key, bad) in [
-            ("sum_hash", json!("b".repeat(64))),
-            ("sum_status", json!("waiting")),
-            ("sum_height", json!(4149868)),
-            ("carried_excess_height", json!(4149868)),
-            ("sum_hash", Value::Null),
-        ] {
-            let mut damaged = status.clone();
-            damaged["gpu_point"]["m5"][key] = bad;
-            let view = Summary::read(&damaged);
-            assert!(!view.kernels_cover(Some(4149869)));
-            assert!(!view.can_export_pair());
+        for (field, bad) in [("ranges", json!({"required":true,"ready":false,"receipt_height":null})),
+            ("native_history", json!({"required":true,"complete":false,"roots_height":1604}))] {
+            let mut pending = status.clone();
+            pending[field] = bad;
+            assert!(!Summary::read(&pending).kernels_cover(Some(4169710)), "{field}");
         }
-        status["gpu_point"]["m5"]["height"] = json!(4134220);
-        assert!(!Summary::read(&status).can_export_pair());
-        status["gpu_point"]["m5"] = json!({"phase":"legacy","required":false,"reason":"m3_only"});
-        let legacy = Summary::read(&status);
-        assert_eq!(legacy.receipt, Some(4149868));
-        assert!(!legacy.can_export_pair());
-        assert!(legacy.kernels_cover(Some(4149869)));
-        assert!(legacy.rows().iter().any(|r| r.value.contains("Block headers only")));
-    }
-
-    #[test]
-    fn missing_or_conflicting_m5_cannot_downgrade_a_mandatory_profile() {
-        let mut status = json!({"height":100, "export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":100,"selected_height":104,
-                "proof_kind":"m3_m5","pair_required":true,"pair_height":100}});
-        assert!(!Summary::read(&status).kernels_cover(Some(104)));
-        status["gpu_point"]["m5"] = json!({"phase":"legacy","required":false});
-        assert!(!Summary::read(&status).kernels_cover(Some(104)));
-        status["gpu_point"]["m5"] = json!({"phase":"ready","required":true,"height":100,
-            "verified_height":104,"kernels":240});
-        // A legacy "ready" report lacks proof that U/K reached the selected tip.
-        assert!(!Summary::read(&status).can_export_pair());
-        assert!(!Summary::read(&status).kernels_cover(Some(104)));
-        status["gpu_point"]["m5"]["sum_status"] = json!("verified");
-        status["gpu_point"]["m5"]["sum_height"] = json!(104);
-        status["gpu_point"]["m5"]["carried_excess_height"] = json!(104);
-        status["gpu_point"]["m5"]["sum_hash"] = json!("a".repeat(64));
-        status["gpu_point"]["m5"]["selected_hash"] = json!("a".repeat(64));
-        assert!(Summary::read(&status).can_export_pair());
-        status["gpu_point"]["pair_height"] = json!(101);
-        assert!(!Summary::read(&status).can_export_pair());
-        assert!(!Summary::read(&status).kernels_cover(Some(104)));
-    }
-
-    #[test]
-    fn incomplete_kernel_coverage_never_implies_a_verified_tip() {
-        let mut status = json!({"height":100, "export_kind":"gspoint",
-            "gpu_point":{"state":"current","proof_height":100,"selected_height":104,
-                "m5":{"phase":"ready","required":true,"height":100,"verified_height":103,
-                      "kernels":240,"archive_height":102,"excess_height":104,"reason":"ready"}}});
-        let stale = Summary::read(&status);
-        assert!(!stale.can_export_pair());
-        assert!(!stale.kernels_cover(Some(104)));
-        assert!(!stale.rows().iter().any(|r| r.label == "Excess sum through"));
         for (phase, reason, message) in [("checking", "m5_segments", "Checking archive segments"),
             ("waiting", "waiting_headers", "Waiting for headers"),
             ("blocked", "m5_signature", "Kernel verification failed"),
-            ("blocked", "private diagnostic", "The proof pair is unverified")] {
+            ("blocked", "private diagnostic", "The point is not verified yet")] {
+            let mut status = status.clone();
             status["gpu_point"]["m5"]["phase"] = json!(phase);
             status["gpu_point"]["m5"]["reason"] = json!(reason);
-            let model = Summary::read(&status);
-            assert!(!model.can_export_pair());
-            assert!(!model.kernels_cover(Some(104)));
-            assert!(model.rows().iter().any(|r| r.label.starts_with("M5 · ") && r.value.contains(message)));
+            let rows = Summary::read(&status).rows();
+            assert!(rows.iter().any(|r| r.label == "Transaction kernels" && r.value.contains(message)), "{reason}");
+            assert!(!rows.iter().any(|r| r.value.contains("private")));
+        }
+    }
+
+    #[test]
+    fn a_point_that_waits_says_for_what() {
+        for (state, code, tone) in [("missing", "missing", 2), ("catching_up", "waiting_headers", 0), ("ahead_of_clock", "ahead_of_clock", 2),
+            ("other_branch", "other_branch", 2), ("awaiting_overlap", "below_start", 0)] {
+            let info = Summary::read(&json!({"gpu_point":{"state":state,"pair_required":true,"waiting_height":4169700}}));
+            let words = crate::live::gszkr::point_words(code, Some(4169700));
+            assert_eq!(words.1, tone);
+            assert!(info.rows().iter().any(|r| r.label == "Point of the chain" && r.value == words.0 && r.tone == tone), "{state}");
+            assert!(!info.kernels_cover(Some(1)) && info.point_export().is_none() && info.proof_words().is_none());
         }
     }
 
     #[test]
     fn the_zero_knowledge_proof_is_said_once_the_chain_matches_it() {
-        let current = Summary::read(&json!({"gpu_point":{"state":"current","proof_height":4134220,"anchor_height":4137000}}));
+        let current = Summary::read(&json!({"gpu_point":{"state":"current","proof_height":4134220}}));
         assert_eq!(current.proved_height(), Some(4134220));
         let (words, tone) = current.proof_words().unwrap_or_default();
         assert!(words.contains("4 134 220") && words.contains("RISC Zero") && tone == 1, "{words}");
-        let checking = Summary::read(&json!({"gpu_point":{"state":"checking","proof_height":4134220}}));
-        assert_eq!(checking.proved_height(), None);
-        assert_eq!(checking.proof_words().map(|(_, tone)| tone), Some(0));
-        for state in ["absent", "error", "catching_up", "awaiting_overlap", "replaying"] {
+        for state in ["absent", "error", "catching_up", "awaiting_overlap", "missing"] {
             let other = Summary::read(&json!({"gpu_point":{"state":state,"proof_height":4134220}}));
             assert!(other.proof_words().is_none(), "{state}");
         }
@@ -655,37 +526,14 @@ mod tests {
     }
 
     #[test]
-    fn gpu_startup_reports_the_checked_height_or_storage_reason() {
-        let catching_up = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_pending",
-            "gpu_point":{"state":"catching_up","selected_height":32,"anchor_height":48}}));
-        let rows = catching_up.rows();
-        assert!(rows.iter().any(|row| row.label == "ZeroRisk" && row.tone == 0
-            && row.value.contains("32") && row.value.contains("48")));
-        assert!(!catching_up.permits_own_point());
-        let reading = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_pending",
-            "gpu_point":{"state":"replaying","height":415}}));
-        assert!(reading.rows().iter().any(|row| row.value.contains("415") && row.value.contains("ZeroRisk")));
-        let waiting = Summary::read(&json!({"export_reason":"gpu_pending",
+    fn a_start_that_waits_for_the_files_or_cannot_read_them_says_so() {
+        let waiting = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_pending",
             "gpu_point":{"state":"waiting","error":"locked"}}));
-        assert!(waiting.note().contains("locked"));
-        assert!(!waiting.permits_own_point());
-        let failed = Summary::read(&json!({"origin":"gpu_point", "export_reason":"gpu_rejected",
-            "gpu_point":{"state":"error","error":"both point files are missing"}}));
-        assert!(failed.rows().iter().any(|r| r.label == "ZeroRisk" && r.value.contains("both point files are missing")));
+        assert!(waiting.note().contains("locked") && !waiting.permits_own_point());
+        let failed = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_rejected",
+            "gpu_point":{"state":"error","error":"no access"}}));
+        assert!(failed.rows().iter().any(|r| r.label == "Point of the chain" && r.tone == 2 && r.value.contains("no access")));
         assert!(!failed.permits_own_point());
-    }
-
-    #[test]
-    fn disjoint_gpu_history_has_an_action_even_when_checkpoint_export_is_available() -> Result<(), &'static str> {
-        let mut status = json!({"export_kind":"extended", "height":750, "created":86400,
-            "gpu_point":{"state":"awaiting_overlap","anchor_height":40,"selected_start_height":720}});
-        let model = Summary::read(&status);
-        assert_eq!(model.export_height(), Some(750));
-        assert!(model.rows().iter().any(|r| r.label == "ZeroRisk" && r.tone == 2 &&
-            r.value.contains("40") && r.value.contains("720") && r.value.contains("Load")));
-        *status.pointer_mut("/gpu_point/selected_start_height").ok_or("missing test height")? = json!(20);
-        assert!(!Summary::read(&status).rows().iter().any(|r| r.label == "ZeroRisk"));
-        Ok(())
     }
 
     #[test]

@@ -11,6 +11,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         amount: u64,
         confirmed_time: Option<u64>,
     ) -> Result<(SlateId, Vec<u8>), CoreError> {
+        self.may_receive()?;
         if amount == 0 {
             return Err(CoreError::Refused("amount must be positive"));
         }

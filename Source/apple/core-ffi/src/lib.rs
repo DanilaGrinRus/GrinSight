@@ -60,6 +60,7 @@ mod point;
 mod release;
 mod sale;
 mod tor_check;
+mod download;
 mod trouble;
 mod view;
 mod words;

@@ -22,7 +22,6 @@ fn reset_review(app: &App) {
         f.card_v2 = None;
         f.card_v2_review = None;
         f.card_v2_selected = None;
-        f.card_v2_own = None;
         f.card_v2_merge = None;
     });
     app.set_contact_v2_incoming(0);
@@ -30,8 +29,7 @@ fn reset_review(app: &App) {
     app.set_contact_v2_count(0);
     app.set_contact_v2_grin(SharedString::new());
     app.set_contact_v2_i2p(false);
-    app.set_contact_v2_own(SharedString::new());
-    app.set_contact_v2_own_state(SharedString::new());
+    app.set_contact_v2_ask_name(false);
     app.set_contact_v2_same(false);
     app.set_contact_v2_result(SharedString::new());
     app.set_contact_v2_open(false);
@@ -223,13 +221,13 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
             let incoming = source.map_or(0, |(_, reply)| if reply { 2 } else { 1 });
             app.set_contact_v2_incoming(incoming);
             app.set_contact_v2_open(true);
-            if incoming != 2 { mail::own_card(app); }
         },
     );
 }
 
 fn approved(upgrade: bool, mutual: bool, consent: bool, password: &str) -> bool {
-    mutual && (!upgrade || consent) && (1..=1024).contains(&password.len())
+    // the open window is enough, unless the profile has no book of its own yet
+    mutual && (!upgrade || (consent && (1..=1024).contains(&password.len())))
 }
 
 /// Whether the six words of the saved contact are compared; `None` where the
@@ -264,10 +262,11 @@ pub(super) fn wire(app: &App) {
         let request = link.clone();
         app.set_sheet_error(SharedString::new());
         app.set_sheet_busy(true);
-        spawn(&app, move || client.call_secrets(
-            "host.contact_v2.accept_qr", json!({"confirm_mutual":mutual,"confirm_upgrade":upgrade && consent}),
-            &[("link", request.as_str()), ("password", password.as_str()), ("merge_token", token.as_str())], SLOW,
-        ), move |app, result| {
+        spawn(&app, move || {
+            let mut fields = vec![("link", request.as_str()), ("merge_token", token.as_str())];
+            if upgrade { fields.push(("password", password.as_str())); }
+            client.call_secrets("host.contact_v2.accept_qr", json!({"confirm_mutual":mutual,"confirm_upgrade":upgrade && consent}), &fields, SLOW)
+        }, move |app, result| {
             if !current(app, &link) { return; }
             app.set_sheet_busy(false);
             if let Some(compared) = result.as_ref().ok().and_then(|v| accepted(v, &id)) {
@@ -279,7 +278,7 @@ pub(super) fn wire(app: &App) {
                     app.set_contact_v2_result(tr("The contact is updated. The six-word check of this contact stays.",
                         "Контакт обновлён. Сверка шести слов с этим контактом сохраняется.").into());
                 }
-                with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; f.card_v2_own = None; });
+                with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; });
                 app.set_contact_v2_saved(true);
                 refresh(app);
                 return;
@@ -302,22 +301,21 @@ mod tests {
         crate::keys_tests::window()?;
         let app = App::new()?;
         let id = "ab".repeat(32);
-        for serial in ["1", "2"] {
+        for _ in 0..2 {
             app.set_contact_v2_id(id.as_str().into());
             app.set_contact_v2_open(true);
             app.set_contact_v2_saved(true);
-            app.set_contact_v2_own("previous".into());
+            app.set_contact_v2_ask_name(true);
             with(|f| {
                 f.card_v2_review = Some((id.clone(),true));
-                f.card_v2_own = Some(Zeroizing::new(serial.to_owned()));
                 f.card_v2_merge = Some(Zeroizing::new("previous".into()));
             });
             let revision = app.get_contact_v2_revision();
             begin(&app, PREFIX, false, None);
             assert_ne!(app.get_contact_v2_revision(), revision);
             assert!(!app.get_contact_v2_open() && !app.get_contact_v2_saved());
-            assert!(app.get_contact_v2_own().is_empty() && app.get_contact_v2_id().is_empty());
-            assert!(with(|f| f.card_v2_review.is_none() && f.card_v2_own.is_none() && f.card_v2_merge.is_none()));
+            assert!(!app.get_contact_v2_ask_name() && app.get_contact_v2_id().is_empty());
+            assert!(with(|f| f.card_v2_review.is_none() && f.card_v2_merge.is_none()));
         }
         Ok(())
     }

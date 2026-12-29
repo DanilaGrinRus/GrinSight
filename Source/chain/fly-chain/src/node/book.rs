@@ -343,7 +343,7 @@ impl Book {
                 used.insert(prefix(c.addr.ip()));
             } else if (bulk || !c.bulk_only) && c.next_try <= now {
                 let score = self.entries.get(&c.addr).map_or(0, |e| e.score());
-                ready.push((c.bulk_only, score, c.addr));
+                ready.push(((c.bulk_only, !c.spare), score, c.addr));
             }
         }
         ready.sort_by_key(|&(role, score, _)| std::cmp::Reverse((role, score)));

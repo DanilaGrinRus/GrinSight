@@ -67,33 +67,18 @@ export component SyncSheet inherits Sheet {
     in property <bool> checkpoint-export-success;
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
-    in property <bool> zerorisk-available;
-    in property <bool> zerorisk-pair;
-    in property <bool> zerorisk-history;
-    in property <bool> zerorisk-range;
-    private property <bool> can-save-proofs: root.zerorisk-available || root.zerorisk-history;
-    private property <bool> picking-proofs;
-    private property <bool> save-headers: true;
-    private property <bool> save-kernels: true;
-    private property <bool> save-range: true;
-    private property <bool> has-kernels: root.zerorisk-history || root.zerorisk-pair;
-    private property <int> all-proofs: 1 + (root.has-kernels ? 2 : 0) + (root.zerorisk-range ? 4 : 0);
-    private property <int> selected-proofs: (root.save-headers ? 1 : 0)
-        + (root.has-kernels && root.save-kernels ? 2 : 0)
-        + (root.zerorisk-range && root.save-range ? 4 : 0);
-    in property <bool> zerorisk-import;
-    in property <bool> zerorisk-selected;
-    in property <bool> zerorisk-bundle;
-    in property <bool> zerorisk-reading;
-    callback export-zerorisk(int);
-    callback import-zerorisk(bool, bool);
+    in property <bool> point-available;
+    in property <bool> point-import;
+    in property <bool> point-reading;
+    callback export-point();
+    callback import-point();
     property <bool> confirm-delete: false;
     property <bool> raw: false;
     property <bool> expert: false;
     property <bool> files: false;
-    private property <bool> has-files: root.can-save-proofs || root.zerorisk-import || root.previous-chain != "";
+    private property <bool> has-files: root.point-available || root.point-import || root.previous-chain != "";
     // an answer or a question about files is never left behind a button
-    private property <bool> files-shown: root.files || root.zerorisk-selected || root.zerorisk-reading || root.confirm-delete
+    private property <bool> files-shown: root.files || root.point-reading || root.confirm-delete
         || root.previous-chain-result != "" || root.checkpoint-export-result != "";
     title: @tr("Details");
     card-width: 640px;
@@ -143,7 +128,7 @@ export component SyncSheet inherits Sheet {
         }
         if root.has-files: ToggleChip {
             wrap-label: true; elide-label: true;
-            text: @tr("Proof checkpoints"); selected: root.files-shown;
+            text: @tr("Point of the chain"); selected: root.files-shown;
             clicked => { root.files = !root.files; }
         }
     }
@@ -161,88 +146,22 @@ export component SyncSheet inherits Sheet {
     }
     if root.files-shown: VerticalLayout {
         spacing: 8px;
-        if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
+        if root.point-available || root.point-import: VerticalLayout {
             spacing: 8px;
             Muted {
-                text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
-                    : @tr("Saving will be available after the wallet verifies a checkpoint.");
+                text: root.point-available ? @tr("One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data.")
+                    : @tr("Saving will be available when the point is in use and the coins agree with it.");
                 wrap: word-wrap;
             }
             Btn {
-                kind: primary;
-                text: @tr("Save all checkpoints");
-                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-                clicked => { root.export-zerorisk(root.all-proofs); }
+                text: @tr("Save the point");
+                wrap-label: true; elide-label: true; enabled: root.point-available && !root.previous-chain-busy;
+                clicked => { root.export-point(); }
             }
-            ToggleChip {
-                text: @tr("Save selectively"); selected: root.picking-proofs;
-                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-                clicked => { root.picking-proofs = !root.picking-proofs; }
-            }
-            if root.picking-proofs && root.can-save-proofs: VerticalLayout {
-                spacing: 4px;
-                WalletCheckBox {
-                    text: @tr("Block headers"); checked <=> root.save-headers;
-                    enabled: !root.previous-chain-busy;
-                }
-                if root.has-kernels: WalletCheckBox {
-                    text: root.zerorisk-history ? @tr("Transaction kernel history") + " (M5 + M5.1)" : @tr("Transaction kernels");
-                    checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
-                }
-                if root.zerorisk-range: WalletCheckBox {
-                    text: @tr("Range proofs"); checked <=> root.save-range;
-                    enabled: !root.previous-chain-busy;
-                }
-                if root.zerorisk-history: Muted {
-                    text: @tr("To import a checkpoint, keep block headers and kernel history together.");
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Save selected");
-                    enabled: !root.previous-chain-busy && root.selected-proofs != 0;
-                    wrap-label: true; elide-label: true;
-                    clicked => { root.export-zerorisk(root.selected-proofs); }
-                }
-            }
-        }
-        if root.zerorisk-import: VerticalLayout {
-            spacing: 8px;
-            if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
-            if !root.zerorisk-reading && !root.zerorisk-selected: VerticalLayout {
-                spacing: 6px;
-                Muted {
-                    text: @tr("Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android.") + "\n.gsz · .gskpoint · .gsk51 · .gsrpoint";
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Choose a complete checkpoint");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, true); }
-                }
-                Btn {
-                    text: @tr("Choose block headers and kernel history");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, false); }
-                }
-            }
-            if root.zerorisk-selected: VerticalLayout {
-                spacing: 8px;
-                Muted {
-                    text: root.zerorisk-bundle
-                        ? @tr("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
-                        : @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
-                    color: Theme.warn;
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Verify and import checkpoint");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(true, root.zerorisk-bundle); }
-                }
-                Btn {
-                    text: @tr("Cancel"); enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, root.zerorisk-bundle); }
-                }
+            if root.point-import: Btn {
+                text: root.point-reading ? @tr("Checking the point…") : @tr("Choose a point file");
+                wrap-label: true; elide-label: true; enabled: !root.point-reading && !root.previous-chain-busy;
+                clicked => { root.import-point(); }
             }
         }
         if root.previous-chain != "": Divider {}

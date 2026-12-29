@@ -396,6 +396,7 @@ export component CommandPanel inherits Rectangle {
 
 // A second press clears this filter. Hover and focus alone never select it.
 component FilterPill inherits IconBtn {
+    cell: false;
     in property <int> kind;
     in-out property <int> selection;
     private property <bool> active: root.selection == root.kind;

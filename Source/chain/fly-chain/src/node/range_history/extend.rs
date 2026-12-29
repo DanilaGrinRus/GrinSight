@@ -2,7 +2,7 @@
 //! PIBD archive A. The caller pins both headers on the selected branch and
 //! must recheck them before using the result. No data from Live at tip B
 //! enters the check: an output spent after A still needs its proof here.
-use super::{native, Bitmap, Candidate, Net, RangeProofPoint};
+use super::{native, Bitmap, Candidate, Continuation, Net};
 use fly_chain_state::{
     archive::{
         output_segment_holds, rangeproof_segment_holds, State, LARGE_OUTPUT_HEIGHT,
@@ -203,7 +203,7 @@ pub(super) fn output_set(state: &State) -> Result<String, &'static str> {
     )
 }
 
-fn prefix(p: &RangeProofPoint, live: &Bitmap, end: u64) -> Result<u64, &'static str> {
+fn prefix(p: &Continuation, live: &Bitmap, end: u64) -> Result<u64, &'static str> {
     let start = p.outputs().leaves();
     if start > end || end > u64::from(u32::MAX) {
         return Err("m6_bounds");
@@ -298,7 +298,7 @@ pub(super) fn verify_with_links(
     if r.height >= a.height || a.version.0 < 3 || !(1..=MAX_SIZE).contains(&a.output_mmr_size) {
         return Err("m6_archive_header");
     }
-    let point = &candidate.point;
+    let point = candidate.outputs();
     let verified = point.outputs();
     let start = verified.leaves();
     let end = a.output_mmr_count();
@@ -370,7 +370,7 @@ pub(super) fn verify_with_links(
     let new_coinbase = check_pairs(expected, &output_parts, &proof_parts)?;
     Ok(json!({
         "r": r.height, "a": a.height, "r_hash": r.hash().to_hex(), "a_hash": a.hash().to_hex(),
-        "version": point.version() as u8, "leaves_r": start, "leaves_a": end,
+        "leaves_r": start, "leaves_a": end,
         "boundary": {"coords": boundary.coords(), "source":if boundary.needed() {"verified"}else{"not_needed"}},
         "mmr_size": a.output_mmr_size, "live_r": verified.unspent(), "live_a": live.cardinality(),
         "kept": kept, "spent": spent, "appended": appended, "spent_new": spent_new,

@@ -5,9 +5,9 @@ use super::{
     *,
 };
 use crate::node::{
-    kernel_basis::public_fixture::{frame, selected, A, NOW},
+    base,
+    kernel_basis::public_fixture::{frame, older, selected, Older, A, NOW},
     kernel_history::valid_segment,
-    zerorisk::{OLD_M3, OLD_M5, RELEASE_KERNELS, RELEASE_RECEIPT},
 };
 use fly_chain_headers::genesis::GenesisVerifier;
 use fly_chain_state::mmr::Builder;
@@ -23,7 +23,6 @@ use grin_core::{
     ser::{self, DeserializationMode, ProtocolVersion},
 };
 use grin_p2p::msg::SegmentResponse;
-use grin_util::secp::{key::PublicKey, pedersen::Commitment, ContextFlag, Secp256k1};
 use std::{
     env,
     io::{BufReader, Read},
@@ -67,7 +66,7 @@ fn native_policy_is_sticky_and_receipts_do_not_claim_coverage() -> Test {
 
 #[test]
 fn native_publication_rejects_partial_coverage_and_a_changed_generation() -> Test {
-    let pair = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let pair = base::Boundary::unproved();
     let archive = pair.header().clone();
     let mut job = Job {
         pair: pair.clone(),
@@ -85,7 +84,7 @@ fn native_publication_rejects_partial_coverage_and_a_changed_generation() -> Tes
     };
     assert!(job.matches(&pair, &archive, 3));
     assert!(!job.matches(&pair, &archive, 4));
-    let replacement = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let replacement = base::Boundary::unproved();
     assert!(!job.matches(&replacement, &archive, 3));
     let mut different = archive.clone();
     different.kernel_root = Hash::default();
@@ -388,17 +387,9 @@ fn native_public_early() -> Test {
     }
     assert!(input.is_empty());
     assert_eq!(file.read(&mut [0; 1])?, 0);
-    let point = grin_kernel_verify::open_point(&fs::read(dir.join("Mainnet-1604.gskpoint"))?)
-        .map_err(|e| format!("point {e:?}"))?;
-    let secp = Secp256k1::with_caps(ContextFlag::Commit);
-    let key = PublicKey::from_slice(&secp, &point.kernels.sum()).map_err(|_| "sum key")?;
-    let expected = Boundary {
-        header: verifier.tip().clone(),
-        count: point.kernels.kernels(),
-        peaks: point.peaks.iter().map(|p| Hash::from_vec(p)).collect(),
-        excess: Commitment::from_pubkey(&secp, &key).map_err(|_| "commitment")?,
-    };
-    assert_eq!(expected.header.kernel_root.as_bytes(), point.kernels.root());
+    // what the file says is compared with the kernels, its receipt is not looked at
+    let (count, peaks, excess) = crate::node::kernel_basis::public_fixture::kernels_of(&fs::read(dir.join("Mainnet-1604.gskpoint"))?);
+    let expected = Boundary { header: verifier.tip().clone(), count, peaks, excess };
     individual.seal(&expected)?;
     grouped.seal(&expected)?;
     assert_eq!(individual.count, 1712);
@@ -566,7 +557,7 @@ fn early_replay(target: Boundary, source: &Blocks) -> Test {
 // This authenticates another 1094 raw signatures independently of H0's
 // excess. They are never added a second time to the H0 -> H1 sum.
 fn verify_overlap(
-    old: &VerifiedPair,
+    old: &Older,
     archive: &BlockHeader,
     headers: Option<&[BlockHeader]>,
 ) -> Test {
@@ -627,8 +618,7 @@ fn native_public_full_kernels() -> Test {
     let mut pass = Frontier::default();
     let start = Instant::now();
     let mut kernels = Vec::new();
-    for (m3, m5) in [(OLD_M3, OLD_M5), (RELEASE_RECEIPT, RELEASE_KERNELS)] {
-        let point = Boundary::from_pair(&VerifiedPair::open(m3, m5, NOW)?)?;
+    for point in [older().boundary(), Boundary::from_pair(&base::Boundary::unproved())?] {
         while pass.count < point.count {
             let header = read_one(&mut headers)?;
             kernels.clear();
@@ -665,8 +655,8 @@ fn native_public_tail() -> Test {
     let (old, chain) = selected(temp.path());
     let archive = chain.header_at(A)?.ok_or("archive")?;
     verify_overlap(&old, &archive, None)?;
-    let old = Boundary::from_pair(&old)?;
-    let next = Boundary::from_pair(&VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?)?;
+    let old = old.boundary();
+    let next = Boundary::from_pair(&base::Boundary::unproved())?;
     let mut pieces = Pieces::default();
     pieces.next = old.count;
     let mut pass = Frontier::test_tail(&old)?;
@@ -698,8 +688,8 @@ fn native_public_tail() -> Test {
 #[ignore = "release run over 1.72 GB of public Mainnet headers from genesis"]
 fn native_public_headers() -> Test {
     Net::Main.enter();
-    let old = VerifiedPair::open(OLD_M3, OLD_M5, NOW)?;
-    let new = VerifiedPair::open(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let old = older();
+    let new = base::Boundary::unproved();
     let mut verifier = GenesisVerifier::new(Net::Main).map_err(|_| "genesis")?;
     let mut overlap = Vec::new();
     let mut archive = None;
@@ -743,4 +733,15 @@ fn native_public_headers() -> Test {
         );
     }
     verify_overlap(&old, &archive.ok_or("missing archive")?, Some(&overlap))
+}
+
+impl Older {
+    fn boundary(&self) -> Boundary {
+        Boundary {
+            header: self.header().clone(),
+            count: self.kernels(),
+            peaks: self.peaks().to_vec(),
+            excess: self.excess(),
+        }
+    }
 }

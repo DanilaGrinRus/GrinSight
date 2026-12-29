@@ -129,7 +129,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     fn write_contact(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>, glaux_invite: Option<String>, chat_only: bool) -> Result<(), CoreError> {
         if let Some(a) = &address {
-            if ed25519_dalek::VerifyingKey::from_bytes(a).is_err() {
+            if crate::slates::address_key(a).is_err() {
                 return Err(CoreError::Refused("contact is not usable"));
             }
         }

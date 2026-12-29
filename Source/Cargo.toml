@@ -14,10 +14,9 @@ members = [
 # Library/test workspaces retain independent testing and feature selection.
 exclude = [
     "ios",
+    "chain/base-point",
     "chain/gpu-point",
     "chain/headers",
-    "chain/history-verify",
-    "chain/kernel-verify",
     "chain/range-verify",
     "chain/state",
     "chain/tips",
@@ -101,6 +100,7 @@ fly-ui-part-activityjournal = { incremental = false, debug = 0 }
 fly-ui-part-addressline = { incremental = false, debug = 0 }
 fly-ui-part-bear = { incremental = false, debug = 0 }
 fly-ui-part-bearbridges = { incremental = false, debug = 0 }
+fly-ui-part-bearhead = { incremental = false, debug = 0 }
 fly-ui-part-bearlog = { incremental = false, debug = 0 }
 fly-ui-part-bearpeers = { incremental = false, debug = 0 }
 fly-ui-part-boardcompose = { incremental = false, debug = 0 }
@@ -108,6 +108,9 @@ fly-ui-part-boardpanel = { incremental = false, debug = 0 }
 fly-ui-part-boardthread = { incremental = false, debug = 0 }
 fly-ui-part-bookrow = { incremental = false, debug = 0 }
 fly-ui-part-bookscene = { incremental = false, debug = 0 }
+fly-ui-part-boxscene = { incremental = false, debug = 0 }
+fly-ui-part-bridgescene = { incremental = false, debug = 0 }
+fly-ui-part-cell = { incremental = false, debug = 0 }
 fly-ui-part-chatbox = { incremental = false, debug = 0 }
 fly-ui-part-chatpage = { incremental = false, debug = 0 }
 fly-ui-part-commandpanel = { incremental = false, debug = 0 }
@@ -118,10 +121,15 @@ fly-ui-part-contactmovev2 = { incremental = false, debug = 0 }
 fly-ui-part-contactsheet = { incremental = false, debug = 0 }
 fly-ui-part-contactssheet = { incremental = false, debug = 0 }
 fly-ui-part-conversationcard = { incremental = false, debug = 0 }
+fly-ui-part-copyreminder = { incremental = false, debug = 0 }
 fly-ui-part-dashboard = { incremental = false, debug = 0 }
 fly-ui-part-depositaddresssheet = { incremental = false, debug = 0 }
+fly-ui-part-disguisescene = { incremental = false, debug = 0 }
 fly-ui-part-exchangepanel = { incremental = false, debug = 0 }
 fly-ui-part-exchangesheet = { incremental = false, debug = 0 }
+fly-ui-part-fishingscene = { incremental = false, debug = 0 }
+fly-ui-part-fleece = { incremental = false, debug = 0 }
+fly-ui-part-flockscene = { incremental = false, debug = 0 }
 fly-ui-part-fundingsheet = { incremental = false, debug = 0 }
 fly-ui-part-fundingsteps = { incremental = false, debug = 0 }
 fly-ui-part-glauxsheet = { incremental = false, debug = 0 }
@@ -129,8 +137,11 @@ fly-ui-part-groupssheet = { incremental = false, debug = 0 }
 fly-ui-part-hiddenauthors = { incremental = false, debug = 0 }
 fly-ui-part-listingcard = { incremental = false, debug = 0 }
 fly-ui-part-login = { incremental = false, debug = 0 }
+fly-ui-part-meetsheet = { incremental = false, debug = 0 }
 fly-ui-part-minersheet = { incremental = false, debug = 0 }
+fly-ui-part-newcomercard = { incremental = false, debug = 0 }
 fly-ui-part-onboardingwindow = { incremental = false, debug = 0 }
+fly-ui-part-onionscene = { incremental = false, debug = 0 }
 fly-ui-part-outputssheet = { incremental = false, debug = 0 }
 fly-ui-part-paper = { incremental = false, debug = 0 }
 fly-ui-part-peakscene = { incremental = false, debug = 0 }
@@ -139,6 +150,7 @@ fly-ui-part-perchedbear = { incremental = false, debug = 0 }
 fly-ui-part-placepicker = { incremental = false, debug = 0 }
 fly-ui-part-planescene = { incremental = false, debug = 0 }
 fly-ui-part-puzzlescene = { incremental = false, debug = 0 }
+fly-ui-part-relayscene = { incremental = false, debug = 0 }
 fly-ui-part-releasesheet = { incremental = false, debug = 0 }
 fly-ui-part-renamewalletsheet = { incremental = false, debug = 0 }
 fly-ui-part-rendererchoice = { incremental = false, debug = 0 }
@@ -147,15 +159,21 @@ fly-ui-part-restorepage = { incremental = false, debug = 0 }
 fly-ui-part-sendscene = { incremental = false, debug = 0 }
 fly-ui-part-settingssheet = { incremental = false, debug = 0 }
 fly-ui-part-sheetheader = { incremental = false, debug = 0 }
+fly-ui-part-snowscene = { incremental = false, debug = 0 }
 fly-ui-part-syncscene = { incremental = false, debug = 0 }
 fly-ui-part-textbox = { incremental = false, debug = 0 }
 fly-ui-part-togglechip = { incremental = false, debug = 0 }
 fly-ui-part-torchscene = { incremental = false, debug = 0 }
+fly-ui-part-torquestion = { incremental = false, debug = 0 }
+fly-ui-part-torscene = { incremental = false, debug = 0 }
+fly-ui-part-trustchip = { incremental = false, debug = 0 }
 fly-ui-part-walletactions = { incremental = false, debug = 0 }
 fly-ui-part-walletguide = { incremental = false, debug = 0 }
 fly-ui-part-wallscene = { incremental = false, debug = 0 }
+fly-ui-part-way-root-1-2 = { incremental = false, debug = 0 }
 fly-ui-part-wayssheet = { incremental = false, debug = 0 }
 fly-ui-part-welcomesheet = { incremental = false, debug = 0 }
+fly-ui-part-wordsfirstsheet = { incremental = false, debug = 0 }
 fly-ui-window-addressbookwindow = { incremental = false, debug = 0 }
 fly-ui-window-app = { incremental = false, debug = 0, codegen-units = 256 }
 fly-ui-window-chatwindow = { incremental = false, debug = 0 }
@@ -169,6 +187,7 @@ fly-ui-part-activityjournal = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-addressline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bear = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bearbridges = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-bearhead = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bearlog = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bearpeers = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardcompose = { opt-level = "z", codegen-units = 1 }
@@ -176,6 +195,9 @@ fly-ui-part-boardpanel = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardthread = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bookrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bookscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-boxscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-bridgescene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-cell = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatpage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-commandpanel = { opt-level = "z", codegen-units = 1 }
@@ -186,10 +208,15 @@ fly-ui-part-contactmovev2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-conversationcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-copyreminder = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-dashboard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-depositaddresssheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-disguisescene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangepanel = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-fishingscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-fleece = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-flockscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fundingsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fundingsteps = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-glauxsheet = { opt-level = "z", codegen-units = 1 }
@@ -197,8 +224,11 @@ fly-ui-part-groupssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hiddenauthors = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-listingcard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-login = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-meetsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-minersheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-newcomercard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-onboardingwindow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-onionscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-outputssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-paper = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peakscene = { opt-level = "z", codegen-units = 1 }
@@ -207,6 +237,7 @@ fly-ui-part-perchedbear = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-placepicker = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-planescene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-puzzlescene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-relayscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-releasesheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-renamewalletsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-rendererchoice = { opt-level = "z", codegen-units = 1 }
@@ -215,15 +246,21 @@ fly-ui-part-restorepage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-sendscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-settingssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-sheetheader = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-snowscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-syncscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-togglechip = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torchscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-torquestion = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-torscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-trustchip = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-walletactions = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-walletguide = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-wallscene = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-way-root-1-2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-wayssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-welcomesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-wordsfirstsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-addressbookwindow = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-app = { opt-level = "z" }
 fly-ui-window-chatwindow = { opt-level = "z", codegen-units = 1 }

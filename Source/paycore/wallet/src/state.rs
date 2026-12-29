@@ -47,7 +47,7 @@ fn own_path(key_id: &[u8]) -> Option<KeyPath> {
 
 /// Whether an output's key was drawn at random for a reply without a record.
 pub(crate) fn automatic_key(key_id: &[u8]) -> bool {
-    matches!(own_path(key_id), Some(KeyPath::Stateless { .. }))
+    own_path(key_id).is_some_and(|path| path.is_automatic())
 }
 
 pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
@@ -72,6 +72,11 @@ pub(crate) struct OutputRec {
     /// then a height by which it existed, not the one it was created at.
     #[serde(default)]
     pub old: bool,
+    /// The same key and amount were on the chain before and were spent. The
+    /// transaction that spent them can be sent again and would take this one.
+    /// Written only when it is so: earlier versions read all other journals.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 /// The search for the wallet's outputs that are older than its blocks
@@ -462,6 +467,9 @@ pub(crate) enum Event {
         /// The block up to which the wallet knew every output of its own,
         /// as it found when the gap opened; the search that follows does
         /// not look for unknown outputs below it.
+        /// With `extends: false` there is no such block. The position left
+        /// behind stands here since 0.6.7 and says that the coins spent before
+        /// are remembered; earlier versions wrote nothing and do not read it.
         since: Option<(u64, Vec<u8>)>,
         /// Absent in older journals, before the chain layer attested ancestry.
         #[serde(default)]

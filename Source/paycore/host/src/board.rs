@@ -9,7 +9,7 @@ use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
-    listing_body_limit, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
+    listing_body_limit, listing_words, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
     Request, Response, Route, Starting, MAX_FEED, PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
@@ -35,9 +35,14 @@ const MESSAGE_FIELDS: usize = 220;
 const MAX_RETIRED_REPLIES: usize = 4096;
 const MAX_THREADS: usize = 50;
 // Above the automatic limit each new thread needs the owner's consent.
-// Every queued sender has a reserved slot, even when all senders differ.
 const MAX_REQUESTS: usize = 64;
+/// Threads and requests of one listing together: a transfer refuses more.
 const MAX_ADMITTED: usize = MAX_THREADS + MAX_REQUESTS;
+/// The most threads the owner can let in. Below [`MAX_ADMITTED`], so that some
+/// places are always left for new requests.
+const MAX_OPEN: usize = 100;
+/// Senders the owner turned away for good, for one listing. Beyond it the first goes.
+const MAX_BLOCKED: usize = 256;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
@@ -190,12 +195,19 @@ struct Own {
     archived: bool,
     notifications: bool,
     threads: BTreeMap<String, Vec<Chat>>,
-    // Pending replies are encrypted with the listing. Never evict an existing
-    // conversation or an unsent retry envelope to make room for a stranger.
+    // Pending replies are encrypted with the listing. A new one may take the
+    // place of an older one here, never of a conversation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     waiting: Vec<(String, Chat)>,
+    /// Kept for earlier versions and the transfer; the window is told the
+    /// present state, see `requests_full`.
     #[serde(default)]
     overflow: bool,
+    /// Keys whose messages are not taken any more, the first blocked first. A
+    /// person has another key under every listing, and can make a new one. Not
+    /// written while empty: 0.6.6 does not read a file that has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -244,7 +256,89 @@ fn unseen(messages: &[Chat]) -> usize {
     messages.iter().filter(|message| message.incoming && message.unseen).count()
 }
 
+/// The owner wrote here, or let in or answered something of it.
+fn answered(messages: &[Chat]) -> bool {
+    messages.iter().any(|message| !message.incoming || message.reviewed)
+}
+
+/// The owner's word was for the conversation, not for the message that went.
+fn keep_let_in(messages: &mut [Chat]) {
+    if answered(messages) { return; }
+    if let Some(next) = messages.iter_mut().find(|m| m.kind == MessageKind::Text) { next.reviewed = true; }
+}
+
+/// Remembers a message that is gone, so that a relay does not bring it back.
+fn retire(replies: &mut BTreeMap<String, u64>, id: String, at: u64) {
+    if replies.len() >= MAX_RETIRED_REPLIES {
+        let oldest = replies.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
+        if let Some(id) = oldest { replies.remove(&id); }
+    }
+    replies.insert(id, at);
+}
+
 impl Own {
+    fn request_room(&self) -> usize {
+        // More conversations than now are let in can come from 0.6.6. A few who
+        // write still get a place, so that the owner can see that somebody waits.
+        MAX_REQUESTS.min(MAX_ADMITTED.saturating_sub(self.threads.len())).max(8)
+    }
+
+    fn requests_full(&self) -> bool { self.waiting.len() >= self.request_room() }
+
+    /// Adds a request; `false` if it has no place. In a full list the sender
+    /// with the most requests loses the oldest one, so that one sender cannot
+    /// push out the others.
+    fn add_request(&mut self, sender: &str, mut message: Chat) -> bool {
+        // the sender sets the time: one in the future would stay the newest
+        message.created_at = message.created_at.min(now());
+        let id = message.id.clone();
+        self.waiting.push((sender.to_owned(), message));
+        let mut kept = true;
+        while self.waiting.len() > self.request_room() {
+            let Some(at) = self.first_to_go() else { break };
+            let (_, gone) = self.waiting.remove(at);
+            kept &= gone.id != id;
+        }
+        self.overflow = self.requests_full();
+        kept
+    }
+
+    fn first_to_go(&self) -> Option<usize> {
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for (sender, _) in &self.waiting {
+            let count = counts.entry(sender.as_str()).or_default();
+            *count = count.saturating_add(1);
+        }
+        self.waiting.iter().enumerate()
+            .min_by_key(|(_, (sender, m))| (std::cmp::Reverse(counts.get(sender.as_str()).copied()), m.created_at))
+            .map(|(at, _)| at)
+    }
+
+    fn take_requests(&mut self, sender: &str) -> Vec<Chat> {
+        let (taken, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting)
+            .into_iter().partition(|(key, _)| key == sender);
+        self.waiting = rest;
+        self.overflow &= taken.is_empty();
+        taken.into_iter().map(|(_, m)| m).collect()
+    }
+
+    /// The request the owner can let in now. With all places taken nobody is,
+    /// until the owner lets a conversation go: none is removed by itself.
+    fn next_request(&self) -> Option<&(String, Chat)> {
+        self.waiting.first().filter(|_| !self.crowded())
+    }
+
+    fn block(&mut self, sender: &str) {
+        self.blocked.retain(|key| key != sender);
+        if self.blocked.len() >= MAX_BLOCKED { self.blocked.remove(0); }
+        self.blocked.push(sender.to_owned());
+    }
+
+    fn crowded(&self) -> bool { self.excess() > 0 }
+
+    /// How many conversations have to go before one more is let in.
+    fn excess(&self) -> usize { self.threads.len().saturating_add(1).saturating_sub(MAX_OPEN) }
+
     fn retryable_publication(&self, time: u64) -> bool {
         (self.publication_pending || self.view.event_id.is_empty())
             && self.pending_change.is_none() && !self.archived && !self.view.sold
@@ -260,8 +354,9 @@ impl Own {
 
 impl Saved {
     /// Lets the oldest messages of strangers go until the text of all
-    /// conversations under the owner's listings fits `limit`. They are
-    /// remembered as retired, so that a relay does not bring them back.
+    /// conversations under the owner's listings fits `limit`, first in the
+    /// conversations the owner never answered. They are remembered as retired,
+    /// so that a relay does not bring them back.
     fn trim_threads(&mut self, limit: usize, cutoff: u64) {
         // those who wait to be let in lie in the same file, and cannot push out all the rest
         let waiting = self.own.values().flat_map(|own| &own.waiting).map(|(_, m)| m.weight())
@@ -269,18 +364,23 @@ impl Saved {
         let mut size: usize = self.own.values().flat_map(|own| own.threads.values()).flatten()
             .map(Chat::weight).fold(waiting, usize::saturating_add);
         if size <= limit { return; }
-        let mut old: Vec<(u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values()).flatten()
-            .filter(|m| m.incoming).map(|m| (m.created_at, m.id.clone(), m.weight())).collect();
+        let mut old: Vec<(bool, u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values())
+            .flat_map(|rows| {
+                let answered = answered(rows);
+                rows.iter().filter(|m| m.incoming).map(move |m| (answered, m.created_at, m.id.clone(), m.weight()))
+            }).collect();
         old.sort_unstable();
         let mut gone = BTreeSet::new();
-        for (at, id, len) in old {
+        for (_, at, id, len) in old {
             if size <= limit { break; }
             size = size.saturating_sub(len);
             if at >= cutoff && self.retired_replies.len() < MAX_RETIRED_REPLIES { self.retired_replies.insert(id.clone(), at); }
             gone.insert(id);
         }
         for messages in self.own.values_mut().flat_map(|own| own.threads.values_mut()) {
+            let let_in = answered(messages);
             messages.retain(|m| !gone.contains(&m.id));
+            if let_in { keep_let_in(messages); }
         }
     }
 
@@ -449,9 +549,21 @@ fn flag(p: &Value, name: &str) -> bool {
 
 fn field(p: &Value, name: &str) -> Option<bool> { p.get(name).and_then(Value::as_bool) }
 
+/// A listing as the window gets it: the author's words alone. What is saved
+/// and what is published keep the warning.
+fn shown(listing: &Listing) -> Listing {
+    let mut shown = listing.clone();
+    shown.text = listing_words(&listing.text).to_owned();
+    shown
+}
+
+fn as_shown<S: serde::Serializer>(listing: &&Listing, to: S) -> Result<S::Ok, S::Error> {
+    shown(listing).serialize(to)
+}
+
 #[derive(Serialize)]
 struct DialogRow<'a> {
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "as_shown")]
     listing: &'a Listing,
     own: bool,
     unseen: usize,
@@ -460,7 +572,7 @@ struct DialogRow<'a> {
 
 #[derive(Serialize)]
 struct FeedRow<'a> {
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "as_shown")]
     listing: &'a Listing,
     #[serde(skip_serializing_if = "Option::is_none")]
     bookmarked: Option<bool>,
@@ -570,15 +682,20 @@ fn helper() -> Option<PathBuf> {
 pub(super) fn through_bridge(bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, HostFail> {
     let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string();
     let result: Value = serde_json::from_str(&bridge.call(&request)).map_err(|_| module_error("board_wallet"))?;
-    result.get("result").cloned().ok_or_else(|| module_error("board_wallet"))
+    if let Some(done) = result.get("result") { return Ok(done.clone()); }
+    // the owner can do something about this one (ADR-079)
+    Err(if bridge.core().may_receive().is_err() && result.pointer("/error/code").and_then(Value::as_i64) == Some(-32026) { words_first() }
+        else { module_error("board_wallet") })
 }
+
+fn words_first() -> HostFail { fail(-32026, "words_first", "") }
 
 fn own_reference(bridge: &mut HostBridge, fields: &[&str]) -> Result<bool, HostFail> {
     if fields.iter().any(|field| public_reference(&tag_room(field))) { return Ok(true); }
     let identity = through_bridge(bridge, "paycore.identity.get", json!({}))?;
-    let address = through_bridge(bridge, "paycore.address", json!({}))?;
-    let own: Vec<_> = [identity.get("public"), address.get("address")]
-        .into_iter().flatten().filter_map(Value::as_str).collect();
+    // Only compared with, and shown to nobody: also before the words are written down.
+    let address = hex::encode(bridge.core().receive_address().map_err(|_| module_error("board_wallet"))?);
+    let own: Vec<_> = [identity.get("public").and_then(Value::as_str), Some(address.as_str())].into_iter().flatten().collect();
     Ok(fields.iter().any(|field| {
         let field = tag_room(field).to_ascii_lowercase();
         own.iter().any(|value| field.contains(value))
@@ -1068,7 +1185,7 @@ impl Service {
                 own.sort_by_key(|entry| std::cmp::Reverse(entry.view.created_at));
                 let mut found = own.into_iter().skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).filter_map(|entry| {
-                    let mut view = serde_json::to_value(&entry.view).ok()?;
+                    let mut view = serde_json::to_value(shown(&entry.view)).ok()?;
                     let fields = view.as_object_mut()?;
                     fields.insert("own".into(), Value::Bool(true));
                     fields.insert("archived".into(), Value::Bool(entry.archived));
@@ -1089,7 +1206,7 @@ impl Service {
             "favorites" => {
                 let mut found = self.saved.favorites.values().skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).filter_map(|entry| {
-                    let mut view = serde_json::to_value(&entry.view).ok()?;
+                    let mut view = serde_json::to_value(shown(&entry.view)).ok()?;
                     view.as_object_mut()?.insert("unseen".into(), Value::from(unseen(&entry.messages)));
                     Some(view)
                 }).collect();
@@ -1168,7 +1285,7 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false,
+            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false, blocked:Vec::new(),
         };
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
@@ -1247,9 +1364,14 @@ impl Service {
         let owner = self.saved.own.get(id);
         Ok(json!({"threads":threads,"selected":selected,
             "waiting":owner.map_or(0, |o| o.waiting.len()),
-            "overflow":owner.is_some_and(|o| o.overflow),
-            "next_request":owner.filter(|o| o.threads.len() < MAX_ADMITTED)
-                .and_then(|o| o.waiting.first()).map(|(_, m)| &m.id)}))
+            "overflow":owner.is_some_and(Own::requests_full),
+            "own":owner.is_some(),
+            "to_remove":owner.map_or(0, Own::excess),
+            "blocked":owner.map_or(0, |o| o.blocked.len()),
+            // what the first who waits wrote: the owner turns away somebody, not a number
+            "next_waiting":owner.and_then(|o| o.waiting.first()).map(|(from, m)| json!({"id":m.id,"kind":m.kind,"text":m.text,
+                "count":owner.map_or(0, |o| o.waiting.iter().filter(|(sender, _)| sender == from).count())})),
+            "next_request":owner.and_then(Own::next_request).map(|(_, m)| &m.id)}))
     }
 
     fn admit_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
@@ -1257,16 +1379,58 @@ impl Service {
         let expected = text(params, "message_id")?;
         let mut saved = self.saved.clone();
         let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
-        let sender = own.waiting.first().filter(|(_, m)| m.id == expected && own.threads.len() < MAX_ADMITTED)
+        let sender = own.next_request().filter(|(_, m)| m.id == expected)
             .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?;
-        let (selected, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut own.waiting)
-            .into_iter().partition(|(key, _)| key == &sender);
-        own.waiting = rest;
-        let mut log: Vec<_> = selected.into_iter().map(|(_, m)| m).collect();
+        let mut log = own.take_requests(&sender);
+        // the owner's word for this conversation; a card or an offer still waits for its own
+        for message in &mut log { message.reviewed |= message.kind == MessageKind::Text; }
         log.sort_by_key(|m| m.created_at);
         own.threads.insert(sender.clone(), log);
         self.store(saved)?;
         Ok(json!({"admitted":sender}))
+    }
+
+    /// The owner lets a conversation go, by `thread`, or turns a request away,
+    /// by `message_id`. What was read is not brought back by a relay. With
+    /// `block` nothing this sender writes later is taken either.
+    fn decline_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
+        if !flag(params, "confirmed") { return Err(bad_params("confirmed")); }
+        let id = text(params, "id")?;
+        if self.activity.as_ref().is_some_and(|a| a.id == id && a.state == "working") {
+            return Err(module_error("board_busy"));
+        }
+        let mut saved = self.saved.clone();
+        let own = saved.own.get_mut(id).ok_or_else(|| bad_params("listing"))?;
+        let named = |field: &str| params.get(field).and_then(Value::as_str);
+        let sender = match (named("thread"), named("message_id")) {
+            (Some(key), None) => key.to_owned(),
+            (None, Some(message)) => own.waiting.iter().find(|(_, m)| m.id == message)
+                .map(|(key, _)| key.clone()).ok_or_else(|| bad_params("request"))?,
+            _ => return Err(bad_params("thread")),
+        };
+        let mut gone = own.take_requests(&sender);
+        match own.threads.remove(&sender) {
+            Some(rows) => gone.extend(rows),
+            None if gone.is_empty() => return Err(bad_params("thread")),
+            None => {}
+        }
+        if flag(params, "block") { own.block(&sender); }
+        let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+        for message in gone.into_iter().filter(|m| m.incoming && m.created_at >= cutoff) {
+            retire(&mut saved.retired_replies, message.id, message.created_at);
+        }
+        self.store(saved)?;
+        Ok(json!({"declined":sender}))
+    }
+
+    /// Everybody blocked under this listing can write again. They have no
+    /// names here, only keys, so there is nobody to choose.
+    fn unblock_senders(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let mut saved = self.saved.clone();
+        let own = saved.own.get_mut(text(params, "id")?).ok_or_else(|| bad_params("listing"))?;
+        let count = std::mem::take(&mut own.blocked).len();
+        if count > 0 { self.store(saved)?; }
+        Ok(json!({"unblocked":count}))
     }
 
     /// The conversation on screen: its incoming messages are seen.
@@ -1359,6 +1523,7 @@ impl Service {
             },
             "glaux_offer" => {
                 let bytes = hash_bytes(&id).ok_or_else(|| bad_params("listing"))?;
+                bridge.core().may_receive().map_err(|_| words_first())?;
                 let card = bridge.issue_board_glaux_invite(bytes).map_err(|_| module_error("board_glaux_settings"))?;
                 Message { kind:MessageKind::GlauxOffer,text:card }
             }
@@ -1521,6 +1686,8 @@ impl Service {
             "bookmark" if self.enabled() => self.bookmark(&params),
             "thread" if self.enabled() => self.thread(&params),
             "admit_thread" if self.enabled() => self.admit_thread(&params),
+            "decline_thread" if self.enabled() => self.decline_thread(&params),
+            "unblock_senders" if self.enabled() => self.unblock_senders(&params),
             "seen" if self.enabled() => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
@@ -1673,25 +1840,27 @@ impl Service {
         if message.incoming && (message.created_at < cutoff || self.saved.retired_replies.contains_key(&message.id)) {
             return Ok(false);
         }
+        if message.incoming && self.saved.own.get(listing).is_some_and(|own| own.blocked.iter().any(|key| key == thread)) {
+            return Ok(false);
+        }
         let mut saved = self.saved.clone();
         saved.retired_replies.retain(|_, stamp| *stamp >= cutoff);
         let (messages, notify) = if let Some(own) = saved.own.get_mut(listing) {
+            // trimming can leave a thread with nothing in it
+            if message.incoming { own.threads.retain(|_, rows| !rows.is_empty()); }
             if own.threads.len() >= MAX_THREADS && !own.threads.contains_key(thread) {
                 if !message.incoming { return Err(module_error("board_storage")); }
                 if own.waiting.iter().any(|(_, m)| m.id == message.id) { return Ok(false); }
                 let notify = own.notifications;
-                if own.waiting.len() < MAX_REQUESTS && own.threads.len().saturating_add(own.waiting.len()) < MAX_ADMITTED {
-                    own.waiting.push((thread.to_owned(), message));
-                } else if !own.overflow {
-                    // Durable saturation warning, distinct from a duplicate.
-                    own.overflow = true;
-                } else {
-                    return Ok(false);
-                }
+                if !own.add_request(thread, message) { return Ok(false); }
                 self.store(saved)?;
                 return Ok(notify);
             }
-            (own.threads.entry(thread.to_owned()).or_default(), own.notifications)
+            // room came back while this sender was waiting: the whole conversation moves
+            let earlier = own.take_requests(thread);
+            let rows = own.threads.entry(thread.to_owned()).or_default();
+            rows.extend(earlier);
+            (rows, own.notifications)
         } else {
             let favorite = saved.favorites.get_mut(listing).filter(|item| item.view.author == thread)
                 .ok_or_else(|| bad_params("reply"))?;
@@ -1702,15 +1871,14 @@ impl Service {
         }
         if messages.len() >= MAX_MESSAGES {
             // A pending outgoing envelope is the only safe way to retry this send.
-            let evict = messages.iter().position(|row| row.retry_envelope.is_none() || row.created_at <= cutoff)
+            // The owner's only line stays: by it the conversation is known as answered.
+            let own = messages.iter().filter(|row| !row.incoming).count();
+            let evict = messages.iter().position(|row| (row.incoming || own > 1) && (row.retry_envelope.is_none() || row.created_at <= cutoff))
                 .ok_or_else(|| module_error("board_storage"))?;
             let retired = messages.remove(evict);
+            if retired.reviewed { keep_let_in(messages); }
             if retired.incoming && retired.created_at >= cutoff {
-                if saved.retired_replies.len() >= MAX_RETIRED_REPLIES {
-                    let oldest = saved.retired_replies.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
-                    if let Some(id) = oldest { saved.retired_replies.remove(&id); }
-                }
-                saved.retired_replies.insert(retired.id, retired.created_at);
+                retire(&mut saved.retired_replies, retired.id, retired.created_at);
             }
         }
         let incoming = message.incoming;

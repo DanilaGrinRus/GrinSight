@@ -3,7 +3,7 @@ name = "fly-chain-gpu-point"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Experimental CPU verification of recursive Grin header-history points"
+description = "Reads succinct RISC Zero receipts and continues Grin header checks from a proved block"
 
 [lib]
 name = "gpu_point"
@@ -15,15 +15,14 @@ fly-chain-headers = { path = "../headers" }
 grin_core = { path = "../../vendor/grin/core" }
 # Keep the verifier family together, even during an offline lock refresh.
 risc0-binfmt = { version = "=3.0.6", default-features = false }
-risc0-circuit-keccak = { version = "=4.1.0", default-features = false }
-risc0-circuit-recursion = { version = "=4.1.0", default-features = false }
-risc0-circuit-rv32im = { version = "=4.1.0", default-features = false }
+risc0-circuit-keccak = { version = "=4.2.0", default-features = false }
+risc0-circuit-recursion = { version = "=4.2.0", default-features = false }
+risc0-circuit-rv32im = { version = "=4.2.0", default-features = false }
 risc0-core = { version = "=3.0.2", default-features = false }
-risc0-groth16 = { version = "=3.0.6", default-features = false }
+risc0-groth16 = { version = "=3.0.7", default-features = false }
 risc0-zkos-v1compat = { version = "=2.2.3", default-features = false }
 risc0-zkp = { version = "=3.0.6", default-features = false }
-risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std", "disable-dev-mode"] }
-tempfile = "3"
+risc0-zkvm = { version = "=3.2.0", default-features = false, features = ["std", "disable-dev-mode"] }
 
 [target.'cfg(windows)'.dependencies]
 risc0-zkvm-platform = { version = "=2.2.3", default-features = false, features = ["export-syscalls"] }
