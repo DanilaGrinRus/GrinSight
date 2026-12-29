@@ -30,6 +30,8 @@ pub(super) use share::Exchange;
 
 const DIR: &str = "base-point-v1";
 const SUFFIX: &str = ".gszkr";
+/// A point that contradicts the coins of the network: kept, never used.
+const ASIDE: &str = ".gszkr.refused";
 /// The one in force, the one before it, and one that waits.
 const KEEP: usize = 3;
 
@@ -113,7 +115,9 @@ pub(super) struct Base {
     open: Open,
     /// Most work first.
     held: Vec<Held>,
-    /// Files that are there but no longer pass. They are left alone.
+    /// Names of the points put aside, so that no source brings them again.
+    aside: Vec<[u8; 32]>,
+    /// Files that cannot be read or no longer pass. They are left alone.
     pub(super) damaged: usize,
 }
 
@@ -123,32 +127,71 @@ impl Base {
     }
 
     fn load_with(root: &Path, built_in: Option<&[u8]>, open: Open) -> io::Result<Self> {
-        let mut base = Self { dir: root.join(DIR), open, held: Vec::new(), damaged: 0 };
+        let mut base = Self { dir: root.join(DIR), open, held: Vec::new(), aside: Vec::new(), damaged: 0 };
         if let Some(bytes) = built_in {
-            // the release is built only with a file that passes
-            let boundary = base.check(bytes).map_err(io::Error::other)?;
-            base.insert(Held { boundary, file: None });
-        }
-        if exists(&base.dir)? {
-            check_directory(&base.dir)?;
-            for entry in fs::read_dir(&base.dir)? {
-                let path = entry?.path();
-                if !path.to_string_lossy().ends_with(SUFFIX) {
-                    continue;
-                }
-                let boundary = match read_whole(&path, MAX_FILE) {
-                    Ok(Some(bytes)) => base.check(&bytes).ok(),
-                    Ok(None) => continue,
-                    Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
-                    Err(error) => return Err(error),
-                };
-                match boundary {
-                    Some(boundary) => base.insert(Held { boundary, file: Some(path) }),
-                    None => base.damaged = base.damaged.saturating_add(1),
+            // `verify-point` checks the file before a release. Should a wrong one
+            // slip through, the owner can still bring a point.
+            match base.check(bytes) {
+                Ok(boundary) => base.insert(Held { boundary, file: None }),
+                Err(why) => {
+                    fly_debug_log::dlog!(Chain, Warn, "the built-in point is refused: {why}");
+                    base.damaged = base.damaged.saturating_add(1);
                 }
             }
         }
+        if let Err(error) = base.read() {
+            if in_use(&error) {
+                return Err(error);
+            }
+            // what cannot be read must not take the other points away
+            fly_debug_log::dlog!(Chain, Warn, "the folder of points cannot be read: {}", error.kind());
+            base.damaged = base.damaged.saturating_add(1);
+        }
         Ok(base)
+    }
+
+    fn read(&mut self) -> io::Result<()> {
+        if !exists(&self.dir)? {
+            return Ok(());
+        }
+        check_directory(&self.dir)?;
+        for entry in fs::read_dir(&self.dir)? {
+            let path = entry?.path();
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if let Some(digest) = name.strip_suffix(ASIDE) {
+                self.aside.extend(grin_util::from_hex(digest).ok().and_then(|bytes| <[u8; 32]>::try_from(bytes).ok()));
+                continue;
+            }
+            if !name.ends_with(SUFFIX) {
+                continue;
+            }
+            let boundary = match read_whole(&path, MAX_FILE) {
+                Ok(Some(bytes)) => self.check(&bytes).ok(),
+                Ok(None) => continue,
+                Err(error) if in_use(&error) => return Err(error),
+                Err(_) => None,
+            };
+            match boundary {
+                Some(boundary) => self.insert(Held { boundary, file: Some(path) }),
+                None => self.damaged = self.damaged.saturating_add(1),
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the point of this name was put aside. The built-in one never is:
+    /// there is nothing behind it.
+    fn put_aside(&mut self, digest: &[u8; 32]) -> bool {
+        let Some(at) = self.held.iter().position(|held| held.boundary.digest() == *digest && held.file.is_some()) else {
+            return false;
+        };
+        let held = self.held.remove(at);
+        if let Some(file) = held.file {
+            // should this fail, the next start finds the same contradiction
+            let _ = fs::rename(&file, self.dir.join(format!("{}{ASIDE}", digest.to_hex())));
+        }
+        self.aside.push(*digest);
+        true
     }
 
     fn check(&self, bytes: &[u8]) -> Result<Boundary, Refused> {
@@ -168,13 +211,15 @@ impl Base {
     }
 
     pub(super) fn digests(&self) -> Vec<[u8; 32]> {
-        self.held.iter().map(|held| held.boundary.digest()).collect()
+        self.held.iter().map(|held| held.boundary.digest()).chain(self.aside.iter().copied()).collect()
     }
 
-    /// Of all held points: their blocks are replayed with the outputs kept.
+    /// Their blocks are replayed with the outputs kept: the two best points,
+    /// and the last one, which is there when the others are not on the chain.
     pub(super) fn heights(&self) -> [Option<u64>; 3] {
-        let mut held = self.held.iter().map(|held| held.boundary.header().height);
-        [held.next(), held.next(), held.next()]
+        let height = |held: &Held| held.boundary.header().height;
+        let last = self.held.get(2..).and_then(<[Held]>::last);
+        [self.held.first().map(height), self.held.get(1).map(height), last.map(height)]
     }
 
     fn insert(&mut self, new: Held) {
@@ -245,6 +290,8 @@ impl Base {
             store(&self.dir, &name, bytes, true)
         };
         write().map_err(NotTaken::Storage)?;
+        // the owner brought it once more: it is tried again
+        self.aside.retain(|digest| *digest != point.digest());
         let file = self.dir.join(&name);
         self.insert(Held { boundary, file: Some(file.clone()) });
         self.prune(&file, own, now);
@@ -259,6 +306,10 @@ impl Base {
             .collect();
         let mut keep: Vec<usize> = Vec::new();
         keep.extend(self.held.iter().position(|held| held.file.as_deref() == Some(new)));
+        // while none is in force, the lowest is the one the chain reaches first
+        if !states.contains(&Some(Place::InForce)) {
+            keep.extend(self.held.iter().rposition(|held| held.file.is_some()));
+        }
         for wanted in [Some(Place::InForce), None] {
             keep.extend((0..self.held.len()).filter(|at| wanted.is_none() || states.get(*at).copied().flatten() == wanted));
         }

@@ -64,6 +64,7 @@ fn waits(state: &str) -> Option<&'static str> {
         "awaiting_overlap" => "below_start",
         "ahead_of_clock" => "ahead_of_clock",
         "other_branch" => "other_branch",
+        "error" => "error",
         _ => return None,
     })
 }
@@ -135,9 +136,9 @@ fn endpoint(raw: &str) -> bool {
     addr.port() >= 1024 && !raw.contains('%') && !ip.is_unspecified() && !ip.is_multicast() && !matches!(ip, IpAddr::V4(v) if v.is_broadcast())
 }
 
-const PHASES: &[&str] = &["idle", "sharing", "lan_live", "lan_expired", "lan_failed", "network", "configuration", "point_source", "storage"];
-const CALM: &[&str] = &["idle", "sharing", "lan_live", "lan_expired"];
-const NEWS: &[&str] = &["asking", "checking", "broken", "home_over_tor", "nothing_new", "refused", "taken", "in_force", "waiting_headers", "ahead_of_clock", "below_start",
+const PHASES: &[&str] = &["idle", "sharing", "sharing_waits", "lan_live", "lan_expired", "lan_failed", "network", "configuration", "point_source", "storage"];
+const CALM: &[&str] = &["idle", "sharing", "sharing_waits", "lan_live", "lan_expired"];
+const NEWS: &[&str] = &["asking", "checking", "broken", "home_over_tor", "held", "nothing_new", "refused", "taken", "in_force", "waiting_headers", "ahead_of_clock", "below_start",
     "point_retired", "point_unbalanced", "point_refused", "point_described", "point_other_branch", "point_not_better", "point_storage"];
 
 fn known(code: &str, all: &'static [&'static str]) -> &'static str { all.iter().copied().find(|one| *one == code).unwrap_or("unknown") }

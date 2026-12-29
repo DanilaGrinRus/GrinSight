@@ -164,7 +164,47 @@ fn a_damaged_file_is_left_alone_and_the_built_in_point_still_serves() -> TestRes
     assert!(base.in_force(has(&header), now)?.is_some());
     // the built-in one is not on the disk and is never dropped
     assert!(matches!(base.offer(&unproved_file(1), None, has(&header), now), Err(NotTaken::NotBetter)));
-    assert!(Base::load_with(root.path(), Some(b"not a point"), open_unproved).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_point_that_contradicts_the_coins_is_put_aside_for_good() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let built_in = unproved_file(0);
+    let load = || Base::load_with(root.path(), Some(&built_in), open_unproved);
+    let own = open_unproved(&unproved_file(1))?.digest();
+    let mut base = open(root.path())?;
+    base.offer(&unproved_file(1), None, has(&header), now).map_err(|e| format!("{e:?}"))?;
+    drop(base);
+    let mut base = load()?;
+    assert!(!base.put_aside(&open_unproved(&built_in)?.digest()), "nothing stands behind the built-in one");
+    assert!(base.put_aside(&own) && !base.put_aside(&own));
+    for base in [base, load()?] {
+        assert_eq!(base.in_force(has(&header), now)?.map(Boundary::digest), Some(open_unproved(&built_in)?.digest()));
+        assert!(base.digests().contains(&own), "no source brings it again");
+        assert_eq!((base.held.len(), base.damaged), (1, 0));
+    }
+    // without the built-in one the owner may bring it once more
+    let mut base = open(root.path())?;
+    assert!(base.in_force(has(&header), now)?.is_none());
+    assert_eq!(base.offer(&unproved_file(1), None, has(&header), now).map_err(|e| format!("{e:?}"))?, Place::InForce);
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_does_not_take_the_built_in_point_away() -> TestResult {
+    let root = tempfile::tempdir()?;
+    fs::write(root.path().join(DIR), b"a file in the place of the folder")?;
+    let built_in = unproved_file(0);
+    let base = Base::load_with(root.path(), Some(&built_in), open_unproved)?;
+    assert_eq!((base.held.len(), base.damaged), (1, 1));
+    // and one entry that is no file does not take the others
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    open(root.path())?.offer(&unproved_file(1), None, has(&header), now).map_err(|e| format!("{e:?}"))?;
+    fs::create_dir(root.path().join(DIR).join("folder.gszkr"))?;
+    assert!(open(root.path())?.in_force(has(&header), now)?.is_some());
     Ok(())
 }
 
@@ -203,9 +243,22 @@ fn a_release_stops_without_a_whole_named_point() {
 }
 
 #[test]
+fn a_wrong_built_in_point_does_not_stop_the_node() {
+    let root = tempfile::tempdir().unwrap();
+    let mut base = Base::load_with(root.path(), Some(b"not a point"), open_unproved).unwrap();
+    assert_eq!((base.digests().len(), base.damaged), (0, 1));
+    let block = block();
+    assert_eq!(base.offer(&unproved_file(0), None, has(&block), date(&block)).unwrap(), Place::InForce);
+}
+
+#[test]
 fn the_built_in_point_passes() {
     let Some(file) = point::BUILT_IN else { return };
     let root = tempfile::tempdir().unwrap();
     let base = Base::load(root.path(), Some(file)).unwrap();
     assert_eq!(base.digests(), [<[u8; 32]>::from(Sha256::digest(file))]);
+    // a record above the point would leave a new wallet without it for ever
+    let record = fly_chain_headers::baked_point(fly_chain_headers::Net::Main).unwrap().record;
+    let start = fly_chain_headers::checkpoint::check(record, fly_chain_headers::Net::Main).unwrap();
+    assert!(start.height() < base.heights()[0].unwrap(), "the header record is above the point");
 }

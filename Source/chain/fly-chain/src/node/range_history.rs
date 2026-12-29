@@ -174,6 +174,8 @@ pub(super) struct Ranges {
     root: PathBuf,
     policy: Policy,
     current: Option<Candidate>,
+    /// The point in force, while the outputs of the one before still serve.
+    next: Option<Candidate>,
     bound: Option<Bound>,
     scan: Option<native::Scan>,
     reason: &'static str,
@@ -202,31 +204,48 @@ impl Ranges {
             root: root.to_owned(),
             policy: storage::policy(root).unwrap_or(Policy::Damaged),
             current: None,
+            next: None,
             bound: None,
             scan: None,
             reason: "m6_unverified",
         }
     }
 
-    /// The outputs always belong to the point in force.
+    /// The outputs of the point in force. Where they are a condition, those of
+    /// the one before serve until the new ones are bound to the state.
     pub(super) fn follow_point(&mut self, point: Option<&Boundary>) {
-        let same = match (&self.current, point) {
-            (Some(had), Some(point)) => had.digest == point.digest(),
-            (None, None) => true,
-            _ => false,
+        let Some(point) = point else {
+            if self.current.is_some() {
+                (self.current, self.next, self.bound) = (None, None, None);
+                self.reason = "m6_unverified";
+            }
+            return;
         };
-        if !same {
-            self.current = point.map(Candidate::of);
-            self.bound = None;
+        let is = |candidate: &Option<Candidate>| candidate.as_ref().is_some_and(|had| had.digest == point.digest());
+        if is(&self.current) {
+            self.next = None;
+        } else if self.policy == Policy::Required && self.bound.is_some() {
+            if !is(&self.next) {
+                self.next = Some(Candidate::of(point));
+            }
+        } else {
+            (self.current, self.next, self.bound) = (Some(Candidate::of(point)), None, None);
             self.reason = "m6_unverified";
         }
     }
 
     fn refresh(&mut self, chain: &HeaderChain, follow: &Follow) {
+        if let Some(bound) = self.next.as_ref().and_then(|next| next.bind(chain, follow).ok()) {
+            self.current = self.next.take();
+            self.bound = Some(bound);
+        }
         if self.bound.is_some_and(|bound| bound.compatible(chain, follow)) {
             return;
         }
         self.bound = None;
+        if let Some(next) = self.next.take() {
+            self.current = Some(next);
+        }
         if let Some(candidate) = &self.current {
             match candidate.bind(chain, follow) {
                 Ok(bound) => self.bound = Some(bound),

@@ -36,8 +36,6 @@ rustix = { version = "1.1.6", features = ["fs", "time"] }
 [features]
 # Local archive rolling. Existing slots remain readable without this feature.
 gs11 = ["fly-chain-state/gs11"]
-# Local acceptance only. Does not enroll existing profiles.
-m51-acceptance = []
 # The sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
 # product build. The wallet's tip is gated by the ZeroRisk receipt; the start
 # from genesis is split by points/main.hints. From 0.4.6 to 0.5.1 the proof

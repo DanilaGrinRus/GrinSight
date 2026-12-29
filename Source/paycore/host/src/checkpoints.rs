@@ -104,8 +104,9 @@ fn import_reply(reply: &Value) -> Result<Value, HostFail> {
     let state = reply.get("state").and_then(Value::as_str)
         .filter(|state| matches!(*state, "in_force" | "waiting_headers" | "ahead_of_clock" | "below_start"))
         .ok_or_else(|| fail(-32033, "checkpoint_import_refused", ""))?;
-    let height = |field| reply.pointer(field).and_then(Value::as_u64);
-    Ok(json!({"imported":true,"state":state,"height":height("/point/proof_height").or(height("/point/waiting_height"))}))
+    // An older point may be in force while this one waits.
+    let field = if state == "in_force" { "/point/proof_height" } else { "/point/waiting_height" };
+    Ok(json!({"imported":true,"state":state,"height":reply.pointer(field).and_then(Value::as_u64)}))
 }
 
 fn hex_digest(text: &str) -> bool {
@@ -234,9 +235,10 @@ impl Host {
         if wallet.network != Network::Main {
             return Err(fail(-32033, "checkpoint_import_refused", ""));
         }
+        // Without a verdict of the worker nothing is known about the file.
         let reply = self.checkpoint_live(request).map_err(|err| {
             if err.kind == "checkpoint_control_refused" {
-                fail(-32033, "checkpoint_import_refused", "")
+                fail(-32033, "chain_busy", "")
             } else { err }
         })?;
         import_reply(&reply)
@@ -436,6 +438,9 @@ mod receipt_tests {
         assert!(import_reply(&taken).is_ok_and(|v| v == json!({"imported":true,"state":"in_force","height":100})));
         let waits = json!({"state":"waiting_headers","point":{"proof_height":null,"waiting_height":200}});
         assert!(import_reply(&waits).is_ok_and(|v| v["height"] == 200));
+        // an older point is in force: the height told is of the new one
+        let newer = json!({"state":"waiting_headers","point":{"proof_height":100,"waiting_height":200}});
+        assert!(import_reply(&newer).is_ok_and(|v| v["height"] == 200));
         for bad in [json!({}), json!({"state":"other_branch"}), json!({"state":7})] {
             assert!(import_reply(&bad).is_err());
         }

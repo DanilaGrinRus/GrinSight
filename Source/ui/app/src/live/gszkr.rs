@@ -75,6 +75,14 @@ pub(super) fn point_words(code: &str, height: Option<u64>) -> (String, i32) {
             "Источник описал не ту точку, которую прислал.").into(), 2),
         "point_not_better" | "nothing_new" => (tr(
             "The point in use is not older.", "Действующая точка не старее.").into(), 0),
+        "held" => (tr(
+            "The point of the source is here already.",
+            "Точка источника уже получена.").into(), 0),
+        "error" => (tr(
+            "The points of this wallet cannot be read. Check access to the files.",
+            "Точки этого кошелька не читаются. Проверьте доступ к файлам.").into(), 2),
+        // Testnet has no points
+        "absent" => (String::new(), 0),
         "point_storage" => (tr(
             "Could not save the point. Check free space.",
             "Не удалось сохранить точку. Проверьте свободное место.").into(), 2),
@@ -95,6 +103,7 @@ fn phase(code: &str) -> (&'static str, bool) {
     match code {
         "idle" => (tr("No active transfer", "Обмен не идёт"), false),
         "sharing" => (tr("Sharing is on", "Раздача включена"), false),
+        "sharing_waits" => (tr("The point is given out when the wallet is at the tip of the network.", "Точка раздаётся, когда кошелёк стоит на вершине сети."), false),
         "lan_live" => (tr("Sharing verified checkpoints locally", "Раздаём проверенные точки по локальной сети"), false),
         "lan_expired" => (tr("Local sharing stopped", "Раздача по локальной сети остановлена"), false),
         "lan_failed" => (tr("No private IPv4 address or free local port. Check your network.", "Нет частного IPv4 или свободного порта. Проверьте сеть."), true),
@@ -136,7 +145,13 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_tor(tor);
     ui.set_main(flag("main"));
     ui.set_can_lan(!tor && flag("main") && flag("can_lan"));
-    if mode != 3 || !flag("serving") || tor {
+    // The address stays while the wallet catches up with a block: the page
+    // has to go on naming it, or sharing ends.
+    let lan = code("lan_address").parse::<SocketAddr>().ok()
+        .filter(|a| mode == 3 && !tor && matches!(a.ip(), IpAddr::V4(ip) if ip.is_private()) && a.port() >= 1024);
+    if let Some(address) = lan {
+        ui.set_lan_address(address.to_string().into());
+    } else if mode != 3 || tor {
         ui.set_lan_address("".into());
     }
     ui.set_can_share(!tor && !mobile && flag("can_share"));
@@ -160,7 +175,11 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_can_receive(flag("main") && flag("can_receive"));
     ui.set_receive_from(code("receive_from").into());
     let receiving = !code("receive_from").is_empty();
-    let (news, tone) = if receiving { point_words(code("receive_phase"), count("height")) } else { (String::new(), 0) };
+    let (news, tone) = if receiving { point_words(code("receive_phase"), if matches!(code("receive_phase"), "waiting_headers" | "below_start") {
+        data.pointer("/point/waiting_height").and_then(Value::as_u64)
+    } else {
+        count("height")
+    }) } else { (String::new(), 0) };
     ui.set_receive_note(news.into());
     ui.set_receive_tone(tone);
     ui.set_archive(height("archive").into());
@@ -205,7 +224,7 @@ fn request(app: &App, query: Value) {
         return;
     }
     let ui = app.global::<Gszkr>();
-    let change = query.get("mode").is_some();
+    let change = query.get("mode").is_some() || query.get("receive_from").is_some();
     let stop = query.get("mode").and_then(Value::as_str) == Some("local");
     if ui.get_stopping() || (ui.get_changing() && !stop) {
         return;
@@ -271,16 +290,9 @@ fn request(app: &App, query: Value) {
             if !ui.get_available() || change || switched {
                 ui.set_error("".into());
             }
-            let accepted = change
+            let accepted = query.get("mode").is_some()
                 && query.get("mode") == data.get("mode")
                 && !matches!(data["phase"].as_str(), Some("configuration" | "busy"));
-            if accepted && mode == 3 {
-                if let Some(addr) = data["lan_address"].as_str().and_then(|s| s.parse::<SocketAddr>().ok())
-                    .filter(|a| matches!(a.ip(), IpAddr::V4(ip) if ip.is_private()) && a.port() >= 1024)
-                {
-                    ui.set_lan_address(addr.to_string().into());
-                }
-            }
             if switched || accepted {
                 ui.set_reset(ui.get_reset().wrapping_add(1));
             }
@@ -364,11 +376,12 @@ mod tests {
     #[test]
     fn every_state_of_a_point_has_words_and_a_strange_one_shows_none_of_its_own() {
         for code in ["in_force", "waiting_headers", "below_start", "ahead_of_clock", "other_branch", "missing", "point_retired",
-            "point_unbalanced", "point_described", "point_not_better", "point_storage", "point_unreadable", "asking", "broken", "home_over_tor"] {
+            "point_unbalanced", "point_described", "point_not_better", "point_storage", "point_unreadable", "asking", "broken", "home_over_tor", "held", "error"] {
             assert_ne!(point_words(code, Some(1)).0, point_words("private.example", None).0, "{code}");
         }
         assert!(point_words("in_force", Some(4169700)).0.contains("4 169 700"));
         assert!(!point_words("private.example", None).0.contains("private"));
+        assert!(point_words("absent", None).0.is_empty(), "nothing is wrong on Testnet");
         assert_eq!(point_words("point_refused", None).1, 2);
     }
 

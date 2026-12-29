@@ -169,7 +169,7 @@
     <div class="label">How GrinSight works</div>
     <h2>From the first block to your balance</h2>
     <div class="steps">
-      <article><span class="number">01</span><h3>Starting point</h3><p>The wallet starts from block 4,149,868. ZeroRisk proofs of the history before it are built into the release, and no others are accepted. For now that history rests on the release files and our separate recomputation, not on the receipt alone. <a href="#limits">Why</a></p></article>
+      <article><span class="number">01</span><h3>Starting point</h3><p>The wallet checks the headers itself, from a record built into the release. The ZeroRisk point proves the whole history up to its block: headers, kernels, coins and their balance. The wallet uses it only when it finds the block on the chain it has checked. <a href="#limits">Limits</a></p></article>
       <article><span class="number">02</span><h3>New blocks</h3><p>The wallet checks the proof of work and difficulty of every subsequent header. It checks unspent output data against the roots in those headers and saves its progress for the next launch.</p></article>
       <article><span class="number">03</span><h3>Chain tip</h3><p>GrinSight checks the chain tip with connected peers. Public Grin nodes can help when there is too little data. Time is checked separately. Signing waits for confirmation.</p></article>
     </div>
@@ -472,7 +472,7 @@
     </ul></div></details>
 <details id="limits" open><summary>Not tested, and limits<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><ul>
       <li>GrinSight has yet to undergo an independent cryptographic audit.</li>
-      <li>A flaw in RISC Zero 3.1.0 lets a proof be forged. The wallet accepts only the proofs built into the release and compares their checksum, so a forged one is refused. For now, though, the receipt by itself does not prove the history up to block 4,149,868. We will move to the fixed version once the proofs have been made again. <a href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.6.2.md#en">Details</a></li>
+      <li>The point of the chain was made with RISC Zero 3.2.0. The program proved in it has had no independent audit. The point does not prove that its block is on the best chain, old spends, or the maturity of rewards: the wallet checks these. Points of earlier versions are no longer accepted, because a flaw in RISC Zero 3.1.0 lets a proof be forged. <a href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/PROOFS_EN.md">Details</a></li>
       <li>The build has not been tested on a physical phone. Tor bridges on an ARM64 phone and GlauxMail across two separate networks still need testing. The macOS build has only been tested on a GitHub runner.</li>
       <li>The exchange holds your funds during a trade. Anyone can see public listings on the board.</li>
       <li>The packages carry no Microsoft or Apple certificate.</li>

@@ -12763,3 +12763,15 @@ msgstr "이 지갑의 포인트를 읽을 때까지 기다리는 중입니다."
 #. runtime
 msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
 msgstr "노드가 연결을 닫습니다. 같은 인터넷 주소에서 다른 지갑이나 노드가 이미 연결된 것 같습니다"
+
+#. runtime
+msgid "The point of the source is here already."
+msgstr "제공된 포인트는 이미 받았습니다."
+
+#. runtime
+msgid "The point is given out when the wallet is at the tip of the network."
+msgstr "지갑이 네트워크의 최신 상태에 도달하면 포인트가 공유됩니다."
+
+#. runtime
+msgid "The wallet is still checking the chain. Choose the file again in a moment."
+msgstr "지갑이 아직 체인을 확인하고 있습니다. 잠시 후 파일을 다시 선택하세요."

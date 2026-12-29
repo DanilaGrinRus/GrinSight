@@ -154,7 +154,17 @@ impl Node {
             && follow.on_chain(&self.chain)
             && !follow.file_trouble()
         {
-            if !follow.check_sums(&basis) || follow.header() != self.chain.tip_header() {
+            if !follow.check_sums(&basis) {
+                // The archive answers to the headers, so a wrong sum at its very
+                // start is the point's. A block that fails later is not.
+                let wrong = follow.failed_sum_header().is_none()
+                    && follow.sum_failure() == Some(fly_chain_state::tally::Failure::Mismatch);
+                if wrong && self.gpu_point.put_aside(&self.chain, super::clock_ms() / 1000) {
+                    self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
+                }
+                return;
+            }
+            if follow.header() != self.chain.tip_header() {
                 return;
             }
             if !follow.durable() {

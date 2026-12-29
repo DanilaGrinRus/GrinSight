@@ -12763,3 +12763,15 @@ msgstr "Es wird gewartet, bis die Punkte dieser Wallet lesbar sind."
 #. runtime
 msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
 msgstr "Knoten schließen die Verbindung: Offenbar nutzt sie bereits eine andere Wallet oder ein Knoten über dieselbe Internetadresse"
+
+#. runtime
+msgid "The point of the source is here already."
+msgstr "Der Punkt der Quelle ist bereits vorhanden."
+
+#. runtime
+msgid "The point is given out when the wallet is at the tip of the network."
+msgstr "Der Punkt wird bereitgestellt, sobald die Wallet auf dem neuesten Stand des Netzwerks ist."
+
+#. runtime
+msgid "The wallet is still checking the chain. Choose the file again in a moment."
+msgstr "Die Wallet prüft die Kette noch. Wählen Sie die Datei gleich noch einmal."

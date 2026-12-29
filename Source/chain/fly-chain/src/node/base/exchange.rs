@@ -135,7 +135,10 @@ impl Source {
 
     /// A name is looked up anew each time and leads to public addresses only.
     fn connect(&self, route: &Route, within: Duration, stop: &AtomicBool) -> io::Result<TcpStream> {
-        let found = route.lookup(&self.0, None);
+        let mut found = route.lookup(&self.0, None);
+        if self.0.parse::<SocketAddr>().is_err() {
+            found.retain(|addr| crate::bulk_peers::permitted(*addr, false));
+        }
         let until = after(within)?;
         let mut failed = io::Error::from(io::ErrorKind::NotFound);
         for (addr, waiting) in found.iter().zip((1..=u32::try_from(found.len()).unwrap_or(u32::MAX)).rev()) {
@@ -203,27 +206,63 @@ fn read_some(from: &mut TcpStream, into: &mut [u8], until: Instant, stop: &Atomi
     Ok(done)
 }
 
-fn write_all(to: &mut TcpStream, mut bytes: &[u8], until: Instant, stop: &AtomicBool) -> io::Result<usize> {
+const CHUNK: usize = 16 * 1024;
+
+/// In small pieces on a socket that never blocks: after a send that timed out
+/// Windows does not say how much of it is gone. `pace` shares the way out
+/// between all guests.
+fn write_all(to: &mut TcpStream, mut bytes: &[u8], until: Instant, stop: &AtomicBool, pace: Option<&Pace>) -> io::Result<usize> {
     let whole = bytes.len();
+    to.set_nonblocking(true)?;
     while !bytes.is_empty() {
-        to.set_write_timeout(Some(left(until, stop)?))?;
-        match to.write(bytes) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(sent) => bytes = bytes.get(sent..).unwrap_or_default(),
-            Err(error) if waits(&error) => {}
-            Err(error) => return Err(error),
+        let piece = bytes.get(..CHUNK).unwrap_or(bytes);
+        if let Some(pace) = pace {
+            let turn = pace.turn(piece.len());
+            while Instant::now() < turn {
+                thread::sleep(left(until, stop)?.min(turn.saturating_duration_since(Instant::now())));
+            }
         }
+        let mut rest = piece;
+        while !rest.is_empty() {
+            let left = left(until, stop)?;
+            match to.write(rest) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(sent) => rest = rest.get(sent..).unwrap_or_default(),
+                Err(error) if waits(&error) => thread::sleep(left.min(Duration::from_millis(5))),
+                Err(error) => return Err(error),
+            }
+        }
+        bytes = bytes.get(piece.len()..).unwrap_or_default();
     }
+    to.set_nonblocking(false)?;
     Ok(whole)
+}
+
+/// All guests together get so many bytes a second.
+struct Pace(Mutex<Instant>);
+
+impl Pace {
+    const RATE: u64 = 1024 * 1024;
+
+    fn turn(&self, bytes: usize) -> Instant {
+        let mut next = lock(&self.0);
+        let turn = Instant::now().max(*next);
+        let takes = Duration::from_micros((bytes as u64).saturating_mul(1_000_000) / Self::RATE);
+        *next = turn.checked_add(takes).unwrap_or(turn);
+        turn
+    }
 }
 
 fn after(wait: Duration) -> io::Result<Instant> {
     Instant::now().checked_add(wait).ok_or_else(|| io::ErrorKind::TimedOut.into())
 }
 
-type Received = Option<(Offer, Vec<u8>)>;
+enum Received {
+    /// The file is not wanted: then it is not read at all.
+    Skipped(Offer),
+    File(Offer, Vec<u8>),
+}
 
-/// `None` if the file is not wanted: then it is not read at all.
 fn fetch(
     from: &Source,
     route: &Route,
@@ -234,7 +273,7 @@ fn fetch(
 ) -> Result<Received, Fault> {
     let mut stream = from.connect(route, limits.connect, stop)?;
     let until = after(limits.head)?;
-    write_all(&mut stream, &REQUEST, until, stop)?;
+    write_all(&mut stream, &REQUEST, until, stop, None)?;
     let mut head = [0; HEAD];
     let got = read_some(&mut stream, &mut head, until, stop)?;
     received.fetch_add(got as u64, Ordering::Relaxed);
@@ -243,7 +282,7 @@ fn fetch(
     }
     let offer = Offer::read(&head)?;
     if !wanted(&offer) {
-        return Ok(None);
+        return Ok(Received::Skipped(offer));
     }
     // one byte of room more: it must stay empty
     let mut file = vec![0; offer.length.saturating_add(1)];
@@ -259,7 +298,7 @@ fn fetch(
     if Sha256::digest(&file).as_slice() != offer.sha256 {
         return Err(Fault::Refused("sha256"));
     }
-    Ok(Some((offer, file)))
+    Ok(Received::File(offer, file))
 }
 
 /// What the node has to do after a look at the client.
@@ -272,6 +311,8 @@ pub(super) enum News {
 const HOUR_PART: Duration = Duration::from_secs(600);
 const RETRY: [Duration; 3] = [Duration::from_secs(10), Duration::from_secs(60), HOUR_PART];
 const REFUSED: usize = 32;
+/// A source that only sends what is refused is asked ever more seldom.
+const LONGEST: Duration = Duration::from_secs(24 * 3600);
 
 /// Asks the named source from time to time. Without one it does nothing.
 #[derive(Default)]
@@ -280,7 +321,9 @@ pub(super) struct Client {
     job: Option<(Receiver<Result<Received, Fault>>, Arc<AtomicBool>)>,
     next: Option<Instant>,
     broken: usize,
-    refused: Vec<[u8; 32]>,
+    /// Refusals in a row.
+    wrong: u32,
+    refused: Vec<([u8; 32], &'static str)>,
     received: Arc<AtomicU64>,
     pub(super) phase: &'static str,
 }
@@ -296,6 +339,7 @@ impl Client {
         self.source = source;
         self.next = None;
         self.broken = 0;
+        self.wrong = 0;
     }
 
     pub(super) fn source(&self) -> Option<&Source> {
@@ -310,6 +354,12 @@ impl Client {
         if let Some((_, stop)) = self.job.take() {
             stop.store(true, Ordering::Relaxed);
         }
+    }
+
+    fn refusal(&mut self, now: Instant) {
+        let wait = HOUR_PART.saturating_mul(1 << self.wrong.min(8)).min(LONGEST);
+        self.wrong = self.wrong.saturating_add(1);
+        self.pause(now, wait);
     }
 
     fn pause(&mut self, now: Instant, wait: Duration) {
@@ -327,22 +377,27 @@ impl Client {
             };
             self.job = None;
             match result {
-                Ok(Some((offer, file))) => {
+                Ok(Received::File(offer, file)) => {
                     self.broken = 0;
                     self.phase = "checking";
                     self.pause(now, HOUR_PART);
                     return News::File(offer, file);
                 }
-                Ok(None) => {
+                Ok(Received::Skipped(offer)) => {
                     self.broken = 0;
-                    self.phase = "nothing_new";
+                    let before = self.refused.iter().find(|(digest, _)| *digest == offer.sha256);
+                    self.phase = match before {
+                        Some((_, why)) => why,
+                        None if work.is_none_or(|had| offer.work > had) => "held",
+                        None => "nothing_new",
+                    };
                     self.pause(now, HOUR_PART);
                 }
                 Err(Fault::Refused(why)) => {
                     fly_debug_log::dlog!(Chain, Info, "the source of points answered wrongly: {why}");
                     self.broken = 0;
                     self.phase = "refused";
-                    self.pause(now, HOUR_PART);
+                    self.refusal(now);
                 }
                 Err(Fault::Broken(why)) => {
                     fly_debug_log::dlog!(Chain, Info, "no answer from the source of points: {}", why.kind());
@@ -363,7 +418,7 @@ impl Client {
         }
         let refused = self.refused.clone();
         let wanted = move |offer: &Offer| {
-            work.is_none_or(|had| offer.work > had) && !held.contains(&offer.sha256) && !refused.contains(&offer.sha256)
+            work.is_none_or(|had| offer.work > had) && !held.contains(&offer.sha256) && !refused.iter().any(|(digest, _)| *digest == offer.sha256)
         };
         let (send, inbox) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
@@ -380,14 +435,18 @@ impl Client {
         News::Nothing
     }
 
-    /// The verdict on a file: a refused one is not read a second time.
-    pub(super) fn judged(&mut self, sha256: [u8; 32], taken: bool) {
-        self.phase = if taken { "taken" } else { "refused" };
-        if !taken {
-            self.refused.push(sha256);
-            if self.refused.len() > REFUSED {
-                self.refused.remove(0);
-            }
+    /// The verdict on a file, and whether it is final: such a file is not read
+    /// a second time.
+    pub(super) fn judged(&mut self, sha256: [u8; 32], verdict: &'static str, refused: bool, now: Instant) {
+        self.phase = verdict;
+        if !refused {
+            self.wrong = 0;
+            return;
+        }
+        self.refusal(now);
+        self.refused.push((sha256, verdict));
+        if self.refused.len() > REFUSED {
+            self.refused.remove(0);
         }
     }
 }
@@ -398,7 +457,7 @@ impl Drop for Client {
     }
 }
 
-const CONNECTIONS: usize = 8;
+const CONNECTIONS: usize = 4;
 const PER_ADDRESS: usize = 2;
 const ASK: Duration = Duration::from_secs(2);
 const ANSWER: Duration = Duration::from_secs(20);
@@ -411,10 +470,10 @@ pub(super) struct Served {
 
 impl Served {
     pub(super) fn new(height: u64, hash: [u8; 32], work: u64, file: Vec<u8>) -> io::Result<Self> {
-        let offer = Offer { height, hash, work, length: file.len(), sha256: Sha256::digest(&file).into() };
-        if offer.length == 0 || offer.length > MAX_LENGTH {
+        if file.is_empty() || file.len() > MAX_LENGTH {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        let offer = Offer { height, hash, work, length: file.len(), sha256: Sha256::digest(&file).into() };
         Ok(Self { offer: offer.write()?, file })
     }
 }
@@ -424,6 +483,7 @@ type Allowed = fn(SocketAddr, SocketAddr) -> bool;
 struct Desk {
     point: Mutex<Option<Arc<Served>>>,
     guests: Mutex<HashMap<IpAddr, usize>>,
+    pace: Pace,
     sent: AtomicU64,
     stop: AtomicBool,
 }
@@ -447,6 +507,7 @@ impl Server {
         let desk = Arc::new(Desk {
             point: Mutex::new(None),
             guests: Mutex::new(HashMap::new()),
+            pace: Pace(Mutex::new(Instant::now())),
             sent: AtomicU64::new(0),
             stop: AtomicBool::new(false),
         });
@@ -487,22 +548,31 @@ fn receive(listener: &TcpListener, own: SocketAddr, desk: &Arc<Desk>, allowed: A
         if !allowed(own, from) {
             continue;
         }
+        let guest = home(from.ip());
         {
             let mut guests = lock(&desk.guests);
-            let here = guests.get(&from.ip()).copied().unwrap_or_default();
+            let here = guests.get(&guest).copied().unwrap_or_default();
             if here >= PER_ADDRESS || guests.values().sum::<usize>() >= CONNECTIONS {
                 continue;
             }
-            guests.insert(from.ip(), here.saturating_add(1));
+            guests.insert(guest, here.saturating_add(1));
         }
         let shared = desk.clone();
         let started = thread::Builder::new().name("point-reply".into()).spawn(move || {
             let _ = answer(stream, &shared);
-            leave(&shared, from.ip());
+            leave(&shared, guest);
         });
         if started.is_err() {
-            leave(desk, from.ip());
+            leave(desk, guest);
         }
+    }
+}
+
+/// One guest: an IPv4 address, or an IPv6 network, which one device can fill.
+fn home(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(ip) => IpAddr::V6((u128::from(ip) & (u128::MAX << 64)).into()),
+        ip => ip,
     }
 }
 
@@ -525,7 +595,7 @@ fn answer(mut stream: TcpStream, desk: &Desk) -> io::Result<()> {
     let Some(point) = lock(&desk.point).clone() else { return Ok(()) };
     let until = after(ANSWER)?;
     for part in [&point.offer, &point.file] {
-        let sent = write_all(&mut stream, part, until, &desk.stop)?;
+        let sent = write_all(&mut stream, part, until, &desk.stop, Some(&desk.pace))?;
         desk.sent.fetch_add(sent as u64, Ordering::Relaxed);
     }
     stream.shutdown(std::net::Shutdown::Write)

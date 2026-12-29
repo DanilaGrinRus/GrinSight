@@ -12,7 +12,7 @@ const PART: usize = 3 * 1024 * 1024;
 /// What the format allows. A file from the network has a lower limit.
 pub const MAX_FILE: usize = PART * 3 + 128 * 1024;
 
-/// Files of the points made for RISC Zero 3.1.0, by their first bytes.
+/// Files of the earlier formats, by their first bytes.
 const RETIRED: [&[u8; 8]; 5] = [b"GRINPT1\0", b"GRINKPT1", b"G51PM01\0", b"GRINRPT1", b"GRINRPT2"];
 
 /// Receipt, continuation of headers and kernels, continuation of outputs.

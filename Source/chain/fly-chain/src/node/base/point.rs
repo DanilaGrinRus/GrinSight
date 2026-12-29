@@ -17,7 +17,7 @@ pub(in crate::node) struct Point {
     active: Option<Boundary>,
     trouble: Option<io::Error>,
     /// Headers from the built-in record to a chain that begins above the point.
-    bridge: Option<(HeaderChain, tempfile::TempDir)>,
+    bridge: Option<HeaderChain>,
 }
 
 impl Point {
@@ -48,7 +48,7 @@ impl Point {
     fn look(&self, chain: &HeaderChain, height: u64) -> io::Result<Own> {
         match own(chain, height)? {
             Own::Below => match &self.bridge {
-                Some((bridge, _)) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
+                Some(bridge) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
                 _ => Ok(Own::Below),
             },
             found => Ok(found),
@@ -102,8 +102,23 @@ impl Point {
             })
     }
 
-    pub(in crate::node) fn set_bridge(&mut self, bridge: HeaderChain, dir: tempfile::TempDir) {
-        self.bridge = Some((bridge, dir));
+    pub(in crate::node) fn set_bridge(&mut self, bridge: HeaderChain) {
+        self.bridge = Some(bridge);
+    }
+
+    pub(in crate::node) fn drop_bridge(&mut self) {
+        self.bridge = None;
+    }
+
+    /// The point in force named another sum of kernels than the coins of this
+    /// wallet's own state have. It is put aside, and the next one counts.
+    pub(in crate::node) fn put_aside(&mut self, chain: &HeaderChain, now: u64) -> bool {
+        let Some(digest) = self.active.as_ref().map(Boundary::digest) else { return false };
+        let done = self.base.as_mut().is_some_and(|base| base.put_aside(&digest));
+        if done {
+            self.advance(chain, now);
+        }
+        done
     }
 
     pub(in crate::node) fn offer(&mut self, bytes: &[u8], described: Option<(u64, [u8; 32], u64)>, chain: &HeaderChain, now: u64)
@@ -111,7 +126,7 @@ impl Point {
         let bridge = self.bridge.take();
         let look = |height| match own(chain, height)? {
             Own::Below => match &bridge {
-                Some((bridge, _)) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
+                Some(bridge) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
                 _ => Ok(Own::Below),
             },
             found => Ok(found),

@@ -366,6 +366,8 @@ enum Try {
 struct Candidate {
     onion: Option<String>,
     bulk_only: bool,
+    /// From the list in the program: a stand-in, never remembered as named.
+    spare: bool,
     addr: SocketAddr,
     state: Try,
     next_try: Instant,
@@ -386,7 +388,7 @@ struct Candidate {
 impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
         Self {
-            onion: None, addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now,
+            onion: None, addr, bulk_only, spare: false, state: Try::Idle, next_try: now, next_fork_probe: now,
             claim: Default::default(), wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
             named_unix: unix_now(), dialing_since: None,
         }
@@ -465,6 +467,7 @@ impl Names {
                 // A DNS result cannot override a rejection, or promote an
                 // established or pending data-only connection.
                 if known.dropped { continue; }
+                known.spare = false;
                 known.last_named = now;
                 known.named_unix = unix_now();
                 if !known.bulk_only || known.state != Try::Idle { continue; }

@@ -12,9 +12,9 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 fn everything_but_a_point_is_rejected_with_a_reason() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     for (file, why) in [
-        ("GrinSight-Mainnet-4149868.gsz", "RISC Zero 3.1.0"),
-        ("GrinSight-Mainnet-4149868.gskpoint", "RISC Zero 3.1.0"),
-        ("Grin-Mainnet-2-r0-320.gsz", ""),
+        ("GrinSight-Mainnet-4149868.gsz", "earlier format"),
+        ("GrinSight-Mainnet-4149868.gskpoint", "earlier format"),
+        ("Grin-Mainnet-2-r0-320.gsz", "earlier format"),
     ] {
         let (code, said, error) = run(&[data.join(file).to_str().unwrap()]);
         assert_eq!((code, said.as_str()), (Some(1), ""), "{file}: {error}");
@@ -33,4 +33,7 @@ fn the_finished_point_is_valid() {
     assert_eq!(code, Some(0), "{error}");
     assert!(said.starts_with("VALID point\n"));
     println!("{said}");
+    // the setting of a point maker's computer changes nothing
+    let out = Command::new(env!("CARGO_BIN_EXE_verify-point")).arg(&file).env("RISC0_DEV_MODE", "1").output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
 }

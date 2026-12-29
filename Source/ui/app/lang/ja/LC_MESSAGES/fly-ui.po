@@ -12763,3 +12763,15 @@ msgstr "このウォレットのポイントを読み取るのを待っていま
 #. runtime
 msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
 msgstr "ノードが接続を閉じています。同じインターネットアドレスから別のウォレットまたはノードがすでに接続しているようです"
+
+#. runtime
+msgid "The point of the source is here already."
+msgstr "取得元のポイントはすでに受け取っています。"
+
+#. runtime
+msgid "The point is given out when the wallet is at the tip of the network."
+msgstr "ウォレットがネットワークの最新の状態に追いつくと、ポイントが共有されます。"
+
+#. runtime
+msgid "The wallet is still checking the chain. Choose the file again in a moment."
+msgstr "ウォレットはまだチェーンを確認しています。しばらくしてからもう一度ファイルを選んでください。"

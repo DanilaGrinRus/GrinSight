@@ -19,6 +19,8 @@ extension Say {
         case "point_storage": return L("Could not save the point. Check free space.")
         case "point_unreadable", "point_path": return L("Could not read the file.")
         case "asking", "checking": return L("Asking the source…")
+        case "held": return L("The point of the source is here already.")
+        case "error": return L("The points of this wallet cannot be read. Check access to the files.")
         case "home_over_tor": return L("This address is on your home network and cannot be reached over Tor. Name an address on the internet.")
         case "broken": return L("The source does not answer. The wallet will ask again.")
         default: return L("The point did not pass the check.")
@@ -30,6 +32,7 @@ extension Say {
         switch code {
         case "idle": return L("No active transfer")
         case "sharing": return L("Sharing is on")
+        case "sharing_waits": return L("The point is given out when the wallet is at the tip of the network.")
         case "lan_live": return L("Sharing verified checkpoints locally")
         case "lan_expired": return L("Local sharing stopped")
         case "lan_failed": return L("No private IPv4 address or free local port. Check your network.")
@@ -47,6 +50,7 @@ extension Say {
         switch name {
         case "invalid_params": return L("Choose one readable .gszkr file.")
         case "checkpoint_unavailable", "locked": return L("Wallet service is unavailable.")
+        case "chain_busy": return L("The wallet is still checking the chain. Choose the file again in a moment.")
         case "checkpoint_import_refused": return point("point_refused")
         case _ where name.hasPrefix("point_"): return point(name)
         default: return L("Import not confirmed. Check the point in use before trying again.")
@@ -252,7 +256,7 @@ private struct SharePoints: View {
                 Text(L("Source of points: {}", source))
                 WorkButton(L("Do not ask"), prominent: false) { await receive(nil) }
             }
-            if let news = state.news { Hint(Say.point(news, state.height)) }
+            if let news = state.news { Hint(Say.point(news, ["waiting_headers", "below_start"].contains(news) ? state.waitsHeight : state.height)) }
         } else {
             TextField(L("Take new points from an address you choose"), text: $from, prompt: Text(verbatim: "IP:port")).textFieldStyle(.roundedBorder)
             Hint(state.tor ? L("An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself.")

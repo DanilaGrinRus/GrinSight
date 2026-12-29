@@ -102,7 +102,7 @@ impl Node {
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.last_failure = None;
                         self.last_failed_addr = None;
-                        if self.onion(addr).is_none() {
+                        if self.onion(addr).is_none() && !self.candidate(addr).is_some_and(|c| c.spare) {
                             self.book.connected(addr, bulk_only, named_unix, now);
                         }
                         if peer.is_connected() && !header_gap.load(Ordering::Acquire) {

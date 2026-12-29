@@ -14,6 +14,8 @@ enum Failure {
     Invalid,
     /// The worker's own reason, one of the known codes.
     NotTaken(String),
+    /// The chain process did not look at the file.
+    Busy,
     Unavailable,
     Unconfirmed,
 }
@@ -25,6 +27,10 @@ impl Failure {
             Self::Picker => tr("Could not open the file picker.", "Не удалось открыть выбор файлов.").into(),
             Self::Invalid => tr("Choose one readable .gszkr file.", "Выберите один доступный для чтения файл .gszkr.").into(),
             Self::NotTaken(code) => point_words(code, None).0,
+            Self::Busy => tr(
+                "The wallet is still checking the chain. Choose the file again in a moment.",
+                "Кошелёк ещё проверяет цепь. Выберите файл снова чуть позже.",
+            ).into(),
             Self::Unavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна.").into(),
             Self::Unconfirmed => tr(
                 "Import not confirmed. Check the point in use before trying again.",
@@ -89,6 +95,7 @@ fn confirmed(reply: Result<Value, CallError>) -> Result<(String, Option<u64>), F
         CallError::Rpc { name, .. } => match name.as_str() {
             "invalid_params" => Failure::Invalid,
             "checkpoint_import_refused" => Failure::NotTaken("point_refused".into()),
+            "chain_busy" => Failure::Busy,
             "checkpoint_unavailable" | "locked" => Failure::Unavailable,
             code if code.starts_with("point_") => Failure::NotTaken(name),
             _ => Failure::Unconfirmed,
@@ -156,11 +163,13 @@ fn choose() -> Result<Candidate, Failure> {
 
 fn finish(app: &App, result: Result<(String, Option<u64>), Failure>) {
     app.set_checkpoint_file_action(0);
-    app.set_checkpoint_export_success(result.is_ok());
-    app.set_checkpoint_export_result(match result {
-        Ok((state, height)) => point_words(&state, height).0,
-        Err(reason) => reason.words(),
-    }.into());
+    let (words, good) = match result {
+        // a point that waits for the clock is saved, and is no success yet
+        Ok((state, height)) => (point_words(&state, height).0, state != "ahead_of_clock"),
+        Err(reason) => (reason.words(), false),
+    };
+    app.set_checkpoint_export_success(good);
+    app.set_checkpoint_export_result(words.into());
 }
 
 fn selected(app: &App, candidate: Result<Candidate, Failure>) {
@@ -269,7 +278,7 @@ mod tests {
         }
         let error = |name: &str| confirmed(Err(CallError::Rpc { code: -1, name: name.into(), message: String::new() }));
         let mut said = std::collections::HashSet::new();
-        for name in ["point_retired", "point_unbalanced", "point_other_branch", "point_storage", "checkpoint_import_refused",
+        for name in ["point_retired", "point_unbalanced", "point_other_branch", "point_storage", "checkpoint_import_refused", "chain_busy",
             "invalid_params", "locked", "something else"] {
             let words = error(name).err().map(|why| why.words()).unwrap_or_default();
             assert!(!words.is_empty() && said.insert(words), "{name}");

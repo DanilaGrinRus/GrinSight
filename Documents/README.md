@@ -35,7 +35,7 @@
 
 | Этап / Step | Реализация / Implementation |
 | --- | --- |
-| Встроенная точка / Bundled checkpoint | [Загрузка / Startup](../Source/chain/fly-chain/src/node/zerorisk.rs) · [Квитанция / Receipt](../Source/chain/gpu-point/src/receipt.rs) · [Якорь / Anchor](../Source/chain/gpu-point/src/anchor.rs) |
+| Встроенная точка / Bundled checkpoint | [Файл и квитанция / File and receipt](../Source/chain/base-point/src/lib.rs) · [Своя цепь / Own chain](../Source/chain/fly-chain/src/node/base.rs) |
 | Цепь / Chain | [Заголовки / Headers](../Source/chain/headers/src/chain.rs) · [Архив / Archive](../Source/chain/state/src/archive.rs) · [Блоки / Blocks](../Source/chain/state/src/advance.rs) · [Вершина / Tip](../Source/chain/tips/src/lib.rs) |
 | Баланс / Balance | [Поиск старых монет / Discovery](../Source/chain/fly-chain/src/old.rs) · [Проверка ключами / Recognition](../Source/paycore/keys/src/scan.rs) |
 | Платёж / Payment | [Кошелёк / Wallet](../Source/paycore/wallet/README.md) · [Журнал / Journal](../Source/paycore/store/README.md) · [Доставка / Delivery](../Source/transport/README.md) |

@@ -406,8 +406,9 @@ impl Node {
         self.discover(now);
         // never beside nodes the owner chose, nor before Tor is there to ask them over
         if self.chain.net() == Net::Main && self.book.automatic() && self.route.peer_wait().is_none() {
-            let connected = self.control_links().next().is_some();
-            self.spare.tend(now, connected, &mut self.candidates);
+            let networks: std::collections::HashSet<_> = self.control_links()
+                .filter(|link| link.peer.is_connected()).map(|link| peer_survey::group(link.addr.ip())).collect();
+            self.spare.tend(now, networks.len(), &mut self.candidates);
         }
         // the request that is out: answered in full, or not at all
         // Removing a link also retires its request. Work from a bounded snapshot.

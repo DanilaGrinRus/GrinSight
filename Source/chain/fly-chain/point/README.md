@@ -7,4 +7,9 @@ A release has two files here:
 
 `build.rs` compares them and builds the file into the program. Without the files a development build works, but a wallet on Mainnet is not ready until a point is brought. With `GRINSIGHT_RELEASE_SOURCE_TREE` set, a build without them stops.
 
-The test `the_built_in_point_passes` opens the file as a wallet does. Neither the file nor its SHA-256 replaces that check.
+The SHA-256 says that the file is the intended one, not that it is a point. Two
+files of the maker have the same name, and only the one from `balanced-set` is
+taken. Before a release both of these must pass on the very tree that is built:
+
+    cargo run --release --locked --manifest-path Source/chain/base-point/Cargo.toml -- Source/chain/fly-chain/point/base.gszkr
+    cargo test --locked -p fly-chain --lib node::base::tests::the_built_in_point_passes

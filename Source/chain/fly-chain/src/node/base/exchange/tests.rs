@@ -67,7 +67,7 @@ fn a_whole_file_comes_only_with_its_own_description() {
     let file = vec![5; 70_000];
     let good = told(file.len(), &file).write().unwrap();
     match whole(good.clone(), &file) {
-        Ok(Some((offer, got))) => assert_eq!((offer, got), (told(file.len(), &file), file.clone())),
+        Ok(Received::File(offer, got)) => assert_eq!((offer, got), (told(file.len(), &file), file.clone())),
         other => panic!("{:?}", other.map(|_| ())),
     }
     // version, network, kind, program
@@ -92,7 +92,7 @@ fn an_unwanted_file_is_not_read() {
     let file = vec![5; 200_000];
     let (addr, worker) = answers(vec![told(file.len(), &file).write().unwrap(), file], Duration::ZERO);
     let (result, received) = ask(addr, false);
-    assert!(matches!(result, Ok(None)));
+    assert!(matches!(result, Ok(Received::Skipped(_))));
     assert_eq!(received, HEAD as u64);
     worker.join().unwrap();
 }
@@ -208,7 +208,7 @@ fn the_client_asks_only_the_named_source_and_not_too_often() {
     assert_eq!(client.received(), (HEAD + file.len()) as u64);
     assert_eq!(server.sent(), client.received());
     // no more work, held already, refused before: only the description is read
-    client.judged(digest, false);
+    client.judged(digest, "point_unbalanced", true, now);
     for (work, held) in [(None, vec![]), (Some(50), vec![]), (None, vec![digest])] {
         if work.is_some() || !held.is_empty() {
             client.refused.clear();
@@ -216,7 +216,12 @@ fn the_client_asks_only_the_named_source_and_not_too_often() {
         let before = client.received();
         client.next = None;
         assert!(matches!(wait(&mut client, now, work, &held), News::Nothing));
-        assert_eq!((client.phase, client.received() - before), ("nothing_new", HEAD as u64));
+        let said = match (work, held.is_empty()) {
+            (None, true) => "point_unbalanced",
+            (None, false) => "held",
+            _ => "nothing_new",
+        };
+        assert_eq!((client.phase, client.received() - before), (said, HEAD as u64));
     }
     // taking the source away ends everything
     client.next = None;
@@ -225,6 +230,54 @@ fn the_client_asks_only_the_named_source_and_not_too_often() {
     assert!(client.job.is_none() && client.source().is_none());
     assert!(matches!(client.tick(&Route::Native, now, None, Vec::new()), News::Nothing));
     assert!(client.job.is_none());
+}
+
+#[test]
+fn a_source_that_only_sends_what_is_refused_is_asked_ever_more_seldom() {
+    let (mut client, now) = (Client::default(), Instant::now());
+    let hours: Vec<_> = (0..12u8).map(|turn| {
+        client.judged([turn; 32], "point_refused", true, now);
+        client.next.unwrap().duration_since(now).as_secs() / 600
+    }).collect();
+    assert_eq!(hours, [1, 2, 4, 8, 16, 32, 64, 128, 144, 144, 144, 144]);
+    client.judged([99; 32], "in_force", false, now);
+    client.judged([98; 32], "point_refused", true, now);
+    assert_eq!(client.next, now.checked_add(HOUR_PART));
+}
+
+#[test]
+fn a_slow_guest_gets_a_large_file_whole() {
+    let server = Server::open(here(), |_, _| true).unwrap();
+    let file: Vec<u8> = (0..MAX_LENGTH).map(|at| (at % 251) as u8).collect();
+    server.put(Some(Served::new(8, [1; 32], 50, file.clone()).unwrap()));
+    let mut stream = TcpStream::connect(server.address()).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    stream.write_all(&REQUEST).unwrap();
+    // nothing is read for longer than any single wait of the server
+    thread::sleep(Duration::from_millis(700));
+    let mut got = Vec::new();
+    let mut part = vec![0; 90_000];
+    loop {
+        let read = stream.read(&mut part).unwrap();
+        if read == 0 { break; }
+        got.extend_from_slice(&part[..read]);
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(got.len(), HEAD + file.len());
+    assert!(got[HEAD..] == file[..]);
+}
+
+#[test]
+fn all_guests_share_one_pace_and_a_home_network_is_one_guest() {
+    let pace = Pace(Mutex::new(Instant::now()));
+    let first = pace.turn(CHUNK);
+    let last = (0..64).map(|_| pace.turn(CHUNK)).last().unwrap();
+    assert!((last - first).as_millis().abs_diff(1_000) <= 20, "{:?}", last - first);
+    let ip = |text: &str| home(text.parse().unwrap());
+    assert_eq!(ip("2001:db8:1:2::5"), ip("2001:db8:1:2:ffff::9"));
+    assert_ne!(ip("2001:db8:1:2::5"), ip("2001:db8:1:3::5"));
+    assert_ne!(ip("192.168.1.5"), ip("192.168.1.6"));
+    assert_eq!(ip("::ffff:192.168.1.5"), ip("192.168.1.5"));
 }
 
 #[test]

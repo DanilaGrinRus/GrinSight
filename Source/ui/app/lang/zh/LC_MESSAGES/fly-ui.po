@@ -12763,3 +12763,15 @@ msgstr "正在等待读取此钱包的点。"
 #. runtime
 msgid "nodes close the connection: another wallet or node seems to use them from the same internet address"
 msgstr "节点关闭了连接：似乎已有其他钱包或节点从同一互联网地址连接到它们"
+
+#. runtime
+msgid "The point of the source is here already."
+msgstr "来源的点已经在本机。"
+
+#. runtime
+msgid "The point is given out when the wallet is at the tip of the network."
+msgstr "钱包与网络同步到最新后，才会分享该点。"
+
+#. runtime
+msgid "The wallet is still checking the chain. Choose the file again in a moment."
+msgstr "钱包仍在验证链。请稍后重新选择文件。"

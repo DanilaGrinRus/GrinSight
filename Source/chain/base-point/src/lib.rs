@@ -46,7 +46,8 @@ const PEAKS_DOMAIN: &[u8] = b"GRIN kernel checkpoint v1";
 pub enum Refused {
     /// Damaged, cut short, too long, or not a `.gszkr` of this kind.
     File,
-    /// A point made for RISC Zero 3.1.0, whose receipts can be forged.
+    /// A file of the earlier formats. The wallet took those with receipts of
+    /// RISC Zero 3.1.0, which can be forged.
     Retired,
     /// The receipt is not a complete succinct one.
     Receipt,
@@ -72,7 +73,7 @@ impl fmt::Display for Refused {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.write_str(match self {
             Self::File => "not a complete point file",
-            Self::Retired => "the point was made for RISC Zero 3.1.0 and is no longer accepted",
+            Self::Retired => "a point of an earlier format, which is no longer accepted",
             Self::Receipt => "a complete succinct receipt is required",
             Self::Journal => "the journal of the receipt has another form",
             Self::Unbalanced => "the point does not prove the amount of coins",

@@ -24,6 +24,7 @@ pub(super) fn ask() -> bool {
     let Some(root) = crate::export_android::private_files() else {
         return false;
     };
+    crate::live::sweep_copies(&root, "gsz-");
     let Ok(directory) = tempfile::Builder::new()
         .prefix("gsz-")
         .rand_bytes(12)

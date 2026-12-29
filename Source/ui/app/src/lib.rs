@@ -1911,7 +1911,8 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(data) = data.clone() {
         contact_card_android::init(data.clone());
         export_android::init(data.clone());
-        live::sweep_copies(&data);
+        live::sweep_copies(&data, "gst-");
+        live::sweep_copies(&data, "gsz-");
         screen_guard::init(data);
     }
     if slint::android::init_with_event_listener(app, mobile_visibility::event).is_err() {

@@ -29,6 +29,21 @@ MAGIC = bytes([97, 61])
 HAND, SHAKE, GET_ADDRS, ADDRS = 1, 2, 5, 6
 SERVES = 1 | 2 | 16  # headers, state, state by pieces
 LIMIT, WAIT, WORKERS, BUDGET = 64, 4, 96, 70
+PER_SOURCE = 64  # addresses taken from one node
+
+
+class Bounded:
+    def __init__(self, stream, seconds):
+        self.stream, self.until = stream, time.time() + seconds
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def address(ip, port):
@@ -36,8 +51,13 @@ def address(ip, port):
 
 
 def read(stream, size):
+    """The deadline of a node is kept over all of its bytes, however slow they come."""
     data = b""
     while len(data) < size:
+        left = stream.until - time.time()
+        if left <= 0:
+            raise TimeoutError
+        stream.settimeout(min(WAIT, left))
         part = stream.recv(size - len(data))
         if not part:
             raise EOFError
@@ -56,8 +76,7 @@ def message(stream):
 def hello(peer, ask):
     """(work, capabilities, found addresses) of a node, or None."""
     try:
-        with socket.create_connection(peer, WAIT) as stream:
-            stream.settimeout(WAIT)
+        with socket.create_connection(peer, WAIT) as plain, Bounded(plain, 2 * WAIT) as stream:
             agent = b"MW/Grin 5.5.2"
             body = (struct.pack(">IIQQ", 1000, 0, random.getrandbits(64), 1) + address("0.0.0.0", 0)
                     + address(*peer) + struct.pack(">Q", len(agent)) + agent + GENESIS)
@@ -69,14 +88,13 @@ def hello(peer, ask):
             found = set()
             if ask:
                 stream.sendall(MAGIC + bytes([GET_ADDRS]) + struct.pack(">QI", 4, 0))
-                until = time.time() + WAIT
-                while time.time() < until:
+                while True:
                     kind, body = message(stream)
                     if kind == ADDRS:
                         found = parse(body)
                         break
             return work, able, found
-    except (OSError, EOFError, ValueError, struct.error):
+    except (OSError, EOFError, ValueError, IndexError, struct.error):
         return None
 
 
@@ -114,13 +132,15 @@ def main():
             if not answer:
                 continue
             answers[peer] = answer
-            fresh = answer[2] - known
+            fresh = set(random.sample(sorted(answer[2] - known), min(PER_SOURCE, len(answer[2] - known))))
             known |= fresh
             asked.update({pool.submit(hello, other, True): other for other in fresh})
     pool.shutdown(wait=False, cancel_futures=True)
-    works = sorted(work for work, _, _ in answers.values())
+    # What the tip is, only the nodes behind the names say: anybody can put up
+    # many others that agree with each other.
+    works = sorted(answers[peer][0] for peer in named if peer in answers)
     if len(works) < 5:
-        sys.exit("too few nodes answered")
+        sys.exit("too few named nodes answered")
     middle = works[len(works) // 2]
     earlier = None
     if len(sys.argv) > 2:
@@ -148,3 +168,5 @@ if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     main()
+    sys.stdout.flush()
+    os._exit(0)  # a node that never ends must not keep the program

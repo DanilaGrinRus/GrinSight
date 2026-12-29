@@ -20,6 +20,14 @@
 - **Файл нельзя сохранить в папку самого кошелька.** Файл с неудачным именем мог помешать кошельку открыться.
 - Усилены проверки данных, которые приходят от узлов сети.
 
+### Точка цепи
+
+- **Одна точка вместо четырёх файлов.** `base.gszkr` доказывает заголовки, ядра, непотраченные монеты и их баланс до своего блока. Она сделана на исправленной RISC Zero 3.2.0.
+- **Прежние точки не принимаются.** Они сделаны на версии, где доказательство можно подделать. Старые файлы остаются на диске и не читаются. Сохранить, выбрать или раздать теперь можно только один файл `.gszkr`.
+- **Цепь кошелёк проверяет сам.** Точка действует, только когда её блок найден на лучшей проверенной цепи.
+- **Можно назвать источник новых точек:** программу на этом компьютере, устройство дома или адрес в интернете, на любом устройстве и через Tor. По умолчанию источника нет.
+- **Проверить точку без кошелька** можно программой `verify-point`, [как это сделать](VERIFY_RU.md#point).
+
 ### Слова для восстановления
 
 Скопированные слова остаются в буфере минуту, чтобы их можно было вставить, и потом стираются. Раньше они исчезали сразу, как закрывалось окно. Если скопировать не удалось, Windows-версия скажет об этом.
@@ -40,6 +48,8 @@
 - Объявление на доске нельзя навсегда забить чужими ответами. Беседу можно удалить, а ожидающего собеседника отклонить; сам кошелёк ваши беседы не убирает.
 - Раздача доказательств цепи не останавливается из-за одного медленного клиента.
 
+- **Два кошелька дома.** Узлы сети принимают одно соединение с одного интернет-адреса, и второй кошелёк мог не найти ни одного. Теперь кошелёк не держит лишние узлы, чаще пробует снова, называет причину, а в запасе у него есть список публичных узлов.
+
 ### Вид
 
 - Кнопки действий стали объёмными сотами и проседают при нажатии. Вкладки и переключатели прежние.
@@ -51,7 +61,7 @@
 
 ### Обновление
 
-Профиль 0.6.6 открывается как есть. Открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
+Профиль 0.6.6 открывается, деньги, история и контакты те же. При первом запуске кошелёк заново проверяет заголовки и сверяет монеты с новой точкой; пока это идёт, платить нельзя. Открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
 
 ### Проверка и ограничения
 
@@ -80,6 +90,14 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **A file cannot be saved into the wallet's own folder.** With an unlucky name it could keep the wallet from opening.
 - Data that comes from nodes of the network is checked more strictly.
 
+### The point of the chain
+
+- **One point instead of four files.** `base.gszkr` proves headers, kernels, unspent coins and their balance up to its block. It was made with the fixed RISC Zero 3.2.0.
+- **Earlier points are not accepted.** They were made with a version whose proofs can be forged. The old files stay on the disk and are not read. Only one `.gszkr` file can be saved, chosen or shared now.
+- **The wallet checks the chain itself.** The point is in force only when its block is found on the best chain the wallet has checked.
+- **You can name a source of new points:** a program on this computer, a device at home or an address on the internet, on any device and over Tor. By default there is no source.
+- **You can check a point without a wallet** with the program `verify-point`, [here is how](VERIFY_EN.md#point).
+
 ### Recovery words
 
 Copied words stay on the clipboard for a minute so that you can paste them, and are then erased. They used to vanish as soon as the window closed. If copying fails, the Windows version tells you.
@@ -100,6 +118,8 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 - A listing on the board cannot be filled up for ever with strangers' replies. You can remove a conversation and decline a person who waits; the wallet does not remove your conversations by itself.
 - Sharing chain proofs does not stop because of one slow client.
 
+- **Two wallets at home.** Nodes of the network take one connection from an internet address, and a second wallet could find none. The wallet no longer keeps more nodes than it needs, tries again sooner, says why, and has a list of public nodes in reserve.
+
 ### Look
 
 - Action buttons are raised honeycomb cells and sink when pressed. Tabs and switches are as before.
@@ -111,7 +131,7 @@ There are packages for Apple silicon and for Intel, and both need macOS 26. For 
 
 ### Updating
 
-A 0.6.6 profile opens as it is. We have not tried opening a 0.6.7 profile in 0.6.6. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
+A 0.6.6 profile opens with the same money, history and contacts. At the first start the wallet checks the headers again and compares the coins with the new point; until that is done it cannot pay. We have not tried opening a 0.6.7 profile in 0.6.6. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
 
 ### Checks and limits
 

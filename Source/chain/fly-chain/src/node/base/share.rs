@@ -46,6 +46,8 @@ pub(in crate::node) struct Exchange {
     server: Option<(Server, Mode)>,
     /// SHA-256 of the file now given out.
     given: Option<[u8; 32]>,
+    /// The file last looked at for giving out, and when.
+    looked: Option<([u8; 32], Instant)>,
     /// Bytes of servers that are closed already.
     sent: u64,
     phase: &'static str,
@@ -95,7 +97,7 @@ impl Exchange {
     pub(in crate::node) fn open(root: &Path, allowed: bool) -> Self {
         let mut client = Client::default();
         client.set(saved(root).filter(|_| allowed));
-        Self { client, server: None, given: None, sent: 0, phase: "idle" }
+        Self { client, server: None, given: None, looked: None, sent: 0, phase: "idle" }
     }
 
     fn close(&mut self) {
@@ -103,6 +105,7 @@ impl Exchange {
             self.sent = self.sent.saturating_add(server.sent());
         }
         self.given = None;
+        self.looked = None;
     }
 
     fn sent(&self) -> u64 {
@@ -133,13 +136,13 @@ impl Node {
             if let Err(NotTaken::Storage(error)) = &result {
                 fly_debug_log::dlog!(Chain, Info, "point from the source not stored: {}", error.kind());
             }
-            // a full disk is no fault of the file: it may be read again
-            let again = matches!(result, Err(NotTaken::Storage(_)));
-            self.exchange.client.judged(offer.sha256, result.is_ok() || again);
-            self.exchange.client.phase = match &result {
+            let verdict = match &result {
                 Ok(place) => place.name(),
                 Err(why) => why.name(),
             };
+            // a full disk is no fault of the file: it may be read again
+            let refused = matches!(&result, Err(why) if !matches!(why, NotTaken::Storage(_)));
+            self.exchange.client.judged(offer.sha256, verdict, refused, now);
             self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
         }
         self.tend_server();
@@ -159,6 +162,14 @@ impl Node {
         if wanted == self.exchange.given {
             return;
         }
+        // A file that cannot be given out is not read again at every turn.
+        let now = Instant::now();
+        if let (Some(wanted), Some((looked, at))) = (wanted, self.exchange.looked) {
+            if wanted == looked && now.saturating_duration_since(at) < Duration::from_secs(60) {
+                return;
+            }
+        }
+        self.exchange.looked = wanted.map(|wanted| (wanted, now));
         let served = wanted.and_then(|_| {
             let header = self.active_boundary()?.header();
             let file = self.gpu_point.file().ok()??;
@@ -198,11 +209,13 @@ impl Node {
         self.exchange.phase = "idle";
         let (addr, allowed, mode): (_, fn(SocketAddr, SocketAddr) -> bool, _) = match mode.as_str() {
             Some("local") => return Ok(()),
-            _ if !self.may_share() => return Err("configuration"),
+            // what is given out follows by itself, once the wallet is at the tip
+            _ if !Self::sharing_allowed(self.chain.net(), &self.route) => return Err("configuration"),
             Some("share") => {
                 let text = data.get("listen").and_then(Value::as_str).ok_or("configuration")?;
                 (listen(text).ok_or("configuration")?, |_, _| true, Mode::Share)
             }
+            Some("lan") if !self.may_share() => return Err("sharing_waits"),
             Some("lan") => {
                 let ip = own_ip().map_err(|_| "lan_failed")?;
                 (SocketAddr::from((ip, 0)), neighbour, Mode::Lan(Lease::new()))
@@ -220,6 +233,12 @@ impl Node {
     /// The GSZKR tab: changes what the request names, then tells how things are.
     pub(in crate::node) fn point_panel(&mut self, data: &Value) -> String {
         let error = self.configure(data).err();
+        if let Some(error) = error.filter(|_| self.exchange.server.is_none()) {
+            // told until the next choice, not only in this answer
+            self.exchange.phase = error;
+        } else if error.is_none() && self.exchange.server.is_none() && data.get("receive_from").is_some() {
+            self.exchange.phase = "idle";
+        }
         let sharing = &self.exchange;
         let lan = matches!(sharing.server, Some((_, Mode::Lan(_))));
         let point = self.active_boundary();
@@ -234,7 +253,11 @@ impl Node {
             "height": point.map(|point| point.header().height),
             "hash": point.map(|point| hash_bytes(point.header()).to_hex()),
             "source": if point.is_some() { "local" } else { "none" },
-            "phase": error.unwrap_or(sharing.phase),
+            "phase": match &sharing.server {
+                _ if error.is_some() => error.unwrap_or_default(),
+                Some(_) if sharing.given.is_none() => "sharing_waits",
+                _ => sharing.phase,
+            },
             "can_receive": self.chain.net() == Net::Main,
             "receive_from": sharing.client.source().map(Source::text),
             "receive_phase": sharing.client.phase,
