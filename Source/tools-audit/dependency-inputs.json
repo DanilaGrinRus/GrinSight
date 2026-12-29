@@ -1,5 +1,5 @@
 {
-  "Source/Cargo.lock": "d854d57f69006a9e5e3fd042d5b99b7d8a308bcefc0826d4255580c6bd3dbb8b",
+  "Source/Cargo.lock": "c470885fe614f3aebd1407b0fbeb654e9393aa27182634cbc73c704468e007ef",
   "Source/chain/base-point/Cargo.lock": "c6b7879d2f2ac666dc2afafd270cb9fe810ed135fe44fe67c9cb19c9922a60b7",
   "Source/chain/gpu-point/Cargo.lock": "d75fcb60cba7afefae36acc005bfc78a7b18da3401690acbe3b2c3889c4a029b",
   "Source/chain/headers/Cargo.lock": "da5a86719d1a0ba72c9b95671d7183ab7717294f545b0e3daf051523c89dfeec",
@@ -33,6 +33,6 @@
   "Source/ui/app/layout/gen/Cargo.lock": "b4010cc348b7be2a8a2133447e40c0ee4ea07084b0207cdb8693e82b2f0dc250",
   "Source/ui/host-link/Cargo.lock": "006b1c618f433eb06f7d56f6feac7c1cfd70ed411bb3b6715b7a3559af415fd2",
   "Source/ui/safe-display/Cargo.lock": "f28f804e1b32421d18865532c0e69948c59925cee8d9e0b1f5bc4f605d932b94",
-  "Source/update/Cargo.lock": "7c00c76af9dff8ac7836eebc0fbcef0f1a5019957bc3167bdaf57ac7cbacfdda",
+  "Source/update/Cargo.lock": "2a9feaff3ef3d2ffe5d03a502cdb896a2f41a960b74bc3d87ff368eb52e709f4",
   "Source/vendor": "1cfc18be13b4955ea131b925e2a75493201c9833220decd872c8badbafe9421b"
 }

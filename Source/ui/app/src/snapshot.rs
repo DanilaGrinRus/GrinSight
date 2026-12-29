@@ -2093,9 +2093,12 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet_error("".into());
             app.set_security_note("".into());
             app.set_transfer_last(crate::copy_note(0, 1_798_000_000).into());
-            // the copy the wallet renews by itself: no folder yet, a folder, and a problem with it
+            // the copy the wallet renews by itself: asked once, no folder yet, a folder, and a problem with it
             let copy = app.global::<ui::CopyItself>();
             copy.set_available(true);
+            copy.set_remind(true);
+            shot("copy-reminder")?;
+            copy.set_remind(false);
             copy.set_folder("".into());
             copy.set_problem("".into());
             app.set_sheet(28);
@@ -2359,6 +2362,59 @@ fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
             connection.set_tor_word(0);
             settings.set_first_steps_due(false);
             connection.set_managed(false);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// "Download the update": before, on the way, checked, and refused.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_update() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let news = app.global::<ui::ReleaseNews>();
+    for lang in ["ru", "de", "ja", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            news.set_available(true);
+            news.set_enabled(true);
+            news.set_version("0.6.8".into());
+            news.set_can_download(true);
+            news.set_direct(true);
+            news.set_menu_open(true);
+            for (stage, name, note) in [
+                (ui::DownloadStage::Idle, "1-offer", String::new()),
+                (ui::DownloadStage::Running, "2-running", crate::fill(tr("{} of {} MB", "{} из {} МБ"), &["41", "93"])),
+                (ui::DownloadStage::Ready, "3-ready", String::new()),
+                (ui::DownloadStage::Failed, "4-untrusted", tr("The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors.",
+                    "Подпись или контрольная сумма пакета не сошлась. Файл удалён. Не ставьте этот выпуск и сообщите авторам.").to_string()),
+            ] {
+                news.set_untrusted(stage == ui::DownloadStage::Failed);
+                news.set_stage(stage);
+                news.set_share(0.44);
+                news.set_download_note(note.into());
+                news.set_file(r"C:\Users\anna\Downloads\GrinSight-0.6.8-windows-x64-setup.exe".into());
+                news.set_download_how(tr("Close GrinSight, open this file and install it over this version. The wallet data stays.",
+                    "Закройте GrinSight, откройте этот файл и установите поверх этой версии. Данные кошелька останутся.").into());
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-update-{name}.bmp")))?;
+            }
+            news.set_menu_open(false);
         }
     }
     app.hide()?;

@@ -1,7 +1,8 @@
 //! The notice of a new version: `release_news.rs` of the Slint window, over
 //! the same files, so that a choice made in one window holds in the other.
 //!
-//! It is a message and a link; nothing is downloaded. Only the chain helper
+//! It is a message and a link; a package is downloaded only when the owner
+//! asks for it (`download.rs`). Only the chain helper
 //! touches the network, on the route chosen for the wallet: a wallet set to
 //! Tor never asks directly, whatever happens to Tor.
 
@@ -48,11 +49,20 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             stop();
             Ok(Value::Null)
         }
+        "download" => crate::download::start(args),
+        "download_state" => crate::download::state(),
+        "download_stop" => {
+            crate::download::stop();
+            Ok(Value::Null)
+        }
+        "downloaded" => crate::download::checked(),
         _ => Err("unknown_call"),
     }
 }
 
 fn stop() {
+    // a download never goes on over a route that was left
+    crate::download::stop();
     TICKET.fetch_add(1, Ordering::SeqCst);
     // a new choice is looked up on disk at once
     if let Ok(mut wait) = WAIT.lock() { *wait = None; }

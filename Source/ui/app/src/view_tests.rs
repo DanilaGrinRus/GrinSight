@@ -160,7 +160,9 @@ fn payments_are_confirmed_and_cards_are_signed() -> Result<(), Box<dyn std::erro
             about_cards = about_cards.saturating_add(1);
             // how the owner is called on their card: the owner's own words of 29.12.2026
             if said.contains("Как вас подписать?") { continue; }
-            assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос"].iter().any(|what| said.contains(what)), "{entry}");
+            assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос",
+                // a release is signed by its authors, and the wallet checks that (ADR-081)
+                "подпись выпуска"].iter().any(|what| said.contains(what)), "{entry}");
         }
     }
     assert!(about_cards >= 10, "cards, invitations and moves are still signed: {about_cards}");

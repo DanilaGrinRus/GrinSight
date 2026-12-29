@@ -4329,6 +4329,7 @@ msgstr "Bestätigen"
 msgid "Confirm withdrawal"
 msgstr "Auszahlung bestätigen"
 
+#. runtime
 msgid "Connecting…"
 msgstr "Verbindung wird hergestellt…"
 
@@ -12987,3 +12988,67 @@ msgstr "Die Kopie ließ sich nicht öffnen: Sie gehört zu einer anderen Wallet 
 #. runtime
 msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
 msgstr "Damals nicht abgeschlossene Zahlungen: {}. Sie sind nicht in der Kopie: Klären Sie sie mit der Gegenseite, bevor Sie erneut zahlen."
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "Die Wallet lädt v{} für dieses System herunter und prüft die Signatur. Sie installieren selbst."
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub sieht Ihre IP-Adresse."
+
+msgid "Download the update"
+msgstr "Update herunterladen"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "Heruntergeladen und geprüft: Die Signatur der Version stimmt."
+
+msgid "Show the file"
+msgstr "Datei zeigen"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "Diese Version hat kein Paket für dieses System. Öffnen Sie die Versionsseite."
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "Der Download brach ab. Drücken Sie erneut: Er geht an derselben Stelle weiter."
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "Die Datei konnte nicht gespeichert werden. Prüfen Sie den freien Platz und den Ordner „Downloads“."
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "Signatur oder Prüfsumme des Pakets stimmt nicht. Die Datei ist gelöscht. Installieren Sie diese Version nicht und informieren Sie die Autoren."
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "Ein anderes GrinSight-Fenster lädt das Update bereits herunter."
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "Die Datei in „Downloads“ fehlt oder wurde verändert. Laden Sie sie erneut herunter."
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "Der Ordner ließ sich nicht öffnen. Die Datei liegt am oben genannten Ort."
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "Schließen Sie GrinSight und ersetzen Sie die alte Datei durch diese, neben dem Ordner data."
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "Schließen Sie GrinSight, öffnen Sie diese Datei und installieren Sie sie über diese Version. Die Wallet-Daten bleiben."
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} von {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "Sichern Sie Ihre Kontakte"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "Die 24 Wörter bringen das Geld zurück, aber nicht Kontakte und Nachrichten. Wählen Sie einmal einen Ordner, und die Wallet hält dort selbst eine Kopie."
+
+msgid "Not needed"
+msgstr "Nicht nötig"

@@ -33,6 +33,32 @@ const PORTABLE_EXE: &str = "GRINSIGHT_PORTABLE_EXE";
 #[cfg(windows)]
 const PORTABLE_PID: &str = "GRINSIGHT_PORTABLE_PID";
 
+#[cfg(not(target_os = "android"))]
+impl Target {
+    /// The package of a release for this copy of the program.
+    pub(crate) fn asset(&self) -> Option<fly_update::Asset> {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        use fly_update::Asset;
+        #[allow(unreachable_patterns)]
+        match self {
+            #[cfg(windows)]
+            Self::WindowsSetup => Some(Asset::WindowsSetup),
+            #[cfg(windows)]
+            Self::WindowsPortable { .. } => Some(Asset::WindowsPortable),
+            // the edition for older systems is built without Skia
+            #[cfg(target_os = "linux")]
+            Self::LinuxTar { .. } => Some(if cfg!(feature = "linux-skia") { Asset::LinuxTarGz } else { Asset::LinuxCompatTarGz }),
+            #[cfg(target_os = "linux")]
+            Self::LinuxDeb => Some(if cfg!(feature = "linux-skia") { Asset::LinuxDeb } else { Asset::LinuxCompatDeb }),
+            #[cfg(target_os = "linux")]
+            Self::LinuxRpm => Some(if cfg!(feature = "linux-skia") { Asset::LinuxRpm } else { Asset::LinuxCompatRpm }),
+            #[cfg(target_os = "macos")]
+            Self::MacOs => Some(Asset::MacOsDmg),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) fn target(args: &Args) -> Option<Target> {
     #[cfg(windows)]
     {

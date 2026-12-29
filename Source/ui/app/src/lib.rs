@@ -88,6 +88,8 @@ mod glyphs;
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 mod qr_read;
 mod release_news;
+#[cfg(not(target_os = "android"))]
+mod update_download;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 mod own_nodes;
@@ -175,6 +177,9 @@ pub(crate) fn confirmations() -> u64 {
 /// (the time in the transfer file); 0: none was checked. Kept per wallet by
 /// the window; the wallet's file and the transfer file know nothing of it.
 static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The owner of this wallet was asked once about a copy that renews itself.
+pub(crate) static COPY_REMINDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn set_copy_checked(made: u64) {
     COPY_CHECKED.store(made, std::sync::atomic::Ordering::Relaxed);
@@ -369,7 +374,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
-    "copy-checked", "view", "side", "rate", "window", "torsearch",
+    "copy-checked", "copy-remind", "view", "side", "rate", "window", "torsearch",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -579,6 +584,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
     if copy_checked() != 0 { values.insert("copy-checked", copy_checked().to_string()); }
+    if COPY_REMINDED.load(std::sync::atomic::Ordering::Relaxed) { values.insert("copy-remind", "off".into()); }
     if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
         values.insert("ip-notice", "accepted-v1".into());
     }
@@ -1787,6 +1793,8 @@ fn run_window(args: &Args) {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     renderer.wire(&app);
     let _release_watch = release_news::install(&app, args);
+    #[cfg(not(target_os = "android"))]
+    let _download_watch = update_download::install(&app, args);
     updates::clean_legacy(args);
     if args.update_failed {
         let news = app.global::<crate::ui::ReleaseNews>();

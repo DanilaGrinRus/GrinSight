@@ -170,6 +170,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     }
     contact_routes::show(app, f, &mut rows);
     app.set_contacts(model(rows));
+    super::super::copies::consider(app);
     // The keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
     let chat_index = open_chat.as_ref()

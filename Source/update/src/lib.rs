@@ -9,6 +9,9 @@
     clippy::cast_possible_truncation
 )]
 
+#[cfg(feature = "fetch")]
+pub mod fetch;
+
 use ring::{digest, signature};
 use std::{collections::BTreeSet, fmt, fs::File, io, path::Path};
 
@@ -219,6 +222,11 @@ impl VerifiedAsset {
         &self.filename
     }
 
+    /// What a retained part of a download belongs to.
+    pub fn sha256(&self) -> [u8; 32] {
+        self.sha256
+    }
+
     pub fn verify_reader(&self, mut source: impl io::Read) -> Result<(), Error> {
         let mut hash = digest::Context::new(&digest::SHA256);
         let mut buf = vec![0; 64 * 1024];
@@ -392,6 +400,13 @@ pub mod testkit {
             .map_err(|_| io::Error::other("bad ed25519 test key"))?;
         assert_eq!(key.public_key().as_ref(), public_key()?);
         Ok(key.sign(manifest))
+    }
+
+    /// `verify_release` with the published test key in place of the real one.
+    pub fn verify_test_release(
+        current: &str, latest: &str, asset: Asset, manifest: &[u8], signed: &[u8],
+    ) -> Result<VerifiedAsset, Error> {
+        verify_with_key(current, latest, asset, manifest, signed, &public_key().map_err(Error::Read)?)
     }
 }
 

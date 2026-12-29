@@ -23,6 +23,7 @@ fly-ui-part-chatbox = { path = "../part-chatbox" }
 fly-ui-part-commandpanel = { path = "../part-commandpanel" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
 fly-ui-part-conversationcard = { path = "../part-conversationcard" }
+fly-ui-part-copyreminder = { path = "../part-copyreminder" }
 fly-ui-part-peoplepage = { path = "../part-peoplepage" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-requisitescard = { path = "../part-requisitescard" }

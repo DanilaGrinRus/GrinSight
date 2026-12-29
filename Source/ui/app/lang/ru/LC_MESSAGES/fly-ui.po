@@ -6775,3 +6775,27 @@ msgstr "Эту копию сделал сам кошелёк. Она откры�
 
 msgid "This copy opens with the words. It needs no password."
 msgstr "Эта копия открывается словами. Пароль для неё не нужен."
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "Кошелёк скачает v{} для вашей системы и проверит подпись выпуска. Установите вы сами."
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub увидит ваш IP-адрес."
+
+msgid "Download the update"
+msgstr "Скачать обновление"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "Скачано и проверено: подпись выпуска верна."
+
+msgid "Show the file"
+msgstr "Показать файл"
+
+msgid "Keep your contacts safe"
+msgstr "Сохраните контакты"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "24 слова вернут деньги, но не контакты и переписку. Выберите папку один раз, и кошелёк сам будет хранить в ней копию."
+
+msgid "Not needed"
+msgstr "Не нужно"

@@ -4329,6 +4329,7 @@ msgstr "確認"
 msgid "Confirm withdrawal"
 msgstr "出金を確認"
 
+#. runtime
 msgid "Connecting…"
 msgstr "接続中…"
 
@@ -12987,3 +12988,67 @@ msgstr "コピーを開けませんでした。別のウォレットのものか
 #. runtime
 msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
 msgstr "当時未完了だった支払い: {}。コピーには含まれません。再度支払う前に相手に確認してください。"
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "このシステム用の v{} をダウンロードして署名を確認します。インストールはご自身で行います。"
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub に IP アドレスが見えます。"
+
+msgid "Download the update"
+msgstr "アップデートをダウンロード"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "ダウンロードして確認しました。リリースの署名は正しいです。"
+
+msgid "Show the file"
+msgstr "ファイルを表示"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "このリリースにはこのシステム用のパッケージがありません。リリースページを開いてください。"
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "ダウンロードが途切れました。もう一度押すと続きから再開します。"
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "ファイルを保存できませんでした。空き容量とダウンロードフォルダーを確認してください。"
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "パッケージの署名またはチェックサムが一致しません。ファイルは削除しました。このリリースをインストールせず、作者に知らせてください。"
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "別の GrinSight ウィンドウがアップデートをダウンロード中です。"
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "ダウンロードのファイルがないか、変更されています。もう一度ダウンロードしてください。"
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "フォルダーを開けませんでした。ファイルは上に示した場所にあります。"
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "GrinSight を閉じ、data フォルダーと同じ場所にある古いファイルをこのファイルに置き換えてください。"
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "GrinSight を閉じ、このファイルを開いて上書きインストールしてください。ウォレットのデータは残ります。"
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} / {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "連絡先を守りましょう"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "24 個の単語で資金は戻りますが、連絡先とメッセージは戻りません。フォルダーを一度選べば、ウォレットが自動でコピーを保存します。"
+
+msgid "Not needed"
+msgstr "不要"

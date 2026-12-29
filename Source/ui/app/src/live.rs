@@ -33,6 +33,8 @@ pub(crate) mod address_book;
 mod connection;
 
 pub(crate) use connection::release_recipe;
+#[cfg(not(target_os = "android"))]
+pub(crate) fn open_folder(folder: std::path::PathBuf) -> bool { checkpoint::open_folder(folder) }
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
@@ -2083,6 +2085,7 @@ fn open_after_refresh(app: &App, receipt: Option<Value>) {
     if let Some(receipt) = receipt.as_ref() {
         let profile = with(|f| f.profile.clone());
         crate::profile_settings::open(app, profile.as_deref(), receipt);
+        copies::forget(app);
         copies::refresh(app);
     }
     app.set_busy(true);

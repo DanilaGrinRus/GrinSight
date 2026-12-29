@@ -120,6 +120,7 @@ fly-ui-part-contactmovev2 = { incremental = false, debug = 0 }
 fly-ui-part-contactsheet = { incremental = false, debug = 0 }
 fly-ui-part-contactssheet = { incremental = false, debug = 0 }
 fly-ui-part-conversationcard = { incremental = false, debug = 0 }
+fly-ui-part-copyreminder = { incremental = false, debug = 0 }
 fly-ui-part-dashboard = { incremental = false, debug = 0 }
 fly-ui-part-depositaddresssheet = { incremental = false, debug = 0 }
 fly-ui-part-disguisescene = { incremental = false, debug = 0 }
@@ -206,6 +207,7 @@ fly-ui-part-contactmovev2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-conversationcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-copyreminder = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-dashboard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-depositaddresssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-disguisescene = { opt-level = "z", codegen-units = 1 }

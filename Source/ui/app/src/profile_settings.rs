@@ -3,7 +3,7 @@ use super::*;
 use std::cell::RefCell;
 use std::io::{self, ErrorKind};
 
-const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden", "ip-notice", "copy-checked"];
+const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden", "ip-notice", "copy-checked", "copy-remind"];
 struct Active {
     path: PathBuf,
     previous: UiPreferences,
@@ -38,6 +38,7 @@ pub(super) fn shared(mut values: UiPreferences) -> UiPreferences {
 pub(super) fn clear(app: Option<&App>) {
     ACTIVE.with_borrow_mut(|active| *active = None);
     UNAVAILABLE.set(false);
+    crate::COPY_REMINDED.store(false, std::sync::atomic::Ordering::Relaxed);
     set_history_hidden(0);
     set_copy_checked(0);
     if let Some(app) = app {
@@ -104,6 +105,7 @@ pub(super) fn open(app: &App, profile: Option<&Path>, receipt: &serde_json::Valu
         previous.get("ip-notice").is_some_and(|v| v == "accepted-v1"));
     set_history_hidden(previous.get("history-hidden").and_then(|v| v.parse().ok()).unwrap_or(0));
     set_copy_checked(previous.get("copy-checked").and_then(|v| v.parse().ok()).unwrap_or(0));
+    crate::COPY_REMINDED.store(previous.get("copy-remind").is_some_and(|v| v == "off"), std::sync::atomic::Ordering::Relaxed);
     app.set_transfer_last(copy_note(copy_checked(), live::unix_now()).into());
     UNAVAILABLE.set(false);
     ACTIVE.with_borrow_mut(|active| *active = Some(Active { path: file, previous }));
@@ -138,6 +140,12 @@ pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
         }
         Ok(())
     })
+}
+
+/// The question about a copy that renews itself was answered: once is enough.
+pub(super) fn copy_reminded(app: &App) {
+    crate::COPY_REMINDED.store(true, std::sync::atomic::Ordering::Relaxed);
+    if bound() && save(&ui_preferences(app)).is_err() { app.global::<Settings>().set_save_failed(true); }
 }
 
 /// A copy of this wallet was checked: remember when it was made. An

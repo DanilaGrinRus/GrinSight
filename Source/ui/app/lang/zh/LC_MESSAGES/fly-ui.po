@@ -4329,6 +4329,7 @@ msgstr "确认"
 msgid "Confirm withdrawal"
 msgstr "确认提现"
 
+#. runtime
 msgid "Connecting…"
 msgstr "正在连接…"
 
@@ -12987,3 +12988,67 @@ msgstr "副本无法打开：它属于其他钱包，或文件已被更改。"
 #. runtime
 msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
 msgstr "当时未完成的付款：{}。它们不在副本中：再次付款前请与对方核对。"
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "钱包会下载适用于本系统的 v{} 并验证签名。由您自己安装。"
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub 会看到您的 IP 地址。"
+
+msgid "Download the update"
+msgstr "下载更新"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "已下载并验证：发行版签名有效。"
+
+msgid "Show the file"
+msgstr "显示文件"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "此版本没有适用于本系统的安装包。请打开发行页面。"
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "下载中断。再按一次即可从断点继续。"
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "无法保存文件。请检查可用空间和“下载”文件夹。"
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "安装包的签名或校验和不符。文件已删除。请勿安装此版本，并告知作者。"
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "另一个 GrinSight 窗口正在下载更新。"
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "“下载”中的文件已不存在或被更改。请重新下载。"
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "文件夹未能打开。文件位于上方所示位置。"
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "关闭 GrinSight，用此文件替换旧文件，放在 data 文件夹旁边。"
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "关闭 GrinSight，打开此文件并覆盖安装。钱包数据会保留。"
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} / {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "保护好您的联系人"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "24 个单词能找回资金，但不能找回联系人和消息。只需选择一次文件夹，钱包就会自动在其中保存副本。"
+
+msgid "Not needed"
+msgstr "不需要"

@@ -13,7 +13,7 @@ import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { BearPeers, PeerRow } from "bear-peers.slint";
 import { GszkrPanel } from "gszkr.slint";
-import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets } from "theme.slint";
+import { Scene, Theme, Device, Settings, Glaux, Files, Gauge, Money, InvoiceFor, Lamps, Wallets, CopyItself } from "theme.slint";
 import { PathLine, OpLine } from "pages.slint";
 import { Sheet } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -26,7 +26,7 @@ import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
 import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
-import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
+import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
@@ -876,6 +876,7 @@ export component Dashboard inherits Rectangle {
                             }
                             if ConnectionCheck.has-card: ConnectionSetupCard {}
                             if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card: TorQuestion {}
+                            if CopyItself.remind && ConnectionCheck.tor-word == 0: CopyReminder { choose => { root.open(28); } }
                             if ConnectionCheck.offer != "": Card {
                                 VerticalLayout { padding: 12px; ConnectionReturnOffer {} }
                             }
@@ -1234,6 +1235,7 @@ export component Dashboard inherits Rectangle {
                 if root.in-main && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
                 if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card && root.in-main: TorQuestion {}
+                if CopyItself.remind && ConnectionCheck.tor-word == 0 && root.in-main: CopyReminder { choose => { root.open(28); } }
                 spacing: 10px;
                 alignment: start;
                 if root.phone-tab == 0: BalanceSurface {

@@ -4329,6 +4329,7 @@ msgstr "Confirmar"
 msgid "Confirm withdrawal"
 msgstr "Confirmar retirada"
 
+#. runtime
 msgid "Connecting…"
 msgstr "Conectando…"
 
@@ -12987,3 +12988,67 @@ msgstr "La copia no se abrió: es de otra cartera o el archivo fue modificado."
 #. runtime
 msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
 msgstr "Pagos sin terminar entonces: {}. No están en la copia: compruébelos con la otra parte antes de volver a pagar."
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "La cartera descarga la v{} para este sistema y comprueba su firma. La instala usted."
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub verá su dirección IP."
+
+msgid "Download the update"
+msgstr "Descargar la actualización"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "Descargado y comprobado: la firma de la versión es correcta."
+
+msgid "Show the file"
+msgstr "Mostrar el archivo"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "Esta versión no tiene paquete para este sistema. Abra la página de la versión."
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "La descarga se cortó. Pulse otra vez: sigue desde el mismo punto."
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "No se pudo guardar el archivo. Compruebe el espacio libre y la carpeta Descargas."
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "La firma o la suma del paquete no coincide. El archivo se ha borrado. No instale esta versión y avise a los autores."
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "Otra ventana de GrinSight está descargando la actualización."
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "El archivo de Descargas ya no está o fue modificado. Descárguelo de nuevo."
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "La carpeta no se abrió. El archivo está donde indica la línea de arriba."
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "Cierre GrinSight y ponga este archivo en lugar del antiguo, junto a la carpeta data."
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "Cierre GrinSight, abra este archivo e instálelo sobre esta versión. Los datos de la cartera se conservan."
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} de {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "Ponga a salvo sus contactos"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "Las 24 palabras devuelven el dinero, pero no los contactos ni los mensajes. Elija una carpeta una vez y la cartera guardará allí una copia sola."
+
+msgid "Not needed"
+msgstr "No hace falta"

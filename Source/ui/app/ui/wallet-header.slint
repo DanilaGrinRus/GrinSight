@@ -4,7 +4,24 @@ import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
 
+export enum DownloadStage { idle, running, ready, failed }
+
 export global ReleaseNews {
+    // This copy of the program has a package in a release, and the key to check it
+    in property <bool> can-download;
+    in property <DownloadStage> stage;
+    in property <float> share;
+    in property <string> download-note;
+    // the package was not signed by the key of this program: it is not offered again
+    in property <bool> untrusted;
+    // where the checked package lies, and what to do with it
+    in property <string> file;
+    in property <string> download-how;
+    // GitHub sees the address of this device
+    in property <bool> direct;
+    callback download();
+    callback cancel-download();
+    callback reveal();
     in property <bool> available;
     in property <bool> enabled;
     in property <bool> save-error;
@@ -228,6 +245,31 @@ export component UpdateSheet inherits Sheet {
         color: Theme.text;
         wrap: word-wrap;
     }
+    // The program does not install itself: it downloads and checks the
+    // package when asked, and the owner installs it
+    if root.available && ReleaseNews.can-download: VerticalLayout {
+        spacing: 8px;
+        if ReleaseNews.stage == DownloadStage.idle: Muted {
+            text: @tr("The wallet downloads v{} for this system and checks its signature. You install it yourself.", ReleaseNews.version)
+                + (ReleaseNews.direct ? " " + @tr("GitHub will see your IP address.") : "");
+            wrap: word-wrap;
+        }
+        if ReleaseNews.stage == DownloadStage.failed: Text { text: ReleaseNews.download-note; color: Theme.warn; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+        if ReleaseNews.stage == DownloadStage.idle || (ReleaseNews.stage == DownloadStage.failed && !ReleaseNews.untrusted): Btn {
+            kind: primary; size: L; text: @tr("Download the update"); clicked => { ReleaseNews.download(); }
+        }
+        if ReleaseNews.stage == DownloadStage.running: Muted { text: ReleaseNews.download-note; }
+        if ReleaseNews.stage == DownloadStage.running: Rectangle {
+            height: 6px; border-radius: 3px; background: Theme.line;
+            Rectangle { x: 0; width: parent.width * clamp(ReleaseNews.share, 0, 1); height: parent.height; border-radius: 3px; background: Theme.accent; }
+        }
+        if ReleaseNews.stage == DownloadStage.running: Btn { text: @tr("Cancel"); clicked => { ReleaseNews.cancel-download(); } }
+        if ReleaseNews.stage == DownloadStage.ready: Text { text: @tr("Downloaded and checked: the signature of the release fits."); color: Theme.state-ok; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+        if ReleaseNews.stage == DownloadStage.ready: Muted { text: ReleaseNews.file; wrap: char-wrap; }
+        if ReleaseNews.stage == DownloadStage.ready: Text { text: ReleaseNews.download-how; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        if ReleaseNews.stage == DownloadStage.ready && ReleaseNews.download-note != "": Muted { text: ReleaseNews.download-note; wrap: word-wrap; }
+        if ReleaseNews.stage == DownloadStage.ready: Btn { kind: primary; size: L; text: @tr("Show the file"); clicked => { ReleaseNews.reveal(); } }
+    }
     Muted { text: @tr("Links open in the system browser and use its network settings."); }
     ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
     ReleaseLink {
@@ -243,9 +285,7 @@ export component UpdateSheet inherits Sheet {
         color: Theme.failure;
         wrap: word-wrap;
     }
-    // The program does not update itself: the new version is taken
-    // from the release page, by hand
-    if root.available: VerticalLayout {
+    if root.available && !ReleaseNews.can-download: VerticalLayout {
         spacing: 8px;
         Muted {
             text: @tr("Download v{} from the release page and install it over this version.", ReleaseNews.version);

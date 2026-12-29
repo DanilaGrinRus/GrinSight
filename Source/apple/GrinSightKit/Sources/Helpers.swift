@@ -45,6 +45,39 @@ extension Place {
     }
 
     /// The wallet closes or its route changes: a question under way is dropped.
+    /// The package of a release: downloaded and checked only when the owner
+    /// asks. The owner installs it.
+    public enum Download: Sendable, Equatable {
+        case idle
+        /// How much of it, and in megabytes.
+        case running(share: Double, done: UInt64, total: UInt64)
+        case ready(file: String)
+        /// A fixed code of the reason.
+        case failed(String)
+
+        init(_ read: JSONValue) {
+            switch read["stage"].string {
+            case "running": self = .running(share: read["share"].share ?? 0, done: read["done"].uint ?? 0, total: read["total"].uint ?? 0)
+            case "ready": self = read["file"].filled.map { .ready(file: $0) } ?? .failed("storage")
+            case "failed": self = .failed(read["why"].string ?? "storage")
+            default: self = .idle
+            }
+        }
+    }
+
+    public func download(version: String, current: String, into folder: String, over connection: Connection) throws -> Download {
+        guard let chain = program("--chain") else { throw RuleError("no_chain") }
+        return Download(try Rules.call("release.download", [
+            "first": .string(first), "chain": .string(chain), "way": .string(connection.way), "bridges": .string(connection.bridges),
+            "into": .string(folder), "current": .string(current), "version": .string(version),
+        ]))
+    }
+
+    public static func downloadState() -> Download { (try? Rules.call("release.download_state")).map(Download.init) ?? .idle }
+    public static func stopDownload() { _ = try? Rules.call("release.download_stop") }
+    /// The file, checked once more; `nil` when it is gone or was changed.
+    public static func downloadedFile() -> String? { (try? Rules.call("release.downloaded"))?.string }
+
     public static func stopNews() { _ = try? Rules.call("release.stop") }
 
     /// The path of a helper program among the arguments of the wallet.

@@ -29,6 +29,22 @@
 - **Чего это не ловит:** если посредник подменил саму ссылку, кошелёк не заметит. От этого защищает встреча или сравнение шести слов голосом: оно осталось в карточке человека.
 - Для сайта и доски остаётся визитка с постоянным кодом. По ней каждого вы принимаете сами.
 
+### Первый запуск
+
+- **До главного экрана два шага:** «Создать кошелёк» и пароль. Мастера настройки больше нет.
+- **24 слова кошелёк просит при первом «Получить».** Пока они не записаны, он не показывает адрес и не берёт деньги ни одним путём, поэтому потерять можно только пустой кошелёк. Старых кошельков это не касается.
+
+### Копия контактов и истории
+
+- **Копия обновляется сама.** 24 слова возвращают деньги, но не контакты и переписку. Выберите папку один раз, и кошелёк будет сам хранить в ней свежую копию.
+- **Её открывают ваши 24 слова**, другой пароль не нужен. У кого есть и файл, и слова, тот прочтёт и переписку: храните их отдельно.
+- Копия не затирает чужой файл и копию другой установки. Объявлений доски, входа на биржу и сетевых настроек в ней нет.
+- Файл переноса со своим паролем остался.
+
+### Новые версии
+
+- **Кошелёк сам скачает обновление и проверит подпись**, когда вы нажмёте «Скачать обновление». Качает он тем же путём, каким работает: через Tor или напрямую. Устанавливаете вы сами. На Android остаётся ссылка.
+
 ### Точка цепи
 
 - **Одна точка вместо четырёх файлов.** `base.gszkr` доказывает заголовки, ядра, непотраченные монеты и их баланс до своего блока. Она сделана на исправленной RISC Zero 3.2.0.
@@ -46,8 +62,9 @@
 
 - **Поиск быстрее.** Если способ молчит, рядом начинается следующий. Способ, который Tor сам считает застрявшим, уступает очередь.
 - **Кошелёк ищет сам.** Когда Tor несколько минут не отвечает, кошелёк пробует другие разрешённые вами способы Tor. На прямое соединение он не переходит, вставленные вами мосты не меняет. Выключатель есть в настройках мостов.
-- **Видно, что происходит:** процент подключения и восемь сценок с медведем.
-- **Понятнее при сбое.** Кошелёк отдельно говорит о неверных часах и о сети, которая блокирует Tor.
+- **Кошельком можно пользоваться, пока он ищет.** В шапке стоит «Ищу Tor», ход поиска с медведем открывается по нажатию.
+- **Один вопрос вместо окна настройки**, и только если не открылся ни один способ: искать дальше, вставить свой мост или работать без Tor.
+- **Понятнее при сбое.** Кошелёк отдельно говорит о неверных часах, об отсутствии интернета и о сети, которая блокирует Tor.
 
 ### Связь и доска
 
@@ -58,6 +75,7 @@
 - Объявление на доске нельзя навсегда забить чужими ответами. Беседу можно удалить, а ожидающего собеседника отклонить; сам кошелёк ваши беседы не убирает.
 - Раздача доказательств цепи не останавливается из-за одного медленного клиента.
 
+- **Сбои, которые кошелёк чинит сам, больше не пугают в шапке.** Он называет их, только если не справился за отведённый срок, от 20 секунд до 5 минут. В «Неполадках» они видны сразу.
 - **Два кошелька дома.** Узлы сети принимают одно соединение с одного интернет-адреса, и второй кошелёк мог не найти ни одного. Теперь кошелёк не держит лишние узлы, чаще пробует снова, называет причину, а в запасе у него есть список публичных узлов.
 
 ### Вид
@@ -109,6 +127,22 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **What this does not catch:** if a go-between replaced the link itself, the wallet will not notice. Meeting in person or comparing the six words by voice protects from that; the comparison is still on the person's page.
 - For a website or the board there is still a card with a permanent code. You let in each person yourself.
 
+### The first launch
+
+- **Two steps to the main screen:** “Create a wallet” and a password. The setup wizard is gone.
+- **The wallet asks you to write down the 24 words at the first “Receive”.** Until then it shows no address and takes no money in any way, so only an empty wallet can be lost. This does not concern wallets you already have.
+
+### A copy of contacts and history
+
+- **The copy renews itself.** The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a fresh copy there by itself.
+- **Your 24 words open it**; no other password is needed. Whoever has both the file and the words reads your messages too: keep them apart.
+- The copy does not replace a file of somebody else or the copy of another installation. Listings of the board, the exchange sign-in and network settings are not in it.
+- The transfer file with a password of its own is still there.
+
+### New versions
+
+- **The wallet downloads the update and checks its signature** when you press “Download the update”. It goes the way the wallet works: through Tor or directly. You install it yourself. On Android the link remains.
+
 ### The point of the chain
 
 - **One point instead of four files.** `base.gszkr` proves headers, kernels, unspent coins and their balance up to its block. It was made with the fixed RISC Zero 3.2.0.
@@ -126,8 +160,9 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 - **A faster search.** When one way is silent, the next one starts beside it. A way that Tor itself calls stuck gives up its turn.
 - **The wallet searches by itself.** When Tor has not answered for several minutes, the wallet tries the other ways of Tor you allow. It does not go over to a direct connection and does not change bridges you pasted. There is a switch in the bridge settings.
-- **You see what is going on:** the percentage of the connection and eight scenes with the bear.
-- **Clearer when it fails.** The wallet tells apart a wrong clock and a network that blocks Tor.
+- **You can use the wallet while it searches.** The header says “Looking for Tor”; a press opens the progress with the bear.
+- **One question instead of a setup window**, and only when no way opened: keep looking, paste your own bridge or work without Tor.
+- **Clearer when it fails.** The wallet tells apart a wrong clock, a missing internet connection and a network that blocks Tor.
 
 ### Connection and board
 
@@ -138,6 +173,7 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 - A listing on the board cannot be filled up for ever with strangers' replies. You can remove a conversation and decline a person who waits; the wallet does not remove your conversations by itself.
 - Sharing chain proofs does not stop because of one slow client.
 
+- **Failures the wallet mends by itself no longer alarm you in the header.** It names them only if it has not managed in time, from 20 seconds to 5 minutes. In “Problems” they are seen at once.
 - **Two wallets at home.** Nodes of the network take one connection from an internet address, and a second wallet could find none. The wallet no longer keeps more nodes than it needs, tries again sooner, says why, and has a list of public nodes in reserve.
 
 ### Look

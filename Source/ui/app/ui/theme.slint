@@ -503,6 +503,11 @@ export global CopyItself {
     callback choose();
     callback take(string);
     callback stop();
+    // the wallet said whether there is a folder
+    in property <bool> known;
+    // asked once, when there is something to lose and no folder
+    in property <bool> remind;
+    callback reminded();
     // whether this file is such a copy: then no password is asked
     pure callback by-words(string) -> bool;
 }

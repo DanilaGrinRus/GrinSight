@@ -1,5 +1,6 @@
 //! A notice about published releases, asked for once the wallet is synced.
-//! It is a message and a link: nothing is downloaded. Only the chain helper
+//! It is a message and a link: nothing is downloaded here, and a package only
+//! when the owner asks for it (`update_download`). Only the chain helper
 //! touches the network, on the route chosen for the wallet: through Tor, or
 //! directly when the owner chose a direct connection. A wallet set to Tor
 //! never asks GitHub directly, whatever happens to Tor.
@@ -407,6 +408,7 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     let c = ctx.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
         if let Some(app) = weak.upgrade() {
+            app.global::<ReleaseNews>().set_direct(crate::live::selected_release_route() == Some(true));
             if default_enabled != default_on(&app) {
                 default_enabled = default_on(&app);
                 c.generation.fetch_add(1, Ordering::SeqCst);

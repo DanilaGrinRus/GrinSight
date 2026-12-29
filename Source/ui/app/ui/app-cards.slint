@@ -6,7 +6,7 @@ import { ContactRoutes } from "contact-routes.slint";
 import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Glaux, Files, Find, InvoiceFor, Lamps, Pasted } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
 import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
@@ -1585,6 +1585,19 @@ export component FirstStepLine inherits HorizontalLayout {
         wrap: word-wrap;
     }
     if !root.done && root.action != "": Btn { size: S; kind: text; text: root.action; clicked => { root.act(); } }
+}
+
+// Contacts and messages are not in the 24 words. Said once, to those who
+// have some and chose no folder for the copy.
+export component CopyReminder inherits Card {
+    callback choose();
+    VerticalLayout {
+        spacing: 8px; padding: 12px;
+        Heading { text: @tr("Keep your contacts safe"); font-size: 16px; wrap: word-wrap; }
+        Muted { text: @tr("The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."); wrap: word-wrap; }
+        copy-now := Btn { kind: primary; text: @tr("Choose a folder"); clicked => { CopyItself.reminded(); root.choose(); } }
+        copy-never := Btn { text: @tr("Not needed"); clicked => { CopyItself.reminded(); } }
+    }
 }
 
 export component FirstSteps inherits Card {

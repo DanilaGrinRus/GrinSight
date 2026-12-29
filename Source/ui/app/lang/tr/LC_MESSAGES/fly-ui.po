@@ -4329,6 +4329,7 @@ msgstr "Onayla"
 msgid "Confirm withdrawal"
 msgstr "Çekme işlemini onayla"
 
+#. runtime
 msgid "Connecting…"
 msgstr "Bağlanıyor…"
 
@@ -12987,3 +12988,67 @@ msgstr "Kopya açılmadı: başka bir cüzdana ait ya da dosya değiştirilmiş.
 #. runtime
 msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
 msgstr "O sırada tamamlanmamış ödemeler: {}. Kopyada yoklar: yeniden ödemeden önce karşı tarafla kontrol edin."
+
+msgid "The wallet downloads v{} for this system and checks its signature. You install it yourself."
+msgstr "Cüzdan bu sistem için v{} sürümünü indirir ve imzasını denetler. Kurulumu siz yaparsınız."
+
+msgid "GitHub will see your IP address."
+msgstr "GitHub IP adresinizi görür."
+
+msgid "Download the update"
+msgstr "Güncellemeyi indir"
+
+msgid "Downloaded and checked: the signature of the release fits."
+msgstr "İndirildi ve denetlendi: sürümün imzası doğru."
+
+msgid "Show the file"
+msgstr "Dosyayı göster"
+
+#. runtime
+msgid "This release has no package for this system. Open the release page."
+msgstr "Bu sürümde bu sistem için paket yok. Sürüm sayfasını açın."
+
+#. runtime
+msgid "The download broke off. Press again: it goes on from the same place."
+msgstr "İndirme kesildi. Yeniden basın: aynı yerden sürer."
+
+#. runtime
+msgid "The file could not be saved. Check the free space and the Downloads folder."
+msgstr "Dosya kaydedilemedi. Boş alanı ve İndirilenler klasörünü denetleyin."
+
+#. runtime
+msgid "The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors."
+msgstr "Paketin imzası ya da sağlama toplamı uymuyor. Dosya silindi. Bu sürümü kurmayın ve yazarlara bildirin."
+
+#. runtime
+msgid "Another GrinSight window is downloading the update."
+msgstr "Başka bir GrinSight penceresi güncellemeyi indiriyor."
+
+#. runtime
+msgid "The file in Downloads is gone or was changed. Download it again."
+msgstr "İndirilenler klasöründeki dosya yok ya da değiştirilmiş. Yeniden indirin."
+
+#. runtime
+msgid "The folder did not open. The file is where the line above says."
+msgstr "Klasör açılmadı. Dosya yukarıda yazan yerde."
+
+#. runtime
+msgid "Close GrinSight and put this file in the place of the old one, next to the data folder."
+msgstr "GrinSight’ı kapatın ve bu dosyayı data klasörünün yanındaki eskisinin yerine koyun."
+
+#. runtime
+msgid "Close GrinSight, open this file and install it over this version. The wallet data stays."
+msgstr "GrinSight’ı kapatın, bu dosyayı açın ve bu sürümün üzerine kurun. Cüzdan verileri kalır."
+
+#. runtime
+msgid "{} of {} MB"
+msgstr "{} / {} MB"
+
+msgid "Keep your contacts safe"
+msgstr "Kişilerinizi güvende tutun"
+
+msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "24 kelime parayı geri getirir, kişileri ve mesajları değil. Bir kez klasör seçin, cüzdan orada kopyayı kendisi tutar."
+
+msgid "Not needed"
+msgstr "Gerekmez"

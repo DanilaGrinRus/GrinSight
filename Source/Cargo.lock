@@ -4206,6 +4206,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-copyreminder"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-dashboard"
 version = "0.1.0"
 dependencies = [
@@ -4220,6 +4229,7 @@ dependencies = [
  "fly-ui-part-commandpanel",
  "fly-ui-part-communicationtabs",
  "fly-ui-part-conversationcard",
+ "fly-ui-part-copyreminder",
  "fly-ui-part-peoplepage",
  "fly-ui-part-placepicker",
  "fly-ui-part-requisitescard",
@@ -4916,6 +4926,8 @@ name = "fly-update"
 version = "0.1.0"
 dependencies = [
  "ring",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

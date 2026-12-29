@@ -27,10 +27,99 @@ fn last(status: &Value, now: u64) -> String {
     }
 }
 
+/// A phone: the wallet writes into a private folder, and the app carries the
+/// copy into the one the owner chose (`CopyFolder.java`). What is said is how
+/// it went there: `<copy>.tree` names the folder, `<copy>.state` the outcome.
+#[cfg(any(target_os = "android", test))]
+fn carried(private: &Path, mut status: Value) -> Value {
+    let read = |ending: &str| {
+        let name = status.get("file").and_then(Value::as_str)?;
+        let path = private.join(format!("{name}.{ending}"));
+        path.symlink_metadata().ok().filter(|m| m.is_file() && m.len() <= 8192)?;
+        std::fs::read_to_string(path).ok()
+    };
+    let label = read("tree").and_then(|text| text.lines().nth(1).map(str::to_owned)).filter(|label| !label.is_empty());
+    let state = read("state").unwrap_or_default();
+    let at = state.strip_prefix("ok ").and_then(|ms| ms.trim().parse::<u64>().ok()).map(|ms| ms / 1000);
+    let own = status.get("problem").cloned().filter(|why| !why.is_null());
+    let problem = own.or_else(|| match state.trim() {
+        "gone" => Some(json!("copy_folder")),
+        "foreign" => Some(json!("copy_foreign")),
+        "failed" => Some(json!("copy_write")),
+        _ => None,
+    });
+    if let Some(fields) = status.as_object_mut() {
+        fields.insert("folder".into(), json!(label));
+        fields.insert("at".into(), json!(at));
+        fields.insert("problem".into(), json!(problem));
+    }
+    status
+}
+
+#[cfg(target_os = "android")]
+fn private_folder() -> Option<std::path::PathBuf> {
+    // the system's own path goes through a link, which the wallet refuses
+    Some(crate::export_android::private_files()?.canonicalize().ok()?.join("copies"))
+}
+
+#[cfg(target_os = "android")]
+fn as_shown(status: Value) -> Value {
+    match private_folder() { Some(private) => carried(&private, status), None => status }
+}
+#[cfg(not(target_os = "android"))]
+fn as_shown(status: Value) -> Value { status }
+
+/// The wallet begins to write its private copy, then the system's window of
+/// folders opens. The wallet locks meanwhile, as for every such window.
+#[cfg(target_os = "android")]
+fn ask_folder(app: &App) {
+    let refused = || tr("The system's window of files did not open. Try again.", "Окно файлов не открылось. Попробуйте ещё раз.");
+    let (Some(client), Some(private)) = (client(), private_folder()) else { return app.set_sheet_error(refused().into()) };
+    app.set_sheet_busy(true);
+    spawn(app, move || {
+        std::fs::create_dir_all(&private).map_err(|_| None)?;
+        let status = client.call("host.copies.choose", json!({"folder":private}), SLOW).map_err(Some)?;
+        let name = status.get("file").and_then(Value::as_str).ok_or(None)?;
+        let files = private.parent().ok_or(None)?;
+        let ask = tempfile::NamedTempFile::new_in(files).map_err(|_| None)?;
+        std::fs::write(ask.path(), name).map_err(|_| None)?;
+        ask.persist(files.join("copy-folder-request")).map_err(|_| None)?;
+        Ok::<Value, Option<CallError>>(status)
+    }, move |app, reply| {
+        app.set_sheet_busy(false);
+        match reply {
+            Ok(status) => show(app, &status),
+            Err(Some(err)) => app.set_sheet_error(chosen_refusal(&err).into()),
+            Err(None) => app.set_sheet_error(refused().into()),
+        }
+    });
+}
+
+/// The copy in the owner's folder stays; the private one and the grant go.
+#[cfg(target_os = "android")]
+fn let_go(status: &Value) {
+    let (Some(private), Some(name)) = (private_folder(), status.get("file").and_then(Value::as_str)) else { return };
+    for ending in [".tree", ".state", ""] { let _ = std::fs::remove_file(private.join(format!("{name}{ending}"))); }
+}
+
+fn chosen_refusal(err: &CallError) -> String {
+    match err {
+        CallError::Rpc { name, .. } if name == "transfer_path" => tr(
+            "This folder does not suit: choose one on this computer, outside the wallet folders.",
+            "Эта папка не подходит: выберите папку на этом компьютере, вне папок кошелька.").into(),
+        CallError::Rpc { name, .. } if name == "words_first" => tr(
+            "Write down the 24 words first: they open the copy.", "Сначала запишите 24 слова: ими открывается копия.").into(),
+        err => say(err),
+    }
+}
+
 fn show(app: &App, status: &Value) {
+    let status = &as_shown(status.clone());
     let copy = app.global::<CopyItself>();
     let folder = status.get("folder").and_then(Value::as_str).unwrap_or_default();
     copy.set_folder(folder.into());
+    copy.set_known(status.get("available").and_then(Value::as_bool) == Some(true));
+    consider(app);
     copy.set_last(if folder.is_empty() { SharedString::new() } else { last(status, unix_now()).into() });
     let why = status.get("problem").and_then(Value::as_str).filter(|_| !folder.is_empty());
     copy.set_problem(why.map_or("", problem).into());
@@ -42,6 +131,22 @@ fn show(app: &App, status: &Value) {
         format!("{} {}", tr("The copy renews itself.", "Копия обновляется сама."), last(status, unix_now()))
     };
     app.set_transfer_last(note.into());
+}
+
+/// Asked once, by a wallet that has contacts and no folder for the copy.
+pub(super) fn consider(app: &App) {
+    let copy = app.global::<CopyItself>();
+    copy.set_remind(copy.get_available() && copy.get_known() && copy.get_folder().is_empty()
+        && app.get_contacts().row_count() > 0 && !crate::COPY_REMINDED.load(std::sync::atomic::Ordering::Relaxed));
+}
+
+/// Another wallet: nothing of the one before it is said.
+pub(super) fn forget(app: &App) {
+    let copy = app.global::<CopyItself>();
+    copy.set_known(false);
+    copy.set_folder(SharedString::new());
+    copy.set_problem(SharedString::new());
+    copy.set_remind(false);
 }
 
 /// Nothing is said of a wallet that does not answer: the last words stay.
@@ -60,17 +165,18 @@ pub(super) fn refresh(app: &App) {
 
 fn choose(app: &App, folder: Option<String>) {
     let Some(client) = client() else { return app.set_sheet_error(say(&CallError::Gone).into()) };
+    #[cfg(target_os = "android")]
+    let stopping = folder.is_none();
     app.set_sheet_busy(true);
-    spawn(app, move || client.call("host.copies.choose", json!({"folder":folder}), SLOW), |app, reply| {
+    spawn(app, move || client.call("host.copies.choose", json!({"folder":folder}), SLOW), move |app, reply| {
         app.set_sheet_busy(false);
         match reply {
-            Ok(status) => show(app, &status),
-            Err(CallError::Rpc { name, .. }) if name == "transfer_path" => app.set_sheet_error(tr(
-                "This folder does not suit: choose one on this computer, outside the wallet folders.",
-                "Эта папка не подходит: выберите папку на этом компьютере, вне папок кошелька.").into()),
-            Err(CallError::Rpc { name, .. }) if name == "words_first" => app.set_sheet_error(tr(
-                "Write down the 24 words first: they open the copy.", "Сначала запишите 24 слова: ими открывается копия.").into()),
-            Err(err) => app.set_sheet_error(say(&err).into()),
+            Ok(status) => {
+                #[cfg(target_os = "android")]
+                if stopping { let_go(&status); }
+                show(app, &status);
+            }
+            Err(err) => app.set_sheet_error(chosen_refusal(&err).into()),
         }
     });
 }
@@ -107,7 +213,13 @@ fn by_words(path: &str) -> bool {
 
 pub(super) fn wire(app: &App) {
     let copy = app.global::<CopyItself>();
-    copy.set_available(cfg!(not(target_os = "android")));
+    copy.set_available(true);
+    let weak = app.as_weak();
+    copy.on_reminded(move || {
+        let Some(app) = weak.upgrade() else { return };
+        crate::profile_settings::copy_reminded(&app);
+        consider(&app);
+    });
     copy.on_by_words(|path| by_words(path.as_str()));
     let weak = app.as_weak();
     copy.on_refresh(move || { if let Some(app) = weak.upgrade() { refresh(&app); } });
@@ -125,6 +237,16 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_error(SharedString::new());
         choose(&app, Some(path.trim().trim_matches('"').to_owned()));
     });
+    #[cfg(target_os = "android")]
+    {
+        let weak = app.as_weak();
+        copy.on_choose(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_sheet() != SHEET || app.get_sheet_busy() { return; }
+            app.set_sheet_error(SharedString::new());
+            ask_folder(&app);
+        });
+    }
     #[cfg(not(target_os = "android"))]
     {
         let weak = app.as_weak();
@@ -163,6 +285,29 @@ mod tests {
         }
         std::fs::write(&file, b"GrinSight-Move-1")?;
         assert!(!by_words(path));
+        Ok(())
+    }
+
+    /// On a phone the wallet's own folder is not the owner's: what counts is
+    /// whether the copy reached the chosen one.
+    #[test]
+    fn a_phone_tells_of_the_folder_the_owner_chose() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let status = || json!({"file": "GrinSight-copy-0a1b2c3d.gst", "folder": "/data/app/copies", "at": 5, "problem": null});
+        let none = carried(dir.path(), status());
+        assert_eq!((&none["folder"], &none["at"], &none["problem"]), (&Value::Null, &Value::Null, &Value::Null), "cancelled: nothing was chosen");
+        std::fs::write(dir.path().join("GrinSight-copy-0a1b2c3d.gst.tree"), "content://x\nDocuments/GrinSight\nsum\n")?;
+        assert_eq!(carried(dir.path(), status())["folder"], "Documents/GrinSight");
+        for (word, at, problem) in [("ok 1798000000123", json!(1_798_000_000u64), Value::Null), ("gone", Value::Null, json!("copy_folder")),
+            ("foreign", Value::Null, json!("copy_foreign")), ("failed", Value::Null, json!("copy_write"))] {
+            std::fs::write(dir.path().join("GrinSight-copy-0a1b2c3d.gst.state"), word)?;
+            let told = carried(dir.path(), status());
+            assert_eq!((&told["at"], &told["problem"]), (&at, &problem), "{word}");
+        }
+        // a wallet that could not write its own half says why
+        let mut own = status();
+        own["problem"] = json!("copy_too_large");
+        assert_eq!(carried(dir.path(), own)["problem"], "copy_too_large");
         Ok(())
     }
 
