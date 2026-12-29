@@ -1078,6 +1078,43 @@ fn a_branch_wins_only_by_work() -> TestResult {
     Ok(())
 }
 
+/// A branch comes in parts and is lighter until the last of them. Short forks
+/// from somebody else in between must not cost the parts already verified, and
+/// neither must a late copy of one of its own parts.
+#[test]
+fn another_fork_does_not_take_away_a_waiting_branch() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(30, 60); // to height 39
+    let mut long = main.fork_at(22);
+    long.mine_salted(20, 60, 100); // to height 42, heavier in the end
+
+    let t = Temp::new("two-forks")?;
+    let (mut chain, _) = open(&t, &main, 20)?;
+    chain.offer(main.after(20), FAR).checked()?;
+    assert_eq!(chain.offer(long.headers.get(23..=35).checked()?, FAR).checked()?.outcome, Outcome::Side { height: 35 });
+    // stale blocks are free to send again: many of them, each more than once
+    for salt in 0..6 {
+        let mut stale = main.fork_at(33 + salt);
+        stale.mine_salted(1, 60, 300 + salt);
+        for _ in 0..2 {
+            assert_eq!(chain.offer(stale.after(33 + salt), FAR).checked()?.outcome, Outcome::Side { height: 34 + salt });
+        }
+    }
+    let locator = chain.locator();
+    assert!(locator.contains(&hash_bytes(long.headers.get(35).checked()?)), "its next part is still asked for");
+    assert!(locator.len() <= 20);
+    // a late copy of a part in the middle is known, and a copy that goes on is used
+    assert_eq!(chain.offer(long.headers.get(26..=30).checked()?, FAR).checked()?.outcome, Outcome::Side { height: 30 });
+    assert_eq!(chain.offer(long.headers.get(31..=37).checked()?, FAR).checked()?.outcome, Outcome::Side { height: 37 });
+    let mut bad = long.headers.get(38).checked()?.clone();
+    bad.prev_root = Default::default();
+    TestChain::remine(&mut bad, Difficulty::from_num(1));
+    assert!(chain.offer(&[bad], FAR).checked()?.bad.is_some());
+    assert_eq!(chain.offer(long.after(37), FAR).checked()?.outcome, Outcome::Switched { from: 22, removed: 17, added: 20 });
+    assert_eq!(chain.tip().hash, hash_bytes(long.tip()));
+    Ok(())
+}
+
 /// The difficulty follows the pace of the blocks, and with it the work of a
 /// branch: of two branches of the same length the one whose blocks came
 /// faster is the heavier. A header that claims another difficulty than the
