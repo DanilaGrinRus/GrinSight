@@ -170,6 +170,7 @@ fly-ui-part-wallscene = { incremental = false, debug = 0 }
 fly-ui-part-way-root-1-2 = { incremental = false, debug = 0 }
 fly-ui-part-wayssheet = { incremental = false, debug = 0 }
 fly-ui-part-welcomesheet = { incremental = false, debug = 0 }
+fly-ui-part-wordsfirstsheet = { incremental = false, debug = 0 }
 fly-ui-window-addressbookwindow = { incremental = false, debug = 0 }
 fly-ui-window-app = { incremental = false, debug = 0, codegen-units = 256 }
 fly-ui-window-chatwindow = { incremental = false, debug = 0 }
@@ -254,6 +255,7 @@ fly-ui-part-wallscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-way-root-1-2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-wayssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-welcomesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-wordsfirstsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-addressbookwindow = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-app = { opt-level = "z" }
 fly-ui-window-chatwindow = { opt-level = "z", codegen-units = 1 }

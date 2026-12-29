@@ -639,9 +639,6 @@ msgstr "Tor 연결 방식"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "지갑의 네트워크 검증 진행 상황과 각 프로그램의 상태"
 
-msgid "I wrote the words down"
-msgstr "단어를 적었습니다"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "직접 또는 지갑이 자동으로 이미 승인한 결제라면, 예약을 해제해도 그 결제를 가진 사람이 네트워크로 보낼 수 있으며 돈은 빠져나갑니다. 본인도 지갑도 승인하지 않았음을 확실히 알거나 받는 사람에게 물어본 뒤에만 해제하세요."
 
@@ -697,9 +694,6 @@ msgstr "언어"
 
 msgid "Let the wallet choose the outputs"
 msgstr "지갑이 출력을 고르게 하기"
-
-msgid "Let's check the words are written down"
-msgstr "단어를 적었는지 확인해 볼게요"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "금액 입력"
 msgid "Type the recipient's grin1… address"
 msgstr "받는 사람의 grin1… 주소를 입력하세요"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "이 번호의 단어를 입력하세요 — 적어 둔 내용이 맞는지 확인합니다."
-
 msgid "Unlock"
 msgstr "잠금 해제"
 
@@ -2122,10 +2113,6 @@ msgstr "지갑 주소 (선택)"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "지갑 주소(grin1…), 선택 사항"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "지갑을 만들었습니다. 비밀번호로 잠금을 해제하세요."
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "브리지를 선택하면 그 브리지를 통해서만 Tor에 접속합
 
 msgid "Word No. "
 msgstr "단어 번호 "
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "{}번 단어가 일치하지 않습니다. 적어 둔 내용이나 화면의 단어를 다시 확인하세요."
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "단어를 순서대로 종이에 적으세요. 다 적으면 이 창을 닫으세요."
@@ -3908,12 +3891,6 @@ msgstr "지금 버전 위에 설치하세요. GrinSight를 먼저 삭제하면 �
 
 msgid "Open release page"
 msgstr "릴리스 페이지 열기"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "단어를 순서대로 종이에 적어 컴퓨터와 떨어진 곳에 보관하세요. 이 단어를 아는 사람은 누구나 돈을 움직일 수 있습니다. 단어는 한 번만 보여 주며 평문으로 저장하지 않습니다."
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "단어를 순서대로 종이에 적어 휴대폰과 떨어진 곳에 보관하세요. 이 단어를 아는 사람은 누구나 돈을 움직일 수 있습니다. 단어는 한 번만 보여 주며 평문으로 저장하지 않습니다."
 
 msgid "Password for this computer"
 msgstr "이 컴퓨터용 비밀번호"
@@ -6466,18 +6443,6 @@ msgstr "18단어"
 msgid "24 words"
 msgstr "24단어"
 
-msgid "Your recovery words"
-msgstr "복구 단어"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "비밀번호는 이 휴대폰에서 지갑을 엽니다. 잊어버리면 다음에 표시되는 단어만으로 지갑을 되찾을 수 있습니다."
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "비밀번호는 이 컴퓨터에서 지갑을 엽니다. 잊어버리면 다음에 표시되는 단어만으로 지갑을 되찾을 수 있습니다."
-
-msgid "I wrote down all the words"
-msgstr "모든 단어를 적었습니다"
-
 msgid "The words, in their order"
 msgstr "단어를 순서대로"
 
@@ -6550,9 +6515,6 @@ msgstr "내 게시물에 대한 답장: {}"
 
 msgid "No new replies to your listings"
 msgstr "내 게시물에 새 답장이 없습니다"
-
-msgid "Make sure nobody sees the screen"
-msgstr "아무도 화면을 보고 있지 않은지 확인하세요"
 
 msgid "Open wallet {}"
 msgstr "지갑 {} 열기"
@@ -6999,9 +6961,6 @@ msgstr "블록 {} / {} · {} 남음"
 msgid "the network checker is missing"
 msgstr "네트워크 검사 구성 요소가 없습니다"
 
-msgid "Where is the first window?"
-msgstr "첫 화면은 어디에 있나요?"
-
 #. runtime
 msgid "Pavel"
 msgstr "파벨"
@@ -7065,8 +7024,8 @@ msgstr "누가 어디서 이것을 쓰는지 저희는 알 수 없습니다. 거
 msgid "Skip"
 msgstr "건너뛰기"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“시작하기”는 새로 만들거나 복구한 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "“시작하기”는 연결, 메시지, 게시판, 거래소를 안내합니다. 자동으로 열리지 않으니 여기나 네트워크 센터에서 여세요."
 
 msgid "Name of this wallet"
 msgstr "이 지갑의 이름"
@@ -7091,35 +7050,11 @@ msgstr "{} 여는 중…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "열려 있던 지갑은 잠겼고, 이 지갑은 자신의 비밀번호로 열립니다."
 
-msgid "Hi! Glad you dropped by."
-msgstr "안녕하세요! 와 주셔서 반가워요."
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "Grin 지갑입니다. 몇 분이면 준비됩니다: 짧은 창 세 개를 거친 뒤 지갑을 만들거나 단어로 복원합니다."
-
-msgid "Do you already know Grin?"
-msgstr "Grin을 이미 알고 계신가요?"
-
-msgid "Yes, I do"
-msgstr "네, 알아요"
-
-msgid "straight to the setup"
-msgstr "바로 설정으로"
-
-msgid "No, tell me"
-msgstr "아니요, 알려 주세요"
-
-msgid "3 cards, about a minute"
-msgstr "카드 3장, 약 1분"
-
 msgid "Grin in short"
 msgstr "Grin 한눈에 보기"
 
 msgid "Setup"
 msgstr "설정"
-
-msgid "You can change it later in Settings."
-msgstr "나중에 설정에서 바꿀 수 있습니다."
 
 msgid "No addresses"
 msgstr "주소 없음"
@@ -7232,18 +7167,6 @@ msgstr "게시판과 거래소는 로그인 후 켭니다."
 msgid "Tor is blocked here: start with bridges"
 msgstr "여기서는 Tor가 차단됨: 브리지부터 시작"
 
-msgid "Create a Nostr key: one click"
-msgstr "Nostr 키 만들기: 클릭 한 번"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "메시지와 연락처 결제용이며, 지갑 주소는 드러내지 않습니다"
-
-msgid "Publish my contact so that people can find me"
-msgstr "다른 사람이 찾을 수 있게 연락처 게시"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "로그인 후 지갑이 한 번 더 묻습니다. 나중에 지울 수 있습니다"
-
 msgid "Start loading blocks right away"
 msgstr "블록을 바로 받기 시작"
 
@@ -7253,14 +7176,8 @@ msgstr "직접 동기화하면 Tor 확인 후에도 Grin 노드에 IP 주소가 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Tor 확인이 끝날 때까지 블록은 기다립니다: 1–2분"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "다음은 24개 단어입니다. 단어가 곧 돈입니다: 종이에 적고 아무에게도 보여 주지 마세요."
-
 msgid "Skip the cards"
 msgstr "카드 건너뛰기"
-
-msgid "To the setup"
-msgstr "설정으로"
 
 msgid "I have the words"
 msgstr "단어가 있어요"
@@ -7485,14 +7402,8 @@ msgstr "지갑 만들기"
 msgid "I have the words of a wallet"
 msgstr "지갑 단어가 있습니다"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "단어를 순서대로 종이에 적으세요. 이 지갑의 돈을 되찾는 유일한 방법입니다."
-
 msgid "I wrote them down"
 msgstr "적어 두었습니다"
-
-msgid "Type three of the words from your copy."
-msgstr "적어 둔 것을 보고 단어 세 개를 입력하세요."
 
 msgid "Word No. {}"
 msgstr "{}번째 단어"
@@ -12917,3 +12828,53 @@ msgstr "링크, QR 코드 또는 모두를 위한 카드"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "이 링크로 많은 사람이 왔습니다. 링크가 공개되었습니다. 그 사람을 위해 새 링크를 만드세요."
+
+msgid "First write down your words"
+msgstr "먼저 단어를 적으세요"
+
+msgid "Check your copy"
+msgstr "적은 내용을 확인하세요"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "기기를 잃어버리거나 고장 나도 이 단어로 돈을 되찾을 수 있습니다. 다른 누구도, 저희조차 할 수 없습니다."
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "종이와 필기구를 준비하세요. 한 번만 하면 돈을 받을 수 있습니다."
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "이 순서대로 단어를 종이에 적으세요. 단어를 아는 사람이 돈을 관리하게 됩니다."
+
+msgid "Touch word No. {}"
+msgstr "{}번 단어를 누르세요"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "결제가 기다리고 있습니다. 먼저 돈을 되찾게 해 주는 단어를 적으세요."
+
+msgid "Write down the words"
+msgstr "단어 적기"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "{}번 단어가 아닙니다. 적은 내용이나 단어를 다시 확인하세요."
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "먼저 복구 단어를 적으세요: “받기”를 누르세요."
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "블록을 직접 내려받습니다: Grin 노드가 내 IP를 볼 수 있습니다."
+
+msgid "It opens the wallet on this computer."
+msgstr "이 컴퓨터에서 지갑을 여는 비밀번호입니다."
+
+msgid "It opens the wallet on this phone."
+msgstr "이 휴대전화에서 지갑을 여는 비밀번호입니다."
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet은 시험용입니다. 코인에 가치가 없습니다."
+
+msgid "What is Grin?"
+msgstr "Grin이란?"
+
+msgid "Write down"
+msgstr "적기"

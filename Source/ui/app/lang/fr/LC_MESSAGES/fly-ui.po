@@ -639,9 +639,6 @@ msgstr "Comment joindre Tor"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Progression de la vérification du réseau et état des composants"
 
-msgid "I wrote the words down"
-msgstr "J’ai noté les mots"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "Si le paiement avait déjà été validé, par vous ou automatiquement par le portefeuille, quiconque le détient peut encore le transmettre au réseau après la levée de la réserve. Les fonds seront alors dépensés. Ne levez la réserve que si vous avez la certitude que ni vous ni le portefeuille ne l’avez validé, ou après avoir consulté le destinataire."
 
@@ -697,9 +694,6 @@ msgstr "Langue"
 
 msgid "Let the wallet choose the outputs"
 msgstr "Laisser le portefeuille choisir les sorties"
-
-msgid "Let's check the words are written down"
-msgstr "Vérifions que les mots sont bien notés"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "Saisissez un montant"
 msgid "Type the recipient's grin1… address"
 msgstr "Saisissez l’adresse grin1… du destinataire"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "Tapez les mots avec ces chiffres — cela montre que la copie est correcte."
-
 msgid "Unlock"
 msgstr "Déverrouiller"
 
@@ -2122,10 +2113,6 @@ msgstr "Adresse du portefeuille (facultatif)"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "Adresses du portefeuille (grin1…), facultatif"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "Portefeuille créé. Déverrouillez-le avec le mot de passe."
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "Si vous choisissez des ponts, le portefeuille se connecte à Tor uniquem
 
 msgid "Word No. "
 msgstr "Mot n° "
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "Le mot n° {} ne correspond pas. Vérifiez votre copie ou regardez à nouveau les mots."
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "Écrivez-les sur du papier dans l'ordre. Fermez cette fenêtre lorsque vous avez terminé."
@@ -3908,12 +3891,6 @@ msgstr "Installez-la par-dessus cette version. Si vous désinstallez d’abord G
 
 msgid "Open release page"
 msgstr "Ouvrir la page de la version"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Recopiez les mots sur papier dans l’ordre et gardez-les à l’écart de l’ordinateur. Quiconque connaît ces mots dispose de l’argent. Nous les affichons une seule fois et ne les conservons jamais en clair."
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Recopiez les mots sur papier dans l’ordre et gardez-les à l’écart du téléphone. Quiconque connaît ces mots dispose de l’argent. Nous les affichons une seule fois et ne les conservons jamais en clair."
 
 msgid "Password for this computer"
 msgstr "Mot de passe pour cet ordinateur"
@@ -6466,18 +6443,6 @@ msgstr "18 mots"
 msgid "24 words"
 msgstr "24 mots"
 
-msgid "Your recovery words"
-msgstr "Vos mots de récupération"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Le mot de passe ouvre le portefeuille sur ce téléphone. Si vous l’oubliez, seuls les mots affichés ensuite permettront de le récupérer."
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Le mot de passe ouvre le portefeuille sur cet ordinateur. Si vous l’oubliez, seuls les mots affichés ensuite permettront de le récupérer."
-
-msgid "I wrote down all the words"
-msgstr "J’ai noté tous les mots"
-
 msgid "The words, in their order"
 msgstr "Les mots, dans leur ordre"
 
@@ -6550,9 +6515,6 @@ msgstr "Réponses à vos annonces : {}"
 
 msgid "No new replies to your listings"
 msgstr "Aucune nouvelle réponse à vos annonces"
-
-msgid "Make sure nobody sees the screen"
-msgstr "Assurez-vous que personne ne voit l’écran"
 
 msgid "Open wallet {}"
 msgstr "Ouvrir le portefeuille {}"
@@ -6999,9 +6961,6 @@ msgstr "bloc {} sur {} · encore {}"
 msgid "the network checker is missing"
 msgstr "la vérification du réseau manque"
 
-msgid "Where is the first window?"
-msgstr "Où est la première fenêtre ?"
-
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
@@ -7065,8 +7024,8 @@ msgstr "Nous ne pouvons pas savoir qui l’utilise ni où. Vérifiez vous-même 
 msgid "Skip"
 msgstr "Passer"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "« Premiers pas » s’ouvre tout seul une fois, à la première ouverture d’un portefeuille nouveau ou restauré. Il passe par la connexion, les messages, le tableau et l’échange. Vous pouvez le rouvrir ici."
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "« Premiers pas » passe par la connexion, les messages, le tableau et l’échange. Il ne s’ouvre pas tout seul : ouvrez-le ici ou dans le centre réseau."
 
 msgid "Name of this wallet"
 msgstr "Nom de ce portefeuille"
@@ -7091,35 +7050,11 @@ msgstr "Ouverture de {}…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "Le portefeuille ouvert est verrouillé ; celui-ci s’ouvre avec son mot de passe."
 
-msgid "Hi! Glad you dropped by."
-msgstr "Salut ! Content de te voir."
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "C’est un portefeuille pour Grin. Quelques minutes et il est prêt : trois courtes fenêtres, puis le portefeuille est créé ou restauré à partir de ses mots."
-
-msgid "Do you already know Grin?"
-msgstr "Tu connais déjà Grin ?"
-
-msgid "Yes, I do"
-msgstr "Oui"
-
-msgid "straight to the setup"
-msgstr "directement aux réglages"
-
-msgid "No, tell me"
-msgstr "Non, explique-moi"
-
-msgid "3 cards, about a minute"
-msgstr "3 cartes, environ une minute"
-
 msgid "Grin in short"
 msgstr "Grin en bref"
 
 msgid "Setup"
 msgstr "Réglages"
-
-msgid "You can change it later in Settings."
-msgstr "Tu pourras le changer plus tard dans les Réglages."
 
 msgid "No addresses"
 msgstr "Pas d’adresses"
@@ -7232,18 +7167,6 @@ msgstr "Le tableau et l’échange s’activent après la connexion."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Tor est bloqué ici : commencer par les ponts"
 
-msgid "Create a Nostr key: one click"
-msgstr "Créer une clé Nostr : un clic"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "pour les messages et les paiements aux contacts ; elle ne montre pas l’adresse du portefeuille"
-
-msgid "Publish my contact so that people can find me"
-msgstr "Publier mon contact pour qu’on puisse me trouver"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "après la connexion, le portefeuille redemande ; tu pourras le retirer plus tard"
-
 msgid "Start loading blocks right away"
 msgstr "Charger les blocs tout de suite"
 
@@ -7253,14 +7176,8 @@ msgstr "En synchronisation directe, les nœuds Grin voient votre IP même après
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "les blocs attendent la vérification de Tor : 1 à 2 minutes"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "Viennent ensuite les 24 mots. Les mots sont l’argent : écris-les sur papier et ne les montre à personne."
-
 msgid "Skip the cards"
 msgstr "Passer les cartes"
-
-msgid "To the setup"
-msgstr "Vers les réglages"
 
 msgid "I have the words"
 msgstr "J’ai les mots"
@@ -7485,14 +7402,8 @@ msgstr "Créer le portefeuille"
 msgid "I have the words of a wallet"
 msgstr "J’ai les mots d’un portefeuille"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "Écrivez les mots sur papier, dans l’ordre. Ils sont le seul moyen de retrouver l’argent de ce portefeuille."
-
 msgid "I wrote them down"
 msgstr "Je les ai notés"
-
-msgid "Type three of the words from your copy."
-msgstr "Saisissez trois des mots d’après votre copie."
 
 msgid "Word No. {}"
 msgstr "Mot n° {}"
@@ -12917,3 +12828,53 @@ msgstr "Un lien, un code QR ou une carte pour tous"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "Beaucoup de personnes sont venues par ce lien : il a été publié. Créez un nouveau lien pour votre contact."
+
+msgid "First write down your words"
+msgstr "D'abord, notez vos mots"
+
+msgid "Check your copy"
+msgstr "Vérifiez votre copie"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "Ces mots rendent votre argent si l'appareil est perdu ou cassé. Personne d'autre ne le peut, pas même nous."
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "Prenez du papier et un stylo. C'est à faire une seule fois, ensuite vous pourrez recevoir de l'argent."
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "Écrivez les mots sur papier dans cet ordre. Qui les connaît dispose de l'argent."
+
+msgid "Touch word No. {}"
+msgstr "Touchez le mot n° {}"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "Le paiement attend. Notez d'abord les mots qui rendent votre argent."
+
+msgid "Write down the words"
+msgstr "Noter les mots"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "Le mot n° {} est un autre. Regardez votre copie ou revoyez les mots."
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "Notez d'abord vos mots de récupération : appuyez sur « Recevoir »."
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "Les blocs sont chargés directement : les nœuds Grin voient votre IP."
+
+msgid "It opens the wallet on this computer."
+msgstr "Il ouvre le portefeuille sur cet ordinateur."
+
+msgid "It opens the wallet on this phone."
+msgstr "Il ouvre le portefeuille sur ce téléphone."
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet sert à essayer : ses pièces ne valent rien."
+
+msgid "What is Grin?"
+msgstr "Qu'est-ce que Grin ?"
+
+msgid "Write down"
+msgstr "Noter"

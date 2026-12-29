@@ -191,6 +191,7 @@ impl Packet {
             Some((index, SeparateCard { personal: Some(p), .. })) if p.whose != Some(from) && p.again(from) => Some(Admission::Told(index)),
             // The one-time code of a person came from somebody else as well.
             Some((index, SeparateCard { personal: Some(p), .. })) if p.new(from) => Some(Admission::Another(index)),
+            _ if self.v2() && state.friends.contains(&from) && state.may_tell(from) => Some(Admission::Friend),
             // Anyone may ask here: a code that is gone does not make it worse.
             _ => (state.mode == Mode::Any).then_some(Admission::Open),
         }

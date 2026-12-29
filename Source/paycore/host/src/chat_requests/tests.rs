@@ -154,6 +154,7 @@ fn only_the_recipient_can_complete_the_exact_request() -> TestResult {
         address: String::new(),
         phase: Phase::Sent,
         proof: None,
+        friend: false,
     });
     let net = Network::Test;
     assert!(s.receive(net, ([3; 32], receipt.clone()), 100).is_none());

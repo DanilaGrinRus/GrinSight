@@ -80,6 +80,8 @@ enum Admission {
     Another(usize),
     /// The same, written down already.
     Told(usize),
+    /// Somebody whose card had no address: the new one may name it.
+    Friend,
 }
 
 impl CardLimit {
@@ -153,6 +155,10 @@ struct Item {
     /// Outgoing: the kind of the code it carried; the code is not ours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proof: Option<(String, Mark)>,
+    /// From a person of the book whose address is not known yet. Taken by
+    /// itself if the address is all that is new.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    friend: bool,
 }
 
 impl Item {
@@ -206,6 +212,12 @@ struct Saved {
     /// whose record an earlier version reads word for word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     address_due: bool,
+    /// The persons who still have the card without the address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    address_for: Vec<Key>,
+    /// The contacts whose address is not known. Read from the wallet, never written.
+    #[serde(skip)]
+    friends: BTreeSet<Key>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
     #[serde(skip)]
@@ -471,8 +483,10 @@ impl Saved {
             self.items.remove(index);
             self.displaced_at = now;
         }
+        let friend = matches!(admission, Admission::Friend);
         let proof = self.admit(admission, &mut p, (from, &name), now)?;
         self.items.push(Item {
+            friend,
             peer: from,
             handle,
             name: p.name.clone(),
@@ -490,6 +504,7 @@ impl Saved {
             // A code that admits nobody does not mark the request as invited:
             // it gives its place to a new one like any other.
             Admission::Open => { p.tag.clear(); None }
+            Admission::Friend => None,
             Admission::Told(index) | Admission::Another(index) => {
                 self.separate.get_mut(index)?.personal.as_mut()?.asked(from);
                 None
@@ -530,10 +545,11 @@ impl Saved {
             return None;
         }
         let handle = random_id().ok()?;
+        let friend = matches!(admission, Admission::Friend);
         let proof = self.admit(admission, &mut p, (from, name), now)?;
         let item = self.items.get_mut(index)?;
         let mut old = item.clone();
-        *item = Item { peer: from, handle, name: p.name.clone(), address: p.address.clone(), packet: p, phase: Phase::Incoming, proof };
+        *item = Item { peer: from, handle, name: p.name.clone(), address: p.address.clone(), packet: p, phase: Phase::Incoming, proof, friend };
         if !same {
             old.close();
             old.proof = None;
@@ -602,6 +618,7 @@ impl Saved {
             packet: p,
             phase: Phase::Queued,
             proof: None,
+            friend: false,
         });
         Ok(())
     }
@@ -693,6 +710,8 @@ pub(super) struct Service {
     failed: Option<Instant>,
     /// When a person could last not be taken by itself.
     unwelcome: Option<Instant>,
+    /// When the address was last given to those who have the card without it.
+    address_tried: Option<Instant>,
 }
 
 impl Service {
@@ -721,6 +740,7 @@ impl Service {
             asked_again: None,
             failed: None,
             unwelcome: None,
+            address_tried: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -880,7 +900,7 @@ impl Service {
                 d.unprove(|p| p.is(&person));
                 if let Some(address) = bridge.person_address(&person) { d.refute(person, address); }
             }
-            "address_due" => d.address_due = args.get("on").and_then(Value::as_bool).ok_or_else(|| bad_params("on"))?,
+            "address_due" => d.address_due = true,
             "agreed" => d.refuted.retain(|(p, _)| hex::encode(p) != field(&args, "person")),
             // The owner has seen this one, and none of the others by that
             "welcomed" => {
@@ -998,6 +1018,8 @@ impl Service {
             return Ok(());
         }
         let mut d = self.state()?.clone();
+        d.friends = bridge.core().contacts().iter()
+            .filter(|c| c.address.is_none() && c.glaux_invite.is_none() && bridge.person_id(&c.key).is_some()).map(|c| c.key).collect();
         let mut changed = false;
         if let Some(i) = index.filter(|_| accepted).and_then(|n| d.items.get_mut(n)) {
             if i.phase == Phase::Receipt {

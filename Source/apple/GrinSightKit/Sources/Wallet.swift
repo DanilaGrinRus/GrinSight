@@ -22,6 +22,8 @@ public struct Wallet: Sendable {
         /// The folder of this wallet's own settings; only of an open wallet.
         public let scope: String?
         public let shortPassword: Bool
+        /// Nothing is received until the recovery words are written down.
+        public let wordsDue: Bool
         public let storageShared: Bool
         public let raw: JSONValue
 
@@ -35,6 +37,7 @@ public struct Wallet: Sendable {
             torOff = value["tor_off"].isTrue
             scope = value["ui_scope"].filled
             shortPassword = value["short_password"].isTrue
+            wordsDue = value["words_due"].isTrue
             storageShared = value["profile_storage_shared"].isTrue
             raw = value
         }
@@ -42,13 +45,20 @@ public struct Wallet: Sendable {
 
     public func status() async throws -> Status { Status(try await host.call("host.status")) }
 
-    /// Makes a wallet and gives its words, once. It stays locked.
-    public func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws -> [String] {
-        let answer = try await host.call("host.profile.create", [
+    /// Makes a wallet. It stays locked. Its words are asked for at the first
+    /// "Receive": until then the wallet takes no money.
+    public func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws {
+        _ = try await host.call("host.profile.create", [
             "network": .string(network.rawValue), "allow_short_password": .bool(allowShort),
             "require_backup_confirmation": true, "word_count": .integer(Int64(words)),
         ], secrets: [Secret("password", password)], wait: .slow)
-        return try Self.words(answer)
+    }
+
+    /// The words that wait to be written down; `nil`: they are already.
+    public func dueWords(password: SecretBytes) async throws -> [String]? {
+        do {
+            return try Self.words(await host.call("host.profile.resume_backup", secrets: [Secret("password", password)], wait: .slow))
+        } catch let error as HostError where error.name == "backup_not_pending" { return nil }
     }
 
     /// `numbered`: "3 word 11 word 20 word", as they were written down.
@@ -76,30 +86,19 @@ public struct Wallet: Sendable {
                                    secrets: [Secret("password", password), Secret("mnemonic", words), Secret("transfer_password", copy.password)], wait: .slow)
     }
 
-    public enum Opened: Sendable {
-        case open(Status)
-        /// The words of this wallet were never confirmed: they are shown again.
-        case backup([String])
-    }
-
     /// `newGuard`: the owner confirmed that the rollback guard is replaced.
-    public func unlock(password: SecretBytes, newGuard: Bool = false) async throws -> Opened {
+    public func unlock(password: SecretBytes, newGuard: Bool = false) async throws -> Status {
         var params: [String: JSONValue] = ["setup_pending": false]
         if newGuard { params["reset_guard"] = true }
-        do {
-            _ = try await host.call("host.unlock", .object(params), secrets: [Secret("password", password)], wait: .slow)
-        } catch let error as HostError where error.name == "backup_pending" {
-            let answer = try await host.call("host.profile.resume_backup", secrets: [Secret("password", password)], wait: .slow)
-            return .backup(try Self.words(answer))
-        }
+        _ = try await host.call("host.unlock", .object(params), secrets: [Secret("password", password)], wait: .slow)
         // It is open now. A state that does not come at once is asked for again:
         // it does not make the unlocking fail.
         for _ in 0..<4 {
-            do { return .open(try await status()) } catch HostError.gone { throw HostError.gone } catch {
+            do { return try await status() } catch HostError.gone { throw HostError.gone } catch {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
-        return .open(try await status())
+        return try await status()
     }
 
     public func lock() async throws { _ = try await host.call("host.lock", wait: .slow) }

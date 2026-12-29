@@ -137,6 +137,17 @@ private struct SwitchView: View {
     }
 }
 
+/// Nothing is received before the words are written down, whichever way led here.
+private struct ReceiveOrWords: View {
+    @Environment(Session.self) private var session
+    var payer: String?
+    var amount = ""
+
+    var body: some View {
+        if session.wordsDue { WordsFirstView() } else { ReceiveView(payer: payer, amount: amount) }
+    }
+}
+
 /// The window over the page, by what it is about.
 struct SheetView: View {
     let sheet: Session.Sheet
@@ -144,7 +155,7 @@ struct SheetView: View {
     var body: some View {
         switch sheet {
         case .send(let start): SendView(start: start)
-        case .receive: ReceiveView()
+        case .receive: ReceiveOrWords()
         case .confirm(let op, let reply): ConfirmView(op: op, reply: reply)
         case .passOn(let text): PassOnView(text: text)
         case .incoming(let incoming, let approval): IncomingView(incoming: incoming, approval: approval)
@@ -170,7 +181,7 @@ struct SheetView: View {
         case .notices: NoticesView()
         case .help: HelpView()
         case .commands: CommandView()
-        case .ask(let contact, let amount): ReceiveView(payer: contact, amount: amount)
+        case .ask(let contact, let amount): ReceiveOrWords(payer: contact, amount: amount)
         }
     }
 }
@@ -219,10 +230,18 @@ struct HomeView: View {
                     Spacer()
                     Button(L("Hide")) { session.save("first-steps", "hidden") }
                 }
-                step(L("Write down the recovery words"), done: true)
+                step(L("Write down the recovery words"), done: !session.wordsDue, L("Write down")) { session.sheet = .receive }
                 step(L("Create a message key"), done: session.npub != nil, L("Create")) { session.setting(.key) }
                 step(L("Add a contact"), done: !session.contacts.isEmpty, L("Add")) { session.show(.people) }
                 step(L("Receive your first payment"), done: !session.history.payments.isEmpty, L("Receive")) { session.sheet = .receive }
+                // Said once, here: nobody was asked about it when the wallet was made
+                if let connection = session.connection, !connection.isPending, !connection.isDirect, !connection.syncOverTor {
+                    HStack {
+                        Hint(L("Blocks load directly: Grin nodes see your IP."))
+                        Spacer()
+                        Button(L("Change")) { session.page = .connection }
+                    }
+                }
             }
         }
     }

@@ -107,9 +107,9 @@ fn the_incoming_amount_uses_the_larger_chip_size() {
 }
 
 /// The phone's keyboard is asked not to suggest or learn what is typed
-/// into the fields for wallet words: the three words checked after
-/// creation (plain input without suggestions) and the 24 words of a restore.
-/// Deleting a wallet asks for no words, only that they are kept.
+/// into the fields for the 24 words of a restore. The words of a new wallet
+/// are touched, not typed, and deleting a wallet asks for no words, only that
+/// they are kept.
 #[test]
 fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     let flows = include_str!("../../ui/flows.slint");
@@ -117,18 +117,16 @@ fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     assert!(flows.contains("in property <bool> plain: false;"));
     assert!(flows.contains(&format!("input-method-hints: root.plain || root.secret\n                    ? {quiet}")));
     assert!(flows.contains(&format!("input-method-hints: {quiet};")), "the box for the 24 words");
-    let asked: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("Field {")).collect();
-    assert_eq!(asked.len(), 3);
-    assert!(asked.iter().all(|line| line.contains("plain: true") && line.contains("&& !Device.phone:")), "{asked:?}");
+    assert!(!flows.lines().any(|line| line.contains("@tr(\"Word No. \")") && line.contains(" Field {")), "no word goes into an ordinary field");
+    let first = include_str!("../../ui/words-first.slint");
+    assert_eq!(first.matches("Field {").count(), 1, "the password alone is typed there");
+    assert!(first.contains("label: @tr(\"Wallet password\"); password-field: true;"));
     let pages = include_str!("../../ui/pages.slint");
     assert!(!pages.contains("@tr(\"Word number \")"), "no word is typed to delete a wallet");
     assert!(pages.contains("WalletCheckBox { text: @tr(\"My 24 words are written down and I can find them\"); checked <=> root.words-kept; }"));
     assert!(pages.contains("enabled: root.words-kept && root.del-pw != \"\";"));
     // a phone's keyboard shows its suggestions whatever it is asked: there
     // the words are typed on the wallet's own keys and no field is focused
-    let own: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("WordSlot {")).collect();
-    assert_eq!(own.len(), 3);
-    assert!(own.iter().all(|line| line.contains("&& Device.phone:")), "{own:?}");
     assert!(flows.contains("in-out property <bool> own-keys: Device.phone;"));
     assert!(flows.contains("if !root.own-keys && Device.phone: TextBox {"));
     // A computer has 24 numbered cells, each asking the same

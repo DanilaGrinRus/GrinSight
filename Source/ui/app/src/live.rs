@@ -93,6 +93,7 @@ mod new_wallet;
 mod groups;
 mod chat_requests;
 mod meet;
+mod words_first;
 mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
@@ -529,10 +530,6 @@ struct Flow {
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
     retired_point_ack: Option<String>,
-    /// The words of a wallet just made, until the user typed three back.
-    phrase: Zeroizing<String>,
-    backup_password: Zeroizing<String>,
-    ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
     moved: std::collections::BTreeSet<String>,
@@ -780,8 +777,8 @@ enum Suspend {
     Nothing,
     /// An unlock is queued: it must not open the wallet unseen.
     CancelOpening,
-    /// Making or restoring a wallet: the page is closed, its words and
-    /// passwords are wiped.
+    /// Making or restoring a wallet: the page is closed, and what was typed
+    /// on it goes with it.
     CloseSetup,
     /// Everything else: the whole session is let go and the wallet locked.
     Leave,
@@ -802,16 +799,13 @@ fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_
 }
 
 /// The pages of a new wallet and of restoring one, closed as «Back» closes
-/// them: the words, the password kept for them and what was typed are gone.
-/// A wallet already made keeps waiting for its words to be confirmed: its
-/// password shows them again (`host.profile.resume_backup`).
+/// them: what was typed is gone. A wallet already made opens with its password,
+/// and its words are asked for at the first "Receive".
 #[cfg(any(target_os = "android", all(test, feature = "layout-audit")))]
 fn close_setup(app: &App) {
-    wallet_open::wipe_words(app);
     // a restore under way still reads its file and lets it go at its end
     if !app.get_busy() { transfer_file::forget_copy(app); }
     app.set_flow_error(SharedString::new());
-    app.set_create_step(0);
     app.set_page(0);
 }
 
@@ -899,6 +893,7 @@ fn end_session(app: Option<&App>) {
         groups::forget(app);
         chat_requests::forget(app);
         meet::forget(app);
+        words_first::locked(app);
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
@@ -2221,6 +2216,7 @@ pub(crate) fn wire_test_contact_cards(app: &App) {
     with(|f| f.testnet = Some(false));
     chat_requests::wire(app);
     meet::wire(app);
+    words_first::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2314,11 +2310,6 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
-            if crate::wallets::first().is_none_or(|first| crate::wallets::list(&first).is_empty()) {
-                let onboarding = app.global::<crate::ui::Onboarding>();
-                onboarding.set_step(if app.global::<crate::ui::Settings>().get_choose_language() { 0 } else { 1 });
-                onboarding.set_open(true);
-            }
             if cfg!(target_os = "android") {
                 note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
             } else {
@@ -2345,6 +2336,7 @@ impl Live {
         groups::wire(app);
         chat_requests::wire(app);
         meet::wire(app);
+        words_first::wire(app);
         notices::wire(app);
         wire_commands(app);
         own_notes(app);
@@ -2359,13 +2351,13 @@ impl Live {
             let started = Instant::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
-            // An unapplied write or a failing settings read blocks the normal
-            // unlock. A local backup can still be resumed with its password.
+            // An unapplied write or a failing settings read blocks the unlock:
+            // the wallet would open with options the owner has not chosen.
             let latest = settings.read().ok();
             let unreadable = if latest.is_none() { settings.unreadable() } else { None };
-            let backup_only = latest.is_none() || matches!(retry, Some(NetworkRetry::Save(_))) || sync_own_files().is_err();
+            let blocked = latest.is_none() || matches!(retry, Some(NetworkRetry::Save(_))) || sync_own_files().is_err();
             let previous = client();
-            let restart = latest.as_ref().filter(|latest| !backup_only && (applied.as_ref() != Some(&latest.configuration) || previous.is_none()))
+            let restart = latest.as_ref().filter(|latest| !blocked && (applied.as_ref() != Some(&latest.configuration) || previous.is_none()))
                 .map(|latest| {
                     with(|f| f.network_retry = Some(NetworkRetry::Apply));
                     HostLaunch::prepare(&app, latest.configuration.policy, enter_notes.clone())
@@ -2386,8 +2378,8 @@ impl Live {
                     }).transpose()?;
                     let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
-                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, redo, password, &login_notes),
-                        None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
+                        _ if blocked => Ok(LoginOutcome::ChainOptionsBlocked),
+                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), redo, password, &login_notes),
                         None => Err(CallError::Gone),
                     };
                     Ok::<_, String>((restarted, opened))
@@ -2423,11 +2415,6 @@ impl Live {
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
-                        }
-                        Ok(LoginOutcome::ShowBackup(words, password)) => {
-                            with(|f| f.lock_unconfirmed = false);
-                            app.set_busy(false);
-                            show_backup(app, words, password);
                         }
                         Ok(LoginOutcome::ChainOptionsBlocked) => {
                             app.set_busy(false);

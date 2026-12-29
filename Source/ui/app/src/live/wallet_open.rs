@@ -184,7 +184,6 @@ fn discard_other_setup(app: &App, number: i32) {
     wizard.set_chain_tor(false);
     wizard.set_nostr_tor(true);
     wizard.set_sync_now(!wizard.get_chain() && !wizard.get_direct());
-    wizard.set_answered(false);
     app.global::<crate::ui::ConnectionCheck>().set_allow_bridge_download(false);
 }
 
@@ -413,17 +412,6 @@ pub(super) fn new_password_minimum() -> &'static str {
     tr("Use at least twelve characters for the new password.", "Для нового пароля нужно не меньше двенадцати символов.")
 }
 
-pub(super) fn wipe_words(app: &App) {
-    // O74: words copied from the page stay on the clipboard for their minute
-    app.set_words(model(Vec::new()));
-    app.set_words_line(SharedString::new());
-    with(|f| {
-        f.phrase.zeroize();
-        f.backup_password.zeroize();
-        f.ask = [0; 3];
-    });
-}
-
 pub(super) fn take_mnemonic(mut answer: Value) -> Zeroizing<String> {
     match answer.get_mut("mnemonic").map(Value::take) {
         Some(Value::String(words)) => Zeroizing::new(words),
@@ -431,62 +419,21 @@ pub(super) fn take_mnemonic(mut answer: Value) -> Zeroizing<String> {
     }
 }
 
-pub(super) fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>) {
-    let shown: Vec<SharedString> = words.split_whitespace().map(SharedString::from).collect();
-    if !crate::words::whole(shown.len()) {
-        let error = tr("The wallet sent no words", "Кошелёк не прислал слова").into();
-        if app.get_page() == 0 {
-            app.set_login_error(error);
-        } else {
-            app.set_flow_error(error);
-        }
-        return;
-    }
-    let ask = three_of(shown.len());
-    // 0.5.2B-ref: "Copy the words" on the page of a new wallet too
-    app.set_words_line(shown.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ").into());
-    app.set_words(model(shown));
-    app.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
-    with(|f| {
-        f.phrase = words;
-        f.backup_password = password;
-        f.ask = ask;
-    });
-    app.set_flow_error(SharedString::new());
-    app.set_has_profile(true);
-    // A wallet whose words were just shown opens with its first steps
-    app.global::<crate::ui::Settings>().set_first_steps_due(true);
-    app.set_create_step(1);
-    app.set_page(2);
-}
-
 pub(super) enum LoginOutcome {
     Unlocked(Option<Value>),
     ChainOptionsBlocked,
-    ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
 
-pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, redo: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
-    let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
-    if backup_only {
-        let result = enter_after_lock(retry_lock,
-            || client.call("host.lock", json!({}), SLOW).map(|_| ()), resume);
-        return match result {
-            Ok(answer) => Ok(LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
-            Err(CallError::Rpc { name, .. }) if name == "backup_not_pending" => Ok(LoginOutcome::ChainOptionsBlocked),
-            Err(e) => Err(e),
-        };
-    }
+pub(super) fn login_on_client(client: &Client, retry_lock: bool, redo: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
     unlock_on_client(client, retry_lock, redo, false, password, notes)
 }
 
 /// `new_guard`: the owner confirmed on the page of the password that the
 /// rollback guard is to be replaced. Nothing else may ask the host for it.
 fn unlock_on_client(client: &Client, retry_lock: bool, redo: bool, new_guard: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
-    let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
     let params = if new_guard { json!({"setup_pending":redo, "reset_guard":true}) } else { json!({"setup_pending":redo}) };
     // A suspended host may still own the previous session. Redo cannot resume it.
-    let opened = enter_after_lock(retry_lock || redo,
+    enter_after_lock(retry_lock || redo,
         || client.call("host.lock", json!({}), SLOW).map(|_| ()),
         || {
             // Notes left in the reader by the previous opening cannot start a new check.
@@ -496,13 +443,8 @@ fn unlock_on_client(client: &Client, retry_lock: bool, redo: bool, new_guard: bo
                 }
             }
             client.call_secret("host.unlock", params, "password", &password, SLOW)
-        });
-    match opened {
-        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok())),
-        Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
-            .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
-        Err(e) => Err(e),
-    }
+        })?;
+    Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()))
 }
 
 fn wire_guard(app: &App, notes: Notes) {
@@ -551,10 +493,6 @@ fn wire_guard(app: &App, notes: Notes) {
                     app.set_login_note(SharedString::new());
                     open_after_refresh(app, status);
                 }
-                Ok(LoginOutcome::ShowBackup(words, password)) => {
-                    with(|f| f.lock_unconfirmed = false);
-                    show_backup(app, words, password);
-                }
                 // only an unlock held back by unread options ends so, and this is not one
                 Ok(LoginOutcome::ChainOptionsBlocked) => {}
                 Err(err) => app.set_login_error(say(&err).into()),
@@ -568,7 +506,6 @@ pub(super) fn wire_create(app: &App) {
     app.on_go_create(move || {
         if let Some(app) = weak.upgrade() {
             app.set_flow_error(SharedString::new());
-            app.set_create_step(0);
             app.set_page(2);
         }
     });
@@ -584,12 +521,6 @@ pub(super) fn wire_create(app: &App) {
     app.on_back_to_login(move || {
         let Some(app) = weak.upgrade() else { return };
         if app.get_busy() { return; }
-        if app.get_page() == 2 && app.get_create_step() == 2 {
-            // «Показать слова ещё раз»
-            app.set_create_step(1);
-            return;
-        }
-        wipe_words(&app);
         transfer_file::forget_copy(&app);
         app.set_page(0);
     });
@@ -597,7 +528,7 @@ pub(super) fn wire_create(app: &App) {
     let weak = app.as_weak();
     app.on_make(move |first, second, allow_short| {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_page() != 2 || app.get_create_step() != 0 || app.get_busy() {
+        if app.get_page() != 2 || app.get_busy() {
             return;
         }
         let first = Zeroizing::new(first.to_string());
@@ -622,73 +553,32 @@ pub(super) fn wire_create(app: &App) {
                     "password",
                     &first,
                     SLOW,
-                ).map(|answer| (take_mnemonic(answer), first))
+                ).map(|answer| {
+                    // The words are asked for at the first "Receive", and are
+                    // not kept here until then.
+                    drop(take_mnemonic(answer));
+                    first
+                })
             },
             move |app, out| {
                 app.set_busy(false);
                 if out.is_ok() { forget_queued(); }
                 match out {
-                    Ok((words, password)) if app.get_page() == 2 && app.get_create_step() == 0 => show_backup(app, words, password),
-                    // The page was closed meanwhile (Android took the screen
-                    // away): the words do not come to a page nobody asked for.
-                    // The wallet is made; its password shows them again.
-                    Ok(_) => app.set_has_profile(true),
+                    // It opens at once
+                    Ok(password) => {
+                        app.set_has_profile(true);
+                        let stayed = app.get_page() == 2;
+                        app.set_login_error(SharedString::new());
+                        app.global::<crate::ui::Settings>().set_first_steps_due(true);
+                        app.set_page(0);
+                        // Closed meanwhile (Android took the screen away): the
+                        // password is asked for as ever.
+                        if stayed { app.invoke_enter(password.as_str().into()); }
+                    }
                     Err(e) => app.set_flow_error(say(&e).into()),
                 }
             },
         );
-    });
-
-    let weak = app.as_weak();
-    app.on_check(move |a, b, c| {
-        let Some(app) = weak.upgrade() else { return };
-        if app.get_page() != 2 || app.get_busy() { return; }
-        if app.get_create_step() == 1 {
-            app.set_flow_error(SharedString::new());
-            // the words leave the window with their page; copied ones stay on
-            // the clipboard for their minute (O74)
-            app.set_words_line(SharedString::new());
-            app.set_create_step(2);
-            return;
-        }
-        if app.get_create_step() != 2 { return; }
-        let typed = [a.trim(), b.trim(), c.trim()];
-        let wrong = with(|f| {
-            let words: Vec<&str> = f.phrase.split_whitespace().collect();
-            f.ask.iter().zip(typed).find(|(n, typed)| {
-                !words.get(n.saturating_sub(1)).is_some_and(|word| word.eq_ignore_ascii_case(typed))
-            }).map(|(n, _)| *n)
-        });
-        match wrong {
-            Some(n) => app.set_flow_error(fill(tr("Word No. {} does not match. Check your copy or look at the words again.", "Слово № {} не совпало. Сверьтесь с записью или посмотрите слова ещё раз."), &[&n.to_string()]).into()),
-            None => {
-                let Some(client) = client() else { return };
-                let (password, numbered) = with(|f| {
-                    let [first, second, third] = f.ask;
-                    let [a, b, c] = typed;
-                    (f.backup_password.clone(), Zeroizing::new(format!("{first} {a} {second} {b} {third} {c}")))
-                });
-                app.set_busy(true);
-                spawn(&app, move || client.call_secrets(
-                    "host.profile.complete_backup", json!({}),
-                    &[("password", &password), ("words", &numbered)], SLOW,
-                ), |app, result| {
-                    app.set_busy(false);
-                    match result {
-                        Ok(_) => {
-                            wipe_words(app);
-                            app.set_flow_error(SharedString::new());
-                            app.set_login_error(SharedString::new());
-                            note(app, "Wallet created. Unlock it with the password.", "Кошелёк создан. Войдите паролем.");
-                            // 0.5.2B-ref: the new wallet shows the first window when it is opened
-                            app.global::<crate::ui::Welcome>().set_armed(true);
-                            app.set_page(0);
-                        }
-                        Err(e) => app.set_flow_error(say(&e).into()),
-                    }
-                });
-            }
-        }
     });
 
     let weak = app.as_weak();
@@ -759,8 +649,6 @@ pub(super) fn wire_create(app: &App) {
                             }
                             app.set_login_note(line.into());
                         }
-                        // 0.5.2B-ref: the restored wallet shows the first window when it is opened
-                        app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
                     Err(e) => {
@@ -813,7 +701,7 @@ mod guard_tests {
         let (client, asked) = refusing_host()?;
         let notes = Notes::default();
         let password = || Zeroizing::new(PASSWORD.to_owned());
-        let refused = login_on_client(&client, false, false, false, password(), &notes);
+        let refused = login_on_client(&client, false, false, password(), &notes);
         assert!(matches!(&refused, Err(CallError::Rpc { name, .. }) if name == "guard"));
         assert_eq!(asked.recv_timeout(QUICK)?, ("host.unlock".to_owned(), json!({"setup_pending": false})));
         let opened = unlock_on_client(&client, false, false, true, password(), &notes);

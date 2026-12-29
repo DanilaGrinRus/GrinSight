@@ -639,9 +639,6 @@ msgstr "Tor へのアクセス方法"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "ウォレットがネットワークをどこまで検証したかと、各プログラムの状態"
 
-msgid "I wrote the words down"
-msgstr "単語を書き留めました"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "あなた、または自動でウォレットがすでに確定した支払いは、確保を解除しても、それを持っている人がネットワークに送信でき、お金は出ていきます。あなたもウォレットも確定していないと確かにわかっている場合か、受取人に確認した後にだけ解除してください。"
 
@@ -697,9 +694,6 @@ msgstr "言語"
 
 msgid "Let the wallet choose the outputs"
 msgstr "出力の選択をウォレットに任せる"
-
-msgid "Let's check the words are written down"
-msgstr "単語を書き留めたか確認しましょう"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "金額を入力"
 msgid "Type the recipient's grin1… address"
 msgstr "受取人のgrin1…アドレスを入力してください"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "この番号の単語を入力してください — 控えが正しいことを確認できます。"
-
 msgid "Unlock"
 msgstr "ロック解除"
 
@@ -2122,10 +2113,6 @@ msgstr "ウォレットアドレス（任意）"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "ウォレットアドレス（grin1…、任意）"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "ウォレットを作成しました。パスワードでロックを解除してください。"
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "Tor ブリッジを選ぶと、ウォレットはブリッジ経由で�
 
 msgid "Word No. "
 msgstr "単語 No. "
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "{} 番目の単語が一致しません。メモを確認するか、単語をもう一度表示してください。"
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "単語を順番どおり紙に書いてください。終わったらこのウィンドウを閉じてください。"
@@ -3908,12 +3891,6 @@ msgstr "このバージョンに上書きしてインストールしてくださ
 
 msgid "Open release page"
 msgstr "リリースページを開く"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "単語を順番どおり紙に書き写し、パソコンとは別の場所に保管してください。この単語を知っている人は誰でも資金を動かせます。表示は一度だけで、平文では保存しません。"
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "単語を順番どおり紙に書き写し、スマートフォンとは別の場所に保管してください。この単語を知っている人は誰でも資金を動かせます。表示は一度だけで、平文では保存しません。"
 
 msgid "Password for this computer"
 msgstr "このパソコン用のパスワード"
@@ -6466,18 +6443,6 @@ msgstr "18 語"
 msgid "24 words"
 msgstr "24 語"
 
-msgid "Your recovery words"
-msgstr "復元用の単語"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "パスワードはこの電話でウォレットを開きます。忘れた場合、次に表示される単語だけがウォレットを取り戻せます。"
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "パスワードはこのコンピューターでウォレットを開きます。忘れた場合、次に表示される単語だけがウォレットを取り戻せます。"
-
-msgid "I wrote down all the words"
-msgstr "すべての単語を書き留めました"
-
 msgid "The words, in their order"
 msgstr "単語を順番どおりに"
 
@@ -6550,9 +6515,6 @@ msgstr "あなたの出品への返信: {}"
 
 msgid "No new replies to your listings"
 msgstr "出品への新しい返信はありません"
-
-msgid "Make sure nobody sees the screen"
-msgstr "画面を誰にも見られていないことを確認してください"
 
 msgid "Open wallet {}"
 msgstr "ウォレット {} を開く"
@@ -6999,9 +6961,6 @@ msgstr "ブロック {} / {} · 残り {}"
 msgid "the network checker is missing"
 msgstr "ネットワーク検査がありません"
 
-msgid "Where is the first window?"
-msgstr "最初の画面はどこですか？"
-
 #. runtime
 msgid "Pavel"
 msgstr "パーヴェル"
@@ -7065,8 +7024,8 @@ msgstr "誰がどこで使うかは私たちには分かりません。取引所
 msgid "Skip"
 msgstr "スキップ"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "「はじめに」は、新しく作成または復元したウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "「はじめに」は、接続、メッセージ、掲示板、取引所を案内します。自動では開きません。ここかネットワークセンターから開いてください。"
 
 msgid "Name of this wallet"
 msgstr "このウォレットの名前"
@@ -7091,35 +7050,11 @@ msgstr "{} を開いています…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "開いていたウォレットはロックされ、このウォレットは自分のパスワードで開きます。"
 
-msgid "Hi! Glad you dropped by."
-msgstr "こんにちは！ようこそ。"
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "Grin のウォレットです。数分で準備できます。短い画面を3つ進めたら、ウォレットを作成するか単語から復元します。"
-
-msgid "Do you already know Grin?"
-msgstr "Grin はもうご存じですか？"
-
-msgid "Yes, I do"
-msgstr "はい、知っています"
-
-msgid "straight to the setup"
-msgstr "すぐに設定へ"
-
-msgid "No, tell me"
-msgstr "いいえ、教えて"
-
-msgid "3 cards, about a minute"
-msgstr "カード3枚、約1分"
-
 msgid "Grin in short"
 msgstr "Grin のあらまし"
 
 msgid "Setup"
 msgstr "設定"
-
-msgid "You can change it later in Settings."
-msgstr "あとで設定から変更できます。"
 
 msgid "No addresses"
 msgstr "アドレスなし"
@@ -7232,18 +7167,6 @@ msgstr "掲示板と取引所はログイン後にオンにします。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "ここでは Tor がブロックされている：ブリッジから始める"
 
-msgid "Create a Nostr key: one click"
-msgstr "Nostr の鍵を作成：ワンクリック"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "メッセージと連絡先への支払い用。ウォレットのアドレスは明かしません"
-
-msgid "Publish my contact so that people can find me"
-msgstr "見つけてもらえるよう連絡先を公開する"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "ログイン後にもう一度確認します。あとで取り下げられます"
-
 msgid "Start loading blocks right away"
 msgstr "すぐにブロックの読み込みを始める"
 
@@ -7253,14 +7176,8 @@ msgstr "直接同期では、Tor の確認後も Grin ノードに IP アドレ�
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Tor の確認が終わるまでブロックは待機：1〜2分"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "次は24個の単語です。単語はお金そのもの：紙に書き、誰にも見せないでください。"
-
 msgid "Skip the cards"
 msgstr "カードを飛ばす"
-
-msgid "To the setup"
-msgstr "設定へ"
 
 msgid "I have the words"
 msgstr "単語を持っています"
@@ -7485,14 +7402,8 @@ msgstr "ウォレットを作成"
 msgid "I have the words of a wallet"
 msgstr "ウォレットの単語を持っています"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "単語を順番どおり紙に書いてください。このウォレットのお金を取り戻す唯一の手段です。"
-
 msgid "I wrote them down"
 msgstr "書き留めました"
-
-msgid "Type three of the words from your copy."
-msgstr "控えを見て、3つの単語を入力してください。"
 
 msgid "Word No. {}"
 msgstr "{} 番目の単語"
@@ -12917,3 +12828,53 @@ msgstr "リンク、QR コード、または全員向けのカード"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "このリンクで多くの人が来ました。リンクが公開されています。相手のために新しいリンクを作成してください。"
+
+msgid "First write down your words"
+msgstr "まず単語を書き留めてください"
+
+msgid "Check your copy"
+msgstr "書き写しを確認"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "端末を紛失したり壊したりしても、この単語があれば資金を取り戻せます。ほかの誰にも、私たちにもできません。"
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "紙とペンを用意してください。一度だけ行えば、受け取れるようになります。"
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "この順番で単語を紙に書いてください。単語を知る人が資金を動かせます。"
+
+msgid "Touch word No. {}"
+msgstr "{} 番目の単語をタップ"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "支払いは待機中です。まず、資金を取り戻すための単語を書き留めてください。"
+
+msgid "Write down the words"
+msgstr "単語を書き留める"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "{} 番目の単語は別のものです。書き写しか、単語をもう一度確認してください。"
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "まず復元用の単語を書き留めてください。「受け取る」を押します。"
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "ブロックは直接取得します。Grin ノードにはあなたの IP が見えます。"
+
+msgid "It opens the wallet on this computer."
+msgstr "このコンピューターでウォレットを開くためのものです。"
+
+msgid "It opens the wallet on this phone."
+msgstr "この電話でウォレットを開くためのものです。"
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet はお試し用です。コインに価値はありません。"
+
+msgid "What is Grin?"
+msgstr "Grin とは？"
+
+msgid "Write down"
+msgstr "書き留める"

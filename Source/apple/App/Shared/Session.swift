@@ -164,6 +164,10 @@ final class Session {
     private(set) var onion = Part.absent
     private(set) var torOff = false
     private(set) var shortPassword = false
+    /// The recovery words are not written down yet: nothing is received.
+    private(set) var wordsDue = false
+    /// A reading begun before they were says "due" once more.
+    @ObservationIgnored private var wordsDone = false
     private(set) var storageShared = false
     private(set) var settings: [String: String] = [:]
 
@@ -184,7 +188,7 @@ final class Session {
     @ObservationIgnored private var reading = false
     @ObservationIgnored private(set) var ended = false
 
-    /// Its words were written down since this window started.
+    /// It was made or restored since this window started.
     @ObservationIgnored let isNew: Bool
 
     init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates, isNew: Bool) {
@@ -197,6 +201,7 @@ final class Session {
         connection = status.connection
         scope = status.scope
         shortPassword = status.shortPassword
+        wordsDue = status.wordsDue
         storageShared = status.storageShared
         settings = (try? place.settings()) ?? [:]
         if let scope { personal = (try? Place.personal(profile: profile, scope: scope, network: network)) ?? [:] }
@@ -215,6 +220,10 @@ final class Session {
             await read(first: true)
             if ended { return false }
             if home.balance != nil {
+                // Nobody is asked how to connect: the usual way is taken, and
+                // it can be changed at any time.
+                if isNew, connection?.isPending == true, connection?.asked == false { _ = await choose(.torForPayments) }
+                if ended { return false }
                 loop = Task { [weak self] in await self?.follow() }
                 return true
             }
@@ -235,6 +244,13 @@ final class Session {
 
     func refresh() { poked = true }
 
+    /// Three words came back: from now on money is received.
+    func wordsWritten() {
+        wordsDone = true
+        wordsDue = false
+        refresh()
+    }
+
     private func read(first: Bool) async {
         guard !reading, !ended else { return }
         reading = true
@@ -248,6 +264,7 @@ final class Session {
             transport = status.transport
             torOff = status.torOff
             shortPassword = status.shortPassword
+            wordsDue = status.wordsDue && !wordsDone
             storageShared = status.storageShared
         }
         onion = look.onion

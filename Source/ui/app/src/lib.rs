@@ -440,7 +440,6 @@ fn read_first_start(app: &App, word: &str) {
     onboarding.set_key_due(on(8));
     onboarding.set_redo(on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
-    onboarding.set_answered(true);
 }
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -714,7 +713,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(again.global::<Settings>().invoke_save());
     assert_eq!(ui_preferences(&again).get("interface").map(String::as_str), Some("flow"));
     let restored = again.global::<ui::Onboarding>();
-    assert!(restored.get_pending() && restored.get_key_due() && restored.get_answered());
+    assert!(restored.get_pending() && restored.get_key_due());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
     assert!(!restored.get_key_quiet());
     assert_eq!(restored.get_for_wallet(), 2);
@@ -732,7 +731,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(!prefs.get_pending());
     for invalid in ["3000000000", "00000000000000é:1", "1000000000000000", "200000000x:1"] {
         read_first_start(&odd, invalid);
-        assert!(!prefs.get_answered());
+        assert!(prefs.get_nostr() && !prefs.get_pending() && prefs.get_for_wallet() == 1, "{invalid}");
     }
     read_first_start(&odd, "2000000000");
     assert_eq!(prefs.get_mode(), 1);

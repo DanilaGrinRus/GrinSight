@@ -884,6 +884,7 @@ export component Dashboard inherits Rectangle {
                                 make-key => { root.make-identity(); }
                                 add-contact => { root.open(6); }
                                 receive => { InvoiceFor.name = ""; root.open(4); }
+                                connection => { ConnectionCheck.center-open = true; }
                             }
                             if Marketplace.board-available && (Marketplace.unseen > 0 || root.flow-kind == 4) && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
                                 title: Marketplace.unseen > 0 ? @tr("Replies to your listings: {}", Marketplace.unseen) : @tr("No new replies to your listings");
@@ -1256,10 +1257,13 @@ export component Dashboard inherits Rectangle {
                             show-contact-card => { Meet.show(); }
                         }
                         if root.phone-details: BalanceTools { open(n) => { root.open(n); } }
-                        HorizontalLayout {
+                        pay-row := HorizontalLayout {
                             spacing: 8px;
-                            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
-                            Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            // A new wallet has nothing to send: receiving comes first
+                            private property <bool> fresh: Settings.first-steps-due && root.ops.length == 0;
+                            if pay-row.fresh: Btn { kind: primary; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            Btn { kind: pay-row.fresh ? BtnKind.outline : BtnKind.primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
+                            if !pay-row.fresh: Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
                         }
                         // A finished check is said once, by the word above the card.
@@ -1297,6 +1301,7 @@ export component Dashboard inherits Rectangle {
                     make-key => { root.make-identity(); }
                     add-contact => { root.open(6); }
                     receive => { InvoiceFor.name = ""; root.open(4); }
+                    connection => { ConnectionCheck.center-open = true; }
                 }
                 if root.in-main && root.compact-nav && root.contacts.length == 0 && Marketplace.board-available: Card {
                     VerticalLayout {

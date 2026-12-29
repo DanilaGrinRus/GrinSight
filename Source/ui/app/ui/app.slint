@@ -23,6 +23,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } fr
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
 import { Meet, MeetSheet, Newcomer, Trust } from "meet.slint";
+import { WordsFirst, WordsFirstSheet } from "words-first.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -56,7 +57,7 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { Meet, Newcomer, ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -164,17 +165,10 @@ export component App inherits Window {
         root.storage-checking = false;
         if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; Marketplace.close-address(); }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
-        // 0.5.2B-ref: the first window opens once a wallet has been created or
-        // restored (live.rs arms it), when that wallet is opened; after that it
-        // is found in Help ("Where is the first window?")
         // The wallet chosen in the feed is open, or the opening went
-        // to another page (the backup of a new wallet): the cover goes
+        // to another page: the cover goes
         if root.page != 0 { root.switching = ""; }
-        if root.page == 1 && Welcome.armed {
-            // Setup is always available in the network center. Do not ask twice.
-            Welcome.armed = false; Welcome.step = 0; Welcome.open = !Onboarding.answered;
-        }
-        // The Nostr key asked for in the first-start window, made once
+        // The Nostr key of a wallet made or restored, made once
         // the new wallet is open
         if root.page == 1 && Onboarding.key-due {
             Onboarding.key-due = false;
@@ -190,14 +184,11 @@ export component App inherits Window {
     callback go-restore();
 
     // creating and restoring
-    in property <int> create-step: 0;
     in property <[string]> words;
-    in property <[int]> ask;
     in-out property <string> flow-error;
     callback make(string, string, bool);
     // 12, 18 or 24 words for a new wallet
     in-out property <int> new-word-count: 24;
-    callback check(string, string, string);
     callback restore(string, string, string, bool);
     callback back-to-login();
 
@@ -502,6 +493,9 @@ export component App inherits Window {
     private property <int> sheet-back;
     changed sheet => {
         if root.sheet-was == 1 && root.sheet != 1 { root.send-ways-open = false; }
+        // Another window took the place of the words: they are not kept for
+        // the next "Receive", which asks for the password again
+        if root.sheet-was == 4 && root.sheet != 4 { WordsFirst.forget(); }
         if root.sheet-was == 28 {
             root.transfer-mode = 0;
             root.transfer-mode-changed();
@@ -856,7 +850,7 @@ export component App inherits Window {
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: Meet.open || root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28 || (root.sheet == 4 && WordsFirst.due)))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
@@ -903,7 +897,6 @@ export component App inherits Window {
         Onboarding.pending = true;
         Onboarding.key-due = Onboarding.nostr;
         Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish;
-        Onboarding.answered = true;
         Settings.save();
     }
 
@@ -943,6 +936,7 @@ export component App inherits Window {
         if ConnectionCheck.reviewing { ConnectionCheck.cancel-review(); return true; }
         if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
+        if Onboarding.open && Onboarding.tour { Onboarding.open = false; Onboarding.tour = false; return true; }
         if Help.open { Help.open = false; return true; }
         if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
@@ -1136,33 +1130,32 @@ export component App inherits Window {
             error <=> root.login-error;
             enter(password) => { root.send-keyboard-away(); root.enter(password); }
             cancel-opening => { root.cancel-opening(); }
-            create => { root.go-create(); }
-            restore => { root.go-restore(); }
+            // Nothing is asked about the connection: the usual one is taken, or
+            // what the owner has set under "More".
+            create => { root.prepare-wallet(); root.go-create(); }
+            restore => { root.prepare-wallet(); root.go-restore(); }
+            about => { Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
             options => { root.open-own(); }
         }
-        // The first start on a device without wallets
+        // The choices of the connection, from the options of this page
         if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow {
             width: parent.width;
             height: parent.height;
             testnet <=> root.testnet;
             fixed-network: root.has-profile && root.live;
-            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Onboarding.answered = true; Settings.save(); }
-            create => { root.prepare-wallet(); root.go-create(); }
-            restore => { root.prepare-wallet(); root.go-restore(); }
+            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Settings.save(); }
+        }
+        if root.page == 0 && Onboarding.open && Onboarding.tour: OnboardingWindow {
+            width: parent.width;
+            height: parent.height;
+            leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 2: CreatePage {
-            step: root.create-step;
-            words: root.words;
-            // 0.5.2B-ref: the words as one line, for "Copy the words"
-            line: root.words-line;
-            copy-words => { return root.copy-words(); }
-            ask: root.ask;
             word-count <=> root.new-word-count;
             testnet: root.testnet;
             busy: root.busy;
             error <=> root.flow-error;
             make(a, b, allow-short) => { root.send-keyboard-away(); root.make(a, b, allow-short); }
-            check(a, b, c) => { root.check(a, b, c); }
             back => { root.back-to-login(); }
         }
         if root.page == 3: RestorePage {
@@ -1877,7 +1870,12 @@ export component App inherits Window {
             sign => { root.sign(); }
             cancel-payment => { root.cancel-payment(); }
         }
-        if (root.page == 1 || root.page == 4) && root.sheet == 4: ReceiveSheet {
+        // Nothing is received before the words are written down. Then the
+        // sheet turns into "Receive" by itself.
+        if (root.page == 1 || root.page == 4) && root.sheet == 4 && WordsFirst.due: WordsFirstSheet {
+            close => { WordsFirst.forget(); InvoiceFor.name = ""; Commands.invoice-amount = ""; root.finish-sheet(); }
+        }
+        if (root.page == 1 || root.page == 4) && root.sheet == 4 && !WordsFirst.due: ReceiveSheet {
             groups: root.address-groups;
             full: root.address-full;
             busy: root.sheet-busy;
@@ -1920,7 +1918,8 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.finish-sheet(); }
-            accept => { root.incoming-accept(); }
+            words-due: WordsFirst.due;
+            accept => { if WordsFirst.due { root.sheet = 4; } else { root.incoming-accept(); } }
             decline => { root.incoming-decline(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 10: InvoiceSheet {
@@ -2402,7 +2401,7 @@ export component App inherits Window {
             close => { ReleaseNews.menu-open = false; }
         }
         if ConnectionCheck.open: ConnectionCheckSheet { }
-        if Settings.choose-language && !(root.page == 0 && Onboarding.open): Rectangle {
+        if Settings.choose-language: Rectangle {
             background: Theme.scrim-deep;
             TouchArea { }
             Card {
@@ -2536,13 +2535,12 @@ export component App inherits Window {
             relays => { root.sheet = 20; }
             make-key => { root.make-identity(); }
         }
-        // «Grin in short» again, from the header; at the end, the setup step by step
+        // The cards over an open wallet; they lead nowhere either
         if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
             x: 0px;
             y: 0px;
             width: parent.width;
             height: parent.height;
-            finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
@@ -2558,7 +2556,7 @@ export component App inherits Window {
                     else { Marketplace.modules-view = 2; Marketplace.modules-open = true; }
                 }
                 else if n == -3 { Glaux.open(); }
-                // 0.5.2B-ref: the first window, again, from Help
+                // The setup step by step, from Help
                 else if n == -4 { Welcome.step = 0; Welcome.open = true; }
                 else if n == -6 { root.sheet = 0; Onboarding.ways-open = true; }
                 else if n == -5 { root.settings-show-payments = true; root.sheet = 16; }

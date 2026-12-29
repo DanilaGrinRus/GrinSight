@@ -4777,6 +4777,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-wordsfirstsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-rules"
 version = "0.1.0"
 dependencies = [
@@ -4842,6 +4852,7 @@ dependencies = [
  "fly-ui-part-walletguide",
  "fly-ui-part-wayssheet",
  "fly-ui-part-welcomesheet",
+ "fly-ui-part-wordsfirstsheet",
  "slint",
 ]
 

@@ -44,9 +44,6 @@ final class AppModel {
     var loginError = ""
     var loginNote = ""
 
-    /// The words to write down, and what they are confirmed with. Kept in
-    /// bytes until three words are typed back, then wiped.
-    private(set) var backup: Backup?
 
     @ObservationIgnored private var place: Place?
     @ObservationIgnored private var process: HostProcess?
@@ -118,8 +115,6 @@ final class AppModel {
         guard let place else { return }
         generation += 1
         let turn = generation
-        // the words of a wallet that this process was making are not shown on
-        dropBackup()
         busy = true
         defer { if turn == generation { busy = false } }
         notes?.cancel()
@@ -179,7 +174,6 @@ final class AppModel {
     func stop() async {
         generation += 1
         close()
-        dropBackup()
         notes?.cancel()
         wallet = nil
         if let process {
@@ -249,24 +243,17 @@ final class AppModel {
                 return
             }
             isUnlocking = false
-            switch opened {
-            case .backup(let words):
-                backup = Backup(words: words, password: password)
-                phase = .create
-                return
-            case .open(let status):
-                password.wipe()
-                _ = try? Place.passwordMark(.clear, profile: profile)
-                loginNote = ""
-                let session = Session(wallet: wallet, place: place, profile: profile, status: status, updates: updates, isNew: made.contains(profile))
-                self.session = session
-                phase = .opening
-                if await session.open() {
-                    if self.session === session { phase = .open }
-                } else if self.session === session {
-                    await lock()
-                    loginError = L("The wallet did not answer. Try again.")
-                }
+            password.wipe()
+            _ = try? Place.passwordMark(.clear, profile: profile)
+            loginNote = ""
+            let session = Session(wallet: wallet, place: place, profile: profile, status: opened, updates: updates, isNew: made.contains(profile))
+            self.session = session
+            phase = .opening
+            if await session.open() {
+                if self.session === session { phase = .open }
+            } else if self.session === session {
+                await lock()
+                loginError = L("The wallet did not answer. Try again.")
             }
         } catch {
             password.wipe()
@@ -406,33 +393,23 @@ final class AppModel {
 
     func back() {
         guard !busy else { return }
-        dropBackup()
         phase = .locked
     }
 
+    /// Makes a wallet and opens it. Takes the password over on success.
     func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws {
         guard phase == .create, let wallet else { throw HostError.gone }
         busy = true
-        defer { busy = false }
-        let list = try await wallet.create(password: password, network: network, words: words, allowShort: allowShort)
+        do { try await wallet.create(password: password, network: network, words: words, allowShort: allowShort) } catch {
+            busy = false
+            throw error
+        }
+        busy = false
         hasProfile = true
         made.insert(profile)
-        backup = Backup(words: list, password: password)
-    }
-
-    /// Three words typed back. The wallet itself holds them against its own.
-    func confirmBackup(_ typed: [String]) async throws {
-        guard let backup, let wallet else { throw HostError.gone }
-        if let wrong = backup.firstWrong(typed) { throw BackupError.word(wrong) }
-        busy = true
-        defer { busy = false }
-        let numbered = backup.numbered(typed)
-        defer { numbered.wipe() }
-        try await wallet.completeBackup(password: backup.password, numbered: numbered)
-        dropBackup()
         wallets = try? place?.wallets()
-        loginNote = L("Wallet created. Unlock it with the password.")
         phase = .locked
+        await unlock(password)
     }
 
     func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?) async throws {
@@ -441,6 +418,7 @@ final class AppModel {
         defer { busy = false }
         let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy)
         hasProfile = true
+        made.insert(profile)
         wallets = try? place?.wallets()
         if copy != nil, let contacts = done["contacts"].uint, let messages = done["messages"].uint, let payments = done["payments"].uint, let groups = done["groups"].uint {
             loginNote = L("Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password.",
@@ -449,11 +427,6 @@ final class AppModel {
             loginNote = L("Wallet restored. Unlock it with the password — it then finds its money in the chain.")
         }
         phase = .locked
-    }
-
-    private func dropBackup() {
-        backup?.password.wipe()
-        backup = nil
     }
 
     // ----- settings shared with the other window
@@ -481,37 +454,5 @@ final class AppModel {
             if !hasProfile, try place.settings()["view"] == nil { changes["view"] = "simple" }
             _ = try place.settings(changes)
         } catch { loginError = Say.error(error) }
-    }
-}
-
-enum BackupError: Error, Equatable {
-    /// This word, by its number on the paper, does not match.
-    case word(Int)
-}
-
-/// The words of a wallet just made, until three of them are typed back.
-struct Backup {
-    let words: [String]
-    let password: SecretBytes
-    /// The numbers asked for, from one, in order.
-    let asked: [Int]
-
-    init(words: [String], password: SecretBytes) {
-        self.words = words
-        self.password = password
-        asked = Array(Array(1...max(words.count, 3)).shuffled().prefix(3)).sorted()
-    }
-
-    private static func plain(_ word: String) -> String { word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-
-    func firstWrong(_ typed: [String]) -> Int? {
-        for (index, number) in asked.enumerated() {
-            guard typed.indices.contains(index), words.indices.contains(number - 1), Self.plain(typed[index]) == words[number - 1] else { return number }
-        }
-        return nil
-    }
-
-    func numbered(_ typed: [String]) -> SecretBytes {
-        SecretBytes(zip(asked, typed).map { "\($0) \(Self.plain($1))" }.joined(separator: " "))
     }
 }

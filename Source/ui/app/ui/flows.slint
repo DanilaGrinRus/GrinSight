@@ -981,35 +981,27 @@ export component WordCountChoice inherits VerticalLayout {
     }
 }
 
-// Create a wallet: password → the words → three of them back.
+// Create a wallet: its password alone. It opens at once, and its words are
+// asked for at the first "Receive" (words-first.slint).
 export component CreatePage inherits Rectangle {
-    in property <int> step;
-    in property <[string]> words;
-    // 0.5.2B-ref: the words as one line, for the clipboard (as in the words window)
-    in property <string> line;
-    property <bool> copied: false;
-    property <bool> copy-failed;
-    callback copy-words() -> bool;
-    property <bool> revealed;
     in property <bool> testnet;
     in property <bool> busy;
     in-out property <string> error;
-    in property <[int]> ask;
     // 12, 18 or 24 words for the new wallet
     in-out property <int> word-count: 24;
     callback make(string, string, bool);
-    callback check(string, string, string);
     callback back();
     property <string> pw1;
     property <string> pw2;
     private property <bool> allow-short-password: false;
-    property <string> a1;
-    property <string> a2;
-    property <string> a3;
-    // the phone: which of the three words the wallet's own keys type
-    property <int> word-at: 0;
-    property <bool> written: false;
-    property <int> cols: root.width < 600px ? 2 : 4;
+    private property <bool> more;
+    function done() {
+        if root.busy { return; }
+        root.error = "";
+        root.make(root.pw1, root.pw2, root.allow-short-password);
+        root.pw1 = "";
+        root.pw2 = "";
+    }
     Ground { }
     Flickable {
         // scrolls on a small screen and when the keyboard is up
@@ -1017,137 +1009,48 @@ export component CreatePage inherits Rectangle {
         content-width: self.width;
         content-height: max(col.preferred-height, self.height);
         col := VerticalLayout {
-            // the wallet's own keys of the phone need the width
-            width: min(step == 1 ? 720px : 460px, parent.width - (Device.phone && step == 2 ? 24px : 48px));
+            width: min(460px, parent.width - 48px);
             x: (parent.width - self.width) / 2;
             height: parent.height;
             alignment: center;
             spacing: 14px;
             HorizontalLayout { alignment: center; Logo { width: 48px; height: 54px; } }
             create-title := Text {
-                text: step == 0 ? @tr("New wallet") : step == 1 ? @tr("Your recovery words") : @tr("Let's check the words are written down");
-                color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap;
+                text: @tr("Choose a password");
+                color: Theme.text; font-size: 26px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap;
             }
-            if step == 0: Muted {
+            Muted {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
-                    ? @tr("The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back.")
-                    : @tr("The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."));
+                    ? @tr("It opens the wallet on this phone.")
+                    : @tr("It opens the wallet on this computer."));
                 horizontal-alignment: center;
             }
-            if step == 0: VerticalLayout {
-                spacing: 14px;
-                first := Field { label: @tr("Password"); hint: @tr("Choose a password"); password-field: true; text <=> root.pw1; accepted => { second.focus-it(); } }
-                second := Field {
-                    label: @tr("Once more");
-                    hint: @tr("Repeat the password");
-                    password-field: true;
-                    text <=> root.pw2;
-                    accepted => {
-                        if !root.busy {
-                            root.error = "";
-                            root.make(root.pw1, root.pw2, root.allow-short-password);
-                            root.pw1 = "";
-                            root.pw2 = "";
-                        }
-                    }
-                }
-                Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
-                ShortPasswordChoice {
-                    password: root.pw1;
-                    enabled: !root.busy;
-                    checked <=> root.allow-short-password;
-                }
-                WordCountChoice { count <=> root.word-count; enabled: !root.busy; }
+            first := Field { label: @tr("Password"); password-field: true; text <=> root.pw1; accepted => { second.focus-it(); } }
+            second := Field {
+                label: @tr("Once more");
+                hint: @tr("Repeat the password");
+                password-field: true;
+                text <=> root.pw2;
+                accepted => { root.done(); }
             }
-            if step == 0: Btn {
+            ShortPasswordChoice {
+                password: root.pw1;
+                enabled: !root.busy;
+                checked <=> root.allow-short-password;
+            }
+            if !root.more: HorizontalLayout { alignment: center; create-more := Btn { kind: text; size: S; link-arrow: false; text: @tr("More"); clicked => { root.more = true; } } }
+            if root.more: Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
+            if root.more: WordCountChoice { count <=> root.word-count; enabled: !root.busy; }
+            Btn {
                 kind: primary;
                 size: L;
                 busy: root.busy;
                 busy-text: @tr("Creating…");
-                text: @tr("Create a wallet");
-                clicked => {
-                    if (!root.busy) {
-                        root.error = "";
-                        root.make(root.pw1, root.pw2, root.allow-short-password);
-                        root.pw1 = "";
-                        root.pw2 = "";
-                    }
-                }
+                text: @tr("Done");
+                clicked => { root.done(); }
             }
-
-            if step == 1: Muted {
-                text: Device.phone
-                    ? @tr("Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form.")
-                    : @tr("Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form.");
-                horizontal-alignment: center;
-            }
-            if step == 1: Card {
-                GridLayout {
-                    padding: 16px;
-                    spacing: 8px;
-                    for w[i] in root.words: HorizontalLayout {
-                        // four columns on a wide window, two on a phone; numbers run across
-                        col: mod(i, root.cols);
-                        row: floor(i / root.cols);
-                        spacing: 6px;
-                        Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
-                        Text { text: w; color: Theme.text; font-size: 15px; font-weight: 700; }
-                    }
-                }
-                if !root.revealed: Rectangle {
-                    background: Theme.bg.with-alpha(0.92);
-                    border-radius: Theme.corner(18px);
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 12px;
-                        Text { text: @tr("Make sure nobody sees the screen"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
-                        HorizontalLayout { alignment: center; reveal-words := Btn { kind: primary; text: @tr("Show the words"); clicked => { root.revealed = true; } } }
-                    }
-                }
-            }
-            // 0.5.2B-ref: the same button as in the words window, once the words are shown
-            if step == 1 && !Device.phone && root.line != "" && root.revealed: HorizontalLayout {
-                alignment: center;
-                Btn {
-                    text: root.copied ? @tr("Copied") : @tr("Copy the words");
-                    clicked => { root.copied = root.copy-words(); root.copy-failed = !root.copied; }
-                }
-            }
-            if step == 1 && root.copy-failed: Text { text: @tr("Could not copy the words: another program is using the clipboard. Press the button again."); color: Theme.failure; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if step == 1 && root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if step == 1: WalletCheckBox {
-                text: @tr("I wrote down all the words");
-                accessible-label: @tr("I wrote the words down");
-                checked <=> root.written;
-            }
-            if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
-
-            if step == 2: Muted { text: @tr("Type the words with these numbers — this shows the copy is right."); horizontal-alignment: center; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); plain: true; text <=> root.a1; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); plain: true; text <=> root.a2; }
-            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); plain: true; text <=> root.a3; accepted => { root.check(root.a1, root.a2, root.a3); } }
-            // the phone: the wallet's own keys, so that the phone's keyboard never sees a word
-            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); text: root.a1; active: root.word-at == 0; chosen => { root.word-at = 0; } }
-            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); text: root.a2; active: root.word-at == 1; chosen => { root.word-at = 1; } }
-            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); text: root.a3; active: root.word-at == 2; chosen => { root.word-at = 2; } }
-            if step == 2 && root.ask.length == 3 && Device.phone: WordPad {
-                typed: root.word-at == 0 ? root.a1 : root.word-at == 1 ? root.a2 : root.a3;
-                letter(key) => {
-                    if (root.word-at == 0) { root.a1 = root.a1 + key; } else if (root.word-at == 1) { root.a2 = root.a2 + key; } else { root.a3 = root.a3 + key; }
-                }
-                erase => {
-                    if (root.word-at == 0) { root.a1 = Words.shorter(root.a1); } else if (root.word-at == 1) { root.a2 = Words.shorter(root.a2); } else { root.a3 = Words.shorter(root.a3); }
-                }
-                pick(word) => {
-                    if (root.word-at == 0) { root.a1 = word; } else if (root.word-at == 1) { root.a2 = word; } else { root.a3 = word; }
-                    // on to the next word that is still empty
-                    if (root.word-at == 0 && root.a2 == "") { root.word-at = 1; } else if (root.word-at < 2 && root.a3 == "") { root.word-at = 2; }
-                }
-            }
-            if step == 2: Btn { kind: primary; size: L; text: @tr("Check"); clicked => { root.error = ""; root.check(root.a1, root.a2, root.a3); } }
-
             if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if step != 1: HorizontalLayout { alignment: center; Btn { size: S; text: step == 2 ? @tr("Show the words again") : @tr("Back"); clicked => { root.back(); } } }
+            HorizontalLayout { alignment: center; Btn { size: S; text: @tr("Back"); clicked => { root.back(); } } }
         }
     }
 }

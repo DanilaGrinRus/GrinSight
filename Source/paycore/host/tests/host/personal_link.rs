@@ -277,13 +277,25 @@ fn the_address_goes_into_the_card_once_the_words_are_written_down() -> TestResul
     let longer = |link: &str| link.len() > first.len();
     let again = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
     assert!(!longer(&again), "still without an address");
+    // Clara has added her already, by the card without the address
+    let (mut clara, _) = town.settle("Clara")?;
+    add(&mut clara, &first, "Clara")?;
+    wait_for("Clara at Anna", || proved(&mut anna, "Clara"))?;
+    wait_for("the answer of Anna", || Ok(person(&mut clara, "Anna")?.is_some_and(|p| p["proof"] == "link")))?;
+    assert!(person(&mut clara, "Anna")?.checked()?["address"].is_null());
     let said = |n: usize| -> TestResult<String> { Ok(format!("{n} {}", words.get(n.checked_sub(1).checked()?).checked()?)) };
     anna.ok("host.profile.complete_backup", json!({"password":PASSWORD,"words":format!("{} {} {}", said(3)?, said(11)?, said(24)?)}))?;
+    // She is told by itself, with nothing asked on either side, and goes on
+    // knowing who Anna is; also when Anna is started anew in between
+    assert_eq!(anna.end()?.0, 0);
+    let mut anna = town.open("Anna")?;
+    let own = anna.ok("paycore.address", json!({}))?["address"].clone();
+    wait_for("the address at Clara", || Ok(person(&mut clara, "Anna")?.is_some_and(|p| p["address"] == own && p["level"] == 2)))?;
+    assert_eq!((&requests(&mut clara)?["introductions"], contacts(&mut clara)?.len()), (&json!([]), 1));
     let after = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
     assert!(longer(&after), "32 bytes more: the address");
     let (mut boris, _) = town.settle("Boris")?;
     add(&mut boris, &after, "Boris")?;
-    let own = anna.ok("paycore.address", json!({}))?["address"].clone();
     wait_for("the address of Anna", || Ok(person(&mut boris, "Anna")?.is_some_and(|p| p["address"] == own)))?;
     Ok(())
 }

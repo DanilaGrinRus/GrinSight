@@ -783,12 +783,23 @@ fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry()
     assert!(seen.borrow().iter().any(|text| text == "outgoing-qr-fixture"));
     assert!(seen.borrow().iter().all(|text| text == "outgoing-qr-fixture"));
     app.set_sheet(0);
-    app.set_create_step(2);
     for page in [2, 3] {
         app.set_page(page);
         screen.paint(1280);
         assert!(button(&app, "QR code").is_err(), "wallet words page {page}");
     }
+    let asked = app.global::<crate::ui::WordsFirst>();
+    asked.set_due(true);
+    asked.set_words(crate::model(vec!["probeword01".into(), "probeword02".into()]));
+    asked.set_choice(crate::model(vec!["probeword01".into(), "probeword02".into()]));
+    app.set_page(1);
+    app.set_sheet(4);
+    for step in [0, 1, 2] {
+        asked.set_step(step);
+        screen.paint(1280);
+        assert!(button(&app, "QR code").is_err(), "the words at the first \"Receive\", step {step}");
+    }
+    assert!(seen.borrow().iter().all(|text| text == "outgoing-qr-fixture"));
     app.hide()?;
     Ok(())
 }

@@ -2,12 +2,14 @@
 //! the one who answers the owner's own request. What was proved is kept here,
 //! beside the codes, so that both change in one write.
 use super::*;
-use crate::contact_v2::{rpc::by_itself, Access, Card};
+use crate::contact_v2::{rpc::{add_the_address, by_itself, tell_the_address, NOT_ONLY_THE_ADDRESS}, Access, Card};
 use fly_paycore_bridge::{Proof, Proofs, Proven};
 
 const MAX_PROVED: usize = 512;
 /// A person who cannot be taken now is tried again, but not every second.
 const TRY_AGAIN: Duration = Duration::from_secs(30);
+/// How many are told of the address in one step.
+const TELL_AT_ONCE: usize = 8;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Proved {
@@ -68,6 +70,20 @@ impl Saved {
         for p in self.separate.iter_mut().filter_map(|c| c.personal.as_mut()).filter(|p| p.whose == Some(*key)) {
             p.whose = None;
         }
+    }
+
+    /// The address of a person proved before is known now, from a card with the
+    /// same signature and keys: the proof is of that card.
+    fn learned(&mut self, card: &Card) {
+        let c = card.channels();
+        for p in self.proved.iter_mut().filter(|p| p.person == card.id() && p.keys == [c.nostr, c.signing] && p.address.is_none()) {
+            p.address = c.grin;
+        }
+    }
+
+    /// One person may not fill the list by telling an address again and again.
+    pub(super) fn may_tell(&self, from: Key) -> bool {
+        self.items.iter().filter(|i| i.peer == from && !i.outbound()).count() < MAX_RECORDS
     }
 
     /// The six words of this person differed, read for this address.
@@ -155,7 +171,7 @@ impl Saved {
         self.items.iter()
             .filter(|i| i.phase == Phase::Incoming && i.packet.v2())
             // a request: by a code that is still ours; an answer: to the owner's own request
-            .filter(|i| i.packet.accept || i.proof.as_ref().is_some_and(|(code, _)| self.personal(code).is_some_and(|p| p.whose == Some(i.peer))))
+            .filter(|i| i.packet.accept || i.friend || i.proof.as_ref().is_some_and(|(code, _)| self.personal(code).is_some_and(|p| p.whose == Some(i.peer))))
             .cloned().collect()
     }
 }
@@ -235,12 +251,59 @@ impl Service {
             return;
         }
         for item in expected {
+            let (friend, handle) = (item.friend, item.handle.clone());
             // One who cannot be taken does not keep the others waiting.
-            if self.take(bridge, access, item, now).is_err() {
+            if let Err(error) = self.take(bridge, access, item, now) {
+                if friend && error.reason == NOT_ONLY_THE_ADDRESS && self.leave_to_the_owner(&handle).is_ok() { continue; }
                 self.unwelcome = Some(Instant::now());
             }
         }
         let _ = self.apply(bridge);
+    }
+
+    /// The card says something else as well: an ordinary request from here on.
+    fn leave_to_the_owner(&mut self, handle: &str) -> Result<(), HostFail> {
+        let mut draft = self.state()?.clone();
+        draft.items.iter_mut().filter(|i| i.handle == handle).for_each(|i| i.friend = false);
+        self.save(draft)
+    }
+
+    /// The words are written down since the card was shared. The card gets the
+    /// address, and those who have the earlier one are told, a few at a time.
+    /// Cut off anywhere, it goes on from what is written down here.
+    pub fn give_the_address(&mut self, bridge: &mut HostBridge, access: &Access, now: u64) {
+        let Some(state) = &self.saved else { return };
+        if (!state.address_due && state.address_for.is_empty()) || self.failed.is_some()
+            || bridge.core().may_receive().is_err() || !access.open()
+            || self.address_tried.is_some_and(|at| at.elapsed() < TRY_AGAIN)
+        {
+            return;
+        }
+        self.address_tried = Some(Instant::now());
+        let _ = self.tell(bridge, access, now);
+    }
+
+    fn tell(&mut self, bridge: &mut HostBridge, access: &Access, now: u64) -> Result<(), HostFail> {
+        if self.state()?.address_due {
+            let people = add_the_address(access, bridge).map_err(bad_params)?;
+            let mut draft = self.state()?.clone();
+            draft.address_due = false;
+            draft.address_for = people.into_iter().filter(|(_, nostr)| !draft.blocked.contains(nostr) && !draft.blocked_chat.contains(nostr))
+                .map(|(person, _)| person).collect();
+            self.save(draft)?;
+        }
+        let some: Vec<Key> = self.state()?.address_for.iter().take(TELL_AT_ONCE).copied().collect();
+        for person in some {
+            let told = tell_the_address(access, bridge, person).map_err(bad_params)?;
+            let mut draft = self.state()?.clone();
+            if let Some((to, body)) = told {
+                draft.submit(self.net, &json!({"npub":npub(&to)?,"body":body}), now)?;
+            }
+            draft.address_for.retain(|p| *p != person);
+            self.save(draft)?;
+        }
+        self.last = None;
+        Ok(())
     }
 
     fn take(&mut self, bridge: &mut HostBridge, access: &Access, item: Item, now: u64) -> Result<(), HostFail> {
@@ -249,7 +312,7 @@ impl Service {
             return Err(bad_params("wrong recipient"));
         }
         let bytes = event.encode().map_err(bad_params)?;
-        let reply = by_itself(access, bridge, &bytes, item.peer).map_err(bad_params)?;
+        let reply = by_itself(access, bridge, &bytes, item.peer, item.friend).map_err(bad_params)?;
         let mut draft = self.state()?.clone();
         match reply {
             Some(body) => draft.submit(self.net, &json!({"npub":npub(&item.peer)?,"body":body,"id":item.handle}), now)?,
@@ -257,6 +320,8 @@ impl Service {
         }
         if let Some(proof) = item.proof {
             draft.prove(event.sender(), proof);
+        } else if item.friend {
+            draft.learned(event.sender());
         }
         self.save(draft)?;
         self.last = None;

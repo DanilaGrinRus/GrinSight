@@ -15,6 +15,7 @@ pub(super) struct View {
     pub(super) guard_dir: String,
     pub(super) storage_shared: Option<bool>,
     pub(super) short_password: Option<bool>,
+    pub(super) words_due: Option<bool>,
     pub(super) glaux: Option<glaux::Status>,
     pub(super) testnet: Option<bool>,
     pub(super) balance: Option<(u64, u64, u64, bool)>,
@@ -310,6 +311,7 @@ pub(super) fn gather_from(
         view.guard_dir = status.get("guard_dir").and_then(Value::as_str).map(str::to_string).unwrap_or_default();
         view.storage_shared = status.get("profile_storage_shared").and_then(Value::as_bool);
         view.short_password = status.get("short_password").and_then(Value::as_bool);
+        view.words_due = status.get("words_due").and_then(Value::as_bool);
         view.sync.chain = part("chain");
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();

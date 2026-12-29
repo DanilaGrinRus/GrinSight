@@ -206,3 +206,25 @@ fn card_limits_reservations_and_privacy() -> Result<()> {
     assert!(!reserved);
     Ok(())
 }
+
+/// A known person's new card is taken by itself for the address alone. Every
+/// other difference, an address that changes among them, is the owner's to see.
+#[test]
+fn only_a_missing_address_is_filled_in_by_itself() -> Result<()> {
+    let without = Channels { grin: None, ..channels()? };
+    let with = Channels { grin: Some([7; 32]), ..without.clone() };
+    let takes = |old: &Channels, new: &Channels| rpc::only_the_address_is_new(old, new);
+    assert!(takes(&without, &with) && takes(&with, &with));
+    assert!(takes(&without, &Channels { name: "Another".into(), ..with.clone() }), "the owner's own name for the contact stays");
+    assert!(!takes(&without, &without) && !takes(&with, &without), "nothing to fill in");
+    for new in [
+        Channels { grin: Some([8; 32]), ..with.clone() },
+        Channels { nostr: [8; 32], ..with.clone() },
+        Channels { signing: [8; 32], ..with.clone() },
+        Channels { encryption: [8; 32], ..with.clone() },
+        Channels { i2p: Some([8; 32]), ..with.clone() },
+    ] {
+        assert!(!takes(&with, &new));
+    }
+    Ok(())
+}

@@ -270,6 +270,7 @@ impl Saved {
             address: String::new(),
             phase: Phase::Queued,
             proof: proof(code),
+            friend: false,
         });
         Ok(())
     }

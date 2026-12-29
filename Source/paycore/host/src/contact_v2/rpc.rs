@@ -10,7 +10,9 @@ mod display;
 mod legacy;
 #[path = "rpc_mail.rs"]
 mod mail;
-pub(crate) use mail::by_itself;
+#[cfg(test)]
+pub(super) use mail::only_the_address_is_new;
+pub(crate) use mail::{add_the_address, by_itself, tell_the_address, NOT_ONLY_THE_ADDRESS};
 #[path = "rpc_routes.rs"]
 mod routes;
 #[path = "rpc_saved.rs"]
@@ -399,9 +401,10 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             p.confirm_upgrade, Some(&wallet.contact_display), sign),
         None => super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, sign),
     }?;
-    if audience == Audience::Personal && address {
-        // The next card gets what this one had to go without
-        invoke(wallet, "host.chat_requests", json!({"action":"address_due","on":words_due}))?;
+    if audience == Audience::Personal && address && words_due {
+        // The next card gets what this one had to go without, and those who
+        // have this one are told. The worker takes the mark off when it does.
+        invoke(wallet, "host.chat_requests", json!({"action":"address_due"}))?;
     }
     display::show(host, wallet, audience == Audience::Personal, None)
 }

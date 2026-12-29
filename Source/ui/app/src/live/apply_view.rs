@@ -94,6 +94,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     if let Some(short) = view.short_password {
         app.set_short_password(short);
     }
+    if let Some(due) = view.words_due {
+        words_first::apply(app, due);
+    }
     glaux::show(app, view.glaux.as_ref());
     tor_step(app, &view);
     app.set_network(match view.testnet { Some(true) => "TESTNET", Some(false) => "MAINNET", None => tr("NETWORK UNKNOWN", "СЕТЬ НЕ ОПРЕДЕЛЕНА") }.into());

@@ -55,3 +55,4 @@ fly-ui-part-walletactions = { path = "../part-walletactions" }
 fly-ui-part-walletguide = { path = "../part-walletguide" }
 fly-ui-part-wayssheet = { path = "../part-wayssheet" }
 fly-ui-part-welcomesheet = { path = "../part-welcomesheet" }
+fly-ui-part-wordsfirstsheet = { path = "../part-wordsfirstsheet" }

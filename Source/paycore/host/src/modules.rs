@@ -179,6 +179,7 @@ impl ProfileServices<HostBridge> for Modules {
         self.reach.poll();
         self.requests.poll(_bridge, now());
         self.requests.welcome(_bridge, &self.contacts, now());
+        self.requests.give_the_address(_bridge, &self.contacts, now());
         self.till.poll(_bridge);
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]

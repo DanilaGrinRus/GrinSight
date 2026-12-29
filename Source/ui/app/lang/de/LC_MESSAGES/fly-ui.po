@@ -639,9 +639,6 @@ msgstr "Wie Tor erreicht wird"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Fortschritt der Netzwerkprüfung und Status der Programmkomponenten"
 
-msgid "I wrote the words down"
-msgstr "Ich habe die Wörter aufgeschrieben"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "Wenn die Zahlung schon genehmigt wurde, von Ihnen oder automatisch von der Wallet, kann jeder, der sie besitzt, sie auch nach Freigabe der Reserve an das Netzwerk senden. Das Geld wird dann ausgegeben. Geben Sie die Reserve nur frei, wenn Sie sicher sind, dass weder Sie noch die Wallet sie genehmigt haben, oder nach Rücksprache mit dem Empfänger."
 
@@ -697,9 +694,6 @@ msgstr "Sprache"
 
 msgid "Let the wallet choose the outputs"
 msgstr "Ausgänge von der Wallet wählen lassen"
-
-msgid "Let's check the words are written down"
-msgstr "Prüfen wir, ob die Wörter aufgeschrieben sind"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "Betrag eingeben"
 msgid "Type the recipient's grin1… address"
 msgstr "grin1…-Adresse des Empfängers eingeben"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "Geben Sie die Wörter mit diesen Nummern ein — so zeigt sich, dass die Abschrift stimmt."
-
 msgid "Unlock"
 msgstr "Entsperren"
 
@@ -2122,10 +2113,6 @@ msgstr "Wallet-Adresse (optional)"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "Wallet-Adressen (grin1…), optional"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "Wallet erstellt. Entsperren Sie sie mit dem Passwort."
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "Wenn Sie Brücken auswählen, baut die Wallet Tor-Verbindungen nur darü
 
 msgid "Word No. "
 msgstr "Wort Nr. "
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "Wort Nr. {} stimmt nicht überein. Überprüfen Sie Ihre Kopie oder schauen Sie sich die Wörter noch einmal an."
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "Schreiben Sie sie in der Reihenfolge auf Papier. Schließen Sie dieses Fenster, wenn Sie fertig sind."
@@ -3908,12 +3891,6 @@ msgstr "Installieren Sie sie über diese Version. Wenn Sie GrinSight zuerst dein
 
 msgid "Open release page"
 msgstr "Release-Seite öffnen"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Schreiben Sie die Wörter der Reihe nach auf Papier und bewahren Sie sie getrennt vom Computer auf. Wer diese Wörter kennt, verfügt über das Geld. Wir zeigen sie einmal und speichern sie nie im Klartext."
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Schreiben Sie die Wörter der Reihe nach auf Papier und bewahren Sie sie getrennt vom Telefon auf. Wer diese Wörter kennt, verfügt über das Geld. Wir zeigen sie einmal und speichern sie nie im Klartext."
 
 msgid "Password for this computer"
 msgstr "Passwort für diesen Computer"
@@ -6466,18 +6443,6 @@ msgstr "18 Wörter"
 msgid "24 words"
 msgstr "24 Wörter"
 
-msgid "Your recovery words"
-msgstr "Ihre Wiederherstellungswörter"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Das Passwort öffnet die Wallet auf diesem Telefon. Wenn Sie es vergessen, bringen nur die als Nächstes gezeigten Wörter die Wallet zurück."
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Das Passwort öffnet die Wallet auf diesem Computer. Wenn Sie es vergessen, bringen nur die als Nächstes gezeigten Wörter die Wallet zurück."
-
-msgid "I wrote down all the words"
-msgstr "Ich habe alle Wörter aufgeschrieben"
-
 msgid "The words, in their order"
 msgstr "Die Wörter in ihrer Reihenfolge"
 
@@ -6522,7 +6487,7 @@ msgid "First steps"
 msgstr "Erste Schritte"
 
 msgid "Write down the recovery words"
-msgstr "Wiederherstellungswörter aufschreiben"
+msgstr "Wörter zur Wiederherstellung notieren"
 
 msgid "Create"
 msgstr "Erstellen"
@@ -6550,9 +6515,6 @@ msgstr "Antworten auf Ihre Anzeigen: {}"
 
 msgid "No new replies to your listings"
 msgstr "Keine neuen Antworten auf Ihre Anzeigen"
-
-msgid "Make sure nobody sees the screen"
-msgstr "Achten Sie darauf, dass niemand den Bildschirm sieht"
 
 msgid "Open wallet {}"
 msgstr "Wallet {} öffnen"
@@ -6999,9 +6961,6 @@ msgstr "Block {} von {} · noch {}"
 msgid "the network checker is missing"
 msgstr "die Netzprüfung fehlt"
 
-msgid "Where is the first window?"
-msgstr "Wo ist das erste Fenster?"
-
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
@@ -7065,8 +7024,8 @@ msgstr "Wir können nicht wissen, wer das wo nutzt. Prüfen Sie die Börsen- und
 msgid "Skip"
 msgstr "Überspringen"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "„Erste Schritte“ öffnet sich einmal von selbst, wenn eine neue oder wiederhergestellte Wallet zum ersten Mal geöffnet wird. Es führt durch Verbindung, Nachrichten, Brett und Börse. Hier können Sie es wieder öffnen."
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "„Erste Schritte“ führt durch Verbindung, Nachrichten, Brett und Börse. Es öffnet sich nicht von selbst: Öffnen Sie es hier oder in der Netzwerkzentrale."
 
 msgid "Name of this wallet"
 msgstr "Name dieser Wallet"
@@ -7091,35 +7050,11 @@ msgstr "{} wird geöffnet…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "Die offene Wallet ist gesperrt; diese öffnet sich mit ihrem Passwort."
 
-msgid "Hi! Glad you dropped by."
-msgstr "Hallo! Schön, dass du vorbeischaust."
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "Das ist eine Wallet für Grin. In ein paar Minuten ist sie bereit: drei kurze Fenster, dann wird die Wallet erstellt oder aus ihren Wörtern wiederhergestellt."
-
-msgid "Do you already know Grin?"
-msgstr "Kennst du Grin schon?"
-
-msgid "Yes, I do"
-msgstr "Ja"
-
-msgid "straight to the setup"
-msgstr "direkt zur Einrichtung"
-
-msgid "No, tell me"
-msgstr "Nein, erzähl mir"
-
-msgid "3 cards, about a minute"
-msgstr "3 Karten, etwa eine Minute"
-
 msgid "Grin in short"
 msgstr "Grin in Kürze"
 
 msgid "Setup"
 msgstr "Einrichtung"
-
-msgid "You can change it later in Settings."
-msgstr "Du kannst es später in den Einstellungen ändern."
 
 msgid "No addresses"
 msgstr "Keine Adressen"
@@ -7232,18 +7167,6 @@ msgstr "Board und Börse werden nach der Anmeldung eingeschaltet."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Tor ist hier gesperrt: mit Bridges beginnen"
 
-msgid "Create a Nostr key: one click"
-msgstr "Nostr-Schlüssel erstellen: ein Klick"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "für Nachrichten und Zahlungen an Kontakte; deine Wallet-Adresse zeigt er nicht"
-
-msgid "Publish my contact so that people can find me"
-msgstr "Meinen Kontakt veröffentlichen, damit man mich findet"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "nach der Anmeldung fragt die Wallet noch einmal; du kannst ihn später entfernen"
-
 msgid "Start loading blocks right away"
 msgstr "Blöcke sofort laden"
 
@@ -7253,14 +7176,8 @@ msgstr "Bei direkter Synchronisierung sehen Grin-Knoten deine IP auch nach der T
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "Blöcke warten, bis Tor geprüft ist: 1–2 Minuten"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "Als Nächstes kommen die 24 Wörter. Die Wörter sind das Geld: Schreib sie auf Papier und zeig sie niemandem."
-
 msgid "Skip the cards"
 msgstr "Karten überspringen"
-
-msgid "To the setup"
-msgstr "Zur Einrichtung"
 
 msgid "I have the words"
 msgstr "Ich habe die Wörter"
@@ -7485,14 +7402,8 @@ msgstr "Wallet erstellen"
 msgid "I have the words of a wallet"
 msgstr "Ich habe die Wörter eines Wallets"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "Schreiben Sie die Wörter der Reihe nach auf Papier. Nur mit ihnen kommen Sie wieder an das Geld dieses Wallets."
-
 msgid "I wrote them down"
 msgstr "Ich habe sie aufgeschrieben"
-
-msgid "Type three of the words from your copy."
-msgstr "Geben Sie drei der Wörter aus Ihrer Abschrift ein."
 
 msgid "Word No. {}"
 msgstr "Wort Nr. {}"
@@ -12917,3 +12828,53 @@ msgstr "Link, QR-Code oder Karte für alle"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "Über diesen Link kamen viele Personen: Er wurde veröffentlicht. Erstellen Sie einen neuen Link für Ihre Person."
+
+msgid "First write down your words"
+msgstr "Zuerst die Wörter notieren"
+
+msgid "Check your copy"
+msgstr "Abschrift prüfen"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "Mit den Wörtern erhalten Sie Ihr Geld zurück, wenn das Gerät verloren geht oder kaputt ist. Sonst kann das niemand, auch wir nicht."
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "Nehmen Sie Papier und Stift. Das ist nur einmal nötig, danach können Sie Geld empfangen."
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "Schreiben Sie die Wörter in dieser Reihenfolge auf Papier. Wer sie kennt, verfügt über das Geld."
+
+msgid "Touch word No. {}"
+msgstr "Tippen Sie auf Wort Nr. {}"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "Die Zahlung wartet. Notieren Sie zuerst die Wörter, mit denen Sie Ihr Geld zurückerhalten."
+
+msgid "Write down the words"
+msgstr "Wörter notieren"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "Wort Nr. {} ist ein anderes. Sehen Sie in Ihrer Abschrift oder noch einmal bei den Wörtern nach."
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "Notieren Sie zuerst Ihre Wiederherstellungswörter: Tippen Sie auf „Empfangen“."
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "Blöcke werden direkt geladen: Grin-Knoten sehen Ihre IP."
+
+msgid "It opens the wallet on this computer."
+msgstr "Es öffnet die Wallet auf diesem Computer."
+
+msgid "It opens the wallet on this phone."
+msgstr "Es öffnet die Wallet auf diesem Telefon."
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet ist zum Ausprobieren da: Seine Münzen sind nichts wert."
+
+msgid "What is Grin?"
+msgstr "Was ist Grin?"
+
+msgid "Write down"
+msgstr "Notieren"

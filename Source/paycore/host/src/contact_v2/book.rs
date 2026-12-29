@@ -291,6 +291,13 @@ impl Book {
         Ok(())
     }
 
+    /// Everybody whose Nostr channel is proven: the identity and that key.
+    pub(super) fn people(&self) -> Result<Vec<(Key, Key)>> {
+        self.rows.iter().filter(|row| row.nostr_proven && row.moves.is_empty())
+            .map(|row| Card::parse(&row.card, self.network).map(|card| (card.id(), card.channels.nostr)))
+            .collect()
+    }
+
     /// Apply a verified card on a working copy. A matching v1 row needs proof
     /// of its channel, and merging multiple rows additionally needs consent.
     pub fn accept(

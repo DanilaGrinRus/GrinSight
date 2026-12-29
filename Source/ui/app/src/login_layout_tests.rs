@@ -102,16 +102,16 @@ fn choosing_a_short_password_is_off_each_time_creation_opens() -> Result<(), Box
     };
     app.set_page(2);
     assert_eq!(checkbox()?.accessible_checked(), Some(false));
-    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+    button(&app, "Done")?.invoke_accessible_default_action();
     checkbox()?.invoke_accessible_default_action();
     assert_eq!(checkbox()?.accessible_checked(), Some(true));
-    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+    button(&app, "Done")?.invoke_accessible_default_action();
 
     app.set_page(0);
     assert!(checkbox().is_err());
     app.set_page(2);
     assert_eq!(checkbox()?.accessible_checked(), Some(false));
-    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+    button(&app, "Done")?.invoke_accessible_default_action();
     assert_eq!(choices.borrow().as_slice(), &[false, true, false]);
     app.hide()?;
     Ok(())
@@ -137,21 +137,24 @@ fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::er
 }
 
 #[test]
-fn the_title_of_the_word_check_is_whole_on_a_computer() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("login_layout_tests::the_title_of_the_word_check_is_whole_on_a_computer");
+fn the_title_of_the_password_page_is_whole_at_320_pixels() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::the_title_of_the_password_page_is_whole_at_320_pixels");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
-    crate::set_language(&app, "en");
-    app.global::<crate::ui::Device>().set_phone(false);
+    app.global::<crate::ui::Device>().set_phone(true);
     app.set_page(2);
-    app.set_create_step(2);
     app.show()?;
-    window.set_size(PhysicalSize::new(1280, 800));
-    crate::keys_tests::draw(&window);
-    let title = ElementHandle::find_by_element_id(&app, "CreatePage::create-title")
-        .next().ok_or_else(|| TestFailure::new("title of the word check missing"))?;
-    // longer than its column: it takes a second line
-    assert!(title.size().width <= 460. && title.size().height > 40., "{:?}", title.size());
+    window.set_size(PhysicalSize::new(320, 720));
+    for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
+        crate::set_language(&app, lang);
+        crate::keys_tests::draw(&window);
+        let title = ElementHandle::find_by_element_id(&app, "CreatePage::create-title")
+            .next().ok_or_else(|| TestFailure::new("title of the password page missing"))?;
+        let left = title.absolute_position().x;
+        assert!(left >= 0. && left + title.size().width <= 320., "{lang}: {left} {:?}", title.size());
+        // one page, one question: the rest stands behind "More"
+        assert!(ElementHandle::find_by_element_id(&app, "CreatePage::create-more").next().is_some(), "{lang}");
+    }
     app.hide()?;
     Ok(())
 }
@@ -333,11 +336,10 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
             let y = element.absolute_position().y;
             y >= 0. && y + element.size().height <= height as f32 + 1.
         };
-        let restore = if width < 600 { "Restore from words" } else { "Restore a wallet from words" };
-        for name in ["Create a wallet", restore, "Options"] {
+        for name in ["Create a wallet", "I have the words", "What is Grin?", "More"] {
             assert!(visible(&button(&app, name)?), "{name} starts outside {width}x{height}");
         }
-        button(&app, "Options")?.invoke_accessible_default_action();
+        button(&app, "More")?.invoke_accessible_default_action();
         paint();
         let assert_no_private_routes = || {
             // Tor and its bridges are set on the locked page too;
@@ -351,7 +353,12 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         // of choices of the first start, the network is chosen inside it
         assert!(button(&app, "Updates").is_err());
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
+        // the last row stands under the edge of a low window: it is there once it is drawn
+        window.set_size(PhysicalSize::new(width, 1400));
+        paint();
         button(&app, "Own nodes")?;
+        window.set_size(PhysicalSize::new(width, height));
+        paint();
         let setup = button(&app, "Connection")
             .map_err(|_| TestFailure::new(format_args!("the connection row is missing from the login options at {width}x{height}")))?;
         assert!(visible(&setup), "the connection row is outside {width}x{height}");
@@ -360,11 +367,13 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         let onboarding = app.global::<crate::ui::Onboarding>();
         assert!(onboarding.get_open() && onboarding.get_setup_only());
         assert_eq!(onboarding.get_step(), 3);
-        assert!(button(&app, "I have the words").is_err());
         if width == 1280 {
             button(&app, "More")?.invoke_accessible_default_action();
             paint();
-            button(&app, "Testnet")?.invoke_accessible_default_action();
+            // the page underneath has the network among its options too
+            ElementHandle::find_by_accessible_label(&app, "Testnet")
+                .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton))).last()
+                .ok_or_else(|| TestFailure::new("Testnet among the choices"))?.invoke_accessible_default_action();
             assert!(app.get_testnet());
         }
         button(&app, "Done")?.invoke_accessible_default_action();

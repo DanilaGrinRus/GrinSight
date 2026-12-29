@@ -148,12 +148,55 @@ fn shared_card(draft: &Draft, keys: &Keys, bridge: &crate::session::HostBridge) 
     Ok(card)
 }
 
+/// The card of a known person changed in more than its address: the owner decides.
+pub(crate) const NOT_ONLY_THE_ADDRESS: &str = "the card has changed in more than its address";
+
+/// A person of the book whose card had no address and names one now, with the
+/// same keys. The card is signed by the same identity as before.
+pub(in crate::contact_v2) fn only_the_address_is_new(old: &Channels, new: &Channels) -> bool {
+    // the same once more: the wallet was cut off after the book had it
+    new.grin.is_some() && (old.grin.is_none() || old.grin == new.grin)
+        && (old.nostr, old.signing, old.encryption) == (new.nostr, new.signing, new.encryption)
+        && (new.i2p.is_none() || new.i2p == old.i2p)
+}
+
+/// The owner's card was shared before the words were written down and has no
+/// address. Signs it anew with the address, and says who has the earlier one.
+pub(crate) fn add_the_address(access: &super::super::Access, bridge: &mut crate::session::HostBridge) -> Result<Vec<(Key, Key)>> {
+    let status = connect::ask(bridge, "paycore.wallet.chain_status")?;
+    let ms = instant_ms(&status)?;
+    access.change(bridge, None, |keys, draft, bridge| {
+        let card = draft.cards.get(true, keys.network, draft.book.owner, draft.last_issue)?.ok_or("no card")?;
+        let mut channels = card.channels().clone();
+        if channels.grin.is_none() {
+            channels.grin = Some(bridge.core().receive_address().map_err(|_| "no address")?);
+            let card = draft.issue(&keys.identity, channels, Audience::Personal, ms)?;
+            draft.cards.put(&card, Audience::Personal);
+        }
+        draft.book().people()
+    })
+}
+
+/// The owner's card for a person who has it without the address already: the
+/// body for the transport, or nothing where the person is not there any more.
+pub(crate) fn tell_the_address(access: &super::super::Access, bridge: &mut crate::session::HostBridge, person: Key) -> Result<Option<(Key, String)>> {
+    access.change(bridge, None, |keys, draft, bridge| {
+        let Some(saved) = draft.book().lookup(person)? else { return Ok(None) };
+        let peer = saved.card.clone();
+        if !bridge.core().has_contact(&peer.channels().nostr) { return Ok(None); }
+        let own = shared_card(draft, keys, bridge)?;
+        let id = draft.request(own, &peer)?;
+        let item = outgoing(draft, id, peer.id())?.ok_or("outgoing request")?;
+        Ok(Some((item.nostr, URL_SAFE_NO_PAD.encode(item.bytes))))
+    })
+}
+
 /// Take a person with no word of the owner: the one who answered a one-time
 /// code first, or the reply to the owner's own request. Runs on the worker, and
 /// only while the window is open. The same again after a crash does no harm:
 /// the book knows the request by its number. The reply, if one is due.
 pub(crate) fn by_itself(
-    access: &super::super::Access, bridge: &mut crate::session::HostBridge, bytes: &[u8], sender: Key,
+    access: &super::super::Access, bridge: &mut crate::session::HostBridge, bytes: &[u8], sender: Key, friend: bool,
 ) -> Result<Option<String>> {
     let event = Introduction::envelope(bytes, access.session.0, sender)?;
     let contacts = bridge.core().contacts();
@@ -161,6 +204,11 @@ pub(crate) fn by_itself(
         return Err("the address book is full");
     }
     let (response, _, open) = access.change(bridge, None, |keys, draft, bridge| {
+        if friend && !draft.book().lookup(event.sender().id())?
+            .is_some_and(|saved| only_the_address_is_new(saved.card.channels(), event.sender().channels()))
+        {
+            return Err(NOT_ONLY_THE_ADDRESS);
+        }
         let own = if event.is_reply() { None } else { Some(shared_card(draft, keys, bridge)?) };
         let known = connect::known(draft, event.sender())?;
         let token = legacy::same_key(bridge, event.sender(), &known)?;

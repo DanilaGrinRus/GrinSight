@@ -173,8 +173,8 @@ fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
 }
 
 /// The first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
-/// the language, the greeting, the three cards and the choices, wide and on
-/// a phone. Russian unless another language is asked for.
+/// the page of the password, the three cards and the choices, wide and on a
+/// phone. Russian unless another language is asked for.
 fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
     let language = std::env::var("GRINSIGHT_SNAPSHOT_LANG").unwrap_or_else(|_| "ru".into());
     set_language(app, &language);
@@ -183,14 +183,18 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     app.set_has_profile(false);
     app.show().map_err(|e| e.to_string())?;
     let onboarding = app.global::<ui::Onboarding>();
-    onboarding.set_open(true);
     for (width, height) in [(WIDTH, HEIGHT), (390, 844)] {
         app.global::<Device>().set_phone(width < WIDTH);
         window.set_size(PhysicalSize::new(width.saturating_mul(scale()), height.saturating_mul(scale())));
-        let screens: [(i32, i32, i32, &str); 7] = [(0, 0, 0, "language"), (1, 0, 0, "hello"), (2, 0, 0, "card-addresses"),
+        onboarding.set_open(false);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("first-{width}-login.bmp")))?;
+        onboarding.set_open(true);
+        let screens: [(i32, i32, i32, &str); 5] = [(2, 0, 0, "card-addresses"),
             (2, 1, 0, "card-privacy"), (2, 2, 0, "card-ways"), (3, 0, 0, "setup"), (3, 0, 2, "setup-by-service")];
         for (step, card, mode, name) in screens {
             onboarding.set_step(step);
+            onboarding.set_tour(step == 2);
             onboarding.set_card(card);
             onboarding.set_mode(mode);
             slint::platform::update_timers_and_animations();
@@ -209,6 +213,38 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
         slint::platform::update_timers_and_animations();
         draw(window, &dir.join(format!("first-{width}-ways.bmp")))?;
     }
+    Ok(())
+}
+
+/// The sheet at the first "Receive": the password, the words, one of them
+/// touched. The words are made up.
+fn words_first_screens(app: &App, shot: impl Fn(&str) -> Result<(), String>) -> Result<(), String> {
+    let asked = app.global::<ui::WordsFirst>();
+    asked.set_due(true);
+    asked.set_step(0);
+    app.set_page(1);
+    app.set_sheet(4);
+    // the sheet starts its scrolled part anew at each step, on the next turn
+    let turn = || for _ in 0..3 { slint::platform::update_timers_and_animations(); };
+    turn();
+    shot("0-password")?;
+    asked.set_words(model(super::sample::SAMPLE_WORDS.iter().map(|w| SharedString::from(*w)).collect()));
+    asked.set_step(1);
+    turn();
+    shot("1-words")?;
+    asked.set_words(model(Vec::new()));
+    asked.set_number(11);
+    asked.set_found(1);
+    asked.set_choice(model(["eleven", "five", "nine", "seventeen", "twenty", "wallet"].into_iter().map(SharedString::from).collect()));
+    asked.set_step(2);
+    turn();
+    shot("2-touch")?;
+    app.set_sheet(0);
+    turn();
+    asked.set_due(false);
+    asked.set_step(0);
+    asked.set_found(0);
+    asked.set_choice(model(Vec::new()));
     Ok(())
 }
 
@@ -281,11 +317,6 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     // wallet words on the phone: the wallet's own keys, not the phone's keyboard
     crate::words::wire(app);
     wallets.set_open(false);
-    app.set_ask(model(vec![3, 11, 20]));
-    app.set_create_step(2);
-    app.set_page(2);
-    slint::platform::update_timers_and_animations();
-    draw(window, &dir.join("phone-words-check.bmp"))?;
     app.set_page(3);
     slint::platform::update_timers_and_animations();
     draw(window, &dir.join("phone-words-restore.bmp"))?;
@@ -849,24 +880,24 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample_sheets(&app);
         app.global::<Theme>().set_name(ThemeName::Instrument);
         draw_connection_check(&app, &window, dir, "")?;
-        let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
+        let mut shots: Vec<(i32, i32, &str)> = vec![(2, 0, "create"), (3, 0, "restore")];
         for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
-            shots.push((1, 0, sheet, what));
+            shots.push((1, sheet, what));
         }
-        shots.push((4, 0, 0, "chat"));
+        shots.push((4, 0, "chat"));
         // the window for Tor bridges, as it stands on the login screen
         app.set_tor_mode(1);
         app.set_tor_program(true);
-        shots.push((0, 0, 12, "tor"));
-        shots.push((5, 0, 0, "ops"));
-        for (page, step, sheet, what) in shots {
+        shots.push((0, 12, "tor"));
+        shots.push((5, 0, "ops"));
+        for (page, sheet, what) in shots {
             app.set_page(page);
-            app.set_create_step(step);
             app.set_sheet(sheet);
             std::thread::sleep(std::time::Duration::from_millis(50));
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join(format!("{what}.bmp")))?;
         }
+        words_first_screens(&app, |name| draw(&window, &dir.join(format!("words-first-{name}.bmp"))))?;
         contact_payments(&app, &window, dir, "")?;
         // a contact being changed, with its check code shown (O64, O65)
         app.set_page(1);
@@ -883,7 +914,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         app.set_contact_edit_address(SharedString::new());
         app.set_contact_code(SharedString::new());
         app.set_sheet(0);
-        app.set_create_step(0);
         contact_cards(&window, &app, dir, "")?;
         // a phone-sized window: the same screens must fit 430 px
         // `GRINSIGHT_SNAPSHOT_PHONE`: another width, for a narrower phone
@@ -897,41 +927,39 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample_sheets(&app);
         draw_connection_check(&app, &window, dir, "phone-")?;
         let phone_shots = [
-            (0, 0, 0, "phone-login"),
-            (1, 0, 0, "phone-main"),
-            (1, 0, 1, "phone-send"),
-            (1, 0, 2, "phone-slatepack"),
-            (1, 0, 3, "phone-sign"),
-            (1, 0, 4, "phone-receive"),
-            (1, 0, 5, "phone-incoming"),
-            (1, 0, 6, "phone-contact"),
-            (1, 0, 7, "phone-security"),
-            (1, 0, 8, "phone-show-words"),
-            (1, 0, 10, "phone-invoice"),
-            (1, 0, 11, "phone-release"),
-            (1, 0, 12, "phone-tor"),
-            (1, 0, 13, "phone-outputs"),
-            (1, 0, 14, "phone-contacts"),
-            (1, 0, 16, "phone-settings"),
-            (1, 0, 19, "phone-problems"),
-            (1, 0, 20, "phone-nostr"),
-            (1, 0, 21, "phone-ops-dialog"),
-            (1, 0, 22, "phone-output-scan"),
-            (2, 0, 0, "phone-create"),
-            (2, 1, 0, "phone-words"),
-            (2, 2, 0, "phone-verify-words"),
-            (3, 0, 0, "phone-restore"),
-            (4, 0, 0, "phone-chat"),
-            (5, 0, 0, "phone-ops"),
+            (0, 0, "phone-login"),
+            (1, 0, "phone-main"),
+            (1, 1, "phone-send"),
+            (1, 2, "phone-slatepack"),
+            (1, 3, "phone-sign"),
+            (1, 4, "phone-receive"),
+            (1, 5, "phone-incoming"),
+            (1, 6, "phone-contact"),
+            (1, 7, "phone-security"),
+            (1, 8, "phone-show-words"),
+            (1, 10, "phone-invoice"),
+            (1, 11, "phone-release"),
+            (1, 12, "phone-tor"),
+            (1, 13, "phone-outputs"),
+            (1, 14, "phone-contacts"),
+            (1, 16, "phone-settings"),
+            (1, 19, "phone-problems"),
+            (1, 20, "phone-nostr"),
+            (1, 21, "phone-ops-dialog"),
+            (1, 22, "phone-output-scan"),
+            (2, 0, "phone-create"),
+            (3, 0, "phone-restore"),
+            (4, 0, "phone-chat"),
+            (5, 0, "phone-ops"),
         ];
-        for (page, step, sheet, what) in phone_shots {
+        for (page, sheet, what) in phone_shots {
             app.set_page(page);
-            app.set_create_step(step);
             app.set_sheet(sheet);
             std::thread::sleep(std::time::Duration::from_millis(50));
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join(format!("{what}.bmp")))?;
         }
+        words_first_screens(&app, |name| draw(&window, &dir.join(format!("phone-words-first-{name}.bmp"))))?;
         contact_cards(&window, &app, dir, "phone-")?;
         contact_payments(&app, &window, dir, "phone-")?;
         app.set_page(0);
@@ -958,7 +986,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_version(SharedString::new());
         news.set_available(available);
         app.set_sheet(0);
-        app.set_create_step(0);
         app.set_page(0);
         app.set_has_profile(true);
         app.global::<Device>().set_phone(false);
@@ -2229,6 +2256,73 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
                 .find_first().ok_or("the row")?.invoke_accessible_default_action();
             shot("5-person")?;
             app.global::<ui::People>().set_open(false);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The first run: the page of the password without a wallet, the password of
+/// a new one, its main screen, and its words at the first "Receive".
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let settings = app.global::<Settings>();
+    let connection = app.global::<ui::ConnectionCheck>();
+    for lang in ["ru", "de", "ja", "en"] {
+        set_language(&app, lang);
+        for (width, height, phone) in [(360, 800, true), (1440, 900, false)] {
+            theme.set_name(ThemeName::Instrument);
+            theme.set_tint(if phone { ui::Tint::Aurora } else { ui::Tint::Forest });
+            app.global::<Device>().set_phone(phone);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| -> Result<(), String> {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-first-{name}.bmp")))
+            };
+            app.set_sheet(0);
+            // the lines the page of the password shares with the wallet are said in this language too
+            fill_sample(&app);
+            app.set_tor_way(tr("Tor without bridges", "Tor без мостов").into());
+            app.set_has_profile(false);
+            app.set_login_note(SharedString::new());
+            app.set_page(0);
+            shot("1-login")?;
+            app.set_options_open(true);
+            shot("2-login-more")?;
+            app.set_options_open(false);
+            app.set_page(2);
+            shot("3-password")?;
+            // the wallet as it opens: nothing in it, and nothing asked yet
+            app.set_has_profile(true);
+            app.set_contacts(model(Vec::new()));
+            app.set_ops(model(Vec::new()));
+            app.set_all_ops(model(Vec::new()));
+            app.set_waiting(model(Vec::new()));
+            app.set_identity_made(false);
+            app.set_balance(amount(0).into());
+            app.set_balance_note(SharedString::new());
+            app.set_incoming(SharedString::new());
+            connection.set_managed(true);
+            connection.set_uses_tor(true);
+            connection.set_sync_over_tor(false);
+            settings.set_first_steps_hidden(false);
+            settings.set_first_steps_due(true);
+            app.global::<ui::WordsFirst>().set_due(true);
+            app.set_page(1);
+            shot("4-main")?;
+            words_first_screens(&app, |name| shot(&format!("5-words-{name}")))?;
+            settings.set_first_steps_due(false);
+            connection.set_managed(false);
         }
     }
     app.hide()?;

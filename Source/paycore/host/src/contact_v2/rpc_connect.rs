@@ -28,6 +28,11 @@ fn call(bridge: &mut crate::session::HostBridge, method: &str, params: Value) ->
     answer.get_mut("result").map(Value::take).ok_or("contact not saved")
 }
 
+/// A question to the wallet from its own worker.
+pub(super) fn ask(bridge: &mut crate::session::HostBridge, method: &str) -> Result<Value> {
+    call(bridge, method, json!({})).map_err(|_| "wallet status")
+}
+
 /// The name to save for a key of this card. Only the contacts the book has
 /// linked with this very person may share it: the other keys in a card are the
 /// word of its sender and can be those of somebody else's contact.

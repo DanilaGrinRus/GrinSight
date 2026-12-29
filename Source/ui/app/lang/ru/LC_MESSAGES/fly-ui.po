@@ -45,9 +45,6 @@ msgstr "Восстановить по словам"
 msgid "Restore"
 msgstr "Восстановить"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "Впишите слова под этими номерами — так мы убедимся, что запись верна."
-
 msgid "By hand"
 msgstr "Вручную"
 
@@ -240,9 +237,6 @@ msgstr "Принимаю…"
 msgid "Accept"
 msgstr "Принять"
 
-msgid "Let's check the words are written down"
-msgstr "Проверим, что слова записаны"
-
 msgid "Check"
 msgstr "Проверить"
 
@@ -305,9 +299,6 @@ msgstr "Фраза для поиска в Nostr"
 
 msgid "Reading…"
 msgstr "Читаю…"
-
-msgid "I wrote the words down"
-msgstr "Я записал слова"
 
 msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text here"
 msgstr "вставьте сюда текст BEGINSLATEPACK… ENDSLATEPACK."
@@ -1358,12 +1349,6 @@ msgstr "Сверка контрольной фразы недоступна"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "У обоих кошельков должны быть ключ Nostr и адрес Grin. Перед сверкой сохраните оба реквизита контакта."
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Перепишите слова на бумагу по порядку и храните отдельно от компьютера. Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Перепишите слова на бумагу по порядку и храните отдельно от телефона. Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
 
 msgid "Password for this computer"
 msgstr "Пароль для этого компьютера"
@@ -2975,18 +2960,6 @@ msgstr "18 слов"
 msgid "24 words"
 msgstr "24 слова"
 
-msgid "Your recovery words"
-msgstr "Ваши слова для восстановления"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Пароль открывает кошелёк на этом телефоне. Если вы его забудете, вернуть кошелёк смогут только слова, которые будут показаны дальше."
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Пароль открывает кошелёк на этом компьютере. Если вы его забудете, вернуть кошелёк смогут только слова, которые будут показаны дальше."
-
-msgid "I wrote down all the words"
-msgstr "Я записал все слова"
-
 msgid "The words, in their order"
 msgstr "Слова по порядку"
 
@@ -3055,9 +3028,6 @@ msgstr "Отклики на ваши объявления: {}"
 
 msgid "No new replies to your listings"
 msgstr "Новых откликов на объявления нет"
-
-msgid "Make sure nobody sees the screen"
-msgstr "Убедитесь, что экран никто не видит"
 
 msgid "Open wallet {}"
 msgstr "Открыть кошелёк {}"
@@ -3227,9 +3197,6 @@ msgstr "Доска пока недоступна: ей нужна служба �
 msgid "The board is not reachable yet: waiting for Nostr."
 msgstr "Доска пока недоступна: ждём Nostr."
 
-msgid "Where is the first window?"
-msgstr "Где первое окно?"
-
 msgid "Wallets"
 msgstr "Кошельки"
 
@@ -3269,8 +3236,8 @@ msgstr "Мы не знаем и не можем знать, кто и где э�
 msgid "Skip"
 msgstr "Пропустить"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "«Начало работы» проводит по подключению, сообщениям, доске и бирже. Само оно не открывается: откройте его здесь или в центре связи."
 
 msgid "Name of this wallet"
 msgstr "Имя этого кошелька"
@@ -3287,35 +3254,11 @@ msgstr "Открывается {}…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "Открытый кошелёк закрыт; этот открывается своим паролем."
 
-msgid "Hi! Glad you dropped by."
-msgstr "Здравствуйте! Рады, что вы заглянули."
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "Это кошелёк для Grin. Пара минут — и он готов: три коротких окна, потом кошелёк создаётся или восстанавливается по словам."
-
-msgid "Do you already know Grin?"
-msgstr "Вы уже знакомы с Grin?"
-
-msgid "Yes, I do"
-msgstr "Да"
-
-msgid "straight to the setup"
-msgstr "сразу к настройке"
-
-msgid "No, tell me"
-msgstr "Нет, расскажите"
-
-msgid "3 cards, about a minute"
-msgstr "3 карточки, около минуты"
-
 msgid "Grin in short"
 msgstr "Коротко о Grin"
 
 msgid "Setup"
 msgstr "Настройка"
-
-msgid "You can change it later in Settings."
-msgstr "Поменять можно потом в «Настройках»."
 
 msgid "No addresses"
 msgstr "Нет адресов"
@@ -3428,18 +3371,6 @@ msgstr "Доска и биржа включаются после входа."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Здесь Tor заблокирован — начинать с мостов"
 
-msgid "Create a Nostr key: one click"
-msgstr "Создать ключ Nostr — в один клик"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "для сообщений и платежей контактам; адрес кошелька он не раскрывает"
-
-msgid "Publish my contact so that people can find me"
-msgstr "Опубликовать контакт, чтобы меня могли найти"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "после входа кошелёк спросит ещё раз; убрать можно потом"
-
 msgid "Start loading blocks right away"
 msgstr "Начать загрузку блоков сразу"
 
@@ -3449,14 +3380,8 @@ msgstr "При прямой синхронизации узлы Grin видят 
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "блоки ждут проверки Tor: 1–2 минуты"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "Дальше будут 24 слова. Слова — это деньги: запишите их на бумаге и никому не показывайте."
-
 msgid "Skip the cards"
 msgstr "Пропустить карточки"
-
-msgid "To the setup"
-msgstr "К настройке"
 
 msgid "I have the words"
 msgstr "У меня есть слова"
@@ -3593,14 +3518,8 @@ msgstr "Создать кошелёк"
 msgid "I have the words of a wallet"
 msgstr "У меня есть слова кошелька"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "Запишите слова на бумаге по порядку. Только по ним можно вернуть деньги этого кошелька."
-
 msgid "I wrote them down"
 msgstr "Я записал(а)"
-
-msgid "Type three of the words from your copy."
-msgstr "Введите три слова по вашей записи."
 
 msgid "Word No. {}"
 msgstr "Слово № {}"
@@ -6757,3 +6676,45 @@ msgstr "Ссылка, QR или визитка для всех"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "По этой ссылке пришло много людей: её опубликовали. Сделайте для своего человека новую ссылку."
+
+msgid "First write down your words"
+msgstr "Сначала запишите слова"
+
+msgid "Check your copy"
+msgstr "Проверьте запись"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "Слова вернут деньги, если устройство потеряется или сломается. Больше этого не может никто, даже мы."
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "Возьмите бумагу и ручку. Это нужно один раз, потом можно получать деньги."
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "Запишите слова на бумаге в этом порядке. Кто их знает, тот распоряжается деньгами."
+
+msgid "Touch word No. {}"
+msgstr "Нажмите слово № {}"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "Платёж ждёт. Сначала запишите слова, которые вернут ваши деньги."
+
+msgid "Write down the words"
+msgstr "Записать слова"
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "Блоки загружаются напрямую: узлы Grin видят ваш IP."
+
+msgid "It opens the wallet on this computer."
+msgstr "Он открывает кошелёк на этом компьютере."
+
+msgid "It opens the wallet on this phone."
+msgstr "Он открывает кошелёк на этом телефоне."
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet нужен для проб: его монеты ничего не стоят."
+
+msgid "What is Grin?"
+msgstr "Что такое Grin?"
+
+msgid "Write down"
+msgstr "Записать"

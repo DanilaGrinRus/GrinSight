@@ -4,7 +4,7 @@ use fly_safe_display::{address, amount, NANO};
 use slint::{ComponentHandle, SharedString};
 use ui::{App, ChatLine, Contact, Op, OpLine, Waiting};
 
-const SAMPLE_WORDS: [&str; 24] = [
+pub(super) const SAMPLE_WORDS: [&str; 24] = [
     "sample", "not", "a", "wallet", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
     "twenty1", "twenty2", "twenty3", "twenty4",
@@ -80,7 +80,6 @@ pub(super) fn fill_sample_sheets(app: &App) {
     app.global::<ui::StandardKeys>().set_hidden(1);
     app.global::<ui::StandardKeys>().set_ready(true);
     app.set_identity_made(true);
-    app.set_ask(model(vec![3, 11, 20]));
 }
 
 /// Made-up facts for the sample screens only.

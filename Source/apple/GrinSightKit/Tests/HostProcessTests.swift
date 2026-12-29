@@ -32,20 +32,28 @@ final class HostProcessTests: XCTestCase {
         let before = try await wallet.status()
         XCTAssertEqual(before.profile, "none")
         let password = SecretBytes("a throwaway \"password\"")
-        let words = try await wallet.create(password: password, network: .test, words: 12, allowShort: false)
-        XCTAssertEqual(words.count, 12)
+        try await wallet.create(password: password, network: .test, words: 12, allowShort: false)
 
-        // never confirmed: the words are shown again instead of an open wallet
-        guard case .backup(let again) = try await wallet.unlock(password: password) else { return XCTFail("opened without its words") }
-        XCTAssertEqual(again, words)
+        // it opens at once, and takes nothing until the words are written down
+        let fresh = try await wallet.unlock(password: password)
+        XCTAssertTrue(fresh.wordsDue)
+        let words = try await wallet.dueWords(password: password) ?? []
+        XCTAssertEqual(words.count, 12)
         try await wallet.completeBackup(password: password, numbered: SecretBytes("1 \(words[0]) 5 \(words[4]) 12 \(words[11])"))
+
+        let written = try await wallet.status()
+        XCTAssertFalse(written.wordsDue)
+        let none = try await wallet.dueWords(password: password)
+        XCTAssertNil(none)
+        try await wallet.lock()
 
         let wrong = await failure { try await wallet.unlock(password: SecretBytes("another password")) }
         XCTAssertEqual(wrong?.name, "wrong_password")
         var opened = 0
         for round in 0..<100 {
-            guard case .open(let status) = try await wallet.unlock(password: password) else { return XCTFail("round \(round)") }
+            let status = try await wallet.unlock(password: password)
             XCTAssertEqual(status.profile, "unlocked")
+            XCTAssertFalse(status.wordsDue, "round \(round)")
             XCTAssertEqual(status.connection?.isPending, true, "nothing is loaded before the owner chose")
             try await wallet.lock()
             if round == 4 { opened = descriptors() }

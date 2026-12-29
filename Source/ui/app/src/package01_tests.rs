@@ -361,14 +361,19 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     window.set_size(PhysicalSize::new(360, 930));
 
     let options = button(&app, "Hide options")?;
-    let restore = button(&app, "Restore from words")?;
+    let restore = button(&app, "I have the words")?;
     assert_eq!(options.size().height, restore.size().height);
     for label in ["Theme: Aurora", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
     }
-    // The network is chosen in the window of the connection, under «More»
+    // The network is chosen among the options of the page, and in the window
+    // of the connection, under «More»
+    assert!(!app.get_testnet());
+    button(&app, "Testnet")?.invoke_accessible_default_action();
+    assert!(app.get_testnet());
+    app.set_testnet(false);
     let setup = app.global::<crate::ui::Onboarding>();
     button(&app, "Connection")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
@@ -380,8 +385,12 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     draw();
     button(&app, "More")?.invoke_accessible_default_action();
     draw();
-    let mainnet = button(&app, "Mainnet")?;
-    let testnet = button(&app, "Testnet")?;
+    // the last of each name: the page underneath has its own
+    let half = |name: &str| ElementHandle::find_by_accessible_label(&app, name)
+        .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .last().ok_or_else(|| TestFailure::new(format_args!("missing {name}")));
+    let mainnet = half("Mainnet")?;
+    let testnet = half("Testnet")?;
     // they are the two halves of one switch now, each a full target for a finger
     for half in [&mainnet, &testnet] {
         assert!(half.size().width >= 44. && half.size().height >= 44., "{}x{}", half.size().width, half.size().height);

@@ -639,9 +639,6 @@ msgstr "Tor’a nasıl bağlanılır"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Cüzdanın ağı nereye kadar denetlediği ve programlarının ne bildirdiği"
 
-msgid "I wrote the words down"
-msgstr "Kelimeleri yazdım"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "Ödemeye siz ya da otomatik olarak cüzdan daha önce izin verdiyse, ayrılan tutarı serbest bıraksanız bile ödemeyi elinde bulunduran kişi onu ağa gönderebilir ve para gider. Yalnızca ne sizin ne de cüzdanın izin verdiğini kesin biliyorsanız veya alıcıya sorduktan sonra serbest bırakın."
 
@@ -697,9 +694,6 @@ msgstr "Dil"
 
 msgid "Let the wallet choose the outputs"
 msgstr "Çıktıları cüzdan seçsin"
-
-msgid "Let's check the words are written down"
-msgstr "Kelimelerin yazıldığını kontrol edelim"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "Bir tutar yazın"
 msgid "Type the recipient's grin1… address"
 msgstr "Alıcının grin1… adresini yazın"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "Bu numaralardaki kelimeleri yazın — böylece yazdığınız kopyanın doğru olduğu anlaşılır."
-
 msgid "Unlock"
 msgstr "Kilidi aç"
 
@@ -2122,10 +2113,6 @@ msgstr "Cüzdan adresi (isteğe bağlı)"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "Cüzdan adresleri (grin1…), isteğe bağlı"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "Cüzdan oluşturuldu. Kilidini parolayla açın."
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "Köprüler seçiliyken cüzdan Tor’a yalnızca onlar üzerinden ulaş�
 
 msgid "Word No. "
 msgstr "Kelime no: "
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "{} numaralı kelime uyuşmuyor. Kopyanızı kontrol edin veya kelimelere yeniden bakın."
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "Kelimeleri sırayla kâğıda yazın. Bitince bu pencereyi kapatın."
@@ -3908,12 +3891,6 @@ msgstr "Bu sürümün üzerine kurun. Önce GrinSight’ı kaldırırsanız bu t
 
 msgid "Open release page"
 msgstr "Sürüm sayfasını aç"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Kelimeleri sırasıyla kâğıda yazın ve bilgisayardan uzakta saklayın. Bu kelimeleri bilen, paranın kontrolünü elinde tutar. Kelimeleri bir kez gösteririz ve hiçbir zaman şifresiz olarak saklamayız."
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "Kelimeleri sırasıyla kâğıda yazın ve telefondan uzakta saklayın. Bu kelimeleri bilen, paranın kontrolünü elinde tutar. Kelimeleri bir kez gösteririz ve hiçbir zaman şifresiz olarak saklamayız."
 
 msgid "Password for this computer"
 msgstr "Bu bilgisayarın parolası"
@@ -6466,18 +6443,6 @@ msgstr "18 kelime"
 msgid "24 words"
 msgstr "24 kelime"
 
-msgid "Your recovery words"
-msgstr "Kurtarma kelimeleriniz"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Parola, bu telefondaki cüzdanı açar. Unutursanız cüzdanı yalnızca bir sonraki adımda gösterilecek kelimeler geri getirir."
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "Parola, bu bilgisayardaki cüzdanı açar. Unutursanız cüzdanı yalnızca bir sonraki adımda gösterilecek kelimeler geri getirir."
-
-msgid "I wrote down all the words"
-msgstr "Bütün kelimeleri yazdım"
-
 msgid "The words, in their order"
 msgstr "Kelimeler, sırasıyla"
 
@@ -6550,9 +6515,6 @@ msgstr "İlanlarınıza gelen yanıt: {}"
 
 msgid "No new replies to your listings"
 msgstr "İlanlarınıza yeni yanıt yok"
-
-msgid "Make sure nobody sees the screen"
-msgstr "Ekranı kimsenin görmediğinden emin olun"
 
 msgid "Open wallet {}"
 msgstr "Cüzdanı aç: {}"
@@ -6999,9 +6961,6 @@ msgstr "blok {} / {} · kalan: {}"
 msgid "the network checker is missing"
 msgstr "ağ denetleyicisi eksik"
 
-msgid "Where is the first window?"
-msgstr "İlk pencere nerede?"
-
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
@@ -7065,8 +7024,8 @@ msgstr "Bunu kimin, nerede kullandığını bilemeyiz. Ülkenizin borsa ve ticar
 msgid "Skip"
 msgstr "Atla"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“Başlarken” penceresi, yeni veya geri yüklenmiş bir cüzdan ilk açıldığında bir kez kendiliğinden açılır. Bağlantı, mesajlar, pano ve borsa adımlarından geçirir. Buradan yeniden açabilirsiniz."
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "“Başlarken” penceresi bağlantı, mesajlar, pano ve borsa adımlarından geçirir. Kendiliğinden açılmaz: buradan veya bağlantı merkezinden açın."
 
 msgid "Name of this wallet"
 msgstr "Bu cüzdanın adı"
@@ -7091,35 +7050,11 @@ msgstr "Açılıyor: {}…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "Açık olan cüzdan kilitlenir; bu cüzdan kendi parolasıyla açılır."
 
-msgid "Hi! Glad you dropped by."
-msgstr "Merhaba. Uğradığınıza sevindik."
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "Bu bir Grin cüzdanı. Birkaç dakikada hazır olur: üç kısa pencere, ardından cüzdan oluşturulur ya da kelimelerinden geri yüklenir."
-
-msgid "Do you already know Grin?"
-msgstr "Grin’i zaten biliyor musunuz?"
-
-msgid "Yes, I do"
-msgstr "Evet, biliyorum"
-
-msgid "straight to the setup"
-msgstr "doğrudan kuruluma"
-
-msgid "No, tell me"
-msgstr "Hayır, anlat"
-
-msgid "3 cards, about a minute"
-msgstr "3 kart, yaklaşık bir dakika"
-
 msgid "Grin in short"
 msgstr "Kısaca Grin"
 
 msgid "Setup"
 msgstr "Kurulum"
-
-msgid "You can change it later in Settings."
-msgstr "Bunu daha sonra Ayarlar’dan değiştirebilirsiniz."
 
 msgid "No addresses"
 msgstr "Adres yok"
@@ -7232,18 +7167,6 @@ msgstr "Pano ve borsa, giriş yaptıktan sonra açılır."
 msgid "Tor is blocked here: start with bridges"
 msgstr "Tor burada engelleniyor: köprülerle başla"
 
-msgid "Create a Nostr key: one click"
-msgstr "Nostr anahtarı oluştur: tek tıkla"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "kişilere mesaj ve ödeme için; cüzdan adresinizi göstermez"
-
-msgid "Publish my contact so that people can find me"
-msgstr "İnsanların beni bulabilmesi için kişi kaydımı yayımla"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "giriş yaptıktan sonra cüzdan bir kez daha sorar; kaydı sonradan kaldırabilirsiniz"
-
 msgid "Start loading blocks right away"
 msgstr "Blokları hemen yüklemeye başla"
 
@@ -7253,14 +7176,8 @@ msgstr "Doğrudan eşitleme sırasında Grin düğümleri IP adresinizi görür,
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "bloklar Tor denetlenene kadar bekler: 1–2 dakika"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "Sırada 24 kelime var. Kelimeler paranın kendisidir: kâğıda yazın ve kimseye göstermeyin."
-
 msgid "Skip the cards"
 msgstr "Kartları atla"
-
-msgid "To the setup"
-msgstr "Kuruluma geç"
 
 msgid "I have the words"
 msgstr "Kelimelerim var"
@@ -7485,14 +7402,8 @@ msgstr "Cüzdanı oluştur"
 msgid "I have the words of a wallet"
 msgstr "Bir cüzdanın kelimeleri bende"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "Kelimeleri sırasıyla kâğıda yazın. Bu cüzdandaki paraya geri dönmenin tek yolu onlardır."
-
 msgid "I wrote them down"
 msgstr "Yazdım"
-
-msgid "Type three of the words from your copy."
-msgstr "Yazdığınız kopyadan üç kelimeyi girin."
 
 msgid "Word No. {}"
 msgstr "Kelime no. {}"
@@ -12917,3 +12828,53 @@ msgstr "Bağlantı, QR kodu veya herkes için kartvizit"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "Bu bağlantıyla birçok kişi geldi: yayımlanmış. Kişiniz için yeni bir bağlantı oluşturun."
+
+msgid "First write down your words"
+msgstr "Önce kelimelerinizi yazın"
+
+msgid "Check your copy"
+msgstr "Yazdıklarınızı kontrol edin"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "Cihaz kaybolur ya da bozulursa paranızı bu kelimeler geri getirir. Bunu başka hiç kimse, biz bile yapamayız."
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "Kâğıt ve kalem alın. Bu bir kez yapılır, sonra para alabilirsiniz."
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "Kelimeleri bu sırayla kâğıda yazın. Onları bilen parayı yönetir."
+
+msgid "Touch word No. {}"
+msgstr "{} numaralı kelimeye dokunun"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "Ödeme bekliyor. Önce paranızı geri getirecek kelimeleri yazın."
+
+msgid "Write down the words"
+msgstr "Kelimeleri yaz"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "{} numaralı kelime bu değil. Yazdıklarınıza ya da kelimelere yeniden bakın."
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "Önce kurtarma kelimelerinizi yazın: “Al”a basın."
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "Bloklar doğrudan yüklenir: Grin düğümleri IP adresinizi görür."
+
+msgid "It opens the wallet on this computer."
+msgstr "Bu bilgisayarda cüzdanı açar."
+
+msgid "It opens the wallet on this phone."
+msgstr "Bu telefonda cüzdanı açar."
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet denemek içindir: paralarının değeri yoktur."
+
+msgid "What is Grin?"
+msgstr "Grin nedir?"
+
+msgid "Write down"
+msgstr "Yaz"

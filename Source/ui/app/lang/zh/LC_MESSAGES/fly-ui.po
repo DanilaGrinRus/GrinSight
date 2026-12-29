@@ -639,9 +639,6 @@ msgstr "如何连接 Tor"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "钱包的网络验证进度和各组件状态"
 
-msgid "I wrote the words down"
-msgstr "我已写下这些词"
-
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
 
@@ -697,9 +694,6 @@ msgstr "语言"
 
 msgid "Let the wallet choose the outputs"
 msgstr "让钱包选择输出"
-
-msgid "Let's check the words are written down"
-msgstr "检查一下是否已写下这些词"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
@@ -2080,9 +2074,6 @@ msgstr "输入金额"
 msgid "Type the recipient's grin1… address"
 msgstr "请输入收款人的 grin1… 地址"
 
-msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "输入这些编号对应的词 — 以确认抄写无误。"
-
 msgid "Unlock"
 msgstr "解锁"
 
@@ -2122,10 +2113,6 @@ msgstr "钱包地址（可选）"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "钱包地址（grin1…），选填"
-
-#. runtime
-msgid "Wallet created. Unlock it with the password."
-msgstr "钱包已创建，请输入密码解锁。"
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
@@ -2174,10 +2161,6 @@ msgstr "选用网桥后，钱包只通过网桥连接 Tor。网桥无响应时�
 
 msgid "Word No. "
 msgstr "第几个词："
-
-#. runtime
-msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "第 {} 个词不匹配。请核对抄写的备份，或重新查看恢复词。"
 
 msgid "Write them on paper in order. Close this window when done."
 msgstr "请按顺序把它们写在纸上，完成后关闭此窗口。"
@@ -3908,12 +3891,6 @@ msgstr "请直接覆盖安装当前版本。如果先卸载 GrinSight，此手�
 
 msgid "Open release page"
 msgstr "打开版本页面"
-
-msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "请按顺序把这些词抄在纸上，并与电脑分开保存。知道这些词的人就能动用资金。我们只显示一次，绝不以明文保存。"
-
-msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "请按顺序把这些词抄在纸上，并与手机分开保存。知道这些词的人就能动用资金。我们只显示一次，绝不以明文保存。"
 
 msgid "Password for this computer"
 msgstr "这台电脑的密码"
@@ -6466,18 +6443,6 @@ msgstr "18 个单词"
 msgid "24 words"
 msgstr "24 个单词"
 
-msgid "Your recovery words"
-msgstr "您的恢复词"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
-msgstr "密码用于在此手机上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
-
-msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
-msgstr "密码用于在此电脑上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
-
-msgid "I wrote down all the words"
-msgstr "我已写下所有单词"
-
 msgid "The words, in their order"
 msgstr "按顺序填写单词"
 
@@ -6550,9 +6515,6 @@ msgstr "您的信息收到的回复：{}"
 
 msgid "No new replies to your listings"
 msgstr "您的信息没有新回复"
-
-msgid "Make sure nobody sees the screen"
-msgstr "请确认没有人能看到屏幕"
 
 msgid "Open wallet {}"
 msgstr "打开钱包 {}"
@@ -6999,9 +6961,6 @@ msgstr "区块 {} / {} · 还剩 {}"
 msgid "the network checker is missing"
 msgstr "缺少网络检查组件"
 
-msgid "Where is the first window?"
-msgstr "第一个窗口在哪里？"
-
 #. runtime
 msgid "Pavel"
 msgstr "帕维尔"
@@ -7065,8 +7024,8 @@ msgstr "我们无法知道谁在何处使用它。请自行查明你所在国家
 msgid "Skip"
 msgstr "跳过"
 
-msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“开始使用”会在新建或恢复的钱包首次打开时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
+msgid "Getting started leads through the connection, messages, the board and the exchange. It does not open by itself: open it here or in the network center."
+msgstr "“开始使用”介绍连接、消息、公告板和交易所。它不会自动打开：请在这里或网络中心打开。"
 
 msgid "Name of this wallet"
 msgstr "此钱包的名称"
@@ -7091,35 +7050,11 @@ msgstr "正在打开 {}…"
 msgid "The open wallet is locked; this one opens with its password."
 msgstr "已打开的钱包已锁定；这个钱包用它自己的密码打开。"
 
-msgid "Hi! Glad you dropped by."
-msgstr "你好！很高兴你来了。"
-
-msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
-msgstr "这是一个 Grin 钱包。几分钟即可就绪：三个简短的窗口，然后创建钱包或用助记词恢复。"
-
-msgid "Do you already know Grin?"
-msgstr "你已经了解 Grin 了吗？"
-
-msgid "Yes, I do"
-msgstr "是的，了解"
-
-msgid "straight to the setup"
-msgstr "直接进入设置"
-
-msgid "No, tell me"
-msgstr "不，介绍一下"
-
-msgid "3 cards, about a minute"
-msgstr "3 张卡片，约一分钟"
-
 msgid "Grin in short"
 msgstr "Grin 简介"
 
 msgid "Setup"
 msgstr "设置"
-
-msgid "You can change it later in Settings."
-msgstr "以后可以在设置中更改。"
 
 msgid "No addresses"
 msgstr "没有地址"
@@ -7232,18 +7167,6 @@ msgstr "公告板和兑换在登录后开启。"
 msgid "Tor is blocked here: start with bridges"
 msgstr "这里 Tor 被封锁：先用网桥"
 
-msgid "Create a Nostr key: one click"
-msgstr "创建 Nostr 密钥：一键完成"
-
-msgid "for messages and payments to contacts; it does not show your wallet address"
-msgstr "用于消息和向联系人付款；不会暴露你的钱包地址"
-
-msgid "Publish my contact so that people can find me"
-msgstr "公开我的联系方式，方便别人找到我"
-
-msgid "after you log in, the wallet asks once more; you can remove it later"
-msgstr "登录后钱包会再确认一次；之后可以撤下"
-
 msgid "Start loading blocks right away"
 msgstr "立即开始下载区块"
 
@@ -7253,14 +7176,8 @@ msgstr "直接同步时，即使 Tor 检查已结束，Grin 节点仍能看到�
 msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "区块等待 Tor 检查完成：1–2 分钟"
 
-msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "接下来是 24 个助记词。助记词就是钱：写在纸上，不要给任何人看。"
-
 msgid "Skip the cards"
 msgstr "跳过卡片"
-
-msgid "To the setup"
-msgstr "前往设置"
 
 msgid "I have the words"
 msgstr "我有助记词"
@@ -7485,14 +7402,8 @@ msgstr "创建钱包"
 msgid "I have the words of a wallet"
 msgstr "我有钱包的助记词"
 
-msgid "Write the words on paper in their order. They are the only way back to this wallet's money."
-msgstr "请按顺序把助记词写在纸上。只有凭它们才能找回这个钱包里的钱。"
-
 msgid "I wrote them down"
 msgstr "我已抄写"
-
-msgid "Type three of the words from your copy."
-msgstr "请根据您的抄写输入其中三个词。"
 
 msgid "Word No. {}"
 msgstr "第 {} 个词"
@@ -12917,3 +12828,53 @@ msgstr "链接、二维码或公开名片"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "许多人通过此链接到来，说明它已被公开。请为您要找的人创建新链接。"
+
+msgid "First write down your words"
+msgstr "请先抄写助记词"
+
+msgid "Check your copy"
+msgstr "核对抄写内容"
+
+msgid "The words bring your money back if this device is lost or broken. Nobody else can do that, not even we."
+msgstr "设备丢失或损坏时，这些词可以找回您的资金。其他任何人都做不到，包括我们。"
+
+msgid "Take paper and a pen. It is done once, and then you can receive money."
+msgstr "请准备纸和笔。只需做一次，之后就可以收款。"
+
+msgid "Write the words on paper in this order. Whoever knows them controls the money."
+msgstr "请按此顺序将这些词抄在纸上。知道它们的人就能支配资金。"
+
+msgid "Touch word No. {}"
+msgstr "请点选第 {} 个词"
+
+msgid "The payment waits. First write down the words that bring your money back."
+msgstr "付款正在等待。请先抄写可以找回资金的助记词。"
+
+msgid "Write down the words"
+msgstr "抄写助记词"
+
+#. runtime
+msgid "Word No. {} is another one. Look at your copy, or at the words again."
+msgstr "第 {} 个词不是这个。请查看抄写内容，或再看一次助记词。"
+
+#. runtime
+msgid "First write down your recovery words: press “Receive”."
+msgstr "请先抄写恢复助记词：点击“收款”。"
+
+msgid "Blocks load directly: Grin nodes see your IP."
+msgstr "区块直接下载：Grin 节点能看到您的 IP。"
+
+msgid "It opens the wallet on this computer."
+msgstr "它用于在这台电脑上打开钱包。"
+
+msgid "It opens the wallet on this phone."
+msgstr "它用于在这部手机上打开钱包。"
+
+msgid "Testnet is for trying things out: its coins are worth nothing."
+msgstr "Testnet 用于试用：其中的币没有价值。"
+
+msgid "What is Grin?"
+msgstr "什么是 Grin？"
+
+msgid "Write down"
+msgstr "抄写"

@@ -16,6 +16,7 @@ import { Waiting, Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
 import { StatusCell } from "app-status.slint";
 import { Trust } from "meet.slint";
+import { WordsFirst } from "words-first.slint";
 
 component SectionGlyph inherits Rectangle {
     in property <string> sign;
@@ -1593,6 +1594,7 @@ export component FirstSteps inherits Card {
     callback make-key();
     callback add-contact();
     callback receive();
+    callback connection();
     VerticalLayout {
         padding: 16px;
         spacing: 10px;
@@ -1601,9 +1603,15 @@ export component FirstSteps inherits Card {
             Heading { text: @tr("First steps"); font-size: 16px; horizontal-stretch: 1; }
             first-steps-hide := Btn { size: S; kind: text; text: @tr("Hide"); clicked => { Settings.first-steps-hidden = true; Settings.save(); } }
         }
-        FirstStepLine { done: true; label: @tr("Write down the recovery words"); }
+        FirstStepLine { done: !WordsFirst.due; label: @tr("Write down the recovery words"); action: @tr("Write down"); act => { root.receive(); } }
         FirstStepLine { done: root.key-made; label: @tr("Create a message key"); action: @tr("Create"); act => { root.make-key(); } }
         FirstStepLine { done: root.has-contact; label: @tr("Add a contact"); action: @tr("Add"); act => { root.add-contact(); } }
         FirstStepLine { done: root.has-payment; label: @tr("Receive your first payment"); action: @tr("Receive"); act => { root.receive(); } }
+        // Said once, here: nobody was asked about it when the wallet was made
+        if ConnectionCheck.managed && !ConnectionCheck.sync-over-tor: HorizontalLayout {
+            spacing: 8px;
+            Muted { text: @tr("Blocks load directly: Grin nodes see your IP."); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            VerticalLayout { alignment: center; first-steps-route := Btn { size: S; kind: text; text: @tr("Change"); clicked => { root.connection(); } } }
+        }
     }
 }
