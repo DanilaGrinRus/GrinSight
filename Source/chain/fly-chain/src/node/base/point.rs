@@ -5,7 +5,11 @@ use fly_chain_headers::{chain::HeaderChain, Net};
 use serde_json::{json, Value};
 use std::{io, path::Path};
 
-/// Built into a release; `None` in a development build without the file.
+/// Built into a release; `None` in a development build without the file. See
+/// `build.rs`.
+#[cfg(with_base_point)]
+pub(in crate::node) const BUILT_IN: Option<&[u8]> = Some(include_bytes!("../../../point/base.gszkr"));
+#[cfg(not(with_base_point))]
 pub(in crate::node) const BUILT_IN: Option<&[u8]> = None;
 
 pub(in crate::node) struct Point {

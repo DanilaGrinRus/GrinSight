@@ -55,6 +55,9 @@ header-proofs-probe = ["qa-tools"]
 # words about itself. A build without it (no default features) is as 0.4.5.
 history-proof = ["fly-chain-headers/history-proof"]
 
+[build-dependencies]
+sha2 = "0.10"
+
 [dev-dependencies]
 fly-chain-gpu-point = { path = "../gpu-point" }
 grin-kernel-verify = { path = "../kernel-verify" }

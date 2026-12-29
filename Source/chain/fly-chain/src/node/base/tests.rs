@@ -167,3 +167,45 @@ fn a_damaged_file_is_left_alone_and_the_built_in_point_still_serves() -> TestRes
     assert!(Base::load_with(root.path(), Some(b"not a point"), open_unproved).is_err());
     Ok(())
 }
+
+#[allow(dead_code)]
+#[path = "../../../build.rs"]
+mod build;
+
+#[test]
+fn a_release_stops_without_a_whole_named_point() {
+    let folder = tempfile::tempdir().unwrap();
+    let (file, pin) = (folder.path().join("base.gszkr"), folder.path().join("base.gszkr.sha256"));
+    let build = |release| build::point(folder.path(), release);
+    assert_eq!(build(false), Ok(false));
+    assert!(build(true).unwrap_err().contains("a release needs"));
+
+    let bytes = base_point::testkit::unproved_file(0);
+    let name = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    fs::write(&file, &bytes).unwrap();
+    // a file without its name stops every build, and so does a name alone
+    assert!(build(false).is_err() && build(true).is_err());
+    fs::write(&pin, format!("{name}\r\n")).unwrap();
+    assert_eq!((build(false), build(true)), (Ok(true), Ok(true)));
+    for bad in [String::new(), "00".repeat(32), name.to_uppercase(), format!("{name}  base.gszkr")] {
+        fs::write(&pin, bad).unwrap();
+        assert!(build(false).is_err() && build(true).is_err());
+    }
+    fs::write(&pin, &name).unwrap();
+    let mut changed = bytes.clone();
+    changed[500] ^= 1;
+    for bad in [changed, bytes[..bytes.len() - 1].to_vec(), Vec::new()] {
+        fs::write(&file, bad).unwrap();
+        assert!(build(false).is_err() && build(true).is_err());
+    }
+    fs::remove_file(&file).unwrap();
+    assert!(build(false).is_err() && build(true).is_err());
+}
+
+#[test]
+fn the_built_in_point_passes() {
+    let Some(file) = point::BUILT_IN else { return };
+    let root = tempfile::tempdir().unwrap();
+    let base = Base::load(root.path(), Some(file)).unwrap();
+    assert_eq!(base.digests(), [<[u8; 32]>::from(Sha256::digest(file))]);
+}
