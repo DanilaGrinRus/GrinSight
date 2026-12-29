@@ -294,16 +294,28 @@ impl Display {
     }
 }
 
-/// The same with no password: the keys of the window that is unlocked now. The
-/// lock is never waited for. The window may hold it while it asks the worker,
-/// and the worker is where this runs.
+/// The book is read, changed and written under one lock. It is not waited for
+/// without end: the window may hold it while it asks the worker, and the worker
+/// takes people by itself.
+fn held(display: &std::sync::Mutex<Option<Display>>) -> Result<std::sync::MutexGuard<'_, Option<Display>>> {
+    for _ in 0..40 {
+        match display.try_lock() {
+            Ok(lock) => return Ok(lock),
+            Err(std::sync::TryLockError::Poisoned(_)) => return Err("display unavailable"),
+            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(25)),
+        }
+    }
+    Err("contacts are busy")
+}
+
+/// The same with no password: the keys of the window that is unlocked now.
 pub(super) fn unlocked<T>(
     lease: &Lease,
     display: &std::sync::Mutex<Option<Display>>,
     expected: (Network, [u8; 16]),
     operation: impl FnOnce(&Keys, &mut Draft) -> Result<T>,
 ) -> Result<T> {
-    let lock = display.try_lock().map_err(|_| "contacts are busy")?;
+    let lock = held(display)?;
     let open = lock.as_ref().ok_or(CLOSED)?;
     if (open.keys.network, open.keys.instance) != expected {
         return Err("wrong session");
@@ -332,6 +344,7 @@ pub(super) fn with_display<T>(
     display: Option<&std::sync::Mutex<Option<Display>>>,
     operation: impl FnOnce(&Keys, &mut Draft) -> Result<T>,
 ) -> Result<T> {
+    let mut lock = display.map(held).transpose()?;
     let dir = lease.contact_directory();
     let opened =
         profile::open_profile(dir, password, minimum).map_err(|_| "profile authentication")?;
@@ -375,8 +388,8 @@ pub(super) fn with_display<T>(
             vault.publish(dir, &path, draft)?;
             vault
         };
-    if let Some(lock) = display {
-        *lock.lock().map_err(|_| "display unavailable")? = Some(Display::new(s, active_vault)?);
+    if let Some(open) = lock.as_mut() {
+        **open = Some(Display::new(s, active_vault)?);
     }
     Ok(output)
 }

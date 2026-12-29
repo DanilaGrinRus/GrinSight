@@ -6,12 +6,12 @@ fn reopened(s: &Saved) -> TestResult<Saved> {
     Ok(serde_json::from_slice(&serde_json::to_vec(s).ok().checked()?).ok().checked()?)
 }
 
-/// A code that `first` answered, and `second` too if given.
+/// A code that one person answered, and `second` too if given.
 fn state(second: Option<Key>) -> TestResult<(Saved, String)> {
     let mut s = Saved { owner: [3; 32], mode: Mode::Any, ..Saved::default() };
     let id = field(&s.share(&json!({"purpose":"link"}), 100).ok().checked()?, "id").to_owned();
     let personal = s.separate.first_mut().checked()?.personal.as_mut().checked()?;
-    (personal.first, personal.second) = (Some([1; 32]), second);
+    personal.came = std::iter::once([1; 32]).chain(second).collect();
     Ok((s, id))
 }
 
@@ -31,13 +31,32 @@ fn a_second_person_puts_the_first_on_hold_in_either_order() -> TestResult {
         assert!(s.proofs().is_empty());
         let Some(id) = id else { continue };
         assert_eq!(s.doubts(Network::Test).len(), 1);
-        assert!(s.whose(&id, "nobody").is_err() && s.whose("other", "first").is_err());
-        assert!(s.whose(&id, "second").is_err(), "the second is not among the requests any more");
+        let first = hex::encode(boris.channels().nostr);
+        s.separate.first_mut().checked()?.personal.as_mut().checked()?.came[0] = boris.channels().nostr;
+        assert!(s.whose("other", &first, Some(2)).is_err());
+        assert!(s.whose(&id, &hex::encode([2u8; 32]), Some(2)).is_err(), "the second is not among the requests any more");
         assert_eq!(s.doubts(Network::Test).len(), 1, "a wrong answer settles nothing");
-        s.whose(&id, "first").ok().checked()?;
+        s.whose(&id, &first, Some(2)).ok().checked()?;
         assert!(s.doubts(Network::Test).is_empty());
         assert_eq!(reopened(&s)?.proofs().len(), 1);
     }
+    Ok(())
+}
+
+/// A code that was revoked while its person waited proves nothing, and neither
+/// does a person whose words were compared and differ.
+#[test]
+fn a_revoked_code_and_words_that_differ_prove_nothing() -> TestResult {
+    let boris = card(7).ok().checked()?;
+    let (mut s, id) = state(Some([2; 32]))?;
+    s.separate.clear();
+    s.prove(&boris, (id, Mark::Link));
+    assert!(s.proved.is_empty());
+    let (mut s, id) = state(None)?;
+    s.prove(&boris, (id, Mark::Link));
+    assert_eq!(s.proofs().len(), 1);
+    s.unprove(|p| p.is(&boris.id()));
+    assert!(s.proofs().is_empty());
     Ok(())
 }
 

@@ -76,6 +76,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     f.links.clone_from(&view.links);
     f.moved.clone_from(&view.moved);
     f.reach.clone_from(&view.reach);
+    f.levels.clone_from(&view.levels);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())

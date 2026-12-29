@@ -141,11 +141,50 @@ fn two_wallets_that_never_meet_online_add_each_other_by_a_one_time_link() -> Tes
     // now both are here: after a restart all is as it was, and money is taken without a question
     let mut anna = town.open("Anna")?;
     assert!(proved(&mut anna, "Boris")?);
+    assert!(requests(&mut boris)?["welcomed"][0]["invited"] == false && proved(&mut boris, "Anna")?);
     assert_eq!((contacts(&mut anna)?.len(), requests(&mut anna)?["welcomed"].clone()), (1, json!([])));
     town.chain.mine(11, BlockFacts { outputs: vec![coin(&phrase, 8 * GRIN, 0)?], ..BlockFacts::default() })?;
     town.chain.empty(12)?;
     wait_for("the money of Anna", || Ok(anna.spendable()? == (8 * GRIN).to_string()))?;
     pays_without_a_question(&mut anna, &mut boris, "Boris")?;
+    // Boris has read the words with Anna, and they are not the same: all of it is off at once
+    let anna_id = person(&mut boris, "Anna")?.checked()?["person_id"].clone();
+    let words = boris.ok("host.contact_v2.words", json!({"id":anna_id}))?["words"].clone();
+    boris.ok("host.contact_v2.compare", json!({"id":anna_id,"words":words,"confirmed":false}))?;
+    assert!(!proved(&mut boris, "Anna")?);
+    Ok(())
+}
+
+/// The guest gives another link of the same person: the request goes again with
+/// it. And whoever the guest has removed does not come back by answering.
+#[test]
+fn another_link_reaches_the_host_and_a_removed_person_does_not_return() -> TestResult {
+    let town = Town::new("another-link")?;
+    let (mut anna, _) = town.settle("Anna")?;
+    let (dead, good) = (share(&mut anna, "Anna")?, anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned());
+    let (mut boris, _) = town.settle("Boris")?;
+    // the first link was revoked before Boris opened it
+    let cards = requests(&mut anna)?["cards"].as_array().checked()?.clone();
+    let used: Vec<_> = cards.iter().filter(|c| c["purpose"] == "link").map(|c| c["id"].clone()).collect();
+    for id in used.iter().take(used.len().saturating_sub(1)) { anna.ok("host.chat_requests", json!({"action":"revoke","id":id}))?; }
+    add(&mut boris, &dead, "Boris")?;
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(person(&mut anna, "Boris")?.is_none());
+    boris.ok("host.contact_v2.add", json!({"link":good,"confirm_add":true,"introduce":true}))?;
+    wait_for("Boris by the second link", || proved(&mut anna, "Boris"))?;
+
+    let (mut clara, _) = town.settle("Clara")?;
+    let link = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
+    assert_eq!(anna.end()?.0, 0);
+    add(&mut clara, &link, "Clara")?;
+    let key = person(&mut clara, "Anna")?.checked()?["key"].clone();
+    std::thread::sleep(Duration::from_secs(2));
+    clara.ok("paycore.contacts.remove", json!({"key":key}))?;
+    let mut anna = town.open("Anna")?;
+    wait_for("Clara at Anna", || proved(&mut anna, "Clara"))?;
+    wait_for("the answer of Anna", || Ok(requests(&mut clara)?["introductions"].as_array().checked()?.len() == 1))?;
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(person(&mut clara, "Anna")?.is_none(), "she waits among the requests");
     Ok(())
 }
 
@@ -164,9 +203,10 @@ fn two_people_with_one_link_are_one_question_and_no_automatic_payment() -> TestR
         add(&mut clara, &link, "Clara")?;
         wait_for("the question", || Ok(requests(&mut anna)?["doubts"].as_array().checked()?.len() == 1))?;
         let doubt = requests(&mut anna)?["doubts"][0].clone();
-        assert_eq!((&doubt["first"]["name"], &doubt["second"]["name"]), (&json!("Boris"), &json!("Clara")));
+        assert_eq!((&doubt["people"][0]["name"], &doubt["people"][1]["name"]), (&json!("Boris"), &json!("Clara")));
         assert!(!proved(&mut anna, "Boris")? && person(&mut anna, "Clara")?.is_none());
-        let answer = json!({"action":"whose","id":doubt["id"],"who":whose});
+        let who = match whose { "first" => doubt["people"][0]["key"].clone(), "second" => doubt["people"][1]["key"].clone(), _ => json!("nobody") };
+        let answer = json!({"action":"whose","id":doubt["id"],"who":who,"shown":2});
         let status = anna.ok("host.chat_requests", answer.clone())?;
         assert_eq!(status["doubts"], json!([]));
         assert!(anna.call("host.chat_requests", answer)?.is_err(), "one question, one answer");

@@ -184,9 +184,10 @@ impl Packet {
         };
         match known {
             Some((index, c)) if c.limit.remaining(c.used) != Some(0) => Some(Admission::Separate(index, c.proves(now))),
+            // The person it was made for asks again: their card has changed.
+            Some((index, c)) if c.personal.as_ref().is_some_and(|p| p.first() == Some(from)) => Some(Admission::Separate(index, c.proves(now))),
             // The one-time code of a person came from somebody else as well.
-            Some((index, SeparateCard { personal: Some(p), .. }))
-                if p.first.is_some_and(|first| first != from) && p.second.is_none() => Some(Admission::Second(index)),
+            Some((index, SeparateCard { personal: Some(p), .. })) if p.new(from) => Some(Admission::Another(index)),
             // Anyone may ask here: a code that is gone does not make it worse.
             _ => (state.mode == Mode::Any).then_some(Admission::Open),
         }

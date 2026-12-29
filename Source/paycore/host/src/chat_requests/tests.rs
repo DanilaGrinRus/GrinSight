@@ -539,9 +539,10 @@ fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
     let packet = |from: Key| -> TestResult<Invitation> { Ok((from, request(&code, from, owner)?.encode().ok().checked()?)) };
     let late = packet([9; 32])?;
     s.mode = Mode::Any;
-    assert!(!s.waits_for_room(net, &late, 100), "'from anyone' makes room by itself");
-    s.mode = Mode::Card;
     let uninvited = ([9; 32], request("", [9; 32], owner)?.encode().ok().checked()?);
+    assert!(!s.waits_for_room(net, &uninvited, 100), "'from anyone' makes room by itself");
+    assert!(s.waits_for_room(net, &late, 100), "one with a code takes nobody's place, and is not lost");
+    s.mode = Mode::Card;
     assert!(!s.waits_for_room(net, &uninvited, 100), "nobody without a card takes a place");
     assert!(s.receive(net, late.clone(), 100).is_none());
     assert!(s.waits_for_room(net, &late, 100));

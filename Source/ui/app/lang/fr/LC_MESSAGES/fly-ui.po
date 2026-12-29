@@ -9434,12 +9434,6 @@ msgstr "Choisissez deux fichiers lisibles du même point de contrôle, un .gsz e
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "Sélectionnez un fichier .gsz et un fichier .gsk51"
 
-msgid "Proof checkpoints"
-msgstr "Points de preuve"
-
-msgid "Save all checkpoints"
-msgstr "Enregistrer tous les points"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "Noyaux de transaction"
@@ -10075,9 +10069,6 @@ msgstr "Afficher les événements"
 msgid "Compare six words"
 msgstr "Vérifier les six mots"
 
-msgid "Signature valid"
-msgstr "Signature valide"
-
 msgid "Identity not verified"
 msgstr "Identité non vérifiée"
 
@@ -10145,23 +10136,14 @@ msgstr "Contact enregistré. Comparez les six mots séparément."
 msgid "Please wait…"
 msgstr "Veuillez patienter…"
 
-msgid "Decline request"
-msgstr "Refuser la demande"
-
 msgid "Hide details"
 msgstr "Masquer les détails"
-
-msgid "Show signed details"
-msgstr "Afficher les données signées"
 
 msgid "Invitation code (if required)"
 msgstr "Code d’invitation (si nécessaire)"
 
 msgid "Existing contacts"
 msgstr "Contacts existants"
-
-msgid "Link these contacts and compare six words again"
-msgstr "Associer ces contacts et revérifier les six mots"
 
 msgid "Signed requests via Nostr"
 msgstr "Demandes signées via Nostr"
@@ -10381,9 +10363,6 @@ msgstr "Non inclus"
 msgid "Public keys"
 msgstr "Clés publiques"
 
-msgid "Show in person"
-msgstr "En personne"
-
 msgid "This address can reveal when you are online."
 msgstr "Cette adresse peut révéler quand vous êtes en ligne."
 
@@ -10478,9 +10457,6 @@ msgstr "Si une invitation est requise, votre carte personnelle contient un code 
 
 msgid "Blocked contacts"
 msgstr "Contacts bloqués"
-
-msgid "By phone or in person"
-msgstr "Par téléphone ou en personne"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "Choisissez Tor à l’envoi pour un paiement unique."
@@ -12190,26 +12166,14 @@ msgstr "Le paiement attend le destinataire jusqu’à 7 jours."
 msgid "The relay sees your IP address."
 msgstr "Le relais voit votre adresse IP."
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "Vous n’avez pas encore comparé les six mots avec ce contact. Faites-le avant un paiement important."
-
 msgid "Continue via {}"
 msgstr "Continuer par {}"
-
-msgid "Make my card"
-msgstr "Créer ma carte"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "Créez ou mettez à jour votre carte de contact pour que cette personne puisse vous ajouter à son tour."
 
 msgid "New card of a contact"
 msgstr "Nouvelle carte d’un contact"
 
 msgid "Send my card back"
 msgstr "Envoyer ma carte en retour"
-
-msgid "Then you can write and pay each other."
-msgstr "Vous pourrez alors vous écrire et vous payer."
 
 msgid "This completes your contact: {}"
 msgstr "Complète votre contact : {}"
@@ -12775,3 +12739,178 @@ msgstr "Le point est partagé lorsque le portefeuille est à jour avec le résea
 #. runtime
 msgid "The wallet is still checking the chain. Choose the file again in a moment."
 msgstr "Le portefeuille vérifie encore la chaîne. Choisissez à nouveau le fichier dans un instant."
+
+msgid "The code has expired."
+msgstr "Le code a expiré."
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "Vous avez rencontré {} par un lien pour une personne. La clé et l'adresse appartiennent au même propriétaire."
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "Envoyez ce lien à une seule personne. Elle appuie sur « Ajouter », et vous pourrez vous écrire et vous payer."
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "Vous avez désactivé les demandes : personne ne peut répondre à un lien."
+
+msgid "Show a new code"
+msgstr "Afficher un nouveau code"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "À envoyer par n'importe quelle messagerie. Valable 7 jours."
+
+msgid "A card for everyone"
+msgstr "Une carte pour tous"
+
+msgid "Which of them is your person?"
+msgstr "Laquelle de ces personnes est la bonne ?"
+
+msgid "Verified in person"
+msgstr "Vérifié en personne"
+
+msgid "Share your contact"
+msgstr "Partager votre contact"
+
+msgid "You can change it at any time."
+msgstr "Vous pouvez le modifier à tout moment."
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} recevra votre carte : votre nom, votre clé de messages et votre adresse Grin."
+
+msgid "{}, came second"
+msgstr "{}, en deuxième"
+
+msgid "{} left"
+msgstr "Reste {}"
+
+msgid "By a link, in person or by six words"
+msgstr "Par lien, en personne ou par six mots"
+
+msgid "A link for another person"
+msgstr "Un lien pour une autre personne"
+
+msgid "Payments from them are accepted without a question."
+msgstr "Ses paiements sont acceptés sans question."
+
+msgid "Details match"
+msgstr "Les données correspondent"
+
+msgid "The people you share your contact with will see this name."
+msgstr "Ce nom sera visible par les personnes à qui vous donnez votre contact."
+
+msgid "Verified by link"
+msgstr "Vérifié par lien"
+
+msgid "{} was added by your link"
+msgstr "{} a été ajouté par votre lien"
+
+#. runtime
+msgid "Contact saved."
+msgstr "Contact enregistré."
+
+msgid "A link for one person"
+msgstr "Un lien pour une personne"
+
+msgid "Show your screen"
+msgstr "Montrez votre écran"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} a scanné le code sur votre écran. La clé et l'adresse sont les siennes."
+
+msgid "It works for 10 minutes."
+msgstr "Valable 10 minutes."
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "Le lien était pour une seule personne, mais d'autres sont venues. Tant que vous n'avez pas répondu, les paiements de {} ne sont pas acceptés automatiquement."
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "Pour un site ou le tableau. Vous acceptez chaque personne vous-même."
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "Pour être sûr : par téléphone ou en personne"
+
+msgid "None of them"
+msgstr "Aucune d'elles"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "La clé et l'adresse appartiennent au même propriétaire. Le portefeuille ne sait pas de qui il s'agit."
+
+msgid "Ask your person which name they opened the link with."
+msgstr "Demandez à la personne sous quel nom elle a ouvert le lien."
+
+msgid "{}, came first"
+msgstr "{}, en premier"
+
+msgid "You will be able to write and pay each other."
+msgstr "Vous pourrez vous écrire et vous payer."
+
+msgid "How should people see you?"
+msgstr "Sous quel nom vous présenter ?"
+
+msgid "Join these contacts into one person"
+msgstr "Réunir ces contacts en une seule personne"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "Vous et {} avez comparé les six mots. La clé et l'adresse sont les siennes."
+
+msgid "Each person needs a link of their own."
+msgstr "Il faut un lien par personne."
+
+msgid "Copy the link"
+msgstr "Copier le lien"
+
+msgid "Show a QR code in person"
+msgstr "Montrer un code QR en personne"
+
+msgid "It works for 7 days and for the first person who opens it."
+msgstr "Valable 7 jours, pour la première personne qui l'ouvre."
+
+msgid "With a permanent code"
+msgstr "Avec un code permanent"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "L'autre personne scanne le code et appuie sur « Ajouter ». Vous n'avez rien à faire."
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "Le portefeuille n'a pas encore confirmé à qui appartient cette clé."
+
+#. runtime
+msgid "came by one link — which of them is your person?"
+msgstr "sont venues par le même lien : laquelle est la bonne ?"
+
+#. runtime
+msgid "The wallet is still checking the time on the Grin network. Try again in a minute."
+msgstr "Le portefeuille vérifie encore l'heure sur le réseau Grin. Réessayez dans une minute."
+
+#. runtime
+msgid "There are too many open links. Wait for one to be used."
+msgstr "Trop de liens sont ouverts. Attendez que l'un d'eux soit utilisé."
+
+#. runtime
+msgid "Could not make a link. Check Nostr in the connection settings."
+msgstr "Impossible de créer le lien. Vérifiez Nostr dans les paramètres de connexion."
+
+#. runtime
+msgid "Someone"
+msgstr "Quelqu'un"
+
+#. runtime
+msgid "The answer was not saved. Try again."
+msgstr "La réponse n'a pas été enregistrée. Réessayez."
+
+#. runtime
+msgid "Done: you can write and pay each other."
+msgstr "C'est fait : vous pouvez vous écrire et vous payer."
+
+#. runtime
+msgid "Contact added. As soon as this person is online, you can pay each other. You have nothing more to do."
+msgstr "Contact ajouté. Dès que cette personne sera en ligne, vous pourrez vous payer. Vous n'avez plus rien à faire."
+
+#. runtime
+msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "Impossible d'émettre la carte. Vérifiez l'heure et les canaux choisis. Essayez un nom plus court ou moins de relais."
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "Un lien, un code QR ou une carte pour tous"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "Beaucoup de personnes sont venues par ce lien : il a été publié. Créez un nouveau lien pour votre contact."

@@ -92,6 +92,7 @@ mod command_bar;
 mod new_wallet;
 mod groups;
 mod chat_requests;
+mod meet;
 mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
@@ -251,6 +252,8 @@ enum Wait {
     Unsent(String),
     /// Somebody's signed card, or the answer to the owner's own.
     Card { id: String, reply: bool, name: String },
+    /// Several people came by a link made for one.
+    Doubt { id: String, names: String },
     /// Blocks since the active starting point.
     Point(u64),
     /// User confirmation for a larger historical kernel download (O90).
@@ -534,6 +537,8 @@ struct Flow {
     links: contact_routes::Links,
     moved: std::collections::BTreeSet<String>,
     reach: HashMap<String, channel_health::Reach>,
+    /// How far the wallet knows each contact; none is said where it does not.
+    levels: HashMap<String, i32>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
@@ -560,8 +565,11 @@ struct Flow {
     card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
     /// Signed cards and replies that wait for the owner: id, a reply, the name on the card.
     introductions: Vec<(String, bool, String)>,
+    /// Which of the asked links the window waits for.
+    meet: u32,
+    /// Links made for one that several people came by.
+    doubts: Vec<meet::Doubt>,
     card_v2_selected: Option<(String, bool)>,
-    card_v2_own: Option<Zeroizing<String>>,
     card_v2_merge: Option<Zeroizing<String>>,
     card_v2_relays: Vec<String>,
     card_v2_tool: Option<Arc<()>>,
@@ -886,6 +894,7 @@ fn end_session(app: Option<&App>) {
         app.global::<crate::ui::Settings>().set_place_error(SharedString::new());
         groups::forget(app);
         chat_requests::forget(app);
+        meet::forget(app);
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
@@ -1799,6 +1808,7 @@ fn install_rest(app: &App) {
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
             (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
+            (Wait::Doubt { id, .. }, _) => meet::ask(&app, &id),
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
                 let Some(client) = client() else { return };
@@ -2206,6 +2216,7 @@ pub(crate) fn wire_test_send_amounts(app: &App) {
 pub(crate) fn wire_test_contact_cards(app: &App) {
     with(|f| f.testnet = Some(false));
     chat_requests::wire(app);
+    meet::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2329,6 +2340,7 @@ impl Live {
         new_wallet::wire(app);
         groups::wire(app);
         chat_requests::wire(app);
+        meet::wire(app);
         notices::wire(app);
         wire_commands(app);
         own_notes(app);

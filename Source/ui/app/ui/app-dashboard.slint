@@ -32,6 +32,7 @@ import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
+import { Meet } from "meet.slint";
 import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
@@ -960,7 +961,7 @@ export component Dashboard inherits Rectangle {
                                 auto-on: root.auto-on;
                                 auto-known: root.auto-known;
                                 make-identity => { root.make-identity(); }
-                                show-contact-card => { root.open(23); }
+                                show-contact-card => { Meet.show(); }
                                 network-settings => { root.tor-options(); }
                                 set-auto(v) => { root.set-auto(v); }
                                 with-sync-link: true;
@@ -1252,7 +1253,7 @@ export component Dashboard inherits Rectangle {
                             phrase-label: root.phrase-label;
                             identity-made: root.identity-made;
                             make-identity => { root.make-identity(); }
-                            show-contact-card => { root.open(23); }
+                            show-contact-card => { Meet.show(); }
                         }
                         if root.phone-details: BalanceTools { open(n) => { root.open(n); } }
                         HorizontalLayout {
@@ -1354,7 +1355,7 @@ export component Dashboard inherits Rectangle {
                     auto-on: root.auto-on;
                     auto-known: root.auto-known;
                     make-identity => { root.make-identity(); }
-                    show-contact-card => { root.open(23); }
+                    show-contact-card => { Meet.show(); }
                     network-settings => { root.tor-options(); }
                     set-auto(v) => { root.set-auto(v); }
                 }
@@ -1381,6 +1382,7 @@ export component Dashboard inherits Rectangle {
             sent: root.thread-state.sent;
             error: root.thread-state.error;
             can-write: root.thread-state.can-write;
+            auto-on: root.auto-on;
             payments: root.contact-payments;
             payment-action(key, action) => { root.contact-payment-action(key, action); }
             open(n) => { root.open(n); }

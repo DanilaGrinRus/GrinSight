@@ -133,6 +133,12 @@ fn contact_v2_requests_stay_in_private_inbox_until_a_decision() -> crate::contac
     Ok(())
 }
 
+/// What kind of code it is, the maker of the link says. That is enough for "by
+/// a link", and never for "met in person".
+fn proof(code: &str) -> Option<(String, Mark)> {
+    Mark::of(code).map(|_| (String::new(), Mark::Link))
+}
+
 impl Packet {
     pub(super) fn intro(&self, net: Network, signer: Key) -> Option<Introduction> {
         let bytes = URL_SAFE_NO_PAD
@@ -185,19 +191,34 @@ impl Saved {
             item.phase = Phase::Receipt;
             return Ok(());
         }
+        let owner = self.owner;
+        let code = field(args, "code");
         if let Some(previous) = self
             .items
-            .iter()
+            .iter_mut()
             .find(|i| i.peer == to && i.packet.id == id)
         {
-            return if previous.packet.text == text
-                && matches!(previous.phase, Phase::Queued | Phase::Sent)
+            if previous.packet.text != text
+                || !matches!(previous.phase, Phase::Queued | Phase::Sent)
             {
-                Ok(())
-            } else {
-                Err(bad_params("duplicate request"))
-            };
+                return Err(bad_params("duplicate request"));
+            }
+            // The person gave another link: the same request goes again with it.
+            if !code.is_empty() {
+                let mut packet = previous.packet.clone();
+                packet.at = now;
+                packet.prepare(net, code, owner, to)?;
+                if packet.tag != previous.packet.tag {
+                    previous.packet = packet;
+                    previous.phase = Phase::Queued;
+                    previous.proof = proof(code);
+                }
+            }
+            return Ok(());
         }
+        // The owner's card has changed since the last request to this person,
+        // so the book signed a new one: the earlier can not be answered any more.
+        self.items.retain(|i| !(i.peer == to && i.packet.v2() && matches!(i.phase, Phase::Queued | Phase::Sent)));
         if self.items.len() >= 544
             || self.items.iter().filter(|i| i.outbound()).count() >= 32
             || self.items.iter().any(|i| i.peer == to && i.outbound())
@@ -215,7 +236,7 @@ impl Saved {
             tag: String::new(),
             work: 0,
         };
-        packet.prepare(net, field(args, "code"), self.owner, to)?;
+        packet.prepare(net, code, self.owner, to)?;
         self.items.push(Item {
             peer: to,
             handle: random_id()?,
@@ -223,7 +244,7 @@ impl Saved {
             name: String::new(),
             address: String::new(),
             phase: Phase::Queued,
-            proof: Mark::of(field(args, "code")).map(|mark| (String::new(), mark)),
+            proof: proof(code),
         });
         Ok(())
     }
@@ -271,6 +292,15 @@ impl Service {
                 return Ok(json!({"incoming":incoming}));
             }
             "submit" => state.submit(self.net, &args, now)?,
+            // The owner took a person by hand before the wallet could.
+            "proved" => {
+                let proof = state.items.iter().find(|i| i.handle == field(&args, "id")).and_then(|i| i.proof.clone());
+                let card = crate::contact_v2::Card::parse(field(&args, "link"), self.net).map_err(bad_params)?;
+                match proof {
+                    Some(proof) => state.prove(&card, proof),
+                    None => return Ok(json!({})),
+                }
+            }
             "close" => {
                 let item = state
                     .items

@@ -121,11 +121,34 @@ public struct Requests: Sendable, Equatable {
     }
 
     /// There is a message key, and the wallet answered.
+    /// Who came by the owner's own link, until the owner has seen it.
+    public struct Newcomer: Sendable, Equatable, Identifiable {
+        public let key: String
+        public let name: String
+        public var id: String { key }
+    }
+
+    /// Several people came by a link made for one.
+    public struct Doubt: Sendable, Equatable, Identifiable {
+        public struct Claimant: Sendable, Equatable, Identifiable {
+            public let key: String
+            public let name: String?
+            public var id: String { key }
+        }
+        public let id: String
+        /// In the order of arrival.
+        public let people: [Claimant]
+        /// So many that the link was published: it is nobody's.
+        public let many: Bool
+    }
+
     public let ready: Bool
     public let mode: String?
     public let incoming: [Incoming]
     public let outgoing: [Outgoing]
     public let introductions: [Introduction]
+    public let newcomers: [Newcomer]
+    public let doubts: [Doubt]
     public let blocked: [String]
     public let blockedContacts: Set<String>
 
@@ -143,6 +166,15 @@ public struct Requests: Sendable, Equatable {
         introductions = read["introductions"].array.compactMap { row in
             guard let id = row["id"].filled, let name = row["name"].filled else { return nil }
             return Introduction(id: id, isReply: row["reply"].isTrue, name: name)
+        }
+        newcomers = read["welcomed"].array.compactMap { row in
+            guard let key = row["key"].filled, let name = row["name"].filled else { return nil }
+            return Newcomer(key: key, name: name)
+        }
+        doubts = read["doubts"].array.compactMap { row in
+            guard let id = row["id"].filled else { return nil }
+            let people = row["people"].array.compactMap { one in one["key"].filled.map { Doubt.Claimant(key: $0, name: one["name"].filled) } }
+            return Doubt(id: id, people: people, many: row["many"].isTrue)
         }
         blocked = read["blocked"].array.compactMap(\.string)
         blockedContacts = Set(read["blocked_contacts"].array.compactMap(\.string))
@@ -208,6 +240,7 @@ extension Rules {
 /// invitation, so it goes to the wallet the way a password does.
 extension Wallet {
     private func link(_ link: String, _ field: String = "link") -> Secret { Secret(field, SecretBytes(link)) }
+    private func word(_ password: SecretBytes?) -> [Secret] { password.map { [Secret("password", $0)] } ?? [] }
 
     // ----- a card somebody gave
 
@@ -227,8 +260,11 @@ extension Wallet {
         public let addressBehind: Bool
         /// The six words were compared before, and the mark stays.
         public let checked: Bool
+        /// Nothing was done: no card says yet how the owner is called.
+        public let asksName: Bool
 
         init(_ answer: JSONValue) {
+            asksName = answer["state"].string == "name"
             queued = answer["queued"].isTrue
             connected = answer["connected"].isTrue
             addressBehind = answer["address_behind"].isTrue
@@ -236,32 +272,62 @@ extension Wallet {
         }
     }
 
-    /// Adds the person of a card. With `own` they get the owner's card back;
-    /// that takes the password. `code`: an invitation given separately.
-    public func add(_ card: ContactCard, own: ContactCard?, code: String, password: SecretBytes?) async throws -> Added {
+    /// Adds the person of a card. `sharing`: they get the owner's card back,
+    /// which the wallet keeps; `name` signs the first one. `code`: an
+    /// invitation given separately.
+    public func add(_ card: ContactCard, sharing: Bool, name: String?, code: String) async throws -> Added {
         var secrets = [link(card.link)]
-        if let own, let password { secrets += [link(own.link, "own_link"), Secret("password", password), link(code, "code")] }
-        let answer = try await host.call("host.contact_v2.add", ["confirm_add": true], secrets: secrets, wait: .slow)
-        guard answer["added"].isTrue else { throw RuleError("unconfirmed_contact") }
-        return Added(answer)
+        if sharing && !code.isEmpty { secrets.append(link(code, "code")) }
+        let answer = try await host.call("host.contact_v2.add", ["confirm_add": true, "introduce": .bool(sharing), "name": JSONValue(name)], secrets: secrets, wait: .slow)
+        let said = Added(answer)
+        guard answer["added"].isTrue || said.asksName else { throw RuleError("unconfirmed_contact") }
+        return said
+    }
+
+    /// The owner's card with a code of its own, or why there is none.
+    public struct Given: Sendable, Equatable {
+        /// `ready`, `name`, `off`, `time`, `full`, `unavailable`.
+        public let state: String
+        public let link: String?
+        /// Seconds the code proves who came.
+        public let lasts: UInt64
+    }
+
+    /// A link for one person, or a code for one who stands here. Each call is
+    /// another person: one link given to two makes each doubt the other.
+    public func give(inPerson: Bool, name: String?) async throws -> Given {
+        let answer = try await host.call("host.contact_v2.share", ["purpose": inPerson ? "meeting" : "link", "name": JSONValue(name)], wait: .slow)
+        let read = try Rules.call("card.given", ["answer": answer])
+        return Given(state: read["state"].string ?? "unavailable", link: read["link"].filled, lasts: read["lasts"].uint ?? 0)
+    }
+
+    /// The owner has seen who came by the links.
+    public func sawNewcomers() async throws -> Requests { try await requests(["action": "welcomed"]) }
+
+    /// Who a link was made for, where several came by it; `nil`: none of them.
+    /// The answer is about those who were shown.
+    public func settle(_ doubt: Requests.Doubt, _ whose: Requests.Doubt.Claimant?) async throws -> Requests {
+        try await requests(["action": "whose", "id": .string(doubt.id), "who": .string(whose?.key ?? "nobody"), "shown": JSONValue(UInt64(doubt.people.count))])
     }
 
     /// Saves a card after both sides scanned each other's, in person.
     /// `linking`: the owner agreed to link it with the contacts shown.
-    public func acceptInPerson(_ card: ContactCard, upgrade: Bool, linking: Bool, password: SecretBytes) async throws -> Added {
+    public func acceptInPerson(_ card: ContactCard, upgrade: Bool, linking: Bool, password: SecretBytes?) async throws -> Added {
         let answer = try await host.call("host.contact_v2.accept_qr", ["confirm_mutual": true, "confirm_upgrade": .bool(card.upgrade && upgrade)],
-                                         secrets: [link(card.link), Secret("password", password), link(linking ? card.merge : "", "merge_token")], wait: .slow)
+                                         secrets: [link(card.link), link(linking ? card.merge : "", "merge_token")] + word(password), wait: .slow)
         guard answer["accepted"].isTrue, answer["id"].string == card.id else { throw RuleError("unconfirmed_contact") }
         return Added(answer)
     }
 
     /// Says yes or no to a card that came as a request, or as an answer.
-    public func decide(_ introduction: Requests.Introduction, card: ContactCard, own: ContactCard?, accept: Bool, upgrade: Bool, linking: Bool, password: SecretBytes) async throws -> Added {
+    /// The password is asked only where the profile has no book of its own yet.
+    public func decide(_ introduction: Requests.Introduction, card: ContactCard, name: String?, accept: Bool, upgrade: Bool, linking: Bool, password: SecretBytes?) async throws -> Added {
         let answer = try await host.call("host.contact_v2.decide", [
-            "id": .string(introduction.id), "accept": .bool(accept), "confirm_upgrade": .bool(accept && card.upgrade && upgrade),
-        ], secrets: [link(card.link), link(own?.link ?? "", "own_link"), Secret("password", password), link(accept && linking ? card.merge : "", "merge_token")], wait: .slow)
-        guard answer["accepted"].bool == accept else { throw RuleError("unconfirmed_contact") }
-        return Added(answer)
+            "id": .string(introduction.id), "accept": .bool(accept), "confirm_upgrade": .bool(accept && card.upgrade && upgrade), "name": JSONValue(name),
+        ], secrets: [link(card.link), link(accept && linking ? card.merge : "", "merge_token")] + word(password), wait: .slow)
+        let said = Added(answer)
+        guard answer["accepted"].bool == accept || (accept && said.asksName) else { throw RuleError("unconfirmed_contact") }
+        return said
     }
 
     /// The link of a card that waits, by the stable id of its request.
@@ -312,11 +378,11 @@ extension Wallet {
         public init() {}
     }
 
-    public func issueCard(_ form: CardForm, publicly: Bool, upgrade: Bool, password: SecretBytes) async throws -> MyCard {
+    public func issueCard(_ form: CardForm, publicly: Bool, upgrade: Bool, password: SecretBytes?) async throws -> MyCard {
         let answer = try await host.call("host.contact_v2.issue", [
             "name": .string(form.name), "relays": .array(form.relays.map(JSONValue.string)), "audience": .string(publicly ? "public" : "personal"),
             "include_i2p": .bool(form.i2p && !publicly), "include_grin": .bool(form.grin), "confirm_upgrade": .bool(upgrade),
-        ], secrets: [Secret("password", password)], wait: .slow)
+        ], secrets: word(password), wait: .slow)
         return try mine(answer, publicly: publicly)
     }
 

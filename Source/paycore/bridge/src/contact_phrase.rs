@@ -342,6 +342,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "check": "waiting" }))
     }
 
+    /// The wallets compared the words by themselves, and they were not the same.
+    pub(super) fn words_differ(&self, key: &Peer) -> bool {
+        self.phrases.checks.get(key).is_some_and(|check| matches!(check.state, State::Mismatch)
+            && self.core.contact_phrase_binding(key).ok() == Some(check.binding))
+    }
+
     pub(super) fn contact_phrase_state(
         &self, key: &Peer, has_address: bool, is_nostr: bool, now: Instant,
     ) -> &'static str {

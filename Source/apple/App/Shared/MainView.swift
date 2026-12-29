@@ -155,6 +155,8 @@ struct SheetView: View {
         case .card(let link, let introduction): CardReview(link: link, introduction: introduction)
         case .plainCard(let card): PlainCardView(card: card)
         case .myCard: MyCardView()
+        case .meet: MeetView()
+        case .doubt(let doubt): DoubtView(doubt: doubt)
         case .requests: RequestsView()
         case .people: SavedPeopleView()
         case .groups: GroupsView()
@@ -316,6 +318,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Waiting for you")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             ForEach(session.approvals) { ApprovalRow(approval: $0) }
+            ForEach(session.requests.doubts) { DoubtRow(doubt: $0) }
             ForEach(session.requests.introductions) { IntroductionRow(introduction: $0) }
             if !session.requests.incoming.isEmpty { RequestsRow(count: session.requests.incoming.count) }
             ForEach(session.history.needs) { NeedRow(need: $0) }
@@ -338,7 +341,7 @@ struct HomeView: View {
 }
 
 extension Session {
-    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty && requests.introductions.isEmpty && requests.incoming.isEmpty }
+    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty && requests.introductions.isEmpty && requests.incoming.isEmpty && requests.doubts.isEmpty }
 }
 
 /// A payment somebody sent: look, then yes or no.

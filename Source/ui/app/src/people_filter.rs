@@ -48,12 +48,12 @@ pub(crate) fn wire(app: &App) {
                 if r.hidden { hidden = hidden.saturating_add(1); }
                 else {
                     all = all.saturating_add(1);
-                    if r.fully_verified { verified = verified.saturating_add(1); }
+                    if r.fully_verified || r.level >= 2 { verified = verified.saturating_add(1); }
                 }
             }
             visible.push(found && match filter {
                 0 => !r.hidden,
-                1 => !r.hidden && r.fully_verified,
+                1 => !r.hidden && (r.fully_verified || r.level >= 2),
                 3 => r.hidden,
                 _ => false,
             });

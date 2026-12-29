@@ -168,6 +168,11 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             available,
             verified: c.channel_active && c.checked && !row.mismatch,
             fully_verified: false, partial: false,
+            // what is wrong now is stronger than what was proved before
+            level: if row.mismatch { 0 } else {
+                let of = |key: &str| f.levels.get(key).copied().unwrap_or(0);
+                of(&c.key).max(peer.map_or(0, |p| of(&p.key)))
+            },
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
             mismatch: row.mismatch || row.phrase == 3 || other.is_some_and(|(.., wrong)| wrong),

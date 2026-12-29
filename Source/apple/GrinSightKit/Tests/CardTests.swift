@@ -21,9 +21,33 @@ final class CardTests: XCTestCase {
         let wallet = Wallet(host: await connected(host))
         let card = try await self.card(wallet)
         XCTAssertEqual(host.asked, ["host.contact_v2.preview"], "looking at a card saves nothing")
-        let added = try await wallet.add(card, own: nil, code: "ignored", password: nil)
+        let added = try await wallet.add(card, sharing: false, name: nil, code: "ignored")
         XCTAssertFalse(added.queued)
-        XCTAssertEqual(host.params("host.contact_v2.add"), [["confirm_add": true, "link": .string(Self.link)]], "neither a password nor an own card")
+        XCTAssertEqual(host.params("host.contact_v2.add"), [["confirm_add": true, "introduce": false, "name": nil, "link": .string(Self.link)]], "neither a password nor an own card")
+    }
+
+    func testTheNameIsAskedBeforeAnybodyIsAddedAndALinkIsForOne() async throws {
+        let host = FakeHost { method, params in
+            switch method {
+            case "host.contact_v2.preview": return .result(Self.preview)
+            case "host.contact_v2.add": return .result(params["name"] == nil || params["name"] == .null ? ["added": false, "state": "name"] : ["added": true, "queued": true])
+            case "host.contact_v2.share": return .result(["state": "ready", "link": .string(Self.link + "&i=" + String(repeating: "x", count: 22)), "lasts": 600])
+            default: return .result(["ready": true, "doubts": [], "welcomed": []])
+            }
+        }
+        let wallet = Wallet(host: await connected(host))
+        let card = try await self.card(wallet)
+        let asked = try await wallet.add(card, sharing: true, name: nil, code: "")
+        XCTAssertTrue(asked.asksName)
+        let added = try await wallet.add(card, sharing: true, name: "Boris", code: "")
+        XCTAssertFalse(added.asksName)
+        XCTAssertTrue(added.queued)
+        let given = try await wallet.give(inPerson: true, name: nil)
+        XCTAssertEqual(given.lasts, 600)
+        XCTAssertEqual(host.params("host.contact_v2.share"), [["purpose": "meeting", "name": nil]])
+        let said = try await wallet.settle(Requests.Doubt(id: "r", people: [.init(key: "a", name: "Boris"), .init(key: "b", name: nil)], many: false), nil)
+        XCTAssertTrue(said.doubts.isEmpty)
+        XCTAssertEqual(host.params("host.chat_requests").last, ["action": "whose", "id": "r", "who": "nobody", "shown": 2])
     }
 
     func testADecisionIsBoundToItsRequestAndALostOneIsNotAYes() async throws {
@@ -33,10 +57,11 @@ final class CardTests: XCTestCase {
             let host = FakeHost { method, _ in method == "host.contact_v2.preview" ? .result(Self.preview) : .result(answer) }
             let wallet = Wallet(host: await connected(host))
             let card = try await self.card(wallet)
-            let said = try? await wallet.decide(introduction, card: card, own: card, accept: true, upgrade: true, linking: false, password: SecretBytes("p"))
+            let said = try? await wallet.decide(introduction, card: card, name: nil, accept: true, upgrade: true, linking: false, password: nil)
             XCTAssertEqual(said != nil, good)
             let params = try XCTUnwrap(host.params("host.contact_v2.decide").first)
             XCTAssertEqual(params["id"], "r")
+            XCTAssertNil(params["password"], "the open window is enough")
             XCTAssertEqual(params["confirm_upgrade"], false, "no upgrade is agreed to where none is asked for")
         }
     }

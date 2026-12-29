@@ -15,14 +15,15 @@ struct PeopleView: View {
         @Bindable var session = session
         SideBySide {
             VStack(spacing: 0) {
+                ForEach(session.requests.newcomers) { NewcomerRow(newcomer: $0).padding(8) }
                 List(shown, selection: $session.chosenContact) { contact in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
                                 Text(contact.name.text).lineLimit(1)
-                                if contact.checked { Image(systemName: "checkmark.seal.fill").foregroundStyle(Paint.ok).accessibilityLabel(L("checked")) }
+                                if contact.level >= 2 { Image(systemName: "checkmark.shield").foregroundStyle(Paint.ok).accessibilityHidden(true) }
                             }
-                            Text(contact.isGlaux ? "GlauxMail" : "Nostr").font(.caption).foregroundStyle(Paint.muted)
+                            Text((contact.isGlaux ? "GlauxMail" : "Nostr") + (contact.level > 0 ? " · " + Say.trust(contact.level) : "")).font(.caption).foregroundStyle(Paint.muted)
                         }
                         Spacer()
                         if let count = session.unread[contact.key], count > 0 { Text(verbatim: String(count)).font(.caption.bold()) }
@@ -45,9 +46,10 @@ struct PeopleView: View {
                     ErrorLine(text: error)
                     HStack {
                         Button(L("Add a contact")) { adding = true }
+                        Button(L("Share your contact")) { session.sheet = .meet }.disabled(session.npub == nil)
                         Button(L("Groups") + (session.groups.unread > 0 ? " · " + String(session.groups.unread) : "")) { session.sheet = .groups }
                         Menu(L("More")) {
-                            Button(L("My contact card")) { session.sheet = .myCard }.disabled(session.npub == nil)
+                            Button(L("A card for everyone")) { session.sheet = .myCard }.disabled(session.npub == nil)
                             Button(L("Chat requests")) { session.sheet = .requests }.disabled(session.npub == nil)
                             Button(L("Saved cards")) { session.sheet = .people }
                             Button(L("Move identity")) { session.sheet = .move }
@@ -313,8 +315,10 @@ struct ContactView: View {
 
     /// Six words, read aloud by both. A changed address takes the mark off.
     @ViewBuilder private func check(_ contact: Contact) -> some View {
-        Text(contact.checked ? L("Checked: you compared the six words with this contact.") : L("Not checked yet: compare six words with this contact, by voice or in person."))
-            .fixedSize(horizontal: false, vertical: true)
+        TrustMark(level: contact.level)
+        Hint(Say.trust(contact.level, of: contact.name.text))
+        if contact.level >= 2 && session.receiving.auto == true { Hint(L("Payments from them are accepted without a question.")) }
+        if !contact.checked { Hint(L("If you want to be sure: by phone or in person")) }
         if words.isEmpty {
             WorkButton(L("Show six words"), prominent: false) { await show(contact) }
         } else {

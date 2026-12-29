@@ -4262,6 +4262,7 @@ dependencies = [
  "fly-ui-part-placepicker",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
+ "fly-ui-part-trustchip",
  "slint",
 ]
 
@@ -4392,12 +4393,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-meetsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
+ "fly-ui-part-way-root-1-2",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-minersheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
  "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-newcomercard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4460,7 +4481,9 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-bookrow",
  "fly-ui-part-chatbox",
+ "fly-ui-part-newcomercard",
  "fly-ui-part-togglechip",
+ "fly-ui-part-trustchip",
  "slint",
 ]
 
@@ -4682,6 +4705,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-trustchip"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-walletactions"
 version = "0.1.0"
 dependencies = [
@@ -4710,6 +4742,15 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-way-root-1-2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4783,6 +4824,7 @@ dependencies = [
  "fly-ui-part-groupssheet",
  "fly-ui-part-hiddenauthors",
  "fly-ui-part-login",
+ "fly-ui-part-meetsheet",
  "fly-ui-part-minersheet",
  "fly-ui-part-onboardingwindow",
  "fly-ui-part-outputssheet",

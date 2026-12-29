@@ -129,7 +129,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     /// What was proved about this contact as it is saved now: the person of the
     /// signed book, a live channel, the keys and the address that were proved.
+    /// The words the two wallets exchanged alone are stronger: they say that one
+    /// of the two has another key or address than the other thinks.
     pub(crate) fn contact_proof(&self, contact: &fly_paycore_wallet::Contact) -> Option<Proof> {
+        if self.words_differ(&contact.key) { return None; }
         let channel = self.mailboxes.people.get(&contact.key).filter(|c| c.active)?;
         let proven = self.proofs.get(&channel.id)?;
         (proven.keys.contains(&contact.key) && proven.address == channel.address && proven.address == contact.address)
@@ -235,9 +238,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     /// No pending operation may switch its recipient or transport. A change
-    /// limited to revoking an identity comparison must always be possible.
+    /// limited to revoking an identity comparison must always be possible, and
+    /// so must one that only adds people: what waits for others does not
+    /// concern them.
     pub fn person_transition_ready(&self, proposed: &PersonRoutes) -> bool {
         let current = &self.mailboxes.people;
+        if self.only_adds(proposed) { return true; }
         let revocations_only = current.0.len() == proposed.0.len()
             && proposed.0.iter().all(|(key, next)| {
                 current.get(key).is_some_and(|old| {
@@ -256,6 +262,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 && self.core.message_pending().is_empty()
                 && self.core.delivery_contacts().is_empty()
                 && self.core.held_ops().is_empty())
+    }
+
+    /// Every channel of now stays as it is. A new one is open, and where its key
+    /// is a contact already, it goes the way it went.
+    fn only_adds(&self, proposed: &PersonRoutes) -> bool {
+        let current = &self.mailboxes.people;
+        current.0.iter().all(|(key, old)| proposed.get(key) == Some(old))
+            && proposed.0.iter().filter(|(key, _)| current.get(key).is_none()).all(|(key, new)| {
+                new.active && !new.i2p_only && self.core.contacts().iter().find(|c| c.key == *key)
+                    .is_none_or(|c| c.glaux_invite.is_some() == new.glaux)
+            })
     }
 
     /// Publication can fail after the rename. Keep either possibly affected

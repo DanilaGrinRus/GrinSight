@@ -9434,12 +9434,6 @@ msgstr "同じチェックポイントの読み取り可能な .gsz と .gsk51 �
 msgid "Select one .gsz and one .gsk51 file"
 msgstr ".gsz と .gsk51 を 1 つずつ選択"
 
-msgid "Proof checkpoints"
-msgstr "証明のチェックポイント"
-
-msgid "Save all checkpoints"
-msgstr "すべてのポイントを保存"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "取引カーネル"
@@ -10075,9 +10069,6 @@ msgstr "イベントを表示"
 msgid "Compare six words"
 msgstr "6 単語を照合"
 
-msgid "Signature valid"
-msgstr "署名は有効です"
-
 msgid "Identity not verified"
 msgstr "本人確認は未完了です"
 
@@ -10145,23 +10136,14 @@ msgstr "連絡先を保存しました。6つの単語を別途照合してく�
 msgid "Please wait…"
 msgstr "お待ちください…"
 
-msgid "Decline request"
-msgstr "リクエストを拒否"
-
 msgid "Hide details"
 msgstr "詳細を隠す"
-
-msgid "Show signed details"
-msgstr "署名済みの情報を表示"
 
 msgid "Invitation code (if required)"
 msgstr "招待コード（必要な場合）"
 
 msgid "Existing contacts"
 msgstr "既存の連絡先"
-
-msgid "Link these contacts and compare six words again"
-msgstr "連絡先を関連付けて6つの単語を再照合"
 
 msgid "Signed requests via Nostr"
 msgstr "Nostr の署名済みリクエスト"
@@ -10381,9 +10363,6 @@ msgstr "含まれません"
 msgid "Public keys"
 msgstr "公開鍵"
 
-msgid "Show in person"
-msgstr "直接見せる"
-
 msgid "This address can reveal when you are online."
 msgstr "このアドレスからオンラインの時間帯が分かる場合があります。"
 
@@ -10478,9 +10457,6 @@ msgstr "招待制の場合、個人用の名刺に常設コードが含まれま
 
 msgid "Blocked contacts"
 msgstr "ブロック中の連絡先"
-
-msgid "By phone or in person"
-msgstr "電話または対面で"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "送金時にその支払いだけ Tor を選べます。"
@@ -12190,26 +12166,14 @@ msgstr "支払いは受取人を最長 7 日間待ちます。"
 msgid "The relay sees your IP address."
 msgstr "リレーにあなたの IP アドレスが見えます。"
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "この連絡先とはまだ 6 つの単語を照合していません。大きな支払いの前に照合してください。"
-
 msgid "Continue via {}"
 msgstr "{} で続ける"
-
-msgid "Make my card"
-msgstr "自分の名刺を作る"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "相手もあなたを追加できるように、連絡先カードを作成または更新してください。"
 
 msgid "New card of a contact"
 msgstr "連絡先の新しい名刺"
 
 msgid "Send my card back"
 msgstr "自分の名刺を返送する"
-
-msgid "Then you can write and pay each other."
-msgstr "お互いにメッセージと支払いができるようになります。"
 
 msgid "This completes your contact: {}"
 msgstr "連絡先の情報を補います: {}"
@@ -12775,3 +12739,178 @@ msgstr "ウォレットがネットワークの最新の状態に追いつくと
 #. runtime
 msgid "The wallet is still checking the chain. Choose the file again in a moment."
 msgstr "ウォレットはまだチェーンを確認しています。しばらくしてからもう一度ファイルを選んでください。"
+
+msgid "The code has expired."
+msgstr "コードの有効期限が切れました。"
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "{} とは 1 人用のリンクでつながりました。鍵とアドレスの所有者は同じです。"
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "このリンクを 1 人に送ってください。相手が「追加」を押すと、互いにメッセージと支払いができます。"
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "リクエストがオフのため、リンクに応答できる人はいません。"
+
+msgid "Show a new code"
+msgstr "新しいコードを表示"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "どのメッセンジャーでも送れます。有効期間は 7 日です。"
+
+msgid "A card for everyone"
+msgstr "全員向けのカード"
+
+msgid "Which of them is your person?"
+msgstr "どちらがあなたの相手ですか？"
+
+msgid "Verified in person"
+msgstr "対面で確認済み"
+
+msgid "Share your contact"
+msgstr "自分の連絡先を共有"
+
+msgid "You can change it at any time."
+msgstr "いつでも変更できます。"
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} にあなたのカード（名前、メッセージ用の鍵、Grin アドレス）が届きます。"
+
+msgid "{}, came second"
+msgstr "{}（2 番目）"
+
+msgid "{} left"
+msgstr "残り {}"
+
+msgid "By a link, in person or by six words"
+msgstr "リンク、対面、または 6 単語で確認"
+
+msgid "A link for another person"
+msgstr "別の人用のリンク"
+
+msgid "Payments from them are accepted without a question."
+msgstr "この人からの支払いは確認なしで受け取ります。"
+
+msgid "Details match"
+msgstr "情報が一致"
+
+msgid "The people you share your contact with will see this name."
+msgstr "連絡先を共有した相手にこの名前が表示されます。"
+
+msgid "Verified by link"
+msgstr "リンクで確認済み"
+
+msgid "{} was added by your link"
+msgstr "{} があなたのリンクで追加されました"
+
+#. runtime
+msgid "Contact saved."
+msgstr "連絡先を保存しました。"
+
+msgid "A link for one person"
+msgstr "1 人用のリンク"
+
+msgid "Show your screen"
+msgstr "画面を見せてください"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} があなたの画面のコードを読み取りました。鍵とアドレスは相手のものです。"
+
+msgid "It works for 10 minutes."
+msgstr "有効期間は 10 分です。"
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "リンクは 1 人用でしたが、ほかの人も使いました。回答するまで、{} からの支払いは自動で受け取りません。"
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "ウェブサイトや掲示板用。1 人ずつ自分で承認します。"
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "確実にしたい場合：電話または対面で"
+
+msgid "None of them"
+msgstr "誰でもない"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "鍵とアドレスの所有者は同じです。それが誰かはウォレットにはわかりません。"
+
+msgid "Ask your person which name they opened the link with."
+msgstr "どの名前でリンクを開いたか、相手に聞いてください。"
+
+msgid "{}, came first"
+msgstr "{}（1 番目）"
+
+msgid "You will be able to write and pay each other."
+msgstr "互いにメッセージと支払いができるようになります。"
+
+msgid "How should people see you?"
+msgstr "どの名前で表示しますか？"
+
+msgid "Join these contacts into one person"
+msgstr "これらの連絡先を 1 人にまとめる"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "あなたと {} は 6 単語を照合しました。鍵とアドレスは相手のものです。"
+
+msgid "Each person needs a link of their own."
+msgstr "1 人につき 1 つのリンクが必要です。"
+
+msgid "Copy the link"
+msgstr "リンクをコピー"
+
+msgid "Show a QR code in person"
+msgstr "対面で QR コードを見せる"
+
+msgid "It works for 7 days and for the first person who opens it."
+msgstr "有効期間は 7 日で、最初に開いた人だけが使えます。"
+
+msgid "With a permanent code"
+msgstr "固定コード付き"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "相手がコードを読み取り、「追加」を押します。あなたの操作は不要です。"
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "この鍵の所有者はまだ確認されていません。"
+
+#. runtime
+msgid "came by one link — which of them is your person?"
+msgstr "が同じリンクで来ました。どちらがあなたの相手ですか？"
+
+#. runtime
+msgid "The wallet is still checking the time on the Grin network. Try again in a minute."
+msgstr "Grin ネットワークの時刻を確認中です。1 分後にもう一度お試しください。"
+
+#. runtime
+msgid "There are too many open links. Wait for one to be used."
+msgstr "未使用のリンクが多すぎます。どれかが使われるまでお待ちください。"
+
+#. runtime
+msgid "Could not make a link. Check Nostr in the connection settings."
+msgstr "リンクを作成できませんでした。接続設定で Nostr を確認してください。"
+
+#. runtime
+msgid "Someone"
+msgstr "誰か"
+
+#. runtime
+msgid "The answer was not saved. Try again."
+msgstr "回答を保存できませんでした。もう一度お試しください。"
+
+#. runtime
+msgid "Done: you can write and pay each other."
+msgstr "完了：互いにメッセージと支払いができます。"
+
+#. runtime
+msgid "Contact added. As soon as this person is online, you can pay each other. You have nothing more to do."
+msgstr "連絡先を追加しました。相手がオンラインになれば、互いに支払いができます。これ以上の操作は不要です。"
+
+#. runtime
+msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "カードを発行できませんでした。確認済みの時刻と選択したチャネルを確認してください。名前を短くするか、リレーを減らしてください。"
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "リンク、QR コード、または全員向けのカード"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "このリンクで多くの人が来ました。リンクが公開されています。相手のために新しいリンクを作成してください。"

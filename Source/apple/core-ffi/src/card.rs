@@ -29,6 +29,7 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             Ok(json!(link))
         }
         "mine" => mine(said()?, flag(args, "public")).ok_or("card_unavailable"),
+        "given" => Ok(given(said()?).ok_or("card_unavailable")?),
         "people" => people(said()?).ok_or("card_unreadable"),
         "routes" => routes(said()?, text(args, "id")?).ok_or("card_unreadable"),
         "requests" => Ok(requests(said()?)),
@@ -175,6 +176,18 @@ fn mine(card: &Value, public: bool) -> Option<Value> {
     Some(out)
 }
 
+/// `host.contact_v2.share`: the owner's card with a code for one person, or what
+/// stands between the owner and a card.
+fn given(answer: &Value) -> Option<Value> {
+    let state = answer.get("state")?.as_str()?;
+    if state != "ready" { return Some(json!({ "state": if matches!(state, "name" | "off" | "time" | "full") { state } else { "unavailable" } })); }
+    let link = answer.get("link")?.as_str()?;
+    let (body, code) = link.strip_prefix(PREFIX)?.split_once("&i=")?;
+    let url = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    (url(body) && url(code) && code.len() == 22 && body.len() <= 555 && link.len() <= LINK_MAX)
+        .then(|| json!({ "state": "ready", "link": link, "lasts": answer.get("lasts").and_then(Value::as_u64).unwrap_or(0) }))
+}
+
 fn person(row: &Value) -> Option<Value> {
     let serial = row.get("serial")?.as_str()?;
     if serial.parse::<u64>().ok()?.to_string() != serial { return None; }
@@ -218,7 +231,18 @@ fn requests(status: &Value) -> Value {
         "state": row.get("state")?.as_str().filter(|state| matches!(*state, "queued" | "sent" | "accepted"))? }))).collect();
     let cards: Vec<Value> = list(status, "introductions").iter().take(16).filter_map(|row| Some(json!({ "id": id(row)?,
         "reply": flag(row, "reply"), "name": name(row.get("name")?)?.text }))).collect();
+    let line_of = |value: &Value| Some(foreign_line(value.as_str()?, 40).text).filter(|name| !name.trim().is_empty());
+    // those who came by the owner's own link; an answer to the owner's request is no news
+    let welcomed: Vec<Value> = list(status, "welcomed").iter().take(16).filter(|row| flag(row, "invited")).filter_map(|row| Some(json!({
+        "key": key(row, "key")?, "name": line_of(row.get("name")?)? }))).collect();
+    let doubts: Vec<Value> = list(status, "doubts").iter().take(16).filter_map(|row| {
+        let people = row.get("people")?.as_array()?.iter()
+            .map(|one| Some(json!({ "key": key(one, "key")?, "name": one.get("name").and_then(line_of) }))).collect::<Option<Vec<_>>>()?;
+        (people.len() > 1).then_some(())?;
+        Some(json!({ "id": id(row)?, "people": people, "many": flag(row, "many") }))
+    }).collect();
     json!({
+        "welcomed": welcomed, "doubts": doubts,
         "ready": flag(status, "ready"), "mode": status.get("mode").and_then(Value::as_str).filter(|mode| matches!(*mode, "any" | "card" | "off")),
         "incoming": incoming, "outgoing": outgoing, "introductions": cards,
         "blocked": list(status, "blocked").iter().filter_map(peer).collect::<Vec<_>>(),
@@ -306,6 +330,33 @@ mod tests {
         }
         assert_eq!(ask_mine(&json!({ "state": "missing", "mode": "card", "upgrade_required": false }), false)?["state"], "missing");
         Ok(())
+    }
+
+    #[test]
+    fn a_link_for_one_person_is_shown_only_with_its_code() -> Result<(), &'static str> {
+        let given = |answer: Value| ask("card.given", json!({ "answer": answer }));
+        let link = format!("{PREFIX}abc&i={}", "x".repeat(22));
+        assert_eq!(given(json!({ "state": "ready", "link": link, "lasts": 600 }))?, json!({ "state": "ready", "link": link, "lasts": 600 }));
+        for bad in [format!("{PREFIX}abc"), format!("{PREFIX}abc&i=x"), format!("https://a/{link}"), format!("{PREFIX}a b&i={}", "x".repeat(22))] {
+            assert_eq!(given(json!({ "state": "ready", "link": bad })), Err("card_unavailable"));
+        }
+        for (state, said) in [("name", "name"), ("off", "off"), ("time", "time"), ("full", "full"), ("of tomorrow", "unavailable")] {
+            assert_eq!(given(json!({ "state": state }))?["state"], said);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn those_who_came_and_those_in_doubt_are_named_plainly() {
+        let read = requests(&json!({
+            "welcomed": [{ "key": "a1".repeat(32), "name": "Bo\u{202e}ris", "invited": true }, { "key": "a1".repeat(32), "name": "Anna", "invited": false }, { "key": "x", "name": "C", "invited": true }],
+            "doubts": [{ "id": "cd".repeat(16), "people": [{ "key": "a1".repeat(32), "name": "Boris" }, { "key": "b2".repeat(32), "name": null }] },
+                { "id": "ce".repeat(16), "people": [{ "key": "a1".repeat(32), "name": "Alone" }] }, { "id": "x" }],
+        }));
+        assert_eq!(read["welcomed"].as_array().map(Vec::len), Some(1));
+        assert!(!read["welcomed"][0]["name"].as_str().unwrap_or("\u{202e}").contains('\u{202e}'));
+        assert_eq!(read["doubts"], json!([{ "id": "cd".repeat(16), "many": false,
+            "people": [{ "key": "a1".repeat(32), "name": "Boris" }, { "key": "b2".repeat(32), "name": null }] }]));
     }
 
     #[test]

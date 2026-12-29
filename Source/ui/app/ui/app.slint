@@ -22,6 +22,7 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } from "connection.slint";
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
+import { Meet, MeetSheet, Newcomer, Trust } from "meet.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -55,7 +56,7 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { Meet, Newcomer, ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -336,15 +337,12 @@ export component App inherits Window {
     }
     in property <[string]> contact-v2-inbox;
     in property <int> contact-v2-incoming;
-    in property <string> contact-v2-own;
-    // the wallet's own card for the one it answers: "", "loading", "ready", "missing"
-    in property <string> contact-v2-own-state;
+    in property <bool> contact-v2-ask-name;
     // the saved record is the same person's Nostr contact alone: the card completes it
     in property <bool> contact-v2-same;
     callback contact-v2-add(string, string, bool);
     in property <string> contact-v2-result;
     callback contact-v2-read(int);
-    callback contact-v2-prepare(string);
     callback contact-v2-mail(string, string, bool, bool, bool, bool);
     pure callback contact-card-link(string, string, string) -> string;
     // the journal under a filter: whether this line is the first seen one of its day
@@ -856,7 +854,7 @@ export component App inherits Window {
     // What is never captured, whatever the owner allowed: the page of the
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
-    out property <bool> secret-on-screen: root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
+    out property <bool> secret-on-screen: Meet.open || root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
@@ -2152,15 +2150,12 @@ export component App inherits Window {
             saved: root.contact-v2-saved;
             incoming: root.contact-v2-incoming;
             revision: root.contact-v2-revision;
-            own: root.contact-v2-own;
+            ask-name: root.contact-v2-ask-name;
             result: root.contact-v2-result;
-            prepare(link) => { root.contact-v2-prepare(link); }
             legacy: root.contact-v2-legacy;
             same: root.contact-v2-same;
-            own-state: root.contact-v2-own-state;
-            add(pw, code, send) => { root.contact-v2-add(pw, code, send); }
-            make-card => { if !root.sheet-busy { root.finish-sheet(); root.sheet = 23; } }
-            mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
+            add(name, code, send) => { root.contact-v2-add(name, code, send); }
+            mail(pw, name, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, name, send, upgrade, decline, merge); }
             save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
             close => { root.finish-sheet(); }
         }
@@ -2270,6 +2265,9 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
             wallet-name: root.wallet-name;
             alias: root.contact-edit-name;
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
+            wallet-name: root.wallet-name;
         }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen

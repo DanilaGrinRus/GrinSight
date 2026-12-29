@@ -78,6 +78,8 @@ pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Va
     })?;
     let marked = answer.as_object_mut().and_then(|fields| fields.remove("marked"));
     if !confirmed {
+        // Said first: whatever fails after it, nothing is accepted by itself.
+        invoke(wallet, "host.chat_requests", json!({"action":"unproved","person":hex::encode(id)}))?;
         // The words differ: the owner's earlier check of the working contact
         // does not keep the mark alive.
         for key in marked.iter().filter_map(Value::as_array).flatten() {

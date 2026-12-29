@@ -89,6 +89,11 @@ pub(super) fn show(
             return Ok(out);
         }
         Err(_) => {
+            // all but the I2P address is as the card says; that one cannot be read now
+            let mut rest = c.clone();
+            let asleep = rest.i2p.take().is_some()
+                && relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, &rest, &r)) == Ok(true);
+            fields.insert("only_i2p_unknown".into(), json!(asleep));
             fields.insert("state".into(), json!("unavailable"));
             return Ok(out);
         }
@@ -148,8 +153,8 @@ pub(super) fn show(
 /// What stands between the owner and a card to give.
 pub(super) enum Mine {
     Ready(Card),
-    /// "name": nobody has said yet how to sign it. "off": requests are not let
-    /// in. "time": the wallet does not know the time yet. Or a state of `show`.
+    /// "name": nobody has said yet how to sign it. "time": the wallet does not
+    /// know the time yet. Or a state of `show`.
     Not(String),
 }
 
@@ -158,13 +163,11 @@ pub(super) enum Mine {
 /// goes in only where the owner has put it: it tells when they are online.
 pub(super) fn mine(host: &Host, wallet: &OpenWallet, name: Option<&str>) -> Result<Mine> {
     let shown = show(host, wallet, true, None)?;
-    if shown.get("mode").and_then(Value::as_str) == Some("off") {
-        return Ok(Mine::Not("off".into()));
-    }
     let state = shown.get("state").and_then(Value::as_str).ok_or("presentation")?;
     let said = |field: &str| shown.get(field).and_then(Value::as_bool) == Some(true);
     let (name, grin, i2p) = match state {
         "ready" => return saved(wallet).map(Mine::Ready),
+        "unavailable" if said("only_i2p_unknown") => return saved(wallet).map(Mine::Ready),
         "changed" => (shown.get("name").and_then(Value::as_str).ok_or("presentation")?, said("include_grin"), said("include_i2p")),
         "missing" => match name {
             Some(name) => (name, true, false),
@@ -193,6 +196,10 @@ fn saved(wallet: &OpenWallet) -> Result<Card> {
 /// The owner's card with a new code for one person. Each call is another
 /// person: the same link given to two would make each doubt the other.
 pub(super) fn share(host: &Host, wallet: &OpenWallet, purpose: super::super::Mark, name: Option<&str>) -> Result<Value> {
+    let requests = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
+    if requests.get("mode").and_then(Value::as_str) == Some("off") {
+        return Ok(json!({"state":"off"}));
+    }
     let card = match mine(host, wallet, name)? {
         Mine::Ready(card) => card,
         Mine::Not(state) => return Ok(json!({"state":state})),

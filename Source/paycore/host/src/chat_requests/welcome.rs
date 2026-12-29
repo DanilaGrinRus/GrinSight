@@ -25,14 +25,22 @@ pub(super) struct Proved {
     pub(super) told: bool,
 }
 
+impl Proved {
+    pub(super) fn is(&self, person: &Key) -> bool { self.person == *person }
+}
+
 impl Saved {
     /// Written last, after the person is in the book and among the contacts:
     /// cut off before, the wallet has a contact with no proof, never a proof
     /// with nobody behind it.
-    fn prove(&mut self, card: &Card, (code, mark): (String, Mark)) {
+    pub(super) fn prove(&mut self, card: &Card, (code, mark): (String, Mark)) {
         let c = card.channels();
-        let held = self.separate.iter().filter(|s| s.handle == code)
-            .any(|s| s.personal.as_ref().is_some_and(|p| p.second.is_some() && !p.settled));
+        let held = match self.personal(&code) {
+            Some(p) => p.doubtful(),
+            None if code.is_empty() => false,
+            // The code was revoked while its person waited: it proves nothing.
+            None => return self.unprove(|p| p.person == card.id()),
+        };
         self.proved.retain(|p| p.person != card.id());
         if self.proved.len() >= MAX_PROVED {
             self.proved.remove(0);
@@ -41,6 +49,14 @@ impl Saved {
             person: card.id(), keys: [c.nostr, c.signing], address: c.grin, mark, code,
             name: c.name.clone(), held, told: false,
         });
+    }
+
+    fn personal(&self, code: &str) -> Option<&Personal> {
+        self.separate.iter().find(|c| !code.is_empty() && c.handle == code)?.personal.as_ref()
+    }
+
+    pub(super) fn unprove(&mut self, gone: impl Fn(&Proved) -> bool) {
+        self.proved.retain(|p| !gone(p));
     }
 
     pub(super) fn hold(&mut self, code: &str) {
@@ -65,62 +81,77 @@ impl Saved {
         })).collect()
     }
 
-    /// The codes two people came with, for the owner to say whose each was.
+    /// The codes several people came with, for the owner to say whose each was.
     pub(super) fn doubts(&self, net: Network) -> Vec<Value> {
-        let named = |peer: Option<Key>| peer.and_then(|peer| {
-            self.items.iter().find(|i| i.peer == peer && i.phase == Phase::Incoming)
-                .map(|i| (i.handle.clone(), i.packet.intro(net, peer)
-                    .map_or_else(|| i.name.clone(), |event| event.sender().channels().name.clone())))
-        });
+        let named = |peer: &Key| self.items.iter().find(|i| i.peer == *peer && i.phase == Phase::Incoming)
+            .map(|i| i.packet.intro(net, *peer).map_or_else(|| i.name.clone(), |event| event.sender().channels().name.clone()))
+            .or_else(|| self.proved.iter().find(|p| p.keys[0] == *peer).map(|p| p.name.clone()));
         self.separate.iter().filter_map(|c| {
-            let p = c.personal.as_ref().filter(|p| p.second.is_some() && !p.settled)?;
-            let first = self.proved.iter().find(|p| p.code == c.handle);
-            Some(json!({
-                "id":c.handle, "how":p.purpose,
-                "first":{
-                    "key":p.first.map(hex::encode),
-                    "name":first.map(|p| p.name.clone()).or_else(|| named(p.first).map(|(_, name)| name)),
-                },
-                "second":{ "key":p.second.map(hex::encode), "name":named(p.second).map(|(_, name)| name) },
-            }))
+            let p = c.personal.as_ref().filter(|p| p.doubtful())?;
+            let people: Vec<Value> = p.came.iter().map(|key| json!({"key":hex::encode(key),"name":named(key)})).collect();
+            Some(json!({"id":c.handle, "how":p.purpose, "people":people, "many":p.came.len() >= personal::MANY}))
         }).collect()
     }
 
-    /// The owner says who the code was made for.
-    pub(super) fn whose(&mut self, id: &str, who: &str) -> Result<(), HostFail> {
+    /// The owner says who the code was made for: the key of one who came by it,
+    /// or "nobody". `shown`: how many were on the screen. One who came since
+    /// then has not been answered about.
+    pub(super) fn whose(&mut self, id: &str, who: &str, shown: Option<u64>) -> Result<(), HostFail> {
         let card = self.separate.iter_mut().find(|c| c.handle == id).ok_or_else(|| bad_params("id"))?;
-        let p = card.personal.as_mut().filter(|p| p.second.is_some() && !p.settled).ok_or_else(|| bad_params("id"))?;
-        let (first, second, mark) = (p.first, p.second, p.purpose);
-        let waiting = |i: &&mut Item, peer: Option<Key>| Some(i.peer) == peer && i.phase == Phase::Incoming;
-        match who {
-            "first" => {
-                for p in self.proved.iter_mut().filter(|p| p.code == id) { p.held = false; }
-                if let Some(item) = self.items.iter_mut().find(|i| waiting(i, second)) { item.close(); }
-            }
-            "second" | "neither" => {
-                if who == "second" {
-                    let item = self.items.iter_mut().find(|i| waiting(i, second)).ok_or_else(|| bad_params("gone"))?;
-                    item.proof = Some((id.to_owned(), mark));
-                }
-                // The first stays a contact, if already one, and proves nothing.
-                self.proved.retain(|p| p.code != id);
-                if let Some(item) = self.items.iter_mut().find(|i| waiting(i, first)) { item.proof = None; }
-            }
-            _ => return Err(bad_params("who")),
+        let p = card.personal.as_mut().filter(|p| p.doubtful()).ok_or_else(|| bad_params("id"))?;
+        if shown.and_then(|n| usize::try_from(n).ok()) != Some(p.came.len()) {
+            return Err(bad_params("more people came"));
         }
-        p.settled = true;
+        let chosen = match who {
+            "nobody" => None,
+            // A code that was published is nobody's.
+            _ if p.came.len() >= personal::MANY => return Err(bad_params("who")),
+            who => Some(p.came.iter().copied().find(|key| hex::encode(key) == who).ok_or_else(|| bad_params("who"))?),
+        };
+        let mark = p.purpose;
+        let waiting = |i: &Item, peer: &Key| i.peer == *peer && i.phase == Phase::Incoming;
+        if let Some(key) = &chosen {
+            if self.proved.iter().any(|p| p.code == id && p.keys[0] == *key) {
+                for p in self.proved.iter_mut().filter(|p| p.code == id) { p.held = false; }
+            } else {
+                let item = self.items.iter_mut().find(|i| waiting(i, key)).ok_or_else(|| bad_params("gone"))?;
+                item.proof = Some((id.to_owned(), mark));
+            }
+        }
+        // The others prove nothing. One who is a contact already stays one; where
+        // the person is found, the rest are not asked about any more.
+        self.proved.retain(|p| p.code != id || Some(p.keys[0]) == chosen);
+        for item in self.items.iter_mut().filter(|i| p.came.iter().any(|key| waiting(i, key) && Some(*key) != chosen)) {
+            item.proof = None;
+            if chosen.is_some() { item.close(); }
+        }
+        p.settled = p.came.len();
         Ok(())
     }
 
     /// Whom the wallet takes by itself.
     fn expected(&self) -> Vec<Item> {
         self.items.iter()
-            .filter(|i| i.phase == Phase::Incoming && i.packet.v2() && (i.packet.accept || i.proof.is_some()))
+            .filter(|i| i.phase == Phase::Incoming && i.packet.v2())
+            // a request: by a code that is still ours; an answer: to the owner's own request
+            .filter(|i| i.packet.accept || i.proof.as_ref().is_some_and(|(code, _)| self.personal(code).is_some()))
             .cloned().collect()
     }
 }
 
 impl Service {
+    /// The owner compared the words with this contact, and they differ.
+    pub fn differs(&mut self, bridge: &mut HostBridge, key: &str, now: u64) -> Result<(), HostFail> {
+        if !self.refresh(bridge, now)? { return Ok(()); }
+        let person = hex::decode(key).ok().and_then(|key| <Key>::try_from(key).ok())
+            .map(|key| (key, bridge.person_id(&key)));
+        let Some((key, person)) = person else { return Ok(()) };
+        let mut draft = self.state()?.clone();
+        draft.unprove(|p| p.keys.contains(&key) || Some(p.person) == person);
+        if draft.proved.len() != self.state()?.proved.len() { self.save(draft)?; }
+        self.apply(bridge)
+    }
+
     pub(super) fn apply(&self, bridge: &mut HostBridge) -> Result<(), HostFail> {
         let state = self.state()?;
         bridge.set_blocked_chat(&state.blocked_chat);
@@ -136,13 +167,18 @@ impl Service {
         }
         let Some(state) = &self.saved else { return };
         // A contact the owner has removed is not proved when it comes back.
-        let gone = |p: &Proved| !p.keys.iter().any(|key| bridge.core().has_contact(key));
+        // Neither is one on hold whose code was revoked with the question about it.
+        let codes: BTreeSet<&str> = state.separate.iter().map(|c| c.handle.as_str()).collect();
+        let gone = |p: &Proved| !p.keys.iter().any(|key| bridge.core().has_contact(key)) || (p.held && !codes.contains(p.code.as_str()));
         if state.proved.iter().any(gone) {
             let mut draft = state.clone();
-            draft.proved.retain(|p| !gone(p));
+            draft.unprove(gone);
             if self.save(draft).is_err() { return; }
         }
-        let expected = self.saved.as_ref().map(Saved::expected).unwrap_or_default();
+        let mut expected = self.saved.as_ref().map(Saved::expected).unwrap_or_default();
+        // Whoever the owner has added and removed since does not come back by
+        // answering: the reply waits among the requests like a stranger's.
+        expected.retain(|i| !i.packet.accept || bridge.core().has_contact(&i.peer));
         if expected.is_empty() || !access.open() {
             return;
         }

@@ -94,8 +94,8 @@ pub(super) fn introduce(host: &Host, wallet: &OpenWallet, link: &str, own_link: 
         outgoing(draft, id, peer.id())?.ok_or("outgoing request")
     };
     let item = match password {
-        Some(password) => super::super::vault::with_lease(
-            &wallet.lease, password.0.as_bytes(), host.setup.kdf_min_log_n, session, false, ask),
+        Some(password) => super::super::vault::with_display(
+            &wallet.lease, password.0.as_bytes(), host.setup.kdf_min_log_n, session, false, Some(&wallet.contact_display), ask),
         None => super::super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, ask),
     }?;
     submit(wallet, item, &code, "")
@@ -156,6 +156,10 @@ pub(crate) fn by_itself(
     access: &super::super::Access, bridge: &mut crate::session::HostBridge, bytes: &[u8], sender: Key,
 ) -> Result<Option<String>> {
     let event = Introduction::envelope(bytes, access.session.0, sender)?;
+    let contacts = bridge.core().contacts();
+    if contacts.len() >= fly_paycore_wallet::MAX_CONTACTS && !contacts.iter().any(|c| c.key == event.sender().channels().nostr) {
+        return Err("the address book is full");
+    }
     let (response, _, open) = access.change(bridge, None, |keys, draft, bridge| {
         let own = if event.is_reply() { None } else { Some(shared_card(draft, keys, bridge)?) };
         let known = connect::known(draft, event.sender())?;
@@ -238,5 +242,11 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
     } else {
         close()?;
     }
-    connect::finish(wallet, json!({"accepted":true,"address_behind":behind}), open.then_some(sender_card))
+    let link = sender_card.link();
+    let answer = connect::finish(wallet, json!({"accepted":true,"address_behind":behind}), open.then_some(sender_card))?;
+    if answer.get("connected").and_then(Value::as_bool) == Some(true) {
+        // Without it the person is a contact like any other: no reason to say it failed.
+        let _ = invoke(wallet, "host.contact_mail", json!({"action":"proved","id":p.id,"link":link}));
+    }
+    Ok(answer)
 }

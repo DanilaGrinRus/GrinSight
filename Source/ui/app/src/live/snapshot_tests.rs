@@ -1162,6 +1162,7 @@ fn nothing_prepared_is_left_without_a_way_out() {
         Some(Wait::Incoming(_)) => "incoming",
         Some(Wait::Unsent(_)) => "unsent",
         Some(Wait::Card { .. }) => "card",
+        Some(Wait::Doubt { .. }) => "doubt",
         Some(Wait::Point(_)) => "point",
         Some(Wait::KernelHistory { .. }) => "kernel history",
     };

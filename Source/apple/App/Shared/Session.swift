@@ -23,6 +23,10 @@ final class Session {
         case card(String, Requests.Introduction?)
         case plainCard(PlainCard)
         case myCard
+        /// Giving oneself to a person.
+        case meet
+        /// Several people came by one link.
+        case doubt(Requests.Doubt)
         case requests
         /// People saved by a signed card.
         case people
@@ -55,6 +59,8 @@ final class Session {
             case .card(let link, let introduction): return "card:" + (introduction?.id ?? link)
             case .plainCard(let card): return "plain:" + card.key
             case .myCard: return "my card"
+            case .meet: return "meet"
+            case .doubt(let doubt): return "doubt:" + doubt.id
             case .requests: return "requests"
             case .people: return "people"
             case .move: return "move"

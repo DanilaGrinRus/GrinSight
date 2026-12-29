@@ -20,6 +20,15 @@
 - **Файл нельзя сохранить в папку самого кошелька.** Файл с неудачным именем мог помешать кошельку открыться.
 - Усилены проверки данных, которые приходят от узлов сети.
 
+### Люди
+
+- **Добавить человека — одно нажатие, без пароля и без сверки слов.** «Поделиться собой» даёт ссылку на одного человека, на 7 дней, или QR с экрана, на 10 минут. Он нажимает «Добавить», у вас он появляется сам. Одновременно быть в сети не нужно.
+- **Платежи от него принимаются без вопроса**, если включён автоприём. Так будет, пока ключ и адрес те же, что были проверены.
+- **Кошелёк говорит, откуда знает человека:** «Проверен при встрече», «Проверен по ссылке», «Данные совпадают» или «Шесть слов совпали». «Проверен при встрече» видит тот, кто показывал экран.
+- **Если по ссылке пришёл кто-то ещё**, автоприём останавливается, и кошелёк спрашивает, кто из них ваш человек.
+- **Чего это не ловит:** если посредник подменил саму ссылку, кошелёк не заметит. От этого защищает встреча или сравнение шести слов голосом: оно осталось в карточке человека.
+- Для сайта и доски остаётся визитка с постоянным кодом. По ней каждого вы принимаете сами.
+
 ### Точка цепи
 
 - **Одна точка вместо четырёх файлов.** `base.gszkr` доказывает заголовки, ядра, непотраченные монеты и их баланс до своего блока. Она сделана на исправленной RISC Zero 3.2.0.
@@ -61,7 +70,7 @@
 
 ### Обновление
 
-Профиль 0.6.6 открывается, деньги, история и контакты те же. При первом запуске кошелёк заново проверяет заголовки и сверяет монеты с новой точкой; пока это идёт, платить нельзя. Открывать профиль 0.6.7 в 0.6.6 мы не проверяли. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
+Профиль 0.6.6 открывается, деньги, история и контакты те же. При первом запуске кошелёк заново проверяет заголовки и сверяет монеты с новой точкой; пока это идёт, платить нельзя. При первом входе профиль получает книгу контактов, поэтому вход один раз дольше обычного. Профиль без вернувшейся монеты и после этого открывается в 0.6.6, но выданные там и здесь личные ссылки перестают действовать, а уровни «по ссылке» и «при встрече» пропадают. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
 
 ### Проверка и ограничения
 
@@ -89,6 +98,15 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **A cancelled receipt does not answer again**, and a reply still on its way over Nostr is stopped.
 - **A file cannot be saved into the wallet's own folder.** With an unlucky name it could keep the wallet from opening.
 - Data that comes from nodes of the network is checked more strictly.
+
+### People
+
+- **One press adds a person, with no password and no words to compare.** “Share your contact” gives a link for one person, good for 7 days, or a QR code on the screen, good for 10 minutes. They press “Add”, and they appear in your wallet by themselves. You need not be online at the same time.
+- **Their payments are accepted without a question** if automatic receiving is on. This holds while the key and the address are the ones that were checked.
+- **The wallet says how it knows a person:** “Verified in person”, “Verified by link”, “Details match” or “Six words match”. “Verified in person” is seen by the one who showed the screen.
+- **If somebody else comes by the link**, automatic receiving stops and the wallet asks which of them is your person.
+- **What this does not catch:** if a go-between replaced the link itself, the wallet will not notice. Meeting in person or comparing the six words by voice protects from that; the comparison is still on the person's page.
+- For a website or the board there is still a card with a permanent code. You let in each person yourself.
 
 ### The point of the chain
 
@@ -131,7 +149,7 @@ There are packages for Apple silicon and for Intel, and both need macOS 26. For 
 
 ### Updating
 
-A 0.6.6 profile opens with the same money, history and contacts. At the first start the wallet checks the headers again and compares the coins with the new point; until that is done it cannot pay. We have not tried opening a 0.6.7 profile in 0.6.6. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
+A 0.6.6 profile opens with the same money, history and contacts. At the first start the wallet checks the headers again and compares the coins with the new point; until that is done it cannot pay. The first unlock gives the profile its book of contacts, so once it takes longer than usual. A profile without a coin that has come back still opens in 0.6.6 afterwards, but personal links given out stop working and the levels “by link” and “in person” are gone. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
 
 ### Checks and limits
 

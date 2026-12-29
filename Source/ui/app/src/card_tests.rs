@@ -257,6 +257,12 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
     app.set_phone_tab(3);
     screen.paint(360);
     button(&app, "Show the card and its QR code")?.invoke_accessible_default_action();
+    // the button asks first whom the contact is for; the card for everyone is one step further
+    let meet = app.global::<crate::ui::Meet>();
+    assert!(meet.get_open() && meet.get_view() == 0 && app.get_sheet() == 0);
+    screen.paint(360);
+    button(&app, "A card for everyone")?.invoke_accessible_default_action();
+    assert!(!meet.get_open());
     screen.paint(360);
     button(&app, "QR code to a file")?;
     button(&app, "To a file")?.invoke_accessible_default_action();
@@ -431,7 +437,7 @@ fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(),
     assert_eq!(checked(grin), Some(false));
     for relay in relays { assert_eq!(checked(relay), Some(false)); }
     checkbox(relays[1]).checked()?.invoke_accessible_default_action();
-    button(&app, "Show in person")?.invoke_accessible_default_action();
+    button(&app, "With a permanent code")?.invoke_accessible_default_action();
     screen.paint(360);
     for name in [i2p, grin, relays[1]] {
         assert_eq!(checked(name), Some(true));
@@ -441,7 +447,7 @@ fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(),
     screen.paint(360);
     assert_eq!(checked(relays[1]), Some(true));
     assert_eq!(checked(i2p), None);
-    button(&app, "Show in person")?.invoke_accessible_default_action();
+    button(&app, "With a permanent code")?.invoke_accessible_default_action();
     mailbox.set_i2p_state("starting".into());
     screen.paint(360);
     mailbox.set_i2p_state("ready".into());
@@ -545,7 +551,7 @@ fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box
     app.set_contact_v2_upgrade(true);
     app.set_nostr_on(false);
     screen.paint(360);
-    button(&app,"Show signed details")?.invoke_accessible_default_action();
+    button(&app,"Details")?.invoke_accessible_default_action();
     screen.paint(360);
     button(&app,"Hide details")?;
     assert_eq!(writes.get(),0);
@@ -568,16 +574,21 @@ fn a_card_from_a_link_is_added_with_one_button() -> Result<(), Box<dyn std::erro
         app.set_contact_v2_name("Ana".into());
         app.set_contact_v2_invite(true);
         app.set_contact_v2_open(true);
-        // the own card is still being read: the button must not send silently without it
-        app.set_contact_v2_own_state("loading".into());
         screen.paint(width);
-        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
-        app.set_contact_v2_own_state("ready".into());
-        app.set_contact_v2_own("My card".into());
+        // one press, no password; the own card goes back unless the owner says otherwise
+        button(&app, "Add")?.invoke_accessible_default_action();
+        assert_eq!(added.borrow_mut().pop(), Some((String::new(), String::new(), true)));
+        button(&app, "Details")?.invoke_accessible_default_action();
         screen.paint(width);
-        // sending the own card needs the password
-        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
         ElementHandle::find_by_accessible_label(&app, "Send my card back").next().checked()?.invoke_accessible_default_action();
+        screen.paint(width);
+        // the name is asked where no card says it yet
+        app.set_contact_v2_ask_name(true);
+        app.global::<crate::ui::ChatRequests>().on_valid_sender(|name| !name.trim().is_empty());
+        app.global::<crate::ui::Settings>().set_card_name("".into());
+        screen.paint(width);
+        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
+        app.set_contact_v2_ask_name(false);
         screen.paint(width);
         assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(true));
         // a card the wallet refuses is never added
@@ -591,9 +602,12 @@ fn a_card_from_a_link_is_added_with_one_button() -> Result<(), Box<dyn std::erro
         // a request: the same window, and it can be declined
         app.set_contact_v2_incoming(1);
         screen.paint(width);
+        let declined = Rc::new(RefCell::new(Vec::new()));
+        let log = declined.clone();
+        app.on_contact_v2_mail(move |_, _, _, _, decline, _| log.borrow_mut().push(decline));
         button(&app, "Decline")?.invoke_accessible_default_action();
-        screen.paint(width);
-        button(&app, "Decline request")?;
+        button(&app, "Accept")?.invoke_accessible_default_action();
+        assert_eq!(*declined.borrow(), [true, false]);
         app.hide()?;
     }
     Ok(())
@@ -617,6 +631,12 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     app.set_phone_tab(3);
     screen.paint(360);
     button(&app, "Show the card and its QR code")?.invoke_accessible_default_action();
+    // the button asks first whom the contact is for; the card for everyone is one step further
+    let meet = app.global::<crate::ui::Meet>();
+    assert!(meet.get_open() && meet.get_view() == 0 && app.get_sheet() == 0);
+    screen.paint(360);
+    button(&app, "A card for everyone")?.invoke_accessible_default_action();
+    assert!(!meet.get_open());
     assert_eq!(app.get_sheet(), 23);
     screen.paint(360);
     button(&app, "Copy the card")?.invoke_accessible_default_action();

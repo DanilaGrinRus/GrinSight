@@ -74,8 +74,10 @@ enum Admission {
     Open,
     /// The code, and what the first answer to it proves.
     Separate(usize, Option<Mark>),
-    /// A second person with the one-time code of another.
-    Second(usize),
+    /// One more person with the one-time code of another.
+    Another(usize),
+    /// The same, written down already.
+    Told,
 }
 
 impl CardLimit {
@@ -251,7 +253,7 @@ impl Saved {
             used: 0,
             personal: None,
         };
-        self.make_room()?;
+        self.make_room(crate::connection::local_seconds())?;
         let issued = json!({"id":card.handle,"code":card.code});
         self.separate.push(card);
         Ok(issued)
@@ -345,9 +347,13 @@ impl Saved {
     fn waits_for_room(&self, net: Network, (from, text): &Invitation, now: u64) -> bool {
         let makes_room = self.mode == Mode::Any
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
-        !makes_room && self.crowded() && *from != self.owner && !self.blocked.contains(from)
+        self.crowded() && *from != self.owner && !self.blocked.contains(from)
             && !self.items.iter().any(|i| i.peer == *from && !i.outbound())
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && p.admits(self, net, *from, now).is_some())
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && match p.admits(self, net, *from, now) {
+                // one with a code has no other's place to take: it waits for a free one
+                Some(admission) => !makes_room || !matches!(admission, Admission::Open),
+                None => false,
+            })
     }
 
     /// Takes the packets in their order; those there is no room for go to
@@ -403,6 +409,18 @@ impl Saved {
             item.phase = Phase::Completing;
             return Some(());
         }
+        // Told before anything else: a full list must not hide that a code made
+        // for one is in other hands.
+        let another = match p.admits(self, net, from, now) {
+            Some(Admission::Another(index)) if p.at >= self.since => {
+                let card = self.separate.get_mut(index)?;
+                card.personal.as_mut()?.came(from);
+                let code = card.handle.clone();
+                self.hold(&code);
+                true
+            }
+            _ => false,
+        };
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
         let crowded = self.crowded();
@@ -412,12 +430,12 @@ impl Saved {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
         {
-            return None;
+            return another.then_some(());
         }
-        let admission = p.admits(self, net, from, now)?;
+        let admission = if another { Admission::Told } else { p.admits(self, net, from, now)? };
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
-            return None;
+            return another.then_some(());
         }
         let displaced = if open && (crowded || self.items.len() >= MAX_OPEN_ITEMS) {
             Some(self.displaceable(now)?)
@@ -434,16 +452,11 @@ impl Saved {
             // A code that admits nobody does not mark the request as invited:
             // it gives its place to a new one like any other.
             Admission::Open => p.tag.clear(),
-            Admission::Second(index) => {
-                let card = self.separate.get_mut(index)?;
-                card.personal.as_mut()?.second = Some(from);
-                let code = card.handle.clone();
-                self.hold(&code);
-            }
+            Admission::Told | Admission::Another(_) => (),
             Admission::Separate(index, proves) => {
                 let card = self.separate.get_mut(index)?;
                 if let Some(personal) = card.personal.as_mut() {
-                    personal.first = Some(from);
+                    personal.came(from);
                 }
                 proof = proves.map(|purpose| (card.handle.clone(), purpose));
                 if card.handle != self.presentation.handle
@@ -797,7 +810,11 @@ impl Service {
             "send" => d.send(self.net, bridge, &args, now)?,
             "issue" => issued = Some(d.issue(&args)?),
             "share" => issued = Some(d.share(&args, now)?),
-            "whose" => d.whose(field(&args, "id"), field(&args, "who"))?,
+            "whose" => d.whose(field(&args, "id"), field(&args, "who"), args.get("shown").and_then(Value::as_u64))?,
+            "unproved" => {
+                let person: Key = hex::decode(field(&args, "person")).ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("person"))?;
+                d.unprove(|p| p.is(&person));
+            }
             "welcomed" => d.proved.iter_mut().for_each(|p| p.told = true),
             "limit" => d.set_limit(&args)?,
             "mode" => {

@@ -158,6 +158,8 @@ fn payments_are_confirmed_and_cards_are_signed() -> Result<(), Box<dyn std::erro
         assert!(!said.contains("Платёж подтверждён") && !said.contains("платёж подтверждён"), "{entry}");
         if ["подпис", "Подпис", "подпиш"].iter().any(|word| said.contains(word)) {
             about_cards = about_cards.saturating_add(1);
+            // how the owner is called on their card: the owner's own words of 29.12.2026
+            if said.contains("Как вас подписать?") { continue; }
             assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос"].iter().any(|what| said.contains(what)), "{entry}");
         }
     }

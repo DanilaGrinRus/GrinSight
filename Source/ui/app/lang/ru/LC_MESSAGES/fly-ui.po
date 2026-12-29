@@ -4728,12 +4728,6 @@ msgstr "Отправить мою визитку"
 msgid "Use the former shared name «{}» for this wallet"
 msgstr "Взять прежнее общее имя «{}» для этого кошелька"
 
-msgid "Proof checkpoints"
-msgstr "Точки доказательств"
-
-msgid "Save all checkpoints"
-msgstr "Сохранить все точки"
-
 msgid "Block headers"
 msgstr "Заголовки блоков"
 
@@ -5152,9 +5146,6 @@ msgstr "Показать события"
 msgid "Compare six words"
 msgstr "Сверить шесть слов"
 
-msgid "Signature valid"
-msgstr "Подпись верна"
-
 msgid "Identity not verified"
 msgstr "Личность не сверена"
 
@@ -5170,23 +5161,14 @@ msgstr "Я согласен обновить профиль"
 msgid "Please wait…"
 msgstr "Подождите…"
 
-msgid "Decline request"
-msgstr "Отклонить запрос"
-
 msgid "Hide details"
 msgstr "Скрыть подробности"
-
-msgid "Show signed details"
-msgstr "Показать реквизиты подписи"
 
 msgid "Invitation code (if required)"
 msgstr "Код приглашения, если нужен"
 
 msgid "Existing contacts"
 msgstr "Уже в контактах"
-
-msgid "Link these contacts and compare six words again"
-msgstr "Связать эти записи и заново сверить шесть слов"
 
 msgid "Signed requests via Nostr"
 msgstr "Подписанные запросы Nostr"
@@ -5369,9 +5351,6 @@ msgstr "Не включён"
 msgid "Public keys"
 msgstr "Открытые ключи"
 
-msgid "Show in person"
-msgstr "Показать лично"
-
 msgid "This address can reveal when you are online."
 msgstr "По этому адресу можно узнать, когда вы в сети."
 
@@ -5458,9 +5437,6 @@ msgstr "В режиме «По приглашению» личная визит�
 
 msgid "Blocked contacts"
 msgstr "Заблокированные контакты"
-
-msgid "By phone or in person"
-msgstr "По телефону или при встрече"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "Для разового платежа через Tor выберите его при отправке."
@@ -6257,26 +6233,14 @@ msgstr "Платёж ждёт получателя до 7 дней."
 msgid "The relay sees your IP address."
 msgstr "Реле видит ваш IP-адрес."
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "Вы ещё не сверили с этим контактом шесть слов. Сделайте это перед крупным платежом."
-
 msgid "Continue via {}"
 msgstr "Продолжить через {}"
-
-msgid "Make my card"
-msgstr "Сделать визитку"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "Сделайте или обновите свою визитку, чтобы этот человек мог добавить вас в ответ."
 
 msgid "New card of a contact"
 msgstr "Новая визитка контакта"
 
 msgid "Send my card back"
 msgstr "Отправить в ответ мою визитку"
-
-msgid "Then you can write and pay each other."
-msgstr "Тогда вы сможете писать и платить друг другу."
 
 msgid "This completes your contact: {}"
 msgstr "Визитка дополнит ваш контакт: {}"
@@ -6652,3 +6616,141 @@ msgstr "Проверяем точку…"
 
 msgid "Ask this source"
 msgstr "Спрашивать этот источник"
+
+msgid "The code has expired."
+msgstr "Срок действия кода истёк."
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "{} — знакомство по ссылке на одного человека. Ключ и адрес принадлежат одному владельцу."
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "Отправьте эту ссылку одному человеку. Он нажмёт «Добавить», и вы сможете писать и платить друг другу."
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "Вы отключили запросы, поэтому ответить на ссылку никто не сможет."
+
+msgid "Show a new code"
+msgstr "Показать новый код"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "Отправьте в любом мессенджере. Действует 7 дней."
+
+msgid "A card for everyone"
+msgstr "Визитка для всех"
+
+msgid "Which of them is your person?"
+msgstr "Кто из них ваш человек?"
+
+msgid "Verified in person"
+msgstr "Проверен при встрече"
+
+msgid "Share your contact"
+msgstr "Поделиться собой"
+
+msgid "You can change it at any time."
+msgstr "Изменить можно в любое время."
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} получит вашу визитку: имя, ключ для сообщений и адрес Grin."
+
+msgid "{}, came second"
+msgstr "{} — второй ответ"
+
+msgid "{} left"
+msgstr "Осталось {}"
+
+msgid "By a link, in person or by six words"
+msgstr "По ссылке, при встрече или по шести словам"
+
+msgid "A link for another person"
+msgstr "Ссылка для другого человека"
+
+msgid "Payments from them are accepted without a question."
+msgstr "Платежи от этого человека принимаются без вопроса."
+
+msgid "Details match"
+msgstr "Данные совпадают"
+
+msgid "The people you share your contact with will see this name."
+msgstr "Это имя увидят люди, с которыми вы делитесь собой."
+
+msgid "Verified by link"
+msgstr "Проверен по ссылке"
+
+msgid "{} was added by your link"
+msgstr "{} — новый контакт по вашей ссылке"
+
+msgid "Contact saved."
+msgstr "Контакт сохранён."
+
+msgid "A link for one person"
+msgstr "Ссылка для одного человека"
+
+msgid "Show your screen"
+msgstr "Покажите экран"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} — знакомство при встрече, по коду с вашего экрана. Ключ и адрес принадлежат этому человеку."
+
+msgid "It works for 10 minutes."
+msgstr "Действует 10 минут."
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "Ссылка была для одного, а пришли и другие. Пока вы не ответите, платежи от контакта {} сами не принимаются."
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "Для сайта или доски. Каждого вы примете сами."
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "Для полной уверенности: по телефону или лично"
+
+msgid "None of them"
+msgstr "Никто из них"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "Ключ и адрес принадлежат одному владельцу. Кто он, кошелёк не знает."
+
+msgid "Ask your person which name they opened the link with."
+msgstr "Спросите человека, под каким именем он открыл ссылку."
+
+msgid "{}, came first"
+msgstr "{} — первый ответ"
+
+msgid "You will be able to write and pay each other."
+msgstr "Вы сможете писать и платить друг другу."
+
+msgid "How should people see you?"
+msgstr "Как вас подписать?"
+
+msgid "Join these contacts into one person"
+msgstr "Объединить эти контакты в одного человека"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "Вы сверили шесть слов с контактом {}. Ключ и адрес принадлежат этому человеку."
+
+msgid "Each person needs a link of their own."
+msgstr "Для каждого человека — своя ссылка."
+
+msgid "Copy the link"
+msgstr "Скопировать ссылку"
+
+msgid "Show a QR code in person"
+msgstr "Показать QR при встрече"
+
+msgid "It works for 7 days and for the first person who opens it."
+msgstr "Действует 7 дней и для первого, кто её откроет."
+
+msgid "With a permanent code"
+msgstr "С постоянным кодом"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "Человек снимает код и нажимает «Добавить». Вам делать ничего не нужно."
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "Кошелёк ещё не подтвердил, кому принадлежит этот ключ."
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "Ссылка, QR или визитка для всех"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "По этой ссылке пришло много людей: её опубликовали. Сделайте для своего человека новую ссылку."

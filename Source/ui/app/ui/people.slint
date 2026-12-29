@@ -8,6 +8,7 @@ import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups, GroupRow } from "groups.slint";
 import { Marketplace, BoardStart } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
+import { Meet, NewcomerCard, Trust, TrustChip } from "meet.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export struct PeopleFilter { counts: [int], contacts: [bool], groups: [bool] }
@@ -241,6 +242,7 @@ export component PeoplePage inherits Rectangle {
     in property <bool> sent;
     in property <string> error;
     in property <bool> can-write;
+    in property <bool> auto-on;
     in property <[ContactPayment]> payments;
     callback payment-action(string, int);
     callback open(int);
@@ -270,9 +272,7 @@ export component PeoplePage inherits Rectangle {
     }
     private property <bool> adding;
     private property <bool> menu-open;
-    private property <bool> verified: root.valid && ContactRoutes.rows[root.selected].fully-verified;
-    private property <string> verification: root.verified ? "✓ " + @tr("Contact verified")
-        : @tr("Contact not verified");
+    private property <int> level: root.valid ? ContactRoutes.rows[root.selected].level : 0;
     private property <bool> blocked: root.valid && ContactRoutes.rows[root.selected].blocked;
     function close-popover() { root.filters = false; root.adding = false; root.picking = false; root.menu-open = false; }
     private property <bool> picking;
@@ -291,7 +291,7 @@ export component PeoplePage inherits Rectangle {
     pure function route-info(i: int) -> string {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
         let r = ContactRoutes.rows[i];
-        let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + (r.verified ? @tr("Contact verified") : @tr("Contact not verified"));
+        let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + Trust.name(r.level);
         let stats = r.chat-stats == "" ? "" : "\n" + r.chat-stats;
         if !r.available || r.chat-down || (!r.glaux && r.route == "") {
             let status = r.reason != "" ? r.reason : (!r.available || r.chat-down) ? @tr("Unavailable") : @tr("Service not confirmed");
@@ -405,6 +405,10 @@ export component PeoplePage inherits Rectangle {
                         Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; }
                         if Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
                     }
+                    if root.tab != 2 && Meet.newcomers.length > 0: VerticalLayout {
+                        padding-bottom: 8px; spacing: 6px;
+                        for person in Meet.newcomers: NewcomerCard { who: person; }
+                    }
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
                         for g[i] in Groups.list: PersonRow {
@@ -418,9 +422,10 @@ export component PeoplePage inherits Rectangle {
                         for c[i] in root.contacts: contact-entry := PersonRow {
                             visible: self.show;
                             show: i < root.shown.contacts.length && root.shown.contacts[i];
-                            label: c.name; badge: i < ContactRoutes.rows.length && ContactRoutes.rows[i].fully-verified; initial: c.initial;
+                            label: c.name; badge: i < ContactRoutes.rows.length && ContactRoutes.rows[i].level >= 2; initial: c.initial;
                             detail: root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
-                                ? Money.display(ContactRoutes.rows[i].preview) : root.tab == 0 && c.attention ? Money.display(c.last) : ContactRoutes.channels(i);
+                                ? Money.display(ContactRoutes.rows[i].preview) : root.tab == 0 && c.attention ? Money.display(c.last)
+                                : root.tab == 1 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].level > 0 ? Trust.name(ContactRoutes.rows[i].level) : ContactRoutes.channels(i);
                             suffix: root.tab == 0 ? c.time : ""; unread: c.unread;
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
@@ -520,6 +525,7 @@ export component PeoplePage inherits Rectangle {
                         }
                         BookGroup {
                             BookRow { sign: Icons.plus; label: @tr("Add contact"); detail: @tr("Contact card, key or address"); pick => { root.open(6); } }
+                            BookRow { sign: Icons.send; label: @tr("Share your contact"); detail: @tr("A link, a QR code or a card for everyone"); pick => { Meet.show(); } }
                             BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
                             BookRow { sign: Icons.announce; label: @tr("See all published contacts"); detail: @tr("Classifieds"); pick => { root.board(); } }
                         }
@@ -560,7 +566,7 @@ export component PeoplePage inherits Rectangle {
                                 if !root.compact: VerticalLayout {
                                     alignment: center; spacing: 4px;
                                     Heading { text: root.contacts[root.selected].name; wrap: char-wrap; }
-                                    Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; font-size: 13px; }
+                                    HorizontalLayout { alignment: start; TrustChip { level: root.level; } }
                                 }
                             }
                             contact-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.menu-open = true; } }
@@ -568,7 +574,12 @@ export component PeoplePage inherits Rectangle {
                         if root.compact: VerticalLayout {
                             spacing: 4px;
                             Heading { text: root.contacts[root.selected].name; horizontal-alignment: center; wrap: char-wrap; }
-                            Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; horizontal-alignment: center; font-size: 13px; }
+                            HorizontalLayout { alignment: center; TrustChip { level: root.level; } }
+                        }
+                        VerticalLayout {
+                            spacing: 4px;
+                            trust-meaning := Muted { text: Trust.meaning(root.level, root.contacts[root.selected].name); wrap: word-wrap; }
+                            if root.level >= 2 && root.auto-on: Muted { text: @tr("Payments from them are accepted without a question."); wrap: word-wrap; }
                         }
                         HorizontalLayout {
                             spacing: 6px;
@@ -593,11 +604,6 @@ export component PeoplePage inherits Rectangle {
                                 + (!Settings.by-hand ? "" : "  " + @tr("Send") + " — " + (Settings.by-hand ? @tr("By hand") : @tr("Unavailable")));
                             wrap: word-wrap;
                         }
-                        if !root.verified: PersonRow {
-                            sign: Icons.shield; label: @tr("Compare six words"); detail: @tr("By phone or in person"); suffix: "›";
-                            chosen: true; pick => { let peer = ContactRoutes.peer(root.selected);
-                                root.compare(peer >= 0 && !ContactRoutes.rows[peer].verified ? peer : root.selected); }
-                        }
                         BookGroup {
                             channel-choice := PersonRow {
                                 multiline: true; warning: root.route-warning(root.target);
@@ -620,6 +626,11 @@ export component PeoplePage inherits Rectangle {
                             address := TextInput {
                                 visible: root.full-address; height: root.full-address ? self.preferred-height : 0px;
                                 text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text;
+                            }
+                            if root.level != 4: compare-words := PersonRow {
+                                sign: Icons.shield; label: @tr("Compare six words"); detail: @tr("If you want to be sure: by phone or in person"); suffix: "›"; multiline: true;
+                                pick => { let peer = ContactRoutes.peer(root.selected);
+                                    root.compare(peer >= 0 && !ContactRoutes.rows[peer].verified ? peer : root.selected); }
                             }
                         }
                     }
@@ -666,13 +677,14 @@ export component PeoplePage inherits Rectangle {
                     if root.filters: VerticalLayout {
                         for glyph[i] in [Icons.address-book, Icons.shield, Icons.relay, Icons.eye-off]: filter-option := PersonRow {
                             sign: glyph; label: root.filter-title(i);
-                            detail: i == 0 ? @tr("Except hidden") : i == 1 ? @tr("Six words match") : i == 2 ? @tr("Group conversations") : @tr("Hidden from the main list");
+                            detail: i == 0 ? @tr("Except hidden") : i == 1 ? @tr("By a link, in person or by six words") : i == 2 ? @tr("Group conversations") : @tr("Hidden from the main list");
                             suffix: root.count(i) + (root.filter == i ? "  ✓" : "");
                             pick => { root.filter = i; root.close-popover(); }
                         }
                     }
                     if root.adding: VerticalLayout {
                         PersonRow { sign: Icons.person; label: @tr("Add contact"); pick => { root.close-popover(); root.open(6); } }
+                        PersonRow { sign: Icons.send; label: @tr("Share your contact"); pick => { root.close-popover(); Meet.show(); } }
                         if !Device.phone: PersonRow { sign: Icons.address-book; label: @tr("Address book"); detail: @tr("Open in a separate window"); pick => { root.close-popover(); root.open(914); } }
                 PersonRow { sign: Icons.plus; label: @tr("New group"); pick => { root.new-group(); } }
                         PersonRow { sign: Icons.address-book; label: @tr("Add a list"); pick => { root.close-popover(); root.book(3); } }

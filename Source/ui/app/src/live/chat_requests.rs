@@ -64,6 +64,7 @@ pub(super) fn apply_poll(app: &App, status: Option<Value>) {
     match status {
         Some(value) => {
             with(|f| f.introductions = super::card_ui::introductions(&value));
+            super::meet::apply(app, &value);
             apply(app, value);
         }
         None => {

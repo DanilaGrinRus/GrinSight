@@ -122,6 +122,15 @@ impl ProfileServices<HostBridge> for Modules {
                         Err(crate::bad_params("exchange unavailable in this build"))
                     }
                 }
+            } else if request.method == "paycore.contacts.check" {
+                // The owner read the words with this contact and they differ.
+                let args: Value = serde_json::from_str(params).ok()?;
+                if args.get("on").and_then(Value::as_bool) == Some(false) {
+                    if let Err(error) = self.requests.differs(bridge, args.get("key").and_then(Value::as_str).unwrap_or_default(), now()) {
+                        return Some(answer(&request.id, Err(error)).to_string());
+                    }
+                }
+                return None;
             } else if request.method == "paycore.contacts.list" {
                 let raw = bridge.call(line);
                 return Some(self.reach.decorate(&raw, now()).unwrap_or(raw));

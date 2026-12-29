@@ -570,6 +570,38 @@ fn a_proved_person_is_paid_from_without_a_question_and_nobody_else() -> TestResu
     Ok(())
 }
 
+/// A payment that waits for somebody does not keep a new person out. It does
+/// keep the contacts it concerns from being switched under it.
+#[test]
+fn a_waiting_payment_does_not_stop_a_new_person_from_being_added() -> TestResult {
+    use fly_paycore_bridge::{ContactChannel, PersonRoutes};
+    let World { mut a, .. } = world(true)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let channel = |id: u8, glaux: bool, active: bool| ContactChannel {
+        owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [id; 32],
+        glaux, active, checked: false, moved: false, address: None,
+    };
+    let with = |rows: &[([u8; 32], ContactChannel)]| {
+        let mut routes = PersonRoutes::default();
+        for (key, channel) in rows { assert!(routes.bind(*key, channel.clone())); }
+        routes
+    };
+    let (friend, new) = (contact(2)?, contact(3)?);
+    assert!(a.b()?.person_transition_ready(&with(&[(new, channel(5, false, true))])));
+    // the contact who is being paid turns out to be a person of the book: the same way stays open
+    assert!(a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, true))])));
+    for (what, row) in [("closed", channel(6, false, false)), ("another way", channel(6, true, true))] {
+        assert!(!a.b()?.person_transition_ready(&with(&[(friend, row)])), "{what}");
+    }
+    let known = with(&[(friend, channel(6, false, true))]);
+    a.b()?.set_person_routes(known);
+    assert!(a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, true)), (new, channel(5, false, true))])));
+    assert!(!a.b()?.person_transition_ready(&with(&[(new, channel(5, false, true))])), "the one being paid is gone");
+    assert!(!a.b()?.person_transition_ready(&with(&[(friend, channel(6, false, false)), (new, channel(5, false, true))])));
+    Ok(())
+}
+
 /// The whole payment: S1 goes out by itself, the recipient answers by
 /// itself, the reply waits for the sender's decision, the transaction is
 /// valid and confirms on both sides.

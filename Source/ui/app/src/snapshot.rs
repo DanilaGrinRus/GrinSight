@@ -2005,15 +2005,15 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(15);
             shot("details")?;
             let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
-            assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            assert!(!has("M5 · kernels") && !has(tr("Choose a point file", "Выбрать файл точки")), "{lang} {width}");
             press(tr("For experts", "Для опытных"))?;
             press(tr("What the program reports", "Что сообщает программа"))?;
             shot("details-technical")?;
             assert!(has("M5 · kernels"), "{lang} {width}");
             press(tr("Hide what the program reports", "Скрыть, что сообщает программа"))?;
-            press(tr("Proof checkpoints", "Точки доказательств"))?;
+            press(tr("Point of the chain", "Точка цепи"))?;
             shot("details-files")?;
-            assert!(has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            assert!(has(tr("Choose a point file", "Выбрать файл точки")), "{lang} {width}");
             app.set_sheet(0);
             shot("closed")?;
             app.set_verified_good(false);
@@ -2132,6 +2132,105 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_page(1);
         }
     }
+    Ok(())
+}
+
+/// How two people meet: giving oneself, opening a link, being added, the one
+/// question. Made-up people and keys.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use i_slint_backend_testing::ElementHandle;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let meet = app.global::<ui::Meet>();
+    app.global::<ui::ChatRequests>().on_valid_sender(|name| !name.trim().is_empty());
+    crate::people_filter::wire(&app);
+    let link = format!("grinsight:contact?v=2&d={}&i={}", "Ab3".repeat(110), "x".repeat(22));
+    for lang in ["ru", "en", "de", "ja"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        let (boris, clara) = (tr("Boris", "Борис"), tr("Clara", "Клара"));
+        app.global::<ui::Settings>().set_card_name(boris.into());
+        for (width, height, phone) in [(360, 800, true), (1440, 900, false)] {
+            theme.set_name(ThemeName::Instrument);
+            theme.set_tint(if phone { ui::Tint::Aurora } else { ui::Tint::Forest });
+            app.global::<Device>().set_phone(phone);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            app.set_nostr_on(true);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-meet-{name}.bmp")))
+            };
+            let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+            meet.set_newcomers(model(Vec::new()));
+            meet.set_link("".into());
+            meet.set_error("".into());
+            meet.set_view(0);
+            meet.set_open(true);
+            shot("1-share")?;
+            assert!(seen(tr("A link for one person", "Ссылка для одного человека")) || lang != "en");
+            meet.set_view(1);
+            shot("2-name")?;
+            meet.set_link(link.as_str().into());
+            meet.set_view(2);
+            shot("2b-link")?;
+            meet.set_left(581);
+            meet.set_view(3);
+            shot("6-screen")?;
+            meet.set_claimants(model(vec![ui::Newcomer { key: "a".into(), name: boris.into() }, ui::Newcomer { key: "b".into(), name: clara.into() }]));
+            meet.set_view(4);
+            shot("7-doubt")?;
+            meet.set_open(false);
+            // a card opened from a link, then a request of a stranger
+            app.set_contact_v2_id("a".repeat(64).into());
+            app.set_contact_v2_name(tr("Anna", "Анна").into());
+            app.set_contact_v2_details("Nostr".into());
+            app.set_contact_v2_invite(true);
+            app.set_contact_v2_open(true);
+            app.set_sheet(6);
+            shot("3-add")?;
+            app.set_contact_v2_ask_name(true);
+            shot("3b-add-name")?;
+            app.set_contact_v2_ask_name(false);
+            app.set_contact_v2_incoming(1);
+            shot("8-stranger")?;
+            app.set_contact_v2_incoming(0);
+            app.set_contact_v2_open(false);
+            app.set_sheet(0);
+            // the people: one who has just come, and what is known of each
+            let routes = app.global::<ui::ContactRoutes>();
+            let rows: Vec<_> = app.get_contacts().iter().enumerate().map(|(i, c)| ui::ContactEndpoint {
+                key: format!("{i:064}").into(), nostr: true, available: true, peer: -1, route: "tor".into(),
+                level: [2, 1, 4, 3, 0][i % 5], address: "grin1sample".into(), preview: c.last, ..Default::default()
+            }).collect();
+            routes.set_rows(model(rows));
+            routes.set_count(-1);
+            app.set_auto_on(true);
+            meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into() }]));
+            app.global::<ui::People>().set_tab(1);
+            app.global::<ui::People>().set_open(true);
+            shot("4-people")?;
+            let first = app.get_contacts().row_data(0).ok_or("a contact")?.name;
+            i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants()
+                .match_predicate(move |e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)
+                    && e.accessible_label().is_some_and(|label| label.starts_with(&format!("{first} · "))))
+                .find_first().ok_or("the row")?.invoke_accessible_default_action();
+            shot("5-person")?;
+            app.global::<ui::People>().set_open(false);
+        }
+    }
+    app.hide()?;
     Ok(())
 }
 
@@ -2586,14 +2685,16 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
                     commands.set_text("".into());
                     commands.set_open(false);
                     settle();
+                    let guide = || i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next()
+                        .map(|button| button.absolute_position().x + button.size().width).ok_or("the line's button");
+                    let before = guide()?;
                     commands.invoke_picture();
                     assert!(!commands.get_picture_busy());
                     assert_eq!(commands.get_text().as_str(), if taken { held.unwrap_or_default() } else { "" }, "{lang} {width} {name}");
                     assert_eq!((commands.get_picture_note().is_empty(), app.get_sheet(), commands.get_open()), (taken, 0, true), "{lang} {width} {name}");
                     shot(name)?;
-                    let button = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next().ok_or("the line's button")?;
-                    let right = button.absolute_position().x + button.size().width;
-                    assert!(right <= width as f32 && (width == 360 || right <= 920.), "{lang} {width} {name}: the text pushed the buttons to {right}");
+                    let right = guide()?;
+                    assert!(right <= width as f32 && (right - before).abs() < 1., "{lang} {width} {name}: the text pushed the buttons from {before} to {right}");
                 }
             }
             // an address: "Send" opens with it, the line is emptied, and the hand-over is used once

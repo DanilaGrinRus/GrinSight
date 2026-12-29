@@ -17,6 +17,9 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
     }
     waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
     waits.extend(f.introductions.iter().map(|(id, reply, name)| Wait::Card { id: id.clone(), reply: *reply, name: name.clone() }));
+    waits.extend(f.doubts.iter().map(|d| Wait::Doubt {
+        id: d.id.clone(), names: d.people.iter().take(3).map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(" · "),
+    }));
     let rows: Vec<Waiting> = waits
         .iter()
         .map(|w| match w {
@@ -47,6 +50,12 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             Wait::Card { reply, name, .. } => Waiting {
                 who: name.as_str().into(),
                 what: if *reply { tr("answered your contact card", "ответ на вашу визитку") } else { tr("wants to be in your contacts", "просит добавить в контакты") }.into(),
+                action: tr("Look", "Посмотреть").into(),
+                second: "".into(),
+            },
+            Wait::Doubt { names, .. } => Waiting {
+                who: names.as_str().into(),
+                what: tr("came by one link — which of them is your person?", "пришли по одной ссылке — кто из них ваш человек?").into(),
                 action: tr("Look", "Посмотреть").into(),
                 second: "".into(),
             },

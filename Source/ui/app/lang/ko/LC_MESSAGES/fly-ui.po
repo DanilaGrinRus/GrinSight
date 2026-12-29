@@ -9434,12 +9434,6 @@ msgstr "같은 체크포인트에서 읽을 수 있는 .gsz 및 .gsk51 파일을
 msgid "Select one .gsz and one .gsk51 file"
 msgstr ".gsz 및 .gsk51 파일을 하나씩 선택하세요"
 
-msgid "Proof checkpoints"
-msgstr "증명 체크포인트"
-
-msgid "Save all checkpoints"
-msgstr "모든 체크포인트 저장"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "거래 커널"
@@ -10075,9 +10069,6 @@ msgstr "이벤트 보기"
 msgid "Compare six words"
 msgstr "여섯 단어 확인"
 
-msgid "Signature valid"
-msgstr "유효한 서명"
-
 msgid "Identity not verified"
 msgstr "신원 미확인"
 
@@ -10145,23 +10136,14 @@ msgstr "연락처를 저장했습니다. 여섯 단어를 별도로 대조하세
 msgid "Please wait…"
 msgstr "잠시 기다려 주세요…"
 
-msgid "Decline request"
-msgstr "요청 거절"
-
 msgid "Hide details"
 msgstr "세부 정보 숨기기"
-
-msgid "Show signed details"
-msgstr "서명된 정보 보기"
 
 msgid "Invitation code (if required)"
 msgstr "초대 코드(필요한 경우)"
 
 msgid "Existing contacts"
 msgstr "기존 연락처"
-
-msgid "Link these contacts and compare six words again"
-msgstr "연락처를 연결하고 여섯 단어 다시 대조"
 
 msgid "Signed requests via Nostr"
 msgstr "서명된 Nostr 요청"
@@ -10381,9 +10363,6 @@ msgstr "포함되지 않음"
 msgid "Public keys"
 msgstr "공개 키"
 
-msgid "Show in person"
-msgstr "직접 보여주기"
-
 msgid "This address can reveal when you are online."
 msgstr "이 주소를 통해 온라인 상태가 노출될 수 있습니다."
 
@@ -10478,9 +10457,6 @@ msgstr "초대가 필요한 경우 개인 명함에 고정 코드가 포함됩�
 
 msgid "Blocked contacts"
 msgstr "차단한 연락처"
-
-msgid "By phone or in person"
-msgstr "전화 또는 직접 만나서"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "개별 결제 시 전송 단계에서 Tor를 선택하세요."
@@ -12190,26 +12166,14 @@ msgstr "결제는 받는 사람을 최대 7일까지 기다립니다."
 msgid "The relay sees your IP address."
 msgstr "릴레이가 내 IP 주소를 볼 수 있습니다."
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "이 연락처와 아직 여섯 단어를 비교하지 않았습니다. 큰 금액을 보내기 전에 비교하세요."
-
 msgid "Continue via {}"
 msgstr "{}(으)로 계속"
-
-msgid "Make my card"
-msgstr "내 명함 만들기"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "이 사람도 나를 추가할 수 있도록 연락처 카드를 만들거나 업데이트하세요."
 
 msgid "New card of a contact"
 msgstr "연락처의 새 명함"
 
 msgid "Send my card back"
 msgstr "내 명함도 보내기"
-
-msgid "Then you can write and pay each other."
-msgstr "그러면 서로 메시지와 결제를 보낼 수 있습니다."
 
 msgid "This completes your contact: {}"
 msgstr "내 연락처를 보완합니다: {}"
@@ -12775,3 +12739,178 @@ msgstr "지갑이 네트워크의 최신 상태에 도달하면 포인트가 공
 #. runtime
 msgid "The wallet is still checking the chain. Choose the file again in a moment."
 msgstr "지갑이 아직 체인을 확인하고 있습니다. 잠시 후 파일을 다시 선택하세요."
+
+msgid "The code has expired."
+msgstr "코드가 만료되었습니다."
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "{} 님과는 한 사람용 링크로 연결되었습니다. 키와 주소의 소유자는 같습니다."
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "이 링크를 한 사람에게 보내세요. 상대가 “추가”를 누르면 서로 메시지와 결제를 주고받을 수 있습니다."
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "요청을 꺼 두어서 아무도 링크에 응답할 수 없습니다."
+
+msgid "Show a new code"
+msgstr "새 코드 표시"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "어떤 메신저로든 보내세요. 7일 동안 유효합니다."
+
+msgid "A card for everyone"
+msgstr "모두를 위한 카드"
+
+msgid "Which of them is your person?"
+msgstr "둘 중 누가 아는 사람인가요?"
+
+msgid "Verified in person"
+msgstr "직접 만나 확인됨"
+
+msgid "Share your contact"
+msgstr "내 연락처 공유"
+
+msgid "You can change it at any time."
+msgstr "언제든지 바꿀 수 있습니다."
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} 님이 내 연락처 카드(이름, 메시지 키, Grin 주소)를 받습니다."
+
+msgid "{}, came second"
+msgstr "{}, 두 번째"
+
+msgid "{} left"
+msgstr "{} 남음"
+
+msgid "By a link, in person or by six words"
+msgstr "링크, 직접 만남 또는 여섯 단어로"
+
+msgid "A link for another person"
+msgstr "다른 사람용 링크"
+
+msgid "Payments from them are accepted without a question."
+msgstr "이 사람의 결제는 묻지 않고 수락됩니다."
+
+msgid "Details match"
+msgstr "정보 일치"
+
+msgid "The people you share your contact with will see this name."
+msgstr "연락처를 공유한 사람에게 이 이름이 보입니다."
+
+msgid "Verified by link"
+msgstr "링크로 확인됨"
+
+msgid "{} was added by your link"
+msgstr "{} 님이 내 링크로 추가되었습니다"
+
+#. runtime
+msgid "Contact saved."
+msgstr "연락처를 저장했습니다."
+
+msgid "A link for one person"
+msgstr "한 사람용 링크"
+
+msgid "Show your screen"
+msgstr "화면을 보여 주세요"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} 님이 내 화면의 코드를 스캔했습니다. 키와 주소는 그 사람의 것입니다."
+
+msgid "It works for 10 minutes."
+msgstr "10분 동안 유효합니다."
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "링크는 한 사람용이었는데 다른 사람도 왔습니다. 답하기 전까지 {} 님의 결제는 자동으로 수락되지 않습니다."
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "웹사이트나 게시판용입니다. 한 사람씩 직접 수락합니다."
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "확실히 하려면: 전화나 직접 만나서"
+
+msgid "None of them"
+msgstr "아무도 아님"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "키와 주소의 소유자는 같습니다. 누구인지는 지갑이 알지 못합니다."
+
+msgid "Ask your person which name they opened the link with."
+msgstr "어떤 이름으로 링크를 열었는지 그 사람에게 물어보세요."
+
+msgid "{}, came first"
+msgstr "{}, 첫 번째"
+
+msgid "You will be able to write and pay each other."
+msgstr "서로 메시지와 결제를 주고받을 수 있게 됩니다."
+
+msgid "How should people see you?"
+msgstr "어떤 이름으로 표시할까요?"
+
+msgid "Join these contacts into one person"
+msgstr "이 연락처들을 한 사람으로 합치기"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "{} 님과 여섯 단어를 확인했습니다. 키와 주소는 그 사람의 것입니다."
+
+msgid "Each person needs a link of their own."
+msgstr "사람마다 별도의 링크가 필요합니다."
+
+msgid "Copy the link"
+msgstr "링크 복사"
+
+msgid "Show a QR code in person"
+msgstr "직접 만나 QR 코드 보여 주기"
+
+msgid "It works for 7 days and for the first person who opens it."
+msgstr "7일 동안, 처음 여는 사람에게만 유효합니다."
+
+msgid "With a permanent code"
+msgstr "고정 코드 포함"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "상대가 코드를 스캔하고 “추가”를 누릅니다. 내가 할 일은 없습니다."
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "이 키의 소유자가 아직 확인되지 않았습니다."
+
+#. runtime
+msgid "came by one link — which of them is your person?"
+msgstr "같은 링크로 왔습니다. 누가 아는 사람인가요?"
+
+#. runtime
+msgid "The wallet is still checking the time on the Grin network. Try again in a minute."
+msgstr "지갑이 아직 Grin 네트워크의 시간을 확인하고 있습니다. 1분 후 다시 시도하세요."
+
+#. runtime
+msgid "There are too many open links. Wait for one to be used."
+msgstr "열린 링크가 너무 많습니다. 하나가 사용될 때까지 기다리세요."
+
+#. runtime
+msgid "Could not make a link. Check Nostr in the connection settings."
+msgstr "링크를 만들 수 없습니다. 연결 설정에서 Nostr를 확인하세요."
+
+#. runtime
+msgid "Someone"
+msgstr "어떤 사람"
+
+#. runtime
+msgid "The answer was not saved. Try again."
+msgstr "답변이 저장되지 않았습니다. 다시 시도하세요."
+
+#. runtime
+msgid "Done: you can write and pay each other."
+msgstr "완료: 서로 메시지와 결제를 주고받을 수 있습니다."
+
+#. runtime
+msgid "Contact added. As soon as this person is online, you can pay each other. You have nothing more to do."
+msgstr "연락처를 추가했습니다. 상대가 온라인이 되면 서로 결제할 수 있습니다. 더 할 일은 없습니다."
+
+#. runtime
+msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "카드를 발급할 수 없습니다. 확인된 시간과 선택한 채널을 확인하세요. 이름을 줄이거나 릴레이 수를 줄여 보세요."
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "링크, QR 코드 또는 모두를 위한 카드"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "이 링크로 많은 사람이 왔습니다. 링크가 공개되었습니다. 그 사람을 위해 새 링크를 만드세요."

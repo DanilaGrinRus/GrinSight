@@ -284,7 +284,7 @@ private struct GroupChatView: View {
                 }
                 .panelled()
             }
-            Button(L("My contact card")) { session.sheet = .myCard }
+            Button(L("Share your contact")) { session.sheet = .meet }
             Button(L("Back")) { exchanging = false }
             Spacer()
         }

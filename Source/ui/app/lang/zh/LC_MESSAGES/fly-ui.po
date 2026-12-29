@@ -9434,12 +9434,6 @@ msgstr "请选择同一检查点中可读取的 .gsz 和 .gsk51 文件各一个�
 msgid "Select one .gsz and one .gsk51 file"
 msgstr "请选择 .gsz 和 .gsk51 文件各一个"
 
-msgid "Proof checkpoints"
-msgstr "证明检查点"
-
-msgid "Save all checkpoints"
-msgstr "保存所有检查点"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "交易内核"
@@ -10075,9 +10069,6 @@ msgstr "查看事件"
 msgid "Compare six words"
 msgstr "核对六个词"
 
-msgid "Signature valid"
-msgstr "签名有效"
-
 msgid "Identity not verified"
 msgstr "身份未核实"
 
@@ -10145,23 +10136,14 @@ msgstr "联系人已保存。请另行核对六个词。"
 msgid "Please wait…"
 msgstr "请稍候…"
 
-msgid "Decline request"
-msgstr "拒绝请求"
-
 msgid "Hide details"
 msgstr "隐藏详情"
-
-msgid "Show signed details"
-msgstr "显示签名信息"
 
 msgid "Invitation code (if required)"
 msgstr "邀请码（如需要）"
 
 msgid "Existing contacts"
 msgstr "已有联系人"
-
-msgid "Link these contacts and compare six words again"
-msgstr "关联这些联系人并重新核对六个词"
 
 msgid "Signed requests via Nostr"
 msgstr "通过 Nostr 收到的签名请求"
@@ -10381,9 +10363,6 @@ msgstr "未包含"
 msgid "Public keys"
 msgstr "公钥"
 
-msgid "Show in person"
-msgstr "当面出示"
-
 msgid "This address can reveal when you are online."
 msgstr "此地址可能会透露您何时在线。"
 
@@ -10478,9 +10457,6 @@ msgstr "启用邀请制后，个人名片会包含固定邀请码。"
 
 msgid "Blocked contacts"
 msgstr "已屏蔽的联系人"
-
-msgid "By phone or in person"
-msgstr "通过电话或当面"
 
 msgid "Choose Tor for a single payment when sending."
 msgstr "发送时可为单笔付款选择 Tor。"
@@ -12190,26 +12166,14 @@ msgstr "付款最多等待收款方 7 天。"
 msgid "The relay sees your IP address."
 msgstr "中继可以看到你的 IP 地址。"
 
-msgid "You have not compared the six words with this contact yet. Do it before a large payment."
-msgstr "你还没有与该联系人核对六个单词。大额付款前请先核对。"
-
 msgid "Continue via {}"
 msgstr "通过 {} 继续"
-
-msgid "Make my card"
-msgstr "制作我的名片"
-
-msgid "Make or update your contact card so that this person can add you back."
-msgstr "请制作或更新你的名片，以便对方也能添加你。"
 
 msgid "New card of a contact"
 msgstr "联系人的新名片"
 
 msgid "Send my card back"
 msgstr "回发我的名片"
-
-msgid "Then you can write and pay each other."
-msgstr "之后你们就可以互相发消息和付款。"
 
 msgid "This completes your contact: {}"
 msgstr "更新你的联系人：{}"
@@ -12775,3 +12739,178 @@ msgstr "钱包与网络同步到最新后，才会分享该点。"
 #. runtime
 msgid "The wallet is still checking the chain. Choose the file again in a moment."
 msgstr "钱包仍在验证链。请稍后重新选择文件。"
+
+msgid "The code has expired."
+msgstr "二维码已过期。"
+
+msgid "You met {} by a link for one person. The key and the address belong to one owner."
+msgstr "您通过单人链接认识了 {}。密钥和地址属于同一所有者。"
+
+msgid "Send this link to one person. They press “Add”, and you both can write and pay each other."
+msgstr "请将此链接发送给一个人。对方点击“添加”后，你们就可以互相发消息和付款。"
+
+msgid "You have turned off requests, so nobody can answer a link."
+msgstr "您已关闭请求，因此无人能回应链接。"
+
+msgid "Show a new code"
+msgstr "显示新二维码"
+
+msgid "Send it in any messenger. It works for 7 days."
+msgstr "可通过任何聊天软件发送，7 天内有效。"
+
+msgid "A card for everyone"
+msgstr "公开名片"
+
+msgid "Which of them is your person?"
+msgstr "哪一位是您要找的人？"
+
+msgid "Verified in person"
+msgstr "当面验证"
+
+msgid "Share your contact"
+msgstr "分享我的联系方式"
+
+msgid "You can change it at any time."
+msgstr "您可以随时更改。"
+
+msgid "{} will get your contact card: your name, message key and Grin address."
+msgstr "{} 将收到您的名片：名称、消息密钥和 Grin 地址。"
+
+msgid "{}, came second"
+msgstr "{}，第二位"
+
+msgid "{} left"
+msgstr "剩余 {}"
+
+msgid "By a link, in person or by six words"
+msgstr "通过链接、当面或六个词"
+
+msgid "A link for another person"
+msgstr "给另一个人的链接"
+
+msgid "Payments from them are accepted without a question."
+msgstr "此人的付款会自动接受，无需确认。"
+
+msgid "Details match"
+msgstr "信息一致"
+
+msgid "The people you share your contact with will see this name."
+msgstr "您分享联系方式的人会看到此名称。"
+
+msgid "Verified by link"
+msgstr "通过链接验证"
+
+msgid "{} was added by your link"
+msgstr "{} 已通过您的链接添加"
+
+#. runtime
+msgid "Contact saved."
+msgstr "联系人已保存。"
+
+msgid "A link for one person"
+msgstr "单人链接"
+
+msgid "Show your screen"
+msgstr "请出示屏幕"
+
+msgid "{} scanned the code from your screen. The key and the address are theirs."
+msgstr "{} 扫描了您屏幕上的二维码。密钥和地址属于对方。"
+
+msgid "It works for 10 minutes."
+msgstr "10 分钟内有效。"
+
+msgid "The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves."
+msgstr "该链接仅供一人使用，但还有其他人到来。在您回答之前，不会自动接受 {} 的付款。"
+
+msgid "For a website or the board. You let in each person yourself."
+msgstr "用于网站或公告板。每个人都由您亲自批准。"
+
+msgid "If you want to be sure: by phone or in person"
+msgstr "想更放心：可通过电话或当面核对"
+
+msgid "None of them"
+msgstr "都不是"
+
+msgid "The key and the address belong to one owner. The wallet does not know who it is."
+msgstr "密钥和地址属于同一所有者。钱包不知道对方是谁。"
+
+msgid "Ask your person which name they opened the link with."
+msgstr "请询问对方打开链接时使用的名称。"
+
+msgid "{}, came first"
+msgstr "{}，第一位"
+
+msgid "You will be able to write and pay each other."
+msgstr "你们将可以互相发消息和付款。"
+
+msgid "How should people see you?"
+msgstr "您想以什么名称显示？"
+
+msgid "Join these contacts into one person"
+msgstr "将这些联系人合并为一个人"
+
+msgid "You and {} compared the six words. The key and the address are theirs."
+msgstr "您已与 {} 核对六个词。密钥和地址属于对方。"
+
+msgid "Each person needs a link of their own."
+msgstr "每个人都需要单独的链接。"
+
+msgid "Copy the link"
+msgstr "复制链接"
+
+msgid "Show a QR code in person"
+msgstr "当面出示二维码"
+
+msgid "It works for 7 days and for the first person who opens it."
+msgstr "7 天内有效，仅限第一个打开的人。"
+
+msgid "With a permanent code"
+msgstr "带永久代码"
+
+msgid "The other person scans the code and presses “Add”. You have nothing to do."
+msgstr "对方扫描二维码并点击“添加”。您无需任何操作。"
+
+msgid "The wallet has not confirmed yet who has this key."
+msgstr "钱包尚未确认此密钥属于谁。"
+
+#. runtime
+msgid "came by one link — which of them is your person?"
+msgstr "通过同一链接到来——哪一位是您要找的人？"
+
+#. runtime
+msgid "The wallet is still checking the time on the Grin network. Try again in a minute."
+msgstr "钱包仍在 Grin 网络上核对时间。请一分钟后重试。"
+
+#. runtime
+msgid "There are too many open links. Wait for one to be used."
+msgstr "未使用的链接过多。请等待其中一个被使用。"
+
+#. runtime
+msgid "Could not make a link. Check Nostr in the connection settings."
+msgstr "无法创建链接。请在连接设置中检查 Nostr。"
+
+#. runtime
+msgid "Someone"
+msgstr "某人"
+
+#. runtime
+msgid "The answer was not saved. Try again."
+msgstr "回答未保存。请重试。"
+
+#. runtime
+msgid "Done: you can write and pay each other."
+msgstr "完成：你们可以互相发消息和付款。"
+
+#. runtime
+msgid "Contact added. As soon as this person is online, you can pay each other. You have nothing more to do."
+msgstr "联系人已添加。对方上线后，你们就可以互相付款。您无需再做任何操作。"
+
+#. runtime
+msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "无法签发名片。请检查已验证的时间和所选通道。尝试更短的名称或更少的中继。"
+
+msgid "A link, a QR code or a card for everyone"
+msgstr "链接、二维码或公开名片"
+
+msgid "Many people came by this link: it was published. Make a new link for your person."
+msgstr "许多人通过此链接到来，说明它已被公开。请为您要找的人创建新链接。"
