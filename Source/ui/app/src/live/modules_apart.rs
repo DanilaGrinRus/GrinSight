@@ -456,7 +456,7 @@ fn forward(window: &ModulesApart) {
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
     view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
     view.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
-    view.on_book_sweep(|market, asset, buy, amount, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, amount, turn)));
+    view.on_book_sweep(|market, asset, buy, amount, money, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, amount, money, turn)));
     view.on_order_total(|price, quantity, asset| {
         with_main(|m| m.invoke_order_total(price, quantity, asset))
     });

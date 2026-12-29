@@ -5188,8 +5188,8 @@ msgstr "Yön"
 msgid "Sum"
 msgstr "Tutar"
 
-msgid "Tap a price to put it into the order."
-msgstr "Emre eklemek için bir fiyata dokunun."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Fiyatı ve miktarı emre aktarmak için bir satıra dokunun."
 
 msgid "The order book has not been read yet."
 msgstr "Emir defteri henüz alınmadı."
@@ -13091,3 +13091,6 @@ msgstr "Cüzdan bu ödemeyi kendiliğinden göndermez. Ödeme başarısız olmu�
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Göndermek için bir kez daha basın. Alıcı bu parayı bu ödemeyle veya başka bir ödemeyle zaten aldıysa iki kez almış olur."
+
+msgid "Put into the order"
+msgstr "Emre aktar"

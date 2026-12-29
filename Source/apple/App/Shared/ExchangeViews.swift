@@ -572,16 +572,17 @@ private struct TradePart: View {
 
     @ViewBuilder private var book: some View {
         if let book = status.book {
-            Hint(L("Tap a price to put it into the order."))
+            Hint(L("Tap a row to fill the order with its price and quantity."))
             Text(L("Asks")).font(.caption.bold()).foregroundStyle(Paint.failure)
-            ForEach(Array(book.asks.enumerated()), id: \.offset) { _, level in row(level) }
+            ForEach(Array(book.asks.enumerated()), id: \.offset) { _, level in row(level, bid: false) }
             Text(L("Bids")).font(.caption.bold()).foregroundStyle(Paint.ok)
-            ForEach(Array(book.bids.enumerated()), id: \.offset) { _, level in row(level) }
+            ForEach(Array(book.bids.enumerated()), id: \.offset) { _, level in row(level, bid: true) }
         } else { Hint(L("The order book has not been read yet.")) }
     }
 
-    private func row(_ level: Exchange.Level) -> some View {
-        Button { price = level.price } label: {
+    /// The other side of the deal: an ask is bought, a bid is sold to.
+    private func row(_ level: Exchange.Level, bid: Bool) -> some View {
+        Button { buy = !bid; price = level.orderPrice; qty = level.orderQty } label: {
             HStack {
                 Text(level.price).monospacedDigit()
                 Spacer()

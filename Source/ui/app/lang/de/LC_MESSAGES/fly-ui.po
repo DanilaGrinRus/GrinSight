@@ -5188,8 +5188,8 @@ msgstr "Seite"
 msgid "Sum"
 msgstr "Summe"
 
-msgid "Tap a price to put it into the order."
-msgstr "Tippen Sie auf einen Preis, um ihn in die Order zu übernehmen."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Tippen Sie auf eine Zeile, um Preis und Menge in die Order zu übernehmen."
 
 msgid "The order book has not been read yet."
 msgstr "Das Orderbuch wurde noch nicht geladen."
@@ -13091,3 +13091,6 @@ msgstr "Die Wallet sendet diese Zahlung nicht von selbst. Ihr Geld ist in der Ch
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Drücken Sie noch einmal, um sie zu senden. Hat der Empfänger dieses Geld bereits, aus dieser oder einer anderen Zahlung, bekommt er es zweimal."
+
+msgid "Put into the order"
+msgstr "In die Order übernehmen"

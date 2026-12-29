@@ -5188,8 +5188,8 @@ msgstr "売買"
 msgid "Sum"
 msgstr "累計"
 
-msgid "Tap a price to put it into the order."
-msgstr "価格をタップすると注文に入力されます。"
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "行をタップすると、その価格と数量が注文に入力されます。"
 
 msgid "The order book has not been read yet."
 msgstr "板はまだ取得されていません。"
@@ -13091,3 +13091,6 @@ msgstr "ウォレットはこの支払いを自動では送信しません。以
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "もう一度押すと送信します。この支払いまたは別の支払いで受取人がすでにこの資金を受け取っている場合、二重に受け取ることになります。"
+
+msgid "Put into the order"
+msgstr "注文に入力"

@@ -5188,8 +5188,8 @@ msgstr "Tipo"
 msgid "Sum"
 msgstr "Importe"
 
-msgid "Tap a price to put it into the order."
-msgstr "Toca un precio para ponerlo en la orden."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Toca una fila para poner su precio y cantidad en la orden."
 
 msgid "The order book has not been read yet."
 msgstr "El libro de órdenes aún no se ha leído."
@@ -13091,3 +13091,6 @@ msgstr "La cartera no envía este pago por sí sola. Su dinero vuelve a estar li
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Pulse otra vez para enviarlo. Si el destinatario ya tiene este dinero, por este pago o por otro, lo recibirá dos veces."
+
+msgid "Put into the order"
+msgstr "Pasar a la orden"

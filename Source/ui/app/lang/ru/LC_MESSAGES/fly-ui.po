@@ -2219,8 +2219,8 @@ msgstr "Сторона"
 msgid "Sum"
 msgstr "Сумма"
 
-msgid "Tap a price to put it into the order."
-msgstr "Нажмите цену, чтобы подставить её в заявку."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Нажмите строку, чтобы подставить её цену и количество в заявку."
 
 msgid "The order book has not been read yet."
 msgstr "Стакан ещё не получен."
@@ -6802,3 +6802,6 @@ msgstr "Не нужно"
 
 msgid "Open the wallet first: the update is downloaded over its connection."
 msgstr "Сначала войдите в кошелёк: обновление скачивается через его соединение."
+
+msgid "Put into the order"
+msgstr "В заявку"

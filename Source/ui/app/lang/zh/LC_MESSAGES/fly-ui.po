@@ -5188,8 +5188,8 @@ msgstr "方向"
 msgid "Sum"
 msgstr "累计"
 
-msgid "Tap a price to put it into the order."
-msgstr "点击价格可填入委托。"
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "点击某一行，即可将其价格和数量填入委托。"
 
 msgid "The order book has not been read yet."
 msgstr "尚未读取订单簿。"
@@ -13091,3 +13091,6 @@ msgstr "钱包不会自动发送这笔付款。它曾失败或已经付过，但
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "再按一次即可发送。如果收款人已经通过这笔或另一笔付款收到了这笔钱，就会收到两次。"
+
+msgid "Put into the order"
+msgstr "填入委托"

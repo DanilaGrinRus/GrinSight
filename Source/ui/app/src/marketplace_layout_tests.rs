@@ -488,8 +488,11 @@ fn sample_book(m: &Marketplace<'_>) {
     let level = |price: &str, share: i32| BookLevel {
         price: price.into(),
         qty: "4\u{202f}039.079".into(),
+        order_price: price.into(),
+        order_qty: "4039.079332".into(),
         sum: "0.00161563".into(),
         share,
+        ..BookLevel::default()
     };
     let quote = ExchangeQuote {
         market: "GRIN-BTC".into(),
@@ -651,7 +654,7 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     let paint = || { crate::keys_tests::draw(&window); };
     m.invoke_exchange();
     paint();
-    // One independent ticket per side. A book selection only edits the active ticket.
+    // One independent ticket per side. A press on the book fills the ticket of the other side.
     let buy = button(&app, "Buy GRIN")?;
     let sell = button(&app, "Sell GRIN")?;
     let far = button(&app, "0.00000012")?;

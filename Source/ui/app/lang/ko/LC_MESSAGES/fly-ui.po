@@ -5188,8 +5188,8 @@ msgstr "구분"
 msgid "Sum"
 msgstr "누적"
 
-msgid "Tap a price to put it into the order."
-msgstr "가격을 누르면 주문에 입력됩니다."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "행을 누르면 해당 가격과 수량이 주문에 입력됩니다."
 
 msgid "The order book has not been read yet."
 msgstr "호가창을 아직 불러오지 않았습니다."
@@ -13091,3 +13091,6 @@ msgstr "지갑은 이 결제를 자동으로 보내지 않습니다. 이전에 �
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "보내려면 한 번 더 누르세요. 받는 사람이 이 결제나 다른 결제로 이미 이 돈을 받았다면 두 번 받게 됩니다."
+
+msgid "Put into the order"
+msgstr "주문에 입력"

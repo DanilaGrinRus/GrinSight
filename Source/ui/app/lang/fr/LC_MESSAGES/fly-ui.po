@@ -5188,8 +5188,8 @@ msgstr "Sens"
 msgid "Sum"
 msgstr "Cumul"
 
-msgid "Tap a price to put it into the order."
-msgstr "Touchez un prix pour le reporter dans l’ordre."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Touchez une ligne pour reporter son prix et sa quantité dans l’ordre."
 
 msgid "The order book has not been read yet."
 msgstr "Le carnet d’ordres n’a pas encore été chargé."
@@ -13091,3 +13091,6 @@ msgstr "Le portefeuille n’envoie pas ce paiement tout seul. Son argent est de 
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Appuyez encore une fois pour l’envoyer. Si le destinataire a déjà cet argent, par ce paiement ou par un autre, il le recevra deux fois."
+
+msgid "Put into the order"
+msgstr "Reporter dans l’ordre"
