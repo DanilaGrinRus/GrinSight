@@ -26,7 +26,11 @@ button{cursor:pointer;background:none;padding:0;border:0}
 #links a:after{content:"";position:absolute;bottom:4px;left:0;width:100%;height:3px;background:var(--yellow);transform:scaleX(0);transition:transform .18s}
 #links a:hover:after{transform:scaleX(1)}
 .nav-end{gap:23px}
-.git{font-size:19px}
+.follow{display:flex;align-items:center;gap:2px}
+.git{font-size:19px;display:flex;padding:10px 6px}
+.soc{font-size:17px}
+.git:hover{color:#8a6500}
+.menu-social{display:none}
 .lang{gap:7px;border-left:1px solid #17181130;padding-left:22px;font-size:14px}
 .lang .icon{font-size:16px}
 #menu{display:none}
@@ -40,6 +44,10 @@ button{cursor:pointer;background:none;padding:0;border:0}
 .intro{min-height:clamp(580px,45.5vw,895px);padding-top:clamp(55px,5.5vw,105px);padding-bottom:clamp(110px,9vw,168px)}
 .version{width:fit-content;gap:9px;font-size:13px;font-weight:700;border:1px solid #28261925;border-radius:30px;min-height:33px;padding:5px 13px;background:#fff9}
 .version:hover{border-color:#191a16}
+.pills{display:flex;flex-wrap:wrap;gap:10px}
+.where{background:var(--yellow);border-color:transparent}
+.where:hover{background:#ffcf3d}
+.where .icon{width:14px}
 .dot{width:8px;height:8px;border-radius:50%;background:#228452;box-shadow:0 0 0 3px #20925815}
 .version-more{border-left:1px solid var(--line);padding-left:10px;gap:6px;color:#53544d}
 .version-more .icon{width:14px}
@@ -157,6 +165,9 @@ video{border-radius:16px;aspect-ratio:16/9;background:black}
 footer{padding:48px 0 36px}
 footer .heading{align-items:center}
 footer .heading a{gap:10px}
+.social{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:28px;font-weight:700}
+.social a{display:inline-flex;align-items:center;gap:10px;min-height:44px}
+.social a:hover{color:var(--yellow)}
 .end{justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:#c8c6bc;border-top:1px solid #fff3;margin-top:34px;padding-top:24px}
 .end a{text-decoration:underline}
 dialog{background:transparent;border:none;max-width:96vw;max-height:98dvh;padding:0;color:white;overflow:visible}
@@ -331,3 +342,27 @@ body:has(dialog[open]){overflow:hidden}
 .missing p{max-width:42rem}
 .missing .actions{flex-wrap:wrap;gap:14px;margin-bottom:44px}
 .missing .btn:not(.dark){background:var(--yellow)}
+/* The yellow button below the header already leads to the list on wide screens. */
+#links .in-menu{display:none}
+#links.open .in-menu{display:flex}
+.nav-in{gap:20px}
+#links{gap:clamp(16px,1.5vw,30px);font-size:14px}
+.nav-end{gap:14px}
+.lang{padding-left:14px}
+@media(max-width:1330px){
+  .nav-in{gap:15px}
+  #links{display:none;font-size:15px}
+  #links.open{display:grid;position:absolute;inset:100% 0 auto;gap:1px;padding:12px 7% 22px;background:var(--paper);box-shadow:0 12px 20px #19191015}
+  #menu{display:block;width:40px;height:42px}
+  #menu .icon{width:25px;height:25px}
+  #menu[aria-expanded=false] .icon:last-child,#menu[aria-expanded=true] .icon:first-child{display:none}
+}
+@media(max-width:600px){
+  .nav .soc{display:none}
+  .git{padding-inline:6px}
+  #menu{width:31px}
+  #links.open{padding-inline:5.25%}
+  .menu-social{display:flex;flex-wrap:wrap;gap:0 22px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+  #links .menu-social a{gap:9px}
+  #links .menu-social a:after{display:none}
+}
