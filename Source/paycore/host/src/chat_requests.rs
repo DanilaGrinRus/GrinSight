@@ -4,6 +4,7 @@ mod tests;
 mod wire;
 mod v2;
 mod presentation;
+mod personal;
 
 use crate::{
     bad_params,
@@ -22,6 +23,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+use personal::{Personal, Purpose};
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
 // Legacy snapshots used ten requests. Separate codes default to one;
@@ -60,11 +62,17 @@ struct SeparateCard {
     code: String,
     limit: CardLimit,
     used: u64,
+    // Left out when empty: the witness of an earlier version covers these bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    personal: Option<Personal>,
 }
 
 enum Admission {
     Open,
-    Separate(usize),
+    /// The code, and what the first answer to it proves.
+    Separate(usize, Option<Purpose>),
+    /// A second person with the one-time code of another.
+    Second(usize),
 }
 
 impl CardLimit {
@@ -134,6 +142,9 @@ struct Item {
     name: String,
     address: String,
     phase: Phase,
+    /// The one-time code this request answered first, and what that proves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof: Option<(String, Purpose)>,
 }
 
 impl Item {
@@ -211,6 +222,7 @@ impl Saved {
                 code: std::mem::take(&mut self.legacy_code),
                 limit: self.legacy_cap,
                 used: self.legacy_used,
+                personal: None,
             });
         }
         Ok(())
@@ -229,15 +241,9 @@ impl Saved {
                 .transpose()?
                 .unwrap_or_default(),
             used: 0,
+            personal: None,
         };
-        if self.separate.len() >= MAX_SEPARATE {
-            let i = self
-                .separate
-                .iter()
-                .position(|c| c.limit.remaining(c.used) == Some(0))
-                .ok_or_else(|| bad_params("card capacity"))?;
-            self.separate.remove(i);
-        }
+        self.make_room()?;
         let issued = json!({"id":card.handle,"code":card.code});
         self.separate.push(card);
         Ok(issued)
@@ -255,6 +261,9 @@ impl Saved {
             .ok_or_else(|| bad_params("code"))?;
         if self.presentation.handle == card.handle {
             return Err(bad_params("permanent personal invitation"));
+        }
+        if card.personal.is_some() {
+            return Err(bad_params("a code for one person"));
         }
         card.limit = CardLimit::read(&args["limit"])?;
         Ok(())
@@ -289,9 +298,13 @@ impl Saved {
             .iter()
             .map(npub)
             .collect::<Result<Vec<_>, _>>()?;
-        let cards: Vec<_> = self.separate.iter().map(|c| json!({
-            "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
-        })).collect();
+        let cards: Vec<_> = self.separate.iter().map(|c| {
+            let mut row = json!({
+                "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
+            });
+            if let (Some(p), Some(fields)) = (&c.personal, row.as_object_mut()) { p.describe(fields); }
+            row
+        }).collect();
         Ok(json!({
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
@@ -325,7 +338,7 @@ impl Saved {
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
         !makes_room && self.crowded() && *from != self.owner && !self.blocked.contains(from)
             && !self.items.iter().any(|i| i.peer == *from && !i.outbound())
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && p.admits(self, net, *from).is_some())
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && p.admits(self, net, *from, now).is_some())
     }
 
     /// Takes the packets in their order; those there is no room for go to
@@ -360,7 +373,7 @@ impl Saved {
         if from == self.owner || self.blocked.contains(&from) {
             return None;
         }
-        let p = Packet::read(&text, net, now)?;
+        let mut p = Packet::read(&text, net, now)?;
         if p.v2() { p.intro(net, from)?; }
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
@@ -392,7 +405,7 @@ impl Saved {
         {
             return None;
         }
-        let admission = p.admits(self, net, from)?;
+        let admission = p.admits(self, net, from, now)?;
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
             return None;
@@ -407,10 +420,20 @@ impl Saved {
             self.items.remove(index);
             self.displaced_at = now;
         }
+        let mut proof = None;
         match admission {
-            Admission::Open => (),
-            Admission::Separate(index) => {
+            // A code that admits nobody does not mark the request as invited:
+            // it gives its place to a new one like any other.
+            Admission::Open => p.tag.clear(),
+            Admission::Second(index) => {
+                self.separate.get_mut(index)?.personal.as_mut()?.second = Some(from);
+            }
+            Admission::Separate(index, proves) => {
                 let card = self.separate.get_mut(index)?;
+                if let Some(personal) = card.personal.as_mut() {
+                    personal.first = Some(from);
+                }
+                proof = proves.map(|purpose| (card.handle.clone(), purpose));
                 if card.handle != self.presentation.handle
                     || !matches!(card.limit, CardLimit::Unlimited)
                 {
@@ -425,6 +448,7 @@ impl Saved {
             address: p.address.clone(),
             packet: p,
             phase: Phase::Incoming,
+            proof,
         });
         Some(())
     }
@@ -488,6 +512,7 @@ impl Saved {
             address: address.into(),
             packet: p,
             phase: Phase::Queued,
+            proof: None,
         });
         Ok(())
     }
@@ -756,6 +781,7 @@ impl Service {
         match action {
             "send" => d.send(self.net, bridge, &args, now)?,
             "issue" => issued = Some(d.issue(&args)?),
+            "share" => issued = Some(d.share(&args, now)?),
             "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;

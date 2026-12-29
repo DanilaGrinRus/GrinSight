@@ -223,6 +223,7 @@ impl Saved {
             name: String::new(),
             address: String::new(),
             phase: Phase::Queued,
+            proof: None,
         });
         Ok(())
     }

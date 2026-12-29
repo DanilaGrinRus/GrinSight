@@ -6,6 +6,41 @@ use super::*;
 /// and is inert without the authenticated person book for this session.
 pub const PERSON_I2P: &str = "gsc2:i2p";
 
+/// What the wallet itself has proved about a person, with no word of the owner.
+/// It is not the comparison of the six words and is never shown as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Proof {
+    /// The first to answer a one-time personal link.
+    Link,
+    /// The first to answer a one-time code read off a screen.
+    Meeting,
+}
+
+impl Proof {
+    /// The name in the answers of the wallet.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Link => "link",
+            Self::Meeting => "meeting",
+        }
+    }
+}
+
+/// A proof is of exactly these keys and this address. Any other makes it void,
+/// with nothing to clear: it is compared each time it is used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proven {
+    /// The Nostr and GlauxMail keys of the card that was proved.
+    pub keys: [[u8; 32]; 2],
+    /// The Grin address of that card.
+    pub address: Option<[u8; 32]>,
+    /// How it was proved.
+    pub proof: Proof,
+}
+
+/// The proofs in force, by the public identity of the person.
+pub type Proofs = BTreeMap<[u8; 32], Proven>;
+
 /// A local channel binding. Historical keys are retained for history only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactChannel {
@@ -90,6 +125,21 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The person of the signed book this contact belongs to.
     pub fn person_id(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
+    }
+
+    /// What was proved about this contact as it is saved now: the person of the
+    /// signed book, a live channel, the keys and the address that were proved.
+    pub(crate) fn contact_proof(&self, contact: &fly_paycore_wallet::Contact) -> Option<Proof> {
+        let channel = self.mailboxes.people.get(&contact.key).filter(|c| c.active)?;
+        let proven = self.proofs.get(&channel.id)?;
+        (proven.keys.contains(&contact.key) && proven.address == channel.address && proven.address == contact.address)
+            .then_some(proven.proof)
+    }
+
+    /// Whether a payment of this contact is answered without the owner.
+    pub(crate) fn answers_by_itself(&self, key: &[u8; 32]) -> bool {
+        self.core.contact_allows_auto_receive(key) && self.mailboxes.people.allows_automatic(key)
+            || self.core.contacts().iter().any(|c| c.key == *key && self.contact_proof(c).is_some())
     }
 
     /// The person of these keys has just moved: the words of the address the

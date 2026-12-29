@@ -85,6 +85,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         // contact counts too, until the person moves to another identity.
                         let checked = active && (person.vouches_for(c.address) || c.checked && !person.moved);
                         fields.insert("checked".into(), checked.into());
+                        if let Some(proof) = self.contact_proof(c) {
+                            fields.insert("proof".into(), proof.name().into());
+                        }
                     }
                 }
                 if self.left_address(c) {

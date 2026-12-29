@@ -20,6 +20,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
             blocked_chat: BTreeSet::new(),
+            proofs: Default::default(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
             resending: VecDeque::new(),
@@ -360,6 +361,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// layer reports a selected tip and the wallet state stands on it.
     pub fn set_auto_sign(&mut self, on: bool) {
         self.auto_sign = on;
+    }
+
+    /// The proofs in force. The host keeps them and leaves out those on hold.
+    pub fn set_proofs(&mut self, proofs: crate::Proofs) {
+        self.proofs = proofs;
     }
 
     /// The host owns this list in encrypted profile storage. The receiver

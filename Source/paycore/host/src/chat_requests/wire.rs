@@ -170,23 +170,26 @@ impl Packet {
         Some(p)
     }
 
-    pub(super) fn admits(&self, state: &Saved, net: Network, from: Key) -> Option<Admission> {
+    pub(super) fn admits(&self, state: &Saved, net: Network, from: Key, now: u64) -> Option<Admission> {
         if state.mode == Mode::Off
             || !Self::valid_work(&self.challenge(from, state.owner).ok()?, self.work)
             || !self.content_ok(net)
         {
             return None;
         }
-        if state.mode == Mode::Any {
-            return self.tag.is_empty().then_some(Admission::Open);
-        }
         // An invalid packet never triggers a scan of the separate codes.
         let matches = |code: &str| valid_id(code) && self.tag == self.tag(code, from, state.owner);
-        state
-            .separate
-            .iter()
-            .position(|c| c.limit.remaining(c.used) != Some(0) && matches(&c.code))
-            .map(Admission::Separate)
+        let known = if self.tag.is_empty() { None } else {
+            state.separate.iter().enumerate().find(|(_, c)| matches(&c.code))
+        };
+        match known {
+            Some((index, c)) if c.limit.remaining(c.used) != Some(0) => Some(Admission::Separate(index, c.proves(now))),
+            // The one-time code of a person came from somebody else as well.
+            Some((index, SeparateCard { personal: Some(p), .. }))
+                if p.first.is_some_and(|first| first != from) && p.second.is_none() => Some(Admission::Second(index)),
+            // Anyone may ask here: a code that is gone does not make it worse.
+            _ => (state.mode == Mode::Any).then_some(Admission::Open),
+        }
     }
 
     pub fn receipt(&self) -> Self {

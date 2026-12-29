@@ -699,8 +699,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if run_out { return dropped("the request has run out"); }
                 let outcome = match stored {
                     Some(o) => o,
-                    None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from)
-                        || !self.mailboxes.people.allows_automatic(&msg.from) => {
+                    None if manual || !auto_receive || !self.answers_by_itself(&msg.from) => {
                         // No durable association between a draft and a contact:
                         // let the owner choose even if auto receive is now on.
                         self.approvals.retain(|item| item.id != msg.id);

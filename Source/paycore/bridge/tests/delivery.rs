@@ -505,6 +505,71 @@ fn chat_approval_does_not_answer_a_payment_even_when_auto_receive_is_on() -> Tes
     Ok(())
 }
 
+/// A payment of a contact added from a request is answered by itself only
+/// while what was proved about the person holds for this very contact.
+#[test]
+fn a_proved_person_is_paid_from_without_a_question_and_nobody_else() -> TestResult {
+    use fly_paycore_bridge::{ContactChannel, PersonRoutes, Proof, Proven};
+    let relay = Relay::new();
+    let address = |n| -> TestResult<Option<[u8; 32]>> {
+        Ok(Some(Wallet::new(n, &relay)?.b()?.core().receive_address().checked()?))
+    };
+    let (own, other) = (address(1)?, address(3)?);
+    let key = contact(1)?;
+    let (person, stranger) = ([5; 32], [6; 32]);
+    let link = |id, key, address| Some((id, Proven { keys: [key, [7; 32]], address, proof: Proof::Link }));
+    let meeting = Some((person, Proven { keys: [[7; 32], key], address: own, proof: Proof::Meeting }));
+    // name, what was proved, the channel is open, address of the card, address of the contact, answered
+    let cases = [
+        ("link", link(person, key, own), true, own, own, true),
+        ("meeting, by the other key", meeting, true, own, own, true),
+        ("no address anywhere", link(person, key, None), true, None, None, true),
+        ("nothing was proved", None, true, own, own, false),
+        ("somebody else was proved", link(stranger, key, own), true, own, own, false),
+        ("another key was proved", link(person, [8; 32], own), true, own, own, false),
+        ("another address was proved", link(person, key, other), true, own, own, false),
+        ("the card has changed", link(person, key, own), true, other, own, false),
+        ("the contact has another address", link(person, key, own), true, own, other, false),
+        ("the address was taken out", link(person, key, own), true, own, None, false),
+        ("the address was added later", link(person, key, None), true, None, own, false),
+        ("closed channel", link(person, key, own), false, own, own, false),
+    ];
+    for (name, proven, active, card, saved, answered) in cases {
+        let World { mut a, mut b, relay, .. } = world(true)?;
+        b.b()?.core_mut().contact_remove(&key).checked()?;
+        let mut params = json!({"key": hex(&key), "name":"Alice", "chat_only":true});
+        if let Some(address) = saved { params["address"] = json!(hex(&address)); }
+        b.rpc("paycore.contacts.add", params)?.checked()?;
+        let mut routes = PersonRoutes::default();
+        assert!(routes.bind(key, ContactChannel {
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: person,
+            glaux: false, active, checked: false, moved: false, address: card,
+        }));
+        b.b()?.set_person_routes(routes);
+        let shown = proven.as_ref().filter(|_| answered).map(|(_, p)| p.proof.name());
+        b.b()?.set_proofs(proven.into_iter().collect());
+        let list = b.rpc("paycore.contacts.list", json!({}))?.checked()?;
+        assert_eq!(list.pointer("/contacts/0/proof").and_then(Value::as_str), shown, "{name}");
+        assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)), "{name}: nobody compared the words");
+        prepare(&mut a, 2, GRIN)?;
+        a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+        let asked = result.pointer("/events/0/kind") == Some(&json!("needs_approval"));
+        if active { assert_eq!(asked, !answered, "{name}: {result}"); }
+        b.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        assert_eq!(relay.borrow().publishes, if answered { 2 } else { 1 }, "{name}");
+        if answered {
+            // put on hold: the next payment is asked about again
+            b.b()?.set_proofs(Default::default());
+            prepare(&mut a, 2, GRIN)?;
+            a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+            let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+            assert!(result.to_string().contains("needs_approval"), "{name}: {result}");
+        }
+    }
+    Ok(())
+}
+
 /// The whole payment: S1 goes out by itself, the recipient answers by
 /// itself, the reply waits for the sender's decision, the transaction is
 /// valid and confirms on both sides.

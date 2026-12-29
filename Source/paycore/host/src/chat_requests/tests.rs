@@ -95,7 +95,7 @@ fn card_limits_decisions_and_replays() -> TestResult {
     bad.work = (0..256)
         .find(|n| {
             bad.work = *n;
-            bad.admits(&s, net, a).is_none()
+            bad.admits(&s, net, a, 100).is_none()
         })
         .checked()?;
     assert!(s
@@ -112,9 +112,12 @@ fn card_limits_decisions_and_replays() -> TestResult {
         .receive(net, (a, another.encode().ok().checked()?), 100)
         .is_none());
     s.change_mode(Mode::Any, 100).ok().checked()?;
-    assert!(s
-        .receive(net, (a, another.encode().ok().checked()?), 100)
-        .is_none());
+    // Anyone may ask now: a code that was revoked is no worse than none, and gives nothing.
+    s.receive(net, (a, another.encode().ok().checked()?), 100)
+        .checked()?;
+    let revoked = s.items.last().checked()?.clone();
+    assert!(revoked.proof.is_none() && revoked.packet.tag.is_empty());
+    s.decide(&revoked.handle, "decline").ok().checked()?;
     let plain = request("", a, b)?;
     s.receive(net, (a, plain.encode().ok().checked()?), 100)
         .checked()?;
@@ -150,6 +153,7 @@ fn only_the_recipient_can_complete_the_exact_request() -> TestResult {
         name: "Bob".into(),
         address: String::new(),
         phase: Phase::Sent,
+        proof: None,
     });
     let net = Network::Test;
     assert!(s.receive(net, ([3; 32], receipt.clone()), 100).is_none());
