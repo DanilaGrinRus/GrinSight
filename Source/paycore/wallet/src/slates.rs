@@ -1327,8 +1327,9 @@ mod nonce_tests {
                 let signature = sign_single(
                     &secp, &message, &key, Some(used), None, Some(&nonces), Some(&keys), Some(&nonces),
                 ).unwrap();
+                // the library accepts it either way
                 aggsig::verify_partial_sig(&secp, &signature, &nonces, &signer.public_blind_excess, Some(&keys), &message)
-                    .expect("the library accepts it either way");
+                    .unwrap();
                 assert_eq!(
                     signed_with_declared_nonce(&secp, &signature, &message, &signer, &nonces, &keys).unwrap(),
                     right, "round {round}",
