@@ -1,8 +1,7 @@
 //! A real synchronization with public Mainnet nodes, in an empty directory of
 //! its own. No wallet and no keys. A wallet finds the block of a point on a
 //! chain it has checked, and then brings the coins of today in balance with it.
-//! Only `the_built_in_point_is_taken_from_an_empty_folder` takes the honest
-//! receipt; the others use a point without a proof ([`Boundary::unproved`]).
+//! The point is the built-in one, with its honest receipt.
 use crate::feed::Feed;
 use fly_chain_headers::Net;
 use serde_json::Value;
@@ -15,9 +14,6 @@ use std::{
     sync::{atomic::{AtomicBool, Ordering}, Arc},
     time::{Duration, Instant},
 };
-
-/// Read by `Point::open` of a test build only.
-pub(super) const SWITCH: &str = "GRINSIGHT_UNPROVED_POINT";
 
 fn until_ready(root: &Path, limit: Duration, mut step: impl FnMut(&str)) -> Result<(Value, Duration, bool), String> {
     use fly_paycore_chain_port::ChainFeed;
@@ -67,19 +63,11 @@ fn until_ready(root: &Path, limit: Duration, mut step: impl FnMut(&str)) -> Resu
     outcome
 }
 
-#[test]
-#[ignore = "talks to public Mainnet nodes and downloads the state of the chain"]
-fn an_empty_wallet_finds_the_point_on_its_own_chain_and_balances_with_it() -> Result<(), String> {
-    std::env::set_var(SWITCH, "1");
-    from_an_empty_folder(base_point::testkit::CUT_HEIGHT)
-}
-
 /// The product as it is given out: the receipt that is built in, and nothing
 /// else to begin with.
 #[test]
 #[ignore = "talks to public Mainnet nodes and downloads the state of the chain"]
 fn the_built_in_point_is_taken_from_an_empty_folder() -> Result<(), String> {
-    if std::env::var_os(SWITCH).is_some() { return Err("the switch of the unproved point is on".into()); }
     let point = base_point::BasePoint::open(super::point::BUILT_IN.ok_or("no point is built in")?).map_err(|e| e.to_string())?;
     from_an_empty_folder(point.height())
 }
@@ -128,7 +116,6 @@ fn files(root: &Path) -> std::io::Result<BTreeMap<PathBuf, [u8; 32]>> {
 #[ignore = "a part of the trial of the upgrade"]
 fn the_node_of_the_upgrade() -> Result<(), String> {
     let Some(root) = std::env::var_os(CHILD) else { return Ok(()) };
-    std::env::set_var(SWITCH, "1");
     let (status, took, _) = until_ready(Path::new(&root), Duration::from_secs(1200), |label| println!("STEP {label}"))?;
     println!("READY {} ms at block {}", took.as_millis(), status["gpu_point"]["m5"]["sum_height"]);
     Ok(())
@@ -194,7 +181,6 @@ fn a_profile_of_0_6_6_is_taken_over_through_a_crash_at_every_step() -> Result<()
 #[test]
 #[ignore = "talks to public Mainnet nodes"]
 fn a_wallet_finds_nodes_soon_after_a_neighbour_let_them_go() -> Result<(), String> {
-    std::env::set_var(SWITCH, "1");
     Net::Main.enter();
     let genesis = Net::Main.genesis_hash();
     let named = crate::node::addresses_on(Net::Main, &[], &crate::net::Route::Native);
