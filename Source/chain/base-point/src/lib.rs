@@ -11,6 +11,9 @@
 //! branch is the best one, old spends, and the age of rewards.
 #![forbid(unsafe_code)]
 
+#[cfg(all(feature = "testkit", not(debug_assertions)))]
+compile_error!("grin-base-point: the `testkit` feature is not allowed in a release build");
+
 mod file;
 
 pub use file::MAX_FILE;

@@ -34,7 +34,7 @@ fn until_ready(root: &Path, limit: Duration) -> Result<(Value, Duration, bool), 
         let point = &status["gpu_point"];
         let in_force = point["state"] == "current";
         waited |= point["state"] == "catching_up";
-        if !in_force && feed.status().selected.is_some() {
+        if !in_force && feed.status().is_some_and(|status| status.selected.is_some()) {
             break Err("a tip was given to the wallet without a point in force".into());
         }
         if told.elapsed() > Duration::from_secs(20) {

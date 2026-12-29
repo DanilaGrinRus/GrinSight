@@ -18,6 +18,9 @@ use std::{
 };
 
 mod boundary;
+// Put to use by the node in the next step.
+#[allow(dead_code)]
+mod exchange;
 mod import;
 #[cfg(test)]
 mod live;
