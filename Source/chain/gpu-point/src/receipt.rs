@@ -2,7 +2,7 @@ use bincode::Options;
 use risc0_zkvm::{InnerReceipt, Receipt};
 use std::io::Cursor;
 
-use super::{VerifiedEndpoint, VerifyError};
+use super::{succinct::Succinct, VerifiedEndpoint, VerifyError};
 
 const JOURNAL_MAGIC: &[u8; 8] = b"GRINR01\0";
 pub(super) const ENDPOINT_LEN: usize = 112;
@@ -63,16 +63,13 @@ pub(super) fn verify(journal: &[u8], proof: &[u8]) -> Result<VerifiedEndpoint, V
         return Err(VerifyError::Size);
     }
     let image = check_journal(journal)?;
-    let receipt =
-        std::panic::catch_unwind(|| decode(proof)).map_err(|_| VerifyError::Encoding)??;
-    if receipt.journal.bytes != journal {
+    let receipt = Succinct::decode(proof)?;
+    if receipt.journal() != journal {
         return Err(VerifyError::ReceiptJournal);
     }
     // cut_header enforces ancestry from the unique base case even after
     // that block has left the context window. Work alone cannot prove it.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| receipt.verify(image)))
-        .map_err(|_| VerifyError::Proof)?
-        .map_err(|_| VerifyError::Proof)?;
+    receipt.verify(image)?;
     Ok(VerifiedEndpoint {
         authenticated: journal[ENDPOINT_OFFSET..]
             .try_into()
@@ -80,8 +77,8 @@ pub(super) fn verify(journal: &[u8], proof: &[u8]) -> Result<VerifiedEndpoint, V
     })
 }
 
-fn decode(proof: &[u8]) -> Result<Receipt, VerifyError> {
-    // Check the RISC Zero 3.1 variant and seal word count before allowing
+pub(super) fn decode(proof: &[u8]) -> Result<Receipt, VerifyError> {
+    // Check the variant (the layout of RISC Zero 3.1 and 3.2) and seal word count before allowing
     // bincode to allocate or enter a recursive receipt variant.
     let prefix = proof.get(..12).ok_or(VerifyError::Encoding)?;
     if prefix[..4] != 1u32.to_le_bytes() {

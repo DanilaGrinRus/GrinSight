@@ -1,0 +1,24 @@
+[package]
+name = "grin-base-point"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Verifier of base.gszkr: one RISC Zero 3.2.0 receipt for headers, kernels, outputs and their balance"
+
+[lib]
+name = "base_point"
+
+[dependencies]
+blake2 = { package = "blake2-rfc", version = "0.2" }
+flate2 = "1.1"
+fly-chain-gpu-point = { path = "../gpu-point" }
+fly-chain-headers = { path = "../headers" }
+grin_core = { path = "../../vendor/grin/core" }
+grin-rangeproof-verify = { path = "../range-verify" }
+sha2 = "=0.10.9"
+
+[dev-dependencies]
+bincode = "=1.3.3"
+risc0-zkvm = { version = "=3.2.0", default-features = false, features = ["std", "disable-dev-mode"] }
+
+[workspace]

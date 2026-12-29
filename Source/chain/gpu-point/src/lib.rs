@@ -6,6 +6,7 @@ pub mod anchor;
 mod receipt;
 pub mod resume;
 pub mod store;
+pub mod succinct;
 
 use std::fmt;
 
@@ -27,6 +28,11 @@ pub struct VerifiedEndpoint {
 }
 
 impl VerifiedEndpoint {
+    /// Only for bytes taken from the journal of a receipt the caller verified.
+    pub fn from_authenticated(authenticated: [u8; receipt::ENDPOINT_LEN]) -> Self {
+        Self { authenticated }
+    }
+
     /// The image used to verify this receipt, including historical receipts.
     pub fn image_id(&self) -> [u8; 32] {
         image_for_height(self.height())

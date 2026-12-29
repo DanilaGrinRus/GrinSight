@@ -149,6 +149,15 @@ fn read_context(
     Ok(verifier)
 }
 
+/// The header rules from a verified end of history on. `context` as in a point
+/// file, without its magic.
+pub fn continue_from(endpoint: &VerifiedEndpoint, context: &[u8]) -> Result<GenesisVerifier, PointError> {
+    if context.len() > MAX_CONTEXT_BYTES {
+        return Err(PointError::Format);
+    }
+    read_context(&[CONTEXT_MAGIC.as_slice(), context].concat(), endpoint)
+}
+
 /// The point file proves the prefix. Each appended header is checked with the
 /// same consensus code as the ordinary verification from genesis.
 #[derive(Clone)]

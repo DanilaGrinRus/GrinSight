@@ -294,6 +294,46 @@ impl RangeProofPoint {
     }
 }
 
+/// The outputs named by the journal of another receipt, with the same parts a
+/// point file has.
+#[derive(Clone, Debug)]
+pub struct Continuation {
+    outputs: VerifiedOutputs,
+    bitmap: Vec<u8>,
+    peaks: VerifiedPeaks,
+}
+
+impl Continuation {
+    /// `state` only from the journal of a receipt the caller verified.
+    pub fn from_authenticated(state: [u8; STATE], body: &[u8], bitmap: &[u8]) -> Result<Self, VerifyError> {
+        let outputs = VerifiedOutputs(state);
+        if outputs.leaves() == 0 || bitmap.len() > MAX_BITMAP {
+            return Err(VerifyError::Format);
+        }
+        let peaks = check_parts(&outputs, body, bitmap)?;
+        Ok(Self { outputs, bitmap: bitmap.to_vec(), peaks })
+    }
+
+    pub fn outputs(&self) -> &VerifiedOutputs {
+        &self.outputs
+    }
+
+    /// MSB-first, checked against the state.
+    pub fn bitmap(&self) -> &[u8] {
+        &self.bitmap
+    }
+
+    /// Output PMMR peaks before combination with the bitmap root.
+    pub fn output_peaks(&self) -> &[[u8; 32]] {
+        &self.peaks.outputs
+    }
+
+    /// Range proof PMMR peaks for the same leaves.
+    pub fn proof_peaks(&self) -> &[[u8; 32]] {
+        &self.peaks.proofs
+    }
+}
+
 /// Peaks of an MMR as leaves are appended to it.
 struct Peaks {
     leaves: u64,
