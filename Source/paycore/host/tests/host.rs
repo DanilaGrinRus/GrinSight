@@ -65,6 +65,9 @@ mod program_input;
 #[path = "host/chain_payments.rs"]
 mod chain_payments;
 
+#[path = "host/upgrade_profile.rs"]
+mod upgrade_profile;
+
 #[path = "host/live_network.rs"]
 mod live_network;
 
