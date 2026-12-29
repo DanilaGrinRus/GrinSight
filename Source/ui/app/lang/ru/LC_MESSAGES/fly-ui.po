@@ -6658,3 +6658,36 @@ msgstr "Заблокировано здесь — {}."
 
 msgid "Unblock all"
 msgstr "Разблокировать всех"
+
+msgid "Point of the chain"
+msgstr "Точка цепи"
+
+msgid "Source of points: {}"
+msgstr "Источник точек: {}"
+
+msgid "Save the point"
+msgstr "Сохранить точку"
+
+msgid "Choose a point file"
+msgstr "Выбрать файл точки"
+
+msgid "Do not ask"
+msgstr "Не спрашивать"
+
+msgid "Take new points from a program on this computer"
+msgstr "Брать новые точки у программы на этом компьютере"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "Кошелёк проверяет каждую точку сам. Раздача остановится, когда вы выйдете из сеанса или смените маршрут."
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "Один открытый файл: доказательство всех заголовков, ядер, выходов и объёма монет. Данных кошелька в нём нет."
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "Сохранить можно, когда точка действует и объём монет с ней сошёлся."
+
+msgid "Checking the point…"
+msgstr "Проверяем точку…"
+
+msgid "Ask this source"
+msgstr "Спрашивать этот источник"

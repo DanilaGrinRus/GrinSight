@@ -12667,3 +12667,105 @@ msgstr "此处已屏蔽 — {}。"
 
 msgid "Unblock all"
 msgstr "全部解除屏蔽"
+
+msgid "Point of the chain"
+msgstr "链上的点"
+
+msgid "Source of points: {}"
+msgstr "点的来源：{}"
+
+msgid "Save the point"
+msgstr "保存该点"
+
+msgid "Choose a point file"
+msgstr "选择点文件"
+
+msgid "Choose a point file .gszkr"
+msgstr "选择 .gszkr 点文件"
+
+msgid "Do not ask"
+msgstr "不再询问"
+
+msgid "Take new points from a program on this computer"
+msgstr "从本机上的程序获取新的点"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "钱包会自行检查每个点。退出会话或更换路由后，分享即停止。"
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "一个公开文件：证明所有区块头、核、输出和币的总量。其中不含钱包数据。"
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "当该点已启用且币量与其相符时，即可保存。"
+
+msgid "Checking the point…"
+msgstr "正在检查该点…"
+
+msgid "Ask this source"
+msgstr "询问此来源"
+
+msgid "Asking the source…"
+msgstr "正在询问来源…"
+
+msgid "Choose one readable .gszkr file."
+msgstr "请选择一个可读取的 .gszkr 文件。"
+
+msgid "Could not read the file."
+msgstr "无法读取该文件。"
+
+msgid "Could not save the point. Check free space."
+msgstr "无法保存该点。请检查可用空间。"
+
+msgid "Could not save the setting. Check free space."
+msgstr "无法保存设置。请检查可用空间。"
+
+msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
+msgstr "请输入 127.0.0.1 和 1024 到 65535 之间的端口。"
+
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "导入未得到确认。重试前请检查正在使用的点。"
+
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "正在加载更早的区块头，以便与区块 {} 处的点比对。"
+
+msgid "Point in use: block {}"
+msgstr "正在使用的点：区块 {}"
+
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "该点所在区块的时间晚于本设备的时钟。请检查时间。"
+
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "区块 {} 处的点已保存。钱包自己的区块头到达该区块后就会开始使用它。"
+
+msgid "The point did not pass the check."
+msgstr "该点未通过检查。"
+
+msgid "The point in use is not older."
+msgstr "正在使用的点并不更旧。"
+
+msgid "The point is not verified yet"
+msgstr "该点尚未通过验证"
+
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "无法读取此钱包的点。请检查文件访问权限。"
+
+msgid "The source described another point than it sent."
+msgstr "来源描述的点与发来的点不一致。"
+
+msgid "The source does not answer. The wallet will ask again."
+msgstr "来源没有响应。钱包稍后会再次询问。"
+
+msgid "This point belongs to another chain."
+msgstr "该点属于另一条链。"
+
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "该点没有证明币的总量。请选择包含此证明的 base.gszkr。"
+
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "该点是为早期版本制作的，已不再接受。"
+
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "此钱包还没有链上的点。请选择点文件。"
+
+msgid "Waiting to read the points of this wallet."
+msgstr "正在等待读取此钱包的点。"

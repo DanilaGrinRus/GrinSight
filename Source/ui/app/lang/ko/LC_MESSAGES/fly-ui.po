@@ -12667,3 +12667,105 @@ msgstr "여기서 차단됨 — {}."
 
 msgid "Unblock all"
 msgstr "모두 차단 해제"
+
+msgid "Point of the chain"
+msgstr "체인 포인트"
+
+msgid "Source of points: {}"
+msgstr "포인트 출처: {}"
+
+msgid "Save the point"
+msgstr "포인트 저장"
+
+msgid "Choose a point file"
+msgstr "포인트 파일 선택"
+
+msgid "Choose a point file .gszkr"
+msgstr ".gszkr 포인트 파일 선택"
+
+msgid "Do not ask"
+msgstr "요청하지 않기"
+
+msgid "Take new points from a program on this computer"
+msgstr "이 컴퓨터의 프로그램에서 새 포인트 받기"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "지갑은 모든 포인트를 직접 확인합니다. 세션을 나가거나 경로를 바꾸면 공유가 중지됩니다."
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "공개 파일 하나에 모든 헤더, 커널, 출력, 코인 총량의 증명이 들어 있습니다. 지갑 데이터는 없습니다."
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "포인트가 사용 중이고 코인 총량이 일치하면 저장할 수 있습니다."
+
+msgid "Checking the point…"
+msgstr "포인트 확인 중…"
+
+msgid "Ask this source"
+msgstr "이 출처에 요청"
+
+msgid "Asking the source…"
+msgstr "출처에 요청 중…"
+
+msgid "Choose one readable .gszkr file."
+msgstr "읽을 수 있는 .gszkr 파일 하나를 선택하세요."
+
+msgid "Could not read the file."
+msgstr "파일을 읽을 수 없습니다."
+
+msgid "Could not save the point. Check free space."
+msgstr "포인트를 저장하지 못했습니다. 남은 공간을 확인하세요."
+
+msgid "Could not save the setting. Check free space."
+msgstr "설정을 저장하지 못했습니다. 남은 공간을 확인하세요."
+
+msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
+msgstr "127.0.0.1과 1024~65535 사이의 포트를 입력하세요."
+
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "가져오기가 확인되지 않았습니다. 다시 시도하기 전에 사용 중인 포인트를 확인하세요."
+
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "블록 {}의 포인트와 비교하기 위해 이전 헤더를 불러오는 중입니다."
+
+msgid "Point in use: block {}"
+msgstr "사용 중인 포인트: 블록 {}"
+
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "이 포인트의 블록 시간이 이 기기의 시계보다 늦습니다. 시간을 확인하세요."
+
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "블록 {}의 포인트를 저장했습니다. 지갑 자체 헤더가 그 블록에 도달하면 사용하기 시작합니다."
+
+msgid "The point did not pass the check."
+msgstr "포인트가 확인을 통과하지 못했습니다."
+
+msgid "The point in use is not older."
+msgstr "사용 중인 포인트가 더 오래된 것이 아닙니다."
+
+msgid "The point is not verified yet"
+msgstr "포인트가 아직 확인되지 않았습니다"
+
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "이 지갑의 포인트를 읽을 수 없습니다. 파일 접근 권한을 확인하세요."
+
+msgid "The source described another point than it sent."
+msgstr "출처가 설명한 포인트와 보낸 포인트가 다릅니다."
+
+msgid "The source does not answer. The wallet will ask again."
+msgstr "출처가 응답하지 않습니다. 지갑이 다시 요청합니다."
+
+msgid "This point belongs to another chain."
+msgstr "이 포인트는 다른 체인에 속합니다."
+
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "이 포인트는 코인 총량을 증명하지 않습니다. 증명하는 base.gszkr을 선택하세요."
+
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "이 포인트는 이전 버전용이라 더 이상 받지 않습니다."
+
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "이 지갑에는 아직 체인 포인트가 없습니다. 포인트 파일을 선택하세요."
+
+msgid "Waiting to read the points of this wallet."
+msgstr "이 지갑의 포인트를 읽을 때까지 기다리는 중입니다."

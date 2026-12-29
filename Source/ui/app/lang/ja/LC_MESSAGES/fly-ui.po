@@ -12667,3 +12667,105 @@ msgstr "ここでブロック中 — {}。"
 
 msgid "Unblock all"
 msgstr "すべてのブロックを解除"
+
+msgid "Point of the chain"
+msgstr "チェーンのポイント"
+
+msgid "Source of points: {}"
+msgstr "ポイントの取得元：{}"
+
+msgid "Save the point"
+msgstr "ポイントを保存"
+
+msgid "Choose a point file"
+msgstr "ポイントのファイルを選択"
+
+msgid "Choose a point file .gszkr"
+msgstr "ポイントのファイル .gszkr を選択"
+
+msgid "Do not ask"
+msgstr "問い合わせない"
+
+msgid "Take new points from a program on this computer"
+msgstr "このコンピューター上のプログラムから新しいポイントを取得"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "ウォレットはすべてのポイントを自分で検証します。セッションを終了するか経路を変えると、共有は止まります。"
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "公開ファイル 1 つに、すべてのヘッダー、カーネル、アウトプット、コイン総量の証明が入っています。ウォレットのデータは含まれません。"
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "ポイントが使用中になり、コイン総量が一致すると保存できます。"
+
+msgid "Checking the point…"
+msgstr "ポイントを検証中…"
+
+msgid "Ask this source"
+msgstr "この取得元に問い合わせる"
+
+msgid "Asking the source…"
+msgstr "取得元に問い合わせ中…"
+
+msgid "Choose one readable .gszkr file."
+msgstr "読み取れる .gszkr ファイルを 1 つ選んでください。"
+
+msgid "Could not read the file."
+msgstr "ファイルを読み取れませんでした。"
+
+msgid "Could not save the point. Check free space."
+msgstr "ポイントを保存できませんでした。空き容量を確認してください。"
+
+msgid "Could not save the setting. Check free space."
+msgstr "設定を保存できませんでした。空き容量を確認してください。"
+
+msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
+msgstr "127.0.0.1 と 1024～65535 のポートを入力してください。"
+
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "インポートを確認できませんでした。再試行の前に使用中のポイントを確認してください。"
+
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "ブロック {} のポイントと照合するため、以前のヘッダーを読み込んでいます。"
+
+msgid "Point in use: block {}"
+msgstr "使用中のポイント：ブロック {}"
+
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "このポイントのブロックの日時は、この端末の時計より先です。時刻を確認してください。"
+
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "ブロック {} のポイントを保存しました。ウォレット自身のヘッダーがそのブロックに達すると使用を始めます。"
+
+msgid "The point did not pass the check."
+msgstr "ポイントは検証に合格しませんでした。"
+
+msgid "The point in use is not older."
+msgstr "使用中のポイントのほうが古いわけではありません。"
+
+msgid "The point is not verified yet"
+msgstr "ポイントはまだ検証されていません"
+
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "このウォレットのポイントを読み取れません。ファイルへのアクセスを確認してください。"
+
+msgid "The source described another point than it sent."
+msgstr "取得元が説明したポイントは、送られてきたものと違います。"
+
+msgid "The source does not answer. The wallet will ask again."
+msgstr "取得元から応答がありません。ウォレットは後でもう一度問い合わせます。"
+
+msgid "This point belongs to another chain."
+msgstr "このポイントは別のチェーンのものです。"
+
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "このポイントはコイン総量を証明していません。証明している base.gszkr を選んでください。"
+
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "このポイントは以前のバージョン用で、もう受け付けられません。"
+
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "このウォレットにはまだチェーンのポイントがありません。ポイントのファイルを選んでください。"
+
+msgid "Waiting to read the points of this wallet."
+msgstr "このウォレットのポイントを読み取るのを待っています。"

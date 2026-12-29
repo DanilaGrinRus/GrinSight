@@ -12667,3 +12667,105 @@ msgstr "Bloqueados aquí: {}."
 
 msgid "Unblock all"
 msgstr "Desbloquear a todos"
+
+msgid "Point of the chain"
+msgstr "Punto de la cadena"
+
+msgid "Source of points: {}"
+msgstr "Origen de los puntos: {}"
+
+msgid "Save the point"
+msgstr "Guardar el punto"
+
+msgid "Choose a point file"
+msgstr "Elegir un archivo de punto"
+
+msgid "Choose a point file .gszkr"
+msgstr "Elegir un archivo de punto .gszkr"
+
+msgid "Do not ask"
+msgstr "No preguntar"
+
+msgid "Take new points from a program on this computer"
+msgstr "Tomar puntos nuevos de un programa de este ordenador"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "El monedero comprueba cada punto por sí mismo. Se deja de compartir al salir de la sesión o cambiar de ruta."
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "Un único archivo público: prueba de todas las cabeceras, los kernels, las salidas y la cantidad de monedas. No contiene datos del monedero."
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "Se podrá guardar cuando el punto esté en uso y la cantidad de monedas coincida con él."
+
+msgid "Checking the point…"
+msgstr "Comprobando el punto…"
+
+msgid "Ask this source"
+msgstr "Preguntar a este origen"
+
+msgid "Asking the source…"
+msgstr "Preguntando al origen…"
+
+msgid "Choose one readable .gszkr file."
+msgstr "Elija un archivo .gszkr legible."
+
+msgid "Could not read the file."
+msgstr "No se pudo leer el archivo."
+
+msgid "Could not save the point. Check free space."
+msgstr "No se pudo guardar el punto. Compruebe el espacio libre."
+
+msgid "Could not save the setting. Check free space."
+msgstr "No se pudo guardar el ajuste. Compruebe el espacio libre."
+
+msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
+msgstr "Indique 127.0.0.1 y un puerto de 1024 a 65535."
+
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "Importación no confirmada. Compruebe el punto en uso antes de volver a intentarlo."
+
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "Cargando cabeceras anteriores para compararlas con el punto del bloque {}."
+
+msgid "Point in use: block {}"
+msgstr "Punto en uso: bloque {}"
+
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "El bloque de este punto tiene una fecha posterior al reloj de este dispositivo. Compruebe la hora."
+
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "El punto del bloque {} está guardado. El monedero lo usará cuando sus propias cabeceras lleguen a ese bloque."
+
+msgid "The point did not pass the check."
+msgstr "El punto no superó la comprobación."
+
+msgid "The point in use is not older."
+msgstr "El punto en uso no es más antiguo."
+
+msgid "The point is not verified yet"
+msgstr "El punto aún no está verificado"
+
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "No se pueden leer los puntos de este monedero. Compruebe el acceso a los archivos."
+
+msgid "The source described another point than it sent."
+msgstr "El origen describió un punto distinto del que envió."
+
+msgid "The source does not answer. The wallet will ask again."
+msgstr "El origen no responde. El monedero volverá a preguntar."
+
+msgid "This point belongs to another chain."
+msgstr "Este punto pertenece a otra cadena."
+
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "Este punto no demuestra la cantidad de monedas. Elija el base.gszkr que sí la demuestra."
+
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "Este punto se hizo para una versión anterior y ya no se acepta."
+
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "Este monedero aún no tiene un punto de la cadena. Elija un archivo de punto."
+
+msgid "Waiting to read the points of this wallet."
+msgstr "A la espera de leer los puntos de este monedero."

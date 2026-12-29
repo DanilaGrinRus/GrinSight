@@ -12667,3 +12667,105 @@ msgstr "Burada engellenen — {}."
 
 msgid "Unblock all"
 msgstr "Tüm engelleri kaldır"
+
+msgid "Point of the chain"
+msgstr "Zincir noktası"
+
+msgid "Source of points: {}"
+msgstr "Nokta kaynağı: {}"
+
+msgid "Save the point"
+msgstr "Noktayı kaydet"
+
+msgid "Choose a point file"
+msgstr "Nokta dosyası seç"
+
+msgid "Choose a point file .gszkr"
+msgstr ".gszkr nokta dosyası seç"
+
+msgid "Do not ask"
+msgstr "Sorma"
+
+msgid "Take new points from a program on this computer"
+msgstr "Yeni noktaları bu bilgisayardaki bir programdan al"
+
+msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
+msgstr "Cüzdan her noktayı kendisi denetler. Oturumdan çıktığınızda veya yolu değiştirdiğinizde paylaşım durur."
+
+msgid "One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data."
+msgstr "Tek bir açık dosya: tüm başlıkların, çekirdeklerin, çıktıların ve coin miktarının kanıtı. İçinde cüzdan verisi yoktur."
+
+msgid "Saving will be available when the point is in use and the coins agree with it."
+msgstr "Nokta kullanıma girip coin miktarı onunla uyuştuğunda kaydedilebilir."
+
+msgid "Checking the point…"
+msgstr "Nokta denetleniyor…"
+
+msgid "Ask this source"
+msgstr "Bu kaynağa sor"
+
+msgid "Asking the source…"
+msgstr "Kaynağa soruluyor…"
+
+msgid "Choose one readable .gszkr file."
+msgstr "Okunabilir bir .gszkr dosyası seçin."
+
+msgid "Could not read the file."
+msgstr "Dosya okunamadı."
+
+msgid "Could not save the point. Check free space."
+msgstr "Nokta kaydedilemedi. Boş alanı denetleyin."
+
+msgid "Could not save the setting. Check free space."
+msgstr "Ayar kaydedilemedi. Boş alanı denetleyin."
+
+msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
+msgstr "127.0.0.1 ve 1024–65535 arasında bir port girin."
+
+msgid "Import not confirmed. Check the point in use before trying again."
+msgstr "İçe aktarma doğrulanmadı. Yeniden denemeden önce kullanılan noktayı denetleyin."
+
+msgid "Loading earlier headers to compare them with the point at block {}."
+msgstr "{} bloğundaki noktayla karşılaştırmak için önceki başlıklar yükleniyor."
+
+msgid "Point in use: block {}"
+msgstr "Kullanılan nokta: {} bloğu"
+
+msgid "The block of this point is dated later than the clock of this device. Check the time."
+msgstr "Bu noktanın bloğu, bu cihazın saatinden daha ileri tarihli. Saati denetleyin."
+
+msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
+msgstr "{} bloğundaki nokta kaydedildi. Cüzdan, kendi başlıkları bu bloğa ulaşınca onu kullanmaya başlar."
+
+msgid "The point did not pass the check."
+msgstr "Nokta denetimden geçmedi."
+
+msgid "The point in use is not older."
+msgstr "Kullanılan nokta daha eski değil."
+
+msgid "The point is not verified yet"
+msgstr "Nokta henüz doğrulanmadı"
+
+msgid "The points of this wallet cannot be read. Check access to the files."
+msgstr "Bu cüzdanın noktaları okunamıyor. Dosya erişimini denetleyin."
+
+msgid "The source described another point than it sent."
+msgstr "Kaynak, gönderdiğinden farklı bir noktayı tanımladı."
+
+msgid "The source does not answer. The wallet will ask again."
+msgstr "Kaynak yanıt vermiyor. Cüzdan yeniden soracak."
+
+msgid "This point belongs to another chain."
+msgstr "Bu nokta başka bir zincire ait."
+
+msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
+msgstr "Bu nokta coin miktarını kanıtlamıyor. Kanıtlayan base.gszkr dosyasını seçin."
+
+msgid "This point was made for an earlier version and is no longer accepted."
+msgstr "Bu nokta önceki bir sürüm için yapıldı ve artık kabul edilmiyor."
+
+msgid "This wallet has no point of the chain yet. Choose a point file."
+msgstr "Bu cüzdanın henüz zincir noktası yok. Bir nokta dosyası seçin."
+
+msgid "Waiting to read the points of this wallet."
+msgstr "Bu cüzdanın noktalarının okunması bekleniyor."
