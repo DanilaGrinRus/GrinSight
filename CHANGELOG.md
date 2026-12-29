@@ -1,6 +1,6 @@
 # GrinSight · История изменений / Changelog
 
-[Русский](README.ru.md) · [English](README.md)
+[Русский](README.ru.md) · [English](README.md) · [Коммиты по версиям / Commits by version](Documents/COMMITS.md)
 
 Ссылки ведут на исходные теги, коммиты и сравнения соседних версий. Число коммитов включает изменения документации и сайта.
 
@@ -177,3 +177,9 @@ Automatic receipt is on by default. GlauxMail can connect directly. On a phone, 
 Incoming payments appear in the conversation. Share a contact card as text, a file or a QR code. The board reports replies.
 
 [v0.5.0](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.0) · [7ed011b](https://github.com/DanilaGrinRus/GrinSight/commit/7ed011b8984e1a44095df531137548fb71abca0e) · [v0.4.9C → v0.5.0 · 14 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.4.9C...v0.5.0) · [Подробности / Notes](Documents/archive/RELEASE-0.5.0.md)
+
+## 0.1.0 – 0.4.9C
+
+Коммиты ранних версий собраны в [отдельном списке](Documents/COMMITS.md).
+
+The commits of the early versions are in a [separate list](Documents/COMMITS.md).

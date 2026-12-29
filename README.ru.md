@@ -1,4 +1,4 @@
-<p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
+<p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a> · <a href="https://x.com/GrinSightWallet">X</a> · <a href="https://www.youtube.com/@GSWMC">YouTube</a></p>
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
@@ -45,7 +45,7 @@
 
 [Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip)
 
-**Обновляетесь?** Сохраните слова восстановления и нужные резервные копии. Установите новую версию поверх прежней. Переносная версия Windows ищет данные в папке `data` рядом с программой. Встроенное обновление в этом выпуске отключено.
+**Обновляетесь?** Сохраните слова восстановления и нужные резервные копии. Установите новую версию поверх прежней. Переносная версия Windows ищет данные в папке `data` рядом с программой. Начиная с 0.6.7 кошелёк сам скачает новую версию и проверит подпись, когда вы нажмёте «Скачать обновление»; устанавливаете её вы. На Android остаётся ссылка.
 
 **Переход на визитки v2 необратим.** Сохраните копию профиля до перехода. Пока вы не подтвердили его в кошельке, один запуск 0.6.7 не меняет формат визиток. Профиль, восстановленный из файла переноса с прежними платежами, версия 0.5.6 уже не откроет. После подтверждения версия 0.5.5 не откроет этот профиль.
 
@@ -59,7 +59,7 @@
 
 ## Что проверили перед выпуском
 
-[Проверки и ограничения выпуска](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
+[Проверки и ограничения 0.6.7](Documents/RELEASE-0.6.7.md#ru) · [Проверка кода, RISC Zero и зависимости](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
 
 ## Карта кода
 
