@@ -66,14 +66,27 @@ final class TroubleTests: XCTestCase {
             look.answers = ["status": ["chain": ["configured": true, "phase": "ready"], "onion": ["configured": true]], "onion": ["phase": .string(phase)]]
             return look
         }
-        let first = try XCTUnwrap(Troubles.read(look("failed"), connection: nil, history: true, contacts: true, messagesOff: false, now: now))
-        XCTAssertEqual(first.all.headline, "address_tor")
+        func read(_ phase: String, after seconds: TimeInterval) throws -> (all: Troubles, began: [Troubles.Entry]) {
+            try XCTUnwrap(Troubles.read(look(phase), connection: nil, history: true, contacts: true, messagesOff: false, now: now + seconds))
+        }
+        // written down at once, but the wallet mends it: the owner hears of it after five minutes
+        let first = try read("failed", after: 0)
+        XCTAssertNil(first.all.headline)
+        XCTAssertEqual(first.all.active, 0)
+        XCTAssertEqual(first.all.entries.first?.mending, true)
         XCTAssertEqual(first.began.map(\.kind), ["address_tor"])
-        let second = try XCTUnwrap(Troubles.read(look("failed"), connection: nil, history: true, contacts: true, messagesOff: false, now: now))
-        XCTAssertTrue(second.began.isEmpty)
-        let third = try XCTUnwrap(Troubles.read(look("listening"), connection: nil, history: true, contacts: true, messagesOff: false, now: now))
-        XCTAssertEqual(third.all.active, 0)
-        XCTAssertEqual(third.all.report.first?.resolved, now)
+        for seconds in stride(from: 30, to: 300, by: 30) {
+            let still = try read("failed", after: TimeInterval(seconds))
+            XCTAssertNil(still.all.headline, "after \(seconds) s")
+            XCTAssertTrue(still.began.isEmpty)
+        }
+        let lasting = try read("failed", after: 300)
+        XCTAssertEqual(lasting.all.headline, "address_tor")
+        XCTAssertEqual(lasting.all.active, 1)
+        XCTAssertTrue(lasting.began.isEmpty, "the same trouble")
+        let over = try read("listening", after: 303)
+        XCTAssertEqual(over.all.active, 0)
+        XCTAssertEqual(over.all.report.first?.resolved, now + 303)
         Troubles.note(source: "Send", "No answer", now: now)
         Troubles.note(source: "Send", "No answer", now: now)
         XCTAssertEqual(Troubles.log().first?.count, 2)
