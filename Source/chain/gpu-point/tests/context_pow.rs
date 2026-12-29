@@ -10,7 +10,7 @@ use std::{error::Error, ops::Range, time::Instant};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const POINT: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4134220.gsz");
+const POINT: &[u8] = include_bytes!("../../history-verify/tests/data/GrinSight-Mainnet-4134220.gsz");
 const HEIGHT: u64 = 4_134_220;
 const WORK: u64 = 2_379_604_204_609_307;
 

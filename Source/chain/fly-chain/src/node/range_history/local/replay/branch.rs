@@ -33,7 +33,7 @@ pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified:
     let point = fs::read(kit.join("points/4149868/GrinSight-Mainnet-4149868.gsz")).unwrap();
     let record = crate::node::kernel_basis::public_fixture::start_of(&point).1;
 
-    // The kit ends at A. A stream from gszkr_compare adds a rollback above A.
+    // The kit ends at A. A longer stream of real headers can add a rollback above A.
     let m4 = env::var_os("GSZKR_047_M4").map(PathBuf::from);
     let raw = fs::read(
         m4.clone()

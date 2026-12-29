@@ -246,7 +246,7 @@ mod tests {
     use risc0_zkvm::{FakeReceipt, ReceiptClaim};
 
     const POINT: &[u8] =
-        include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint");
+        include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gskpoint");
 
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|b| format!("{b:02x}")).collect()

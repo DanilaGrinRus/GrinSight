@@ -1,7 +1,7 @@
 //! Raw containers exercise both verifiers without a Grin context.
 use grin_history_verify as history;
 
-const BASE: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz");
+const BASE: &[u8] = include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gsz");
 const OLD: &[u8] = include_bytes!("data/GrinSight-Mainnet-4134220.gsz");
 const HEIGHT: u64 = 4_149_868;
 const WORK: u64 = 2_380_867_795_415_769;

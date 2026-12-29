@@ -25,10 +25,10 @@ pub fn open_unproved(file: &[u8]) -> Result<BasePoint, Refused> {
     BasePoint::bind(Sha256::digest(file).into(), &said, &headers, &outputs)
 }
 
-pub const M3: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz");
-pub const M5: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint");
-pub const M51: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsk51");
-pub const M6: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsrpoint");
+pub const M3: &[u8] = include_bytes!("../tests/data/GrinSight-Mainnet-4149868.gsz");
+pub const M5: &[u8] = include_bytes!("../tests/data/GrinSight-Mainnet-4149868.gskpoint");
+pub const M51: &[u8] = include_bytes!("../tests/data/GrinSight-Mainnet-4149868.gsk51");
+pub const M6: &[u8] = include_bytes!("../tests/data/GrinSight-Mainnet-4149868.gsrpoint");
 /// The real point at block 2 on RISC Zero 3.2.0, of another program.
 pub const BLOCK_2: &[u8] = include_bytes!("../tests/data/Grin-Mainnet-2-r0-320.gsz");
 pub const BLOCK_2_IMAGE: [u8; 32] = [

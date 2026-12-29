@@ -6,12 +6,12 @@ use grin_history_verify::context::VerifiedPoint;
 use grin_kernel_verify::{history, KernelPoint};
 
 const POINT: &[u8] = include_bytes!("data/GrinSight-Mainnet-4134220.gsz");
-const IN_WALLET: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4134220.gsz");
-const SECOND: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4144219.gsz");
-const CUT: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz");
-const HISTORY: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsk51");
+const IN_WALLET: &[u8] = include_bytes!("data/GrinSight-Mainnet-4134220.gsz");
+const SECOND: &[u8] = include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4144219.gsz");
+const CUT: &[u8] = include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gsz");
+const HISTORY: &[u8] = include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gsk51");
 const KERNELS: &[u8] =
-    include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint");
+    include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gskpoint");
 
 fn check_both(bytes: &[u8], height: u64) -> VerifiedPoint {
     let here = VerifiedPoint::open(bytes).expect("history verifier");

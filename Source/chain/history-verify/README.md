@@ -103,7 +103,7 @@ The endpoint and everything used to continue validation were never affected. Sti
 From this crate, with the vendored dependencies available, run
 
 ```sh
-cargo run --locked --offline --example verify-pair -- ../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz ../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint
+cargo run --locked --offline --example verify-pair -- ../base-point/tests/data/GrinSight-Mainnet-4149868.gsz ../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint
 ```
 
 The example checks both receipts, reconstructs the kernel PMMR root from

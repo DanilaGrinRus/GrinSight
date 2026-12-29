@@ -99,7 +99,7 @@ fn verify_inner(mut raw: &[u8], h: Header<'_>) -> Checked<(KernelPoint, std::ops
 mod tests {
     use super::*;
 
-    const POINT: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsk51");
+    const POINT: &[u8] = include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gsk51");
 
     #[test]
     fn release_has_the_pinned_cut_kernel_receipt_and_exact_genesis() {
@@ -115,7 +115,7 @@ mod tests {
         assert!(raw.is_empty());
         assert_eq!(
             kernels,
-            include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint")
+            include_bytes!("../../base-point/tests/data/GrinSight-Mainnet-4149868.gskpoint")
                 .as_slice()
         );
         assert_eq!(journal.len(), 488);

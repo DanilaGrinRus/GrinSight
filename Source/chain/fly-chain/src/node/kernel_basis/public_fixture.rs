@@ -49,8 +49,8 @@ pub(in crate::node) fn frame<R: Readable>(kind: u8, idx: u64) -> R {
     decoded
 }
 
-const OLDER_HEADERS: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gsz");
-const OLDER_KERNELS: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gskpoint");
+const OLDER_HEADERS: &[u8] = include_bytes!("../../../../base-point/tests/data/GrinSight-Mainnet-4144219.gsz");
+const OLDER_KERNELS: &[u8] = include_bytes!("../../../../base-point/tests/data/GrinSight-Mainnet-4144219.gskpoint");
 
 /// The state of the kernels at block 4,144,219, from the point of RISC Zero
 /// 3.1.0 that used to be in the wallet. Its receipts are not looked at. The
