@@ -7,17 +7,21 @@ on:
         type: string
         required: false
       processor:
-        description: arm64 is Apple silicon, x86_64 is Intel
+        description: universal is one image for both, arm64 is Apple silicon, x86_64 is Intel
         type: choice
-        options: [arm64, x86_64]
-        default: arm64
+        options: [universal, arm64, x86_64]
+        default: universal
 permissions:
   contents: read
 jobs:
   package:
     # each package is built and tested on its own processor
-    runs-on: ${{ inputs.processor == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: ${{ inputs.processor == 'x86_64' && 350 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        processor: ${{ fromJSON(inputs.processor == 'universal' && '["arm64","x86_64"]' || format('["{0}"]', inputs.processor)) }}
+    runs-on: ${{ matrix.processor == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: ${{ matrix.processor == 'x86_64' && 350 || 180 }}
     env:
       GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
       GRINSIGHT_WITH_EXCHANGE: '1'
@@ -65,17 +69,67 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: GrinSight-macos-swift-logs
+          name: GrinSight-macos-swift-logs-${{ matrix.processor }}
           path: |
             Source/target-macos/swift-window.log
             Source/dist-macos/swift-tests.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ inputs.processor == 'x86_64' && 'GrinSight-macos-intel' || 'GrinSight-macos' }}
+          name: ${{ matrix.processor == 'x86_64' && 'GrinSight-macos-intel' || 'GrinSight-macos' }}
           path: |
             Source/dist-macos/*.dmg
             Source/dist-macos/*.build.txt
             Source/dist-macos/SHA256SUMS.txt
             Source/dist-macos/swift-tests.log
           if-no-files-found: error
+  # One image for both processors, out of the two packages above. If it cannot
+  # be made, they are there as they were.
+  universal:
+    if: inputs.processor == 'universal'
+    needs: package
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: GrinSight-macos
+          path: ${{ runner.temp }}/arm64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: GrinSight-macos-intel
+          path: ${{ runner.temp }}/x86_64
+      - name: Join the two tested packages
+        run: bash .github/scripts/macos-universal.sh join "$RUNNER_TEMP/arm64" "$RUNNER_TEMP/x86_64" "$RUNNER_TEMP/universal"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: GrinSight-macos-universal
+          path: |
+            ${{ runner.temp }}/universal/*.dmg
+            ${{ runner.temp }}/universal/*.build.txt
+            ${{ runner.temp }}/universal/SHA256SUMS.txt
+          if-no-files-found: error
+  works:
+    needs: universal
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: GrinSight-macos-universal
+          path: ${{ runner.temp }}/universal
+      - name: Start the joint package on this processor
+        run: bash .github/scripts/macos-universal.sh check "$RUNNER_TEMP/universal"

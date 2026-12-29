@@ -211,6 +211,25 @@ mod tests {
         assert!(seen["moves"].as_array().is_some_and(|moves| moves.iter().any(|step| step["part"] == "address" && step["tone"] == "off")));
     }
 
+    /// The same steps as `TroubleTests` of the Swift package.
+    #[test]
+    fn the_owner_hears_of_tor_for_the_address_after_five_minutes() {
+        let mut memory = Memory::default();
+        let mut look = |now: u64, phase: &str| memory.look(now, &args(now, json!({ "onion": { "phase": phase } })));
+        let kinds = |seen: &Value| seen["fresh"].as_array().into_iter().flatten().filter_map(|row| row["kind"].as_str().map(str::to_owned)).collect::<Vec<_>>();
+        let first = look(1_000, "failed");
+        assert_eq!((&first["headline"], first["active"].as_u64(), &first["entries"][0]["mending"]), (&Value::Null, Some(0), &json!(true)));
+        assert_eq!(kinds(&first), ["address_tor"]);
+        for now in (1_030..1_300).step_by(30) {
+            let still = look(now, "failed");
+            assert_eq!((&still["headline"], kinds(&still).len()), (&Value::Null, 0), "{now}");
+        }
+        let lasting = look(1_300, "failed");
+        assert_eq!((lasting["headline"].as_str(), lasting["active"].as_u64(), kinds(&lasting).len()), (Some("address_tor"), Some(1), 0));
+        let over = look(1_303, "listening");
+        assert_eq!((over["active"].as_u64(), &over["report"][0]["resolved"]), (Some(0), &json!(1_303)));
+    }
+
     #[test]
     fn services_have_a_history_too() {
         let mut memory = Memory::default();

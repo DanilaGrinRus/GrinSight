@@ -348,6 +348,13 @@ export component Dashboard inherits Rectangle {
     // A request for one service's permission opens the whole at once.
     private property <bool> center-full;
     private property <bool> center-simple: !Settings.detailed && !root.center-full && !root.checks && Marketplace.center-service == 0;
+    private property <bool> center-brief: root.center-simple && root.tab == 0;
+    private property <string> online-title: @tr("How the wallet goes online");
+    private property <string> online-help: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
+        + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.")
+        + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
+        + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
+    function set-up() { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
     // what "Fix it" leads to: 0 nothing is broken, 1 Tor, 2 the relays, 3 the nodes
     private property <int> center-fix: root.tor-on && Lamps.tor-tone == 2 ? 1 : root.nostr-on && Lamps.nostr-tone == 2 ? 2
         : !ConnectionCheck.chain-pending && !Lamps.chain-running ? 3 : 0;
@@ -1441,7 +1448,7 @@ export component Dashboard inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 8px;
-            Btn { text: @tr("Connection"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.link-open = true; } }
+            Btn { text: @tr("Connection"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.center-full = true; root.link-open = true; } }
             Btn { kind: tonal; text: @tr("Details"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.open(15); } }
         }
     }
@@ -1450,9 +1457,36 @@ export component Dashboard inherits Rectangle {
     private property <string> center-status: ConnectionCheck.chain-pending ? @tr("Not checked")
         : !Lamps.chain-running ? @tr("No connection")
         : root.settled && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
-    if root.link-open: connection-window := CenterFrame {
+    // The simple view: the state in a window over the wallet. The map and the
+    // switches are a page of their own, one press further.
+    if root.link-open && root.center-brief: connection-brief := Sheet {
+        title: @tr("Network center");
+        title-icon: Icons.relay;
+        card-width: 460px;
+        close-icon: true;
+        help-title: root.online-title;
+        help-text: root.online-help;
+        close => { root.link-open = false; }
+        center-word := Text {
+            text: root.one-word;
+            color: root.one-good && !ConnectionCheck.searching ? Theme.state-ok : Theme.text;
+            font-size: 17px; font-weight: 700; wrap: word-wrap;
+        }
+        FourStates {
+            settled: root.settled; chip: root.verified-chip;
+            tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
+            some-direct: root.some-direct; all-tor: root.all-tor;
+        }
+        if root.route-warning: Muted { text: Theme.caution + @tr("Check the selected route before continuing."); color: Theme.warn; wrap: word-wrap; }
+        if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
+        if root.tor-on && Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; wrap: word-wrap; }
+        if root.nostr-on && Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; wrap: word-wrap; }
+        if root.center-fix != 0: center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+        center-setup := Btn { text: @tr("Setup step by step"); clicked => { root.set-up(); } }
+        center-everything := Btn { text: @tr("All details"); clicked => { root.center-full = true; } }
+    }
+    if root.link-open && !root.center-brief: connection-window := CenterFrame {
         tab: root.tab;
-        quiet: root.center-simple && root.tab == 0;
         masked: root.tab == 3 ? root.peers-masked : root.masked;
         ready: root.center-ready;
         readiness: root.center-status;
@@ -1464,12 +1498,9 @@ export component Dashboard inherits Rectangle {
             if root.tab == 3 { root.peers-masked = !root.peers-masked; }
             else { root.masked = !root.masked; }
         }
-        setup => { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
-        help-title: @tr("How the wallet goes online");
-        help-text: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
-            + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.")
-            + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
-            + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
+        setup => { root.set-up(); }
+        help-title: root.online-title;
+        help-text: root.online-help;
         go-back => {
             if root.checks { root.checks = false; }
             else if root.stack == 0 && root.tab == 0 && root.center-full { root.center-full = false; }
@@ -1505,35 +1536,7 @@ export component Dashboard inherits Rectangle {
         if root.tab == 5: GszkrPanel { }
         if root.tab == 0: VerticalLayout {
             spacing: 8px;
-            if root.center-simple: VerticalLayout {
-                alignment: start;
-                spacing: 12px;
-                // no wider than reads well: on a computer the words and their answers stay together
-                HorizontalLayout {
-                    alignment: start;
-                    Card {
-                        width: min(640px, root.width - (root.width < 700px ? 24px : 48px));
-                        VerticalLayout {
-                            padding: 14px; spacing: 12px;
-                            center-word := Text { text: root.one-word; color: Theme.text; font-size: 17px; font-weight: 700; wrap: word-wrap; }
-                            FourStates {
-                                settled: root.settled; chip: root.verified-chip;
-                                tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
-                                some-direct: root.some-direct; all-tor: root.all-tor;
-                            }
-                            if root.center-fix != 0: HorizontalLayout {
-                                alignment: start;
-                                center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    center-everything := Btn { size: S; kind: text; text: @tr("All details"); clicked => { root.center-full = true; } }
-                }
-            }
-            if !root.checks && !root.center-simple: VerticalLayout {
+            if !root.checks: VerticalLayout {
                 spacing: 10px;
                 if Marketplace.center-service != 0: Muted {
                     wrap: word-wrap;

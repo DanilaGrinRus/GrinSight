@@ -274,6 +274,20 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         };
         assert!(by_id("Dashboard::center-word").is_some() && by_id("Dashboard::center-map").is_none(), "{width}");
         assert!(by_id("Dashboard::center-repair").is_none(), "{width}: nothing is broken");
+        let brief = by_id("Dashboard::connection-brief").ok_or("no window over the wallet")?;
+        let everything = by_id("Dashboard::center-everything").ok_or("no way to the details")?;
+        assert!(brief.size().width >= width as f32 && by_id("Dashboard::connection-window").is_none(), "{width}: not a page");
+        let edge = everything.absolute_position().x + everything.size().width;
+        assert!(width < 600 || edge <= width as f32 / 2. + 230., "{width}: in the middle");
+        for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
+            crate::set_language(&app, lang);
+            crate::keys_tests::draw(&window);
+            for id in ["Dashboard::center-setup", "Dashboard::center-everything"] {
+                let part = by_id(id).ok_or_else(|| format!("{lang} {width}: no {id}"))?;
+                let (at, size) = (part.absolute_position(), part.size());
+                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800., "{lang} {width}: {id} is cut");
+            }
+        }
         // working without Tor is the owner's choice and needs no repair
         app.set_tor_on(false);
         lamps.set_tor_tone(2);
