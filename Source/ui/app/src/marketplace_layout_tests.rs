@@ -64,33 +64,60 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     assert!(m.get_board_shown() && m.get_tab() == 1);
     for width in [320, 360, 390] {
         paint(width);
-        for name in ["Hidden authors", "Bookmarks", "Mine", "Replies", "Selling", "Buying", "Trading",
-            "Services", "Jobs", "Newest first", "Place: any", "Reset filters"] {
+        assert!(button(&app, "Selling").is_err() && button(&app, "Reply").is_err(), "the feed is not crowded");
+        for name in ["Feed", "People", "Mine", "Filters", "Board settings", "New listing"] {
             let target = button(&app, name)?;
             let x = target.absolute_position().x;
             assert!(x >= -0.5 && x + target.size().width <= width as f32 + 0.5
                 && target.size().height >= 40., "{name} at {width}: {x} {:?}", target.size());
         }
     }
-    button(&app, "Selling")?.invoke_accessible_default_action();
-    paint(360);
+    let press = |name: &str| -> TestResult<()> {
+        in_scroll(&app, name, button, &|| paint(360))?.invoke_accessible_default_action();
+        paint(360);
+        Ok(())
+    };
+    press("Filters")?;
+    for width in [320, 360, 390] {
+        paint(width);
+        for name in ["Deal", "Category", "Place", "Sort", "Show: 3"] {
+            let target = button(&app, name)?;
+            let x = target.absolute_position().x;
+            assert!(x >= -0.5 && x + target.size().width <= width as f32 + 0.5 && target.size().height >= 40., "{name} at {width}");
+        }
+    }
+    assert!(button(&app, "Reset filters").is_err(), "nothing is chosen yet");
+    press("Category")?;
+    press("Selling")?;
+    assert!(button(&app, "Buying").is_err(), "a choice closes its line");
     assert!(ElementHandle::find_by_accessible_label(&app, "Found: 2").next().is_some());
-    in_scroll(&app, "Newest first", button, &|| paint(360))?.invoke_accessible_default_action();
-    paint(360);
-    in_scroll(&app, "Highest price", button, &|| paint(360))?.invoke_accessible_default_action();
-    paint(360);
+    press("Sort")?;
+    press("Highest price")?;
+    press("Show: 2")?;
+    assert!(ElementHandle::find_by_accessible_label(&app, "Selling · Highest price").next().is_some(), "what is chosen is said over the feed");
     assert_eq!(m.get_board_results().row_count(), 2);
     assert_eq!(m.get_board_results().row_data(0).ok_or("missing sorted row")?.title, "Lamp");
     m.set_board_search("chair".into());
     paint(360);
     assert_eq!(m.get_board_results().row_count(), 1);
     assert_eq!(m.get_board_results().row_data(0).ok_or("missing searched row")?.title, "Chair");
-    in_scroll(&app, "Reset filters", button, &|| paint(360))?.invoke_accessible_default_action();
-    paint(360);
-    assert!(m.get_category().is_empty());
-    assert!(button(&app, "Newest first").is_ok());
+    press("Filters")?;
+    press("Reset filters")?;
+    assert!(m.get_category().is_empty() && m.get_board_search().is_empty());
     assert!(ElementHandle::find_by_accessible_label(&app, "Found: 3").next().is_some());
-    for (label, tab) in [("Bookmarks", 3), ("Replies", 4), ("Mine", 2), ("Feed", 1)] {
+    press("Show: 3")?;
+    // a press opens a listing: only then its buttons are there
+    press("Desk")?;
+    assert!(button(&app, "Reply").is_ok() && button(&app, "Bookmark").is_ok());
+    m.set_feed(crate::model(slint::Model::iter(&m.get_feed()).collect()));
+    paint(360);
+    assert!(button(&app, "Reply").is_ok(), "a new reading of the feed does not close it");
+    press("Desk")?;
+    assert!(button(&app, "Reply").is_err());
+    press("Board settings")?;
+    for name in ["Connection · Classifieds · via Tor", "Hidden authors", "Ask the relays again"] { assert!(button(&app, name).is_ok(), "{name}"); }
+    press("Done")?;
+    for (label, tab) in [("Mine", 2), ("Bookmarks", 3), ("Replies", 4), ("Listings", 2), ("Feed", 1)] {
         in_scroll(&app, label, button, &|| paint(360))?.invoke_accessible_default_action();
         paint(360);
         assert_eq!(m.get_tab(), tab);
@@ -98,6 +125,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
             assert_eq!(m.get_board_results().row_count(), 1);
             let saved = m.get_board_results().row_data(0).ok_or("missing bookmark")?;
             assert!(saved.bookmarked && saved.id == "Lamp");
+            press("Lamp")?;
             let action = in_scroll(&app, "Remove bookmark", button, &|| paint(360))?;
             assert_eq!(action.accessible_enabled(), Some(true));
         }
@@ -106,11 +134,56 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     // compiled Slint bundle, independently of Rust-side translations.
     crate::set_language(&app, "ru");
     paint(360);
-    assert!(button(&app, "Избранное").is_ok(), "fly-ui gettext domain missing");
-    assert!(button(&app, "Bookmarks").is_err());
+    assert!(button(&app, "Фильтры").is_ok(), "fly-ui gettext domain missing");
+    assert!(button(&app, "Filters").is_err());
     crate::set_language(&app, "en");
     paint(360);
-    assert!(button(&app, "Bookmarks").is_ok());
+    assert!(button(&app, "Filters").is_ok());
+    // a computer shows the filters beside the listings
+    app.global::<Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 860));
+    crate::keys_tests::paint(&window);
+    button(&app, "Filters")?.invoke_accessible_default_action();
+    crate::keys_tests::paint(&window);
+    let (line, card) = (button(&app, "Deal")?, button(&app, "Lamp")?);
+    assert!(card.absolute_position().x + card.size().width <= line.absolute_position().x);
+    assert!(line.absolute_position().x + line.size().width <= 1280.);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        let sample = |id: u8, title: &str, text: &str, category: &str, way: &str, price: &str, place: &str| crate::ui::Listing {
+            id: format!("{id:02}").repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+            way: way.into(), price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+        };
+        m.set_feed(crate::model(vec![
+            sample(1, "Меняю GRIN на BTC", "До 1000 GRIN по рыночному курсу.", "trade", "online-crypto", "", "Бангкок"),
+            sample(2, "Настольная лампа", "Рабочая лампа с регулируемой стойкой. Свет тёплый, провод два метра. Отдам вместе с запасной лампочкой.", "sell", "offline-barter", "0.50", "Москва"),
+            sample(3, "Ремонт велосипедов", "Приеду со своим инструментом.", "services", "", "12", "Казань"),
+            sample(4, "Книги на книги", "Фантастика и детективы.", "trade", "online-barter", "", ""),
+        ]));
+        m.invoke_pick(1);
+        for (language, filters) in [("ru", "Фильтры"), ("de", "Filter")] {
+            crate::set_language(&app, language);
+            for (width, height) in [(1280, 860), (360, 800)] {
+                app.global::<Device>().set_phone(width == 360);
+                window.set_size(PhysicalSize::new(width, height));
+                let shoot = |name: &str| crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("board-{language}-{width}-{name}.bmp")));
+                m.invoke_pick(2); crate::keys_tests::paint(&window);
+                shoot("mine")?;
+                m.invoke_pick(1); m.set_category("".into()); crate::keys_tests::paint(&window);
+                shoot("feed")?;
+                button(&app, "Настольная лампа")?.invoke_accessible_default_action();
+                shoot("open")?;
+                m.set_opened("".into());
+                m.set_category("sell".into());
+                crate::keys_tests::paint(&window);
+                if let Ok(it) = button(&app, filters) { it.invoke_accessible_default_action(); }
+                crate::keys_tests::paint(&window);
+                for line in ElementHandle::find_by_element_id(&app, "BoardFilters::category-line") { line.invoke_accessible_default_action(); }
+                shoot("filters")?;
+                button(&app, if language == "ru" { "Настройки доски" } else { "Einstellungen der Anzeigen" })?.invoke_accessible_default_action();
+                shoot("settings")?;
+            }
+        }
+    }
     app.hide()?;
     Ok(())
 }
@@ -327,6 +400,8 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     m.set_board_phase("ready".into());
     check.set_uses_tor(true);
     m.set_board_search("unsent".into());
+    paint();
+    button(&app, "Board settings")?.invoke_accessible_default_action();
     paint();
     // the way is switched where its button is: a question, and nothing before the answer
     let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

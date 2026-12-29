@@ -104,6 +104,7 @@ fly-ui-part-bearlog = { incremental = false, debug = 0 }
 fly-ui-part-bearpeers = { incremental = false, debug = 0 }
 fly-ui-part-boardcompose = { incremental = false, debug = 0 }
 fly-ui-part-boardpanel = { incremental = false, debug = 0 }
+fly-ui-part-boardsettings = { incremental = false, debug = 0 }
 fly-ui-part-boardthread = { incremental = false, debug = 0 }
 fly-ui-part-bookrow = { incremental = false, debug = 0 }
 fly-ui-part-bookscene = { incremental = false, debug = 0 }
@@ -126,6 +127,8 @@ fly-ui-part-depositaddresssheet = { incremental = false, debug = 0 }
 fly-ui-part-disguisescene = { incremental = false, debug = 0 }
 fly-ui-part-exchangepanel = { incremental = false, debug = 0 }
 fly-ui-part-exchangesheet = { incremental = false, debug = 0 }
+fly-ui-part-filterchoice = { incremental = false, debug = 0 }
+fly-ui-part-filterline = { incremental = false, debug = 0 }
 fly-ui-part-fishingscene = { incremental = false, debug = 0 }
 fly-ui-part-fleece = { incremental = false, debug = 0 }
 fly-ui-part-flockscene = { incremental = false, debug = 0 }
@@ -138,6 +141,7 @@ fly-ui-part-listingcard = { incremental = false, debug = 0 }
 fly-ui-part-login = { incremental = false, debug = 0 }
 fly-ui-part-meetsheet = { incremental = false, debug = 0 }
 fly-ui-part-minersheet = { incremental = false, debug = 0 }
+fly-ui-part-minetabs = { incremental = false, debug = 0 }
 fly-ui-part-newcomercard = { incremental = false, debug = 0 }
 fly-ui-part-onboardingwindow = { incremental = false, debug = 0 }
 fly-ui-part-onionscene = { incremental = false, debug = 0 }
@@ -191,6 +195,7 @@ fly-ui-part-bearlog = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bearpeers = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardcompose = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardpanel = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-boardsettings = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardthread = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bookrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-bookscene = { opt-level = "z", codegen-units = 1 }
@@ -213,6 +218,8 @@ fly-ui-part-depositaddresssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-disguisescene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangepanel = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-filterchoice = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-filterline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fishingscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fleece = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-flockscene = { opt-level = "z", codegen-units = 1 }
@@ -225,6 +232,7 @@ fly-ui-part-listingcard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-login = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-meetsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-minersheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-minetabs = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-newcomercard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-onboardingwindow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-onionscene = { opt-level = "z", codegen-units = 1 }

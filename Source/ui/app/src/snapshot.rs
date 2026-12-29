@@ -2542,7 +2542,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             app.set_phone_tab(0);
             market.set_modules_open(true);
             shot("searches")?;
-            for name in [tr("All", "Все"), tr("Newest first", "Сначала новые")] {
+            for name in [tr("Filters", "Фильтры"), tr("Feed", "Лента")] {
                 let tall = ElementHandle::find_by_accessible_label(&app, name).map(|e| e.size().height).fold(0., f32::max);
                 assert!(tall > 0. && tall <= 48., "{lang} {width}: {name} is {tall} high");
             }

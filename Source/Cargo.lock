@@ -4030,8 +4030,25 @@ name = "fly-ui-part-boardpanel"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-boardsettings",
+ "fly-ui-part-filterchoice",
+ "fly-ui-part-filterline",
  "fly-ui-part-listingcard",
+ "fly-ui-part-minetabs",
  "fly-ui-part-placepicker",
+ "fly-ui-part-rendererchoice",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardsettings"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-communicationtabs",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-rendererchoice",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4290,6 +4307,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-filterchoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-filterline"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-fishingscene"
 version = "0.1.0"
 dependencies = [
@@ -4421,6 +4456,15 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
  "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-minetabs"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-togglechip",
  "slint",
 ]

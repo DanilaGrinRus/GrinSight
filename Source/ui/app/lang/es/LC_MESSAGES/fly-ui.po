@@ -4503,9 +4503,6 @@ msgstr "El resultado de la orden es desconocido"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap conoce tu cuenta, correo, importes y salida en la cadena. Si retiras a una dirección grin1, también conoce esa dirección."
 
-msgid "Others, from other apps"
-msgstr "Otros, de otras aplicaciones"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "Orden ejecutada en parte"
@@ -4831,12 +4828,6 @@ msgstr "Orden: elige tu límite. No hay órdenes de mercado."
 
 msgid "Place (optional)"
 msgstr "Lugar (opcional)"
-
-msgid "Place: any"
-msgstr "Lugar: cualquiera"
-
-msgid "Place: {}"
-msgstr "Lugar: {}"
 
 msgid "Price"
 msgstr "Precio"
@@ -6041,9 +6032,6 @@ msgstr "La madurez de la recompensa de bloque necesita cabeceras desde el bloque
 msgid "Which service, in short"
 msgstr "Qué servicio, en pocas palabras"
 
-msgid "Show in full"
-msgstr "Mostrar completo"
-
 msgid "What you want to buy, in short"
 msgstr "Qué quieres comprar, en pocas palabras"
 
@@ -6073,9 +6061,6 @@ msgstr "Qué vendes, en pocas palabras"
 
 msgid "Which job, in short"
 msgstr "Qué trabajo, en pocas palabras"
-
-msgid "Fold"
-msgstr "Contraer"
 
 msgid "via Tor"
 msgstr "por Tor"
@@ -13106,3 +13091,18 @@ msgstr "Las últimas monedas se negocian a un precio mucho peor que las primeras
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "La orden en sí necesita {}: toda se calcula al más alto de estos precios."
+
+msgid "Deal"
+msgstr "Trato"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Board settings"
+msgstr "Ajustes del tablón"
+
+msgid "Only listings from other apps"
+msgstr "Solo anuncios de otras aplicaciones"
+
+msgid "Show: {}"
+msgstr "Mostrar: {}"

@@ -4503,9 +4503,6 @@ msgstr "주문 결과를 알 수 없음"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
 
-msgid "Others, from other apps"
-msgstr "다른 앱의 게시글"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "주문 일부 체결"
@@ -4831,12 +4828,6 @@ msgstr "주문. 가격 한도를 정합니다. 시장가 주문은 없습니다.
 
 msgid "Place (optional)"
 msgstr "장소(선택 사항)"
-
-msgid "Place: any"
-msgstr "장소: 모두"
-
-msgid "Place: {}"
-msgstr "장소: {}"
 
 msgid "Price"
 msgstr "가격"
@@ -6041,9 +6032,6 @@ msgstr "코인베이스 성숙 확인에는 블록 {} 이전의 헤더가 필요
 msgid "Which service, in short"
 msgstr "어떤 서비스인지 짧게"
 
-msgid "Show in full"
-msgstr "전체 보기"
-
 msgid "What you want to buy, in short"
 msgstr "사고 싶은 것을 짧게"
 
@@ -6073,9 +6061,6 @@ msgstr "판매하는 것을 짧게"
 
 msgid "Which job, in short"
 msgstr "어떤 일인지 짧게"
-
-msgid "Fold"
-msgstr "접기"
 
 msgid "via Tor"
 msgstr "Tor 경유"
@@ -13106,3 +13091,18 @@ msgstr "마지막 코인은 처음 코인보다 훨씬 불리한 가격에 거�
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "주문 자체에는 {}이(가) 필요합니다. 전량이 이 중 가장 높은 가격으로 계산됩니다."
+
+msgid "Deal"
+msgstr "거래 방식"
+
+msgid "Category"
+msgstr "분류"
+
+msgid "Board settings"
+msgstr "게시판 설정"
+
+msgid "Only listings from other apps"
+msgstr "다른 앱의 게시물만"
+
+msgid "Show: {}"
+msgstr "보기: {}"

@@ -4503,9 +4503,6 @@ msgstr "订单结果未知"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
 
-msgid "Others, from other apps"
-msgstr "其他应用的公告"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "订单部分成交"
@@ -4831,12 +4828,6 @@ msgstr "订单。设置限价。不支持市价单。"
 
 msgid "Place (optional)"
 msgstr "地点（可选）"
-
-msgid "Place: any"
-msgstr "地点：任意"
-
-msgid "Place: {}"
-msgstr "地点：{}"
 
 msgid "Price"
 msgstr "价格"
@@ -6041,9 +6032,6 @@ msgstr "确认 coinbase 成熟需要区块 {} 或更早的区块头。请再等�
 msgid "Which service, in short"
 msgstr "什么服务，简短说明"
 
-msgid "Show in full"
-msgstr "显示全文"
-
 msgid "What you want to buy, in short"
 msgstr "想买什么，简短说明"
 
@@ -6073,9 +6061,6 @@ msgstr "卖什么，简短说明"
 
 msgid "Which job, in short"
 msgstr "什么工作，简短说明"
-
-msgid "Fold"
-msgstr "收起"
 
 msgid "via Tor"
 msgstr "经由 Tor"
@@ -13106,3 +13091,18 @@ msgstr "最后一部分币的成交价会明显不如最先成交的。"
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "订单本身需要 {}：全部按其中最高的价格计算。"
+
+msgid "Deal"
+msgstr "交易方式"
+
+msgid "Category"
+msgstr "类别"
+
+msgid "Board settings"
+msgstr "公告板设置"
+
+msgid "Only listings from other apps"
+msgstr "仅显示其他应用的分类信息"
+
+msgid "Show: {}"
+msgstr "显示：{}"

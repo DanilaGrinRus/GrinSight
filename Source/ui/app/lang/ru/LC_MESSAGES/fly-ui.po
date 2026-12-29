@@ -1740,9 +1740,6 @@ msgstr "Сохранённых объявлений пока нет."
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
 
-msgid "Others, from other apps"
-msgstr "Прочие, из других программ"
-
 msgid "Place"
 msgstr "Место"
 
@@ -1973,12 +1970,6 @@ msgstr "Заявка. Вы задаёте лимит. Рыночных заяв�
 
 msgid "Place (optional)"
 msgstr "Место, по желанию"
-
-msgid "Place: any"
-msgstr "Место: любое"
-
-msgid "Place: {}"
-msgstr "Место: {}"
 
 msgid "Price"
 msgstr "Цена"
@@ -2708,9 +2699,6 @@ msgstr "В другом кошельке: «Настройки» → «Восс�
 msgid "Which service, in short"
 msgstr "Какая услуга, коротко"
 
-msgid "Show in full"
-msgstr "Показать целиком"
-
 msgid "What you want to buy, in short"
 msgstr "Что хотите купить, коротко"
 
@@ -2740,9 +2728,6 @@ msgstr "Что продаёте, коротко"
 
 msgid "Which job, in short"
 msgstr "Какая работа, коротко"
-
-msgid "Fold"
-msgstr "Свернуть"
 
 msgid "via Tor"
 msgstr "через Tor"
@@ -6817,3 +6802,18 @@ msgstr "Последние монеты пойдут по цене намног�
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "Для самой заявки нужно {}: она вся считается по самой высокой из этих цен."
+
+msgid "Deal"
+msgstr "Сделка"
+
+msgid "Category"
+msgstr "Раздел"
+
+msgid "Board settings"
+msgstr "Настройки доски"
+
+msgid "Only listings from other apps"
+msgstr "Только объявления из других программ"
+
+msgid "Show: {}"
+msgstr "Показать: {}"

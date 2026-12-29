@@ -4503,9 +4503,6 @@ msgstr "Emrin sonucu bilinmiyor"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap hesabınızı, e-postanızı, tutarları ve zincirdeki çıktınızı öğrenir. Bir grin1 adresine çekerseniz o adresi de öğrenir."
 
-msgid "Others, from other apps"
-msgstr "Diğerleri, başka uygulamalardan"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "Kısmen gerçekleşen emir"
@@ -4831,12 +4828,6 @@ msgstr "Emir: limitinizi siz seçin. Piyasa emri yoktur."
 
 msgid "Place (optional)"
 msgstr "Yer (isteğe bağlı)"
-
-msgid "Place: any"
-msgstr "Yer: herhangi"
-
-msgid "Place: {}"
-msgstr "Yer: {}"
 
 msgid "Price"
 msgstr "Fiyat"
@@ -6041,9 +6032,6 @@ msgstr "Blok ödülünün olgunluğunu denetlemek için {} numaralı bloktan vey
 msgid "Which service, in short"
 msgstr "Hangi hizmet, kısaca"
 
-msgid "Show in full"
-msgstr "Tamamını göster"
-
 msgid "What you want to buy, in short"
 msgstr "Ne almak istiyorsunuz, kısaca"
 
@@ -6073,9 +6061,6 @@ msgstr "Ne satıyorsunuz, kısaca"
 
 msgid "Which job, in short"
 msgstr "Hangi iş, kısaca"
-
-msgid "Fold"
-msgstr "Daralt"
 
 msgid "via Tor"
 msgstr "Tor üzerinden"
@@ -13106,3 +13091,18 @@ msgstr "Son coinler, ilk coinlerden çok daha kötü bir fiyattan işlem görür
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "Emrin kendisi için {} gerekir: tamamı bu fiyatların en yükseğinden hesaplanır."
+
+msgid "Deal"
+msgstr "Anlaşma"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "Board settings"
+msgstr "İlan panosu ayarları"
+
+msgid "Only listings from other apps"
+msgstr "Yalnızca diğer uygulamalardaki ilanlar"
+
+msgid "Show: {}"
+msgstr "Göster: {}"

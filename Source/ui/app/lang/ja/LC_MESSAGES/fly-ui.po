@@ -4503,9 +4503,6 @@ msgstr "注文結果は不明"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
 
-msgid "Others, from other apps"
-msgstr "他のアプリの掲載"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "注文が一部約定"
@@ -4831,12 +4828,6 @@ msgstr "注文。指値を決めます。成行注文はありません。"
 
 msgid "Place (optional)"
 msgstr "場所（任意）"
-
-msgid "Place: any"
-msgstr "場所：すべて"
-
-msgid "Place: {}"
-msgstr "場所：{}"
 
 msgid "Price"
 msgstr "価格"
@@ -6041,9 +6032,6 @@ msgstr "コインベースの成熟確認にはブロック {} 以前のヘッ�
 msgid "Which service, in short"
 msgstr "どんなサービスか、短く"
 
-msgid "Show in full"
-msgstr "全文を表示"
-
 msgid "What you want to buy, in short"
 msgstr "買いたいもの、短く"
 
@@ -6073,9 +6061,6 @@ msgstr "売るもの、短く"
 
 msgid "Which job, in short"
 msgstr "どんな仕事か、短く"
-
-msgid "Fold"
-msgstr "折りたたむ"
 
 msgid "via Tor"
 msgstr "Tor 経由"
@@ -13106,3 +13091,18 @@ msgstr "最後のコインは、最初のコインよりかなり不利な価格
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "注文自体には {} が必要です。全量がこれらの中で最も高い価格で計算されます。"
+
+msgid "Deal"
+msgstr "取引方法"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "Board settings"
+msgstr "掲示板の設定"
+
+msgid "Only listings from other apps"
+msgstr "ほかのアプリの掲示のみ"
+
+msgid "Show: {}"
+msgstr "表示：{}"

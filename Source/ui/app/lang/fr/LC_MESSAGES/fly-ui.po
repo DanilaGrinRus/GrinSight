@@ -4503,9 +4503,6 @@ msgstr "Résultat de l’ordre inconnu"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap connaît votre compte, votre e-mail, les montants et la sortie sur la chaîne. Si vous retirez vers une adresse grin1, OrkoSwap connaît aussi cette adresse."
 
-msgid "Others, from other apps"
-msgstr "Autres, depuis d’autres applications"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "Ordre partiellement exécuté"
@@ -4831,12 +4828,6 @@ msgstr "Ordre. Fixez votre limite. Aucun ordre au marché."
 
 msgid "Place (optional)"
 msgstr "Lieu (facultatif)"
-
-msgid "Place: any"
-msgstr "Lieu : tous"
-
-msgid "Place: {}"
-msgstr "Lieu : {}"
 
 msgid "Price"
 msgstr "Prix"
@@ -6041,9 +6032,6 @@ msgstr "La maturité du coinbase exige les en-têtes depuis le bloc {} ou avant.
 msgid "Which service, in short"
 msgstr "Quel service, en bref"
 
-msgid "Show in full"
-msgstr "Afficher en entier"
-
 msgid "What you want to buy, in short"
 msgstr "Ce que vous voulez acheter, en bref"
 
@@ -6073,9 +6061,6 @@ msgstr "Ce que vous vendez, en bref"
 
 msgid "Which job, in short"
 msgstr "Quel travail, en bref"
-
-msgid "Fold"
-msgstr "Replier"
 
 msgid "via Tor"
 msgstr "via Tor"
@@ -13106,3 +13091,18 @@ msgstr "Les dernières pièces s’échangent à un prix bien moins bon que les 
 
 msgid "The order itself needs {}: all of it is counted at the highest of these prices."
 msgstr "L’ordre lui-même demande {} : il est entièrement compté au plus élevé de ces prix."
+
+msgid "Deal"
+msgstr "Échange"
+
+msgid "Category"
+msgstr "Catégorie"
+
+msgid "Board settings"
+msgstr "Réglages des annonces"
+
+msgid "Only listings from other apps"
+msgstr "Seulement les annonces d’autres applications"
+
+msgid "Show: {}"
+msgstr "Afficher : {}"
