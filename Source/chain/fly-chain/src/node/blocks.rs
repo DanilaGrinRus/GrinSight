@@ -86,10 +86,10 @@ impl Node {
                     store.finish().ok_or(BlocksError::State)
                 },
                 &self.chain,
-                self.ranges.heights(),
+                self.gpu_point.heights(),
             );
             let keep_previous = fetch.local_archive;
-            let defer = self.gpu_point.pair_required();
+            let defer = self.gpu_point.required();
             let settled = if opened.is_ok() && !defer { self.settled_in(&dir, &header) } else { Ok(()) };
             if opened.is_err() || settled.is_err() {
                 let wait = self

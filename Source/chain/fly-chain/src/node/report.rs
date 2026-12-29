@@ -45,13 +45,8 @@ impl Node {
     pub(super) fn update_headers(&mut self, apply: impl FnOnce(&mut Self)) {
         let shared = Arc::clone(&self.published);
         let slot = guard_header_change(&shared, self.waypoint.tip().is_some());
-        let old_tip = self.chain.tip();
         apply(self);
-        if self.chain.switch_pending() || self.chain.tip() != old_tip {
-            self.invalidate_history_import();
-        }
         self.drop_noncanonical_archive();
-        self.revoke_changed_generation();
         if let Some(mut slot) = slot {
             self.refresh_waypoint();
             let mut fresh = self.current_view();
@@ -201,8 +196,8 @@ impl Node {
     }
 
     pub(super) fn problem(&self) -> Option<String> {
-        if let Some(reason) = self.gpu_point.pending_reason(&self.chain) { return Some(reason); }
-        if self.gpu_point.configured() && self.archive_wait.is_some() {
+        if let Some(reason) = self.gpu_point.pending_reason(&self.chain, clock_ms() / 1000) { return Some(reason); }
+        if self.gpu_point.required() && self.archive_wait.is_some() {
             if let Some(note) = &self.state_note { return Some(note.clone()); }
         }
         if self.fetch.is_some() && !self.gpu_archive_bound() {
@@ -221,7 +216,7 @@ impl Node {
             let progress = self.ranges.status(&self.chain, self.follow.as_ref());
             return Some(format!("ZeroRisk: waiting for range proofs ({}){donor_note}", progress.reason));
         }
-        if self.gpu_point.pair_required() {
+        if self.gpu_point.required() {
             let m5 = self.kernel_status();
             if m5.reason == "sum_failed" {
                 return Some("ZeroRisk: global UTXO and kernel sum verification failed. Payments paused.".into());
@@ -358,7 +353,6 @@ impl Node {
         let gpu_basis_ready = self.gpu_basis_ready();
         View {
             gpu_basis_pending: !gpu_basis_ready,
-            gpu_replay_height: None,
             waypoint: self.waypoint,
             ready: true,
             failed: None,
@@ -420,7 +414,7 @@ impl Node {
     }
 
     pub(super) fn publish(&mut self) {
-        if self.gpu_point.pair_required() {
+        if self.gpu_point.required() {
             self.kernel_stage.observe(self.kernel_status(), self.chain.tip().height);
         }
         let mut fresh = self.current_view();

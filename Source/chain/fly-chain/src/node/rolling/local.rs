@@ -223,7 +223,7 @@ mod build {
                 let Some(pair) = self.active_boundary() else {
                     return roll.transfer.start("no-kernel-basis");
                 };
-                if !self.gpu_point.pair_required()
+                if !self.gpu_point.required()
                     || old.live().tally_at(target.height.max(pair.header().height)).is_none()
                 {
                     return roll.transfer.start("outside-verified-sums");
@@ -253,7 +253,7 @@ mod build {
             if Self::has_live_marker(&dest, target).unwrap_or(true) {
                 return roll.transfer.start("published-or-inaccessible");
             }
-            let ranges = self.ranges.heights();
+            let ranges = self.gpu_point.heights();
             let input = Input {
                 snapshot,
                 dir,
@@ -296,7 +296,7 @@ mod build {
                 self.follow
                     .as_ref()
                     .is_some_and(|f| f.generation() == job.generation && f.live().sum_basis() == job.basis.as_ref())
-                    && self.ranges.heights() == job.ranges
+                    && self.gpu_point.heights() == job.ranges
                     && self.fetch.as_ref().is_some_and(|f| {
                         f.header() == &job.base && !f.file_trouble() && !f.fault()
                     })

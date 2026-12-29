@@ -127,7 +127,7 @@ mod writer {
                 &origin,
                 pair.kernels(),
                 pair.peaks(),
-                pair.raw_excess()?,
+                pair.excess(),
                 self.follow.as_ref()?.header(),
             )
             .ok()?;

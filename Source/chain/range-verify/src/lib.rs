@@ -323,6 +323,11 @@ impl Continuation {
         &self.bitmap
     }
 
+    /// Whether this zero-based leaf was unspent at the point.
+    pub fn covers(&self, leaf: u64) -> bool {
+        leaf < self.outputs.leaves() && self.bitmap[(leaf / 8) as usize] & (0x80 >> (leaf % 8)) != 0
+    }
+
     /// Output PMMR peaks before combination with the bitmap root.
     pub fn output_peaks(&self) -> &[[u8; 32]] {
         &self.peaks.outputs

@@ -1,9 +1,9 @@
-//! Restore missing headers between a verified journal and a compact start.
-//! Keep peer data out of the journal until the entire gap has been validated
-//! up to the exact retained header. Replay it using the normal bounded writer.
+//! A chain can begin above the block of the point: a starting point of the
+//! owner, or a history checked from genesis here and then shortened. The
+//! headers between the built-in record and that start are then collected
+//! aside. They count only once they end in exactly the retained header.
 use super::{Answer, Node, TransferRun, DEADLINE};
 use fly_chain_headers::{chain::HeaderChain, Net};
-use gpu_point::anchor::Anchor;
 use grin_core::core::{hash::Hashed, BlockHeader};
 use std::{
     io,
@@ -27,17 +27,14 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn start(dir: &Path, anchor: &Anchor<'_>, target: &BlockHeader) -> io::Result<Self> {
-        let record = anchor
-            .verified_tip_record()
-            .ok_or_else(|| io::Error::other("missing M3 context"))?;
+    fn start(dir: &Path, record: &[u8], target: &BlockHeader) -> io::Result<Self> {
         let temp = tempfile::Builder::new()
-            .prefix("m3-overlap-")
+            .prefix("point-overlap-")
             .tempdir_in(dir)?;
-        let (chain, _) = HeaderChain::open(temp.path(), Net::Main, &record)
-            .map_err(|_| io::Error::other("cannot stage M3 headers"))?;
-        if chain.tip_header() != anchor.point().tip() || target.height <= chain.tip().height {
-            return Err(io::Error::other("stale M3 gap"));
+        let (chain, _) = HeaderChain::open(temp.path(), Net::Main, record)
+            .map_err(|_| io::Error::other("cannot stage the headers before this chain"))?;
+        if target.height <= chain.tip().height {
+            return Err(io::Error::other("this chain begins below the built-in record"));
         }
         Ok(Self {
             chain,
@@ -69,31 +66,27 @@ impl Candidate {
 
 impl Node {
     pub(in crate::node) fn tend_overlap(&mut self, now: Instant) {
-        let Some(anchor) = self.gpu_point.anchor() else {
-            return;
-        };
-        let target = &self.chain.start().anchor;
-        let current = anchor.point().tip();
+        let clock = super::super::clock_ms() / 1000;
         if self.chain.net() != Net::Main
             || self.chain.switch_pending()
-            || current.height >= target.height
+            || !self.gpu_point.needs_bridge(&self.chain, clock)
         {
             self.overlap = Overlap::default();
             return;
         }
+        let target = &self.chain.start().anchor;
         let job = &mut self.overlap;
-        if let Some(c) = job.candidate.as_ref() {
-            if &c.target != target
-                || c.chain.header_at(current.height).ok().flatten().as_ref() != Some(current)
-            {
-                *job = Overlap::default();
-            }
+        if job.candidate.as_ref().is_some_and(|c| &c.target != target) {
+            *job = Overlap::default();
         }
         if job.retry.is_some_and(|(when, _)| now < when) {
             return;
         }
         if job.candidate.is_none() {
-            match Candidate::start(&self.data_dir, anchor, target) {
+            let Some(record) = fly_chain_headers::baked_point(Net::Main).map(|point| point.record) else {
+                return;
+            };
+            match Candidate::start(&self.data_dir, record, target) {
                 Ok(candidate) => job.candidate = Some(candidate),
                 Err(_) => {
                     job.retry = Some((super::later(now, DEADLINE), None));
@@ -122,11 +115,10 @@ impl Node {
             }
         }
         if c.chain.tip_header() == target {
-            self.gpu_point
-                .advance(&c.chain, super::super::clock_ms() / 1000);
-            // Report readiness against the real selection only.
-            self.gpu_point
-                .advance(&self.chain, super::super::clock_ms() / 1000);
+            if let Some(done) = job.candidate.take() {
+                self.gpu_point.set_bridge(done.chain, done._dir);
+                self.gpu_point.advance(&self.chain, clock);
+            }
         } else if self.transfer_run.is_none() {
             let avoid = job
                 .retry

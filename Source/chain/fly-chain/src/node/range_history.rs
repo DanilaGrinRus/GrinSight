@@ -5,7 +5,8 @@ use fly_chain_headers::{chain::HeaderChain, hash_bytes, write_header, Net};
 use fly_chain_state::Bitmap;
 use fly_paycore_chain_port::Tip;
 use grin_core::core::BlockHeader;
-use grin_rangeproof_verify::RangeProofPoint;
+use super::base::Boundary;
+use grin_rangeproof_verify::Continuation;
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
@@ -32,13 +33,13 @@ pub(super) struct Status {
     pub(super) reason: &'static str,
 }
 
+/// The outputs of a point. They are in no way needed for a wallet to be ready
+/// unless its owner asked for that ([`Policy`]).
 #[derive(Clone)]
 pub(super) struct Candidate {
-    verify_ms: u128,
     net: Net,
     tip: Tip,
-    point: RangeProofPoint,
-    bytes: Vec<u8>,
+    point: Boundary,
 }
 
 fn tip(header: &BlockHeader) -> Tip {
@@ -56,7 +57,7 @@ fn full_header(header: &BlockHeader) -> Option<[u8; 32]> {
     Some(Sha256::digest(write_header(header)?).into())
 }
 
-fn matches_bitmap(point: &RangeProofPoint, bitmap: &Bitmap) -> bool {
+fn matches_bitmap(point: &Continuation, bitmap: &Bitmap) -> bool {
     // The verifier checked the bitmap's popcount, length and padding.
     // Equal counts and inclusion of every live leaf therefore imply equality.
     point.outputs().unspent() == bitmap.cardinality()
@@ -64,14 +65,16 @@ fn matches_bitmap(point: &RangeProofPoint, bitmap: &Bitmap) -> bool {
 }
 
 impl Candidate {
-    pub(super) fn raw(&self) -> &[u8] {
-        self.bytes.get(storage::PREFIX..).unwrap_or_default()
+    pub(super) fn of(point: &Boundary) -> Self {
+        Self { net: Net::Main, tip: tip(point.header()), point: point.clone() }
     }
 
-    pub(super) fn remote(header: &BlockHeader, raw: &[u8]) -> Result<Self, &'static str> {
-        let point = storage::network(header, raw).map_err(|_| "m6_invalid")?;
-        point.check_header(Net::Main, header)?;
-        Ok(point)
+    fn outputs(&self) -> &Continuation {
+        self.point.outputs()
+    }
+
+    fn digest(&self) -> [u8; 32] {
+        self.point.digest()
     }
 
     fn check_header(&self, net: Net, header: &BlockHeader) -> Result<(), &'static str> {
@@ -81,7 +84,7 @@ impl Candidate {
         if header.version.0 < 3 {
             return Err("m6_header_version");
         }
-        let out = self.point.outputs();
+        let out = self.outputs().outputs();
         let output = header.output_root.as_bytes().try_into().map_err(|_| "m6_header_roots")?;
         let proof = header.range_proof_root.as_bytes().try_into().map_err(|_| "m6_header_roots")?;
         if !out.matches_header(header.output_mmr_size, output, proof) || out.leaves() != header.output_mmr_count() {
@@ -104,20 +107,10 @@ impl Candidate {
             return Err("m6_before_archive");
         }
         let bitmap = bitmap_at(self.tip.height).ok_or("m6_bitmap_unavailable")?;
-        if !matches_bitmap(&self.point, &bitmap) {
+        if !matches_bitmap(self.outputs(), &bitmap) {
             return Err("m6_bitmap");
         }
         Ok(())
-    }
-
-    // An authenticated file may be retained while its local bitmap is
-    // unavailable. A known mismatch must never displace a usable generation.
-    pub(super) fn conflicts_with_state(&self, chain: &HeaderChain, follow: &Follow) -> bool {
-        current(chain, follow)
-            && matches!(
-                self.bind(chain, follow),
-                Err("m6_bitmap" | "m6_branch" | "m6_header_roots" | "m6_header_version")
-            )
     }
 
     fn bind(&self, chain: &HeaderChain, follow: &Follow) -> Result<Bound, &'static str> {
@@ -144,7 +137,6 @@ impl Candidate {
             header: full_header(&header).ok_or("m6_headers")?,
             archive: follow.archive_tip(),
             generation: follow.generation(),
-            previous: false,
         })
     }
 }
@@ -156,7 +148,6 @@ struct Bound {
     header: [u8; 32],
     archive: Tip,
     generation: u64,
-    previous: bool,
 }
 
 impl Bound {
@@ -178,14 +169,9 @@ impl Bound {
 
 pub(super) struct Ranges {
     pub(super) local: local::Local,
-    // Fully verified bundle whose older boundary cannot replace the basis.
-    extra: Option<Candidate>,
-    pending_extra: Option<super::zerorisk::VerifiedPair>,
     root: PathBuf,
     policy: Policy,
-    staged: Option<Candidate>,
     current: Option<Candidate>,
-    previous: Option<Candidate>,
     bound: Option<Bound>,
     scan: Option<native::Scan>,
     reason: &'static str,
@@ -209,236 +195,42 @@ fn permitted(policy: Policy, receipt: Option<u64>, archive: u64, native: bool) -
 
 impl Ranges {
     pub(super) fn open(root: &Path) -> Self {
-        let policy = storage::policy(root).unwrap_or(Policy::Damaged);
-        let staged = storage::pending(root);
-        let current = storage::load(root, false);
-        let previous = storage::load(root, true);
-        let invalid = staged.is_err() || current.is_err() || previous.is_err();
         Self {
             local: local::Local::default(),
-            extra: None,
-            pending_extra: None,
             root: root.to_owned(),
-            policy,
-            staged: staged.ok().flatten(),
-            current: current.ok().flatten(),
-            previous: previous.ok().flatten(),
+            policy: storage::policy(root).unwrap_or(Policy::Damaged),
+            current: None,
             bound: None,
             scan: None,
-            reason: if invalid {
-                "m6_invalid"
-            } else {
-                "m6_unverified"
-            },
+            reason: "m6_unverified",
         }
     }
 
-    /// A packaged receipt is an untrusted, in-memory candidate. Use the
-    /// regular current slot so replay captures its bitmap even past undo.
-    /// Never substitute for damaged data, manual staging or native mode.
-    pub(super) fn for_node(root: &Path, net: Net) -> Self {
-        let mut ranges = Self::open(root);
-        if net == Net::Main
-            && ranges.reason == "m6_unverified"
-            && ranges.current.is_none()
-            && ranges.previous.is_none()
-            && ranges.accepts_remote()
-        {
-            match storage::bundled() {
-                Ok(point) => ranges.current = Some(point),
-                Err(_) => ranges.reason = "m6_invalid",
-            }
-        }
-        let private = root.join("local-m6-v1");
-        if net == Net::Main
-            && ranges.policy == Policy::Optional
-            && ranges.accepts_remote()
-            && private.join("gszkr-v1").is_dir()
-        {
-            // Never read this cache as a candidate for the public boundary.
-            if let Ok((_, Some(p))) =
-                super::gszkr::vault::restore(&private, super::clock_ms() / 1000)
-            {
-                ranges.extra = Some(p);
-            }
-        }
-        ranges
-    }
-
-    pub(super) fn offer_older(
-        &mut self,
-        pair: &super::zerorisk::VerifiedPair,
-        point: &Candidate,
-        chain: &HeaderChain,
-        follow: &Follow,
-    ) -> bool {
-        let h = pair.header();
-        if self.policy != Policy::Optional
-            || !self.accepts_remote()
-            || !current(chain, follow)
-            || self.bound.is_some()
-            || h.height >= follow.base()
-            || pair.export_history().is_none()
-            || !selected(chain, tip(h))
-            || chain.header_at(h.height).ok().flatten().as_ref() != Some(h)
-            || point.check_header(chain.net(), h).is_err()
-            || point.conflicts_with_state(chain, follow)
-        {
-            return false;
-        }
-        if self
-            .extra
-            .as_ref()
-            .is_some_and(|p| p.tip == point.tip && p.raw() == point.raw())
-        {
-            return true;
-        }
-        self.local.cancel("m6_source_changed");
-        self.extra = Some(point.clone());
-        self.pending_extra = Some(pair.clone());
-        true
-    }
-
-    pub(super) fn accepts_remote(&self) -> bool {
-        matches!(self.policy, Policy::Optional | Policy::Required)
-            && self.staged.is_none()
-            && ["range-pending-v1.txt", "range-pending-v1.gsrpoint"]
-                .iter()
-                .all(|name| matches!(self.root.join(name).try_exists(), Ok(false)))
-    }
-
-    pub(super) fn receive(
-        &mut self,
-        point: Candidate,
-        header: &BlockHeader,
-        chain: &HeaderChain,
-        follow: &Follow,
-    ) -> Result<(), &'static str> {
-        if !self.accepts_remote() || !current(chain, follow) || !selected(chain, tip(header)) {
-            return Err("m6_unavailable");
-        }
-        point.check_header(chain.net(), header)?;
-        if chain
-            .header_at(header.height)
-            .ok()
-            .flatten()
-            .as_ref()
-            .and_then(full_header)
-            != Some(full_header(header).ok_or("m6_headers")?)
-        {
-            return Err("m6_branch");
-        }
-        point.bind(chain, follow)?;
-        if let Some(h) = self.status(chain, Some(follow)).receipt_height {
-            // Returning success for a strictly older point would let the
-            // caller wait forever for a binding that we never installed.
-            if h > header.height {
-                return Err("m6_newer");
-            }
-            if h == header.height {
-                return Ok(());
-            }
-        }
-        self.staged = Some(point);
-        self.refresh(chain, follow);
-        if self.staged.take().is_some() {
-            return Err(self.reason);
-        }
-        Ok(())
-    }
-
-    /// Export of a verified proof is distinct from evidence of application.
-    /// Never use this accessor to satisfy a sync or publication gate.
-    pub(super) fn verified_bytes(&self, header: &BlockHeader) -> Option<&[u8]> {
-        [&self.current, &self.previous]
-            .into_iter()
-            .flatten()
-            .find(|point| point.check_header(Net::Main, header).is_ok())
-            .map(Candidate::raw)
-    }
-
-    pub(super) fn public_bytes(
-        &self,
-        header: &BlockHeader,
-        chain: &HeaderChain,
-        follow: &Follow,
-    ) -> Option<&[u8]> {
-        if self.status(chain, Some(follow)).receipt_height != Some(header.height)
-            || self.bound?.header != full_header(header)?
-        {
-            return None;
-        }
-        let candidate = if self.bound?.previous {
-            self.previous.as_ref()?
-        } else {
-            self.current.as_ref()?
+    /// The outputs always belong to the point in force.
+    pub(super) fn follow_point(&mut self, point: Option<&Boundary>) {
+        let same = match (&self.current, point) {
+            (Some(had), Some(point)) => had.point.is(point),
+            (None, None) => true,
+            _ => false,
         };
-        if candidate.tip != tip(header) {
-            return None;
+        if !same {
+            self.current = point.map(Candidate::of);
+            self.bound = None;
+            self.reason = "m6_unverified";
         }
-        candidate.bytes.get(storage::PREFIX..)
-    }
-
-    pub(super) fn heights(&self) -> [Option<u64>; 3] {
-        [&self.staged, &self.current, &self.previous]
-            .map(|slot| slot.as_ref().map(|point| point.tip.height))
     }
 
     fn refresh(&mut self, chain: &HeaderChain, follow: &Follow) {
-        if !self
-            .bound
-            .is_some_and(|bound| bound.compatible(chain, follow))
-        {
-            self.bound = None;
-            for (previous, slot) in [(false, &self.current), (true, &self.previous)] {
-                let Some(candidate) = slot else {
-                    continue;
-                };
-                match candidate.bind(chain, follow) {
-                    Ok(bound) => {
-                        self.bound = Some(Bound { previous, ..bound });
-                        break;
-                    }
-                    Err(reason) => self.reason = reason,
-                }
+        if self.bound.is_some_and(|bound| bound.compatible(chain, follow)) {
+            return;
+        }
+        self.bound = None;
+        if let Some(candidate) = &self.current {
+            match candidate.bind(chain, follow) {
+                Ok(bound) => self.bound = Some(bound),
+                Err(reason) => self.reason = reason,
             }
         }
-        let Some(staged) = &self.staged else {
-            return;
-        };
-        if self
-            .bound
-            .is_some_and(|bound| bound.at.height >= staged.tip.height)
-        {
-            return;
-        }
-        let candidate = match staged.bind(chain, follow) {
-            Ok(bound) => bound,
-            Err(reason) => {
-                self.reason = reason;
-                return;
-            }
-        };
-        let old = self
-            .bound
-            .and_then(|bound| {
-                if bound.previous {
-                    self.previous.as_ref()
-                } else {
-                    self.current.as_ref()
-                }
-            })
-            .or(self.current.as_ref())
-            .or(self.previous.as_ref());
-        if storage::install(&self.root, staged, old).is_err() {
-            self.reason = "m6_storage";
-            return;
-        }
-        if self.bound.is_none_or(|bound| !bound.previous) && self.current.is_some() {
-            self.previous = self.current.take();
-        }
-        self.current = self.staged.take();
-        self.bound = Some(candidate);
     }
 
     pub(super) fn tick(

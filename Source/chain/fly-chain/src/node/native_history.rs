@@ -8,7 +8,7 @@ mod replay;
 mod tests;
 
 use super::{
-    archive_height, historical_runs::TransferRun, kernel_history::Requests, zerorisk::VerifiedPair,
+    archive_height, historical_runs::TransferRun, kernel_history::Requests, base::Boundary,
     Node,
 };
 use crate::files::{exists, store};
@@ -86,7 +86,7 @@ impl Policy {
             fs::create_dir(&marker)?;
             sync_directory(root)?;
         }
-        gpu_point::store::Store::check_directory(&marker)?;
+        super::base::check_directory(&marker)?;
         let strict = marker.join("individual");
         if request_individual && !exists(&strict)? {
             fs::create_dir(&strict)?;
@@ -94,7 +94,7 @@ impl Policy {
         }
         let individual = exists(&strict)?;
         if individual {
-            gpu_point::store::Store::check_directory(&strict)?;
+            super::base::check_directory(&strict)?;
         }
         Ok(Self::Native { individual })
     }
@@ -272,7 +272,7 @@ impl Work {
 }
 
 struct Job {
-    pair: VerifiedPair,
+    pair: Boundary,
     archive: BlockHeader,
     generation: u64,
     status: Arc<Mutex<Status>>,
@@ -293,7 +293,7 @@ impl Drop for Job {
 impl Job {
     fn start(
         root: &Path,
-        pair: VerifiedPair,
+        pair: Boundary,
         archive: BlockHeader,
         generation: u64,
         individual: bool,
@@ -338,16 +338,10 @@ impl Job {
         })
     }
 
-    fn matches(&self, pair: &VerifiedPair, archive: &BlockHeader, generation: u64) -> bool {
-        // Receipt bytes are either immutable statics or shared Arc slices.
-        // Retaining the original Arc excludes pointer reuse by another pair.
-        let (m3, m5) = self.pair.export_bytes();
-        let (active3, active5) = pair.export_bytes();
+    fn matches(&self, pair: &Boundary, archive: &BlockHeader, generation: u64) -> bool {
         self.generation == generation
             && self.archive == *archive
-            && self.pair.header() == pair.header()
-            && std::ptr::eq(m3, active3)
-            && std::ptr::eq(m5, active5)
+            && self.pair.is(pair)
     }
 
     fn snapshot(&self) -> Status {
@@ -420,7 +414,7 @@ impl Native {
 }
 
 impl Node {
-    fn native_inputs(&self) -> Option<(&VerifiedPair, &BlockHeader, u64)> {
+    fn native_inputs(&self) -> Option<(&Boundary, &BlockHeader, u64)> {
         if self.chain.net() != Net::Main || self.chain.switch_pending() || !self.gpu_archive_bound()
         {
             return None;

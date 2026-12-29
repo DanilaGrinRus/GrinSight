@@ -8,7 +8,7 @@
 //! another branch the point below the fork is in force again by itself.
 use crate::files::{exists, read_whole, store};
 use base_point::{BasePoint, Refused, MAX_FILE};
-use fly_chain_headers::chain::HeaderChain;
+use fly_chain_headers::chain::{redirected, HeaderChain};
 use grin_core::core::BlockHeader;
 use grin_util::ToHex;
 use sha2::{Digest, Sha256};
@@ -18,6 +18,8 @@ use std::{
 };
 
 mod boundary;
+mod import;
+mod panel;
 mod point;
 pub(super) use boundary::Boundary;
 pub(super) use point::Point;
@@ -26,6 +28,21 @@ const DIR: &str = "base-point-v1";
 const SUFFIX: &str = ".gszkr";
 /// The one in force, the one before it, and one that waits.
 const KEEP: usize = 3;
+
+/// Another program holds a file for the moment: worth another try.
+pub(super) fn in_use(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
+        || cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+}
+
+/// A directory of the profile, not a link to another place.
+pub(super) fn check_directory(path: &Path) -> io::Result<()> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() || redirected(&metadata) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "redirected directory of the profile"));
+    }
+    Ok(())
+}
 
 type Open = fn(&[u8]) -> Result<BasePoint, Refused>;
 
@@ -107,7 +124,7 @@ impl Base {
             base.insert(Held { boundary, file: None });
         }
         if exists(&base.dir)? {
-            gpu_point::store::Store::check_directory(&base.dir)?;
+            check_directory(&base.dir)?;
             for entry in fs::read_dir(&base.dir)? {
                 let path = entry?.path();
                 if !path.to_string_lossy().ends_with(SUFFIX) {
@@ -142,6 +159,12 @@ impl Base {
             None => built_in.map(<[u8]>::to_vec),
         };
         Ok(bytes.filter(|bytes| Sha256::digest(bytes).as_slice() == digest))
+    }
+
+    /// Of all held points: their blocks are replayed with the outputs kept.
+    pub(super) fn heights(&self) -> [Option<u64>; 3] {
+        let mut held = self.held.iter().map(|held| held.boundary.header().height);
+        [held.next(), held.next(), held.next()]
     }
 
     fn insert(&mut self, new: Held) {
@@ -201,7 +224,7 @@ impl Base {
         let name = format!("{}{SUFFIX}", point.digest().to_hex());
         let write = || {
             fs::create_dir_all(&self.dir)?;
-            gpu_point::store::Store::check_directory(&self.dir)?;
+            check_directory(&self.dir)?;
             store(&self.dir, &name, bytes, true)
         };
         write().map_err(NotTaken::Storage)?;

@@ -38,10 +38,7 @@ mod bulk_discovery;
 mod onion_peers;
 #[cfg(any(target_os = "android", test))]
 mod network_return;
-// Not in use by the node yet: the next step puts it in the place of `zerorisk`.
-#[allow(dead_code)]
 mod base;
-mod gszkr;
 mod historical_runs;
 mod kernel_history;
 mod native_history;
@@ -52,7 +49,6 @@ mod checkpoints;
 mod gpu_archive;
 mod cursor_history;
 mod rolling;
-mod zerorisk;
 mod peers;
 mod peer_panel;
 mod peer_survey;
@@ -185,8 +181,6 @@ pub struct Settings {
 pub struct View {
     /// The profile requires a GPU point and its archive is not yet authenticated.
     pub(crate) gpu_basis_pending: bool,
-    /// Last locally verified header while reopening an installed journal.
-    pub(crate) gpu_replay_height: Option<u64>,
     /// Result of comparing the installed cross-device point to this very branch.
     pub(crate) waypoint: WaypointState,
     /// The header file is open and verified.
@@ -612,9 +606,8 @@ struct Node {
     // One reference per live dial worker, even if its list entry was removed.
     onion_dials: Arc<()>,
     peer_swap: peer_panel::Swap,
-    points: gszkr::Session,
     opened_headers: fly_chain_headers::chain::Opened,
-    gpu_point: zerorisk::GpuPoint,
+    gpu_point: base::Point,
     kernel_stage: kernel_basis::StageLog,
     phases: phases::Phases,
     stages: stages::Stages,
@@ -872,12 +865,10 @@ pub const HISTORY_REFUSED: &str = "history: the proof did not pass";
 #[derive(Default)]
 struct StartMode {
     automatic: bool,
-    ordinary: bool,
 }
 
 enum Restart {
     Challenge(SocketAddr),
-    EarlierHeaders,
 }
 
 impl Node {
@@ -908,7 +899,7 @@ pub fn run(
     inbox: Receiver<Event>,
 ) {
     let configured = settings.peers.clone();
-    let mut mode = StartMode { automatic: configured.is_empty(), ordinary: false };
+    let mode = StartMode { automatic: configured.is_empty() };
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
@@ -923,7 +914,6 @@ pub fn run(
         match reason {
             // Prefer the challenger but preserve names across DNS outages.
             Restart::Challenge(peer) => settings.peers = challenge_peers(settings.net, &configured, peer),
-            Restart::EarlierHeaders => mode.ordinary = true,
         }
         settings.tor_off = tor_off;
         retired = exclusions;
@@ -988,28 +978,22 @@ fn run_generation(
     let directory = settings.data_dir.clone();
     let opening = View { point: settings.point, ..View::default() };
     *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
-    let mut last_replay = None;
-    let gpu_point = zerorisk::GpuPoint::open_for_start(&directory, net, || clock_ms() / 1000, |progress| {
-        if stop.load(Ordering::Relaxed) { return false; }
-        let error = match progress {
-            zerorisk::Startup::Replay(height) => {
-                let now = Instant::now();
-                if last_replay.is_some_and(|last| now.duration_since(last) < Duration::from_millis(40)) {
-                    return true;
-                }
-                last_replay = Some(now);
-                let reason = format!("verifying saved ZeroRisk anchor at block {height}");
-                *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
-                    gpu_basis_pending: true,
-                    gpu_replay_height: Some(height),
-                    problem: Some(reason.clone()),
-                    ..opening.clone()
-                };
-                return wait_start_event(inbox, &mut settings, &view, &reason, Duration::ZERO);
-            }
-            zerorisk::Startup::Wait(error) => error,
+    let gpu_point = loop {
+        if stop.load(Ordering::Relaxed) { return None; }
+        let error = match base::Point::open(&directory, net) {
+            Ok(point) => break point,
+            Err(error) => error,
         };
-        let reason = format!("waiting to reopen the ZeroRisk point: {error}");
+        let reason = if base::in_use(&error) {
+            format!("waiting to read the points of this wallet: {error}")
+        } else {
+            *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+                failed: Some(format!("the points of this wallet cannot be read: {error}")),
+                gpu_basis_pending: true,
+                ..View::default()
+            };
+            return None;
+        };
         *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
             gpu_basis_pending: true,
             problem: Some(reason.clone()),
@@ -1018,21 +1002,12 @@ fn run_generation(
         let started = Instant::now();
         while !stop.load(Ordering::Relaxed) {
             let remaining = RETRY_FIRST.saturating_sub(started.elapsed());
-            if remaining.is_zero() { return true; }
+            if remaining.is_zero() { break; }
             if !wait_start_event(inbox, &mut settings, &view, &reason, TICK.min(remaining)) {
-                return false;
+                return None;
             }
         }
-        false
-    })?;
-    if let zerorisk::GpuPoint::Blocked(why) = &gpu_point {
-        *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
-            failed: Some(format!("ZeroRisk point rejected: {why}")),
-            gpu_basis_pending: true,
-            ..View::default()
-        };
-        return None;
-    }
+    };
     // A successful retry hands status back to ordinary header/bootstrap
     // verification. The wallet still has no selected tip.
     *view.lock().unwrap_or_else(|p| p.into_inner()) = opening;
@@ -1095,23 +1070,8 @@ fn run_generation(
         None
     };
     let cache = settings.data_dir.clone();
-    let built_in = settings.point.built_in();
-    let selection = if mode.ordinary && built_in {
-        Ok(directory.clone())
-    } else {
-        gpu_archive::startup(&mut settings, &gpu_point)
-    };
-    let header_dir = match selection {
-        Ok(dir) => dir,
-        Err(error) => {
-            *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
-                failed: Some(format!("cannot open verified ZeroRisk header generation: {error}")),
-                gpu_basis_pending: gpu_point.configured(),
-                ..View::default()
-            };
-            return None;
-        }
-    };
+    // Always from the header record: a point never begins the chain it is compared with.
+    let header_dir = settings.data_dir.clone();
     let opened_chain = match &handoff {
         Some(local) => local.open_chain(net),
         None => HeaderChain::open(&header_dir, net, &settings.record),
@@ -1184,7 +1144,7 @@ fn run_generation(
             events.clone(), stop.clone(), discovery.origin.clone(),
         )
     };
-    let past = past_for(settings.point, autonomous.is_some(), gpu_point.gates_tip(), || past_words(&chain));
+    let past = past_for(settings.point, autonomous.is_some(), gpu_point.required(), || past_words(&chain));
     let waypoint = match crate::bootstrap::startup_waypoint(net, &settings.data_dir, &settings.record) {
         Ok(tip) => WaypointState::from(tip),
         Err(e) => {
@@ -1201,7 +1161,6 @@ fn run_generation(
     let mut node = Node {
         onion_dials: Arc::new(()),
         peer_swap: Default::default(),
-        points: gszkr::Session::new(&cache, net),
         opened_headers: opened,
         gpu_point,
         kernel_stage: kernel_basis::StageLog::default(),
@@ -1272,7 +1231,7 @@ fn run_generation(
         blocks_retry: None,
         rotation_note: None,
         old: Old::for_profile(&cache),
-        ranges: range_history::Ranges::for_node(&cache, net),
+        ranges: range_history::Ranges::open(&cache),
         compact: compact_transfer::Session::new(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
@@ -1302,7 +1261,7 @@ fn run_generation(
     let early_dns = automatic && online_start;
     if early_dns && !stop.load(Ordering::Relaxed) {
         node.discover(Instant::now());
-        if node.route_fixed && !mode.ordinary && settings.peers.is_empty() {
+        if node.route_fixed && settings.peers.is_empty() {
             let tip = node.chain.tip();
             node.tip.work.store(tip.total_work, Ordering::Relaxed);
             node.tip.height.store(tip.height, Ordering::Relaxed);
@@ -1340,9 +1299,6 @@ fn run_generation(
     let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
     let mut challenge_retry: Option<(Instant, Duration)> = None;
-    let mut maturity_retry = gpu_archive::MaturityRetry::default();
-    let release_seed = built_in && !mode.ordinary && node.point == crate::PointKind::ZeroRisk
-        && node.chain.start().height() == zerorisk::HEIGHT && node.gpu_point.release_basis(&directory);
     while !stop.load(Ordering::Relaxed) {
         let wait = if std::mem::take(&mut first_pass) {
             Duration::ZERO
@@ -1437,22 +1393,17 @@ fn run_generation(
         }
         last_round = Instant::now();
         node.keep_house(last_round);
-        if release_seed && maturity_retry.needed(&node, last_round) {
-            // Start over with the original release record. Keep ZeroRisk
-            // mandatory and its selected header generation untouched.
-            node.invalidate_published_basis();
-            drop(node.sender.take());
-            for link in &node.links {
-                link.peer.stop("collecting earlier maturity headers");
-            }
-            return Some((Restart::EarlierHeaders, node.restart_candidates(), node.tor_off.load(Ordering::Relaxed)));
-        }
         if let Some(store) = autonomous.as_mut().filter(|_| !node.chain.switch_pending()
             && node.gpu_point.ready_for(&node.chain)
             && matches!(node.cached_archive, CachedArchive::Checked | CachedArchive::OtherBranch)
             && rotation_retry.is_none_or(|(next, _)| last_round >= next)) {
             let applied = node.follow.as_ref().map(|follow| follow.header().height)
                 .or_else(|| node.fetch.as_ref().map(|fetch| fetch.header().height));
+            // The chain keeps the block its point is compared with.
+            let applied = match node.active_boundary() {
+                Some(point) => applied.map(|height| height.min(point.header().height)),
+                None => applied,
+            };
             match store.advance(&mut node.chain, applied) {
                 Ok(()) => {
                     rotation_retry = None;

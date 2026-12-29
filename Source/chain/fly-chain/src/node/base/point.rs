@@ -1,6 +1,6 @@
 //! The point in force, as the node sees it. On Mainnet the wallet is not
 //! ready without one: neither an old point nor an empty place stands in.
-use super::{own, place, Base, Boundary, NotTaken, Own, Place};
+use super::{own, Base, Boundary, NotTaken, Own, Place};
 use fly_chain_headers::{chain::HeaderChain, Net};
 use serde_json::{json, Value};
 use std::{io, path::Path};
@@ -13,7 +13,7 @@ pub(in crate::node) struct Point {
     active: Option<Boundary>,
     trouble: Option<io::Error>,
     /// Headers from the built-in record to a chain that begins above the point.
-    bridge: Option<HeaderChain>,
+    bridge: Option<(HeaderChain, tempfile::TempDir)>,
 }
 
 impl Point {
@@ -40,7 +40,7 @@ impl Point {
     fn look(&self, chain: &HeaderChain, height: u64) -> io::Result<Own> {
         match own(chain, height)? {
             Own::Below => match &self.bridge {
-                Some(bridge) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
+                Some((bridge, _)) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
                 _ => Ok(Own::Below),
             },
             found => Ok(found),
@@ -94,15 +94,15 @@ impl Point {
             })
     }
 
-    pub(in crate::node) fn set_bridge(&mut self, bridge: HeaderChain) {
-        self.bridge = Some(bridge);
+    pub(in crate::node) fn set_bridge(&mut self, bridge: HeaderChain, dir: tempfile::TempDir) {
+        self.bridge = Some((bridge, dir));
     }
 
     pub(in crate::node) fn offer(&mut self, bytes: &[u8], chain: &HeaderChain, now: u64) -> Result<Place, NotTaken> {
         let bridge = self.bridge.take();
         let look = |height| match own(chain, height)? {
             Own::Below => match &bridge {
-                Some(bridge) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
+                Some((bridge, _)) if bridge.tip_header() == &chain.start().anchor => own(bridge, height),
                 _ => Ok(Own::Below),
             },
             found => Ok(found),
@@ -122,6 +122,10 @@ impl Point {
             (Some(base), Some(active)) => base.file(&active.digest(), BUILT_IN),
             _ => Ok(None),
         }
+    }
+
+    pub(in crate::node) fn heights(&self) -> [Option<u64>; 3] {
+        self.base.as_ref().map_or([None; 3], Base::heights)
     }
 
     fn waits(&self, chain: &HeaderChain, now: u64) -> Option<(u64, Place)> {
@@ -179,10 +183,4 @@ impl Point {
             None => "ZeroRisk: this wallet has no point of the chain yet.".into(),
         })
     }
-}
-
-/// The place of a point on a chain, for whoever has only the two.
-#[cfg(test)]
-pub(super) fn at(boundary: &Boundary, chain: &HeaderChain, now: u64) -> io::Result<Place> {
-    Ok(place(boundary.point(), own(chain, boundary.header().height)?, now))
 }
