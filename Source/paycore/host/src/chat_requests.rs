@@ -201,6 +201,11 @@ struct Saved {
     /// The persons whose six words differed, with the address they were read for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     refuted: Vec<(Key, Option<Key>)>,
+    /// The owner's card was signed without the address only because the words
+    /// were not written down yet: the next one has it. Not kept with the card,
+    /// whose record an earlier version reads word for word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    address_due: bool,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
     #[serde(skip)]
@@ -324,7 +329,7 @@ impl Saved {
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing, "introductions":introductions,
-            "blocked":blocked, "ready":true,
+            "blocked":blocked, "ready":true, "address_due":self.address_due,
             "welcomed":self.welcomed(), "doubts":self.doubts(),
             "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
@@ -875,6 +880,7 @@ impl Service {
                 d.unprove(|p| p.is(&person));
                 if let Some(address) = bridge.person_address(&person) { d.refute(person, address); }
             }
+            "address_due" => d.address_due = args.get("on").and_then(Value::as_bool).ok_or_else(|| bad_params("on"))?,
             "agreed" => d.refuted.retain(|(p, _)| hex::encode(p) != field(&args, "person")),
             // The owner has seen this one, and none of the others by that
             "welcomed" => {

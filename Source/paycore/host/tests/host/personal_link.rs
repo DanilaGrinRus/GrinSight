@@ -262,6 +262,32 @@ fn nobody_is_taken_behind_a_locked_window_and_a_removed_person_proves_nothing() 
     Ok(())
 }
 
+/// Shared before the words were written down, the card has no address. After
+/// that the next link has it, with nothing for the owner to do.
+#[test]
+fn the_address_goes_into_the_card_once_the_words_are_written_down() -> TestResult {
+    let town = Town::new("address-later")?;
+    let mut anna = town.start("Anna")?;
+    let made = anna.ok("host.profile.create", json!({"password":PASSWORD,"network":"automated","require_backup_confirmation":true}))?;
+    let words: Vec<String> = made["mnemonic"].as_str().checked()?.split_whitespace().map(str::to_owned).collect();
+    assert_eq!(anna.ok("host.unlock", json!({"password":PASSWORD}))?["words_due"], true);
+    anna.ok("paycore.identity.create", json!({}))?;
+    wait_for("the relay and the time of Anna", || Ok(anna.phase()? == "ready" && !anna.ok("paycore.wallet.chain_status", json!({}))?["confirmed_time"].is_null()))?;
+    let first = share(&mut anna, "Anna")?;
+    let longer = |link: &str| link.len() > first.len();
+    let again = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
+    assert!(!longer(&again), "still without an address");
+    let said = |n: usize| -> TestResult<String> { Ok(format!("{n} {}", words.get(n.checked_sub(1).checked()?).checked()?)) };
+    anna.ok("host.profile.complete_backup", json!({"password":PASSWORD,"words":format!("{} {} {}", said(3)?, said(11)?, said(24)?)}))?;
+    let after = anna.ok("host.contact_v2.share", json!({"purpose":"link"}))?["link"].as_str().checked()?.to_owned();
+    assert!(longer(&after), "32 bytes more: the address");
+    let (mut boris, _) = town.settle("Boris")?;
+    add(&mut boris, &after, "Boris")?;
+    let own = anna.ok("paycore.address", json!({}))?["address"].clone();
+    wait_for("the address of Anna", || Ok(person(&mut boris, "Anna")?.is_some_and(|p| p["address"] == own)))?;
+    Ok(())
+}
+
 /// The words were compared and differ. That outlives the wallet, "Details
 /// match" is not said either, and the same link with a changed card does not
 /// bring the trust back.

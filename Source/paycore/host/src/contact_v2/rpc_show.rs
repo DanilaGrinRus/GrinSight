@@ -51,8 +51,8 @@ pub(super) fn show(
         .map_err(|_| "display unavailable")?;
     let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)
         .map_err(|_| "profile error")?;
-    let mode = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
-    let mode = mode
+    let requests = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
+    let mode = requests
         .get("mode")
         .and_then(Value::as_str)
         .ok_or("request mode")?;
@@ -81,6 +81,14 @@ pub(super) fn show(
     fields.insert("include_grin".into(), json!(c.grin.is_some()));
     fields.insert("include_i2p".into(), json!(c.i2p.is_some()));
     fields.insert("relays".into(), json!(c.relays));
+    // It was signed before the words were written down; now the address goes in.
+    if personal && c.grin.is_none() && requests.get("address_due").and_then(Value::as_bool) == Some(true)
+        && !wallet.words_due.load(std::sync::atomic::Ordering::SeqCst)
+    {
+        fields.insert("include_grin".into(), json!(true));
+        fields.insert("state".into(), json!("changed"));
+        return Ok(out);
+    }
     match relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, c, &r))
     {
         Ok(true) => (),

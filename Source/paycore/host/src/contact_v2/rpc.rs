@@ -357,6 +357,8 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
         return Err("select a configured relay");
     }
     let session = (wallet.network, wallet.instance);
+    let words_due = wallet.words_due.load(std::sync::atomic::Ordering::SeqCst);
+    let address = p.include_grin;
     let sign = |keys: &Keys, draft: &mut Draft| {
             let (identity, glaux) = (&keys.identity, &keys.glaux);
             let signing = hex::decode(glaux.public())
@@ -370,7 +372,8 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             } else {
                 None
             };
-            let grin = if p.include_grin {
+            // No address is given away before the words are written down.
+            let grin = if p.include_grin && !words_due {
                 Some(key_hex(&query(wallet, "paycore.address")?, "address")?)
             } else {
                 None
@@ -396,6 +399,10 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             p.confirm_upgrade, Some(&wallet.contact_display), sign),
         None => super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, sign),
     }?;
+    if audience == Audience::Personal && address {
+        // The next card gets what this one had to go without
+        invoke(wallet, "host.chat_requests", json!({"action":"address_due","on":words_due}))?;
+    }
     display::show(host, wallet, audience == Audience::Personal, None)
 }
 

@@ -86,7 +86,7 @@ pub struct Identity {
 impl Identity {
     /// Restore the signing capability from a decrypted profile, never from UI input.
     pub fn from_profile(profile: &Secrets) -> Result<Self> {
-        if profile.backup_pending || !matches!(profile.seed.len(), 16 | 20 | 24 | 28 | 32) {
+        if !matches!(profile.seed.len(), 16 | 20 | 24 | 28 | 32) {
             return Err("profile unavailable");
         }
         let mut seed = Zeroizing::new([0u8; 32]);

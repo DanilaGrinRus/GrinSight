@@ -369,6 +369,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.proofs = proofs;
     }
 
+    /// While `words_due` says so the wallet takes no money and gives no address.
+    pub fn close_receiving_while(&mut self, words_due: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.core.close_receiving_while(words_due);
+    }
+
     /// The persons whose words differed. The host keeps them until the owner
     /// compares the words again and they match.
     pub fn set_refuted(&mut self, refuted: crate::Refuted) {

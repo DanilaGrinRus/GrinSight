@@ -200,7 +200,7 @@ struct HostParams {
     /// Explicit approval for this creation or restore request only.
     #[serde(default)]
     allow_short_password: bool,
-    /// The interactive creation flow checks three words before its first unlock.
+    /// Nothing is received until three of the words have been given back.
     #[serde(default)]
     require_backup_confirmation: bool,
     #[serde(default)]
@@ -752,6 +752,9 @@ struct OpenWallet {
     other_addresses: Option<other_coins::Addresses>,
     /// Raised while the window is locked: nothing is accepted by itself.
     held: Arc<AtomicBool>,
+    /// The words are not written down yet: nothing is received (ADR-079). It
+    /// is lowered only after the profile on the disk says that they are.
+    words_due: Arc<AtomicBool>,
 }
 
 /// The network of automated tests gets a book only where a test asks for it.
@@ -952,13 +955,6 @@ fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &H
     Ok(())
 }
 
-fn ready_for_unlock(secrets: &Secrets) -> Result<(), HostFail> {
-    if secrets.backup_pending {
-        return Err(fail(-32055, "backup_pending", ""));
-    }
-    Ok(())
-}
-
 fn resume_backup(id: &Value, places: &Places, setup: &Setup, p: &HostParams) -> Result<Zeroizing<String>, HostFail> {
     let pass = password(&p.password, "password")?;
     let secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
@@ -974,6 +970,10 @@ impl Host {
             Some(wallet) => Ok(Arc::clone(&wallet.lease)),
             None => Ok(Arc::new(profile::Lease::acquire(&self.places.profile)?)),
         }
+    }
+
+    fn words_due(&self) -> bool {
+        self.runner.as_ref().is_some_and(|wallet| wallet.words_due.load(Ordering::SeqCst))
     }
 
     fn status(&self) -> Value {
@@ -1003,6 +1003,8 @@ impl Host {
             // with to pass for the original
             "guard_binding": session::guard_binding(&self.places),
             "profile_storage_shared": session::profile_storage_shared(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)),
+            // nothing is received until the owner has written the words down
+            "words_due": self.words_due(),
             "short_password": self.runner.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
@@ -1654,7 +1656,7 @@ impl Host {
             self.end_payouts()?;
             if let Some(wallet) = &self.runner { wallet.held.store(false, Ordering::SeqCst); }
             self.window_suspended = false;
-            return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
+            return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed), "words_due": self.words_due()}));
         }
         if self.runner.is_some() {
             return Err(fail(-32045, "already_unlocked", ""));
@@ -1662,7 +1664,7 @@ impl Host {
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
         let (mut secrets, mut routes, mut display) = self.unlock_secrets(&lease, &pass)?;
-        if display.is_none() && !secrets.backup_pending && (secrets.network != Network::Automated || tested_book()) {
+        if display.is_none() && (secrets.network != Network::Automated || tested_book()) {
             // Once in the life of a profile. A failure leaves it as it was, or
             // already changed: it is read again to know which. The wallet opens
             // all the same, only the contacts go on asking for the password.
@@ -1675,7 +1677,6 @@ impl Host {
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
-        ready_for_unlock(&secrets)?;
         if p.setup_pending == Some(true) {
             let current = self.places.tor.route().ok_or_else(|| bad_params("unmanaged connection"))?;
             let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("missing connection path"))?;
@@ -1710,6 +1711,8 @@ impl Host {
         };
         let held = Arc::new(AtomicBool::new(false));
         let worker_held = held.clone();
+        let words_due = Arc::new(AtomicBool::new(secrets.backup_pending));
+        let worker_due = Arc::clone(&words_due);
         let started = Runner::start_with_services(
             move || {
                 let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
@@ -1718,6 +1721,7 @@ impl Host {
                 let (bridge, outcome) = match session {
                     Ok((mut bridge, opened)) => {
                         bridge.set_payouts_hold(worker_held);
+                        bridge.close_receiving_while(worker_due);
                         (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
                             contact_worker, contacts))), Ok((opened, addresses)))
                     }
@@ -1748,12 +1752,14 @@ impl Host {
                     own_point: opened.own_point,
                     other_addresses,
                     held,
+                    words_due,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
                     "guard_key": origin_name(opened.guard_key),
                     "recovered": opened.recovered,
                     "word_count": words,
+                    "words_due": self.words_due(),
                 }))
             }
             (_, Some(Err(why))) => Err(why.into()),
@@ -1847,7 +1853,11 @@ impl Host {
             "host.profile.restore_transfer" => transfer::restore(self, &p),
             "host.profile.complete_backup" => self.lease()
                 .and_then(|lease| complete_backup(&self.places, &self.setup, &lease, &p))
-                .map(|()| json!({})),
+                .map(|()| {
+                    // The profile says it now, so the open wallet may hear it.
+                    if let Some(wallet) = &self.runner { wallet.words_due.store(false, Ordering::SeqCst); }
+                    json!({})
+                }),
             "host.profile.resume_backup" => match self.lease()
                 .and_then(|_lease| resume_backup(id, &self.places, &self.setup, &p)) {
                 Ok(line) => return line,

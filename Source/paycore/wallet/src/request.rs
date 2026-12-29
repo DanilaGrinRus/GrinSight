@@ -97,7 +97,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
+    /// The address to give away.
     pub fn receive_addresses(&self) -> Result<([u8; 32], String), CoreError> {
+        self.may_receive()?;
         let key = self.receive_address()?;
         Ok((key, bech32_encode(self.hrp(), &key)?))
     }
@@ -135,6 +137,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     pub fn request_issue(&self, amount: u64, payer: &str) -> Result<(String, [u8; 32]), CoreError> {
+        self.may_receive()?;
         let payer = *bech32_decode(self.hrp(), payer)?;
         public(&payer)?;
         let signer = SigningKey::from_bytes(&*self.address_secret()?);

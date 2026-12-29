@@ -49,6 +49,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             keys_elsewhere: false,
             mined_in_history: Default::default(),
             history_checked: Default::default(),
+            words_due: Default::default(),
             automatic_keys: Default::default(),
         };
         let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
@@ -99,6 +100,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             keys_elsewhere: false,
             mined_in_history: Default::default(),
             history_checked: Default::default(),
+            words_due: Default::default(),
             automatic_keys: Default::default(),
         };
         let recovered = opened.guard.recovery_required();

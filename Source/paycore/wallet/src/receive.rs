@@ -4,6 +4,18 @@
 use super::*;
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
+    /// Whether receiving waits for the owner to write the words down.
+    pub fn close_receiving_while(&mut self, words_due: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.words_due = words_due;
+    }
+
+    /// Every way to take money asks here, before anything is signed, written
+    /// or shown: an invoice, a payment let in by hand or by itself, a payout,
+    /// a request for a payment, and the address.
+    pub fn may_receive(&self) -> Result<(), CoreError> {
+        if self.words_due.load(std::sync::atomic::Ordering::SeqCst) { Err(CoreError::WordsFirst) } else { Ok(()) }
+    }
+
     /// Fingerprint an incoming S1 and check whether it already has a manual
     /// reply. A different request with the same slate ID cannot use that draft.
     pub fn delivery_request(&self, s1: &[u8]) -> Result<([u8; 32], bool), CoreError> {
@@ -66,6 +78,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     pub(crate) fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
+        self.may_receive()?;
         let key = state::hex(&parsed.slate_id);
         if self.received_before_restore(&parsed.slate_id) {
             return Err(CoreError::Conflict);
@@ -197,6 +210,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     fn build_stateless(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
+        self.may_receive()?;
         let parsed = slates::parse_s1(s1, self.st.tip.as_ref().map(|t| t.0))?;
         if parsed.amount < min_amount {
             return Err(CoreError::Refused("amount below the configured minimum"));

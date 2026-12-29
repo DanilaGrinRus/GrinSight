@@ -699,7 +699,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if run_out { return dropped("the request has run out"); }
                 let outcome = match stored {
                     Some(o) => o,
-                    None if manual || !auto_receive || !self.answers_by_itself(&msg.from) => {
+                    // Before the words are written down it waits like one that
+                    // needs a word of the owner: it is not lost, and not taken.
+                    None if manual || !auto_receive || self.core.may_receive().is_err() || !self.answers_by_itself(&msg.from) => {
                         // No durable association between a draft and a contact:
                         // let the owner choose even if auto receive is now on.
                         self.approvals.retain(|item| item.id != msg.id);

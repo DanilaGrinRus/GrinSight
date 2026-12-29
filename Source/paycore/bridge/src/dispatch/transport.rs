@@ -156,6 +156,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_onion_payouts(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        if p.flag("on")? { self.core.may_receive()?; }
         match (p.flag("on")?, p.flag("till")?) {
             (true, true) => self.set_till_leave()?,
             (true, false) => self.set_payouts(p.amount("min_amount")?)?,
