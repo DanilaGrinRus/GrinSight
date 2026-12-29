@@ -45,7 +45,7 @@ The Mac needs macOS 26. For Apple silicon with macOS 14–15 and Intel with macO
 
 [All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip)
 
-**Updating?** Keep your recovery words and the backups you need. Install the new version over the old one. Windows portable looks for a `data` folder next to the program. In-app updates are disabled in this release.
+**Updating?** Keep your recovery words and the backups you need. Install the new version over the old one. Windows portable looks for a `data` folder next to the program. From 0.6.7 on, the wallet can download a new version and check its signature when you press “Download the update”; you install it yourself. On Android it gives a link.
 
 **Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.6.7 alone does not upgrade your cards. A profile restored from a transfer file with earlier payments can no longer be opened in 0.5.6. Once you confirm the switch, version 0.5.5 can no longer open that profile.
 
@@ -59,7 +59,7 @@ The bundled Mainnet point proves the history up to its block: headers, kernels, 
 
 ## Release checks
 
-[Checks and limits of 0.6.6](Documents/RELEASE-0.6.6.md#en) · [Code review, RISC Zero and dependencies](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
+[Checks and limits of 0.6.7](Documents/RELEASE-0.6.7.md#en) · [Code review, RISC Zero and dependencies](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
 ## Code map
 
