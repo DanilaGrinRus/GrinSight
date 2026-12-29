@@ -405,6 +405,40 @@ fn legacy_hidden_keys_page_past_feed_limit_and_shrink_on_restore() -> TestResult
 }
 
 #[test]
+fn every_list_shows_the_words_of_the_author_and_keeps_the_published_text() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let published = format!("Bike\n\n{}", fly_paycore_board_pipe::listing_warning("ru"));
+    let (theirs, mine) = ("a".repeat(64), "f".repeat(64));
+    let mut item = view(&theirs, &"b".repeat(64), now());
+    item.text = published.clone();
+    board.feed.first_mut().checked()?.push(item);
+    success(board.bookmark(&json!({"id":theirs, "enabled":true})))?;
+    let mut favorite = success(board.peer_for(&theirs, None))?.2.checked()?;
+    favorite.messages.push(said(1, now(), true));
+    let mut own = own(&mine, &"e".repeat(64), now())?;
+    own.view.text = published.clone();
+    own.threads.insert("d".repeat(64), vec![said(2, now(), true)]);
+    let mut saved = board.saved.clone();
+    saved.favorites.insert(theirs.clone(), favorite);
+    saved.own.insert(mine.clone(), own);
+    success(board.store(saved))?;
+    for (name, field, count) in [("public", "listings", 1), ("bookmarks", "bookmarks", 1), ("mine", "my_listings", 1),
+        ("favorites", "favorites", 1), ("dialogs", "dialogs", 2)] {
+        let page = success(board.feed(&json!({"view":name})))?;
+        let rows = page[field].as_array().checked()?;
+        assert_eq!(rows.len(), count, "{name}");
+        for row in rows { assert_eq!((name, &row["text"]), (name, &json!("Bike"))); }
+    }
+    drop(board);
+    let board = Service::new(&places, &secrets);
+    let kept = [&board.saved.own.get(&mine).checked()?.view, &board.saved.favorites.get(&theirs).checked()?.view,
+        board.saved.bookmarks.get(&theirs).checked()?];
+    for listing in kept { assert_eq!(listing.text, published); }
+    Ok(())
+}
+
+#[test]
 fn local_bookmark_survives_restart_without_a_reply_or_a_key() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut board = Service::new(&places, &secrets);

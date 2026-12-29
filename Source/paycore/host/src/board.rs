@@ -9,7 +9,7 @@ use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
-    listing_body_limit, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
+    listing_body_limit, listing_words, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
     Request, Response, Route, Starting, MAX_FEED, PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
@@ -549,9 +549,21 @@ fn flag(p: &Value, name: &str) -> bool {
 
 fn field(p: &Value, name: &str) -> Option<bool> { p.get(name).and_then(Value::as_bool) }
 
+/// A listing as the window gets it: the author's words alone. What is saved
+/// and what is published keep the warning.
+fn shown(listing: &Listing) -> Listing {
+    let mut shown = listing.clone();
+    shown.text = listing_words(&listing.text).to_owned();
+    shown
+}
+
+fn as_shown<S: serde::Serializer>(listing: &&Listing, to: S) -> Result<S::Ok, S::Error> {
+    shown(listing).serialize(to)
+}
+
 #[derive(Serialize)]
 struct DialogRow<'a> {
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "as_shown")]
     listing: &'a Listing,
     own: bool,
     unseen: usize,
@@ -560,7 +572,7 @@ struct DialogRow<'a> {
 
 #[derive(Serialize)]
 struct FeedRow<'a> {
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "as_shown")]
     listing: &'a Listing,
     #[serde(skip_serializing_if = "Option::is_none")]
     bookmarked: Option<bool>,
@@ -1164,7 +1176,7 @@ impl Service {
                 own.sort_by_key(|entry| std::cmp::Reverse(entry.view.created_at));
                 let mut found = own.into_iter().skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).filter_map(|entry| {
-                    let mut view = serde_json::to_value(&entry.view).ok()?;
+                    let mut view = serde_json::to_value(shown(&entry.view)).ok()?;
                     let fields = view.as_object_mut()?;
                     fields.insert("own".into(), Value::Bool(true));
                     fields.insert("archived".into(), Value::Bool(entry.archived));
@@ -1185,7 +1197,7 @@ impl Service {
             "favorites" => {
                 let mut found = self.saved.favorites.values().skip(offset);
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).filter_map(|entry| {
-                    let mut view = serde_json::to_value(&entry.view).ok()?;
+                    let mut view = serde_json::to_value(shown(&entry.view)).ok()?;
                     view.as_object_mut()?.insert("unseen".into(), Value::from(unseen(&entry.messages)));
                     Some(view)
                 }).collect();
