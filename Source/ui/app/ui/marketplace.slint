@@ -129,6 +129,10 @@ export struct BookSweep {
     order-qty: string,
     order-price: string,
     reached: int,
+    // what the order takes from the free funds when that is more than the total
+    order-needs: string,
+    // the last price is a tenth or more away from the best one
+    steep: bool,
 }
 
 export struct BookLevel {
@@ -477,7 +481,7 @@ export global Marketplace {
     // grows with every reading of the book, so that what is counted from it is counted again
     in-out property <int> book-turn;
     // market, asset, buying, GRIN, book-turn
-    pure callback book-sweep(string, string, bool, string, bool, int) -> BookSweep;
+    pure callback book-sweep(string, string, bool, string, bool, bool, string, int) -> BookSweep;
     in-out property <[MarketTrade]> tape;
     in-out property <string> tape-line;
     // GRIN and the quote asset of the market held at the exchange

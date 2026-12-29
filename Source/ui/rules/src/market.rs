@@ -267,6 +267,11 @@ pub struct Sweep {
     pub order_qty: String,
     /// The price that reaches the last of these levels, as an order writes it.
     pub order_price: String,
+    /// What such an order takes from the free funds when that is noticeably more
+    /// than the total: all of it is counted at the last price. Empty otherwise.
+    pub order_needs: String,
+    /// The last price is a tenth or more away from the best one.
+    pub steep: bool,
     /// How many levels it takes from, the last one maybe in part.
     pub reached: usize,
 }
@@ -289,13 +294,30 @@ pub fn sweep(detail: &Value, asset: &str, buy: bool, amount: &str) -> Option<Swe
 /// buys, or how many must be sold to get it. Never more than the money when
 /// buying, never less when selling.
 pub fn sweep_money(detail: &Value, asset: &str, buy: bool, money: &str) -> Option<Sweep> {
-    let typed = money.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".");
+    walk_money(&levels(detail, if buy { "asks" } else { "bids" }), asset, buy, money)
+}
+
+/// The same at one price of the person's own, whatever the book holds.
+pub fn at_price(asset: &str, buy: bool, typed: &str, by_money: bool, price: &str) -> Option<Sweep> {
+    let price = units(&plain(price)).filter(|price| *price > 0)?;
+    // no person has as many, and the products still fit
+    let side = [(price, u128::MAX.checked_div(price)?.checked_div(2)?)];
+    let found = if by_money { walk_money(&side, asset, buy, typed)? }
+        else { walk(&side, asset, buy, fly_safe_display::parse_amount(typed).ok().map(u128::from)?.checked_mul(1_000)?)? };
+    found.enough.then_some(Sweep { reached: 0, ..found })
+}
+
+/// A typed number without the marks between its digits.
+fn plain(text: &str) -> String {
+    text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".")
+}
+
+fn walk_money(side: &[(u128, u128)], asset: &str, buy: bool, money: &str) -> Option<Sweep> {
     let step = 10u128.checked_pow(u32::try_from(PLACES.checked_sub(sum_places(asset))?).ok()?)?;
     // a digit the sum is not shown with is not counted
-    let mut left = units(&typed)?.checked_div(step)?.checked_mul(step)?;
-    let side = levels(detail, if buy { "asks" } else { "bids" });
+    let mut left = units(&plain(money))?.checked_div(step)?.checked_mul(step)?;
     let mut asked = 0u128;
-    for (price, qty) in &side {
+    for (price, qty) in side {
         if left == 0 { break; }
         let product = price.checked_mul(*qty)?;
         let all = if buy { product.checked_add(SCALE - 1)? } else { product }.checked_div(SCALE)?;
@@ -311,7 +333,7 @@ pub fn sweep_money(detail: &Value, asset: &str, buy: bool, money: &str) -> Optio
             left = 0;
         }
     }
-    let mut found = walk(&side, asset, buy, asked)?;
+    let mut found = walk(side, asset, buy, asked)?;
     found.enough = left == 0;
     Some(found)
 }
@@ -340,9 +362,16 @@ fn walk(side: &[(u128, u128)], asset: &str, buy: bool, asked: u128) -> Option<Sw
     let places = sum_places(asset);
     let shown = if buy { raised(sum, places)? } else { sum };
     let moved = last.abs_diff(best).checked_mul(1_000)?.checked_div(best)?;
+    let order_price = order_price(last, asset, buy);
+    let needs = units(&order_price).filter(|_| buy)
+        .and_then(|price| raised(price.checked_mul(taken)?.checked_add(SCALE - 1)?.checked_div(SCALE)?, places))
+        // a rounded last digit is not worth a warning
+        .filter(|needs| needs.saturating_sub(shown) > shown.checked_div(1_000).unwrap_or(0));
     Some(Sweep {
         order_qty: ordered(taken, 9),
-        order_price: order_price(last, asset, buy),
+        order_price,
+        order_needs: needs.map(|needs| fixed(needs, places, true)).unwrap_or_default(),
+        steep: moved >= 100,
         reached,
         enough: left == 0,
         held: quantity(held),
@@ -462,7 +491,6 @@ pub fn worth(price: &str, rate: &str) -> String {
 /// What an amount of GRIN is worth, for a person to read: two places from one
 /// unit up and three digits that count below it. BTC keeps its eight places.
 pub fn worth_words(amount: &str, rate: &str, asset: &str) -> String {
-    let plain = |text: &str| text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".");
     let amount = plain(amount);
     if amount.contains('0') && amount.chars().all(|c| matches!(c, '0' | '.')) { return "0".into(); }
     let rate = plain(rate);
@@ -564,7 +592,30 @@ mod tests {
         let thin = sweep_money(&detail, "USDT", false, "5").ok_or("no sweep")?;
         assert_eq!((thin.enough, thin.order_qty.as_str(), thin.reached), (false, "18.023868", 2));
         assert_eq!(sweep_money(&detail, "USDT", true, "1\u{202f}000").map(|it| it.enough), Some(false), "a grouped sum is read");
+        // an order for 10 USDT at the last price takes more than 10 USDT
+        let far = json!({"asks": [{"price": "0.0499", "qty": "14.814046"}, {"price": "0.95", "qty": "480"}], "bids": []});
+        let far = sweep_money(&far, "USDT", true, "10").ok_or("no sweep")?;
+        assert_eq!((far.order_qty.as_str(), far.total.as_str(), far.order_needs.as_str(), far.steep), ("24.562234531", "10.0000", "23.3342", true));
+        assert_eq!((one.order_needs.as_str(), one.steep), ("", false), "one price: nothing more is needed");
         for odd in ["", "0", "x", "-1", "1e3", "0.00001"] { assert_eq!(sweep_money(&detail, "USDT", true, odd), None, "{odd}"); }
+        Ok(())
+    }
+
+    #[test]
+    fn a_price_of_ones_own_counts_both_ways_without_a_book() -> Result<(), Box<dyn std::error::Error>> {
+        let one = at_price("USDT", true, "100", false, "0,05").ok_or("no sum")?;
+        assert_eq!((one.total.as_str(), one.order_qty.as_str(), one.order_price.as_str(), one.reached), ("5.0000", "100", "0.05", 0));
+        assert_eq!((one.order_needs.as_str(), one.shift.as_str(), one.steep), ("", "", false));
+        for buy in [true, false] {
+            let back = at_price("USDT", buy, "5", true, "0.05").ok_or("no amount")?;
+            assert_eq!((back.order_qty.as_str(), back.total.as_str()), ("100", "5.0000"));
+        }
+        assert_eq!(at_price("BTC", false, "1000000000", false, "0.00000018").map(|it| it.total), Some("180.00000000".into()));
+        for (typed, price) in [("", "1"), ("0", "1"), ("1", ""), ("1", "0"), ("1", "x"), ("1", "-1"), ("99999999999999999999", "1")] {
+            for money in [true, false] {
+                if typed.len() < 9 || !money { assert_eq!(at_price("USDT", true, typed, money, price), None, "{typed} {price}"); }
+            }
+        }
         Ok(())
     }
 

@@ -52,6 +52,8 @@ mod tor_status;
 use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 #[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
+#[cfg(any(test, feature = "qa-tools"))]
+pub(crate) use marketplace::sweep_shown;
 mod other_coins;
 mod table;
 pub(crate) mod miner;

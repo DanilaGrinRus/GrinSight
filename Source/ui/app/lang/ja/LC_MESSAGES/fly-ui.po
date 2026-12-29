@@ -13094,3 +13094,15 @@ msgstr "もう一度押すと送信します。この支払いまたは別の支
 
 msgid "Put into the order"
 msgstr "注文に入力"
+
+msgid "By the order book"
+msgstr "板で計算"
+
+msgid "At my price"
+msgstr "自分の価格で計算"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "最後のコインは、最初のコインよりかなり不利な価格で取引されます。"
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "注文自体には {} が必要です。全量がこれらの中で最も高い価格で計算されます。"

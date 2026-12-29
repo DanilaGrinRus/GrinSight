@@ -1259,67 +1259,91 @@ component SideTab inherits Segment {
 // The calculator under the book: GRIN on one side and the quote asset on the
 // other, either of them typed, counted by the orders that stand now; and the
 // same amount at a price of one's own. It sends nothing.
+// what a person set in the calculator; the page keeps it while its card is closed
+struct CalculatorState {
+    typed: string,
+    // the typed number is money, not GRIN
+    money: bool,
+    // counted at a price of one's own, not by the book
+    own: bool,
+    price: string,
+    price-typed: bool,
+    used: bool,
+}
+
 component ExchangeCalculator inherits Card {
     in property <bool> orderable;
+    in-out property <CalculatorState> kept;
     // the levels the counted amount takes from, for the book to show
     in-out property <int> reached;
     in-out property <bool> buying: true;
     callback ordered(string, string);
     private property <ExchangeQuote> quote: Marketplace.chosen;
-    private property <string> amount: "100";
+    // of these two the one typed last is kept, the other one follows it
+    private property <string> amount;
     private property <string> money;
-    // the side of the two that was typed last; the other one follows it
-    private property <bool> by-money;
-    private property <bool> used;
     private property <string> price;
-    private property <bool> own-price;
-    private property <string> result: Marketplace.worth-words(root.amount, root.price, root.quote.asset);
-    private property <BookSweep> sweep: Marketplace.book-sweep(root.quote.market, root.quote.asset, root.buying, root.by-money ? root.money : root.amount, root.by-money, Marketplace.book-turn);
+    private property <BookSweep> sweep: Marketplace.book-sweep(root.quote.market, root.quote.asset, root.buying, root.kept.typed, root.kept.money, root.kept.own, root.kept.price, Marketplace.book-turn);
     private property <bool> counted: root.sweep.state == 1 || root.sweep.state == 2;
-    private property <string> pair: root.quote.market;
     private property <string> last: root.quote.last;
     function follow() {
-        if root.by-money { root.amount = root.counted ? root.sweep.order-qty : ""; }
+        if root.kept.money { root.amount = root.counted ? root.sweep.order-qty : ""; }
         else { root.money = root.counted ? root.sweep.total : ""; }
-        root.reached = root.used && root.counted ? root.sweep.reached : 0;
+        root.reached = root.kept.used && root.counted ? root.sweep.reached : 0;
+    }
+    function show() {
+        if !root.kept.price-typed { root.kept.price = root.last; }
+        root.price = root.kept.price;
+        if root.kept.money { root.money = root.kept.typed; } else { root.amount = root.kept.typed; }
+        root.follow();
     }
     changed sweep => { root.follow(); }
-    changed used => { root.follow(); }
-    // another pair has another price: what was typed for the first is not kept
-    changed pair => {
-        root.own-price = false;
-        root.price = root.quote.last;
-        if root.by-money { root.amount = "100"; root.by-money = false; }
-        root.used = false;
-    }
-    changed last => { if !root.own-price { root.price = root.quote.last; } }
-    init => { root.price = root.quote.last; root.follow(); }
+    changed last => { if !root.kept.price-typed { root.kept.price = root.last; root.price = root.last; } }
+    // also when the page gives other numbers for another pair
+    private property <bool> used: root.kept.used;
+    changed used => { root.show(); }
+    init => { root.show(); }
     min-width: 0px;
     VerticalLayout {
         padding: Device.phone ? 12px : 16px;
         spacing: 9px;
         alignment: start;
         MarketHeading { text: @tr("Calculator"); }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            calc-book := MarketTab { text: @tr("By the order book"); selected: !root.kept.own; clicked => { root.kept.own = false; } }
+            calc-own := MarketTab { text: @tr("At my price"); selected: root.kept.own; clicked => { root.kept.own = true; } }
+        }
         Segmented {
             Row {
-                calc-buy := SideTab { text: @tr("Buy"); tint: Deal.buy; selected: root.buying; clicked => { root.buying = true; root.used = true; } }
-                calc-sell := SideTab { text: @tr("Sell"); tint: Deal.sell; selected: !root.buying; clicked => { root.buying = false; root.used = true; } }
+                calc-buy := SideTab { text: @tr("Buy"); tint: Deal.buy; selected: root.buying; clicked => { root.buying = true; root.kept.used = true; } }
+                calc-sell := SideTab { text: @tr("Sell"); tint: Deal.sell; selected: !root.buying; clicked => { root.buying = false; root.kept.used = true; } }
             }
         }
-        HorizontalLayout {
-            spacing: 8px;
+        if root.kept.own: calc-price := Field {
+            label: @tr("Price per 1 GRIN");
+            plain: true; input-height: 44px;
+            input-label: @tr("Price") + ", " + root.quote.asset; suffix: root.quote.asset;
+            text <=> root.price;
+            filter-edit(value) => { root.kept.price-typed = true; root.kept.price = value; return value; }
+        }
+        // one above the other on a phone: half its width cuts a long number short
+        pair-box := Rectangle {
+            private property <length> half: Device.phone ? self.width : (self.width - 36px) / 2;
+            height: Device.phone ? 96px : 44px;
             calc-amount := Field {
-                horizontal-stretch: 1; plain: true; input-height: 44px;
+                x: 0px; y: 0px; width: pair-box.half; height: 44px; plain: true; input-height: 44px;
                 input-label: @tr("Amount in GRIN"); suffix: "GRIN";
                 text <=> root.amount;
-                filter-edit(value) => { root.by-money = false; root.used = true; return value; }
+                filter-edit(value) => { root.kept.money = false; root.kept.typed = value; root.kept.used = true; return value; }
             }
-            MarketText { text: "⇄"; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 0; }
+            if !Device.phone: MarketText { x: pair-box.half; width: 36px; height: 44px; text: "⇄"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
             calc-money := Field {
-                horizontal-stretch: 1; plain: true; input-height: 44px;
+                x: parent.width - self.width; y: parent.height - self.height; width: pair-box.half; height: 44px; plain: true; input-height: 44px;
                 input-label: (root.buying ? @tr("Cost") : @tr("Proceeds")) + ", " + root.quote.asset; suffix: root.quote.asset;
                 text <=> root.money;
-                filter-edit(value) => { root.by-money = true; root.used = true; return value; }
+                filter-edit(value) => { root.kept.money = true; root.kept.typed = value; root.kept.used = true; return value; }
             }
         }
         if root.sweep.state == 3: MarketText { text: @tr("There is no fresh order book. Refresh the exchange data."); color: Theme.warn; font-size: 13px; }
@@ -1328,28 +1352,24 @@ component ExchangeCalculator inherits Card {
             color: Theme.warn; font-size: 13px;
         }
         if root.sweep.state == 2: calc-total := FundsRow { label: root.buying ? @tr("Cost") : @tr("Proceeds"); value: root.sweep.total + " " + root.quote.asset; }
-        calc-average := FundsRow { label: @tr("Average price"); quiet: true; value: root.counted ? root.sweep.average + " " + root.quote.asset : "—"; }
-        calc-last := FundsRow {
+        if !root.kept.own: calc-average := FundsRow { label: @tr("Average price"); quiet: true; value: root.counted ? root.sweep.average + " " + root.quote.asset : "—"; }
+        if !root.kept.own: calc-last := FundsRow {
             label: root.buying ? @tr("The price will rise to") : @tr("The price will fall to");
             quiet: true;
             value: !root.counted ? "—" : root.sweep.last + " " + root.quote.asset + (root.sweep.shift == "" ? "" : " (" + root.sweep.shift + ")");
         }
-        MarketText { text: @tr("By the order book as it stands now, before exchange fees."); color: Theme.muted; font-size: 12px; }
+        if root.sweep.steep: calc-steep := MarketText { text: @tr("The last coins trade at a much worse price than the first ones."); color: Theme.warn; font-size: 13px; }
+        if root.sweep.order-needs != "": calc-needs := MarketText {
+            text: @tr("The order itself needs {}: all of it is counted at the highest of these prices.", root.sweep.order-needs + " " + root.quote.asset);
+            color: Theme.warn; font-size: 13px;
+        }
+        MarketText { text: root.kept.own ? @tr("If fully filled, before exchange fees.") : @tr("By the order book as it stands now, before exchange fees."); color: Theme.muted; font-size: 12px; }
         if root.orderable: calc-order := Btn {
             text: @tr("Put into the order");
             kind: tonal;
-            enabled: root.sweep.state == 1 && root.sweep.order-price != "";
+            enabled: root.counted && root.sweep.order-price != "";
             clicked => { root.ordered(root.sweep.order-price, root.sweep.order-qty); }
         }
-        Divider {}
-        calc-price := Field {
-            label: @tr("Price per 1 GRIN");
-            plain: true; input-height: 44px;
-            input-label: @tr("Price") + ", " + root.quote.asset; suffix: root.quote.asset;
-            text <=> root.price;
-            filter-edit(value) => { root.own-price = true; return value; }
-        }
-        calc-sum := FundsRow { label: @tr("Sum"); quiet: true; value: root.result == "" ? "—" : root.result + " " + root.quote.asset; }
     }
 }
 
@@ -1643,9 +1663,13 @@ export component ExchangeSheet inherits Sheet {
     private property <string> sell-quantity;
     private property <ExchangeQuote> quote: Marketplace.chosen;
     private property <int> calc-reached;
-    private property <bool> calc-buying: true;
+    private property <CalculatorState> calculator: { typed: "100" };
     private property <string> pair: root.quote.market;
-    changed pair => { root.clear-ticket(); }
+    changed pair => {
+        root.clear-ticket();
+        // another pair has another price and another money; an amount of GRIN stays
+        root.calculator = { typed: root.calculator.money ? "100" : root.calculator.typed, own: root.calculator.own };
+    }
     // puts a side, a price and a quantity into the form; nothing is sent
     function fill(buy: bool, price: string, quantity: string) {
         root.buying = buy;
@@ -1724,7 +1748,7 @@ export component ExchangeSheet inherits Sheet {
     if !root.wide: Segmented {
         Row {
             Segment { text: @tr("Order"); selected: root.part == 0; clicked => { root.part = 0; } }
-            Segment {
+            book-part := Segment {
                 text: @tr("Order book");
                 selected: root.part == 1;
                 border-color: self.selected ? Theme.frame : transparent;
@@ -1746,16 +1770,18 @@ export component ExchangeSheet inherits Sheet {
             MarketPane {
                 trades <=> root.trades;
                 pickable: !root.reviewing && Marketplace.signed-in;
-                taken-asks: root.calc-buying ? root.calc-reached : 0;
-                taken-bids: root.calc-buying ? 0 : root.calc-reached;
+                taken-asks: root.buying ? root.calc-reached : 0;
+                taken-bids: root.buying ? 0 : root.calc-reached;
                 // the other side of the deal: an ask is bought, a bid is sold to
                 picked(level, bid) => { root.fill(!bid, level.order-price, level.order-qty); }
             }
             if root.quote.asset != "": exchange-calculator := ExchangeCalculator {
                 orderable: !root.reviewing && Marketplace.signed-in;
                 reached <=> root.calc-reached;
-                buying <=> root.calc-buying;
-                ordered(price, quantity) => { root.fill(root.calc-buying, price, quantity); }
+                kept <=> root.calculator;
+                // one side for the page: the order and its count never disagree
+                buying <=> root.buying;
+                ordered(price, quantity) => { root.fill(root.buying, price, quantity); }
             }
         }
         if root.wide || root.part == 0: VerticalLayout {

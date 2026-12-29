@@ -13094,3 +13094,15 @@ msgstr "Göndermek için bir kez daha basın. Alıcı bu parayı bu ödemeyle ve
 
 msgid "Put into the order"
 msgstr "Emre aktar"
+
+msgid "By the order book"
+msgstr "Emir defterine göre"
+
+msgid "At my price"
+msgstr "Kendi fiyatımla"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Son coinler, ilk coinlerden çok daha kötü bir fiyattan işlem görür."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "Emrin kendisi için {} gerekir: tamamı bu fiyatların en yükseğinden hesaplanır."

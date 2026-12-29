@@ -1531,16 +1531,13 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     market.set_last_at("05:16 UTC".into());
     market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
-    market.on_book_sweep(|_, asset, buy, amount, money, _| {
+    market.on_book_sweep(|_, asset, buy, amount, money, own, price, _| {
+        if own { return fly_ui_rules::market::at_price(&asset, buy, &amount, money, &price).map(crate::live::sweep_shown).unwrap_or_default(); }
         let level = |price: &str, qty: &str| serde_json::json!({"price": price, "qty": qty});
         let book = serde_json::json!({"asks": [level("0.00000040", "4039.079"), level("0.00000047", "9000")],
             "bids": [level("0.00000018", "32942.555"), level("0.00000015", "14349.666")]});
         let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
-        count(&book, &asset, buy, &amount).map(|it| ui::BookSweep {
-            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
-            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
-            order_qty: it.order_qty.into(), order_price: it.order_price.into(), reached: i32::try_from(it.reached).unwrap_or(0),
-        }).unwrap_or_default()
+        count(&book, &asset, buy, &amount).map(crate::live::sweep_shown).unwrap_or_default()
     });
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),

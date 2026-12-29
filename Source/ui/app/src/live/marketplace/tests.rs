@@ -309,7 +309,7 @@ fn a_sweep_is_counted_only_from_a_fresh_book() {
     let put = |at: u64| STATE.with_borrow_mut(|state| {
         state.market_details.insert("GRIN-BTC".to_owned(), json!({"checked_at": at, "asks": [{"price": "0.00000020", "qty": "400"}], "bids": []}));
     });
-    let sweep = |buy: bool, amount: &str| super::exchange_view::book_sweep("GRIN-BTC", "BTC", buy, amount, false);
+    let sweep = |buy: bool, amount: &str| super::exchange_view::book_sweep("GRIN-BTC", "BTC", buy, amount, false, None);
     assert_eq!(sweep(true, "100").state, 3, "no book");
     put(now);
     let one = sweep(true, "100");

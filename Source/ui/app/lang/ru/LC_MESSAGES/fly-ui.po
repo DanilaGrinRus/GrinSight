@@ -6805,3 +6805,15 @@ msgstr "Сначала войдите в кошелёк: обновление с
 
 msgid "Put into the order"
 msgstr "В заявку"
+
+msgid "By the order book"
+msgstr "По стакану"
+
+msgid "At my price"
+msgstr "По своей цене"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Последние монеты пойдут по цене намного хуже первых."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "Для самой заявки нужно {}: она вся считается по самой высокой из этих цен."

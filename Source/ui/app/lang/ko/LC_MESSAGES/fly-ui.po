@@ -13094,3 +13094,15 @@ msgstr "보내려면 한 번 더 누르세요. 받는 사람이 이 결제나 �
 
 msgid "Put into the order"
 msgstr "주문에 입력"
+
+msgid "By the order book"
+msgstr "호가창 기준"
+
+msgid "At my price"
+msgstr "내 가격 기준"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "마지막 코인은 처음 코인보다 훨씬 불리한 가격에 거래됩니다."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "주문 자체에는 {}이(가) 필요합니다. 전량이 이 중 가장 높은 가격으로 계산됩니다."

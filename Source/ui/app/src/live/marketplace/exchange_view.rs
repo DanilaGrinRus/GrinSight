@@ -115,19 +115,27 @@ pub(super) fn show_market(app: &App) {
 }
 
 /// What an amount takes from the book kept here, all of it, while it is fresh.
-pub(super) fn book_sweep(market: &str, asset: &str, buy: bool, amount: &str, money: bool) -> crate::ui::BookSweep {
+pub(super) fn book_sweep(market: &str, asset: &str, buy: bool, typed: &str, money: bool, own: Option<&str>) -> crate::ui::BookSweep {
+    if let Some(price) = own {
+        return fly_ui_rules::market::at_price(asset, buy, typed, money, price).map(sweep_shown).unwrap_or_default();
+    }
     let now = unix_now();
     STATE.with_borrow(|state| {
         let Some(detail) = state.market_details.get(market).filter(|row| fresh_book(row, now)) else {
             return crate::ui::BookSweep { state: 3, ..Default::default() };
         };
         let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
-        count(detail, asset, buy, amount).map(|it| crate::ui::BookSweep {
-            state: if it.enough { 1 } else { 2 },
-            held: it.held.into(), total: it.total.into(), average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
-            order_qty: it.order_qty.into(), order_price: it.order_price.into(), reached: i32::try_from(it.reached).unwrap_or(i32::MAX),
-        }).unwrap_or_default()
+        count(detail, asset, buy, typed).map(sweep_shown).unwrap_or_default()
     })
+}
+
+pub(crate) fn sweep_shown(it: fly_ui_rules::market::Sweep) -> crate::ui::BookSweep {
+    crate::ui::BookSweep {
+        state: if it.enough { 1 } else { 2 },
+        held: it.held.into(), total: it.total.into(), average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
+        order_qty: it.order_qty.into(), order_price: it.order_price.into(), order_needs: it.order_needs.into(),
+        steep: it.steep, reached: i32::try_from(it.reached).unwrap_or(i32::MAX),
+    }
 }
 
 /// The two sides of the price on the main page: USDT, or the first market

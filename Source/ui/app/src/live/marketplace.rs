@@ -17,6 +17,8 @@ use zeroize::Zeroizing;
 
 mod exchange_refresh;
 mod exchange_view;
+#[cfg(any(test, feature = "qa-tools"))]
+pub(crate) use exchange_view::sweep_shown;
 mod icons;
 mod view;
 
@@ -2319,7 +2321,7 @@ fn wire_exchange(app: &App) {
         }
     });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
-    m.on_book_sweep(|market, asset, buy, amount, money, _| exchange_view::book_sweep(&market, &asset, buy, &amount, money));
+    m.on_book_sweep(|market, asset, buy, typed, money, own, price, _| exchange_view::book_sweep(&market, &asset, buy, &typed, money, own.then_some(price.as_str())));
     m.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     m.on_order_total(|price, quantity, asset| {
         view::order_total(&price, &quantity, &asset).into()

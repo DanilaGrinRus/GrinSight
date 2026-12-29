@@ -5189,7 +5189,7 @@ msgid "Sum"
 msgstr "Summe"
 
 msgid "Tap a row to fill the order with its price and quantity."
-msgstr "Tippen Sie auf eine Zeile, um Preis und Menge in die Order zu übernehmen."
+msgstr "Tippen Sie auf eine Zeile, um Preis und Menge in den Auftrag zu übernehmen."
 
 msgid "The order book has not been read yet."
 msgstr "Das Orderbuch wurde noch nicht geladen."
@@ -5235,13 +5235,13 @@ msgid "Withdraw funds"
 msgstr "Auszahlen"
 
 msgid "Cancel the order"
-msgstr "Order stornieren"
+msgstr "Auftrag stornieren"
 
 msgid "Change the order"
-msgstr "Order ändern"
+msgstr "Auftrag ändern"
 
 msgid "Check the order"
-msgstr "Order prüfen"
+msgstr "Prüfen Sie den Auftrag"
 
 msgid "Check the price and the quantity: the exchange takes fewer digits."
 msgstr "Preis und Menge prüfen: Die Börse akzeptiert weniger Nachkommastellen."
@@ -5250,34 +5250,34 @@ msgid "My trades"
 msgstr "Meine Trades"
 
 msgid "No open orders."
-msgstr "Keine offenen Orders."
+msgstr "Keine offenen Aufträge."
 
 msgid "No trades yet."
 msgstr "Noch keine Trades."
 
 msgid "Not enough free funds at the exchange for this order."
-msgstr "Auf der Börse ist für diese Order nicht genug freies Guthaben."
+msgstr "Auf der Börse ist für diesen Auftrag nicht genug freies Guthaben."
 
 msgid "Orders are unavailable right now."
-msgstr "Orders sind derzeit nicht verfügbar."
+msgstr "Aufträge sind derzeit nicht verfügbar."
 
 msgid "Place the order"
-msgstr "Order aufgeben"
+msgstr "Auftrag erteilen"
 
 msgid "Reach the exchange without Tor"
 msgstr "Börse ohne Tor erreichen"
 
 msgid "Reading your orders…"
-msgstr "Ihre Orders werden gelesen…"
+msgstr "Ihre Aufträge werden gelesen…"
 
 msgid "Reading your trades…"
 msgstr "Ihre Trades werden gelesen…"
 
 msgid "Sign in to place orders."
-msgstr "Melden Sie sich an, um Orders aufzugeben."
+msgstr "Melden Sie sich an, um Aufträge zu erteilen."
 
 msgid "Sign in to see your orders."
-msgstr "Melden Sie sich an, um Ihre Orders zu sehen."
+msgstr "Melden Sie sich an, um Ihre Aufträge zu sehen."
 
 msgid "Taken from the free funds"
 msgstr "Wird vom freien Guthaben belegt"
@@ -5289,10 +5289,10 @@ msgid "The exchange refused the request."
 msgstr "Die Börse hat die Anfrage abgelehnt."
 
 msgid "The order is placed."
-msgstr "Die Order ist aufgegeben."
+msgstr "Der Auftrag ist erteilt."
 
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
-msgstr "Die Order wird einmal gesendet. Sie kann sofort ausgeführt werden oder im Orderbuch stehen, bis Sie sie stornieren."
+msgstr "Der Auftrag wird einmal gesendet. Er kann sofort ausgeführt werden oder im Orderbuch stehen, bis Sie ihn stornieren."
 
 msgid "Check order status"
 msgstr "Auftragsstatus prüfen"
@@ -5319,7 +5319,7 @@ msgid "Waiting for the unsigned offer to expire"
 msgstr "Warten auf den Ablauf des unsignierten Angebots"
 
 msgid "The order was not sent."
-msgstr "Die Order wurde nicht gesendet."
+msgstr "Der Auftrag wurde nicht gesendet."
 
 msgid "Traded at once: {} GRIN."
 msgstr "Sofort ausgeführt: {} GRIN."
@@ -13093,4 +13093,16 @@ msgid "Press once more to send it. If the recipient already has this money, from
 msgstr "Drücken Sie noch einmal, um sie zu senden. Hat der Empfänger dieses Geld bereits, aus dieser oder einer anderen Zahlung, bekommt er es zweimal."
 
 msgid "Put into the order"
-msgstr "In die Order übernehmen"
+msgstr "In den Auftrag übernehmen"
+
+msgid "By the order book"
+msgstr "Nach Orderbuch"
+
+msgid "At my price"
+msgstr "Zu meinem Preis"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Die letzten Coins werden zu einem deutlich schlechteren Preis gehandelt als die ersten."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "Der Auftrag selbst benötigt {}: Er wird vollständig zum höchsten dieser Preise berechnet."

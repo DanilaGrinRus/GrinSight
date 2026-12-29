@@ -4494,11 +4494,11 @@ msgstr "过去 24 小时无成交"
 
 #. runtime
 msgid "Order in progress"
-msgstr "委托正在执行"
+msgstr "订单正在执行"
 
 #. runtime
 msgid "Order outcome is unknown"
-msgstr "委托结果未知"
+msgstr "订单结果未知"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
@@ -4508,7 +4508,7 @@ msgstr "其他应用的公告"
 
 #. runtime
 msgid "Partially filled order"
-msgstr "委托部分成交"
+msgstr "订单部分成交"
 
 msgid "Place"
 msgstr "地点"
@@ -4597,7 +4597,7 @@ msgid "The listing was not accepted."
 msgstr "公告未被接受。"
 
 msgid "The order outcome is unknown."
-msgstr "委托结果未知。"
+msgstr "订单结果未知。"
 
 msgid "The other person will see your computer's IP address and port. Valid for 1 day."
 msgstr "对方将看到您计算机的 IP 地址和端口。邀请有效期为 1 天。"
@@ -4662,7 +4662,7 @@ msgstr "我们星期五能见面吗？"
 
 #. runtime
 msgid "Checking order outcome"
-msgstr "正在检查委托结果"
+msgstr "正在检查订单结果"
 
 #. runtime
 msgid "Moscow"
@@ -5189,7 +5189,7 @@ msgid "Sum"
 msgstr "累计"
 
 msgid "Tap a row to fill the order with its price and quantity."
-msgstr "点击某一行，即可将其价格和数量填入委托。"
+msgstr "点击某一行，即可将其价格和数量填入订单。"
 
 msgid "The order book has not been read yet."
 msgstr "尚未读取订单簿。"
@@ -5235,13 +5235,13 @@ msgid "Withdraw funds"
 msgstr "提现"
 
 msgid "Cancel the order"
-msgstr "撤销委托"
+msgstr "撤销订单"
 
 msgid "Change the order"
-msgstr "修改委托"
+msgstr "修改订单"
 
 msgid "Check the order"
-msgstr "请核对委托"
+msgstr "请核对订单"
 
 msgid "Check the price and the quantity: the exchange takes fewer digits."
 msgstr "请检查价格和数量：交易所接受的小数位更少。"
@@ -5250,34 +5250,34 @@ msgid "My trades"
 msgstr "我的成交"
 
 msgid "No open orders."
-msgstr "没有未成交委托。"
+msgstr "没有未成交订单。"
 
 msgid "No trades yet."
 msgstr "暂无成交。"
 
 msgid "Not enough free funds at the exchange for this order."
-msgstr "交易所的可用资金不足以下此委托。"
+msgstr "交易所的可用资金不足以下此订单。"
 
 msgid "Orders are unavailable right now."
-msgstr "当前无法下委托。"
+msgstr "当前无法下订单。"
 
 msgid "Place the order"
-msgstr "提交委托"
+msgstr "提交订单"
 
 msgid "Reach the exchange without Tor"
 msgstr "不经 Tor 访问交易所"
 
 msgid "Reading your orders…"
-msgstr "正在读取您的委托…"
+msgstr "正在读取您的订单…"
 
 msgid "Reading your trades…"
 msgstr "正在读取您的成交…"
 
 msgid "Sign in to place orders."
-msgstr "登录后才能下委托。"
+msgstr "登录后才能下订单。"
 
 msgid "Sign in to see your orders."
-msgstr "登录后才能查看您的委托。"
+msgstr "登录后才能查看您的订单。"
 
 msgid "Taken from the free funds"
 msgstr "将占用可用资金"
@@ -5289,10 +5289,10 @@ msgid "The exchange refused the request."
 msgstr "交易所拒绝了请求。"
 
 msgid "The order is placed."
-msgstr "委托已提交。"
+msgstr "订单已提交。"
 
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
-msgstr "委托只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
+msgstr "订单只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
 
 msgid "Check order status"
 msgstr "检查订单状态"
@@ -5319,7 +5319,7 @@ msgid "Waiting for the unsigned offer to expire"
 msgstr "等待未签名的报价到期"
 
 msgid "The order was not sent."
-msgstr "委托未发送。"
+msgstr "订单未发送。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "立即成交：{} GRIN。"
@@ -13093,4 +13093,16 @@ msgid "Press once more to send it. If the recipient already has this money, from
 msgstr "再按一次即可发送。如果收款人已经通过这笔或另一笔付款收到了这笔钱，就会收到两次。"
 
 msgid "Put into the order"
-msgstr "填入委托"
+msgstr "填入订单"
+
+msgid "By the order book"
+msgstr "按订单簿"
+
+msgid "At my price"
+msgstr "按我的价格"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "最后一部分币的成交价会明显不如最先成交的。"
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "订单本身需要 {}：全部按其中最高的价格计算。"

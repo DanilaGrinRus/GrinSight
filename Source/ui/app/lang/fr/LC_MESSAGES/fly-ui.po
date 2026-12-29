@@ -13094,3 +13094,15 @@ msgstr "Appuyez encore une fois pour l’envoyer. Si le destinataire a déjà ce
 
 msgid "Put into the order"
 msgstr "Reporter dans l’ordre"
+
+msgid "By the order book"
+msgstr "Selon le carnet"
+
+msgid "At my price"
+msgstr "À mon prix"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Les dernières pièces s’échangent à un prix bien moins bon que les premières."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "L’ordre lui-même demande {} : il est entièrement compté au plus élevé de ces prix."
