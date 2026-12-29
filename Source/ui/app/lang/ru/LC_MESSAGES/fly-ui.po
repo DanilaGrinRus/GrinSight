@@ -6737,8 +6737,11 @@ msgstr "Скопировать ссылку"
 msgid "Show a QR code in person"
 msgstr "Показать QR при встрече"
 
-msgid "It works for 7 days and for the first person who opens it."
-msgstr "Действует 7 дней и для первого, кто её откроет."
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "Действует 7 дней и для первого, кто нажмёт «Добавить»."
+
+msgid "The link was for one person, but others came too."
+msgstr "Ссылка была для одного, а пришли и другие."
 
 msgid "With a permanent code"
 msgstr "С постоянным кодом"

@@ -156,7 +156,7 @@ struct SheetView: View {
         case .plainCard(let card): PlainCardView(card: card)
         case .myCard: MyCardView()
         case .meet: MeetView()
-        case .doubt(let doubt): DoubtView(doubt: doubt)
+        case .doubt(let doubt): DoubtView(asked: doubt)
         case .requests: RequestsView()
         case .people: SavedPeopleView()
         case .groups: GroupsView()

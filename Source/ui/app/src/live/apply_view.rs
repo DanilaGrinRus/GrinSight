@@ -74,8 +74,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
     if !view.contacts_known {
-        (view.contacts, view.links, view.reach, view.levels) =
-            with(|f| (f.contacts.clone(), f.links.clone(), f.reach.clone(), f.levels.clone()));
+        (view.contacts, view.links, view.reach, view.levels, view.automatic) =
+            with(|f| (f.contacts.clone(), f.links.clone(), f.reach.clone(), f.levels.clone(), f.automatic.clone()));
     }
     with(|f| HistoryCache::update(&mut f.history_cache, &mut view));
     app.set_history_stale(!view.history_loaded);

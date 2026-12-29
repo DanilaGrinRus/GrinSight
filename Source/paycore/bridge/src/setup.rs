@@ -21,6 +21,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             auto_finalize: BTreeMap::new(),
             blocked_chat: BTreeSet::new(),
             proofs: Default::default(),
+            refuted: Default::default(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
             resending: VecDeque::new(),
@@ -366,6 +367,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The proofs in force. The host keeps them and leaves out those on hold.
     pub fn set_proofs(&mut self, proofs: crate::Proofs) {
         self.proofs = proofs;
+    }
+
+    /// The persons whose words differed. The host keeps them until the owner
+    /// compares the words again and they match.
+    pub fn set_refuted(&mut self, refuted: crate::Refuted) {
+        self.refuted = refuted;
     }
 
     /// The host owns this list in encrypted profile storage. The receiver

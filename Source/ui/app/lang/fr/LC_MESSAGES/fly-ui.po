@@ -12861,8 +12861,11 @@ msgstr "Copier le lien"
 msgid "Show a QR code in person"
 msgstr "Montrer un code QR en personne"
 
-msgid "It works for 7 days and for the first person who opens it."
-msgstr "Valable 7 jours, pour la première personne qui l'ouvre."
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "Valable 7 jours, pour la première personne qui appuie sur « Ajouter »."
+
+msgid "The link was for one person, but others came too."
+msgstr "Le lien était pour une seule personne, mais d'autres sont venues."
 
 msgid "With a permanent code"
 msgstr "Avec un code permanent"

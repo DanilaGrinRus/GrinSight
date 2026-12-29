@@ -407,7 +407,7 @@ export component PeoplePage inherits Rectangle {
                     }
                     if root.tab != 2 && Meet.newcomers.length > 0: VerticalLayout {
                         padding-bottom: 8px; spacing: 6px;
-                        for person in Meet.newcomers: NewcomerCard { who: person; }
+                        for person in Meet.newcomers: NewcomerCard { who: person; write(i) => { root.write(ContactRoutes.preferred(i)); } }
                     }
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
@@ -579,7 +579,7 @@ export component PeoplePage inherits Rectangle {
                         VerticalLayout {
                             spacing: 4px;
                             trust-meaning := Muted { text: Trust.meaning(root.level, root.contacts[root.selected].name); wrap: word-wrap; }
-                            if root.level >= 2 && root.auto-on: Muted { text: @tr("Payments from them are accepted without a question."); wrap: word-wrap; }
+                            if ContactRoutes.rows[root.selected].automatic && root.auto-on: Muted { text: @tr("Payments from them are accepted without a question."); wrap: word-wrap; }
                         }
                         HorizontalLayout {
                             spacing: 6px;

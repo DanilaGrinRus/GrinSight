@@ -136,7 +136,7 @@ struct MeetView: View {
 
     @ViewBuilder private var ready: some View {
         Text(L("Send this link to one person. They press “Add”, and you both can write and pay each other.")).fixedSize(horizontal: false, vertical: true)
-        Hint(L("It works for 7 days and for the first person who opens it."))
+        Hint(L("It works for 7 days and for the first person who presses “Add”."))
         HStack {
             ShareLink(item: link) { Text(L("Share")) }.buttonStyle(.borderedProminent)
             Button(copied ? L("Copied") : L("Copy the link")) {
@@ -197,13 +197,24 @@ struct MeetView: View {
 struct DoubtView: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
-    let doubt: Requests.Doubt
+    /// As it was when the window opened. One more may come meanwhile.
+    let asked: Requests.Doubt
     @State private var error = ""
+
+    private var current: Requests.Doubt? { session.requests.doubts.first { $0.id == asked.id } }
+    private var doubt: Requests.Doubt { current ?? asked }
+    private var held: String? {
+        doubt.people.firstIndex { $0.held }.map { doubt.names[$0] }
+    }
+    private var warning: String {
+        if doubt.many { return L("Many people came by this link: it was published. Make a new link for your person.") }
+        guard let held else { return L("The link was for one person, but others came too.") }
+        return L("The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves.", held)
+    }
 
     var body: some View {
         Panel(title: L("Which of them is your person?")) {
-            Text(doubt.many ? L("Many people came by this link: it was published. Make a new link for your person.")
-                : L("The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves.", doubt.names.first ?? ""))
+            Text(warning)
                 .foregroundStyle(Paint.warn).fixedSize(horizontal: false, vertical: true)
             if !doubt.many {
                 ForEach(Array(zip(doubt.people.indices, doubt.people)), id: \.1.id) { index, one in
@@ -215,6 +226,8 @@ struct DoubtView: View {
             if !doubt.many { Hint(L("Ask your person which name they opened the link with.")) }
             ErrorLine(text: error)
         }
+        // answered elsewhere, or the link was revoked
+        .onChange(of: current == nil) { _, gone in if gone { dismiss() } }
     }
 
     private func settle(_ whose: Requests.Doubt.Claimant?) async {
@@ -273,7 +286,7 @@ struct NewcomerRow: View {
     }
 
     private func seen() async {
-        if let requests = try? await session.wallet.sawNewcomers() { session.took(requests) }
+        if let requests = try? await session.wallet.saw(newcomer) { session.took(requests) }
     }
 
     private func remove() async {

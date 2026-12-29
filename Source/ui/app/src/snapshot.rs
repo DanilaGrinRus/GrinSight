@@ -2188,7 +2188,8 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
             meet.set_left(581);
             meet.set_view(3);
             shot("6-screen")?;
-            meet.set_claimants(model(vec![ui::Newcomer { key: "a".into(), name: boris.into() }, ui::Newcomer { key: "b".into(), name: clara.into() }]));
+            meet.set_claimants(model(vec![ui::Newcomer { key: "a".into(), name: boris.into(), held: true }, ui::Newcomer { key: "b".into(), name: clara.into(), held: false }]));
+            meet.set_held(boris.into());
             meet.set_view(4);
             shot("7-doubt")?;
             meet.set_open(false);
@@ -2217,7 +2218,7 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
             routes.set_rows(model(rows));
             routes.set_count(-1);
             app.set_auto_on(true);
-            meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into() }]));
+            meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into(), held: false }]));
             app.global::<ui::People>().set_tab(1);
             app.global::<ui::People>().set_open(true);
             shot("4-people")?;
@@ -2742,7 +2743,12 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
     let people = app.global::<ui::People>();
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
+    // the longest of these tests: the languages can be drawn by several processes at once
+    let only = std::env::var("GRINSIGHT_REVIEW_LANGS").ok();
+    let langs: Vec<_> = ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"].into_iter()
+        .filter(|lang| only.as_ref().is_none_or(|only| only.split(',').any(|one| one == *lang))).collect();
+    assert!(!langs.is_empty(), "no such language");
+    for lang in langs {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);

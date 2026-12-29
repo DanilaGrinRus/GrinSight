@@ -12861,8 +12861,11 @@ msgstr "링크 복사"
 msgid "Show a QR code in person"
 msgstr "직접 만나 QR 코드 보여 주기"
 
-msgid "It works for 7 days and for the first person who opens it."
-msgstr "7일 동안, 처음 여는 사람에게만 유효합니다."
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "7일 동안, 처음 “추가”를 누른 사람에게만 유효합니다."
+
+msgid "The link was for one person, but others came too."
+msgstr "링크는 한 사람용이었는데 다른 사람도 왔습니다."
 
 msgid "With a permanent code"
 msgstr "고정 코드 포함"

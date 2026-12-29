@@ -18,7 +18,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
     waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
     waits.extend(f.introductions.iter().map(|(id, reply, name)| Wait::Card { id: id.clone(), reply: *reply, name: name.clone() }));
     waits.extend(f.doubts.iter().map(|d| Wait::Doubt {
-        id: d.id.clone(), names: d.people.iter().take(3).map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(" · "),
+        id: d.id.clone(), names: d.people.iter().take(3).map(|p| p.name.as_str()).collect::<Vec<_>>().join(" · "),
     }));
     let rows: Vec<Waiting> = waits
         .iter()

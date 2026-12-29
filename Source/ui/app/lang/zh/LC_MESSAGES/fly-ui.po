@@ -12861,8 +12861,11 @@ msgstr "复制链接"
 msgid "Show a QR code in person"
 msgstr "当面出示二维码"
 
-msgid "It works for 7 days and for the first person who opens it."
-msgstr "7 天内有效，仅限第一个打开的人。"
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "7 天内有效，仅限第一个点击“添加”的人。"
+
+msgid "The link was for one person, but others came too."
+msgstr "该链接仅供一人使用，但还有其他人到来。"
 
 msgid "With a permanent code"
 msgstr "带永久代码"

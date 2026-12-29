@@ -122,7 +122,32 @@ fn contact_v2_requests_stay_in_private_inbox_until_a_decision() -> crate::contac
         .packet
         .encode()
         .map_err(|_| "reply")?;
+    // The request went twice, with one link and then with another. The answer to
+    // the first is an answer as well.
+    let mut twice = sender.clone();
+    twice.items.first_mut().ok_or("again")?.packet.at = 105;
+    twice.receive(net, (bob, wire.clone()), 110).ok_or("accept the first")?;
     sender.receive(net, (bob, wire), 100).ok_or("accept")?;
+    // While a request waits, a later one of the same person takes its place: the
+    // card has changed. The earlier does not come back with the relay's copy.
+    let goal = card(&b, bob)?;
+    let later = |at: u64, card: &crate::contact_v2::Card| -> crate::contact_v2::Result<(String, String)> {
+        let q = Introduction::request(card.clone(), &goal)?;
+        let mut s = Saved { owner: alice, mode: Mode::Any, ..Saved::default() };
+        s.submit(net, &json!({"npub":npub(&bob).map_err(|_| "npub")?,"body":URL_SAFE_NO_PAD.encode(q.encode()?)}), at).map_err(|_| "submit")?;
+        let p = &s.items.first().ok_or("later")?.packet;
+        Ok((p.id.clone(), p.encode().map_err(|_| "wire")?))
+    };
+    let own = card(&a, alice)?;
+    let (old, new) = (later(100, &own)?, later(101, &own)?);
+    let mut waiting = Saved { owner: bob, mode: Mode::Any, ..Saved::default() };
+    for (wire, taken) in [(&old, true), (&new, true), (&old, false), (&new, false)] {
+        assert_eq!(waiting.receive(net, (alice, wire.1.clone()), 110).is_some(), taken);
+    }
+    let open: Vec<_> = waiting.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| i.packet.id.clone()).collect();
+    assert_eq!((open, waiting.items.len()), (vec![new.0], 2));
+    for n in 0..20 { let _ = waiting.receive(net, (alice, later(102 + n, &own)?.1), 130); }
+    assert_eq!(waiting.items.len(), MAX_RECORDS);
     let restarted: Saved =
         serde_json::from_slice(&serde_json::to_vec(&sender).map_err(|_| "save")?)
             .map_err(|_| "open")?;

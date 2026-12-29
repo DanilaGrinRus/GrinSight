@@ -41,6 +41,10 @@ pub struct Proven {
 /// The proofs in force, by the public identity of the person.
 pub type Proofs = BTreeMap<[u8; 32], Proven>;
 
+/// The persons whose six words differed, with the address of the card the words
+/// were read for. Another address makes it void.
+pub type Refuted = BTreeMap<[u8; 32], Option<[u8; 32]>>;
+
 /// A local channel binding. Historical keys are retained for history only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactChannel {
@@ -134,9 +138,33 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn contact_proof(&self, contact: &fly_paycore_wallet::Contact) -> Option<Proof> {
         if self.words_differ(&contact.key) { return None; }
         let channel = self.mailboxes.people.get(&contact.key).filter(|c| c.active)?;
+        if self.refuted.get(&channel.id) == Some(&channel.address) { return None; }
         let proven = self.proofs.get(&channel.id)?;
         (proven.keys.contains(&contact.key) && proven.address == channel.address && proven.address == contact.address)
             .then_some(proven.proof)
+    }
+
+    /// How far the wallet knows who this contact is, the same for every window:
+    /// 4 the owner compared the words, 3 and 2 the wallet proved it by a one-time
+    /// code, 1 the card names this very key and address, 0 nothing is confirmed.
+    /// `checked` and `active` are those of the list.
+    pub(crate) fn trust(&self, contact: &fly_paycore_wallet::Contact, checked: bool, active: bool) -> u8 {
+        // what is wrong now is stronger than what was compared before
+        if self.words_differ(&contact.key) || !active { return 0; }
+        if checked { return 4; }
+        match self.contact_proof(contact) {
+            Some(Proof::Meeting) => 3,
+            Some(Proof::Link) => 2,
+            None => u8::from(self.mailboxes.people.get(&contact.key).is_some_and(|c| {
+                c.address == contact.address && self.refuted.get(&c.id) != Some(&c.address)
+            })),
+        }
+    }
+
+    /// The address on the card of a person of the book.
+    pub fn person_address(&self, id: &[u8; 32]) -> Option<Option<[u8; 32]>> {
+        let of = |active| self.mailboxes.people.0.values().find(|c| c.id == *id && c.active == active).map(|c| c.address);
+        of(true).or_else(|| of(false))
     }
 
     /// Whether a payment of this contact is answered without the owner.

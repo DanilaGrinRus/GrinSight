@@ -424,23 +424,17 @@ pub(crate) fn request(args: &Value, testnet: bool) -> Answer {
 }
 
 /// How far the wallet knows the person: 4 the owner compared the six words, 3
-/// and 2 the wallet proved it by a one-time code, 1 the card and the channel
-/// agree. A closed channel proves nothing.
-fn level(contact: &Value) -> u8 {
-    let person = contact.get("person_id").is_some_and(Value::is_string);
-    if contact.get("person_id").is_some() && !flag(contact, "channel_active") { return 0; }
-    if flag(contact, "checked") { return 4; }
-    match contact.get("proof").and_then(Value::as_str) { Some("meeting") => 3, Some("link") => 2, _ => u8::from(person) }
+/// and 2 the wallet proved it by a one-time code, 1 the card names this key and
+/// address. The wallet says it; a word this program does not know is nothing.
+fn level(contact: &Value) -> u64 {
+    contact.get("level").and_then(Value::as_u64).filter(|level| *level <= 4).unwrap_or(0)
 }
 
 #[test]
-fn a_proof_of_the_wallet_is_never_called_a_comparison() {
-    let of = |contact: Value| level(&contact);
-    assert_eq!(of(json!({})), 0);
-    assert_eq!(of(json!({ "checked": true })), 4);
-    let card = |proof: &str, checked: bool, active: bool| of(json!({ "person_id": "a", "channel_active": active, "checked": checked, "proof": proof }));
-    assert_eq!((card("", false, true), card("link", false, true), card("meeting", false, true)), (1, 2, 3));
-    assert_eq!((card("link", true, true), card("link", true, false), card("six words", false, true)), (4, 0, 1));
+fn the_level_is_the_one_the_wallet_says() {
+    for (said, shown) in [(json!(0), 0), (json!(4), 4), (json!(5), 0), (json!("4"), 0), (json!(-1), 0), (Value::Null, 0)] {
+        assert_eq!(level(&json!({ "level": said, "checked": true, "proof": "link" })), shown);
+    }
 }
 
 /// `contacts`: `paycore.contacts.list`; `now`: seconds.
@@ -462,7 +456,7 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
             "key": key, "name": shown(foreign_line(name, NAME_CHARS)), "raw_name": name,
             "npub": contact.get("npub").and_then(Value::as_str).map(|npub| foreign_line(npub, 80).text),
             "address": address.map(|key| address_view(&address_of_key(&key, testnet))), "address_key": address.map(|key| hex(&key)),
-            "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"),
+            "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "automatic": flag(contact, "automatic"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"),
             // Legacy records predate v2 permissions. A v2 endpoint needs an
             // explicit positive decision from the current profile.
             "active": match contact.get("channel_active") {

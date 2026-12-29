@@ -72,23 +72,28 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // K199: the owner compared the check code with this contact
                     "checked": c.checked,
                 });
+                let (mut active, mut checked) = (true, c.checked);
                 if let Some(person) = self.mailboxes.people.get(&c.key) {
                     if let Some(fields) = record.as_object_mut() {
                         fields.insert("person_id".into(), hex(&person.id).into());
                         let local_route = c.glaux_invite.as_deref() == Some(crate::PERSON_I2P);
-                        let active = person.i2p_only == local_route
+                        active = person.i2p_only == local_route
                             && self.mailboxes.people.permits(&c.key, c.glaux_invite.is_some());
                         fields.insert("channel_active".into(), active.into());
                         fields.insert("person_i2p".into(), local_route.into());
                         // The comparison of the cards covers the address of the card, not
                         // one typed or pasted later. The owner's own check of the working
                         // contact counts too, until the person moves to another identity.
-                        let checked = active && (person.vouches_for(c.address) || c.checked && !person.moved);
+                        checked = active && (person.vouches_for(c.address) || c.checked && !person.moved);
                         fields.insert("checked".into(), checked.into());
                         if let Some(proof) = self.contact_proof(c) {
                             fields.insert("proof".into(), proof.name().into());
                         }
                     }
+                }
+                if let Some(fields) = record.as_object_mut() {
+                    fields.insert("level".into(), self.trust(c, checked, active).into());
+                    fields.insert("automatic".into(), self.answers_by_itself(&c.key).into());
                 }
                 if self.left_address(c) {
                     if let Some(fields) = record.as_object_mut() {

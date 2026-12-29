@@ -13,13 +13,24 @@ fn share(s: &mut Saved, purpose: &str) -> TestResult<String> {
     Ok(field(&s.share(&json!({"purpose":purpose}), NOW).ok().checked()?, "code").to_owned())
 }
 
-fn ask(s: &mut Saved, code: &str, from: Key, now: u64) -> TestResult<bool> {
+fn sent(s: &Saved, code: &str, from: Key, now: u64) -> TestResult<Invitation> {
     let mut p = Packet {
         network: NET.name().into(), id: random_id().ok().checked()?, at: now, accept: false,
         name: "Boris".into(), text: String::new(), address: String::new(), tag: String::new(), work: 0,
     };
     p.prepare(NET, code, from, s.owner).ok().checked()?;
-    Ok(s.receive(NET, (from, p.encode().ok().checked()?), now).is_some())
+    Ok((from, p.encode().ok().checked()?))
+}
+
+fn ask(s: &mut Saved, code: &str, from: Key, now: u64) -> TestResult<bool> {
+    let packet = sent(s, code, from, now)?;
+    Ok(s.receive(NET, packet, now).is_some())
+}
+
+/// The owner declines whatever this one asks now.
+fn decline(s: &mut Saved, from: Key) -> TestResult {
+    let id = s.items.iter().find(|i| i.peer == from && i.phase == Phase::Incoming).checked()?.handle.clone();
+    s.decide(&id, "decline").ok().checked()
 }
 
 fn proof(s: &Saved, from: Key) -> Option<Mark> {
@@ -27,7 +38,7 @@ fn proof(s: &Saved, from: Key) -> Option<Mark> {
 }
 
 fn others(s: &Saved) -> Vec<Key> {
-    s.separate.iter().find_map(|c| Some(c.personal.as_ref()?.came.get(1..)?.to_vec())).unwrap_or_default()
+    s.separate.iter().find_map(|c| Some(c.personal.as_ref()?.came.get(1..)?.iter().map(|g| g.key).collect())).unwrap_or_default()
 }
 
 #[test]
@@ -88,7 +99,7 @@ fn everybody_else_with_the_same_code_is_noticed_and_proves_nothing() -> TestResu
         // Two names of one stranger must not hide the person who comes third.
         assert!(ask(&mut s, &code, [4; 32], NOW + 3)?);
         assert_eq!((others(&s), proof(&s, [4; 32])), (vec![[2; 32], [4; 32]], None));
-        assert_eq!(s.doubts(NET)[0]["people"].as_array().checked()?.len(), 3);
+        assert_eq!(s.doubts()[0]["people"].as_array().checked()?.len(), 3);
     }
     Ok(())
 }
@@ -108,7 +119,7 @@ fn strangers_who_fill_the_list_hide_nobody_with_a_code() -> TestResult {
     assert!(s.crowded());
     ask(&mut s, &used, [2; 32], NOW)?;
     assert_eq!(others(&s), [[2; 32]]);
-    assert_eq!(s.doubts(NET).len(), 1);
+    assert_eq!(s.doubts().len(), 1);
     let mut p = Packet {
         network: NET.name().into(), id: random_id().ok().checked()?, at: NOW, accept: false,
         name: "Boris".into(), text: String::new(), address: String::new(), tag: String::new(), work: 0,
@@ -133,16 +144,106 @@ fn an_answer_is_about_those_who_were_shown() -> TestResult {
     assert!(s.whose(&id, &second, Some(1)).is_err() && s.whose(&id, &second, None).is_err());
     assert!(s.whose(&id, &hex::encode([7u8; 32]), Some(2)).is_err());
     s.whose(&id, &second, Some(2)).ok().checked()?;
-    assert!(s.doubts(NET).is_empty());
+    assert!(s.doubts().is_empty());
     assert_eq!((proof(&s, [1; 32]), proof(&s, [2; 32])), (None, Some(Mark::Link)));
     assert!(s.whose(&id, &second, Some(2)).is_err(), "one question, one answer");
     for n in 3..20u8 { ask(&mut s, &code, [n; 32], NOW)?; }
-    let open = s.doubts(NET);
+    let open = s.doubts();
     assert_eq!((open.len(), open[0]["many"].as_bool()), (1, Some(true)));
     let shown = u64::try_from(open[0]["people"].as_array().checked()?.len()).ok();
     assert!(s.whose(&id, &second, shown).is_err());
     s.whose(&id, "nobody", shown).ok().checked()?;
-    assert!(s.items.iter().all(|i| i.proof.is_none()) && s.doubts(NET).is_empty());
+    assert!(s.items.iter().all(|i| i.proof.is_none()) && s.doubts().is_empty());
+    Ok(())
+}
+
+/// Once the owner has said whose the code was, or has removed the person or
+/// found other words, asking again with the same link proves nothing.
+#[test]
+fn a_code_taken_from_somebody_is_not_won_back_by_asking_again() -> TestResult {
+    for mode in [Mode::Card, Mode::Any] {
+        for answer in ["second", "nobody", "removed"] {
+            let mut s = owner(mode)?;
+            let code = share(&mut s, "link")?;
+            let id = s.separate[0].handle.clone();
+            ask(&mut s, &code, [1; 32], NOW)?;
+            ask(&mut s, &code, [2; 32], NOW)?;
+            match answer {
+                "second" => s.whose(&id, &hex::encode([2u8; 32]), Some(2)).ok().checked()?,
+                "nobody" => s.whose(&id, "nobody", Some(2)).ok().checked()?,
+                _ => s.disown(&[1; 32]),
+            }
+            if answer != "second" { decline(&mut s, [1; 32])?; }
+            let mut s: Saved = serde_json::from_slice(&serde_json::to_vec(&s).ok().checked()?).ok().checked()?;
+            assert!(ask(&mut s, &code, [1; 32], NOW + 1)?, "asks like anybody: {answer}");
+            let again = |s: &Saved, from: Key| s.items.iter().find(|i| i.peer == from && i.phase == Phase::Incoming).map(|i| i.proof.is_some());
+            assert_eq!(again(&s, [1; 32]), Some(false), "{answer}");
+            assert!(!s.expected().iter().any(|i| i.peer == [1; 32]));
+            // the one the owner named has the code now, also with a changed card
+            if answer == "second" {
+                decline(&mut s, [2; 32])?;
+                assert!(ask(&mut s, &code, [2; 32], NOW + 2)?);
+                assert_eq!(again(&s, [2; 32]), Some(true));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The list is full when the second comes: they are noticed, their request
+/// waits, and it can be chosen meanwhile.
+#[test]
+fn the_second_person_is_not_lost_behind_a_full_list() -> TestResult {
+    for mode in [Mode::Card, Mode::Any] {
+        let mut s = owner(mode)?;
+        let code = share(&mut s, "link")?;
+        let id = s.separate[0].handle.clone();
+        ask(&mut s, &code, [1; 32], NOW)?;
+        while !s.crowded() {
+            let mut key = [9; 32];
+            key[0] = u8::try_from(s.items.len()).ok().checked()?;
+            let other = share(&mut s, "link")?;
+            assert!(ask(&mut s, &other, key, NOW)?);
+        }
+        let mut waiting = Vec::new();
+        let packet = sent(&s, &code, [2; 32], NOW)?;
+        assert!(s.receive_all(NET, vec![packet], &mut waiting, NOW));
+        assert_eq!((waiting.len(), s.doubts().len()), (1, 1));
+        assert_eq!(s.doubts()[0]["people"][1]["name"], "Boris");
+        s.whose(&id, &hex::encode([2u8; 32]), Some(2)).ok().checked()?;
+        assert!(!s.crowded(), "the first is not asked about any more");
+        let again = std::mem::take(&mut waiting);
+        assert!(s.receive_all(NET, again, &mut waiting, NOW) && waiting.is_empty());
+        assert_eq!(proof(&s, [2; 32]), Some(Mark::Link));
+    }
+    Ok(())
+}
+
+#[test]
+fn one_person_can_not_fill_the_list_by_asking_again() -> TestResult {
+    let mut s = owner(Mode::Card)?;
+    let code = share(&mut s, "link")?;
+    let mut asked = 0;
+    for n in 0..50 {
+        if !ask(&mut s, &code, [1; 32], NOW + n)? { break; }
+        asked += 1;
+        decline(&mut s, [1; 32])?;
+    }
+    assert_eq!(asked, usize::from(AGAIN));
+    Ok(())
+}
+
+/// Choosing one who came after the ten minutes does not say "in person".
+#[test]
+fn one_who_came_too_late_is_chosen_without_a_proof() -> TestResult {
+    let mut s = owner(Mode::Card)?;
+    let code = share(&mut s, "meeting")?;
+    let id = s.separate[0].handle.clone();
+    ask(&mut s, &code, [1; 32], NOW)?;
+    ask(&mut s, &code, [2; 32], NOW + 600)?;
+    s.whose(&id, &hex::encode([2u8; 32]), Some(2)).ok().checked()?;
+    assert_eq!(proof(&s, [2; 32]), None);
+    assert!(s.items.iter().any(|i| i.peer == [2; 32] && i.phase == Phase::Incoming), "let in by hand");
     Ok(())
 }
 

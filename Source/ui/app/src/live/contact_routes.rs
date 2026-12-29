@@ -169,10 +169,13 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             verified: c.channel_active && c.checked && !row.mismatch,
             fully_verified: false, partial: false,
             // what is wrong now is stronger than what was proved before
-            level: if row.mismatch { 0 } else {
+            // and of two linked channels the weaker one tells: a mark on one key
+            // says nothing of the other
+            level: if row.mismatch || row.phrase == 3 || other.is_some_and(|(.., wrong)| wrong) { 0 } else {
                 let of = |key: &str| f.levels.get(key).copied().unwrap_or(0);
-                of(&c.key).max(peer.map_or(0, |p| of(&p.key)))
+                peer.map_or(4, |p| of(&p.key)).min(of(&c.key))
             },
+            automatic: f.automatic.contains(&c.key) && peer.is_none_or(|p| f.automatic.contains(&p.key)),
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
             mismatch: row.mismatch || row.phrase == 3 || other.is_some_and(|(.., wrong)| wrong),

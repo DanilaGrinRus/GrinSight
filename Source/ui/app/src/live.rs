@@ -20,7 +20,7 @@ use fly_ui_rules::payment::{confirmations, hidden, op_time, to_self, FoundRow, F
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -539,6 +539,10 @@ struct Flow {
     reach: HashMap<String, channel_health::Reach>,
     /// How far the wallet knows each contact; none is said where it does not.
     levels: HashMap<String, i32>,
+    /// The contacts whose payments are answered without the owner.
+    automatic: HashSet<String>,
+    /// When the code on the screen ends.
+    meet_until: Option<std::time::SystemTime>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,

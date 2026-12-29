@@ -12861,8 +12861,11 @@ msgstr "リンクをコピー"
 msgid "Show a QR code in person"
 msgstr "対面で QR コードを見せる"
 
-msgid "It works for 7 days and for the first person who opens it."
-msgstr "有効期間は 7 日で、最初に開いた人だけが使えます。"
+msgid "It works for 7 days and for the first person who presses “Add”."
+msgstr "有効期間は 7 日で、最初に「追加」を押した人だけが使えます。"
+
+msgid "The link was for one person, but others came too."
+msgstr "リンクは 1 人用でしたが、ほかの人も使いました。"
 
 msgid "With a permanent code"
 msgstr "固定コード付き"

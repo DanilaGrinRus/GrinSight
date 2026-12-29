@@ -77,7 +77,10 @@ pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Va
         Ok(json!({"checked":p.confirmed,"marked":marked}))
     })?;
     let marked = answer.as_object_mut().and_then(|fields| fields.remove("marked"));
-    if !confirmed {
+    if confirmed {
+        // The mark is saved and counts. At worst an earlier "differ" stays beside it.
+        let _ = invoke(wallet, "host.chat_requests", json!({"action":"agreed","person":hex::encode(id)}));
+    } else {
         // Said first: whatever fails after it, nothing is accepted by itself.
         invoke(wallet, "host.chat_requests", json!({"action":"unproved","person":hex::encode(id)}))?;
         // The words differ: the owner's earlier check of the working contact

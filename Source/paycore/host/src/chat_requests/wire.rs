@@ -185,7 +185,10 @@ impl Packet {
         match known {
             Some((index, c)) if c.limit.remaining(c.used) != Some(0) => Some(Admission::Separate(index, c.proves(now))),
             // The person it was made for asks again: their card has changed.
-            Some((index, c)) if c.personal.as_ref().is_some_and(|p| p.first() == Some(from)) => Some(Admission::Separate(index, c.proves(now))),
+            Some((index, c)) if c.personal.as_ref().is_some_and(|p| p.whose == Some(from) && p.again(from)) => Some(Admission::Separate(index, c.proves(now))),
+            // One of the others does, or one the owner has taken it from: they
+            // may ask like anybody, and it proves nothing.
+            Some((index, SeparateCard { personal: Some(p), .. })) if p.whose != Some(from) && p.again(from) => Some(Admission::Told(index)),
             // The one-time code of a person came from somebody else as well.
             Some((index, SeparateCard { personal: Some(p), .. })) if p.new(from) => Some(Admission::Another(index)),
             // Anyone may ask here: a code that is gone does not make it worse.

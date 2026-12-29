@@ -129,8 +129,14 @@ impl ProfileServices<HostBridge> for Modules {
                     if let Err(error) = self.requests.differs(bridge, args.get("key").and_then(Value::as_str).unwrap_or_default(), now()) {
                         return Some(answer(&request.id, Err(error)).to_string());
                     }
+                    return None;
                 }
-                return None;
+                let raw = bridge.call(line);
+                if serde_json::from_str::<Value>(&raw).is_ok_and(|v| v.pointer("/result/checked") == Some(&Value::Bool(true))) {
+                    // The mark stands; at worst the earlier "differ" is still shown
+                    let _ = self.requests.agrees(bridge, args.get("key").and_then(Value::as_str).unwrap_or_default(), now());
+                }
+                return Some(raw);
             } else if request.method == "paycore.contacts.list" {
                 let raw = bridge.call(line);
                 return Some(self.reach.decorate(&raw, now()).unwrap_or(raw));

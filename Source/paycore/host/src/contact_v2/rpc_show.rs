@@ -197,6 +197,10 @@ fn saved(wallet: &OpenWallet) -> Result<Card> {
 /// person: the same link given to two would make each doubt the other.
 pub(super) fn share(host: &Host, wallet: &OpenWallet, purpose: super::super::Mark, name: Option<&str>) -> Result<Value> {
     let requests = invoke(wallet, "host.chat_requests", json!({"action":"status"}))?;
+    // Without a message key nothing is off: there is nobody to answer yet.
+    if requests.get("ready").and_then(Value::as_bool) != Some(true) {
+        return Ok(json!({"state":"nostr"}));
+    }
     if requests.get("mode").and_then(Value::as_str) == Some("off") {
         return Ok(json!({"state":"off"}));
     }

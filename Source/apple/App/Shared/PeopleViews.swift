@@ -317,7 +317,7 @@ struct ContactView: View {
     @ViewBuilder private func check(_ contact: Contact) -> some View {
         TrustMark(level: contact.level)
         Hint(Say.trust(contact.level, of: contact.name.text))
-        if contact.level >= 2 && session.receiving.auto == true { Hint(L("Payments from them are accepted without a question.")) }
+        if contact.automatic && session.receiving.auto == true { Hint(L("Payments from them are accepted without a question.")) }
         if !contact.checked { Hint(L("If you want to be sure: by phone or in person")) }
         if words.isEmpty {
             WorkButton(L("Show six words"), prominent: false) { await show(contact) }

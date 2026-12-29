@@ -48,6 +48,8 @@ const MAX_SEPARATE: usize = 128;
 const MAX_OPEN_ITEMS: usize = 448;
 // At capacity, replace the oldest uninvited request at most once a minute.
 const DISPLACE_EVERY: u64 = 60;
+/// Requests of one person kept until they expire, decided ones included.
+const MAX_RECORDS: usize = 8;
 /// Requests kept in memory while the list is full, one of each sender.
 const MAX_PUT_OFF: usize = 512;
 /// Beyond that the relay keeps them. When there is room again it is asked anew,
@@ -77,7 +79,7 @@ enum Admission {
     /// One more person with the one-time code of another.
     Another(usize),
     /// The same, written down already.
-    Told,
+    Told(usize),
 }
 
 impl CardLimit {
@@ -196,6 +198,9 @@ struct Saved {
     /// out when it writes: they become contacts like any other.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     proved: Vec<Proved>,
+    /// The persons whose six words differed, with the address they were read for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    refuted: Vec<(Key, Option<Key>)>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
     #[serde(skip)]
@@ -320,7 +325,7 @@ impl Saved {
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing, "introductions":introductions,
             "blocked":blocked, "ready":true,
-            "welcomed":self.welcomed(), "doubts":self.doubts(net),
+            "welcomed":self.welcomed(), "doubts":self.doubts(),
             "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
     }
@@ -348,12 +353,13 @@ impl Saved {
         let makes_room = self.mode == Mode::Any
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
         self.crowded() && *from != self.owner && !self.blocked.contains(from)
-            && !self.items.iter().any(|i| i.peer == *from && !i.outbound())
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since && match p.admits(self, net, *from, now) {
-                // one with a code has no other's place to take: it waits for a free one
-                Some(admission) => !makes_room || !matches!(admission, Admission::Open),
-                None => false,
-            })
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since
+                && !self.items.iter().any(|i| i.peer == *from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id))
+                && match p.admits(self, net, *from, now) {
+                    // one with a code has no other's place to take: it waits for a free one
+                    Some(admission) => !makes_room || !matches!(admission, Admission::Open),
+                    None => false,
+                })
     }
 
     /// Takes the packets in their order; those there is no room for go to
@@ -361,9 +367,9 @@ impl Saved {
     fn receive_all(&mut self, net: Network, packets: Vec<Invitation>, put_off: &mut Vec<Invitation>, now: u64) -> bool {
         let mut changed = false;
         for packet in packets {
-            if self.receive(net, packet.clone(), now).is_some() {
-                changed = true;
-            } else if self.waits_for_room(net, &packet, now) {
+            changed |= self.receive(net, packet.clone(), now).is_some();
+            // Also when it was only noted that one more person came.
+            if self.waits_for_room(net, &packet, now) {
                 self.put_off(net, packet, put_off, now);
             }
         }
@@ -389,13 +395,16 @@ impl Saved {
             return None;
         }
         let mut p = Packet::read(&text, net, now)?;
-        if p.v2() { p.intro(net, from)?; }
+        let name = if p.v2() { p.intro(net, from)?.sender().channels().name.clone() } else { p.name.clone() };
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
                 i.peer == from
                     && i.packet.id == p.id
                     && i.packet.v2() == p.v2()
-                    && i.packet.at == p.at
+                    // The same request may have gone twice, with one link and with
+                    // another. An answer to either is an answer: the id is of the
+                    // signed cards, and both are compared below.
+                    && (p.v2() || i.packet.at == p.at)
                     && matches!(i.phase, Phase::Sent | Phase::Queued)
             })?;
             if p.v2() {
@@ -414,13 +423,20 @@ impl Saved {
         let another = match p.admits(self, net, from, now) {
             Some(Admission::Another(index)) if p.at >= self.since => {
                 let card = self.separate.get_mut(index)?;
-                card.personal.as_mut()?.came(from);
+                card.personal.as_mut()?.came(from, &name, now);
                 let code = card.handle.clone();
                 self.hold(&code);
-                true
+                Some(index)
             }
-            _ => false,
+            _ => None,
         };
+        // A later request of one who waits takes the place of the earlier: their
+        // card has changed, or they were given another link.
+        let earlier = self.items.iter().position(|i| i.peer == from && i.phase == Phase::Incoming
+            && i.packet.v2() && p.v2() && !i.packet.accept && p.at > i.packet.at);
+        if let Some(index) = earlier {
+            return self.replace(net, index, p, (from, &name), now).or(another.map(|_| ()));
+        }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
         let crowded = self.crowded();
@@ -430,12 +446,15 @@ impl Saved {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
         {
-            return another.then_some(());
+            return another.map(|_| ());
         }
-        let admission = if another { Admission::Told } else { p.admits(self, net, from, now)? };
+        let admission = match another {
+            Some(index) => Admission::Told(index),
+            None => p.admits(self, net, from, now)?,
+        };
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
-            return another.then_some(());
+            return another.map(|_| ());
         }
         let displaced = if open && (crowded || self.items.len() >= MAX_OPEN_ITEMS) {
             Some(self.displaceable(now)?)
@@ -447,25 +466,7 @@ impl Saved {
             self.items.remove(index);
             self.displaced_at = now;
         }
-        let mut proof = None;
-        match admission {
-            // A code that admits nobody does not mark the request as invited:
-            // it gives its place to a new one like any other.
-            Admission::Open => p.tag.clear(),
-            Admission::Told | Admission::Another(_) => (),
-            Admission::Separate(index, proves) => {
-                let card = self.separate.get_mut(index)?;
-                if let Some(personal) = card.personal.as_mut() {
-                    personal.came(from);
-                }
-                proof = proves.map(|purpose| (card.handle.clone(), purpose));
-                if card.handle != self.presentation.handle
-                    || !matches!(card.limit, CardLimit::Unlimited)
-                {
-                    card.used = card.used.saturating_add(1);
-                }
-            }
-        }
+        let proof = self.admit(admission, &mut p, (from, &name), now)?;
         self.items.push(Item {
             peer: from,
             handle,
@@ -475,6 +476,64 @@ impl Saved {
             phase: Phase::Incoming,
             proof,
         });
+        Some(())
+    }
+
+    /// Uses up what lets the request in. What it proves, if anything.
+    fn admit(&mut self, admission: Admission, p: &mut Packet, (from, name): (Key, &str), now: u64) -> Option<Option<(String, Mark)>> {
+        Some(match admission {
+            // A code that admits nobody does not mark the request as invited:
+            // it gives its place to a new one like any other.
+            Admission::Open => { p.tag.clear(); None }
+            Admission::Told(index) | Admission::Another(index) => {
+                self.separate.get_mut(index)?.personal.as_mut()?.asked(from);
+                None
+            }
+            Admission::Separate(index, proves) => {
+                let card = self.separate.get_mut(index)?;
+                if let Some(personal) = card.personal.as_mut() {
+                    personal.came(from, name, now);
+                    personal.asked(from);
+                }
+                if card.handle != self.presentation.handle
+                    || !matches!(card.limit, CardLimit::Unlimited)
+                {
+                    card.used = card.used.saturating_add(1);
+                }
+                proves.map(|purpose| (card.handle.clone(), purpose))
+            }
+        })
+    }
+
+    /// The same person asks anew while the first request waits. The handle is a
+    /// new one: a decision made about the earlier does not fall on this.
+    fn replace(&mut self, net: Network, index: usize, mut p: Packet, (from, name): (Key, &str), now: u64) -> Option<()> {
+        let old = self.items.get(index)?;
+        let same = old.packet.id == p.id;
+        let admission = p.admits(self, net, from, now)?;
+        // Without a new proof the same request is not worth more than before.
+        if p.at < self.since || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
+            return None;
+        }
+        // The earlier one stays as a closed record, or the relay would bring it
+        // back. One person can not fill the list with those.
+        let room = if matches!(admission, Admission::Open) { MAX_OPEN_ITEMS } else { 512 };
+        let records = |i: &&Item| i.peer == from && !i.outbound();
+        if self.items.iter().any(|i| records(&i) && i.phase == Phase::Closed && i.packet.id == p.id)
+            || (!same && (self.items.len() >= room || self.items.iter().filter(records).count() >= MAX_RECORDS))
+        {
+            return None;
+        }
+        let handle = random_id().ok()?;
+        let proof = self.admit(admission, &mut p, (from, name), now)?;
+        let item = self.items.get_mut(index)?;
+        let mut old = item.clone();
+        *item = Item { peer: from, handle, name: p.name.clone(), address: p.address.clone(), packet: p, phase: Phase::Incoming, proof };
+        if !same {
+            old.close();
+            old.proof = None;
+            self.items.push(old);
+        }
         Some(())
     }
 
@@ -814,8 +873,14 @@ impl Service {
             "unproved" => {
                 let person: Key = hex::decode(field(&args, "person")).ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("person"))?;
                 d.unprove(|p| p.is(&person));
+                if let Some(address) = bridge.person_address(&person) { d.refute(person, address); }
             }
-            "welcomed" => d.proved.iter_mut().for_each(|p| p.told = true),
+            "agreed" => d.refuted.retain(|(p, _)| hex::encode(p) != field(&args, "person")),
+            // The owner has seen this one, and none of the others by that
+            "welcomed" => {
+                let key = field(&args, "key");
+                d.proved.iter_mut().filter(|p| p.has(key)).for_each(|p| p.told = true);
+            }
             "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;
@@ -823,7 +888,7 @@ impl Service {
                 d.set_mode(mode, args.get("confirmed_incoming").unwrap_or(&Value::Null), now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
-            "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
+            "revoke" if d.mode != Mode::Off => d.revoke(field(&args,"id"))?,
             "block-contact" | "unblock-contact" => {
                 let key: Key = hex::decode(field(&args, "key"))
                     .ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("key"))?;

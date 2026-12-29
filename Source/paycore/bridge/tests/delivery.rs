@@ -551,6 +551,16 @@ fn a_proved_person_is_paid_from_without_a_question_and_nobody_else() -> TestResu
         let list = b.rpc("paycore.contacts.list", json!({}))?.checked()?;
         assert_eq!(list.pointer("/contacts/0/proof").and_then(Value::as_str), shown, "{name}");
         assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)), "{name}: nobody compared the words");
+        // "Details match" is said only of the address on the card
+        let level = match shown { Some("meeting") => 3, Some(_) => 2, None => u8::from(active && card == saved) };
+        assert_eq!(list.pointer("/contacts/0/level"), Some(&json!(level)), "{name}");
+        if active { assert_eq!(list.pointer("/contacts/0/automatic"), Some(&json!(answered)), "{name}"); }
+        // the words differed: neither the proof nor the card counts, until the address is another one
+        b.b()?.set_refuted(std::iter::once((person, card)).collect());
+        let list = b.rpc("paycore.contacts.list", json!({}))?.checked()?;
+        assert_eq!((list.pointer("/contacts/0/level"), list.pointer("/contacts/0/proof")), (Some(&json!(0)), None), "{name}");
+        b.b()?.set_refuted(std::iter::once((person, Some([9; 32]))).collect());
+        assert_eq!(b.rpc("paycore.contacts.list", json!({}))?.checked()?.pointer("/contacts/0/level"), Some(&json!(level)), "{name}");
         prepare(&mut a, 2, GRIN)?;
         a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
         let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
@@ -2104,7 +2114,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         "glaux_route": null,
         "address": null,
         "phrase": "unavailable",
-        "checked": false
+        "checked": false,
+        // nothing is known of who this is; without an address a payment names nobody else
+        "level": 0,
+        "automatic": true
     }));
     for (params, kind) in [
         (json!({"npub": "npub1nonsense", "name": "X"}), "invalid_params"),

@@ -52,7 +52,9 @@ fn give(app: &App, purpose: &str, name: &str) {
                 let Some(link) = link(&answer) else { return meet.set_error(trouble("").into()) };
                 meet.set_copied(false);
                 meet.set_link(link.into());
-                meet.set_left(answer.get("lasts").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()).unwrap_or(0));
+                let lasts = answer.get("lasts").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+                with(|f| f.meet_until = std::time::SystemTime::now().checked_add(Duration::from_secs(lasts.into())));
+                meet.set_left(i32::try_from(lasts).unwrap_or(0));
                 meet.set_view(if meeting { 3 } else { 2 });
             }
             "name" => meet.set_view(1),
@@ -70,37 +72,42 @@ pub(super) fn apply(app: &App, status: &Value) {
     let people: Vec<Newcomer> = rows("welcomed").filter(|p| p["invited"] == true).filter_map(|p| Some(Newcomer {
         key: key(&p["key"])?.into(),
         name: foreign_line(p["name"].as_str()?, 40).text.into(),
+        held: false,
     })).collect();
     if !meet.get_newcomers().iter().eq(people.iter().cloned()) { meet.set_newcomers(model(people)); }
     let doubts: Vec<Doubt> = rows("doubts").filter_map(|d| {
         let id = d["id"].as_str().filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))?;
-        let people = d["people"].as_array()?.iter().map(|p| Some((key(&p["key"])?, p["name"].as_str().map(|n| foreign_line(n, 40).text)
-            .filter(|n| !n.is_empty()).unwrap_or_else(|| tr("Someone", "Кто-то").into())))).collect::<Option<Vec<_>>>()?;
+        let people = d["people"].as_array()?.iter().map(|p| Some(Newcomer {
+            key: key(&p["key"])?.into(),
+            name: p["name"].as_str().map(|n| foreign_line(n, 40).text).filter(|n| !n.is_empty()).unwrap_or_else(|| tr("Someone", "Кто-то").into()).into(),
+            held: p["held"] == true,
+        })).collect::<Option<Vec<_>>>()?;
         (people.len() > 1).then(|| Doubt { id: id.to_owned(), people, many: d["many"] == true })
     }).collect();
     // The question on the screen is answered elsewhere, its code is gone, or one more came
     if meet.get_open() && meet.get_view() == 4 && !meet.get_busy() {
         match doubts.iter().find(|d| d.id == meet.get_doubt().as_str()) {
             None => meet.set_open(false),
-            Some(d) if d.people.len() != meet.get_claimants().row_count() => show(&meet, d),
+            Some(d) if !meet.get_claimants().iter().eq(d.people.iter().cloned()) => show(&meet, d),
             Some(_) => (),
         }
     }
     with(|f| f.doubts = doubts);
 }
 
-/// Those who came by one link, in the order of arrival: key and name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Those who came by one link, in the order of arrival.
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Doubt {
     pub(super) id: String,
-    pub(super) people: Vec<(String, String)>,
+    pub(super) people: Vec<Newcomer>,
     pub(super) many: bool,
 }
 
 fn show(meet: &Meet<'_>, doubt: &Doubt) {
     meet.set_doubt(doubt.id.as_str().into());
     meet.set_many(doubt.many);
-    meet.set_claimants(model(doubt.people.iter().map(|(key, name)| Newcomer { key: key.into(), name: name.into() }).collect()));
+    meet.set_held(doubt.people.iter().find(|p| p.held).map(|p| p.name.clone()).unwrap_or_default());
+    meet.set_claimants(model(doubt.people.clone()));
 }
 
 pub(super) fn ask(app: &App, id: &str) {
@@ -134,10 +141,12 @@ fn whose(app: &App, who: &str) {
     });
 }
 
-fn seen(app: &App) {
-    app.global::<Meet>().set_newcomers(model(Vec::new()));
+fn seen(app: &App, key: &str) {
+    let meet = app.global::<Meet>();
+    meet.set_newcomers(model(meet.get_newcomers().iter().filter(|p| p.key != key).collect()));
     let Some(client) = client() else { return };
-    spawn(app, move || client.call("host.chat_requests", json!({"action":"welcomed"}), QUICK), |app, answer| {
+    let params = json!({"action":"welcomed","key":key});
+    spawn(app, move || client.call("host.chat_requests", params, QUICK), |app, answer| {
         if let Ok(status) = answer { apply(app, &status); }
     });
 }
@@ -158,7 +167,12 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     meet.on_whose(move |who| { if let Some(app) = weak.upgrade() { whose(&app, &who); } });
     let weak = app.as_weak();
-    meet.on_seen(move || { if let Some(app) = weak.upgrade() { seen(&app); } });
+    meet.on_seen(move |key| { if let Some(app) = weak.upgrade() { seen(&app, &key); } });
+    // By the clock: a computer that slept does not show a code past its time.
+    meet.on_tick(|| with(|f| f.meet_until).map_or(0, |until| {
+        let left = until.duration_since(std::time::SystemTime::now()).unwrap_or_default().as_secs();
+        i32::try_from(left).unwrap_or(0)
+    }));
     // The link leaves the window with it: what was shown is not kept.
     let weak = app.as_weak();
     meet.on_forget(move || {
@@ -183,17 +197,11 @@ pub(super) fn wire(app: &App) {
         #[cfg(not(target_os = "android"))]
         let _ = app;
     });
-    let weak = app.as_weak();
-    meet.on_write(move |key| {
-        let Some(app) = weak.upgrade() else { return };
-        let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key.as_str())).and_then(|i| i32::try_from(i).ok()) else { return };
-        seen(&app);
-        app.invoke_open_chat(index);
-    });
+    meet.on_index(|key| with(|f| f.contacts.iter().position(|c| c.key == key.as_str())).and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
     let weak = app.as_weak();
     meet.on_remove(move |key| {
         let Some(app) = weak.upgrade() else { return };
-        seen(&app);
+        seen(&app, &key);
         remove_contacts(&app, vec![key.to_string()]);
     });
 }
@@ -241,6 +249,11 @@ mod tests {
         if let Some(people) = more["doubts"][0]["people"].as_array_mut() { people.push(json!({"key":"ef".repeat(32),"name":"Clara"})); }
         apply(&app, &more);
         assert!(meet.get_open() && meet.get_claimants().row_count() == 3);
+        // the text names the one who is on hold, not the first of the list
+        assert!(meet.get_held().is_empty());
+        more["doubts"][0]["people"][2]["held"] = json!(true);
+        apply(&app, &more);
+        assert_eq!(meet.get_held(), "Clara");
         apply(&app, &json!({"welcomed":[],"doubts":[]}));
         assert!(!meet.get_open() && meet.get_newcomers().iter().next().is_none());
         meet.set_link("x".into());

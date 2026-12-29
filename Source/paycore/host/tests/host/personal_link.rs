@@ -130,7 +130,10 @@ fn two_wallets_that_never_meet_online_add_each_other_by_a_one_time_link() -> Tes
     assert_eq!((&status["welcomed"][0]["name"], &status["welcomed"][0]["how"], &status["welcomed"][0]["invited"]),
         (&json!("Boris"), &json!("link"), &json!(true)));
     assert_eq!(person(&mut anna, "Boris")?.checked()?["checked"], false, "nobody compared the words");
-    anna.ok("host.chat_requests", json!({"action":"welcomed"}))?;
+    let key = status["welcomed"][0]["key"].clone();
+    let seen = anna.ok("host.chat_requests", json!({"action":"welcomed","key":"ab".repeat(32)}))?;
+    assert_eq!(seen["welcomed"].as_array().checked()?.len(), 1, "somebody else was seen");
+    anna.ok("host.chat_requests", json!({"action":"welcomed","key":key}))?;
     wait_for("the reply at the relay", || Ok(town.letters() > before))?;
     assert_eq!(anna.end()?.0, 0);
 
@@ -256,5 +259,33 @@ fn nobody_is_taken_behind_a_locked_window_and_a_removed_person_proves_nothing() 
     anna.ok("paycore.contacts.add", json!({"key":boris_there["key"],"name":"Boris","chat_only":true,"address":boris_there["address"]}))?;
     std::thread::sleep(Duration::from_secs(2));
     assert!(!proved(&mut anna, "Boris")?);
+    Ok(())
+}
+
+/// The words were compared and differ. That outlives the wallet, "Details
+/// match" is not said either, and the same link with a changed card does not
+/// bring the trust back.
+#[test]
+fn words_that_differ_are_remembered_and_the_link_does_not_help() -> TestResult {
+    let town = Town::new("words-differ")?;
+    let (mut anna, _) = town.settle("Anna")?;
+    let link = share(&mut anna, "Anna")?;
+    let (mut boris, _) = town.settle("Boris")?;
+    add(&mut boris, &link, "Boris")?;
+    wait_for("Boris", || proved(&mut anna, "Boris"))?;
+    let there = person(&mut anna, "Boris")?.checked()?;
+    assert_eq!((&there["level"], &there["automatic"]), (&json!(2), &json!(true)));
+    anna.ok("paycore.contacts.check", json!({"key":there["key"],"on":false}))?;
+    let level = |anna: &mut Proc| -> TestResult<Value> { let p = person(anna, "Boris")?.checked()?; Ok(json!([p["level"], p["automatic"]])) };
+    assert_eq!(level(&mut anna)?, json!([0, false]));
+    assert_eq!(anna.end()?.0, 0);
+    let mut anna = town.open("Anna")?;
+    assert_eq!(level(&mut anna)?, json!([0, false]));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(level(&mut anna)?, json!([0, false]));
+    // they read the words again, and now they are the same
+    anna.ok("paycore.contacts.check", json!({"key":there["key"],"on":true}))?;
+    // The mark is of the working contact, not of the card: payments are still asked about
+    assert_eq!(level(&mut anna)?, json!([4, false]));
     Ok(())
 }

@@ -133,6 +133,8 @@ public struct Requests: Sendable, Equatable {
         public struct Claimant: Sendable, Equatable, Identifiable {
             public let key: String
             public let name: String?
+            /// Payments from this one wait for the answer.
+            public let held: Bool
             public var id: String { key }
         }
         public let id: String
@@ -173,7 +175,7 @@ public struct Requests: Sendable, Equatable {
         }
         doubts = read["doubts"].array.compactMap { row in
             guard let id = row["id"].filled else { return nil }
-            let people = row["people"].array.compactMap { one in one["key"].filled.map { Doubt.Claimant(key: $0, name: one["name"].filled) } }
+            let people = row["people"].array.compactMap { one in one["key"].filled.map { Doubt.Claimant(key: $0, name: one["name"].filled, held: one["held"].isTrue) } }
             return Doubt(id: id, people: people, many: row["many"].isTrue)
         }
         blocked = read["blocked"].array.compactMap(\.string)
@@ -301,8 +303,10 @@ extension Wallet {
         return Given(state: read["state"].string ?? "unavailable", link: read["link"].filled, lasts: read["lasts"].uint ?? 0)
     }
 
-    /// The owner has seen who came by the links.
-    public func sawNewcomers() async throws -> Requests { try await requests(["action": "welcomed"]) }
+    /// The owner has seen that this one came by a link.
+    public func saw(_ newcomer: Requests.Newcomer) async throws -> Requests {
+        try await requests(["action": "welcomed", "key": .string(newcomer.key)])
+    }
 
     /// Who a link was made for, where several came by it; `nil`: none of them.
     /// The answer is about those who were shown.

@@ -52,6 +52,7 @@ pub(super) struct View {
     pub(super) moved: std::collections::BTreeSet<String>,
     pub(super) reach: HashMap<String, channel_health::Reach>,
     pub(super) levels: HashMap<String, i32>,
+    pub(super) automatic: HashSet<String>,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
@@ -528,6 +529,7 @@ pub(super) fn gather_from(
             }
             let level = trust(contact);
             if level != 0 && !key.is_empty() { view.levels.insert(key.clone(), level); }
+            if contact.get("automatic").and_then(Value::as_bool) == Some(true) && !key.is_empty() { view.automatic.insert(key.clone()); }
             if contact.get("left_address").and_then(Value::as_bool) == Some(true) {
                 view.moved.insert(key.clone());
             }
@@ -573,33 +575,18 @@ pub(super) fn gather_from(
 }
 
 /// How far the wallet knows the person: 4 the owner compared the words, 3 and 2
-/// the wallet proved it by a one-time code, 1 the card and the channel agree.
+/// the wallet proved it by a one-time code, 1 the card names this key and
+/// address. The wallet says it; a word this window does not know is nothing.
 fn trust(contact: &Value) -> i32 {
-    if contact.get("person_id").is_some() && contact.get("channel_active").and_then(Value::as_bool) != Some(true) {
-        return 0;
-    }
-    if contact.get("checked").and_then(Value::as_bool) == Some(true) { return 4; }
-    match contact.get("proof").and_then(Value::as_str) {
-        Some("meeting") => 3,
-        Some("link") => 2,
-        _ => i32::from(contact.get("person_id").is_some_and(Value::is_string)),
-    }
+    contact.get("level").and_then(Value::as_i64).filter(|level| (0..=4).contains(level))
+        .and_then(|level| i32::try_from(level).ok()).unwrap_or(0)
 }
 
 #[test]
-fn a_proof_of_the_wallet_is_never_called_a_comparison() {
-    let of = |v: Value| trust(&v);
-    let card = |more: Value| {
-        let mut v = json!({"person_id":"a","channel_active":true,"checked":false});
-        if let (Some(v), Some(more)) = (v.as_object_mut(), more.as_object()) { v.extend(more.clone()); }
-        trust(&v)
-    };
-    assert_eq!((card(json!({})), card(json!({"proof":"link"})), card(json!({"proof":"meeting"}))), (1, 2, 3));
-    assert_eq!(card(json!({"proof":"six words"})), 1);
-    assert_eq!((card(json!({"checked":true})), card(json!({"checked":true,"proof":"link"}))), (4, 4));
-    // a channel that is closed proves nothing any more
-    assert_eq!(card(json!({"channel_active":false,"checked":true,"proof":"link"})), 0);
-    assert_eq!((of(json!({})), of(json!({"checked":true}))), (0, 4));
+fn the_level_is_the_one_the_wallet_says() {
+    for (said, shown) in [(json!(0), 0), (json!(4), 4), (json!(5), 0), (json!("4"), 0), (json!(-1), 0), (Value::Null, 0)] {
+        assert_eq!(trust(&json!({"level":said,"checked":true,"proof":"link"})), shown);
+    }
 }
 
 #[test]

@@ -237,7 +237,7 @@ fn requests(status: &Value) -> Value {
         "key": key(row, "key")?, "name": line_of(row.get("name")?)? }))).collect();
     let doubts: Vec<Value> = list(status, "doubts").iter().take(16).filter_map(|row| {
         let people = row.get("people")?.as_array()?.iter()
-            .map(|one| Some(json!({ "key": key(one, "key")?, "name": one.get("name").and_then(line_of) }))).collect::<Option<Vec<_>>>()?;
+            .map(|one| Some(json!({ "key": key(one, "key")?, "name": one.get("name").and_then(line_of), "held": flag(one, "held") }))).collect::<Option<Vec<_>>>()?;
         (people.len() > 1).then_some(())?;
         Some(json!({ "id": id(row)?, "people": people, "many": flag(row, "many") }))
     }).collect();
@@ -350,13 +350,13 @@ mod tests {
     fn those_who_came_and_those_in_doubt_are_named_plainly() {
         let read = requests(&json!({
             "welcomed": [{ "key": "a1".repeat(32), "name": "Bo\u{202e}ris", "invited": true }, { "key": "a1".repeat(32), "name": "Anna", "invited": false }, { "key": "x", "name": "C", "invited": true }],
-            "doubts": [{ "id": "cd".repeat(16), "people": [{ "key": "a1".repeat(32), "name": "Boris" }, { "key": "b2".repeat(32), "name": null }] },
+            "doubts": [{ "id": "cd".repeat(16), "people": [{ "key": "a1".repeat(32), "name": "Boris" }, { "key": "b2".repeat(32), "name": null, "held": true }] },
                 { "id": "ce".repeat(16), "people": [{ "key": "a1".repeat(32), "name": "Alone" }] }, { "id": "x" }],
         }));
         assert_eq!(read["welcomed"].as_array().map(Vec::len), Some(1));
         assert!(!read["welcomed"][0]["name"].as_str().unwrap_or("\u{202e}").contains('\u{202e}'));
         assert_eq!(read["doubts"], json!([{ "id": "cd".repeat(16), "many": false,
-            "people": [{ "key": "a1".repeat(32), "name": "Boris" }, { "key": "b2".repeat(32), "name": null }] }]));
+            "people": [{ "key": "a1".repeat(32), "name": "Boris", "held": false }, { "key": "b2".repeat(32), "name": null, "held": true }] }]));
     }
 
     #[test]

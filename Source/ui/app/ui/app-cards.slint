@@ -15,6 +15,7 @@ import { Marketplace, BackupStatus, ModuleSettings, BoardStart } from "marketpla
 import { Waiting, Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
 import { StatusCell } from "app-status.slint";
+import { Trust } from "meet.slint";
 
 component SectionGlyph inherits Rectangle {
     in property <string> sign;
@@ -354,11 +355,14 @@ export component ContactState inherits Text {
     in property <string> note;
     in property <bool> show-tick;
     private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
+    // met by a one-time code: said by its name, never as a comparison
+    private property <int> level: root.index >= 0 && root.index < ContactRoutes.rows.length ? ContactRoutes.rows[root.index].level : 0;
+    private property <bool> met: !root.c.checked && (root.level == 2 || root.level == 3);
     text: root.note != "" ? root.note
         : root.inconsistent ? Theme.caution + @tr("check code does not match — check the address")
         : root.c.checked && !root.partial ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
-        : @tr("Contact not verified");
-    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked ? Theme.state-ok : Theme.muted;
+        : root.met ? Trust.name(root.level) : @tr("Contact not verified");
+    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked || root.met ? Theme.state-ok : Theme.muted;
     font-size: 13px;
     overflow: elide;
     accessible-role: text;

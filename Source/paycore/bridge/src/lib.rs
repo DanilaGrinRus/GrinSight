@@ -43,7 +43,7 @@ pub mod runner;
 // The methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
 mod person;
-pub use person::{ContactChannel, PersonRoutes, Proof, Proofs, Proven, PERSON_I2P};
+pub use person::{ContactChannel, PersonRoutes, Proof, Proofs, Proven, Refuted, PERSON_I2P};
 mod call;
 mod dispatch;
 mod tx_observation;
@@ -471,6 +471,8 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     // Local policy for authenticated incoming text only. Not part of the ledger.
     blocked_chat: BTreeSet<[u8; 32]>,
     proofs: Proofs,
+    /// Persons whose six words differed, with the address they were read for.
+    refuted: Refuted,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// The mailbox authenticates the envelope ID and sender. Bind each

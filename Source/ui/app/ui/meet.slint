@@ -3,7 +3,8 @@ import { Theme, Device, Settings } from "theme.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
 
-export struct Newcomer { key: string, name: string }
+// held: payments from this one wait for the answer of the owner
+export struct Newcomer { key: string, name: string, held: bool }
 
 // How far the wallet itself knows a person. It never calls its own proof a
 // comparison: that word belongs to two people who read the six words aloud.
@@ -48,6 +49,8 @@ export global Meet {
     in-out property <string> link;
     in-out property <bool> copied;
     in-out property <int> left;
+    // Who the question keeps from paying without a question; may be nobody
+    in-out property <string> held;
     // Requests are closed by the owner: no link would work
     in-out property <bool> closed;
     in-out property <[Newcomer]> newcomers;
@@ -60,10 +63,12 @@ export global Meet {
     callback share();
     callback everyone();
     callback whose(string);
-    callback seen();
-    callback write(string);
+    callback seen(string);
+    // Where the contact with this key is in the list, -1: not there any more
+    callback index(string) -> int;
     callback remove(string);
     callback forget();
+    callback tick() -> int;
     public function show() {
         if !root.open && !ChatRequests.open {
             root.error = ""; root.link = ""; root.copied = false; root.closed = false;
@@ -125,7 +130,7 @@ export component MeetSheet inherits Sheet {
     card-copy := TextInput { visible: false; width: 0px; height: 0px; }
     Timer {
         interval: 1s; running: Meet.open && Meet.view == 3 && Meet.left > 0;
-        triggered => { Meet.left -= 1; if Meet.left <= 0 { Meet.link = ""; } }
+        triggered => { Meet.left = Meet.tick(); if Meet.left <= 0 { Meet.link = ""; } }
     }
     if Meet.error != "": Muted { text: Meet.error; color: Theme.failure; wrap: word-wrap; }
     if Meet.closed: VerticalLayout {
@@ -158,7 +163,7 @@ export component MeetSheet inherits Sheet {
     if root.link-ready: VerticalLayout {
         spacing: 10px;
         Text { text: @tr("Send this link to one person. They press “Add”, and you both can write and pay each other."); color: Theme.text; wrap: word-wrap; font-size: 15px; }
-        Muted { text: @tr("It works for 7 days and for the first person who opens it."); wrap: word-wrap; }
+        Muted { text: @tr("It works for 7 days and for the first person who presses “Add”."); wrap: word-wrap; }
         // one under another: in most languages two do not fit a phone
         VerticalLayout {
             spacing: 6px;
@@ -191,7 +196,8 @@ export component MeetSheet inherits Sheet {
                 padding: 10px;
                 Text {
                     text: Meet.many ? @tr("Many people came by this link: it was published. Make a new link for your person.")
-                        : @tr("The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves.", Meet.claimants.length > 0 ? Meet.claimants[0].name : "");
+                        : Meet.held == "" ? @tr("The link was for one person, but others came too.")
+                        : @tr("The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves.", Meet.held);
                     color: Theme.warn; wrap: word-wrap; font-size: 14px;
                 }
             }
@@ -209,17 +215,22 @@ export component MeetSheet inherits Sheet {
 // One line for each who came by the owner's link, until the owner has seen it.
 export component NewcomerCard inherits Rectangle {
     in property <Newcomer> who;
+    // The conversation is opened by the page that shows it
+    callback write(int);
     border-width: 1px; border-color: Theme.state-ok; border-radius: Theme.corner(12px); background: Theme.card;
     VerticalLayout {
         padding: 10px; spacing: 8px;
         HorizontalLayout {
             spacing: 6px;
             Text { text: @tr("{} was added by your link", root.who.name); color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
-            IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { Meet.seen(); } }
+            IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { Meet.seen(root.who.key); } }
         }
         HorizontalLayout {
             spacing: 6px;
-            newcomer-write := Btn { size: BtnSize.S; text: @tr("Write"); clicked => { Meet.write(root.who.key); } }
+            newcomer-write := Btn { size: BtnSize.S; text: @tr("Write"); clicked => {
+                let at = Meet.index(root.who.key);
+                if at >= 0 { root.write(at); Meet.seen(root.who.key); }
+            } }
             newcomer-remove := Btn { size: BtnSize.S; kind: BtnKind.outline; text: @tr("Delete"); clicked => { Meet.remove(root.who.key); } }
         }
     }
