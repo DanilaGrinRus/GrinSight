@@ -64,7 +64,7 @@ pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) ->
 pub(super) fn approved(
     bridge: &crate::session::HostBridge,
     card: &Card,
-    secrets: &Secrets,
+    keys: &Keys,
     token: &str,
     mover: &[Key],
 ) -> Result<Vec<Legacy>> {
@@ -85,8 +85,6 @@ pub(super) fn approved(
     if expected != token {
         return Err("review matching contacts again");
     }
-    let local =
-        GlauxIdentity::from_profile_root(&secrets.root).map_err(|_| "GlauxMail identity")?;
     let mut refs = Vec::new();
     for row in rows {
         let reference = key_hex(row, "key")?;
@@ -100,7 +98,7 @@ pub(super) fn approved(
                 continue;
             }
             let peer =
-                crate::glaux::Glaux::historical_channel(&local, secrets.network.tag(), invite)
+                crate::glaux::Glaux::historical_channel(&keys.glaux, keys.network.tag(), invite)
                     .map_err(|_| "renew signed GlauxMail invitation")?;
             if peer.key != reference {
                 return Err("GlauxMail key mismatch");

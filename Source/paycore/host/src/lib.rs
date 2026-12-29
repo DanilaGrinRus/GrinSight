@@ -1646,7 +1646,16 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
-        let (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
+        let (mut secrets, mut routes, mut display) = self.unlock_secrets(&lease, &pass)?;
+        if display.is_none() && !secrets.backup_pending && secrets.network != Network::Automated {
+            // Once in the life of a profile. A failure leaves it as it was, or
+            // already changed: it is read again to know which. The wallet opens
+            // all the same, only the contacts go on asking for the password.
+            if contact_v2::prepare(&lease, &pass, self.setup.kdf_min_log_n, (secrets.network, secrets.instance)).is_err() {
+                eprintln!("fly-paycore-host: the contact book was not prepared");
+            }
+            (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
+        }
         self.reload_locked_connection(Some(&lease));
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());

@@ -23,6 +23,15 @@ fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
 }
 
 fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<Value> {
+    run(root, pass, &[], method, params)
+}
+
+/// The same after some calls in the same session.
+fn rpc_after(root: &Path, pass: &str, before: &[&str], method: &str, params: Value) -> Result<Value> {
+    run(root, Some(pass), before, method, params)
+}
+
+fn run(root: &Path, pass: Option<&str>, before: &[&str], method: &str, params: Value) -> Result<Value> {
     let mut setup = crate::Setup::product();
     setup.kdf_min_log_n = 10;
     setup.kdf_log_n = 10;
@@ -38,6 +47,9 @@ fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<V
     if let Some(pass) = pass {
         let unlock = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"host.unlock","params":{"password":pass}});
         request.push_str(&format!("{unlock}\n"));
+    }
+    for method in before {
+        request.push_str(&format!("{}\n", serde_json::json!({"jsonrpc":"2.0","id":3,"method":method,"params":{}})));
     }
     request.push_str(&format!("{input}\n"));
     if crate::run(setup, &args, request.as_bytes(), replies.clone()) != 0 {
@@ -100,9 +112,16 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
             }),
         )
     };
-    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    // the first unlock has given the profile its book, once and with nothing in it
     let previewed = preview()?;
-    assert_eq!(previewed.get("upgrade_required"), Some(&Value::Bool(true)));
+    assert_eq!(previewed.get("upgrade_required"), Some(&Value::Bool(false)));
+    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    let book = fs::read(dir.join(ACTIVE)).map_err(|_| "book")?;
+    for audience in ["personal", "public"] {
+        let shown = rpc(root, Some(password), "host.contact_v2.show", serde_json::json!({"audience":audience}))?;
+        assert_eq!(shown.get("state"), Some(&Value::from("missing")), "{audience}: the place holder is no card");
+        assert!(shown.get("link").is_none() && shown.get("name").is_none());
+    }
     assert_eq!(previewed.get("has_invitation"), Some(&Value::Bool(true)));
     assert!(previewed.get("code").is_none());
     for internal in [
@@ -126,14 +145,13 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
     )
     .is_err());
     assert!(accept(false, true, password).is_err());
-    assert!(accept(true, false, password).is_err());
     assert!(accept(true, true, "wrong").is_err());
-    assert!(!dir.join(ACTIVE).exists());
+    assert_eq!(fs::read(dir.join(ACTIVE)).map_err(|_| "book")?, book);
     assert_eq!(
         fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
         before
     );
-    let result = accept(true, true, password)?;
+    let result = accept(true, false, password)?;
     assert_eq!(result.get("accepted"), Some(&Value::Bool(true)));
     assert_eq!(result.get("checked"), Some(&Value::Bool(false)));
     assert_eq!(
@@ -367,15 +385,17 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     };
     let (link, own) = (card(7)?.link(), card(8)?.link());
     let add = |params: Value| call("host.contact_v2.add", params);
-    // nothing without the owner's word, the right network and the right password
+    // nothing without the owner's word, the right network, and the right password where one is given
     assert!(add(json!({"link":link,"confirm_add":false})).is_err());
     assert!(add(json!({"link":link.replace("d=", "d=A"),"confirm_add":true})).is_err());
     assert!(add(json!({"link":link,"confirm_add":true,"own_link":own,"password":"wrong"})).is_err());
-    assert!(add(json!({"link":link,"confirm_add":true,"own_link":own})).is_err());
     assert!(contacts()?.is_empty());
     let first = add(json!({"link":link,"confirm_add":true,"own_link":own,"password":password}))?;
     // there is no relay in this test: the contact stays, the card is not sent, and both are said
     assert_eq!((first.get("new"), first.get("queued")), (Some(&json!(true)), Some(&json!(false))));
+    // no password while the window is open: the same contact, and no second one
+    let again = add(json!({"link":link,"confirm_add":true,"own_link":own}))?;
+    assert_eq!((again.get("new"), again.get("queued")), (Some(&json!(false)), Some(&json!(false))));
     let rows = contacts()?;
     assert_eq!(rows.len(), 1);
     let row = rows.first().ok_or("row")?;
@@ -397,6 +417,40 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     assert_eq!(row.get("address"), Some(&json!(hex::encode(card(7)?.channels().grin.ok_or("address")?))));
     assert_eq!(row.get("person_id"), Some(&json!(hex::encode(card(7)?.id()))));
     assert_eq!((row.get("chat_only"), row.get("checked")), (Some(&json!(true)), Some(&json!(false))));
+    Ok(())
+}
+
+/// The owner is asked for the password at the door and no more. Behind a locked
+/// window nothing about contacts is answered.
+#[test]
+fn contacts_need_no_password_while_the_window_is_open_and_nothing_behind_it() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "asked at the door";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |op: &str, params: Value| rpc(root, Some(password), &format!("host.contact_v2.{op}"), params);
+    let friend = card(7)?;
+    let id = hex::encode(friend.id());
+    let done = call("accept_qr", json!({"link":friend.link(),"confirm_mutual":true,"confirm_upgrade":false}))?;
+    assert_eq!((done.get("accepted"), done.get("connected")), (Some(&json!(true)), Some(&json!(true))));
+    let words = call("words", json!({"id":id}))?.get("words").cloned().ok_or("words")?;
+    assert_eq!(call("compare", json!({"id":id,"words":words,"confirmed":true}))?.get("checked"), Some(&json!(true)));
+    let list = call("list", json!({}))?;
+    assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(true)));
+    assert_eq!(call("routes", json!({"id":id}))?.get("active_nostr"), Some(&json!(true)));
+    // a password that is given is still checked, and signing away an identity needs one
+    assert!(call("list", json!({"password":"wrong"})).is_err());
+    let to = hex::encode(card(8)?.id());
+    assert!(call("propose_move", json!({"from":id,"to":to,"confirm_identity_only":true})).is_err());
+    assert!(call("apply_move", json!({"link":friend.link(),"record":"A".repeat(274),"confirm_move":true})).is_err());
+    for (op, params) in [("list", json!({})), ("words", json!({"id":id})), ("compare", json!({"id":id,"words":words,"confirmed":false}))] {
+        let method = format!("host.contact_v2.{op}");
+        assert!(rpc(root, None, &method, params.clone()).is_err(), "{op}: the wallet is locked");
+        let locked = rpc_after(root, password, &["host.window.suspend"], &method, params);
+        assert!(locked.is_err(), "{op}: the window is locked");
+    }
+    assert_eq!(call("list", json!({}))?, list, "and nothing has changed behind it");
     Ok(())
 }
 

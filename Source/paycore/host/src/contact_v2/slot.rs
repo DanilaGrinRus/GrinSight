@@ -52,40 +52,34 @@ impl Slot {
     }
 }
 
+/// With no password the keys of the unlocked window are used.
 pub(super) fn change<T: Send + 'static>(
     host: &Host,
     wallet: &OpenWallet,
-    password: &Secret,
+    password: Option<&Secret>,
     activate: bool,
-    operation: impl FnOnce(&Identity, &mut Draft, &Secrets, &HostBridge) -> Result<T> + Send + 'static,
+    operation: impl FnOnce(&Keys, &mut Draft, &HostBridge) -> Result<T> + Send + 'static,
 ) -> Result<T> {
     let lease = Arc::clone(&wallet.lease);
     // The first card moves the profile to its own book: later previews of this session read it.
     let display = Arc::clone(&wallet.contact_display);
     let expected = (wallet.network, wallet.instance);
     let minimum = host.setup.kdf_min_log_n;
-    let pass = Zeroizing::new(password.0.as_bytes().to_vec());
+    let pass = password.map(|p| Zeroizing::new(p.0.as_bytes().to_vec()));
     Slot::execute(wallet, move |bridge| {
         let mut proposed = None;
         let mut earlier = None;
-        let result = vault::with_display(
-            &lease,
-            &pass,
-            minimum,
-            expected,
-            activate,
-            Some(&display),
-            |identity, draft, secrets| {
+        let step = |keys: &Keys, draft: &mut Draft| {
                 let before = draft.book().routes()?;
-                let result = operation(identity, draft, secrets, bridge)?;
+                let result = operation(keys, draft, bridge)?;
                 let routes = draft.book().routes()?;
                 // Mail already accepted from a contact could not be read after its
                 // channel closes, and a moved contact never opens that channel again.
                 let open = |routes: &fly_paycore_bridge::PersonRoutes, key: &Key| {
                     routes.get(key).is_none_or(|c| c.active && c.glaux)
                 };
-                let mail = crate::session::glaux_dir(lease.contact_directory(), &secrets.instance);
-                let waiting = crate::glaux_transport::mail_waiting(&mail, &secrets.root, |from| {
+                let mail = crate::session::glaux_dir(lease.contact_directory(), &keys.instance);
+                let waiting = crate::glaux_transport::mail_waiting(&mail, &keys.glaux, |from| {
                     open(&before, from) && !open(&routes, from)
                 })
                 .map_err(|_| "GlauxMail unavailable")?;
@@ -95,8 +89,11 @@ pub(super) fn change<T: Send + 'static>(
                 proposed = Some(routes);
                 earlier = Some(before);
                 Ok(result)
-            },
-        );
+        };
+        let result = match &pass {
+            Some(pass) => vault::with_display(&lease, pass, minimum, expected, activate, Some(&display), step),
+            None => vault::unlocked(&lease, &display, expected, step),
+        };
         if let Some(routes) = proposed {
             if result.is_ok() {
                 // If the wallet cannot write now, the payment window still

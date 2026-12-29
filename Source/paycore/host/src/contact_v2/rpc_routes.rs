@@ -2,20 +2,28 @@ use super::*;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Listing {
+    #[serde(default)]
+    password: Option<Secret>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Inspect {
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     id: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Enable {
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     id: String,
     serial: String,
     confirm_enable: bool,
 }
 
-fn activation(line: &str) -> Result<(Secret, Key, u64)> {
+fn activation(line: &str) -> Result<(Option<Secret>, Key, u64)> {
     let p: Enable = request(line)?;
     if !p.confirm_enable {
         return Err("confirm contact activation");
@@ -26,8 +34,8 @@ fn activation(line: &str) -> Result<(Secret, Key, u64)> {
 }
 
 pub(super) fn list(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
-    let p: Authorize = request(line)?;
-    let Some(book) = active_book(host, wallet, &p.password)? else {
+    let p: Listing = request(line)?;
+    let Some(book) = active_book(host, wallet, p.password.as_ref())? else {
         return Ok(json!({"contacts":[],"truncated":false}));
     };
     let rows = book.summaries(512)?;
@@ -37,7 +45,7 @@ pub(super) fn list(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
 pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Inspect = request(line)?;
     let id = key_id(&p.id)?;
-    let book = active_book(host, wallet, &p.password)?.ok_or("no contacts")?;
+    let book = active_book(host, wallet, p.password.as_ref())?.ok_or("no contacts")?;
     let person = book.lookup(id)?.ok_or("unknown person")?;
     if person.card.id() != id {
         return Err("retired person");
@@ -92,9 +100,9 @@ pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Resu
     let (card, renewed) = super::super::slot::change(
         host,
         wallet,
-        &password,
+        password.as_ref(),
         false,
-        move |_, draft, secrets, bridge| {
+        move |keys, draft, bridge| {
             let prior = draft.book().lookup(id)?.ok_or("unknown identity")?;
             let key = prior.card.channels().signing;
             let linked = prior.references.contains(&key);
@@ -118,8 +126,7 @@ pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Resu
             if existing.is_some() && !renewed || c.name.trim() != c.name {
                 return Err("contact already exists or invalid name");
             }
-            let identity = GlauxIdentity::from_profile_root(&secrets.root)
-                .map_err(|_| "GlauxMail unavailable")?;
+            let identity = keys.glaux.apart();
             identity.set_person_routes(&draft.book().routes()?);
             identity
                 .person_i2p(&c.signing)
@@ -145,9 +152,9 @@ pub(super) fn enable(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
     let card = super::super::slot::change(
         host,
         wallet,
-        &password,
+        password.as_ref(),
         false,
-        move |_, draft, _, bridge| {
+        move |_, draft, bridge| {
             let card = draft.book().reserve_nostr(id, serial)?;
             let c = card.channels();
             if bridge.core().has_contact(&c.nostr)

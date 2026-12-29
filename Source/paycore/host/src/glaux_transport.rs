@@ -120,11 +120,10 @@ pub(crate) fn validate_peer(identity: &GlauxIdentity, peer: &GlauxPeer) -> Resul
 /// Whether mail of a sender chosen by `from` waits in the inbox of this profile.
 pub(crate) fn mail_waiting(
     dir: &Path,
-    root: &[u8; 32],
+    me: &GlauxIdentity,
     from: impl Fn(&[u8; 32]) -> bool,
 ) -> io::Result<bool> {
-    let me = GlauxIdentity::from_profile_root(root)?;
-    store::waiting_from(&dir.join("glaux-mail-v1").join("inbox"), &me, from)
+    store::waiting_from(&dir.join("glaux-mail-v1").join("inbox"), me, from)
 }
 
 /// Store a message the way the listener does after it authenticated the frame.

@@ -6,7 +6,8 @@ struct Send {
     link: String,
     own_link: String,
     code: String,
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     confirm_send: bool,
 }
 
@@ -15,7 +16,8 @@ struct Send {
 struct Decision {
     id: String,
     link: String,
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     own_link: String,
     confirm_upgrade: bool,
     #[serde(default)]
@@ -64,12 +66,12 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
     if !p.confirm_send {
         return Err("confirm introduction and code");
     }
-    introduce(host, wallet, &p.link, &p.own_link, p.code, &p.password)?;
+    introduce(host, wallet, &p.link, &p.own_link, p.code, p.password.as_ref())?;
     Ok(json!({"queued":true}))
 }
 
 /// Queue the owner's card for the person of `link`. The caller has the owner's word.
-pub(super) fn introduce(host: &Host, wallet: &OpenWallet, link: &str, own_link: &str, code: String, password: &Secret) -> Result<()> {
+pub(super) fn introduce(host: &Host, wallet: &OpenWallet, link: &str, own_link: &str, code: String, password: Option<&Secret>) -> Result<()> {
     require_nostr(host)?;
     if !code.is_empty() && !crate::chat_requests::valid_id(&code) {
         return Err("confirm introduction and code");
@@ -82,17 +84,16 @@ pub(super) fn introduce(host: &Host, wallet: &OpenWallet, link: &str, own_link: 
         None => code,
     };
     check_own_nostr(wallet, &own)?;
-    let item = super::super::vault::with_lease(
-        &wallet.lease,
-        password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
-        false,
-        |_, draft, _| {
-            let id = draft.request(own, &peer)?;
-            outgoing(draft, id, peer.id())?.ok_or("outgoing request")
-        },
-    )?;
+    let session = (wallet.network, wallet.instance);
+    let ask = |_: &Keys, draft: &mut Draft| {
+        let id = draft.request(own, &peer)?;
+        outgoing(draft, id, peer.id())?.ok_or("outgoing request")
+    };
+    let item = match password {
+        Some(password) => super::super::vault::with_lease(
+            &wallet.lease, password.0.as_bytes(), host.setup.kdf_min_log_n, session, false, ask),
+        None => super::super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, ask),
+    }?;
     submit(wallet, item, &code, "")
 }
 
@@ -130,8 +131,12 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         )
     };
     if !p.accept {
-        host.profile_for_session(p.password.0.as_bytes())
-            .map_err(|_| "profile authentication")?;
+        match &p.password {
+            Some(password) => {
+                host.profile_for_session(password.0.as_bytes()).map_err(|_| "profile authentication")?;
+            }
+            None => opened(wallet)?,
+        }
         close()?;
         return Ok(json!({"accepted":false}));
     }
@@ -155,11 +160,12 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
     let result = super::super::slot::change(
         host,
         wallet,
-        &p.password,
+        p.password.as_ref(),
         p.confirm_upgrade,
-        move |identity, draft, secrets, bridge| {
+        move |keys, draft, bridge| {
+            let identity = &keys.identity;
             let known = connect::known(draft, event.sender())?;
-            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token, &known)?;
+            let old = legacy::approved(bridge, event.sender(), keys, &p.merge_token, &known)?;
             let merge = !p.merge_token.is_empty();
             draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {

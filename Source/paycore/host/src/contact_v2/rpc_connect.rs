@@ -71,15 +71,15 @@ pub(super) fn add(host: &Host, wallet: &OpenWallet, line: &str) -> std::result::
     let card = Card::parse(&p.link, wallet.network).map_err(bad_params)?;
     let introduce = !p.own_link.is_empty();
     if introduce {
-        // a wrong password must leave nothing behind
-        let password = p.password.as_ref().ok_or_else(|| bad_params("password required"))?;
-        host.profile_for_session(password.0.as_bytes())?;
+        // a wrong password, or a closed book, must leave nothing behind
+        match &p.password {
+            Some(password) => { host.profile_for_session(password.0.as_bytes())?; }
+            None => opened(wallet).map_err(bad_params)?,
+        }
     }
     let added = super::super::slot::Slot::execute(wallet, move |bridge| create(bridge, &card, None)).map_err(bad_params)?;
-    let queued = match (introduce, p.password) {
-        (true, Some(password)) => mail::introduce(host, wallet, &p.link, &p.own_link, p.code, &password).is_ok(),
-        _ => false,
-    };
+    let queued = introduce
+        && mail::introduce(host, wallet, &p.link, &p.own_link, p.code, p.password.as_ref()).is_ok();
     Ok(json!({"added":true,"new":added,"queued":queued}))
 }
 

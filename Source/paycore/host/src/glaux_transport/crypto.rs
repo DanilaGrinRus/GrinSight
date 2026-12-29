@@ -72,6 +72,11 @@ impl GlauxIdentity {
         })
     }
 
+    /// The same keys with a list of people of its own.
+    pub(crate) fn apart(&self) -> Self {
+        Self { people: Arc::default(), ..self.clone() }
+    }
+
     pub(crate) fn public(&self) -> String {
         hex(&self.key())
     }
