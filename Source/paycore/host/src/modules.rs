@@ -19,6 +19,7 @@ pub(super) struct Modules {
     senders: crate::senders::Service,
     till: crate::till::Service,
     deals: crate::deals::Service,
+    copies: crate::transfer::copies::Service,
     reach: reach::Reach,
     history: history::Snapshots,
     #[cfg(feature = "exchange-orkoswap")]
@@ -48,6 +49,7 @@ impl Modules {
             senders: crate::senders::Service::new(places, secrets),
             till: crate::till::Service::new(places, secrets),
             deals: crate::deals::Service::new(places, secrets),
+            copies: crate::transfer::copies::Service::new(places, secrets),
             reach: reach::Reach::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
@@ -101,6 +103,8 @@ impl ProfileServices<HostBridge> for Modules {
                 self.till.accept_shown(bridge, params)?
             } else if let Some(method) = request.method.strip_prefix("host.deals.") {
                 self.deals.call(bridge, method, params, now())
+            } else if let Some(method) = request.method.strip_prefix("host.copies.") {
+                self.copies.call(bridge, method, params)
             } else if let Some(method) = request.method.strip_prefix("host.board.") {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
@@ -181,6 +185,7 @@ impl ProfileServices<HostBridge> for Modules {
         self.requests.welcome(_bridge, &self.contacts, now());
         self.requests.give_the_address(_bridge, &self.contacts, now());
         self.till.poll(_bridge);
+        self.copies.poll(_bridge, &self.senders, now());
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.poll(_bridge);

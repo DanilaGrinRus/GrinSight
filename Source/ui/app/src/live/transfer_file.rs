@@ -377,6 +377,11 @@ pub(super) fn restored_line(reply: &Value) -> Option<String> {
         line.push_str(&fill(tr("Messages that had not been sent: {}. They are kept and will not be sent.",
             "Не отправлено до копии сообщений: {}. Они сохранены, но отправляться не будут."), &[&unsent.to_string()]));
     }
+    if let Some(open) = count("unfinished").filter(|n| *n > 0) {
+        line.push(' ');
+        line.push_str(&fill(tr("Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again.",
+            "Незаконченных тогда платежей: {}. В копии их нет: прежде чем платить снова, сверьтесь с получателем."), &[&open.to_string()]));
+    }
     Some(line)
 }
 
@@ -407,6 +412,7 @@ fn check_refusal(err: &CallError) -> String {
         "transfer_password" => tr("A file password has at least 12 characters.", "В пароле файла не меньше 12 символов."),
         "transfer_damaged" => tr("The file is damaged: its length does not fit. It may be cut off or joined with something else.", "Файл повреждён: длина не сходится. Возможно, он оборван или склеен с чем-то ещё."),
         "transfer_password_or_damaged" => tr("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.", "Файл не открылся: неверный пароль или файл изменён. Отличить одно от другого нельзя."),
+        "transfer_words_or_damaged" => tr("The copy did not open: it is of another wallet, or the file was changed.", "Копия не открылась: она от другого кошелька или файл изменён."),
         "transfer_contents" => tr("The file opened, but its contents do not pass the check of this version.", "Файл открылся, но его содержимое не проходит проверку этой версии."),
         "locked" => tr("Unlock the wallet first.", "Сначала откройте кошелёк."),
         _ => tr("The file could not be checked.", "Файл не удалось проверить."),

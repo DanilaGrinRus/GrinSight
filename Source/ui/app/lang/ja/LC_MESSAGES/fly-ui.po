@@ -2811,6 +2811,10 @@ msgid "{} set · they get transactions first; from the next unlock"
 msgstr "{} 件を設定 · 次回のロック解除から先に取引を送信します"
 
 #. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · ウォレットが修復中"
+
+#. runtime
 msgid "{} · gone"
 msgstr "{} · 解消済み"
 
@@ -12905,3 +12909,81 @@ msgstr "この端末の時計がずれているため、Tor が動きません�
 
 msgid "You can close this window: the search goes on."
 msgstr "この画面は閉じてもかまいません。検索は続きます。"
+
+msgid "By itself"
+msgstr "自動"
+
+msgid "With a password"
+msgstr "パスワードで"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "フォルダーを一度選ぶだけです。連絡先、メッセージ、履歴の最新コピーをウォレットが自動で保存します。24 個の単語で開き、ほかのパスワードは不要です。"
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "このファイルと単語の両方を持つ人はメッセージも読めます。別々に保管してください。"
+
+msgid "Folder for the copy"
+msgstr "コピー用フォルダー"
+
+msgid "Choose a folder"
+msgstr "フォルダーを選ぶ"
+
+msgid "Choose another folder"
+msgstr "別のフォルダーを選ぶ"
+
+msgid "Stop renewing the copy"
+msgstr "コピーの更新を止める"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "このコピーはウォレットが自動で作成しました。このウォレットの単語で開いて読むだけで、何も書き込みません。"
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "このコピーは単語で開きます。パスワードは不要です。"
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "今はフォルダーにアクセスできません。戻ればコピーを続けます。別のフォルダーも選べます。"
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "コピーの場所に別のファイルがあります。ウォレットは触れません。別のフォルダーを選んでください。"
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "コピーが 64 MiB を超えるため更新されません。"
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "コピーを書き込めませんでした。フォルダーの空き容量を確認してください。ウォレットが自動で再試行します。"
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "ウォレットはコピーを準備できませんでした。自動で再試行します。"
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "最終更新: {}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "最初のコピーを作成中です。"
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "コピーは自動で更新されます。"
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "このフォルダーは使えません。このコンピューター上の、ウォレットのフォルダー以外を選んでください。"
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "先に 24 個の単語を書き留めてください。コピーを開くのに使います。"
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "コピーを開けませんでした。別のウォレットのものか、ファイルが変更されています。"
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "当時未完了だった支払い: {}。コピーには含まれません。再度支払う前に相手に確認してください。"

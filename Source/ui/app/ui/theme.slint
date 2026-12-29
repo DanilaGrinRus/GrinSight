@@ -489,6 +489,24 @@ export global CopyIn {
     callback choose();
 }
 
+// The copy of contacts and history the wallet renews by itself in a folder
+// chosen once. The 24 words open it.
+export global CopyItself {
+    in property <bool> available;
+    in property <bool> asking;
+    in property <string> folder;
+    in property <string> last;
+    in property <string> problem;
+    // no window of folders on this system: the path is typed
+    in property <bool> typed;
+    callback refresh();
+    callback choose();
+    callback take(string);
+    callback stop();
+    // whether this file is such a copy: then no password is asked
+    pure callback by-words(string) -> bool;
+}
+
 // A payment that is not finished is stopped from its own line in
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.

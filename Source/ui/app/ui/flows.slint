@@ -1,6 +1,6 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -1310,7 +1310,11 @@ export component RestorePage inherits Rectangle {
                 Field { hint: @tr("Transfer file (.gst)"); text <=> CopyIn.path; enabled: !root.busy && !CopyIn.choosing; horizontal-stretch: 1; }
                 Btn { text: @tr("Choose"); enabled: !root.busy && !CopyIn.choosing; clicked => { CopyIn.choose(); } }
             }
-            if CopyIn.available && CopyIn.open: Field {
+            if CopyIn.available && CopyIn.open && CopyIn.path != "" && CopyItself.by-words(CopyIn.path): Muted {
+                text: @tr("This copy opens with the words. It needs no password.");
+                color: Theme.state-ok; wrap: word-wrap;
+            }
+            if CopyIn.available && CopyIn.open && !(CopyIn.path != "" && CopyItself.by-words(CopyIn.path)): Field {
                 label: @tr("File password"); password-field: true; enabled: !root.busy;
                 text <=> CopyIn.password;
             }

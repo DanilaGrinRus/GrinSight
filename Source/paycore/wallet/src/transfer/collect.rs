@@ -13,6 +13,35 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         approvals: impl Iterator<Item = [u8; 32]>,
     ) -> Result<WalletSnapshot, String> {
         let mut open: Vec<String> = approvals.map(|id| hex(&id)).collect();
+        let (snapshot, unfinished, mail) = self.project(historical)?;
+        open.extend(unfinished);
+        if !open.is_empty() {
+            return Err(format!("payment:{}", open.join(",")));
+        }
+        if !mail.is_empty() {
+            return Err(format!("mail:{}", mail.join(",")));
+        }
+        Ok(snapshot)
+    }
+
+    /// The same archive for a copy the wallet renews by itself (ADR-080).
+    /// What is unfinished does not hold it back: such a payment is left out
+    /// and counted, mail not yet handed over is archived.
+    pub fn copy_snapshot(
+        &self,
+        historical: impl Fn(&OpId) -> Option<(u64, bool)>,
+    ) -> Result<(WalletSnapshot, usize), String> {
+        let (snapshot, unfinished, _) = self.project(historical)?;
+        Ok((snapshot, unfinished.len()))
+    }
+
+    /// The archive, the payments not finished yet and the mail not handed
+    /// over yet. Only finished payments are in the archive.
+    fn project(
+        &self,
+        historical: impl Fn(&OpId) -> Option<(u64, bool)>,
+    ) -> Result<(WalletSnapshot, Vec<String>, Vec<String>), String> {
+        let mut open = Vec::new();
         let mut payments = Vec::new();
         for (key, send) in &self.st.sends {
             if *key != hex(&send.op) {
@@ -44,9 +73,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             } else if !draft.abandoned {
                 open.push(key.clone());
             }
-        }
-        if !open.is_empty() {
-            return Err(format!("payment:{}", open.join(",")));
         }
 
         let live: std::collections::BTreeSet<_> =
@@ -90,7 +116,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         for (contact, list) in self.st.conversations.0.iter() {
             let peer = self.st.contacts.get(contact).ok_or(INVALID)?;
             for m in list {
-                let state = match (m.out, m.state) {
+                let mut state = match (m.out, m.state) {
                     (_, crate::state::ARCHIVED) => MessageState::Archived,
                     (false, 0) => MessageState::Received,
                     (true, 1) => MessageState::RelayAccepted,
@@ -103,6 +129,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                         return Err(INVALID.into());
                     }
                     mail.push(hex(&m.id));
+                    state = MessageState::Archived;
                 }
                 messages.push(Message {
                     contact: contact.clone(),
@@ -113,9 +140,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                     state,
                 });
             }
-        }
-        if !mail.is_empty() {
-            return Err(format!("mail:{}", mail.join(",")));
         }
         let nostr = if let Some(identity) = &self.st.identity {
             let key = self.identity_secret().ok_or(INVALID)?;
@@ -167,7 +191,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 .collect(),
         };
         snapshot.validate()?;
-        Ok(snapshot)
+        Ok((snapshot, open, mail))
     }
 }
 

@@ -1203,11 +1203,12 @@ fn show_problems(app: &App, journal: &sync::Journal) {
         let (what, help) = sync::words(entry.trouble.kind);
         let when = live::when(entry.at, now);
         Problem {
-            when: if entry.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
+            when: if entry.mending() { fill(tr("{} · the wallet is fixing it", "{} · кошелёк чинит сам"), &[&when]).into() }
+                else if entry.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
             what: what.into(),
             detail: entry.trouble.detail.clone().into(),
             help: help.into(),
-            open: entry.open && entry.trouble.kind.needs_owner(),
+            open: entry.told,
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
             retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }

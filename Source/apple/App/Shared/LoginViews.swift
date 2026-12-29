@@ -351,7 +351,11 @@ struct RestoreView: View {
                     Text(copyPath.isEmpty ? L("No file chosen") : (copyPath as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Button(L("Choose the file")) { Task { if let path = await Platform.chooseFile(ending: "gst") { copyPath = path } } }
                 }
-                PasswordField(L("File password"), text: $copyPassword)
+                if Wallet.opensByWords(copyPath) {
+                    Hint(L("This copy opens with the words. It needs no password."))
+                } else {
+                    PasswordField(L("File password"), text: $copyPassword)
+                }
             }
             ErrorLine(text: error)
             HStack {

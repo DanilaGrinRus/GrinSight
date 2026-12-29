@@ -110,6 +110,13 @@ impl Service {
     {
         let invalid = "invalid:senders";
         if self.file.is_none() || self.output_file.is_none() { return Err(invalid.into()); }
+        self.name_senders(wallet)?;
+        self.receipts(wallet, now)
+    }
+
+    /// When and from whom a payment taken by hand came: the wallet does not know it.
+    pub(super) fn name_senders(&self, wallet: &mut fly_paycore_wallet::transfer::WalletSnapshot) -> Result<(), String> {
+        let invalid = "invalid:senders";
         let manual: BTreeMap<_, _> = self.saved.got.iter().filter(|n| !n.auto)
             .map(|n| (n.slate_id.as_str(), n)).collect();
         for payment in wallet.payments.iter_mut().filter(|p| p.incoming) {
@@ -120,6 +127,11 @@ impl Service {
             payment.at.get_or_insert(note.at);
             payment.contact.get_or_insert_with(|| note.from.clone());
         }
+        Ok(())
+    }
+
+    fn receipts(&self, wallet: &fly_paycore_wallet::transfer::WalletSnapshot, now: Option<u64>) -> Result<Vec<Receipt>, String> {
+        let invalid = "invalid:senders";
         let observed: BTreeMap<_, _> = wallet.unrecorded.iter().filter(|o| !o.coinbase && o.height > 0)
             .map(|o| (o.commit.as_str(), o.amount)).collect();
         let mut receipts = Vec::new();

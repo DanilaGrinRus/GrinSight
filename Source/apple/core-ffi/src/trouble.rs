@@ -121,7 +121,8 @@ impl Memory {
             if let Some(fields) = row.as_object_mut() {
                 fields.insert("at".into(), json!(entry.at));
                 fields.insert("open".into(), json!(entry.open));
-                fields.insert("needs_owner".into(), json!(entry.open && entry.trouble.kind.needs_owner()));
+                fields.insert("needs_owner".into(), json!(entry.told));
+                fields.insert("mending".into(), json!(entry.mending()));
                 fields.insert("restart".into(), json!(entry.open && restart_offered(entry.trouble.kind)));
             }
             row

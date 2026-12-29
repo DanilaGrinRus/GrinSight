@@ -2811,6 +2811,10 @@ msgid "{} set · they get transactions first; from the next unlock"
 msgstr "{} düğüm ayarlı · işlemleri önce onlar alır; kilidin bir sonraki açılışından itibaren"
 
 #. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · cüzdan düzeltiyor"
+
+#. runtime
 msgid "{} · gone"
 msgstr "{} · geçti"
 
@@ -12905,3 +12909,81 @@ msgstr "Bu cihazın saati yanlış ve Tor bununla çalışmaz. Tarihi, saati ve 
 
 msgid "You can close this window: the search goes on."
 msgstr "Bu pencereyi kapatabilirsiniz: arama sürer."
+
+msgid "By itself"
+msgstr "Otomatik"
+
+msgid "With a password"
+msgstr "Parolayla"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "Bir kez klasör seçin. Cüzdan kişilerin, mesajların ve geçmişin güncel kopyasını orada kendisi tutar. 24 kelimeniz onu açar, başka parola gerekmez."
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "Hem bu dosyaya hem kelimelerinize sahip olan mesajlarınızı da okur. İkisini ayrı saklayın."
+
+msgid "Folder for the copy"
+msgstr "Kopya klasörü"
+
+msgid "Choose a folder"
+msgstr "Klasör seç"
+
+msgid "Choose another folder"
+msgstr "Başka klasör seç"
+
+msgid "Stop renewing the copy"
+msgstr "Kopyayı yenilemeyi durdur"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "Bu kopyayı cüzdanın kendisi yaptı. Bu cüzdanın kelimeleriyle açılıp okunur, hiçbir şey yazılmaz."
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "Bu kopya kelimelerle açılır. Parola gerekmez."
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "Klasöre şu an ulaşılamıyor. Geri gelince kopya sürer ya da başka klasör seçin."
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "Kopyanın yerinde başka bir dosya var. Cüzdan ona dokunmaz: başka klasör seçin."
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "Kopya 64 MiB’tan büyük olurdu. Yenilenmiyor."
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "Kopya yazılamadı. Klasördeki boş alanı denetleyin; cüzdan kendisi yeniden dener."
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "Cüzdan kopyayı hazırlayamadı. Kendisi yeniden dener."
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "Son yenileme: {}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "İlk kopya hazırlanıyor."
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "Kopya kendini yeniler."
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "Bu klasör uygun değil: bu bilgisayarda, cüzdan klasörlerinin dışında birini seçin."
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "Önce 24 kelimeyi yazın: kopyayı onlar açar."
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "Kopya açılmadı: başka bir cüzdana ait ya da dosya değiştirilmiş."
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "O sırada tamamlanmamış ödemeler: {}. Kopyada yoklar: yeniden ödemeden önce karşı tarafla kontrol edin."

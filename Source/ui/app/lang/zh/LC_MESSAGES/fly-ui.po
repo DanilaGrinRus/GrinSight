@@ -2811,6 +2811,10 @@ msgid "{} set · they get transactions first; from the next unlock"
 msgstr "已设置 {} 个 · 下次解锁后会优先向它们发送交易"
 
 #. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · 钱包正在修复"
+
+#. runtime
 msgid "{} · gone"
 msgstr "{} · 已解除"
 
@@ -12905,3 +12909,81 @@ msgstr "此设备的时钟不正确，Tor 因此无法工作。请设置日期�
 
 msgid "You can close this window: the search goes on."
 msgstr "您可以关闭此窗口：搜索会继续。"
+
+msgid "By itself"
+msgstr "自动"
+
+msgid "With a password"
+msgstr "使用密码"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "只需选择一次文件夹。钱包会自动在其中保存联系人、消息和历史记录的最新副本。您的 24 个单词即可打开它，无需其他密码。"
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "同时拥有此文件和您的单词的人也能读到您的消息。请分开保存。"
+
+msgid "Folder for the copy"
+msgstr "副本文件夹"
+
+msgid "Choose a folder"
+msgstr "选择文件夹"
+
+msgid "Choose another folder"
+msgstr "选择其他文件夹"
+
+msgid "Stop renewing the copy"
+msgstr "停止更新副本"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "此副本由钱包自动生成。它用本钱包的单词打开并读取，不会写入任何内容。"
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "此副本用单词打开，无需密码。"
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "文件夹目前无法访问。恢复后会继续保存副本，或选择其他文件夹。"
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "副本的位置上有另一个文件。钱包不会改动它：请选择其他文件夹。"
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "副本将超过 64 MiB，不再更新。"
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "无法写入副本。请检查文件夹的可用空间；钱包会自动重试。"
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "钱包无法准备副本，会自动重试。"
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "上次更新：{}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "正在生成首个副本。"
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "副本自动更新。"
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "此文件夹不合适：请选择本机上钱包文件夹以外的文件夹。"
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "请先抄下 24 个单词：它们用于打开副本。"
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "副本无法打开：它属于其他钱包，或文件已被更改。"
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "当时未完成的付款：{}。它们不在副本中：再次付款前请与对方核对。"

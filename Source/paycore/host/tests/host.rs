@@ -74,6 +74,8 @@ mod live_network;
 mod personal_link;
 #[path = "host/words_first.rs"]
 mod words_first;
+#[path = "host/copies.rs"]
+mod copies;
 
 trait FixtureJson {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value;

@@ -294,7 +294,8 @@ fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() 
     let mut network = data.clone();
     if let Some(byte) = network.get_mut(17) { *byte = 1; }
     let mut format = data.clone();
-    if let Some(byte) = format.get_mut(16) { *byte = 2; }
+    // 1 has a password, 2 is a copy the wallet made by itself
+    if let Some(byte) = format.get_mut(16) { *byte = 3; }
     let mut joined = data.clone();
     joined.push(0);
     for (name, bytes, password, code) in [

@@ -2811,6 +2811,10 @@ msgid "{} set · they get transactions first; from the next unlock"
 msgstr "{} configurés · ils recevront les transactions en premier dès le prochain déverrouillage"
 
 #. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · le portefeuille le répare"
+
+#. runtime
 msgid "{} · gone"
 msgstr "{} · résolu"
 
@@ -12905,3 +12909,81 @@ msgstr "L’horloge de cet appareil est fausse, et Tor ne fonctionne pas ainsi. 
 
 msgid "You can close this window: the search goes on."
 msgstr "Vous pouvez fermer cette fenêtre : la recherche continue."
+
+msgid "By itself"
+msgstr "Automatique"
+
+msgid "With a password"
+msgstr "Avec mot de passe"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "Choisissez un dossier une seule fois. Le portefeuille y garde lui-même une copie à jour des contacts, des messages et de l’historique. Vos 24 mots l’ouvrent : aucun autre mot de passe."
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "Qui possède ce fichier et vos mots lit aussi vos messages. Conservez-les séparément."
+
+msgid "Folder for the copy"
+msgstr "Dossier de la copie"
+
+msgid "Choose a folder"
+msgstr "Choisir un dossier"
+
+msgid "Choose another folder"
+msgstr "Choisir un autre dossier"
+
+msgid "Stop renewing the copy"
+msgstr "Ne plus renouveler la copie"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "Cette copie a été faite par le portefeuille lui-même. Elle est ouverte avec les mots de ce portefeuille et lue ; rien n’est écrit."
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "Cette copie s’ouvre avec les mots. Aucun mot de passe n’est nécessaire."
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "Le dossier est inaccessible pour l’instant. La copie reprendra à son retour, ou choisissez un autre dossier."
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "Un autre fichier occupe la place de la copie. Le portefeuille n’y touche pas : choisissez un autre dossier."
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "La copie dépasserait 64 Mio. Elle n’est pas renouvelée."
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "La copie n’a pas pu être écrite. Vérifiez l’espace libre du dossier ; le portefeuille réessaie lui-même."
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "Le portefeuille n’a pas pu préparer la copie. Il réessaie lui-même."
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "Dernier renouvellement : {}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "La première copie est en cours."
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "La copie se renouvelle seule."
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "Ce dossier ne convient pas : choisissez-en un sur cet ordinateur, hors des dossiers du portefeuille."
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "Notez d’abord les 24 mots : ils ouvrent la copie."
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "La copie ne s’est pas ouverte : elle vient d’un autre portefeuille ou le fichier a été modifié."
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "Paiements inachevés à ce moment : {}. Ils ne sont pas dans la copie : vérifiez avec l’autre partie avant de payer à nouveau."

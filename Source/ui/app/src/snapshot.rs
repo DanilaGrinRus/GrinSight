@@ -2093,7 +2093,20 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet_error("".into());
             app.set_security_note("".into());
             app.set_transfer_last(crate::copy_note(0, 1_798_000_000).into());
+            // the copy the wallet renews by itself: no folder yet, a folder, and a problem with it
+            let copy = app.global::<ui::CopyItself>();
+            copy.set_available(true);
+            copy.set_folder("".into());
+            copy.set_problem("".into());
             app.set_sheet(28);
+            shot("copy-itself-none")?;
+            copy.set_folder(r"D:\OneDrive\GrinSight".into());
+            copy.set_last(crate::fill(tr("Last renewed: {}", "Обновлена: {}"), &[tr("today", "сегодня")]).into());
+            shot("copy-itself")?;
+            copy.set_problem(tr("The folder cannot be reached now. The copy goes on when it is back, or choose another folder.",
+                "Папка сейчас недоступна. Когда она появится, копия продолжится. Или выберите другую.").into());
+            shot("copy-itself-problem")?;
+            app.set_transfer_mode(0);
             shot("copy-save")?;
             app.set_transfer_last(crate::copy_note(1_797_950_000, 1_798_986_800).into());
             app.set_transfer_mode(1);

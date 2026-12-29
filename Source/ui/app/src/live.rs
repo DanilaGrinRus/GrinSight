@@ -82,6 +82,7 @@ mod chat;
 mod sheets;
 mod more;
 mod password_change;
+mod copies;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
@@ -2082,6 +2083,7 @@ fn open_after_refresh(app: &App, receipt: Option<Value>) {
     if let Some(receipt) = receipt.as_ref() {
         let profile = with(|f| f.profile.clone());
         crate::profile_settings::open(app, profile.as_deref(), receipt);
+        copies::refresh(app);
     }
     app.set_busy(true);
     with(|f| {

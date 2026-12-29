@@ -2811,6 +2811,10 @@ msgid "{} set · they get transactions first; from the next unlock"
 msgstr "{}개 설정 · 다음 잠금 해제부터 거래를 우선 전송합니다"
 
 #. runtime
+msgid "{} · the wallet is fixing it"
+msgstr "{} · 지갑이 복구 중"
+
+#. runtime
 msgid "{} · gone"
 msgstr "{} · 해결됨"
 
@@ -12905,3 +12909,81 @@ msgstr "이 기기의 시계가 맞지 않아 Tor가 작동하지 않습니다. 
 
 msgid "You can close this window: the search goes on."
 msgstr "이 창을 닫아도 검색은 계속됩니다."
+
+msgid "By itself"
+msgstr "자동"
+
+msgid "With a password"
+msgstr "비밀번호로"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "폴더를 한 번만 선택하세요. 지갑이 연락처, 메시지, 기록의 최신 사본을 스스로 보관합니다. 24개 단어로 열리며 다른 비밀번호는 필요 없습니다."
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "이 파일과 단어를 모두 가진 사람은 메시지도 읽을 수 있습니다. 따로 보관하세요."
+
+msgid "Folder for the copy"
+msgstr "사본 폴더"
+
+msgid "Choose a folder"
+msgstr "폴더 선택"
+
+msgid "Choose another folder"
+msgstr "다른 폴더 선택"
+
+msgid "Stop renewing the copy"
+msgstr "사본 갱신 중지"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "이 사본은 지갑이 직접 만들었습니다. 이 지갑의 단어로 열어 읽기만 하며 아무것도 쓰지 않습니다."
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "이 사본은 단어로 열립니다. 비밀번호가 필요 없습니다."
+
+#. runtime
+msgid "The folder cannot be reached now. The copy goes on when it is back, or choose another folder."
+msgstr "지금은 폴더에 접근할 수 없습니다. 다시 연결되면 사본이 계속됩니다. 다른 폴더를 선택해도 됩니다."
+
+#. runtime
+msgid "There is another file in the place of the copy. The wallet does not touch it: choose another folder."
+msgstr "사본 자리에 다른 파일이 있습니다. 지갑은 건드리지 않습니다. 다른 폴더를 선택하세요."
+
+#. runtime
+msgid "The copy would be larger than 64 MiB. It is not renewed."
+msgstr "사본이 64 MiB를 넘습니다. 갱신되지 않습니다."
+
+#. runtime
+msgid "The copy could not be written. Check the free space in the folder; the wallet tries again by itself."
+msgstr "사본을 쓰지 못했습니다. 폴더의 여유 공간을 확인하세요. 지갑이 스스로 다시 시도합니다."
+
+#. runtime
+msgid "The wallet could not prepare the copy. It tries again by itself."
+msgstr "지갑이 사본을 준비하지 못했습니다. 스스로 다시 시도합니다."
+
+#. runtime
+msgid "Last renewed: {}"
+msgstr "마지막 갱신: {}"
+
+#. runtime
+msgid "The first copy is being made."
+msgstr "첫 사본을 만드는 중입니다."
+
+#. runtime
+msgid "The copy renews itself."
+msgstr "사본이 스스로 갱신됩니다."
+
+#. runtime
+msgid "This folder does not suit: choose one on this computer, outside the wallet folders."
+msgstr "이 폴더는 쓸 수 없습니다. 이 컴퓨터에서 지갑 폴더 밖의 폴더를 선택하세요."
+
+#. runtime
+msgid "Write down the 24 words first: they open the copy."
+msgstr "먼저 24개 단어를 적어 두세요. 그 단어로 사본을 엽니다."
+
+#. runtime
+msgid "The copy did not open: it is of another wallet, or the file was changed."
+msgstr "사본이 열리지 않았습니다. 다른 지갑의 것이거나 파일이 변경되었습니다."
+
+#. runtime
+msgid "Payments that were not finished then: {}. They are not in the copy: check them with the other side before paying again."
+msgstr "당시 완료되지 않은 결제: {}. 사본에 없습니다. 다시 결제하기 전에 상대방과 확인하세요."

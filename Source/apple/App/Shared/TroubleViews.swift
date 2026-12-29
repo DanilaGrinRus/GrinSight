@@ -206,7 +206,7 @@ struct TroublesView: View {
             HStack {
                 Text(said.title).fontWeight(entry.open ? .semibold : .regular)
                 Spacer()
-                Text(entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(Paint.muted)
+                Text(entry.mending ? L("{} · the wallet is fixing it", when) : entry.open ? when : L("{} · gone", when)).font(.caption).foregroundStyle(Paint.muted)
             }
             if entry.open {
                 Hint(said.help)

@@ -744,6 +744,8 @@ struct OpenWallet {
     contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
+    /// Opens a copy the wallet made by itself, to check it.
+    copy_key: Option<transfer::copies::Key>,
     lease: Arc<profile::Lease>,
     network: Network,
     instance: [u8; 16],
@@ -1695,6 +1697,7 @@ impl Host {
         let network = secrets.network;
         let instance = secrets.instance;
         let words = word_count(&secrets.seed);
+        let copy_key = transfer::copies::Key::derive(&secrets.seed, network);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
@@ -1747,6 +1750,7 @@ impl Host {
                     contact_display,
                     contact_slot,
                     transfer,
+                    copy_key,
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     witnesses: opened.witnesses,
                     own_point: opened.own_point,
@@ -1941,17 +1945,7 @@ impl Host {
     }
 
     fn restore(&mut self, p: &HostParams, copy: Option<WalletSnapshot>) -> Result<Option<Restored>, HostFail> {
-        let Some(Secret(phrase)) = &p.mnemonic else {
-            return Err(bad_params("mnemonic: missing"));
-        };
-        if phrase.len() > 1024 {
-            return Err(fail(-32046, "bad_mnemonic", ""));
-        }
-        let words = Zeroizing::new(phrase.to_lowercase());
-        let seed = Zeroizing::new(
-            grin_keychain::mnemonic::to_entropy(&words).map_err(|_| fail(-32046, "bad_mnemonic", ""))?,
-        );
-        self.make_profile(p, seed, true, copy)
+        self.make_profile(p, seed_of(p)?, true, copy)
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {
@@ -2102,8 +2096,20 @@ fn wallet_module(method: &str) -> bool {
     // asks for the password, which only the outer host can check
     if method == "host.till.auto" { return false; }
     method == "host.chat_requests"
-        || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals."]
+        || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals.", "host.copies."]
             .iter().any(|prefix| method.starts_with(prefix))
+}
+
+/// What the words of a restore stand for.
+fn seed_of(p: &HostParams) -> Result<Zeroizing<Vec<u8>>, HostFail> {
+    let Some(Secret(phrase)) = &p.mnemonic else {
+        return Err(bad_params("mnemonic: missing"));
+    };
+    if phrase.len() > 1024 {
+        return Err(fail(-32046, "bad_mnemonic", ""));
+    }
+    let words = Zeroizing::new(phrase.to_lowercase());
+    grin_keychain::mnemonic::to_entropy(&words).map(Zeroizing::new).map_err(|_| fail(-32046, "bad_mnemonic", ""))
 }
 
 const CHECKPOINTS: &str = "paycore.chain.checkpoint_control";

@@ -1197,6 +1197,38 @@ public struct Wallet: Sendable {
         guard let bytes = done["bytes"].uint, bytes > 0 else { throw RuleError("unconfirmed") }
     }
 
+    /// The copy the wallet renews by itself in a folder chosen once. The words open it.
+    public struct OwnCopy: Sendable, Equatable {
+        public let available: Bool
+        /// Empty: no folder was chosen.
+        public let folder: String
+        public let at: Date?
+        /// A fixed code, if the last try did not succeed.
+        public let problem: String?
+
+        init(_ read: JSONValue) {
+            available = read["available"].isTrue
+            folder = read["folder"].string ?? ""
+            at = read["at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            problem = read["problem"].filled
+        }
+    }
+
+    public func ownCopy() async throws -> OwnCopy { OwnCopy(try await host.call("host.copies.status")) }
+
+    /// `nil` stops the copies; the file that is there stays.
+    public func keepCopy(in folder: String?) async throws -> OwnCopy {
+        OwnCopy(try await host.call("host.copies.choose", ["folder": folder.map { .string($0) } ?? .null], wait: .slow))
+    }
+
+    /// Whether a file is such a copy: it needs the words and no password.
+    /// Only its first bytes are looked at; the wallet checks it all.
+    public static func opensByWords(_ path: String) -> Bool {
+        guard !path.isEmpty, let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 17)) == Data("GrinSight-Move-1".utf8) + [2]
+    }
+
     public struct Copy: Sendable, Equatable {
         public let made: Date
         public let contacts: UInt64

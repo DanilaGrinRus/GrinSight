@@ -6745,3 +6745,33 @@ msgstr "На устройстве сбиты часы, с ними Tor не ра
 
 msgid "You can close this window: the search goes on."
 msgstr "Окно можно закрыть, поиск продолжится."
+
+msgid "By itself"
+msgstr "Авто"
+
+msgid "With a password"
+msgstr "С паролем"
+
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
+msgstr "Выберите папку один раз. Дальше кошелёк сам держит в ней свежую копию контактов, переписки и истории. Её открывают ваши 24 слова, другой пароль не нужен."
+
+msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
+msgstr "У кого есть и этот файл, и ваши слова, тот прочтёт и переписку. Храните их отдельно."
+
+msgid "Folder for the copy"
+msgstr "Папка для копии"
+
+msgid "Choose a folder"
+msgstr "Выбрать папку"
+
+msgid "Choose another folder"
+msgstr "Выбрать другую папку"
+
+msgid "Stop renewing the copy"
+msgstr "Больше не обновлять копию"
+
+msgid "This copy was made by the wallet itself. It is opened with the words of this wallet and read; nothing is written."
+msgstr "Эту копию сделал сам кошелёк. Она открывается словами этого кошелька и читается, ничего не записывается."
+
+msgid "This copy opens with the words. It needs no password."
+msgstr "Эта копия открывается словами. Пароль для неё не нужен."
