@@ -709,8 +709,8 @@ mod tests {
             // re-read the latest fixture, not restore the initial route.
             let report = Rc::new(RefCell::new((json!({
                 "mode":"local","tor":false,"main":true,"serving":false,"can_share":true,
-                "height":4149868,"hash":"b17e".repeat(16),"source":"peer","phase":"linked",
-                "candidate":4150200,"archive":4149000,"tip":4155123,"ready":false,
+                "height":4149868,"hash":"b17e".repeat(16),"source":"local","phase":"idle","can_receive":true,
+               "archive":4149000,"tip":4155123,"ready":false,
                 "sent":512,"received":1115244,"checked":1797201600
             }), 0)));
             let current = report.clone();
@@ -730,7 +730,7 @@ mod tests {
             assert_eq!(changes.get(), None, "opening a tab only reads the worker");
             assert_eq!(ui.get_can_share(), !phone);
             let ru = lang == "ru";
-            let words = if ru { "Связь с выбранной цепью подтверждена" } else { "Link to the selected chain verified" };
+            let words = if ru { "Действует точка на блоке 4 149 868" } else { "Point in use: block 4 149 868" };
             assert!(ElementHandle::find_by_accessible_label(&app, words).next().is_some());
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 let main = MADE.with_borrow(|made| made.last().cloned()).ok_or("main window")?;
@@ -738,6 +738,24 @@ mod tests {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
             }
             assert!(press(&app, if ru { "Получать" } else { "Receive only" }).is_err());
+            // a source can be named on a computer; it is shown until taken away
+            assert_eq!(ui.get_can_receive(), !phone);
+            let asked = Rc::new(RefCell::new(None));
+            let ask = asked.clone();
+            ui.on_receive(move |from| { *ask.borrow_mut() = Some(from.to_string()); });
+            if !phone {
+                {
+                    let mut state = report.borrow_mut();
+                    state.0["receive_from"] = json!("points.example.org:19451");
+                    state.0["receive_phase"] = json!("broken");
+                }
+                ui.invoke_refresh();
+                frames(2);
+                let from = if ru { "Источник точек: points.example.org:19451" } else { "Source of points: points.example.org:19451" };
+                assert!(ElementHandle::find_by_accessible_label(&app, from).next().is_some());
+                press(&app, if ru { "Не спрашивать" } else { "Do not ask" })?;
+                assert_eq!(asked.borrow().as_deref(), Some(""));
+            }
             let share = if ru { "Раздавать точки" } else { "Share checkpoints" };
             if phone {
                 assert!(press(&app, share).is_err());

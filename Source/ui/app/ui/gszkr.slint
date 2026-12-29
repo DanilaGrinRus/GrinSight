@@ -164,8 +164,11 @@ export component GszkrPanel inherits VerticalLayout {
             spacing: 8px;
             Divider {}
             if Gszkr.receive-from == "": Field {
-                label: @tr("Take new points from a program on this computer");
-                hint: "127.0.0.1:port"; plain: true; text <=> root.from;
+                label: @tr("Take new points from an address you choose");
+                hint: "IP:port"; plain: true; text <=> root.from;
+            }
+            if Gszkr.receive-from == "": Muted {
+                text: @tr("This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."); wrap: word-wrap;
             }
             if Gszkr.receive-from == "": Btn {
                 size: S; kind: tonal; wrap-label: true;

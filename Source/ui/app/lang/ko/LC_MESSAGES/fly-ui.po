@@ -9440,18 +9440,6 @@ msgstr "증명 체크포인트"
 msgid "Save all checkpoints"
 msgstr "모든 체크포인트 저장"
 
-msgid "Save selectively"
-msgstr "선택해서 저장"
-
-msgid "Save selected"
-msgstr "선택 항목 저장"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "검증된 공개 데이터만 포함됩니다. 각 증명은 별도 파일에 저장됩니다."
-
-msgid "Transaction kernel history"
-msgstr "거래 커널 기록"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "거래 커널"
@@ -9459,18 +9447,6 @@ msgstr "거래 커널"
 #. runtime
 msgid "Range proofs"
 msgstr "범위 증명"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "체크포인트를 가져오려면 블록 헤더와 커널 기록이 모두 필요합니다."
-
-msgid "Choose block headers and kernel history"
-msgstr "블록 헤더 및 커널 기록 선택"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "파일 두 개를 선택했습니다. 가져온 후에는 커널 기록이 필요하며 기록이 없는 이전 체크포인트는 사용할 수 없습니다."
-
-msgid "Verify and import checkpoint"
-msgstr "체크포인트 검증 및 가져오기"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9480,6 @@ msgstr "범위 증명이 이 체인과 일치하지 않습니다"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "범위 증명이 보관본보다 오래되었습니다. 연속된 기록이 필요합니다."
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "지갑에서 체크포인트를 검증한 후 저장할 수 있습니다."
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "동기화가 일시 중지되었습니다. 지금 재개하면 Tor 확인 중에 Grin 노드가 내 IP 주소를 볼 수 있습니다."
 
@@ -9525,6 +9498,7 @@ msgstr "체크포인트 공유"
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 체크포인트"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "공유 중"
 
@@ -9539,9 +9513,6 @@ msgstr "사용 가능 여부 확인 중…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Mainnet에서만 체크포인트를 전송할 수 있습니다."
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "내장된 체크포인트만 허용됩니다. 세션을 종료하거나 경로를 변경하면 공유가 중지됩니다."
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "Tor를 통해 체크포인트를 공유할 수 없습니다."
@@ -9563,12 +9534,6 @@ msgstr "검증된 공개 체크포인트를 공유하기 위해 수신 포트가
 
 msgid "Enable sharing"
 msgstr "공유 켜기"
-
-msgid "Active headers and kernels"
-msgstr "적용된 헤더 및 커널"
-
-msgid "Last checked"
-msgstr "최근 확인"
 
 msgid "This session"
 msgstr "현재 세션"
@@ -9835,15 +9800,6 @@ msgstr "연락처 연결"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "연락처를 다시 열고 두 주소를 확인하세요."
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "Mainnet 블록 4 149 868의 내장 체크포인트와 정확히 일치하는 파일만 허용됩니다. 전체 세트를 가져오려면 컴퓨터에서는 파일 하나를, Android에서는 네 개를 모두 선택하세요."
-
-msgid "Choose a complete checkpoint"
-msgstr "전체 체크포인트 선택"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "네 파일을 선택했습니다. 가져온 후에는 이 지갑에 커널 이력이 필요합니다. 범위 증명은 로컬 상태를 확인한 후에만 적용됩니다."
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -12668,6 +12624,7 @@ msgstr "여기서 차단됨 — {}."
 msgid "Unblock all"
 msgstr "모두 차단 해제"
 
+#. runtime
 msgid "Point of the chain"
 msgstr "체인 포인트"
 
@@ -12680,14 +12637,18 @@ msgstr "포인트 저장"
 msgid "Choose a point file"
 msgstr "포인트 파일 선택"
 
+#. runtime
 msgid "Choose a point file .gszkr"
 msgstr ".gszkr 포인트 파일 선택"
 
 msgid "Do not ask"
 msgstr "요청하지 않기"
 
-msgid "Take new points from a program on this computer"
-msgstr "이 컴퓨터의 프로그램에서 새 포인트 받기"
+msgid "Take new points from an address you choose"
+msgstr "지정한 주소에서 새 포인트 받기"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "이 컴퓨터, 홈 네트워크 또는 인터넷. 제공하는 쪽에서 내 IP 주소를 볼 수 있습니다. 지갑은 모든 포인트를 직접 확인합니다."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "지갑은 모든 포인트를 직접 확인합니다. 세션을 나가거나 경로를 바꾸면 공유가 중지됩니다."
@@ -12704,68 +12665,90 @@ msgstr "포인트 확인 중…"
 msgid "Ask this source"
 msgstr "이 출처에 요청"
 
+#. runtime
 msgid "Asking the source…"
 msgstr "출처에 요청 중…"
 
+#. runtime
 msgid "Choose one readable .gszkr file."
 msgstr "읽을 수 있는 .gszkr 파일 하나를 선택하세요."
 
+#. runtime
 msgid "Could not read the file."
 msgstr "파일을 읽을 수 없습니다."
 
+#. runtime
 msgid "Could not save the point. Check free space."
 msgstr "포인트를 저장하지 못했습니다. 남은 공간을 확인하세요."
 
+#. runtime
 msgid "Could not save the setting. Check free space."
 msgstr "설정을 저장하지 못했습니다. 남은 공간을 확인하세요."
 
-msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
-msgstr "127.0.0.1과 1024~65535 사이의 포트를 입력하세요."
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "IP 주소 또는 사이트 이름과 1024~65535 사이의 포트를 입력하세요."
 
+#. runtime
 msgid "Import not confirmed. Check the point in use before trying again."
 msgstr "가져오기가 확인되지 않았습니다. 다시 시도하기 전에 사용 중인 포인트를 확인하세요."
 
+#. runtime
 msgid "Loading earlier headers to compare them with the point at block {}."
 msgstr "블록 {}의 포인트와 비교하기 위해 이전 헤더를 불러오는 중입니다."
 
+#. runtime
 msgid "Point in use: block {}"
 msgstr "사용 중인 포인트: 블록 {}"
 
+#. runtime
 msgid "The block of this point is dated later than the clock of this device. Check the time."
 msgstr "이 포인트의 블록 시간이 이 기기의 시계보다 늦습니다. 시간을 확인하세요."
 
+#. runtime
 msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
 msgstr "블록 {}의 포인트를 저장했습니다. 지갑 자체 헤더가 그 블록에 도달하면 사용하기 시작합니다."
 
+#. runtime
 msgid "The point did not pass the check."
 msgstr "포인트가 확인을 통과하지 못했습니다."
 
+#. runtime
 msgid "The point in use is not older."
 msgstr "사용 중인 포인트가 더 오래된 것이 아닙니다."
 
+#. runtime
 msgid "The point is not verified yet"
 msgstr "포인트가 아직 확인되지 않았습니다"
 
+#. runtime
 msgid "The points of this wallet cannot be read. Check access to the files."
 msgstr "이 지갑의 포인트를 읽을 수 없습니다. 파일 접근 권한을 확인하세요."
 
+#. runtime
 msgid "The source described another point than it sent."
 msgstr "출처가 설명한 포인트와 보낸 포인트가 다릅니다."
 
+#. runtime
 msgid "The source does not answer. The wallet will ask again."
 msgstr "출처가 응답하지 않습니다. 지갑이 다시 요청합니다."
 
+#. runtime
 msgid "This point belongs to another chain."
 msgstr "이 포인트는 다른 체인에 속합니다."
 
+#. runtime
 msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
 msgstr "이 포인트는 코인 총량을 증명하지 않습니다. 증명하는 base.gszkr을 선택하세요."
 
+#. runtime
 msgid "This point was made for an earlier version and is no longer accepted."
 msgstr "이 포인트는 이전 버전용이라 더 이상 받지 않습니다."
 
+#. runtime
 msgid "This wallet has no point of the chain yet. Choose a point file."
 msgstr "이 지갑에는 아직 체인 포인트가 없습니다. 포인트 파일을 선택하세요."
 
+#. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "이 지갑의 포인트를 읽을 때까지 기다리는 중입니다."

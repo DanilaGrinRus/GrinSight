@@ -30,6 +30,7 @@ pub mod market;
 pub mod mining;
 pub mod payment;
 pub mod peers;
+pub mod point;
 pub mod recognise;
 pub mod route;
 pub mod sale;

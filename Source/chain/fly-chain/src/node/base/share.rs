@@ -2,7 +2,7 @@
 //! giving out the point in force. Desktop, Mainnet and the direct route only.
 //! Nothing is asked and nothing is given out until the owner says so.
 use super::{
-    exchange::{self, Client, News, Served, Server},
+    exchange::{Client, News, Served, Server, Source},
     NotTaken,
 };
 use crate::{
@@ -51,14 +51,14 @@ pub(in crate::node) struct Exchange {
 }
 
 /// The saved source, if it is still one that can be named.
-fn saved(root: &Path) -> Option<SocketAddr> {
-    let bytes = read_whole(&root.join(SETTING), 64).ok()??;
-    exchange::source(std::str::from_utf8(&bytes).ok()?)
+fn saved(root: &Path) -> Option<Source> {
+    let bytes = read_whole(&root.join(SETTING), 300).ok()??;
+    Source::read(std::str::from_utf8(&bytes).ok()?)
 }
 
-fn save(root: &Path, source: Option<SocketAddr>) -> io::Result<()> {
+fn save(root: &Path, source: Option<&Source>) -> io::Result<()> {
     match source {
-        Some(addr) => store(root, SETTING, addr.to_string().as_bytes(), true),
+        Some(source) => store(root, SETTING, source.text().as_bytes(), true),
         None => match fs::remove_file(root.join(SETTING)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
@@ -126,7 +126,7 @@ impl Node {
     pub(in crate::node) fn tend_exchange(&mut self, now: Instant) {
         let force = self.active_boundary().map(|point| point.header().total_difficulty().to_num());
         let held = self.gpu_point.digests();
-        if let News::File(offer, file) = self.exchange.client.tick(now, force, held) {
+        if let News::File(offer, file) = self.exchange.client.tick(&self.route, now, force, held) {
             let described = Some((offer.height, offer.hash, offer.work));
             let result = self.gpu_point.offer(&file, described, &self.chain, clock_ms() / 1000);
             if let Err(NotTaken::Storage(error)) = &result {
@@ -172,15 +172,15 @@ impl Node {
     fn configure(&mut self, data: &Value) -> Result<(), &'static str> {
         if let Some(source) = data.get("receive_from") {
             let text = source.as_str().ok_or("configuration")?.trim();
-            let addr = if text.is_empty() {
+            let source = if text.is_empty() {
                 None
             } else if !Self::exchange_allowed(self.chain.net(), &self.route) {
                 return Err("configuration");
             } else {
-                Some(exchange::source(text).ok_or("point_source")?)
+                Some(Source::read(text).ok_or("point_source")?)
             };
-            save(&self.profile_root, addr).map_err(|_| "storage")?;
-            self.exchange.client.set(addr);
+            save(&self.profile_root, source.as_ref()).map_err(|_| "storage")?;
+            self.exchange.client.set(source);
         }
         if let Some(address) = data.get("keep_lan").and_then(Value::as_str) {
             if let Some((server, Mode::Lan(lease))) = &mut self.exchange.server {
@@ -235,7 +235,7 @@ impl Node {
             "source": if point.is_some() { "local" } else { "none" },
             "phase": error.unwrap_or(sharing.phase),
             "can_receive": Self::exchange_allowed(self.chain.net(), &self.route),
-            "receive_from": sharing.client.source().map(|addr| addr.to_string()),
+            "receive_from": sharing.client.source().map(Source::text),
             "receive_phase": sharing.client.phase,
             "point": self.gpu_point.report(&self.chain, clock_ms() / 1000),
             "archive": self.kernel_status().archive_height,
@@ -256,13 +256,15 @@ mod tests {
         let root = tempfile::tempdir()?;
         assert_eq!(saved(root.path()), None);
         save(root.path(), None)?;
-        let addr = exchange::source("127.0.0.1:19451");
-        save(root.path(), addr)?;
-        assert_eq!(saved(root.path()), addr);
-        assert_eq!(Exchange::open(root.path(), true).client.source(), addr);
+        for text in ["127.0.0.1:19451", "192.168.0.2:19451", "points.example.org:19451"] {
+            let source = Source::read(text);
+            save(root.path(), source.as_ref())?;
+            assert!(source.is_some() && saved(root.path()) == source);
+            assert_eq!(Exchange::open(root.path(), true).client.source(), source.as_ref());
+        }
         // Tor, a phone or another network: the setting stays and is not used
         assert_eq!(Exchange::open(root.path(), false).client.source(), None);
-        for bad in ["192.168.0.2:19451", "127.0.0.1:80", "\u{feff}127.0.0.1:19451", "x"] {
+        for bad in ["0.0.0.0:19451", "127.0.0.1:80", "\u{feff}127.0.0.1:19451", "x"] {
             fs::write(root.path().join(SETTING), bad)?;
             assert_eq!(saved(root.path()), None, "{bad}");
         }

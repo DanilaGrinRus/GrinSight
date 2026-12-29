@@ -481,7 +481,7 @@ impl Drop for HostChain {
 }
 
 // Lists of remote sources belong to versions 1 and 2 of the exchange, whose
-// points are no longer accepted. The one source of version 3 is this device
+// points are no longer accepted. Version 3 has one source, named by the owner
 // (`receive_from`); the chain worker checks the address itself.
 fn gszkr_request_allowed(request: &serde_json::Value) -> bool {
     use serde_json::Value;

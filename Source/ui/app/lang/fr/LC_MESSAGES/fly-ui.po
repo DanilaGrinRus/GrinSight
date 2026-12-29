@@ -9440,18 +9440,6 @@ msgstr "Points de preuve"
 msgid "Save all checkpoints"
 msgstr "Enregistrer tous les points"
 
-msgid "Save selectively"
-msgstr "Choisir les preuves"
-
-msgid "Save selected"
-msgstr "Enregistrer la sélection"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "Seules les données publiques vérifiées sont incluses. Chaque preuve a son propre fichier."
-
-msgid "Transaction kernel history"
-msgstr "Historique des noyaux de transaction"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "Noyaux de transaction"
@@ -9459,18 +9447,6 @@ msgstr "Noyaux de transaction"
 #. runtime
 msgid "Range proofs"
 msgstr "Preuves de plage"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "Pour importer un point, conservez ensemble les en-têtes et l’historique des noyaux."
-
-msgid "Choose block headers and kernel history"
-msgstr "Choisir les en-têtes et l’historique des noyaux"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "Deux fichiers sélectionnés. Après importation, ce portefeuille exigera l’historique des noyaux. Les anciens points sans historique ne fonctionneront plus."
-
-msgid "Verify and import checkpoint"
-msgstr "Vérifier et importer le point"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9480,6 @@ msgstr "La preuve de plage ne correspond pas à cette chaîne"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "La preuve de plage est antérieure à l’archive. Un historique continu est requis."
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "L’enregistrement sera possible après la vérification du point par le portefeuille."
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "Synchronisation en pause. Si vous reprenez maintenant, les nœuds Grin verront votre adresse IP pendant la vérification de Tor."
 
@@ -9525,6 +9498,7 @@ msgstr "Partager les points de contrôle"
 msgid "GSZKR checkpoints"
 msgstr "Points de contrôle GSZKR"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "Partage activé"
 
@@ -9539,9 +9513,6 @@ msgstr "Vérification de la disponibilité…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Le transfert de points de contrôle est réservé au Mainnet."
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "Seuls les points de contrôle intégrés sont acceptés. Le partage cesse à la fin de la session ou lors d’un changement de route."
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "Le partage de points de contrôle est indisponible via Tor."
@@ -9563,12 +9534,6 @@ msgstr "Un port d’écoute sera ouvert pour partager les points de contrôle pu
 
 msgid "Enable sharing"
 msgstr "Activer le partage"
-
-msgid "Active headers and kernels"
-msgstr "En-têtes et noyaux actifs"
-
-msgid "Last checked"
-msgstr "Dernière vérification"
 
 msgid "This session"
 msgstr "Cette session"
@@ -9835,15 +9800,6 @@ msgstr "Associer les contacts"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "Rouvrez le contact et vérifiez les deux adresses."
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "Seules les copies exactes du point de contrôle Mainnet intégré au bloc 4 149 868 sont acceptées. Pour le jeu complet, sélectionnez un fichier sur ordinateur ou les quatre sur Android."
-
-msgid "Choose a complete checkpoint"
-msgstr "Choisir un point de contrôle complet"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "Quatre fichiers sélectionnés. Après l’importation, ce portefeuille exigera l’historique des noyaux. Les preuves de plage seront appliquées après vérification de l’état local."
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -12668,6 +12624,7 @@ msgstr "Bloqués ici : {}."
 msgid "Unblock all"
 msgstr "Tout débloquer"
 
+#. runtime
 msgid "Point of the chain"
 msgstr "Point de la chaîne"
 
@@ -12680,14 +12637,18 @@ msgstr "Enregistrer le point"
 msgid "Choose a point file"
 msgstr "Choisir un fichier de point"
 
+#. runtime
 msgid "Choose a point file .gszkr"
 msgstr "Choisir un fichier de point .gszkr"
 
 msgid "Do not ask"
 msgstr "Ne plus demander"
 
-msgid "Take new points from a program on this computer"
-msgstr "Prendre les nouveaux points auprès d’un programme de cet ordinateur"
+msgid "Take new points from an address you choose"
+msgstr "Prendre les nouveaux points à l’adresse de votre choix"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Cet ordinateur, votre réseau domestique ou Internet. La source voit votre adresse IP. Le portefeuille vérifie lui-même chaque point."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Le portefeuille vérifie lui-même chaque point. Le partage s’arrête quand vous quittez la session ou changez de route."
@@ -12704,68 +12665,90 @@ msgstr "Vérification du point…"
 msgid "Ask this source"
 msgstr "Interroger cette source"
 
+#. runtime
 msgid "Asking the source…"
 msgstr "Interrogation de la source…"
 
+#. runtime
 msgid "Choose one readable .gszkr file."
 msgstr "Choisissez un fichier .gszkr lisible."
 
+#. runtime
 msgid "Could not read the file."
 msgstr "Impossible de lire le fichier."
 
+#. runtime
 msgid "Could not save the point. Check free space."
 msgstr "Impossible d’enregistrer le point. Vérifiez l’espace libre."
 
+#. runtime
 msgid "Could not save the setting. Check free space."
 msgstr "Impossible d’enregistrer le réglage. Vérifiez l’espace libre."
 
-msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
-msgstr "Indiquez 127.0.0.1 et un port de 1024 à 65535."
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "Indiquez une adresse IP ou un nom de site et un port de 1024 à 65535."
 
+#. runtime
 msgid "Import not confirmed. Check the point in use before trying again."
 msgstr "Importation non confirmée. Vérifiez le point utilisé avant de réessayer."
 
+#. runtime
 msgid "Loading earlier headers to compare them with the point at block {}."
 msgstr "Chargement d’en-têtes plus anciens pour les comparer au point du bloc {}."
 
+#. runtime
 msgid "Point in use: block {}"
 msgstr "Point utilisé : bloc {}"
 
+#. runtime
 msgid "The block of this point is dated later than the clock of this device. Check the time."
 msgstr "Le bloc de ce point est daté après l’heure de cet appareil. Vérifiez l’heure."
 
+#. runtime
 msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
 msgstr "Le point du bloc {} est enregistré. Le portefeuille l’utilisera quand ses propres en-têtes atteindront ce bloc."
 
+#. runtime
 msgid "The point did not pass the check."
 msgstr "Le point n’a pas passé la vérification."
 
+#. runtime
 msgid "The point in use is not older."
 msgstr "Le point utilisé n’est pas plus ancien."
 
+#. runtime
 msgid "The point is not verified yet"
 msgstr "Le point n’est pas encore vérifié"
 
+#. runtime
 msgid "The points of this wallet cannot be read. Check access to the files."
 msgstr "Les points de ce portefeuille sont illisibles. Vérifiez l’accès aux fichiers."
 
+#. runtime
 msgid "The source described another point than it sent."
 msgstr "La source a décrit un autre point que celui qu’elle a envoyé."
 
+#. runtime
 msgid "The source does not answer. The wallet will ask again."
 msgstr "La source ne répond pas. Le portefeuille redemandera."
 
+#. runtime
 msgid "This point belongs to another chain."
 msgstr "Ce point appartient à une autre chaîne."
 
+#. runtime
 msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
 msgstr "Ce point ne prouve pas la quantité de pièces. Choisissez le base.gszkr qui la prouve."
 
+#. runtime
 msgid "This point was made for an earlier version and is no longer accepted."
 msgstr "Ce point a été créé pour une version antérieure et n’est plus accepté."
 
+#. runtime
 msgid "This wallet has no point of the chain yet. Choose a point file."
 msgstr "Ce portefeuille n’a pas encore de point de la chaîne. Choisissez un fichier de point."
 
+#. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "En attente de lecture des points de ce portefeuille."

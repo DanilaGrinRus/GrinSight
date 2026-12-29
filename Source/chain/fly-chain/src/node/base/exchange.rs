@@ -6,12 +6,13 @@
 //!
 //! The description proves nothing. It only lets the wallet refuse or skip a
 //! file before reading it, and must later agree with the verified receipt.
+use crate::net::Route;
 use base_point::IMAGE;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream},
+    net::{IpAddr, SocketAddr, TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, TryRecvError},
@@ -99,12 +100,65 @@ impl Offer {
     }
 }
 
-/// The one source the owner may name: this very device, port 1024 or higher.
-/// A setting for a trial; other addresses need a decision of their own.
-pub(super) fn source(text: &str) -> Option<SocketAddr> {
-    let addr: SocketAddr = text.parse().ok()?;
-    let here = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
-    (here.contains(&addr.ip()) && addr.port() >= 1024 && addr.to_string() == text).then_some(addr)
+/// The one source the owner named: an address of this device, of the home
+/// network or of the internet, or a public name. Port 1024 or higher. Where a
+/// point came from proves nothing, so any source is as good as another.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Source(String);
+
+impl Source {
+    pub(super) fn read(text: &str) -> Option<Self> {
+        let text = text.to_ascii_lowercase();
+        let fits = match text.parse::<SocketAddr>() {
+            Ok(addr) => one_address(addr) && addr.to_string() == text,
+            Err(_) => text.rsplit_once(':').is_some_and(|(name, port)| {
+                public_name(name) && port.parse::<u16>().is_ok_and(|number| number >= 1024 && number.to_string() == port)
+            }),
+        };
+        fits.then_some(Self(text))
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.0
+    }
+
+    /// A name is looked up anew each time and leads to public addresses only.
+    fn connect(&self, route: &Route, within: Duration, stop: &AtomicBool) -> io::Result<TcpStream> {
+        let found = route.lookup(&self.0, None);
+        let until = after(within)?;
+        let mut failed = io::Error::from(io::ErrorKind::NotFound);
+        for (addr, waiting) in found.iter().zip((1..=found.len() as u32).rev()) {
+            if stop.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            // a silent address leaves time for the ones after it
+            let share = until.saturating_duration_since(Instant::now()).checked_div(waiting).unwrap_or_default();
+            match route.connect(addr, share) {
+                Ok(stream) => return Ok(stream),
+                Err(error) => failed = error,
+            }
+        }
+        Err(failed)
+    }
+}
+
+fn one_address(addr: SocketAddr) -> bool {
+    let ip = addr.ip();
+    addr.port() >= 1024 && ip == ip.to_canonical() && !ip.is_unspecified() && !ip.is_multicast()
+        && match addr {
+            SocketAddr::V4(v4) => !v4.ip().is_broadcast(),
+            SocketAddr::V6(v6) => v6.scope_id() == 0,
+        }
+}
+
+fn public_name(name: &str) -> bool {
+    let label = |part: &str| {
+        (1..=63).contains(&part.len()) && !part.starts_with('-') && !part.ends_with('-')
+            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    let last = name.rsplit('.').next().unwrap_or_default();
+    name.len() <= 253 && name.contains('.') && name.split('.').all(label)
+        && last != "onion" && last.bytes().any(|byte| byte.is_ascii_alphabetic())
 }
 
 fn left(until: Instant, stop: &AtomicBool) -> io::Result<Duration> {
@@ -160,13 +214,14 @@ type Received = Option<(Offer, Vec<u8>)>;
 
 /// `None` if the file is not wanted: then it is not read at all.
 fn fetch(
-    from: SocketAddr,
+    from: &Source,
+    route: &Route,
     wanted: impl Fn(&Offer) -> bool,
     limits: Limits,
     received: &AtomicU64,
     stop: &AtomicBool,
 ) -> Result<Received, Fault> {
-    let mut stream = TcpStream::connect_timeout(&from, limits.connect)?;
+    let mut stream = from.connect(route, limits.connect, stop)?;
     let until = after(limits.head)?;
     write_all(&mut stream, &REQUEST, until, stop)?;
     let mut head = [0; HEAD];
@@ -210,7 +265,7 @@ const REFUSED: usize = 32;
 /// Asks the named source from time to time. Without one it does nothing.
 #[derive(Default)]
 pub(super) struct Client {
-    source: Option<SocketAddr>,
+    source: Option<Source>,
     job: Option<(Receiver<Result<Received, Fault>>, Arc<AtomicBool>)>,
     next: Option<Instant>,
     broken: usize,
@@ -221,19 +276,19 @@ pub(super) struct Client {
 
 impl Client {
     /// Another source, or none, ends what is under way at once.
-    pub(super) fn set(&mut self, source: Option<SocketAddr>) {
+    pub(super) fn set(&mut self, source: Option<Source>) {
         if self.source == source {
             return;
         }
         self.cancel();
+        self.phase = if source.is_some() { "asking" } else { "" };
         self.source = source;
         self.next = None;
         self.broken = 0;
-        self.phase = if source.is_some() { "asking" } else { "" };
     }
 
-    pub(super) fn source(&self) -> Option<SocketAddr> {
-        self.source
+    pub(super) fn source(&self) -> Option<&Source> {
+        self.source.as_ref()
     }
 
     pub(super) fn received(&self) -> u64 {
@@ -251,8 +306,8 @@ impl Client {
     }
 
     /// `work` of the point in force, `held` the files that are here already.
-    pub(super) fn tick(&mut self, now: Instant, work: Option<u64>, held: Vec<[u8; 32]>) -> News {
-        let Some(source) = self.source else { return News::Nothing };
+    pub(super) fn tick(&mut self, route: &Route, now: Instant, work: Option<u64>, held: Vec<[u8; 32]>) -> News {
+        let Some(source) = self.source.clone() else { return News::Nothing };
         if let Some((inbox, _)) = &self.job {
             let result = match inbox.try_recv() {
                 Err(TryRecvError::Empty) => return News::Nothing,
@@ -297,9 +352,9 @@ impl Client {
         };
         let (send, inbox) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
-        let (halt, received) = (stop.clone(), self.received.clone());
+        let (halt, received, route) = (stop.clone(), self.received.clone(), route.clone());
         let started = thread::Builder::new().name("point-fetch".into()).spawn(move || {
-            let _ = send.send(fetch(source, wanted, LIMITS, &received, &halt));
+            let _ = send.send(fetch(&source, &route, wanted, LIMITS, &received, &halt));
         });
         if started.is_ok() {
             self.phase = "asking";

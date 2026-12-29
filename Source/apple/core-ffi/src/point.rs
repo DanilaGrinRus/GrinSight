@@ -4,7 +4,7 @@
 
 use crate::calls::{flag, text, Answer};
 use crate::place::path;
-use fly_ui_rules::coverage::Coverage;
+use fly_ui_rules::{coverage::Coverage, point::source};
 use serde_json::{json, Value};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
@@ -24,7 +24,7 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         "share" => share(args.get("answer").ok_or("bad_call")?).ok_or("unavailable"),
         // one address of this device and a port of its own, never "anywhere"
         "listen" => Ok(json!(endpoint(text(args, "text")?.trim()))),
-        "source" => Ok(json!(this_device(text(args, "text")?.trim()))),
+        "source" => Ok(json!(source(text(args, "text")?.trim()))),
         _ => Err("unknown_call"),
     }
 }
@@ -129,12 +129,6 @@ fn imported(args: &Value) -> Answer {
     Ok(json!({ "state": state, "height": number(said, "/height") }))
 }
 
-/// The one source a wallet may ask for points, as the chain worker reads it.
-fn this_device(raw: &str) -> bool {
-    raw.parse::<SocketAddr>().is_ok_and(|addr| addr.port() >= 1024 && addr.to_string() == raw
-        && [IpAddr::from([127, 0, 0, 1]), IpAddr::from([0, 0, 0, 0, 0, 0, 0, 1u16])].contains(&addr.ip()))
-}
-
 fn endpoint(raw: &str) -> bool {
     let Ok(addr) = raw.parse::<SocketAddr>() else { return false };
     let ip = addr.ip().to_canonical();
@@ -158,7 +152,7 @@ fn share(data: &Value) -> Option<Value> {
     // the address of this device on its own network, and nothing else
     let lan = field(data, "/lan_address").parse::<SocketAddr>().ok()
         .filter(|addr| matches!(addr.ip(), IpAddr::V4(ip) if ip.is_private()) && addr.port() >= 1024).map(|addr| addr.to_string());
-    let from = Some(field(data, "/receive_from")).filter(|from| this_device(from));
+    let from = Some(field(data, "/receive_from")).filter(|from| source(from));
     Some(json!({
         "main": main, "tor": tor, "serving": serving, "mode": mode, "phase": phase, "warns": !CALM.contains(&phase),
         "can_lan": !tor && main && flag(data, "can_lan"), "can_share": !tor && flag(data, "can_share"), "lan": lan,
@@ -229,14 +223,16 @@ mod tests {
         };
         let odd = state(json!({ "receive_from": "127.0.0.1:3000", "receive_phase": "private.example", "lan_address": "8.8.8.8:3000", "point": { "state": "private.example" } }));
         assert_eq!((&odd["phase"], &odd["news"], &odd["lan"], &odd["waits"]), (&json!("unknown"), &json!("unknown"), &Value::Null, &Value::Null));
-        assert_eq!(state(json!({ "receive_from": "8.8.8.8:3000", "receive_phase": "asking" }))["news"], Value::Null);
+        let outside = state(json!({ "receive_from": "points.example.org:3000", "receive_phase": "asking" }));
+        assert_eq!((&outside["from"], &outside["news"]), (&json!("points.example.org:3000"), &json!("asking")));
+        assert_eq!(state(json!({ "receive_from": "/home/me", "receive_phase": "asking" }))["news"], Value::Null);
         let tor = state(json!({ "tor": true, "lan_address": "192.168.1.5:3000" }));
         assert_eq!((&tor["can_share"], &tor["can_receive"]), (&json!(false), &json!(false)));
         assert_eq!(ask("point.share", json!({ "answer": { "main": true } })), Err("unavailable"));
         let open = |text: &str| ask("point.listen", json!({ "text": text }));
         assert_eq!((open("192.168.1.5:30444"), open("0.0.0.0:30444"), open("192.168.1.5:80")), (Ok(json!(true)), Ok(json!(false)), Ok(json!(false))));
         let from = |text: &str| ask("point.source", json!({ "text": text }));
-        assert_eq!((from("127.0.0.1:30444"), from("192.168.1.5:30444"), from("127.0.0.1:80")), (Ok(json!(true)), Ok(json!(false)), Ok(json!(false))));
+        assert_eq!((from("192.168.1.5:30444"), from(" 8.8.8.8:30444 "), from("127.0.0.1:80")), (Ok(json!(true)), Ok(json!(true)), Ok(json!(false))));
     }
 
     #[test]

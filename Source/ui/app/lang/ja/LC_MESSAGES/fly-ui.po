@@ -9440,18 +9440,6 @@ msgstr "証明のチェックポイント"
 msgid "Save all checkpoints"
 msgstr "すべてのポイントを保存"
 
-msgid "Save selectively"
-msgstr "保存する項目を選択"
-
-msgid "Save selected"
-msgstr "選択項目を保存"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "検証済みの公開データのみを含みます。各証明は別々のファイルに保存されます。"
-
-msgid "Transaction kernel history"
-msgstr "取引カーネルの履歴"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "取引カーネル"
@@ -9459,18 +9447,6 @@ msgstr "取引カーネル"
 #. runtime
 msgid "Range proofs"
 msgstr "範囲証明"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "読み込みにはブロックヘッダーとカーネル履歴の両方が必要です。"
-
-msgid "Choose block headers and kernel history"
-msgstr "ブロックヘッダーとカーネル履歴を選択"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "2つのファイルを選択しました。読み込み後はカーネル履歴が必須になり、履歴のない古いポイントは使えなくなります。"
-
-msgid "Verify and import checkpoint"
-msgstr "ポイントを検証して読み込む"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9480,6 @@ msgstr "範囲証明がこのチェーンと一致しません"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "範囲証明がアーカイブより古いため、連続した履歴が必要です。"
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "ウォレットがポイントを検証すると保存できるようになります。"
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "同期は一時停止中です。今すぐ再開すると、Tor の確認中に Grin ノードに IP アドレスが表示されます。"
 
@@ -9525,6 +9498,7 @@ msgstr "共有する"
 msgid "GSZKR checkpoints"
 msgstr "GSZKR チェックポイント"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "共有中"
 
@@ -9539,9 +9513,6 @@ msgstr "利用可能か確認中…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "チェックポイントの転送は Mainnet でのみ利用できます。"
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "内蔵のチェックポイントのみ利用できます。セッションを終了するか、経路を変更すると共有が停止します。"
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "Tor 経由ではチェックポイントを共有できません。"
@@ -9563,12 +9534,6 @@ msgstr "検証済みの公開チェックポイントを共有するために待
 
 msgid "Enable sharing"
 msgstr "共有を開始"
-
-msgid "Active headers and kernels"
-msgstr "使用中のヘッダーとカーネル"
-
-msgid "Last checked"
-msgstr "最終確認"
 
 msgid "This session"
 msgstr "今回のセッション"
@@ -9835,15 +9800,6 @@ msgstr "連絡先をリンク"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "連絡先を開き直し、両方のアドレスを確認してください。"
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "Mainnet のブロック 4 149 868 の内蔵チェックポイントと完全に一致するファイルのみ利用できます。一式を取り込むには、パソコンで 1 ファイル、Android で 4 ファイルすべてを選択してください。"
-
-msgid "Choose a complete checkpoint"
-msgstr "チェックポイント一式を選択"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "4ファイルを選択しました。インポート後は、このウォレットにカーネル履歴が必要になります。範囲証明はローカル状態の確認後にのみ適用されます。"
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -12668,6 +12624,7 @@ msgstr "ここでブロック中 — {}。"
 msgid "Unblock all"
 msgstr "すべてのブロックを解除"
 
+#. runtime
 msgid "Point of the chain"
 msgstr "チェーンのポイント"
 
@@ -12680,14 +12637,18 @@ msgstr "ポイントを保存"
 msgid "Choose a point file"
 msgstr "ポイントのファイルを選択"
 
+#. runtime
 msgid "Choose a point file .gszkr"
 msgstr "ポイントのファイル .gszkr を選択"
 
 msgid "Do not ask"
 msgstr "問い合わせない"
 
-msgid "Take new points from a program on this computer"
-msgstr "このコンピューター上のプログラムから新しいポイントを取得"
+msgid "Take new points from an address you choose"
+msgstr "指定したアドレスから新しいポイントを取得"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "このコンピューター、ホームネットワーク、またはインターネット。取得元にはあなたの IP アドレスが見えます。ウォレットはすべてのポイントを自分で検証します。"
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "ウォレットはすべてのポイントを自分で検証します。セッションを終了するか経路を変えると、共有は止まります。"
@@ -12704,68 +12665,90 @@ msgstr "ポイントを検証中…"
 msgid "Ask this source"
 msgstr "この取得元に問い合わせる"
 
+#. runtime
 msgid "Asking the source…"
 msgstr "取得元に問い合わせ中…"
 
+#. runtime
 msgid "Choose one readable .gszkr file."
 msgstr "読み取れる .gszkr ファイルを 1 つ選んでください。"
 
+#. runtime
 msgid "Could not read the file."
 msgstr "ファイルを読み取れませんでした。"
 
+#. runtime
 msgid "Could not save the point. Check free space."
 msgstr "ポイントを保存できませんでした。空き容量を確認してください。"
 
+#. runtime
 msgid "Could not save the setting. Check free space."
 msgstr "設定を保存できませんでした。空き容量を確認してください。"
 
-msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
-msgstr "127.0.0.1 と 1024～65535 のポートを入力してください。"
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "IP アドレスまたはサイト名と、1024～65535 のポートを入力してください。"
 
+#. runtime
 msgid "Import not confirmed. Check the point in use before trying again."
 msgstr "インポートを確認できませんでした。再試行の前に使用中のポイントを確認してください。"
 
+#. runtime
 msgid "Loading earlier headers to compare them with the point at block {}."
 msgstr "ブロック {} のポイントと照合するため、以前のヘッダーを読み込んでいます。"
 
+#. runtime
 msgid "Point in use: block {}"
 msgstr "使用中のポイント：ブロック {}"
 
+#. runtime
 msgid "The block of this point is dated later than the clock of this device. Check the time."
 msgstr "このポイントのブロックの日時は、この端末の時計より先です。時刻を確認してください。"
 
+#. runtime
 msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
 msgstr "ブロック {} のポイントを保存しました。ウォレット自身のヘッダーがそのブロックに達すると使用を始めます。"
 
+#. runtime
 msgid "The point did not pass the check."
 msgstr "ポイントは検証に合格しませんでした。"
 
+#. runtime
 msgid "The point in use is not older."
 msgstr "使用中のポイントのほうが古いわけではありません。"
 
+#. runtime
 msgid "The point is not verified yet"
 msgstr "ポイントはまだ検証されていません"
 
+#. runtime
 msgid "The points of this wallet cannot be read. Check access to the files."
 msgstr "このウォレットのポイントを読み取れません。ファイルへのアクセスを確認してください。"
 
+#. runtime
 msgid "The source described another point than it sent."
 msgstr "取得元が説明したポイントは、送られてきたものと違います。"
 
+#. runtime
 msgid "The source does not answer. The wallet will ask again."
 msgstr "取得元から応答がありません。ウォレットは後でもう一度問い合わせます。"
 
+#. runtime
 msgid "This point belongs to another chain."
 msgstr "このポイントは別のチェーンのものです。"
 
+#. runtime
 msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
 msgstr "このポイントはコイン総量を証明していません。証明している base.gszkr を選んでください。"
 
+#. runtime
 msgid "This point was made for an earlier version and is no longer accepted."
 msgstr "このポイントは以前のバージョン用で、もう受け付けられません。"
 
+#. runtime
 msgid "This wallet has no point of the chain yet. Choose a point file."
 msgstr "このウォレットにはまだチェーンのポイントがありません。ポイントのファイルを選んでください。"
 
+#. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "このウォレットのポイントを読み取るのを待っています。"

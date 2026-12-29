@@ -9440,18 +9440,6 @@ msgstr "证明检查点"
 msgid "Save all checkpoints"
 msgstr "保存所有检查点"
 
-msgid "Save selectively"
-msgstr "选择要保存的内容"
-
-msgid "Save selected"
-msgstr "保存所选"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "只包含已验证的公开数据。每个证明单独保存为一个文件。"
-
-msgid "Transaction kernel history"
-msgstr "交易内核历史"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "交易内核"
@@ -9459,18 +9447,6 @@ msgstr "交易内核"
 #. runtime
 msgid "Range proofs"
 msgstr "范围证明"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "导入检查点需要同时提供区块头和内核历史。"
-
-msgid "Choose block headers and kernel history"
-msgstr "选择区块头与内核历史"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "已选择两个文件。导入后钱包将需要内核历史，缺少该历史的旧检查点将不再可用。"
-
-msgid "Verify and import checkpoint"
-msgstr "验证并导入检查点"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9480,6 @@ msgstr "范围证明与此链不匹配"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "范围证明早于归档。需要连续的历史记录。"
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "钱包验证检查点后即可保存。"
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "同步已暂停。如果现在恢复同步，Grin 节点将在检查 Tor 期间看到您的 IP 地址。"
 
@@ -9525,6 +9498,7 @@ msgstr "共享检查点"
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 检查点"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "已开启共享"
 
@@ -9539,9 +9513,6 @@ msgstr "正在检查可用性…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "只能在 Mainnet 上传输检查点。"
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "仅接受内置检查点。结束会话或切换线路时将停止共享。"
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "无法通过 Tor 共享检查点。"
@@ -9563,12 +9534,6 @@ msgstr "将打开监听端口以共享已验证的公开检查点。其他设备
 
 msgid "Enable sharing"
 msgstr "开启共享"
-
-msgid "Active headers and kernels"
-msgstr "当前区块头和内核"
-
-msgid "Last checked"
-msgstr "上次检查"
 
 msgid "This session"
 msgstr "本次会话"
@@ -9835,15 +9800,6 @@ msgstr "关联联系人"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "仅接受与内置 Mainnet 第 4 149 868 区块检查点完全一致的副本。导入整套文件时，电脑上选择一个文件，Android 上选择全部四个文件。"
-
-msgid "Choose a complete checkpoint"
-msgstr "选择完整检查点"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "已选择四个文件。导入后，此钱包将要求提供内核历史。范围证明只会在核对本地状态后应用。"
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -12668,6 +12624,7 @@ msgstr "此处已屏蔽 — {}。"
 msgid "Unblock all"
 msgstr "全部解除屏蔽"
 
+#. runtime
 msgid "Point of the chain"
 msgstr "链上的点"
 
@@ -12680,14 +12637,18 @@ msgstr "保存该点"
 msgid "Choose a point file"
 msgstr "选择点文件"
 
+#. runtime
 msgid "Choose a point file .gszkr"
 msgstr "选择 .gszkr 点文件"
 
 msgid "Do not ask"
 msgstr "不再询问"
 
-msgid "Take new points from a program on this computer"
-msgstr "从本机上的程序获取新的点"
+msgid "Take new points from an address you choose"
+msgstr "从您指定的地址获取新的点"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "本机、本地网络或互联网。来源会看到您的 IP 地址。钱包会自行验证每个点。"
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "钱包会自行检查每个点。退出会话或更换路由后，分享即停止。"
@@ -12704,68 +12665,90 @@ msgstr "正在检查该点…"
 msgid "Ask this source"
 msgstr "询问此来源"
 
+#. runtime
 msgid "Asking the source…"
 msgstr "正在询问来源…"
 
+#. runtime
 msgid "Choose one readable .gszkr file."
 msgstr "请选择一个可读取的 .gszkr 文件。"
 
+#. runtime
 msgid "Could not read the file."
 msgstr "无法读取该文件。"
 
+#. runtime
 msgid "Could not save the point. Check free space."
 msgstr "无法保存该点。请检查可用空间。"
 
+#. runtime
 msgid "Could not save the setting. Check free space."
 msgstr "无法保存设置。请检查可用空间。"
 
-msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
-msgstr "请输入 127.0.0.1 和 1024 到 65535 之间的端口。"
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "请输入 IP 地址或网站名称，以及 1024 到 65535 之间的端口。"
 
+#. runtime
 msgid "Import not confirmed. Check the point in use before trying again."
 msgstr "导入未得到确认。重试前请检查正在使用的点。"
 
+#. runtime
 msgid "Loading earlier headers to compare them with the point at block {}."
 msgstr "正在加载更早的区块头，以便与区块 {} 处的点比对。"
 
+#. runtime
 msgid "Point in use: block {}"
 msgstr "正在使用的点：区块 {}"
 
+#. runtime
 msgid "The block of this point is dated later than the clock of this device. Check the time."
 msgstr "该点所在区块的时间晚于本设备的时钟。请检查时间。"
 
+#. runtime
 msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
 msgstr "区块 {} 处的点已保存。钱包自己的区块头到达该区块后就会开始使用它。"
 
+#. runtime
 msgid "The point did not pass the check."
 msgstr "该点未通过检查。"
 
+#. runtime
 msgid "The point in use is not older."
 msgstr "正在使用的点并不更旧。"
 
+#. runtime
 msgid "The point is not verified yet"
 msgstr "该点尚未通过验证"
 
+#. runtime
 msgid "The points of this wallet cannot be read. Check access to the files."
 msgstr "无法读取此钱包的点。请检查文件访问权限。"
 
+#. runtime
 msgid "The source described another point than it sent."
 msgstr "来源描述的点与发来的点不一致。"
 
+#. runtime
 msgid "The source does not answer. The wallet will ask again."
 msgstr "来源没有响应。钱包稍后会再次询问。"
 
+#. runtime
 msgid "This point belongs to another chain."
 msgstr "该点属于另一条链。"
 
+#. runtime
 msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
 msgstr "该点没有证明币的总量。请选择包含此证明的 base.gszkr。"
 
+#. runtime
 msgid "This point was made for an earlier version and is no longer accepted."
 msgstr "该点是为早期版本制作的，已不再接受。"
 
+#. runtime
 msgid "This wallet has no point of the chain yet. Choose a point file."
 msgstr "此钱包还没有链上的点。请选择点文件。"
 
+#. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "正在等待读取此钱包的点。"

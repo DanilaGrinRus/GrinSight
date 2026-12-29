@@ -9440,18 +9440,6 @@ msgstr "Kanıt denetim noktaları"
 msgid "Save all checkpoints"
 msgstr "Tüm denetim noktalarını kaydet"
 
-msgid "Save selectively"
-msgstr "Seçerek kaydet"
-
-msgid "Save selected"
-msgstr "Seçilenleri kaydet"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "Yalnızca doğrulanmış, herkese açık dosyalar eklenir. Her kanıt ayrı bir dosyadır."
-
-msgid "Transaction kernel history"
-msgstr "İşlem çekirdeği geçmişi"
-
 #. runtime
 msgid "Transaction kernels"
 msgstr "İşlem çekirdekleri"
@@ -9459,18 +9447,6 @@ msgstr "İşlem çekirdekleri"
 #. runtime
 msgid "Range proofs"
 msgstr "Aralık kanıtları"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "Denetim noktasını içe aktarmak için blok başlıkları ile çekirdek geçmişini bir arada tutun."
-
-msgid "Choose block headers and kernel history"
-msgstr "Blok başlıklarını ve çekirdek geçmişini seç"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "İki dosya seçildi. İçe aktarmadan sonra bu cüzdan çekirdek geçmişini zorunlu tutacak. Bu geçmişi içermeyen eski denetim noktaları artık çalışmayacak."
-
-msgid "Verify and import checkpoint"
-msgstr "Denetim noktasını doğrula ve içe aktar"
 
 #. runtime
 msgid "Blocks after checkpoint"
@@ -9504,9 +9480,6 @@ msgstr "Aralık kanıtı bu zincirle eşleşmiyor"
 msgid "The range proof predates the archive. A continuous history is required."
 msgstr "Aralık kanıtı arşivden eski. Kesintisiz bir geçmiş gerekiyor."
 
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "Cüzdan bir denetim noktasını doğruladıktan sonra kaydedebilirsiniz."
-
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "Eşitleme duraklatıldı. Şimdi sürdürürseniz Tor denetimi sırasında Grin düğümleri IP adresinizi görür."
 
@@ -9525,6 +9498,7 @@ msgstr "Denetim noktalarını paylaş"
 msgid "GSZKR checkpoints"
 msgstr "GSZKR denetim noktaları"
 
+#. runtime
 msgid "Sharing is on"
 msgstr "Paylaşım açık"
 
@@ -9539,9 +9513,6 @@ msgstr "Kullanılabilirlik denetleniyor…"
 
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Denetim noktası aktarımı yalnızca Mainnet ağında kullanılabilir."
-
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "Yalnızca yerleşik denetim noktaları kabul edilir. Oturumdan çıktığınızda veya yolu değiştirdiğinizde paylaşım durur."
 
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "Denetim noktaları Tor üzerinden paylaşılamaz."
@@ -9563,12 +9534,6 @@ msgstr "Doğrulanmış, herkese açık denetim noktalarını paylaşmak için ge
 
 msgid "Enable sharing"
 msgstr "Paylaşımı aç"
-
-msgid "Active headers and kernels"
-msgstr "Etkin blok başlıkları ve çekirdekler"
-
-msgid "Last checked"
-msgstr "Son denetim"
 
 msgid "This session"
 msgstr "Bu oturum"
@@ -9835,15 +9800,6 @@ msgstr "Kişileri bağla"
 #. runtime
 msgid "Reopen the contact and check both addresses."
 msgstr "Kişiyi yeniden açıp iki adresi de kontrol edin."
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "Yalnızca Mainnet ağının 4 149 868 numaralı bloğundaki yerleşik denetim noktasının birebir kopyaları kabul edilir. Setin tamamı için bilgisayarda bir dosya, Android’de dört dosyanın hepsini seçin."
-
-msgid "Choose a complete checkpoint"
-msgstr "Eksiksiz bir denetim noktası seç"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "Dört dosya seçildi. İçe aktarmadan sonra bu cüzdan çekirdek geçmişini zorunlu tutacak. Aralık kanıtları ancak bu cihazdaki durum denetlendikten sonra uygulanır."
 
 #. runtime
 msgid "Select one file from the complete set"
@@ -12668,6 +12624,7 @@ msgstr "Burada engellenen — {}."
 msgid "Unblock all"
 msgstr "Tüm engelleri kaldır"
 
+#. runtime
 msgid "Point of the chain"
 msgstr "Zincir noktası"
 
@@ -12680,14 +12637,18 @@ msgstr "Noktayı kaydet"
 msgid "Choose a point file"
 msgstr "Nokta dosyası seç"
 
+#. runtime
 msgid "Choose a point file .gszkr"
 msgstr ".gszkr nokta dosyası seç"
 
 msgid "Do not ask"
 msgstr "Sorma"
 
-msgid "Take new points from a program on this computer"
-msgstr "Yeni noktaları bu bilgisayardaki bir programdan al"
+msgid "Take new points from an address you choose"
+msgstr "Yeni noktaları seçtiğiniz adresten al"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Bu bilgisayar, ev ağınız veya internet. Kaynak IP adresinizi görür. Cüzdan her noktayı kendisi denetler."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Cüzdan her noktayı kendisi denetler. Oturumdan çıktığınızda veya yolu değiştirdiğinizde paylaşım durur."
@@ -12704,68 +12665,90 @@ msgstr "Nokta denetleniyor…"
 msgid "Ask this source"
 msgstr "Bu kaynağa sor"
 
+#. runtime
 msgid "Asking the source…"
 msgstr "Kaynağa soruluyor…"
 
+#. runtime
 msgid "Choose one readable .gszkr file."
 msgstr "Okunabilir bir .gszkr dosyası seçin."
 
+#. runtime
 msgid "Could not read the file."
 msgstr "Dosya okunamadı."
 
+#. runtime
 msgid "Could not save the point. Check free space."
 msgstr "Nokta kaydedilemedi. Boş alanı denetleyin."
 
+#. runtime
 msgid "Could not save the setting. Check free space."
 msgstr "Ayar kaydedilemedi. Boş alanı denetleyin."
 
-msgid "Enter 127.0.0.1 and a port from 1024 to 65535."
-msgstr "127.0.0.1 ve 1024–65535 arasında bir port girin."
+#. runtime
+msgid "Enter an IP address or a site name, and a port from 1024 to 65535."
+msgstr "Bir IP adresi veya site adı ve 1024–65535 arasında bir port girin."
 
+#. runtime
 msgid "Import not confirmed. Check the point in use before trying again."
 msgstr "İçe aktarma doğrulanmadı. Yeniden denemeden önce kullanılan noktayı denetleyin."
 
+#. runtime
 msgid "Loading earlier headers to compare them with the point at block {}."
 msgstr "{} bloğundaki noktayla karşılaştırmak için önceki başlıklar yükleniyor."
 
+#. runtime
 msgid "Point in use: block {}"
 msgstr "Kullanılan nokta: {} bloğu"
 
+#. runtime
 msgid "The block of this point is dated later than the clock of this device. Check the time."
 msgstr "Bu noktanın bloğu, bu cihazın saatinden daha ileri tarihli. Saati denetleyin."
 
+#. runtime
 msgid "The point at block {} is saved. The wallet starts to use it when its own headers reach that block."
 msgstr "{} bloğundaki nokta kaydedildi. Cüzdan, kendi başlıkları bu bloğa ulaşınca onu kullanmaya başlar."
 
+#. runtime
 msgid "The point did not pass the check."
 msgstr "Nokta denetimden geçmedi."
 
+#. runtime
 msgid "The point in use is not older."
 msgstr "Kullanılan nokta daha eski değil."
 
+#. runtime
 msgid "The point is not verified yet"
 msgstr "Nokta henüz doğrulanmadı"
 
+#. runtime
 msgid "The points of this wallet cannot be read. Check access to the files."
 msgstr "Bu cüzdanın noktaları okunamıyor. Dosya erişimini denetleyin."
 
+#. runtime
 msgid "The source described another point than it sent."
 msgstr "Kaynak, gönderdiğinden farklı bir noktayı tanımladı."
 
+#. runtime
 msgid "The source does not answer. The wallet will ask again."
 msgstr "Kaynak yanıt vermiyor. Cüzdan yeniden soracak."
 
+#. runtime
 msgid "This point belongs to another chain."
 msgstr "Bu nokta başka bir zincire ait."
 
+#. runtime
 msgid "This point does not prove the amount of coins. Choose the base.gszkr that does."
 msgstr "Bu nokta coin miktarını kanıtlamıyor. Kanıtlayan base.gszkr dosyasını seçin."
 
+#. runtime
 msgid "This point was made for an earlier version and is no longer accepted."
 msgstr "Bu nokta önceki bir sürüm için yapıldı ve artık kabul edilmiyor."
 
+#. runtime
 msgid "This wallet has no point of the chain yet. Choose a point file."
 msgstr "Bu cüzdanın henüz zincir noktası yok. Bir nokta dosyası seçin."
 
+#. runtime
 msgid "Waiting to read the points of this wallet."
 msgstr "Bu cüzdanın noktalarının okunması bekleniyor."

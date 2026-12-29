@@ -30,14 +30,6 @@ fn endpoint(raw: &str) -> bool {
         && !matches!(ip, IpAddr::V4(v) if v.is_broadcast())
 }
 
-/// The one source a wallet may ask, as the chain worker reads it.
-fn this_device(raw: &str) -> bool {
-    raw.parse::<SocketAddr>().is_ok_and(|addr| {
-        addr.port() >= 1024 && addr.to_string() == raw
-            && [IpAddr::from([127, 0, 0, 1]), IpAddr::from([0, 0, 0, 0, 0, 0, 0, 1u16])].contains(&addr.ip())
-    })
-}
-
 fn configure(mode: i32, listen: &str, tor: bool, share: bool) -> Result<Value, &'static str> {
     let addr = listen.trim();
     match mode {
@@ -105,7 +97,7 @@ fn phase(code: &str) -> (&'static str, bool) {
         "lan_failed" => (tr("No private IPv4 address or free local port. Check your network.", "Нет частного IPv4 или свободного порта. Проверьте сеть."), true),
         "network" => (tr("Transfer interrupted. Check the connection.", "Обмен прервался. Проверьте соединение."), true),
         "configuration" => (tr("Check the route, addresses and ports.", "Проверьте маршрут, адреса и порты."), true),
-        "point_source" => (tr("Enter 127.0.0.1 and a port from 1024 to 65535.", "Укажите 127.0.0.1 и порт от 1024 до 65535."), true),
+        "point_source" => (tr("Enter an IP address or a site name, and a port from 1024 to 65535.", "Укажите IP-адрес или имя сайта и порт от 1024 до 65535."), true),
         "storage" => (tr("Could not save the setting. Check free space.", "Не удалось сохранить настройку. Проверьте свободное место."), true),
         _ => (tr("Status unavailable", "Статус недоступен"), true),
     }
@@ -337,7 +329,7 @@ pub(super) fn wire(app: &App) {
         if !ui.get_available() || !ui.get_main() || !(from.is_empty() || ui.get_can_receive()) {
             return;
         }
-        if !from.is_empty() && !this_device(from) {
+        if !from.is_empty() && !fly_ui_rules::point::source(from) {
             return ui.set_error(phase("point_source").0.into());
         }
         request(&app, json!({"action":"gszkr","receive_from":from}));
@@ -375,14 +367,6 @@ mod tests {
         assert!(point_words("in_force", Some(4169700)).0.contains("4 169 700"));
         assert!(!point_words("private.example", None).0.contains("private"));
         assert_eq!(point_words("point_refused", None).1, 2);
-    }
-
-    #[test]
-    fn only_this_device_can_be_asked_for_a_point() {
-        assert!(this_device("127.0.0.1:19451") && this_device("[::1]:1024"));
-        for bad in ["127.0.0.1", "127.0.0.1:80", "127.0.0.2:2000", "192.168.0.2:2000", "localhost:2000", "[::ffff:127.0.0.1]:2000"] {
-            assert!(!this_device(bad), "{bad}");
-        }
     }
 
     #[test]

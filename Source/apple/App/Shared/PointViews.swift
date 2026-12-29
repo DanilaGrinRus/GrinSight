@@ -34,7 +34,7 @@ extension Say {
         case "lan_failed": return L("No private IPv4 address or free local port. Check your network.")
         case "network": return L("Transfer interrupted. Check the connection.")
         case "configuration": return L("Check the route, addresses and ports.")
-        case "point_source": return L("Enter 127.0.0.1 and a port from 1024 to 65535.")
+        case "point_source": return L("Enter an IP address or a site name, and a port from 1024 to 65535.")
         case "storage": return L("Could not save the setting. Check free space.")
         default: return L("Status unavailable")
         }
@@ -253,7 +253,8 @@ private struct SharePoints: View {
             }
             if let news = state.news { Hint(Say.point(news, state.height)) }
         } else {
-            TextField(L("Take new points from a program on this computer"), text: $from, prompt: Text(verbatim: "127.0.0.1:port")).textFieldStyle(.roundedBorder)
+            TextField(L("Take new points from an address you choose"), text: $from, prompt: Text(verbatim: "IP:port")).textFieldStyle(.roundedBorder)
+            Hint(L("This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."))
             WorkButton(L("Ask this source"), prominent: false) {
                 let source = from.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard Rules.isPointSource(source) else { return error = Say.share("point_source") }

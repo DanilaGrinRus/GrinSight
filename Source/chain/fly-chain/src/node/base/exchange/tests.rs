@@ -1,10 +1,15 @@
 use super::*;
+use std::net::Ipv4Addr;
 
 const QUICK: Limits =
     Limits { connect: Duration::from_secs(2), head: Duration::from_millis(600), file: Duration::from_millis(900) };
 
 fn here() -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, 0))
+}
+
+fn at(addr: SocketAddr) -> Source {
+    Source::read(&addr.to_string()).unwrap()
 }
 
 fn told(length: usize, file: &[u8]) -> Offer {
@@ -32,7 +37,7 @@ fn answers(pieces: Vec<Vec<u8>>, pause: Duration) -> (SocketAddr, JoinHandle<Vec
 
 fn ask(from: SocketAddr, wanted: bool) -> (Result<Received, Fault>, u64) {
     let received = AtomicU64::new(0);
-    let result = fetch(from, |_| wanted, QUICK, &received, &AtomicBool::new(false));
+    let result = fetch(&at(from), &Route::Native, |_| wanted, QUICK, &received, &AtomicBool::new(false));
     (result, received.into_inner())
 }
 
@@ -115,21 +120,37 @@ fn a_cut_a_silence_and_a_drip_end_in_time_and_are_worth_another_try() {
 }
 
 #[test]
-fn only_this_device_can_be_named_as_the_source() {
-    for good in ["127.0.0.1:1024", "127.0.0.1:19451", "[::1]:65535"] {
-        assert_eq!(source(good).map(|addr| addr.to_string()).as_deref(), Some(good));
+fn a_source_is_one_address_or_one_public_name() {
+    for good in ["127.0.0.1:1024", "[::1]:65535", "192.168.1.5:2000", "8.8.8.8:19451", "[2001:db8::7]:19451",
+        "points.example.org:19451", "xn--e1afmkfd.xn--p1ai:2000"] {
+        assert_eq!(Source::read(good).as_ref().map(Source::text), Some(good));
     }
-    for bad in ["", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:1023", "127.0.0.1:65536", "127.0.0.2:2000", "0.0.0.0:2000",
-        "192.168.1.5:2000", "[::]:2000", "[::ffff:127.0.0.1]:2000", "localhost:2000", "127.1:2000", " 127.0.0.1:2000",
-        "127.0.0.1:2000,127.0.0.1:2001", "http://127.0.0.1:2000", "127.0.0.1:02000"] {
-        assert_eq!(source(bad), None, "{bad}");
+    assert_eq!(Source::read("Points.Example.ORG:19451"), Source::read("points.example.org:19451"));
+    for bad in ["", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:1023", "127.0.0.1:65536", "0.0.0.0:2000", "[::]:2000",
+        "224.0.0.1:2000", "255.255.255.255:2000", "[ff02::1]:2000", "[fe80::1%3]:2000", "[::ffff:127.0.0.1]:2000",
+        "localhost:2000", "127.1:2000", " 127.0.0.1:2000", "127.0.0.1:2000,127.0.0.1:2001", "http://127.0.0.1:2000",
+        "127.0.0.1:02000", "points.example.org", "points.example.org:80", "points.example.org:+2000", "points..org:2000",
+        "-a.org:2000", "a_b.org:2000", "user@a.org:2000", "a.org/x:2000", "invalid.onion:2000", "точка.рф:2000"] {
+        assert_eq!(Source::read(bad), None, "{bad}");
     }
+    let long = format!("{}org:2000", "a.".repeat(130));
+    assert_eq!(Source::read(&long), None);
+}
+
+#[test]
+fn a_stopped_request_opens_no_connection() {
+    let listener = TcpListener::bind(here()).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let from = at(listener.local_addr().unwrap());
+    let error = from.connect(&Route::Native, QUICK.connect, &AtomicBool::new(true)).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(listener.accept().is_err());
 }
 
 fn wait(client: &mut Client, now: Instant, work: Option<u64>, held: &[[u8; 32]]) -> News {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        let news = client.tick(now, work, held.to_vec());
+        let news = client.tick(&Route::Native, now, work, held.to_vec());
         if matches!(news, News::File(..)) || client.job.is_none() {
             return news;
         }
@@ -142,20 +163,20 @@ fn wait(client: &mut Client, now: Instant, work: Option<u64>, held: &[[u8; 32]])
 fn the_client_asks_only_the_named_source_and_not_too_often() {
     let mut client = Client::default();
     let now = Instant::now();
-    assert!(matches!(client.tick(now, None, Vec::new()), News::Nothing));
+    assert!(matches!(client.tick(&Route::Native, now, None, Vec::new()), News::Nothing));
     assert!(client.job.is_none(), "nobody is asked without a source");
 
     let server = Server::open(here(), |_, _| true).unwrap();
     let file = vec![3; 5_000];
     let digest = <[u8; 32]>::from(Sha256::digest(&file));
-    client.set(Some(server.address()));
+    client.set(Some(at(server.address())));
     // nothing to give yet: closed without a word, again after 10 s, 60 s, 10 min
     for pause in [10, 60, 600, 600] {
         client.next = None;
         assert!(matches!(wait(&mut client, now, None, &[]), News::Nothing));
         assert_eq!((client.phase, client.next), ("broken", now.checked_add(Duration::from_secs(pause))));
     }
-    assert!(matches!(client.tick(now, None, Vec::new()), News::Nothing));
+    assert!(matches!(client.tick(&Route::Native, now, None, Vec::new()), News::Nothing));
     assert!(client.job.is_none());
 
     server.put(Some(Served::new(8, [1; 32], 50, file.clone()).unwrap()));
@@ -179,10 +200,10 @@ fn the_client_asks_only_the_named_source_and_not_too_often() {
     }
     // taking the source away ends everything
     client.next = None;
-    let _ = client.tick(now, None, Vec::new());
+    let _ = client.tick(&Route::Native, now, None, Vec::new());
     client.set(None);
     assert!(client.job.is_none() && client.source().is_none());
-    assert!(matches!(client.tick(now, None, Vec::new()), News::Nothing));
+    assert!(matches!(client.tick(&Route::Native, now, None, Vec::new()), News::Nothing));
     assert!(client.job.is_none());
 }
 

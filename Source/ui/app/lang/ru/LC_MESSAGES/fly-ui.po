@@ -4734,41 +4734,14 @@ msgstr "Точки доказательств"
 msgid "Save all checkpoints"
 msgstr "Сохранить все точки"
 
-msgid "Save selectively"
-msgstr "Сохранить выборочно"
-
-msgid "Save selected"
-msgstr "Сохранить выбранное"
-
-msgid "Only verified public files are included. Each proof is a separate file."
-msgstr "Сохраняются только проверенные публичные данные. Для каждого доказательства создаётся отдельный файл."
-
 msgid "Block headers"
 msgstr "Заголовки блоков"
-
-msgid "Transaction kernel history"
-msgstr "История ядер транзакций"
 
 msgid "Transaction kernels"
 msgstr "Ядра транзакций"
 
 msgid "Range proofs"
 msgstr "Доказательства диапазонов"
-
-msgid "To import a checkpoint, keep block headers and kernel history together."
-msgstr "Для загрузки точки понадобятся оба файла — заголовки блоков и история ядер."
-
-msgid "Choose block headers and kernel history"
-msgstr "Выбрать заголовки блоков и историю ядер"
-
-msgid "Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work."
-msgstr "Выбрано два файла. После загрузки кошельку потребуется история ядер. Старые точки без неё больше не подойдут."
-
-msgid "Verify and import checkpoint"
-msgstr "Проверить и загрузить точку"
-
-msgid "Saving will be available after the wallet verifies a checkpoint."
-msgstr "Сохранение станет доступно, когда кошелёк проверит точку."
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "Синхронизация приостановлена. Если продолжить сейчас, во время проверки Tor узлы Grin увидят ваш IP-адрес."
@@ -4803,9 +4776,6 @@ msgstr "Проверяем доступность…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Обмен точками доступен только в основной сети Mainnet."
 
-msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
-msgstr "Кошелёк принимает только встроенные точки. Раздача остановится при выходе или смене маршрута."
-
 msgid "Checkpoint sharing is unavailable over Tor."
 msgstr "Через Tor раздача точек недоступна."
 
@@ -4832,12 +4802,6 @@ msgstr "Архив"
 
 msgid "Tip"
 msgstr "Вершина"
-
-msgid "Active headers and kernels"
-msgstr "Заголовки и ядра"
-
-msgid "Last checked"
-msgstr "Последняя проверка"
 
 msgid "This session"
 msgstr "За сеанс"
@@ -5018,15 +4982,6 @@ msgstr "Объединить контакты"
 
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."
-
-msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
-msgstr "Подходят только точные копии встроенной точки Mainnet на блоке 4 149 868. Для полного комплекта выберите один файл на компьютере или все четыре на Android."
-
-msgid "Choose a complete checkpoint"
-msgstr "Выбрать полный комплект точки"
-
-msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
-msgstr "Выбраны четыре файла. После импорта этому кошельку потребуется история ядер. Доказательства диапазонов применяются после сверки с локальными данными."
 
 msgid "Profile transfer file"
 msgstr "Файл переноса"
@@ -6674,8 +6629,11 @@ msgstr "Выбрать файл точки"
 msgid "Do not ask"
 msgstr "Не спрашивать"
 
-msgid "Take new points from a program on this computer"
-msgstr "Брать новые точки у программы на этом компьютере"
+msgid "Take new points from an address you choose"
+msgstr "Брать новые точки по указанному адресу"
+
+msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Этот компьютер, домашняя сеть или интернет. Источник увидит ваш IP-адрес. Каждую точку кошелёк проверяет сам."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Кошелёк проверяет каждую точку сам. Раздача остановится, когда вы выйдете из сеанса или смените маршрут."

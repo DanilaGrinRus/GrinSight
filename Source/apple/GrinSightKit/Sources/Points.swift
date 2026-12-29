@@ -134,7 +134,7 @@ extension Wallet {
         return TakenPoint(state: state, height: taken["height"].uint)
     }
 
-    /// The one program on this computer to ask for newer points; `nil`: none.
+    /// The one address to ask for newer points; `nil`: none.
     public func receivePoints(from source: String?) async throws -> PointShare {
         let request: JSONValue = ["action": "gszkr", "receive_from": .string(source ?? "")]
         return PointShare(try Rules.call("point.share", ["answer": try await control(request)]))
