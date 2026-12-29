@@ -73,7 +73,7 @@ foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair
             Assert-PreparedPortable $runtime
         }
         if ($mode.StartsWith('--verify-checkpoint main') -and
-            $answer.GetAwaiter().GetResult() -notmatch 'GSHP1 sample verified: height=4115520 hash=000622ed34fb7c40c407c79d70b27bcf5841d1c2893da88c191779b7b4761482 samples=420') {
+            $answer.GetAwaiter().GetResult() -notmatch 'GSHP1 sample verified: height=4166640 hash=0006bbfaf288dad4a675451906428556f709c271c39195bd7be76efcc15aae4f samples=420') {
             throw 'The portable verifier did not return the expected Mainnet checkpoint'
         }
     } finally {$proc.Dispose()}

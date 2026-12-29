@@ -38,7 +38,7 @@ def check(provider, chain, fixtures, work):
     shutil.copyfile(fixtures / "main.json", point)
     shutil.copyfile(fixtures / "main.history", proof)
     record = json.loads(point.read_bytes())
-    require(record["height"] == 4115520, "unexpected mainnet fixture")
+    require(record["height"] == 4166640, "unexpected mainnet fixture")
     original_digests = [hashlib.sha256(p.read_bytes()).digest() for p in (point, proof)]
 
     # The provider exercises checkpoint::check and proof::check_for for this

@@ -39,8 +39,8 @@ fn the_starting_point_of_mainnet_and_its_history() {
 
 /// K202 on mainnet: a point the wallet makes from a chain that began at the
 /// program's point carries that point, and the proof of history holds for
-/// it; the real headers 4,115,500-4,115,600 were read from a synced node on
-/// 26.11.2026 (`after-point.sh`).
+/// it; the real headers 4,166,620-4,166,720 were checked from genesis on
+/// 29.12.2026 (`examples/make_history.rs`).
 #[test]
 fn a_point_made_above_the_starting_point_of_mainnet_keeps_its_proof() {
     use fly_chain_headers::chain::HeaderChain;
@@ -54,7 +54,7 @@ fn a_point_made_above_the_starting_point_of_mainnet_keeps_its_proof() {
         headers.push(read_header(&raw[at + 2..at + 2 + size]).unwrap());
         at += 2 + size;
     }
-    assert_eq!((headers.first().unwrap().height, headers.last().unwrap().height), (4_115_500, 4_115_600));
+    assert_eq!((headers.first().unwrap().height, headers.last().unwrap().height), (4_166_620, 4_166_720));
     let record = baked_point(Net::Main).unwrap().record;
     let start = checkpoint::check(record, Net::Main).unwrap();
     assert_eq!(fly_chain_headers::hash_bytes(&headers[20]), start.hash(), "the file has the very point");
@@ -63,8 +63,8 @@ fn a_point_made_above_the_starting_point_of_mainnet_keeps_its_proof() {
     std::fs::create_dir_all(&dir).unwrap();
     let (mut chain, _) = HeaderChain::open(&dir, Net::Main, record).unwrap();
     chain.offer(&headers[21..], u64::MAX / 2).unwrap();
-    assert_eq!(chain.tip().height, 4_115_600);
-    let own = checkpoint::check(&chain.record_at(4_115_590, 1).unwrap().unwrap(), Net::Main).unwrap();
+    assert_eq!(chain.tip().height, 4_166_720);
+    let own = checkpoint::check(&chain.record_at(4_166_710, 1).unwrap().unwrap(), Net::Main).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(own.claimed_origin_height(), start.height());
     let history = proof::history_of(&own);
