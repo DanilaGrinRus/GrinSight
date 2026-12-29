@@ -754,6 +754,16 @@ struct OpenWallet {
     held: Arc<AtomicBool>,
 }
 
+impl OpenWallet {
+    fn contact_access(&self) -> contact_v2::Access {
+        contact_v2::Access {
+            lease: Arc::clone(&self.lease),
+            display: Arc::clone(&self.contact_display),
+            session: (self.network, self.instance),
+        }
+    }
+}
+
 struct Host {
     setup: Setup,
     places: Places,
@@ -1689,6 +1699,10 @@ impl Host {
         let worker_slot = transfer.clone();
         let contact_slot = contact_v2::Slot::default();
         let contact_worker = contact_slot.clone();
+        let contact_display = Arc::new(Mutex::new(display));
+        let contacts = contact_v2::Access {
+            lease: Arc::clone(&lease), display: Arc::clone(&contact_display), session: (network, instance),
+        };
         let held = Arc::new(AtomicBool::new(false));
         let worker_held = held.clone();
         let started = Runner::start_with_services(
@@ -1700,7 +1714,7 @@ impl Host {
                     Ok((mut bridge, opened)) => {
                         bridge.set_payouts_hold(worker_held);
                         (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                            contact_worker))), Ok((opened, addresses)))
+                            contact_worker, contacts))), Ok((opened, addresses)))
                     }
                     Err(why) => (Err(String::new()), Err(why)),
                 };
@@ -1721,7 +1735,7 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
-                    contact_display: Arc::new(Mutex::new(display)),
+                    contact_display,
                     contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),

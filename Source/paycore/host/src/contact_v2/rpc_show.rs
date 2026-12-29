@@ -145,6 +145,31 @@ pub(super) fn show(
     Ok(out)
 }
 
+/// The owner's card with a new code for one person. Each call is another
+/// person: the same link given to two would make each doubt the other.
+pub(super) fn share(host: &Host, wallet: &OpenWallet, purpose: super::super::Mark) -> Result<Value> {
+    let shown = show(host, wallet, true, None)?;
+    let state = shown.get("state").and_then(Value::as_str).ok_or("presentation")?;
+    if state != "ready" {
+        return Ok(json!({"state":state}));
+    }
+    if shown.get("mode").and_then(Value::as_str) == Some("off") {
+        return Ok(json!({"state":"off"}));
+    }
+    let card = {
+        let locked = wallet.contact_display.lock().map_err(|_| "display unavailable")?;
+        let draft = locked.as_ref().ok_or(super::super::vault::CLOSED)?.read(&wallet.lease)?;
+        draft.cards.get(true, wallet.network, draft.book.owner, draft.last_issue)?.ok_or("presentation")?
+    };
+    let answer = invoke(wallet, "host.chat_requests", json!({"action":"share","purpose":purpose}))?;
+    let issued = answer.get("issued").ok_or("no code")?;
+    let mut code = [0; 16];
+    hex::decode_to_slice(issued.get("code").and_then(Value::as_str).ok_or("no code")?, &mut code).map_err(|_| "code")?;
+    let (link, qr) = card.present(Some(code))?;
+    Ok(json!({"state":"ready","name":card.channels().name,"link":link,"qr_modules":qr.size(),
+        "id":issued.get("id"),"until":issued.get("until")}))
+}
+
 #[test]
 fn check_exact_enabled_channels_and_distinguish_unavailable_i2p() -> Result<()> {
     let live = crate::contact_v2::tests::channels()?;

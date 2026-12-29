@@ -5,6 +5,7 @@ mod wire;
 mod v2;
 mod presentation;
 mod personal;
+mod welcome;
 
 use crate::{
     bad_params,
@@ -23,7 +24,9 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use personal::{Personal, Purpose};
+use crate::contact_v2::Mark;
+use personal::Personal;
+use welcome::Proved;
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
 // Legacy snapshots used ten requests. Separate codes default to one;
@@ -70,7 +73,7 @@ struct SeparateCard {
 enum Admission {
     Open,
     /// The code, and what the first answer to it proves.
-    Separate(usize, Option<Purpose>),
+    Separate(usize, Option<Mark>),
     /// A second person with the one-time code of another.
     Second(usize),
 }
@@ -142,9 +145,10 @@ struct Item {
     name: String,
     address: String,
     phase: Phase,
-    /// The one-time code this request answered first, and what that proves.
+    /// Incoming: the one-time code it answered first, and what that proves.
+    /// Outgoing: the kind of the code it carried; the code is not ours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    proof: Option<(String, Purpose)>,
+    proof: Option<(String, Mark)>,
 }
 
 impl Item {
@@ -186,6 +190,10 @@ struct Saved {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     blocked_chat: BTreeSet<Key>,
     items: Vec<Item>,
+    /// The people proved by a one-time code. An earlier version leaves them
+    /// out when it writes: they become contacts like any other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    proved: Vec<Proved>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
     #[serde(skip)]
@@ -310,6 +318,7 @@ impl Saved {
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing, "introductions":introductions,
             "blocked":blocked, "ready":true,
+            "welcomed":self.welcomed(), "doubts":self.doubts(net),
             "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
     }
@@ -426,7 +435,10 @@ impl Saved {
             // it gives its place to a new one like any other.
             Admission::Open => p.tag.clear(),
             Admission::Second(index) => {
-                self.separate.get_mut(index)?.personal.as_mut()?.second = Some(from);
+                let card = self.separate.get_mut(index)?;
+                card.personal.as_mut()?.second = Some(from);
+                let code = card.handle.clone();
+                self.hold(&code);
             }
             Admission::Separate(index, proves) => {
                 let card = self.separate.get_mut(index)?;
@@ -602,6 +614,8 @@ pub(super) struct Service {
     asked_again: Option<Instant>,
     /// When a step last failed, which it does when nothing can be written.
     failed: Option<Instant>,
+    /// When a person could last not be taken by itself.
+    unwelcome: Option<Instant>,
 }
 
 impl Service {
@@ -629,6 +643,7 @@ impl Service {
             left_at_relay: false,
             asked_again: None,
             failed: None,
+            unwelcome: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -772,7 +787,7 @@ impl Service {
             }
             return Err(bad_params("identity"));
         }
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         if action == "status" {
             return self.state()?.status(self.net);
         }
@@ -782,6 +797,8 @@ impl Service {
             "send" => d.send(self.net, bridge, &args, now)?,
             "issue" => issued = Some(d.issue(&args)?),
             "share" => issued = Some(d.share(&args, now)?),
+            "whose" => d.whose(field(&args, "id"), field(&args, "who"))?,
+            "welcomed" => d.proved.iter_mut().for_each(|p| p.told = true),
             "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;
@@ -810,7 +827,7 @@ impl Service {
             _ => return Err(bad_params("action")),
         }
         self.save(d)?;
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         self.last = None;
         let added = if action == "accept" {
             self.finish(bridge, Some(field(&args, "id")))?
@@ -846,7 +863,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             return Ok(());
         }
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         let _ = self.finish(bridge, None);
         let s = self.state()?;
         let listen = s.mode != Mode::Off

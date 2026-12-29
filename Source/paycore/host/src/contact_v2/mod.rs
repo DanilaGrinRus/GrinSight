@@ -15,7 +15,9 @@ mod present;
 pub(crate) use present::Permit;
 mod queue;
 mod slot;
-pub(super) use slot::Slot;
+pub(super) use slot::{Access, Slot};
+mod personal;
+pub(crate) use personal::{marked, Mark};
 pub(super) mod rpc;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -37,6 +39,10 @@ fn net(network: Network) -> Result<u8> {
     match network {
         Network::Main => Ok(0),
         Network::Test => Ok(1),
+        // the network of automated tests, in the program built for them alone
+        #[cfg(feature = "test-chain")]
+        Network::Automated => Ok(1),
+        #[cfg(not(feature = "test-chain"))]
         Network::Automated => Err("unsupported contact network"),
     }
 }

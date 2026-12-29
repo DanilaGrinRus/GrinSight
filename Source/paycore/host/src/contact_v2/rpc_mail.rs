@@ -110,6 +110,61 @@ pub(super) fn inbox(wallet: &OpenWallet) -> Result<Value> {
     Ok(json!({"incoming":incoming}))
 }
 
+/// Inside the transaction: the book takes the person and, for a request, keeps
+/// the signed reply. The answer: the reply, whether a saved address is behind
+/// the card, whether the channel may open.
+#[allow(clippy::too_many_arguments)]
+fn settle(
+    keys: &Keys, draft: &mut Draft, bridge: &crate::session::HostBridge,
+    event: &Introduction, bytes: &[u8], sender: Key, own: Option<Card>, merge_token: &str,
+) -> Result<(Option<Outbound>, bool, bool)> {
+    let known = connect::known(draft, event.sender())?;
+    let old = legacy::approved(bridge, event.sender(), keys, merge_token, &known)?;
+    let merge = !merge_token.is_empty();
+    draft.receive_with_merge(&keys.identity, bytes, sender, &old, merge)?;
+    let mut response = None;
+    if !event.is_reply() {
+        let (peer, id) = (event.sender().id(), event.request_id());
+        draft.decide(&keys.identity, peer, id, own, &old, merge)?;
+        response = Some(outgoing(draft, id, peer)?.ok_or("missing response")?);
+    }
+    let behind = address_behind(draft, event.sender(), bridge)?;
+    Ok((response, behind, connect::reserve(draft, event.sender(), bridge)))
+}
+
+/// The card the owner shares with a person, while it still says the truth.
+fn shared_card(draft: &Draft, keys: &Keys, bridge: &crate::session::HostBridge) -> Result<Card> {
+    let card = draft.cards.get(true, keys.network, draft.book.owner, draft.last_issue)?.ok_or("no card to answer with")?;
+    let c = card.channels();
+    let nostr = bridge.core().identity().ok_or("no identity")?.public;
+    let address = bridge.core().receive_address().map_err(|_| "no address")?;
+    if c.nostr != nostr || c.grin.is_some_and(|own| own != address) || c.signing != keys.glaux.key() {
+        return Err("the card has changed");
+    }
+    Ok(card)
+}
+
+/// Take a person with no word of the owner: the one who answered a one-time
+/// code first, or the reply to the owner's own request. Runs on the worker, and
+/// only while the window is open. The same again after a crash does no harm:
+/// the book knows the request by its number. The reply, if one is due.
+pub(crate) fn by_itself(
+    access: &super::super::Access, bridge: &mut crate::session::HostBridge, bytes: &[u8], sender: Key,
+) -> Result<Option<String>> {
+    let event = Introduction::envelope(bytes, access.session.0, sender)?;
+    let (response, _, open) = access.change(bridge, None, |keys, draft, bridge| {
+        let own = if event.is_reply() { None } else { Some(shared_card(draft, keys, bridge)?) };
+        let known = connect::known(draft, event.sender())?;
+        let token = legacy::same_key(bridge, event.sender(), &known)?;
+        settle(keys, draft, bridge, &event, bytes, sender, own, &token)
+    })?;
+    if !open {
+        return Err("the channel is not open");
+    }
+    connect::link(bridge, event.sender())?;
+    Ok(response.map(|item| URL_SAFE_NO_PAD.encode(item.bytes)))
+}
+
 pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Decision = request(line)?;
     let raw = invoke(wallet, "host.contact_mail", json!({"action":"inbox"}))?;
@@ -163,21 +218,7 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         p.password.as_ref(),
         p.confirm_upgrade,
         move |keys, draft, bridge| {
-            let identity = &keys.identity;
-            let known = connect::known(draft, event.sender())?;
-            let old = legacy::approved(bridge, event.sender(), keys, &p.merge_token, &known)?;
-            let merge = !p.merge_token.is_empty();
-            draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
-            if event.is_reply() {
-                let behind = address_behind(draft, event.sender(), bridge)?;
-                return Ok((None, behind, connect::reserve(draft, event.sender(), bridge)));
-            }
-            let peer = event.sender().id();
-            let id = event.request_id();
-            draft.decide(identity, peer, id, own, &old, merge)?;
-            let response = outgoing(draft, id, peer)?.ok_or("missing response")?;
-            let behind = address_behind(draft, event.sender(), bridge)?;
-            Ok((Some(response), behind, connect::reserve(draft, event.sender(), bridge)))
+            settle(keys, draft, bridge, &event, &bytes, sender, own, &p.merge_token)
         },
     )?;
     let (response, behind, open) = result;

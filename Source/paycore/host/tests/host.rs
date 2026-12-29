@@ -70,6 +70,8 @@ mod upgrade_profile;
 
 #[path = "host/live_network.rs"]
 mod live_network;
+#[path = "host/personal_link.rs"]
+mod personal_link;
 
 trait FixtureJson {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value;

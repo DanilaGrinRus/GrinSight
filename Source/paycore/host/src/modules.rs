@@ -12,6 +12,7 @@ use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
     contact_slot: crate::contact_v2::Slot,
+    contacts: crate::contact_v2::Access,
     transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
@@ -36,10 +37,11 @@ struct Request<'a> {
 impl Modules {
     pub(super) fn new(
         places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
-        contact_slot: crate::contact_v2::Slot,
+        contact_slot: crate::contact_v2::Slot, contacts: crate::contact_v2::Access,
     ) -> Self {
         Self {
             contact_slot,
+            contacts,
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::with_witness(places, secrets, witnesses.board),
@@ -161,6 +163,7 @@ impl ProfileServices<HostBridge> for Modules {
     fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
         self.reach.poll();
         self.requests.poll(_bridge, now());
+        self.requests.welcome(_bridge, &self.contacts, now());
         self.till.poll(_bridge);
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]

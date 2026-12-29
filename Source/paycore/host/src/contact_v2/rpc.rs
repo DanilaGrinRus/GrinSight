@@ -10,6 +10,7 @@ mod display;
 mod legacy;
 #[path = "rpc_mail.rs"]
 mod mail;
+pub(crate) use mail::by_itself;
 #[path = "rpc_routes.rs"]
 mod routes;
 #[path = "rpc_saved.rs"]
@@ -184,6 +185,11 @@ struct Issue {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Share {
+    purpose: super::Mark,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Show {
     audience: Visibility,
     #[serde(default)]
@@ -326,6 +332,11 @@ fn relays(host: &Host) -> Result<Vec<&str>> {
         .as_ref()
         .filter(|n| !n.launcher.invalid_preferences)
         .ok_or("relay settings unavailable")?;
+    // the tests have a folder in place of a relay, and a card cannot name one
+    #[cfg(feature = "test-chain")]
+    if nostr.launcher.relay.starts_with("dir:") {
+        return Ok(vec!["wss://relay.test"]);
+    }
     Ok(crate::connection::RelaySelection::candidates(
         &nostr.launcher.relay,
         &nostr.launcher.chat_relay,
@@ -443,6 +454,10 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
                 },
             )
             .map_err(bad_params)
+        }
+        "share" => {
+            let p: Share = request(line).map_err(bad_params)?;
+            display::share(host, wallet, p.purpose).map_err(bad_params)
         }
         "propose_move" => {
             let p: Proposal = request(line).map_err(bad_params)?;

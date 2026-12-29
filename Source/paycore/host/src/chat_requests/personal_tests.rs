@@ -22,7 +22,7 @@ fn ask(s: &mut Saved, code: &str, from: Key, now: u64) -> TestResult<bool> {
     Ok(s.receive(NET, (from, p.encode().ok().checked()?), now).is_some())
 }
 
-fn proof(s: &Saved, from: Key) -> Option<Purpose> {
+fn proof(s: &Saved, from: Key) -> Option<Mark> {
     s.items.iter().find(|i| i.peer == from).and_then(|i| i.proof.as_ref()).map(|(_, p)| *p)
 }
 
@@ -33,7 +33,7 @@ fn second(s: &Saved) -> Option<Key> {
 #[test]
 fn only_the_first_answer_in_time_proves_anything() -> TestResult {
     for mode in [Mode::Card, Mode::Any] {
-        for (purpose, proves, lasts) in [("link", Purpose::Link, TTL), ("meeting", Purpose::Meeting, 600)] {
+        for (purpose, proves, lasts) in [("link", Mark::Link, TTL), ("meeting", Mark::Meeting, 600)] {
             let mut s = owner(mode)?;
             let code = share(&mut s, purpose)?;
             let mut late = s.clone();

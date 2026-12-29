@@ -126,6 +126,20 @@ pub(super) fn approved(
     Ok(refs)
 }
 
+/// The consent the wallet gives itself: to join a person with the contact that
+/// has the very key the person has just signed with. It is the same one, found
+/// again. Anything else, a GlauxMail contact above all, is the owner's choice.
+pub(super) fn same_key(bridge: &crate::session::HostBridge, card: &Card, own: &[Key]) -> Result<String> {
+    let rows: Vec<Value> = bridge.core().contacts().into_iter().filter(|c| !own.contains(&c.key))
+        .map(|c| json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})).collect();
+    for row in &rows {
+        if matching(row, card)? && row.get("invite").is_some_and(Value::is_string) {
+            return Err("the owner joins these contacts");
+        }
+    }
+    Ok(review(&rows, card)?.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

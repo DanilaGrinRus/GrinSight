@@ -2,43 +2,28 @@
 //! hold the link, or to have seen the screen. Whoever comes second with the
 //! same code is noticed: one of the two is not the person it was made for.
 use super::*;
+use crate::contact_v2::{marked, Mark};
 
 /// How long after its end a code is still told from an unknown one.
 const REMEMBERED: u64 = 30 * 86400;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Purpose {
-    /// A link sent to one person.
-    Link,
-    /// A code shown on the screen to a person who is there.
-    Meeting,
-}
-
-impl Purpose {
-    fn read(value: &str) -> Result<Self, HostFail> {
-        match value {
-            "link" => Ok(Self::Link),
-            "meeting" => Ok(Self::Meeting),
-            _ => Err(bad_params("purpose")),
-        }
-    }
-
-    fn lasts(self) -> u64 {
-        match self {
-            Self::Link => TTL,
-            Self::Meeting => 600,
-        }
+fn lasts(mark: Mark) -> u64 {
+    match mark {
+        Mark::Link => TTL,
+        Mark::Meeting => 600,
     }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Personal {
-    purpose: Purpose,
+    pub(super) purpose: Mark,
     until: u64,
     /// The Nostr keys of those who answered, in the order of arrival.
     pub(super) first: Option<Key>,
     pub(super) second: Option<Key>,
+    /// The owner has said which of the two it was.
+    #[serde(default)]
+    pub(super) settled: bool,
 }
 
 impl Personal {
@@ -52,7 +37,7 @@ impl Personal {
 impl SeparateCard {
     /// What an answer proves now. After its time a code still lets its person
     /// ask, but as anybody else.
-    pub(super) fn proves(&self, now: u64) -> Option<Purpose> {
+    pub(super) fn proves(&self, now: u64) -> Option<Mark> {
         self.personal.as_ref().filter(|p| now < p.until).map(|p| p.purpose)
     }
 
@@ -79,19 +64,19 @@ impl Saved {
     /// A new code for one person. It proves something in every mode that lets
     /// requests in.
     pub(super) fn share(&mut self, args: &Value, now: u64) -> Result<Value, HostFail> {
-        let purpose = Purpose::read(field(args, "purpose"))?;
+        let purpose = Mark::deserialize(&args["purpose"]).map_err(|_| bad_params("purpose"))?;
         if self.mode == Mode::Off {
             return Err(bad_params("requests are off"));
         }
         self.separate.retain(|c| !c.forgotten(now));
         self.make_room()?;
-        let until = now.saturating_add(purpose.lasts());
+        let until = now.saturating_add(lasts(purpose));
         let card = SeparateCard {
             handle: random_id()?,
-            code: random_id()?,
+            code: hex::encode(marked(purpose).map_err(bad_params)?),
             limit: CardLimit::default(),
             used: 0,
-            personal: Some(Personal { purpose, until, first: None, second: None }),
+            personal: Some(Personal { purpose, until, first: None, second: None, settled: false }),
         };
         let issued = json!({"id":card.handle,"code":card.code,"until":until});
         self.separate.push(card);

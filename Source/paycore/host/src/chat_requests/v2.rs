@@ -145,7 +145,7 @@ impl Packet {
 }
 
 impl Saved {
-    fn submit(&mut self, net: Network, args: &Value, now: u64) -> Result<(), HostFail> {
+    pub(super) fn submit(&mut self, net: Network, args: &Value, now: u64) -> Result<(), HostFail> {
         let to = peer_key(field(args, "npub"))?;
         if to == self.owner || self.blocked.contains(&to) {
             return Err(bad_params("recipient"));
@@ -223,7 +223,7 @@ impl Saved {
             name: String::new(),
             address: String::new(),
             phase: Phase::Queued,
-            proof: None,
+            proof: Mark::of(field(args, "code")).map(|mark| (String::new(), mark)),
         });
         Ok(())
     }

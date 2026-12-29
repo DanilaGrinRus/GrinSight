@@ -60,13 +60,36 @@ pub(super) fn change<T: Send + 'static>(
     activate: bool,
     operation: impl FnOnce(&Keys, &mut Draft, &HostBridge) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let lease = Arc::clone(&wallet.lease);
-    // The first card moves the profile to its own book: later previews of this session read it.
-    let display = Arc::clone(&wallet.contact_display);
-    let expected = (wallet.network, wallet.instance);
+    let access = wallet.contact_access();
     let minimum = host.setup.kdf_min_log_n;
     let pass = password.map(|p| Zeroizing::new(p.0.as_bytes().to_vec()));
-    Slot::execute(wallet, move |bridge| {
+    Slot::execute(wallet, move |bridge| access.change(bridge, pass.as_ref().map(|p| (p, minimum, activate)), operation))
+}
+
+/// What the worker of the wallet needs to change the book: the same lease, the
+/// same open window. Behind a locked one there is nothing in `display`.
+#[derive(Clone)]
+pub(crate) struct Access {
+    pub(crate) lease: Arc<crate::profile::Lease>,
+    pub(crate) display: Arc<Mutex<Option<Display>>>,
+    pub(crate) session: (Network, [u8; 16]),
+}
+
+impl Access {
+    pub(crate) fn open(&self) -> bool {
+        self.display.try_lock().is_ok_and(|display| display.is_some())
+    }
+
+    /// On the worker itself. `password`: with the least work accepted and
+    /// whether the profile may get its first book.
+    pub(super) fn change<T>(
+        &self,
+        bridge: &mut HostBridge,
+        password: Option<(&Zeroizing<Vec<u8>>, u8, bool)>,
+        operation: impl FnOnce(&Keys, &mut Draft, &HostBridge) -> Result<T>,
+    ) -> Result<T> {
+    let (lease, display, expected) = (&self.lease, &self.display, self.session);
+    // The first card moves the profile to its own book: later previews of this session read it.
         let mut proposed = None;
         let mut earlier = None;
         let step = |keys: &Keys, draft: &mut Draft| {
@@ -90,9 +113,9 @@ pub(super) fn change<T: Send + 'static>(
                 earlier = Some(before);
                 Ok(result)
         };
-        let result = match &pass {
-            Some(pass) => vault::with_display(&lease, pass, minimum, expected, activate, Some(&display), step),
-            None => vault::unlocked(&lease, &display, expected, step),
+        let result = match password {
+            Some((pass, minimum, activate)) => vault::with_display(lease, pass, minimum, expected, activate, Some(display), step),
+            None => vault::unlocked(lease, display, expected, step),
         };
         if let Some(routes) = proposed {
             if result.is_ok() {
@@ -105,5 +128,5 @@ pub(super) fn change<T: Send + 'static>(
             }
         }
         result
-    })
+    }
 }
