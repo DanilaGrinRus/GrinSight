@@ -90,7 +90,7 @@
 
 ### Обновление
 
-Профиль 0.6.6 открывается, деньги, история и контакты те же. При первом запуске кошелёк заново проверяет заголовки и сверяет монеты с новой точкой; пока это идёт, платить нельзя. При первом входе профиль получает книгу контактов, поэтому вход один раз дольше обычного. Профиль без вернувшейся монеты и после этого открывается в 0.6.6, но выданные там и здесь личные ссылки перестают действовать, а уровни «по ссылке» и «при встрече» пропадают. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета, 0.6.6 может не открыть и его профиль.
+Профиль 0.6.6 открывается, деньги, история и контакты те же. При первом запуске кошелёк заново проверяет заголовки и сверяет монеты с новой точкой; пока это идёт, платить нельзя. При первом входе профиль получает книгу контактов, поэтому вход один раз дольше обычного. Профиль без вернувшейся монеты и без остановленного платежа и после этого открывается в 0.6.6, но выданные там и здесь личные ссылки перестают действовать, а уровни «по ссылке» и «при встрече» пропадают. Файл переноса из 0.6.7 прежние версии могут не открыть. Если в кошельке появлялась вернувшаяся монета или платёж с пометкой «сам не отправится», 0.6.6 может не открыть и его профиль.
 
 ### Проверка и ограничения
 
@@ -189,7 +189,7 @@ There are packages for Apple silicon and for Intel, and both need macOS 26. For 
 
 ### Updating
 
-A 0.6.6 profile opens with the same money, history and contacts. At the first start the wallet checks the headers again and compares the coins with the new point; until that is done it cannot pay. The first unlock gives the profile its book of contacts, so once it takes longer than usual. A profile without a coin that has come back still opens in 0.6.6 afterwards, but personal links given out stop working and the levels “by link” and “in person” are gone. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, 0.6.6 may not open its profile either.
+A 0.6.6 profile opens with the same money, history and contacts. At the first start the wallet checks the headers again and compares the coins with the new point; until that is done it cannot pay. The first unlock gives the profile its book of contacts, so once it takes longer than usual. A profile without a coin that has come back and without a stopped payment still opens in 0.6.6 afterwards, but personal links given out stop working and the levels “by link” and “in person” are gone. Earlier versions may not open a transfer file made by 0.6.7. If a spent coin has come back in the wallet, or a payment is marked “not sent by itself”, 0.6.6 may not open its profile either.
 
 ### Checks and limits
 
