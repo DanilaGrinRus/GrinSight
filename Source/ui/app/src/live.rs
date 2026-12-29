@@ -477,7 +477,9 @@ fn resend_params(op: &str, direct: bool) -> Value {
 /// The same for a payment the wallet had stopped, after the owner was warned.
 fn send_again_params(op: &str, direct: bool) -> Value {
     let mut params = resend_params(op, direct);
-    params["again"] = json!(true);
+    if let Some(params) = params.as_object_mut() {
+        params.insert("again".into(), json!(true));
+    }
     params
 }
 
