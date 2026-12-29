@@ -32,6 +32,7 @@
 ### Точка цепи
 
 - **Одна точка вместо четырёх файлов.** `base.gszkr` доказывает заголовки, ядра, непотраченные монеты и их баланс до своего блока. Она сделана на исправленной RISC Zero 3.2.0.
+- **Встроена точка блока 4 169 700**, [она опубликована](https://github.com/DanilaGrinRus/GSZKR/releases/tag/point-4169700) вместе со всеми доказательствами, из которых собрана. Внешней проверки её программ ещё не было. Лучшую цепь, старые траты и зрелость наград кошелёк проверяет сам, без точки.
 - **Прежние точки не принимаются.** Они сделаны на версии, где доказательство можно подделать. Старые файлы остаются на диске и не читаются. Сохранить, выбрать или раздать теперь можно только один файл `.gszkr`.
 - **Цепь кошелёк проверяет сам.** Точка действует, только когда её блок найден на лучшей проверенной цепи.
 - **Можно назвать источник новых точек:** программу на этом компьютере, устройство дома или адрес в интернете, на любом устройстве и через Tor. По умолчанию источника нет.
@@ -111,6 +112,7 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 ### The point of the chain
 
 - **One point instead of four files.** `base.gszkr` proves headers, kernels, unspent coins and their balance up to its block. It was made with the fixed RISC Zero 3.2.0.
+- **The point of block 4,169,700 is built in.** [It is published](https://github.com/DanilaGrinRus/GSZKR/releases/tag/point-4169700) with every proof it is made of. Its programs have had no outside review yet. The best chain, old spends and the maturity of rewards are checked by the wallet itself, without the point.
 - **Earlier points are not accepted.** They were made with a version whose proofs can be forged. The old files stay on the disk and are not read. Only one `.gszkr` file can be saved, chosen or shared now.
 - **The wallet checks the chain itself.** The point is in force only when its block is found on the best chain the wallet has checked.
 - **You can name a source of new points:** a program on this computer, a device at home or an address on the internet, on any device and over Tor. By default there is no source.

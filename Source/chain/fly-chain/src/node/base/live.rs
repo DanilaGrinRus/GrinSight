@@ -1,8 +1,8 @@
 //! A real synchronization with public Mainnet nodes, in an empty directory of
-//! its own. No wallet and no keys. The point is the one without a proof
-//! ([`Boundary::unproved`]): this shows that a wallet finds the block of a
-//! point on a chain it has checked, and then brings the coins of today in
-//! balance with it. It does not show that an honest receipt is taken.
+//! its own. No wallet and no keys. A wallet finds the block of a point on a
+//! chain it has checked, and then brings the coins of today in balance with it.
+//! Only `the_built_in_point_is_taken_from_an_empty_folder` takes the honest
+//! receipt; the others use a point without a proof ([`Boundary::unproved`]).
 use crate::feed::Feed;
 use fly_chain_headers::Net;
 use serde_json::Value;
@@ -71,13 +71,27 @@ fn until_ready(root: &Path, limit: Duration, mut step: impl FnMut(&str)) -> Resu
 #[ignore = "talks to public Mainnet nodes and downloads the state of the chain"]
 fn an_empty_wallet_finds_the_point_on_its_own_chain_and_balances_with_it() -> Result<(), String> {
     std::env::set_var(SWITCH, "1");
+    from_an_empty_folder(base_point::testkit::CUT_HEIGHT)
+}
+
+/// The product as it is given out: the receipt that is built in, and nothing
+/// else to begin with.
+#[test]
+#[ignore = "talks to public Mainnet nodes and downloads the state of the chain"]
+fn the_built_in_point_is_taken_from_an_empty_folder() -> Result<(), String> {
+    if std::env::var_os(SWITCH).is_some() { return Err("the switch of the unproved point is on".into()); }
+    let point = base_point::BasePoint::open(super::point::BUILT_IN.ok_or("no point is built in")?).map_err(|e| e.to_string())?;
+    from_an_empty_folder(point.height())
+}
+
+fn from_an_empty_folder(height: u64) -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let minutes = |n: u64| Duration::from_secs(n * 60);
     let (first, took, waited) = until_ready(dir.path(), minutes(35), |_| {})?;
     let point = &first["gpu_point"];
     println!("ready in {took:?}: {point}");
     assert!(waited, "the point had to wait for the headers");
-    assert_eq!(point["proof_height"], base_point::testkit::CUT_HEIGHT);
+    assert_eq!(point["proof_height"], height);
     assert!(point["selected_start_height"].as_u64() < point["proof_height"].as_u64());
     assert!(point["m5"]["sum_height"].as_u64() > point["proof_height"].as_u64());
     assert_eq!(point["m5"]["sum_hash"], point["m5"]["selected_hash"]);
