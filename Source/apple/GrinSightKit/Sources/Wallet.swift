@@ -1129,6 +1129,8 @@ public struct Wallet: Sendable {
         public let own: Bool
         /// Nobody is let in until so many conversations are removed.
         public let excess: UInt64
+        /// Senders blocked under this listing.
+        public let blocked: UInt64
         /// The first who waits: the message, and what it says.
         public let waiter: Waiter?
         public struct Waiter: Sendable, Equatable {
@@ -1139,7 +1141,7 @@ public struct Wallet: Sendable {
             /// How many messages of this person wait: all go together.
             public let count: UInt64
         }
-        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil, own: false, excess: 0, waiter: nil)
+        public static let none = Dialogs(list: [], waiting: 0, overflow: false, next: nil, own: false, excess: 0, blocked: 0, waiter: nil)
     }
 
     /// The conversations about a listing. The wallet gives the messages of one
@@ -1157,7 +1159,7 @@ public struct Wallet: Sendable {
                           person: person, older: thread["before"].uint)
         }
         return Dialogs(list: list, waiting: read["waiting"].uint ?? 0, overflow: read["overflow"].isTrue, next: read["next_request"].filled,
-                       own: read["own"].isTrue, excess: read["to_remove"].uint ?? 0,
+                       own: read["own"].isTrue, excess: read["to_remove"].uint ?? 0, blocked: read["blocked"].uint ?? 0,
                        waiter: read["next_waiting"]["id"].filled.map { id in
                            let kind = read["next_waiting"]["kind"].string ?? ""
                            let words = kind == "text" ? read["next_waiting"]["text"].string ?? "" : ""

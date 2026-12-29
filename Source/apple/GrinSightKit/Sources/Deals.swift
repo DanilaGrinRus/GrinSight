@@ -225,14 +225,20 @@ extension Wallet {
         try await host.call("host.board.admit_thread", ["id": .string(listing.id), "message_id": .string(message)])["admitted"].filled
     }
 
-    /// Lets a conversation about an own listing go, on the owner's word.
-    public func removeDialog(_ dialog: String, of listing: Listing) async throws {
-        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "thread": .string(dialog), "confirmed": .bool(true)])
+    /// Lets a conversation about an own listing go, on the owner's word. With
+    /// `block` nothing this sender writes there later is taken either.
+    public func removeDialog(_ dialog: String, of listing: Listing, block: Bool = false) async throws {
+        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "thread": .string(dialog), "confirmed": .bool(true), "block": .bool(block)])
     }
 
     /// Turns away the next person who waits, by the message.
-    public func turnAway(_ message: String, from listing: Listing) async throws {
-        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "message_id": .string(message), "confirmed": .bool(true)])
+    public func turnAway(_ message: String, from listing: Listing, block: Bool = false) async throws {
+        _ = try await host.call("host.board.decline_thread", ["id": .string(listing.id), "message_id": .string(message), "confirmed": .bool(true), "block": .bool(block)])
+    }
+
+    /// Everybody blocked under an own listing can write there again.
+    public func unblockSenders(of listing: Listing) async throws {
+        _ = try await host.call("host.board.unblock_senders", ["id": .string(listing.id)])
     }
 
     /// Saves the person of a card that came in the conversation. The name it

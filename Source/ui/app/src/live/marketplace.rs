@@ -815,6 +815,8 @@ fn load_thread(app: &App, before: Option<u64>) {
             m.set_thread_own(flag(&reply, "own"));
             let excess = reply.get("to_remove").and_then(Value::as_i64).unwrap_or_default();
             m.set_thread_excess(i32::try_from(excess.clamp(0, 114)).unwrap_or_default());
+            let blocked = reply.get("blocked").and_then(Value::as_i64).unwrap_or_default();
+            m.set_blocked_count(i32::try_from(blocked.clamp(0, 256)).unwrap_or_default());
             let next = reply.get("next_waiting").cloned().unwrap_or_default();
             m.set_next_waiting(field(&next, "id").into());
             m.set_next_kind(field(&next, "kind").into());
@@ -1234,6 +1236,10 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                             }
                             load_thread(app, None);
                         }
+                        return;
+                    }
+                    if method == "host.board.unblock_senders" {
+                        if m.get_thread_listing() == admission { load_thread(app, None); }
                         return;
                     }
                     if method == "host.board.admit_thread" {
@@ -1670,15 +1676,21 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             params.insert("message_id".into(), value.into());
             "host.board.admit_thread"
         }
-        "decline_request" if confirmed && stable_id(value) && m.get_next_waiting() == value && m.get_request_declining() == value => {
+        "decline_request" | "block_request" if confirmed && stable_id(value) && m.get_next_waiting() == value && m.get_request_declining() == value => {
             params.remove("thread");
             params.insert("message_id".into(), value.into());
             params.insert("confirmed".into(), true.into());
+            params.insert("block".into(), (action == "block_request").into());
             "host.board.decline_thread"
         }
-        "decline_thread" if confirmed && m.get_thread_own() && m.get_thread_removing() && !thread.is_empty() && thread == value => {
+        "decline_thread" | "block_thread" if confirmed && m.get_thread_own() && m.get_thread_removing() && !thread.is_empty() && thread == value => {
             params.insert("confirmed".into(), true.into());
+            params.insert("block".into(), (action == "block_thread").into());
             "host.board.decline_thread"
+        }
+        "unblock_senders" if m.get_thread_own() => {
+            params.remove("thread");
+            "host.board.unblock_senders"
         }
         "accept_card" | "accept_glaux" | "decline" if !thread.is_empty() && stable_id(value) => {
             params.insert("message_id".into(), value.into());

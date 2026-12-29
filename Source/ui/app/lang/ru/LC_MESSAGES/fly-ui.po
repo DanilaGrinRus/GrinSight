@@ -6649,3 +6649,12 @@ msgstr "Сообщений этого человека, которые буду�
 
 msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
 msgstr "У двух контактов указан один и тот же ключ шифрования GlauxMail, поэтому связь есть только с одним из них. Попросите у обоих новую визитку."
+
+msgid "“Block sender” also turns away what this person writes here later. With a new key they can start again."
+msgstr "«Заблокировать» отклонит и то, что этот человек напишет сюда позже. С новым ключом он сможет написать снова."
+
+msgid "Blocked here — {}."
+msgstr "Заблокировано здесь — {}."
+
+msgid "Unblock all"
+msgstr "Разблокировать всех"

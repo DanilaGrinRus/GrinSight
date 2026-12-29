@@ -41,6 +41,8 @@ const MAX_ADMITTED: usize = MAX_THREADS + MAX_REQUESTS;
 /// The most threads the owner can let in. Below [`MAX_ADMITTED`], so that some
 /// places are always left for new requests.
 const MAX_OPEN: usize = 100;
+/// Senders the owner turned away for good, for one listing. Beyond it the first goes.
+const MAX_BLOCKED: usize = 256;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
@@ -201,6 +203,11 @@ struct Own {
     /// present state, see `requests_full`.
     #[serde(default)]
     overflow: bool,
+    /// Keys whose messages are not taken any more, the first blocked first. A
+    /// person has another key under every listing, and can make a new one. Not
+    /// written while empty: 0.6.6 does not read a file that has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -319,6 +326,12 @@ impl Own {
     /// until the owner lets a conversation go: none is removed by itself.
     fn next_request(&self) -> Option<&(String, Chat)> {
         self.waiting.first().filter(|_| !self.crowded())
+    }
+
+    fn block(&mut self, sender: &str) {
+        self.blocked.retain(|key| key != sender);
+        if self.blocked.len() >= MAX_BLOCKED { self.blocked.remove(0); }
+        self.blocked.push(sender.to_owned());
     }
 
     fn crowded(&self) -> bool { self.excess() > 0 }
@@ -1251,7 +1264,7 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false,
+            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false, blocked:Vec::new(),
         };
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
@@ -1333,6 +1346,7 @@ impl Service {
             "overflow":owner.is_some_and(Own::requests_full),
             "own":owner.is_some(),
             "to_remove":owner.map_or(0, Own::excess),
+            "blocked":owner.map_or(0, |o| o.blocked.len()),
             // what the first who waits wrote: the owner turns away somebody, not a number
             "next_waiting":owner.and_then(|o| o.waiting.first()).map(|(from, m)| json!({"id":m.id,"kind":m.kind,"text":m.text,
                 "count":owner.map_or(0, |o| o.waiting.iter().filter(|(sender, _)| sender == from).count())})),
@@ -1356,7 +1370,8 @@ impl Service {
     }
 
     /// The owner lets a conversation go, by `thread`, or turns a request away,
-    /// by `message_id`. What was read is not brought back by a relay.
+    /// by `message_id`. What was read is not brought back by a relay. With
+    /// `block` nothing this sender writes later is taken either.
     fn decline_thread(&mut self, params: &Value) -> Result<Value, HostFail> {
         if !flag(params, "confirmed") { return Err(bad_params("confirmed")); }
         let id = text(params, "id")?;
@@ -1378,12 +1393,23 @@ impl Service {
             None if gone.is_empty() => return Err(bad_params("thread")),
             None => {}
         }
+        if flag(params, "block") { own.block(&sender); }
         let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
         for message in gone.into_iter().filter(|m| m.incoming && m.created_at >= cutoff) {
             retire(&mut saved.retired_replies, message.id, message.created_at);
         }
         self.store(saved)?;
         Ok(json!({"declined":sender}))
+    }
+
+    /// Everybody blocked under this listing can write again. They have no
+    /// names here, only keys, so there is nobody to choose.
+    fn unblock_senders(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let mut saved = self.saved.clone();
+        let own = saved.own.get_mut(text(params, "id")?).ok_or_else(|| bad_params("listing"))?;
+        let count = std::mem::take(&mut own.blocked).len();
+        if count > 0 { self.store(saved)?; }
+        Ok(json!({"unblocked":count}))
     }
 
     /// The conversation on screen: its incoming messages are seen.
@@ -1639,6 +1665,7 @@ impl Service {
             "thread" if self.enabled() => self.thread(&params),
             "admit_thread" if self.enabled() => self.admit_thread(&params),
             "decline_thread" if self.enabled() => self.decline_thread(&params),
+            "unblock_senders" if self.enabled() => self.unblock_senders(&params),
             "seen" if self.enabled() => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
@@ -1789,6 +1816,9 @@ impl Service {
     fn append(&mut self, listing: &str, thread: &str, message: Chat) -> Result<bool, HostFail> {
         let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
         if message.incoming && (message.created_at < cutoff || self.saved.retired_replies.contains_key(&message.id)) {
+            return Ok(false);
+        }
+        if message.incoming && self.saved.own.get(listing).is_some_and(|own| own.blocked.iter().any(|key| key == thread)) {
             return Ok(false);
         }
         let mut saved = self.saved.clone();

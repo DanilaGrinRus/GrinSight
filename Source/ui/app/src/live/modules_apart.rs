@@ -103,6 +103,7 @@ shared_fields!(Board {
     next_text: SharedString => get_next_text, set_next_text;
     next_kind: SharedString => get_next_kind, set_next_kind;
     next_count: i32 => get_next_count, set_next_count;
+    blocked_count: i32 => get_blocked_count, set_blocked_count;
     request_declining: SharedString => get_request_declining, set_request_declining;
     thread_removing: bool => get_thread_removing, set_thread_removing;
     glaux_ready: bool => get_glaux_ready, set_glaux_ready;
@@ -1541,7 +1542,9 @@ mod tests {
         m.set_waiting_count(3);
         m.set_waiting_full(true);
         m.set_next_request("next-reply".into());
+        m.set_blocked_count(2);
         sync();
+        assert_eq!(a.get_blocked_count(), 2);
         assert_eq!((a.get_waiting_count(), a.get_waiting_full(), a.get_next_request().as_str()), (3, true, "next-reply"));
         // «Open next conversation» in the window reaches the main window's handler with the same reply
         let asked = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
@@ -1559,6 +1562,7 @@ mod tests {
         a.invoke_close_thread();
         sync();
         assert_eq!((m.get_waiting_count(), m.get_waiting_full(), m.get_next_request().as_str()), (0, false, ""));
+        assert_eq!(m.get_blocked_count(), 0);
         close_all();
         Ok(())
     }

@@ -12658,3 +12658,12 @@ msgstr "削除されるこの人からのメッセージ — {}。"
 
 msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
 msgstr "2 人の連絡先が同じ GlauxMail 暗号鍵を示しているため、どちらか一方としか通信できません。両方に新しいカードを依頼してください。"
+
+msgid "“Block sender” also turns away what this person writes here later. With a new key they can start again."
+msgstr "「送信者をブロック」を選ぶと、この人が今後ここに書くメッセージも受け取りません。新しい鍵を使えば、また書くことができます。"
+
+msgid "Blocked here — {}."
+msgstr "ここでブロック中 — {}。"
+
+msgid "Unblock all"
+msgstr "すべてのブロックを解除"

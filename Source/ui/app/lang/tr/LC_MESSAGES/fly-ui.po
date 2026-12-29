@@ -12658,3 +12658,12 @@ msgstr "Bu kişiden silinecek ileti sayısı — {}."
 
 msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
 msgstr "İki kişi aynı GlauxMail şifreleme anahtarını gösteriyor, bu yüzden yalnızca birine ulaşılabilir. İkisinden de yeni bir kart isteyin."
+
+msgid "“Block sender” also turns away what this person writes here later. With a new key they can start again."
+msgstr "“Göndereni engelle” bu kişinin buraya daha sonra yazacaklarını da reddeder. Yeni bir anahtarla yeniden yazabilir."
+
+msgid "Blocked here — {}."
+msgstr "Burada engellenen — {}."
+
+msgid "Unblock all"
+msgstr "Tüm engelleri kaldır"

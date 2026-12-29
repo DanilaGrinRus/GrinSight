@@ -391,9 +391,14 @@ struct ListingView: View {
             if declining == waiter.id {
                 Hint(L("Decline this request? The person is not told."))
                 if waiter.count > 1 { Hint(L("Messages from this person that will be removed — {}.", String(waiter.count))) }
+                Hint(L("“Block sender” also turns away what this person writes here later. With a new key they can start again."))
                 HStack {
                     WorkButton(L("Decline"), prominent: false) {
                         await act { try await session.wallet.turnAway(waiter.id, from: listing) }
+                        declining = nil
+                    }
+                    WorkButton(L("Block sender"), prominent: false) {
+                        await act { try await session.wallet.turnAway(waiter.id, from: listing, block: true) }
                         declining = nil
                     }
                     Button(L("Cancel")) { declining = nil }
@@ -403,6 +408,12 @@ struct ListingView: View {
             }
         }
         if dialogs.waiting > 0, dialogs.excess > 0 { Hint(L("Too many conversations are open. To let the next person in, remove: {}.", String(dialogs.excess))) }
+        if dialogs.blocked > 0 {
+            HStack {
+                Hint(L("Blocked here — {}.", String(dialogs.blocked)))
+                WorkButton(L("Unblock all"), prominent: false) { await act { try await session.wallet.unblockSenders(of: listing) } }
+            }
+        }
         // after a removal nobody is chosen: also the only one left is named here
         if dialogs.list.count > 1 || (current == nil && !dialogs.list.isEmpty) {
             Picker(L("Conversation"), selection: Binding(get: { current?.id }, set: { if let id = $0 { choose(id) } })) {
@@ -430,9 +441,14 @@ struct ListingView: View {
                     if session.dealBook?.deals.contains(where: { $0.listing == listing.id && $0.thread == current.id }) == true {
                         Hint(L("The deal with this person stays in “All deals”."))
                     }
+                    Hint(L("“Block sender” also turns away what this person writes here later. With a new key they can start again."))
                     HStack {
                         WorkButton(L("Delete"), prominent: false) {
                             await act { try await session.wallet.removeDialog(current.id, of: listing) }
+                            removing = nil
+                        }
+                        WorkButton(L("Block sender"), prominent: false) {
+                            await act { try await session.wallet.removeDialog(current.id, of: listing, block: true) }
                             removing = nil
                         }
                         Button(L("Cancel")) { removing = nil }

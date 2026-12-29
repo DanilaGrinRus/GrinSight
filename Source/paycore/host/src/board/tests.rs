@@ -1319,6 +1319,37 @@ fn a_declined_conversation_frees_its_place_and_does_not_come_back() -> TestResul
 }
 
 #[test]
+fn a_blocked_sender_is_not_heard_under_this_listing_until_unblocked() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let (mut board, id) = crowded(&places, &secrets, 50, |i| said(i, now(), true))?;
+    let args = json!({"id": id});
+    let (thread, asking, third) = (format!("{:064x}", 7), format!("{:064x}", 1000), format!("{:064x}", 1001));
+    success(board.append(&id, &asking, said(1000, now(), true)))?;
+    success(board.append(&id, &asking, said(1001, now(), true)))?;
+    // two requests of one sender: `next_waiting` counts what goes together
+    assert_eq!(success(board.thread(&args))?["next_waiting"]["count"], 2);
+    success(board.decline_thread(&json!({"id": id, "message_id": said(1000, 0, true).id, "confirmed": true, "block": true})))?;
+    success(board.decline_thread(&json!({"id": id, "thread": thread, "confirmed": true, "block": true})))?;
+    assert_eq!(success(board.thread(&args))?["blocked"], 2);
+    drop(board);
+    // there is room now, and neither gets in with new words
+    let mut board = Service::new(&places, &secrets);
+    for sender in [&thread, &asking] { assert!(!success(board.append(&id, sender, said(2000, now(), true)))?); }
+    assert!(success(board.append(&id, &third, said(2001, now(), true)))?);
+    let own = board.saved.own.get(&id).checked()?;
+    assert_eq!((own.threads.len(), own.waiting.len()), (50, 0));
+    assert!(!own.threads.contains_key(&thread) && !own.threads.contains_key(&asking));
+    assert_eq!(success(board.unblock_senders(&args))?["unblocked"], 2);
+    assert!(success(board.append(&id, &asking, said(2002, now(), true)))?);
+    let own = board.saved.own.get_mut(&id).checked()?;
+    for n in 0..=MAX_BLOCKED { own.block(&format!("{n:064x}")); }
+    own.block(&format!("{:064x}", 1));
+    assert_eq!((own.blocked.len(), own.blocked.first(), own.blocked.last()),
+        (MAX_BLOCKED, Some(&format!("{:064x}", 2)), Some(&format!("{:064x}", 1))));
+    Ok(())
+}
+
+#[test]
 fn strangers_lose_their_words_first_and_an_emptied_thread_holds_no_place() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let (mut board, id) = crowded(&places, &secrets, 50, |i| said(i, now(), true))?;

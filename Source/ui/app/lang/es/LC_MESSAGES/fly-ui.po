@@ -12658,3 +12658,12 @@ msgstr "Mensajes de esta persona que se eliminarán: {}."
 
 msgid "Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."
 msgstr "Dos contactos indican la misma clave de cifrado de GlauxMail, así que solo se puede contactar con uno de ellos. Pide a ambos una tarjeta nueva."
+
+msgid "“Block sender” also turns away what this person writes here later. With a new key they can start again."
+msgstr "«Bloquear remitente» también rechaza lo que esta persona escriba aquí después. Con una clave nueva puede volver a escribir."
+
+msgid "Blocked here — {}."
+msgstr "Bloqueados aquí: {}."
+
+msgid "Unblock all"
+msgstr "Desbloquear a todos"

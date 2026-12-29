@@ -108,6 +108,8 @@ struct Publication {
     threads: Vec<Thread>,
     waiting: Vec<IncomingRequest>,
     overflow: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -308,6 +310,7 @@ impl BoardSnapshot {
                 threads,
                 waiting,
                 overflow: item.overflow,
+                blocked: item.blocked.clone(),
             });
         }
         let mut favorites = Vec::new();
@@ -488,6 +491,7 @@ impl BoardSnapshot {
         for item in &self.own {
             let mut peers = BTreeSet::new();
             let mut waiting = BTreeSet::new();
+            let mut blocked = BTreeSet::new();
             if !item.draft.valid(true)
                 || !item.view.valid()
                 || !ids.insert(&item.view.id)
@@ -509,6 +513,8 @@ impl BoardSnapshot {
                         || !t.message.valid()
                         || !waiting.insert(&t.message.id)
                 })
+                || item.blocked.len() > MAX_BLOCKED
+                || !item.blocked.iter().all(|key| digest_id(key) && blocked.insert(key))
             {
                 return Err(INVALID.into());
             }
@@ -608,6 +614,7 @@ mod tests {
                 threads: BTreeMap::from([(peer, vec![message])]),
                 waiting: vec![],
                 overflow: false,
+                blocked: vec!["09".repeat(32)],
             },
         );
         Ok(src)
