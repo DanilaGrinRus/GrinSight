@@ -1,4 +1,4 @@
-<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a> · <a href="https://x.com/GrinSightWallet">X</a> · <a href="https://www.youtube.com/@GSWMC">YouTube</a></p>
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
@@ -59,7 +59,7 @@ The bundled Mainnet checkpoint covers block **4,149,868**. The wallet verifies h
 
 ## Release checks
 
-[Checks and release limitations](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
+[Checks and limits of 0.6.6](Documents/RELEASE-0.6.6.md#en) · [Code review, RISC Zero and dependencies](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
 ## Code map
 
