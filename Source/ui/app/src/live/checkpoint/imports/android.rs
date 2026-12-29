@@ -1,12 +1,12 @@
 //! The document picker pauses the Activity, which deliberately locks the
-//! wallet. Carry only the temporary public files and originating profile path
-//! over that pause. Never retain a live client or automatically apply a pair.
+//! wallet. Carry only the temporary public file and originating profile path
+//! over that pause, never a live client. Back in the same unlocked wallet the
+//! chosen file goes to the chain worker like on any other system.
 use super::*;
 
 struct Pending {
     profile: PathBuf,
     directory: tempfile::TempDir,
-    bundle: bool,
     result: Option<Result<(), Failure>>,
 }
 
@@ -14,7 +14,7 @@ thread_local! {
     static PICKER: RefCell<Option<Pending>> = const { RefCell::new(None) };
 }
 
-pub(super) fn ask(bundle: bool) -> bool {
+pub(super) fn ask() -> bool {
     let Some(profile) = with(|flow| flow.profile.clone()) else {
         return false;
     };
@@ -25,7 +25,7 @@ pub(super) fn ask(bundle: bool) -> bool {
         return false;
     };
     let Ok(directory) = tempfile::Builder::new()
-        .prefix(if bundle { "gs46-" } else { "m51-" })
+        .prefix("gsz-")
         .rand_bytes(12)
         .tempdir_in(root)
     else {
@@ -34,14 +34,13 @@ pub(super) fn ask(bundle: bool) -> bool {
     let Some(name) = directory.path().file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    if !crate::export_android::request_bytes(name, "application/x-grinsight-m51", b"pick") {
+    if !crate::export_android::request_bytes(name, "application/x-grinsight-point", b"pick") {
         return false;
     }
     PICKER.with_borrow_mut(|slot| {
         *slot = Some(Pending {
             profile,
             directory,
-            bundle,
             result: None,
         });
     });
@@ -56,7 +55,6 @@ pub(in crate::live) fn picked(word: &str) -> bool {
         request.result = Some(match word {
             "selected" => Ok(()),
             "cancelled" => Err(Failure::Cancelled),
-            _ if request.bundle => Err(Failure::Incomplete),
             _ => Err(Failure::Invalid),
         });
         true
@@ -89,24 +87,13 @@ pub(in crate::live) fn resume(app: &App) {
         return finish(app, Err(error));
     }
     let directory = request.directory;
-    let bundle = request.bundle;
     app.set_checkpoint_file_action(Action::Import as i32);
     spawn(
         app,
         move || {
-            let mut files = vec![
-                directory.path().join("point.gsz"),
-                directory.path().join("point.gsk51"),
-            ];
-            let mut pair = if bundle {
-                files.push(directory.path().join("point.gskpoint"));
-                files.push(directory.path().join("point.gsrpoint"));
-                Candidate::bundle(files)?
-            } else {
-                Candidate::read(files)?
-            };
-            pair._folder = Some(directory);
-            Ok(pair)
+            let mut point = Candidate::read(directory.path().join("point.gszkr"))?;
+            point._folder = Some(directory);
+            Ok(point)
         },
         selected,
     );

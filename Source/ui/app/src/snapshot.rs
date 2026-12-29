@@ -1965,7 +1965,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
         app.set_network("Mainnet".into());
         app.set_live(true);
         app.set_testnet(false);
-        app.set_zerorisk_import(true);
+        app.set_point_import(true);
         app.set_previous_chain("".into());
         let row = |label: &str, value: &str, tone| Row { label: label.into(), value: value.into(), tone };
         let rows = vec![

@@ -16,15 +16,15 @@ export global Gszkr {
     in-out property <int> reset;
     in-out property <string> phase;
     in-out property <bool> warning;
-    in-out property <string> candidate;
-    in-out property <string> source;
-    in-out property <string> proof;
-    in-out property <string> history;
-    in-out property <string> range-proof;
+    in-out property <string> point;
+    in-out property <int> point-tone;
+    in-out property <bool> can-receive;
+    in-out property <string> receive-from;
+    in-out property <string> receive-note;
+    in-out property <int> receive-tone;
     in-out property <string> archive;
     in-out property <string> tip;
     in-out property <string> hash;
-    in-out property <string> checked;
     in-out property <string> traffic;
     in-out property <string> error;
     in-out property <bool> can-lan;
@@ -32,6 +32,7 @@ export global Gszkr {
     callback keep-lan();
     callback refresh();
     callback configure(int, string);
+    callback receive(string);
 }
 
 component Height inherits VerticalLayout {
@@ -46,6 +47,7 @@ component Height inherits VerticalLayout {
 export component GszkrPanel inherits VerticalLayout {
     private property <bool> draft;
     private property <string> listen;
+    private property <string> from;
     private property <int> reset: Gszkr.reset;
     private property <bool> share: Gszkr.available && Gszkr.can-share;
     private property <bool> active: Gszkr.mode != 0 || Gszkr.serving;
@@ -97,7 +99,7 @@ export component GszkrPanel inherits VerticalLayout {
         if Gszkr.main: VerticalLayout {
             spacing: 8px;
             Muted {
-                text: @tr("Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes.");
+                text: @tr("The wallet checks every point itself. Sharing stops when you leave the session or change routes.");
             }
             GridLayout {
                 spacing: 6px;
@@ -158,29 +160,54 @@ export component GszkrPanel inherits VerticalLayout {
                 }
             }
         }
+        if Gszkr.can-receive: VerticalLayout {
+            spacing: 8px;
+            Divider {}
+            if Gszkr.receive-from == "": Field {
+                label: @tr("Take new points from a program on this computer");
+                hint: "127.0.0.1:port"; plain: true; text <=> root.from;
+            }
+            if Gszkr.receive-from == "": Btn {
+                size: S; kind: tonal; wrap-label: true;
+                enabled: !Gszkr.changing && root.from != "";
+                text: @tr("Ask this source");
+                clicked => { Gszkr.receive(root.from); }
+            }
+            if Gszkr.receive-from != "": HorizontalLayout {
+                spacing: 8px;
+                Muted {
+                    text: @tr("Source of points: {}", Gszkr.receive-from);
+                    color: Theme.text; horizontal-stretch: 1; vertical-alignment: center;
+                }
+                Btn {
+                    size: S; kind: tonal; wrap-label: true; enabled: !Gszkr.stopping;
+                    text: @tr("Do not ask");
+                    clicked => { root.from = ""; Gszkr.receive(""); }
+                }
+            }
+            if Gszkr.receive-note != "": Muted {
+                text: Gszkr.receive-note; wrap: word-wrap;
+                color: Gszkr.receive-tone == 2 ? Theme.warn : Theme.muted;
+            }
+        }
         Divider {}
+        if Gszkr.point != "": Text {
+            text: Gszkr.point; wrap: word-wrap; font-size: 15px; font-weight: 600;
+            color: Gszkr.point-tone == 2 ? Theme.warn : Gszkr.point-tone == 1 ? Theme.state-ok : Theme.text;
+        }
         Muted {
             text: Gszkr.phase;
             color: Gszkr.warning ? Theme.warn : Theme.text;
-            font-size: 14px; font-weight: 600; wrap: word-wrap;
-        }
-        if Gszkr.candidate != "": Muted { text: Gszkr.candidate; }
-        HorizontalLayout {
-            spacing: 6px;
-            Height { label: "M3 + M5"; value: Gszkr.proof; }
-            Height { label: "M5.1"; value: Gszkr.history; }
-            Height { label: "M6"; value: Gszkr.range-proof; }
+            wrap: word-wrap;
         }
         HorizontalLayout {
             spacing: 6px;
             Height { label: @tr("Archive"); value: Gszkr.archive; }
             Height { label: @tr("Tip"); value: Gszkr.tip; }
         }
-        Muted { text: (@tr("Active headers and kernels") + " · ") + Gszkr.source; }
         if Gszkr.hash != "": Text {
             text: Gszkr.hash; color: Theme.text; font-size: 13px; wrap: char-wrap;
         }
-        Muted { text: (@tr("Last checked") + " · ") + Gszkr.checked; }
         Muted { text: (@tr("This session") + " · ") + Gszkr.traffic; }
     }
 }

@@ -1,7 +1,6 @@
 //! H (receipt), A (archive) and T (selected headers) can all differ.
-//! Never infer a checked kernel, excess sum or exportable pair from A or T.
+//! Never infer a checked kernel, an excess sum or a point to save from A or T.
 use super::*;
-use crate::live::gszkr::{recovery, Bundle, BundleWords};
 use crate::sync::{spaced, Row};
 
 /// The outputs made after the built-in range proof, which this device checks
@@ -22,7 +21,7 @@ impl Newer {
     fn read(local: &Value) -> Option<Self> {
         let reason = local["reason"].as_str().unwrap_or_default();
         Some(match local["stage"].as_str()? {
-            "verified" | "storing" => Self::Checked {
+            "verified" => Self::Checked {
                 from: local["r"].as_u64()?,
                 through: local["a"].as_u64()?,
             },
@@ -113,7 +112,6 @@ impl Coverage {
                 "Sum check stopped. State does not match the header",
                 "Сверка сумм остановлена. Состояние не совпало с заголовком",
             ),
-            "m3_only" => tr("Block headers only", "Только заголовки блоков"),
             "waiting_headers" | "m5_headers" => tr("Waiting for headers", "Ждём заголовки"),
             "incompatible_branch" | "m5_branch" => tr(
                 "The proof is for another chain",
@@ -133,16 +131,10 @@ impl Coverage {
                 "Check access to the proof files",
                 "Проверьте доступ к файлам доказательств",
             ),
-            "recovery" if self.phase == "blocked" => {
-                tr("Restore the proof pair", "Восстановите пару доказательств")
-            }
             "recovery" => tr("Waiting for kernel data", "Ждём данные ядер"),
             _ if self.phase == "checking" => tr("Checking kernels", "Проверяем ядра"),
             _ if self.phase == "waiting" => tr("Waiting for kernel data", "Ждём данные ядер"),
-            _ => tr(
-                "The proof pair is unverified",
-                "Пара доказательств не проверена",
-            ),
+            _ => tr("The point is not verified yet", "Точка ещё не проверена"),
         };
         (
             reason,
@@ -163,16 +155,9 @@ impl Coverage {
             })
         };
         let number = |n: Option<u64>| n.map(spaced).unwrap_or_else(|| "—".to_owned());
-        if let Some(bundle) = &self.bundle {
-            let (message, tone) = bundle.message();
-            push("GSZKR 0.4.6–0.4.8", message, tone);
-        }
         push(
-            &format!(
-                "M3 · {}",
-                tr("Proof through block", "Доказательство до блока")
-            ),
-            number(self.history.or(self.proof)),
+            tr("Point of the chain", "Точка цепи"),
+            number(self.proof),
             i32::from(self.current),
         );
         let (state, tone) = self.state();
@@ -181,51 +166,16 @@ impl Coverage {
             None => state.to_string(),
         };
         push(
-            &format!("M5 · {}", tr("Transaction kernels", "Ядра транзакций")),
+            tr("Transaction kernels", "Ядра транзакций"),
             value,
             tone,
         );
-        let history_label = format!("M5.1 · {}", tr("Kernel history", "История ядер"));
-        if let Some(height) = self.history {
+        if let Some((height, tip)) = self.pair.zip(self.selected).filter(|(height, tip)| tip > height) {
+            let checked = self.verified.filter(|v| *v >= height && *v <= tip);
             push(
-                &history_label,
-                fill(
-                    tr(
-                        "Kernel root history verified through block {}",
-                        "История корней ядер проверена до блока {}",
-                    ),
-                    &[&spaced(height)],
-                ),
-                1,
-            );
-            if let Some(tip) = self.selected.filter(|tip| *tip > height) {
-                let checked = self.verified.filter(|v| *v >= height && *v <= tip);
-                push(
-                    tr("Blocks after checkpoint", "Блоки после точки"),
-                    format!(
-                        "{} / {}",
-                        number(checked.map(|v| v.saturating_sub(height))),
-                        spaced(tip.saturating_sub(height))
-                    ),
-                    i32::from(checked == Some(tip)),
-                );
-            }
-        } else if let Some(height) = self.history_needed {
-            push(&history_label, recovery(height), 2);
-        } else if self.history_failed {
-            push(
-                &history_label,
-                tr(
-                    "Kernel root history not verified. Import the matching .gsz and .gsk51 files again.",
-                    "История корней ядер не проверена. Загрузите заново файлы .gsz и .gsk51 одной точки.",
-                ).into(),
-                2,
-            );
-        } else if self.history_required {
-            push(
-                &history_label,
-                tr("Checking kernel history", "Проверяем историю ядер").into(),
-                0,
+                tr("Blocks after checkpoint", "Блоки после точки"),
+                format!("{} / {}", number(checked.map(|v| v.saturating_sub(height))), spaced(tip.saturating_sub(height))),
+                i32::from(checked == Some(tip)),
             );
         }
         if self.required || self.paired() {
@@ -289,34 +239,16 @@ impl Coverage {
                 i32::from(self.native_ready),
             );
         }
-        let range_label = format!(
-            "M6 · {}",
-            tr("Range proof at block", "Доказательство диапазонов на блоке")
+        // the check of newer outputs starts from this point, itself verified
+        let ranges = self.range_receipt.or(match self.newer {
+            Some(Newer::Checked { from, .. }) => Some(from),
+            _ => None,
+        });
+        push(
+            tr("Range proof at block", "Доказательство диапазонов на блоке"),
+            ranges.map(spaced).unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
+            i32::from(ranges.is_some()),
         );
-        let stored = self.bundle.as_ref().and_then(Bundle::active_height);
-        if let Some(height) = stored.filter(|h| Some(*h) != self.range_receipt) {
-            push(
-                &range_label,
-                format!("{} · {}", spaced(height), tr("Verified", "Проверено")),
-                0,
-            );
-            push(
-                tr("Active range proof", "Действующее доказательство диапазонов"),
-                number(self.range_receipt),
-                i32::from(self.range_receipt.is_some()),
-            );
-        } else {
-            // the check of newer outputs starts from this proof, itself verified
-            let checked = self.range_receipt.or(match self.newer {
-                Some(Newer::Checked { from, .. }) => Some(from),
-                _ => None,
-            });
-            push(
-                &range_label,
-                checked.map(spaced).unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
-                i32::from(checked.is_some()),
-            );
-        }
         if let Some(height) = self.range_native {
             push(
                 tr(

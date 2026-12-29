@@ -57,7 +57,7 @@ public final class ExportActivity extends Activity {
         if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())
                 || Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
             selectingPair = Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())
-                    && intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+                    && !intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
             picker = intent.getComponent().getPackageName();
             request = id;
             // Only for deterministic late callbacks while testing recreation.

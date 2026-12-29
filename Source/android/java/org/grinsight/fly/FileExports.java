@@ -1,7 +1,6 @@
 package org.grinsight.fly;
 
 import android.app.Activity;
-import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -13,12 +12,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.FileObserver;
 import android.os.Process;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,10 +44,8 @@ final class FileExports {
     private static final long MAX_BYTES = 2L * 1024 * 1024;
     // Match the verifier's public container sizes. Do not raise the cap for
     // cards, QR images, logs, or an unrecognised extension.
-    private static final long MAX_GSZ = 2_163_106L;
-    private static final long MAX_GSKPOINT = 2_099_471L;
-    private static final long MAX_GSRPOINT = 16L + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20);
-    private static final long MAX_GSK51 = 4_194_812L;
+    /** Three sections of at most 3 MiB, their header and checksum. */
+    private static final long MAX_GSZKR = 3L * (3 << 20) + (128 << 10);
 
     private final Activity activity;
     private final File files;
@@ -175,15 +170,15 @@ final class FileExports {
             return;
         }
         boolean importing = lines.size() == 2
-                && lines.get(0).matches("(m51|gs46)-[A-Za-z0-9]{12}")
-                && lines.get(1).equals("application/x-grinsight-m51");
+                && lines.get(0).matches("gsz-[A-Za-z0-9]{12}")
+                && lines.get(1).equals("application/x-grinsight-point");
         // A sealed profile to restore from or to check: one document, copied
         // into the fresh private folder the window named.
         boolean copying = lines.size() == 2
                 && lines.get(0).matches("gst-[A-Za-z0-9]{12}")
                 && lines.get(1).equals("application/x-grinsight-transfer");
         boolean receipt = lines.size() == 2
-                && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51|gsrpoint)")
+                && lines.get(0).matches("GrinSight-Mainnet-[1-9][0-9]{0,19}\\.gszkr")
                 && lines.get(1).equals("application/octet-stream");
         // An encrypted profile always goes to the user's document picker.
         boolean transfer = lines.size() == 2 && lines.get(0).equals("grinsight-profile.gst")
@@ -193,7 +188,7 @@ final class FileExports {
             finish("failed");
             return;
         }
-        long limit = transfer ? (64L << 20) + 78 : receipt ? receiptLimit(lines.get(0)) : MAX_BYTES;
+        long limit = transfer ? (64L << 20) + 78 : receipt ? MAX_GSZKR : MAX_BYTES;
         if ((receipt && useReceiptDownloads)
                 || LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
             // Only a requested diagnostic or a public receipt goes to Downloads.
@@ -221,7 +216,6 @@ final class FileExports {
                         "primary:" + Environment.DIRECTORY_DOWNLOADS + "/GrinSight"));
             }
             create.setType("*/*");
-            create.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } else if (copying) {
             create.setType("*/*");
@@ -256,14 +250,6 @@ final class FileExports {
             importFolder = null;
             finish("failed");
         }
-    }
-
-    private static long receiptLimit(String name) {
-        if (name.endsWith(".gsz")) return MAX_GSZ;
-        if (name.endsWith(".gskpoint")) return MAX_GSKPOINT;
-        if (name.endsWith(".gsk51")) return MAX_GSK51;
-        if (name.endsWith(".gsrpoint")) return MAX_GSRPOINT;
-        return 0;
     }
 
     private byte[] snapshot(long limit) throws IOException {
@@ -366,61 +352,28 @@ final class FileExports {
         return "selected";
     }
 
-    // Only public documents explicitly selected by the user. Neither
-    // provider paths nor display names become destinations. The Rust owner
-    // drops the whole fresh directory on failure, cancellation or completion.
+    // The one public file the user chose. Neither its provider path nor its
+    // name becomes a destination. The Rust owner drops the fresh folder on
+    // failure, cancellation or completion, and reads what is in the file.
     private String readCheckpoint(Path folder, Intent data) throws IOException {
-        // The Rust picker creates a fresh folder for the selected operation.
-        // Never search a provider for siblings or accept a partial selection.
-        boolean bundle = folder.getFileName().toString().startsWith("gs46-");
-        ClipData clip = data.getClipData();
-        if (clip == null || clip.getItemCount() != (bundle ? 4 : 2)
-                || !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                || (data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return "failed";
-        int kinds = 0;
-        String stem = null;
-        ContentResolver resolver = activity.getContentResolver();
-        for (int i = 0; i < clip.getItemCount(); i++) {
-            Uri uri = clip.getItemAt(i).getUri();
-            if (!mayAccess(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)) return "failed";
-            String extension;
-            try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (cursor == null || !cursor.moveToFirst()) return "failed";
-                String name = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME));
-                if (name == null || name.length() > 512) return "failed";
-                int dot = name.lastIndexOf('.');
-                if (dot <= 0) return "failed";
-                if (bundle) {
-                    String base = name.substring(0, dot);
-                    if (stem != null && !stem.equals(base)) return "failed";
-                    stem = base;
-                }
-                extension = name.substring(dot).toLowerCase(java.util.Locale.ROOT);
-            }
-            int kind;
-            if (extension.equals(".gsz")) kind = 1;
-            else if (extension.equals(".gsk51")) kind = 2;
-            else if (bundle && extension.equals(".gskpoint")) kind = 4;
-            else if (bundle && extension.equals(".gsrpoint")) kind = 8;
-            else return "failed";
-            if ((kinds & kind) != 0) return "failed";
-            kinds |= kind;
-            long remaining = receiptLimit(extension);
-            try (InputStream source = resolver.openInputStream(uri);
-                 OutputStream target = Files.newOutputStream(folder.resolve("point" + extension),
-                         StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)) {
-                if (source == null) return "failed";
-                byte[] chunk = new byte[8192];
-                int count;
-                while ((count = source.read(chunk)) != -1) {
-                    if (count <= 0 || count > remaining) return "failed";
-                    target.write(chunk, 0, count);
-                    remaining -= count;
-                }
-                if (remaining == receiptLimit(extension)) return "failed";
+        Uri uri = data.getData();
+        if (uri == null || !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || (data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0
+                || !mayAccess(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)) return "failed";
+        long remaining = MAX_GSZKR;
+        try (InputStream source = activity.getContentResolver().openInputStream(uri);
+             OutputStream target = Files.newOutputStream(folder.resolve("point.gszkr"),
+                     StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)) {
+            if (source == null) return "failed";
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = source.read(chunk)) != -1) {
+                if (count <= 0 || count > remaining) return "failed";
+                target.write(chunk, 0, count);
+                remaining -= count;
             }
         }
-        return kinds == (bundle ? 15 : 3) ? "selected" : "failed";
+        return remaining == MAX_GSZKR ? "failed" : "selected";
     }
 
     // A document provider can wait for a remote disk even on close. Keep the

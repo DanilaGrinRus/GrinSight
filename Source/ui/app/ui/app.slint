@@ -388,8 +388,8 @@ export component App inherits Window {
     callback load-previous-chain();
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
-    callback export-zerorisk(int);
-    callback import-zerorisk(bool, bool);
+    callback export-point();
+    callback import-point();
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -782,13 +782,8 @@ export component App inherits Window {
     callback ack-retired-point();
     // 0 idle, 1 comparing, 2 exporting, 3 confirming
     in property <int> checkpoint-file-action;
-    in property <string> zerorisk-height;
-    in property <bool> zerorisk-pair;
-    in property <bool> zerorisk-range;
-    in property <string> zerorisk-history;
-    in property <bool> zerorisk-import;
-    in property <bool> zerorisk-selected;
-    in property <bool> zerorisk-bundle;
+    in property <string> point-height;
+    in property <bool> point-import;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -2059,16 +2054,11 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             delete-previous-chain => { root.delete-previous-chain(); }
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
-            zerorisk-available: root.live && root.zerorisk-height != "";
-            zerorisk-pair: root.zerorisk-pair;
-            zerorisk-range: root.live && root.zerorisk-range;
-            zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
-            zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
-            zerorisk-selected: root.zerorisk-selected;
-            zerorisk-bundle: root.zerorisk-bundle;
-            zerorisk-reading: root.checkpoint-file-action == 1;
-            export-zerorisk(choice) => { root.export-zerorisk(choice); }
-            import-zerorisk(accept, bundle) => { root.import-zerorisk(accept, bundle); }
+            point-available: root.live && !root.testnet && root.point-height != "";
+            point-import: root.live && !root.testnet && root.page == 1 && root.point-import;
+            point-reading: root.checkpoint-file-action == 1;
+            export-point => { root.export-point(); }
+            import-point => { root.import-point(); }
             // Opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
