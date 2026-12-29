@@ -142,6 +142,10 @@ enum Platform {
     /// Files are saved one by one here.
     static func chooseFolder() async -> String? { nil }
 
+    /// A phone does not install a package of its own: nothing is downloaded.
+    static let downloads: String? = nil
+    static func reveal(_ file: String) {}
+
     /// The folders of the program are not shown on a phone.
     static func open(folder: String, inside profile: String) -> Bool { false }
 

@@ -75,7 +75,7 @@ final class Updates {
     }
 
     /// Only for an open wallet with a route: a download goes the wallet's own way.
-    var canDownload: Bool { connection.map { !$0.isPending } == true && !news.version.isEmpty }
+    var canDownload: Bool { Platform.downloads != nil && connection.map { !$0.isPending } == true && !news.version.isEmpty }
 
     func startDownload() {
         guard let place, let connection, canDownload, let folder = Platform.downloads else { return }
