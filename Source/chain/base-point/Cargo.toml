@@ -16,6 +16,13 @@ fly-chain-headers = { path = "../headers" }
 grin_core = { path = "../../vendor/grin/core" }
 grin-rangeproof-verify = { path = "../range-verify" }
 sha2 = "=0.10.9"
+# testkit only
+bincode = { version = "=1.3.3", optional = true }
+risc0-zkvm = { version = "=3.2.0", default-features = false, features = ["std", "disable-dev-mode"], optional = true }
+
+[features]
+# Points without a proof for the tests of the node. Never part of a product build.
+testkit = ["dep:bincode", "dep:risc0-zkvm"]
 
 [dev-dependencies]
 bincode = "=1.3.3"

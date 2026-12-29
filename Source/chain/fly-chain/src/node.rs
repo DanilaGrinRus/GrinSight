@@ -38,6 +38,9 @@ mod bulk_discovery;
 mod onion_peers;
 #[cfg(any(target_os = "android", test))]
 mod network_return;
+// Not in use by the node yet: the next step puts it in the place of `zerorisk`.
+#[allow(dead_code)]
+mod base;
 mod gszkr;
 mod historical_runs;
 mod kernel_history;

@@ -1,0 +1,221 @@
+//! The points of `base.gszkr` files this wallet holds, and which one is in
+//! force. A file is kept only after its receipt and parts were checked, and
+//! every file is checked again at each start.
+//!
+//! No choice is written down. A point is in force while its block is on the
+//! header chain the wallet has checked itself, and that chain never begins at
+//! a point. So a crash cannot leave half a choice, and after a switch to
+//! another branch the point below the fork is in force again by itself.
+use crate::files::{exists, read_whole, store};
+use base_point::{BasePoint, Refused, MAX_FILE};
+use fly_chain_headers::chain::HeaderChain;
+use grin_core::core::BlockHeader;
+use grin_util::ToHex;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+const DIR: &str = "base-point-v1";
+const SUFFIX: &str = ".gszkr";
+/// The one in force, the one before it, and one that waits.
+const KEEP: usize = 3;
+
+type Open = fn(&[u8]) -> Result<BasePoint, Refused>;
+
+/// What the wallet's own chain has at a height.
+pub(super) enum Own {
+    Header(Box<BlockHeader>),
+    /// Not reached yet, or the chain is being switched.
+    NotYet,
+    /// The chain begins above it: nothing to compare with.
+    Below,
+}
+
+pub(super) fn own(chain: &HeaderChain, height: u64) -> io::Result<Own> {
+    if chain.switch_pending() || height > chain.tip().height {
+        return Ok(Own::NotYet);
+    }
+    if height < chain.start().height() {
+        return Ok(Own::Below);
+    }
+    Ok(chain.header_at(height)?.map_or(Own::NotYet, |header| Own::Header(Box::new(header))))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Place {
+    InForce,
+    WaitingHeaders,
+    AheadOfClock,
+    OtherBranch,
+    BelowStart,
+}
+
+fn place(point: &BasePoint, own: Own, now: u64) -> Place {
+    match own {
+        Own::Header(header) if !point.is_block(&header) => Place::OtherBranch,
+        Own::Header(_) if point.is_ahead(now) => Place::AheadOfClock,
+        Own::Header(_) => Place::InForce,
+        Own::NotYet if point.is_ahead(now) => Place::AheadOfClock,
+        Own::NotYet => Place::WaitingHeaders,
+        Own::Below => Place::BelowStart,
+    }
+}
+
+/// Why a file was not taken. Nothing on the disk has changed.
+#[derive(Debug)]
+pub(super) enum NotTaken {
+    Refused(Refused),
+    /// Another block of the wallet's own chain stands at its height.
+    OtherBranch,
+    /// The one in force has at least as much work.
+    NotBetter,
+    Storage(io::Error),
+}
+
+struct Held {
+    point: BasePoint,
+    /// `None` for the one built into the program.
+    file: Option<PathBuf>,
+}
+
+pub(super) struct Base {
+    dir: PathBuf,
+    open: Open,
+    /// Most work first.
+    held: Vec<Held>,
+    /// Files that are there but no longer pass. They are left alone.
+    pub(super) damaged: usize,
+}
+
+impl Base {
+    pub(super) fn load(root: &Path, built_in: Option<&[u8]>) -> io::Result<Self> {
+        Self::load_with(root, built_in, BasePoint::open)
+    }
+
+    fn load_with(root: &Path, built_in: Option<&[u8]>, open: Open) -> io::Result<Self> {
+        let mut base = Self { dir: root.join(DIR), open, held: Vec::new(), damaged: 0 };
+        if let Some(bytes) = built_in {
+            // the release is built only with a file that passes
+            let point = open(bytes).map_err(io::Error::other)?;
+            base.insert(Held { point, file: None });
+        }
+        if exists(&base.dir)? {
+            gpu_point::store::Store::check_directory(&base.dir)?;
+            for entry in fs::read_dir(&base.dir)? {
+                let path = entry?.path();
+                if !path.to_string_lossy().ends_with(SUFFIX) {
+                    continue;
+                }
+                let point = match read_whole(&path, MAX_FILE) {
+                    Ok(Some(bytes)) => open(&bytes).ok(),
+                    Ok(None) => continue,
+                    Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
+                    Err(error) => return Err(error),
+                };
+                match point {
+                    Some(point) => base.insert(Held { point, file: Some(path) }),
+                    None => base.damaged = base.damaged.saturating_add(1),
+                }
+            }
+        }
+        Ok(base)
+    }
+
+    fn insert(&mut self, new: Held) {
+        if self.holds(&new.point.digest()) {
+            return;
+        }
+        let at = self.held.partition_point(|held| held.point.work() >= new.point.work());
+        self.held.insert(at, new);
+    }
+
+    /// Whether this very file is here already, by its SHA-256.
+    pub(super) fn holds(&self, digest: &[u8; 32]) -> bool {
+        self.held.iter().any(|held| held.point.digest() == *digest)
+    }
+
+    pub(super) fn in_force(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<&BasePoint>> {
+        for held in &self.held {
+            if place(&held.point, own(held.point.height())?, now) == Place::InForce {
+                return Ok(Some(&held.point));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The best point that is not in force, and what it waits for.
+    pub(super) fn waiting(&self, own: impl Fn(u64) -> io::Result<Own>, now: u64) -> io::Result<Option<(&BasePoint, Place)>> {
+        for held in &self.held {
+            match place(&held.point, own(held.point.height())?, now) {
+                Place::InForce => return Ok(None),
+                at => return Ok(Some((&held.point, at))),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Take a file from outside. It is written only when everything that can
+    /// be checked now has passed; a point the chain has not reached waits.
+    pub(super) fn offer(
+        &mut self,
+        bytes: &[u8],
+        own: impl Fn(u64) -> io::Result<Own>,
+        now: u64,
+    ) -> Result<Place, NotTaken> {
+        let point = (self.open)(bytes).map_err(NotTaken::Refused)?;
+        let at = place(&point, own(point.height()).map_err(NotTaken::Storage)?, now);
+        if at == Place::OtherBranch {
+            return Err(NotTaken::OtherBranch);
+        }
+        if self.holds(&point.digest()) {
+            return Ok(at);
+        }
+        let better = self.in_force(&own, now).map_err(NotTaken::Storage)?.is_none_or(|had| point.work() > had.work());
+        if !better {
+            return Err(NotTaken::NotBetter);
+        }
+        let name = format!("{}{SUFFIX}", point.digest().to_hex());
+        let write = || {
+            fs::create_dir_all(&self.dir)?;
+            gpu_point::store::Store::check_directory(&self.dir)?;
+            store(&self.dir, &name, bytes, true)
+        };
+        write().map_err(NotTaken::Storage)?;
+        let file = self.dir.join(&name);
+        self.insert(Held { point, file: Some(file.clone()) });
+        self.prune(&file, own, now);
+        Ok(at)
+    }
+
+    /// Drop what is no longer of use: a file goes only when a better one is in
+    /// force. A failure costs disk space and nothing else.
+    fn prune(&mut self, new: &Path, own: impl Fn(u64) -> io::Result<Own>, now: u64) {
+        let states: Vec<_> = self.held.iter()
+            .map(|held| own(held.point.height()).map(|own| place(&held.point, own, now)).ok())
+            .collect();
+        let mut keep: Vec<usize> = Vec::new();
+        keep.extend(self.held.iter().position(|held| held.file.as_deref() == Some(new)));
+        for wanted in [Some(Place::InForce), None] {
+            keep.extend((0..self.held.len()).filter(|at| wanted.is_none() || states.get(*at).copied().flatten() == wanted));
+        }
+        let mut chosen: Vec<usize> = Vec::new();
+        for at in keep {
+            if chosen.len() < KEEP && !chosen.contains(&at) {
+                chosen.push(at);
+            }
+        }
+        let mut at = 0;
+        self.held.retain(|held| {
+            let stays = chosen.contains(&at) || held.file.is_none();
+            at = at.saturating_add(1);
+            if let (false, Some(file)) = (stays, &held.file) {
+                let _ = fs::remove_file(file);
+            }
+            stays
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests;

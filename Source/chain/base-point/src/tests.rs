@@ -2,93 +2,11 @@
 //! point being accepted. The receipt of the point is the one part that is
 //! missing: the journal below is put together from the real Mainnet files of
 //! block 4,149,868, and everything after the receipt is checked on it.
-use super::*;
-use bincode::Options;
-use flate2::{write::ZlibEncoder, Compression};
+use super::{testkit::*, *};
 use risc0_zkvm::{FakeReceipt, InnerReceipt, Receipt, ReceiptClaim};
-use std::io::Write;
-
-const M3: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsz");
-const M5: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gskpoint");
-const M51: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsk51");
-const M6: &[u8] = include_bytes!("../../fly-chain/src/node/GrinSight-Mainnet-4149868.gsrpoint");
-/// The real point at block 2 on RISC Zero 3.2.0, of another program.
-const BLOCK_2: &[u8] = include_bytes!("../tests/data/Grin-Mainnet-2-r0-320.gsz");
-const BLOCK_2_IMAGE: [u8; 32] = [
-    107, 159, 78, 66, 175, 144, 176, 98, 102, 21, 87, 236, 128, 148, 120, 174, 0, 244, 151, 44, 126, 49, 232, 3, 117,
-    99, 191, 187, 123, 206, 212, 85,
-];
-
-struct Parts {
-    said: [u8; SAID],
-    headers: Vec<u8>,
-    outputs: Vec<u8>,
-}
-
-fn framed(bytes: &[u8]) -> Vec<u8> {
-    [&u32::try_from(bytes.len()).unwrap().to_be_bytes(), bytes].concat()
-}
-
-/// Container and what follows it, in a file `magic 8 | length 4 | container | rest`.
-fn container(file: &[u8]) -> (&[u8], &[u8]) {
-    let mut rest = &file[8..];
-    (field(&mut rest).unwrap(), rest)
-}
-
-fn mainnet() -> Parts {
-    let (header, context) = container(M3);
-    let endpoint = &header[8 + 152..8 + 264];
-    let (kernels, peaks) = container(M5);
-    let sum = &kernels[8 + 145 + 40..8 + 145 + 73];
-    let mut rest = &M51[8..];
-    field(&mut rest).unwrap();
-    let history = &field(&mut rest).unwrap()[264..];
-    let (ranges, outputs) = container(M6);
-    let state = &ranges[8 + 184..8 + 328];
-    assert_eq!(&history[..112], endpoint);
-    Parts {
-        said: array(&[history, sum, state].concat()).unwrap(),
-        headers: [framed(context.strip_prefix(b"GRINCTX1").unwrap()), peaks[1..].to_vec()].concat(),
-        outputs: outputs.to_vec(),
-    }
-}
 
 fn bound(parts: &Parts) -> Result<BasePoint, Refused> {
     BasePoint::bind([7; 32], &parts.said, &parts.headers, &parts.outputs)
-}
-
-fn journal(tag: &[u8; 8], image: [u8; 32], said: &[u8; SAID]) -> Vec<u8> {
-    [&tag[..], &image, said].concat()
-}
-
-fn pack(receipt: &[u8], parts: &Parts) -> Vec<u8> {
-    let all = [receipt, &parts.headers, &parts.outputs];
-    let mut out = [b"GSZKR001".as_slice(), &[3, 1, 1, 1]].concat();
-    for part in all {
-        out.extend(u32::try_from(part.len()).unwrap().to_be_bytes());
-    }
-    let mut zip = ZlibEncoder::new(out, Compression::fast());
-    for part in all {
-        zip.write_all(part).unwrap();
-    }
-    sealed(zip.finish().unwrap())
-}
-
-fn sealed(mut data: Vec<u8>) -> Vec<u8> {
-    data.extend(Sha256::digest(&data));
-    data
-}
-
-fn encode(receipt: &Receipt) -> Vec<u8> {
-    bincode::DefaultOptions::new().with_fixint_encoding().serialize(receipt).unwrap()
-}
-
-/// A real receipt of another program, carrying a journal it was not made for.
-fn borrowed(journal: Vec<u8>) -> Vec<u8> {
-    let mut receipt: Receipt =
-        bincode::DefaultOptions::new().with_fixint_encoding().deserialize(&container(BLOCK_2).0[8 + 264..]).unwrap();
-    receipt.journal.bytes = journal;
-    encode(&receipt)
 }
 
 fn refused(file: &[u8]) -> Refused {

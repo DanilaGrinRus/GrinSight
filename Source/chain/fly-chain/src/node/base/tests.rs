@@ -1,0 +1,154 @@
+//! The points here are real Mainnet parts without a proof (`testkit`). They
+//! show what the wallet does with a point, not that an honest one is taken.
+use super::*;
+use base_point::testkit::{open_unproved, unproved_file};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn block() -> BlockHeader {
+    open_unproved(&unproved_file(0)).expect("the parts agree").header().clone()
+}
+
+fn date(header: &BlockHeader) -> u64 {
+    u64::try_from(header.timestamp.timestamp()).expect("a date after 1970")
+}
+
+fn has(header: &BlockHeader) -> impl Fn(u64) -> io::Result<Own> + '_ {
+    |height| {
+        Ok(if height == header.height { Own::Header(Box::new(header.clone())) } else { Own::NotYet })
+    }
+}
+
+fn not_yet(_: u64) -> io::Result<Own> {
+    Ok(Own::NotYet)
+}
+
+fn files(root: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(root.join(DIR))
+        .map(|dir| dir.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+fn open(root: &Path) -> io::Result<Base> {
+    Base::load_with(root, None, open_unproved)
+}
+
+#[test]
+fn a_file_without_a_proof_never_reaches_the_disk() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let mut base = Base::load(root.path(), None)?;
+    for file in [unproved_file(0), b"GRINPT1\0 of RISC Zero 3.1.0".to_vec(), Vec::new()] {
+        assert!(matches!(base.offer(&file, has(&header), now), Err(NotTaken::Refused(_))));
+    }
+    assert!(matches!(base.offer(&unproved_file(0), has(&header), now), Err(NotTaken::Refused(Refused::Proof))));
+    assert!(base.in_force(has(&header), now)?.is_none());
+    assert!(!root.path().join(DIR).exists());
+    Ok(())
+}
+
+#[test]
+fn a_point_waits_for_the_chain_of_the_wallet_and_only_then_is_in_force() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let mut base = open(root.path())?;
+    assert_eq!(base.offer(&unproved_file(0), not_yet, now).map_err(|e| format!("{e:?}"))?, Place::WaitingHeaders);
+    assert!(base.in_force(not_yet, now)?.is_none());
+    // the same after a restart, and nothing changes by asking twice
+    drop(base);
+    let mut base = open(root.path())?;
+    assert!(matches!(base.waiting(not_yet, now)?, Some((_, Place::WaitingHeaders))));
+    assert_eq!(base.offer(&unproved_file(0), not_yet, now).map_err(|e| format!("{e:?}"))?, Place::WaitingHeaders);
+    assert_eq!(files(root.path()).len(), 1);
+    assert!(base.in_force(has(&header), now)?.is_some());
+    assert!(base.waiting(has(&header), now)?.is_none());
+    // a chain that begins above the point has nothing to compare it with
+    let below = |_: u64| Ok(Own::Below);
+    assert!(base.in_force(below, now)?.is_none());
+    assert!(matches!(base.waiting(below, now)?, Some((_, Place::BelowStart))));
+    Ok(())
+}
+
+#[test]
+fn the_same_height_on_another_branch_is_refused() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let mut other = header.clone();
+    other.output_root = other.kernel_root;
+    let mut base = open(root.path())?;
+    assert!(matches!(base.offer(&unproved_file(0), has(&other), now), Err(NotTaken::OtherBranch)));
+    assert!(files(root.path()).is_empty());
+    // taken on its own branch, out of force on the other, and back
+    base.offer(&unproved_file(0), has(&header), now).map_err(|e| format!("{e:?}"))?;
+    assert!(base.in_force(has(&other), now)?.is_none());
+    assert!(matches!(base.waiting(has(&other), now)?, Some((_, Place::OtherBranch))));
+    assert!(base.in_force(has(&header), now)?.is_some());
+    assert_eq!(files(root.path()).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_block_from_the_future_waits_for_its_time() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, time) = (block(), date(&block()));
+    let mut base = open(root.path())?;
+    let early = time - 301;
+    assert_eq!(base.offer(&unproved_file(0), has(&header), early).map_err(|e| format!("{e:?}"))?, Place::AheadOfClock);
+    assert!(base.in_force(has(&header), early)?.is_none());
+    assert!(base.in_force(has(&header), time - 300)?.is_some());
+    Ok(())
+}
+
+#[test]
+fn only_more_work_replaces_the_point_in_force() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let mut base = open(root.path())?;
+    base.offer(&unproved_file(0), has(&header), now).map_err(|e| format!("{e:?}"))?;
+    let before = files(root.path());
+    assert!(matches!(base.offer(&unproved_file(1), has(&header), now), Err(NotTaken::NotBetter)));
+    assert_eq!(files(root.path()), before);
+    // while none is in force, several may wait; no more than KEEP stay
+    let root = tempfile::tempdir()?;
+    let mut base = open(root.path())?;
+    for mark in 0..6 {
+        base.offer(&unproved_file(mark), not_yet, now).map_err(|e| format!("{e:?}"))?;
+        let name = format!("{}{SUFFIX}", open_unproved(&unproved_file(mark))?.digest().to_hex());
+        assert!(files(root.path()).contains(&name), "the newest stays");
+        assert!(files(root.path()).len() <= KEEP);
+        assert_eq!(files(root.path()).len(), base.held.len());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_damaged_file_is_left_alone_and_the_built_in_point_still_serves() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let (header, now) = (block(), date(&block()));
+    let mut base = open(root.path())?;
+    base.offer(&unproved_file(1), has(&header), now).map_err(|e| format!("{e:?}"))?;
+    let name = files(root.path()).pop().ok_or("no file")?;
+    let path = root.path().join(DIR).join(&name);
+    let mut bytes = fs::read(&path)?;
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    fs::write(&path, &bytes)?;
+    // a write that was cut off before its last step leaves another name
+    fs::write(root.path().join(DIR).join(".tmpAbC123"), b"half")?;
+    fs::write(root.path().join(DIR).join("empty.gszkr"), b"")?;
+
+    let base = open(root.path())?;
+    assert_eq!(base.damaged, 2);
+    assert!(base.in_force(has(&header), now)?.is_none());
+    assert_eq!(fs::read(&path)?, bytes);
+
+    let built_in = unproved_file(0);
+    let mut base = Base::load_with(root.path(), Some(&built_in), open_unproved)?;
+    assert!(base.in_force(has(&header), now)?.is_some());
+    // the built-in one is not on the disk and is never dropped
+    assert!(matches!(base.offer(&unproved_file(1), has(&header), now), Err(NotTaken::NotBetter)));
+    assert!(Base::load_with(root.path(), Some(b"not a point"), open_unproved).is_err());
+    Ok(())
+}
