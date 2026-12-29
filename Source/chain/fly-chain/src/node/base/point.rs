@@ -22,22 +22,12 @@ pub(in crate::node) struct Point {
 
 impl Point {
     pub(in crate::node) fn open(root: &Path, net: Net) -> io::Result<Self> {
-        #[cfg(test)]
-        if net == Net::Main && std::env::var_os(super::live::SWITCH).is_some() {
-            return Self::unproved(root);
-        }
         let base = (net == Net::Main).then(|| Base::load(root, BUILT_IN)).transpose()?;
         Ok(Self::over(base))
     }
 
     fn over(base: Option<Base>) -> Self {
         Self { base, active: None, trouble: None, bridge: None }
-    }
-
-    #[cfg(test)]
-    pub(in crate::node) fn unproved(root: &Path) -> io::Result<Self> {
-        let file = base_point::testkit::unproved_file(0);
-        Ok(Self::over(Some(Base::load_with(root, Some(&file), base_point::testkit::open_unproved)?)))
     }
 
     /// Only Mainnet has points.

@@ -45,7 +45,7 @@ final class CardTests: XCTestCase {
         let given = try await wallet.give(inPerson: true, name: nil)
         XCTAssertEqual(given.lasts, 600)
         XCTAssertEqual(host.params("host.contact_v2.share"), [["purpose": "meeting", "name": nil]])
-        let said = try await wallet.settle(Requests.Doubt(id: "r", people: [.init(key: "a", name: "Boris"), .init(key: "b", name: nil)], many: false), nil)
+        let said = try await wallet.settle(Requests.Doubt(id: "r", people: [.init(key: "a", name: "Boris", held: false), .init(key: "b", name: nil, held: true)], many: false), nil)
         XCTAssertTrue(said.doubts.isEmpty)
         XCTAssertEqual(host.params("host.chat_requests").last, ["action": "whose", "id": "r", "who": "nobody", "shown": 2])
     }
@@ -61,7 +61,7 @@ final class CardTests: XCTestCase {
             XCTAssertEqual(said != nil, good)
             let params = try XCTUnwrap(host.params("host.contact_v2.decide").first)
             XCTAssertEqual(params["id"], "r")
-            XCTAssertNil(params["password"], "the open window is enough")
+            XCTAssertTrue(params["password"].isNull, "the open window is enough")
             XCTAssertEqual(params["confirm_upgrade"], false, "no upgrade is agreed to where none is asked for")
         }
     }

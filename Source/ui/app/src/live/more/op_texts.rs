@@ -33,9 +33,9 @@ pub(super) fn wire(app: &App) {
                 app.set_page(1);
                 reopen_by_hand(&app, op);
             }
-            OpRef::Signed { op, waiting } => {
+            OpRef::Signed { op, waiting, stopped } => {
                 app.set_page(1);
-                show_signed(&app, op, waiting);
+                show_signed(&app, op, waiting, stopped);
             }
             OpRef::Reply(slate_id) => {
                 app.set_page(1);
@@ -97,14 +97,23 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
+        let again = with(|f| f.resend_again);
+        if again == Some(false) {
+            with(|f| f.resend_again = Some(true));
+            app.set_out_resend_note(tr("Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice.", "Нажмите ещё раз, чтобы отправить. Если эти деньги у получателя уже есть, от этого платежа или от другого, он получит их дважды.").into());
+            return;
+        }
         let direct = direct && !connection::managed();
         app.set_out_resend_note(tr("Sending…", "Отправляю…").into());
         // The same stored transaction is sent by the host's selected route.
         // A per-payment direct flag exists only for the legacy host (K192).
         let sent = op.clone();
-        spawn(&app, move || client.call("paycore.send.broadcast", resend_params(&op, direct), SIGN), move |app, out| {
+        let params = if again.is_some() { send_again_params(&op, direct) } else { resend_params(&op, direct) };
+        spawn(&app, move || client.call("paycore.send.broadcast", params, SIGN), move |app, out| {
             // the line stands under one payment: another text may be open by now
             if app.get_sheet() != 2 || !app.get_out_can_resend() || !with(|f| f.resend.as_deref() == Some(sent.as_str())) { return; }
+            // The wallet does not try again by itself before the owner's word is written down.
+            if let (Some(_), Err(err)) = (again, &out) { return app.set_out_resend_note(say(err).into()); }
             let said = match out.as_ref().ok().and_then(|v| v.get("outcome")).and_then(Value::as_str) {
                 Some("accepted") => tr("The network took it. It will show as in a block once it is.", "Сеть приняла. Когда попадёт в блок, это будет видно в операциях."),
                 Some("rejected") => tr("The network refused it. Look at the payment's state in the payments.", "Сеть отказала. Посмотрите состояние платежа в операциях."),

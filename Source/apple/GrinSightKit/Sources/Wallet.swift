@@ -509,8 +509,12 @@ public struct Wallet: Sendable {
     public enum Broadcast: String, Sendable { case accepted, rejected, unknown }
 
     /// Hands the same signed payment to the network again. Nothing is signed.
-    public func broadcast(op: String) async throws -> Broadcast {
-        let answer = try await host.call("paycore.send.broadcast", ["op": .string(op)], wait: .sign)
+    /// `again`: the owner was warned that a payment the wallet had stopped may
+    /// already have been paid by a second one, and wants it sent.
+    public func broadcast(op: String, again: Bool = false) async throws -> Broadcast {
+        var params: [String: JSONValue] = ["op": .string(op)]
+        if again { params["again"] = true }
+        let answer = try await host.call("paycore.send.broadcast", .object(params), wait: .sign)
         return answer["outcome"].string.flatMap(Broadcast.init(rawValue:)) ?? .unknown
     }
 

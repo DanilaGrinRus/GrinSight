@@ -211,6 +211,7 @@ pub(crate) fn history(args: &Value) -> Answer {
         if failed { actions.push("tor_retry"); }
         if row.signed && !row.invoice { actions.push("show_signed"); }
         if waiting { actions.push("resend"); }
+        if row.state == "stopped" { actions.push("send_again"); }
         if need == Some(Need::Locked) { actions.push("release"); }
         // cut short by a lock before its reply: the same sum to the same contact anew
         if row.state == "prepared" && row.session_expired && row.to.is_some() { actions.push("retry"); }

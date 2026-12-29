@@ -128,7 +128,7 @@ impl SendRow {
 
     /// Whether it is still on its way.
     pub fn under_way(&self) -> bool {
-        matches!(self.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")
+        matches!(self.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested" | "stopped")
     }
 
     /// Whether its money can be sent back to the wallet itself.
@@ -340,6 +340,8 @@ pub enum SendState {
     InBlock,
     /// Contested.
     Contested,
+    /// It failed once and could be sent now: the wallet does not do it by itself.
+    Stopped,
     /// It did not go through.
     Failed,
     /// The wallet named a state this program does not know.
@@ -376,6 +378,7 @@ impl SendState {
             "finalized" => (Self::Signed, Tone::Open),
             "confirmed" => (Self::InBlock, Tone::Plain),
             "contested" => (Self::Contested, Tone::Open),
+            "stopped" => (Self::Stopped, Tone::Open),
             "dead" => (Self::Failed, Tone::Open),
             _ => (Self::Unrecognised, Tone::Open),
         }
@@ -442,6 +445,7 @@ impl SendState {
             Self::Signed => ("signed", None),
             Self::InBlock => ("in_block", None),
             Self::Contested => ("contested", None),
+            Self::Stopped => ("stopped", None),
             Self::Failed => ("failed", None),
             Self::Unrecognised => ("unrecognised", None),
             Self::ProvedAtLeast(n) => ("proved_at_least", Some(n)),

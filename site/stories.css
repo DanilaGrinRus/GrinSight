@@ -125,18 +125,6 @@
 .bonus-films b{grid-column:2;justify-self:start;font-size:14px;padding:8px 14px}
 .bonus-films strong{font-size:clamp(21px,2vw,28px)}
 .bonus-films .icon,.academy .btn .icon{fill:currentColor}
-@media(min-width:971px) and (max-width:1330px){
- .nav-in{gap:12px;font-size:14px}
- #links{gap:clamp(11px,1.2vw,16px)}
- .nav-end{gap:12px}
- .nav .brand{font-size:24px;gap:7px}
- .nav .btn{padding-inline:12px}
-}
-@media(min-width:971px) and (max-width:1120px){
- .nav-in{width:96%;font-size:13px}
- .nav .brand img{width:33px;height:33px}
- .nav .lang{padding-left:10px}
-}
 @media(max-width:800px){
  .bonus-films{grid-template-columns:1fr}
  .chapter-nav{gap:6px;flex-direction:column;align-items:flex-start}

@@ -185,6 +185,16 @@ pub(crate) struct SendRec {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conflict_from_archive: bool,
     pub dead: bool,
+    /// It was dead once, and what showed that has gone: a rollback, a new
+    /// anchor or a new search. The owner may have paid once more since, so
+    /// the wallet never sends it by itself. Only the owner's word takes the
+    /// mark off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+    /// The block the wallet stood at when the owner asked to send it although
+    /// it was stopped. A coin made anew later needs the owner's word again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<u64>,
     /// Broadcast attempts: (accepted, rejected, unknown outcome).
     #[serde(default)]
     pub broadcasts: (u32, u32, u32),
@@ -511,6 +521,10 @@ pub(crate) enum Event {
     Direct {
         op: OpId,
     },
+    /// The owner's word to send a payment that the wallet had stopped.
+    SendAgain {
+        op: OpId,
+    },
     /// K7 across copies of one seed: a verified output already used an
     /// index of the current branch that this journal had not handed out
     /// (another device, or an earlier install restored from the words).
@@ -575,6 +589,7 @@ impl Event {
             Event::ContactChecked { .. } => "contact_checked",
             Event::ReceiptSeen { .. } => "receipt_seen",
             Event::Direct { .. } => "direct",
+            Event::SendAgain { .. } => "send_again",
             Event::BranchMove { .. } => "branch_move",
             Event::LegacyCounter { .. } => "legacy_counter",
             Event::DraftKeyReused { .. } => "draft_key_reused",

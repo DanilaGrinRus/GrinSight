@@ -36,7 +36,7 @@ fn the_product_does_not_serve_the_test_network() -> TestResult {
 }
 
 /// The real networks start from the point compiled in, which this build
-/// has as a release point (ed. 0.35: Mainnet 4 115 520, Testnet 3 345 840),
+/// has as a release point (Mainnet 4 166 640, Testnet 3 345 840),
 /// unless the user left a point of their own
 /// in the data directory; one that does not pass its check stops the
 /// program instead of being passed over.

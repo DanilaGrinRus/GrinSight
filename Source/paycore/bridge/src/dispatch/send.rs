@@ -261,6 +261,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.core.send_status(&op).is_none() {
             return Err(CoreError::NotFound.into());
         }
+        let (direct, again) = (p.flag("direct")?, p.flag("again")?);
+        if self.core.send_stopped(&op) {
+            // It may have been paid already: a plain "send" is not enough.
+            if !again {
+                return Err(CoreError::Refused("this payment is only sent again when the owner says so").into());
+            }
+            self.require_publication_tip()?;
+            self.core.send_again(&op)?;
+        }
         if !Self::publication_candidates(&self.core, &self.kernel_history).contains_key(&op) {
             return Err(CoreError::Refused("payment is not awaiting publication").into());
         }
@@ -271,7 +280,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // from this computer's address if Tor fails to send it (K192)
         // K198: the agreement is written with the payment before it
         // is acted on, and holds for every later sending of it
-        if p.flag("direct")? {
+        if direct {
             self.core.send_agree_direct(&op)?;
         }
         let outcome = if self.core.send_direct(&op) {

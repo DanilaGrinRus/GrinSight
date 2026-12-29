@@ -13079,3 +13079,15 @@ msgstr "La copia de sus contactos no se renueva"
 #. runtime
 msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
 msgstr "Desde hace un día o más la cartera no puede escribirla en la carpeta elegida. El dinero no se ve afectado. Abra «Guardar una copia» en Ajustes para ver el motivo o elija otra carpeta."
+
+#. runtime
+msgid "not sent by itself — decide what to do with it"
+msgstr "no se envía por sí solo: decida qué hacer con él"
+
+#. runtime
+msgid "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details."
+msgstr "La cartera no envía este pago por sí sola. Su dinero vuelve a estar libre en la cadena, aunque el pago había fallado o ya se había realizado. Pregunte primero al destinatario: si ya tiene el dinero, lo recibiría dos veces. Después envíelo o devuélvase el dinero en los detalles del pago."
+
+#. runtime
+msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
+msgstr "Pulse otra vez para enviarlo. Si el destinatario ya tiene este dinero, por este pago o por otro, lo recibirá dos veces."

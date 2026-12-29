@@ -8,7 +8,7 @@ on:
         required: false
   # a workflow that is not on the main branch yet cannot be started by hand
   push:
-    branches: ['build/ios-0.6.6']
+    branches: ['build/ios-0.6.7']
 permissions:
   contents: read
 jobs:

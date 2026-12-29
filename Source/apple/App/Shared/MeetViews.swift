@@ -147,6 +147,11 @@ struct MeetView: View {
         WorkButton(L("A link for another person"), prominent: false) { await give(false, name: nil) }
     }
 
+    private static func clock(_ seconds: Int) -> String {
+        let rest = seconds % 60
+        return "\(seconds / 60):" + (rest < 10 ? "0\(rest)" : "\(rest)")
+    }
+
     @ViewBuilder private var screen: some View {
         TimelineView(.periodic(from: .now, by: 1)) { moment in
             let left = max(0, Int(ends.timeIntervalSince(moment.date)))
@@ -155,7 +160,7 @@ struct MeetView: View {
                     QRCode(text: link).frame(width: 280, height: 280)
                     Text(L("The other person scans the code and presses “Add”. You have nothing to do.")).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Hint(L("{} left", String(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + String(left % 60)))
+                    Hint(L("{} left", Self.clock(left)))
                 }
                 .frame(maxWidth: .infinity)
             } else {

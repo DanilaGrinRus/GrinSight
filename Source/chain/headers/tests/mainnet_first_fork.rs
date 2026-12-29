@@ -1,13 +1,15 @@
-//! Offline differential fixture. Its anchor is the packaged sampled-history
-//! statement. This test does not prove a genesis-to-fork execution.
+//! Offline differential fixture: the peaks before the first fork of mainnet
+//! and the 63 headers around it, written by `examples/make_history.rs` after it
+//! checked the chain from genesis. This test itself does not repeat that: its
+//! anchor is the hash of the first block after the fork, named below.
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestResult};
 
-use fly_chain_headers::{peaks::Peaks, proof, Net};
+use fly_chain_headers::{peaks::Peaks, read_header, Net};
 use grin_core::{
     consensus::{self, HeaderDifficultyInfo},
-    core::{block::HeaderVersion, hash::Hashed, BlockHeader},
+    core::{block::HeaderVersion, hash::{Hash, Hashed}, BlockHeader},
     global,
     pow::{self, Difficulty},
 };
@@ -69,22 +71,16 @@ fn check_window(run: &[BlockHeader], height: u64) -> Option<(u64, u32)> {
 fn first_mainnet_fork_checks_real_versioned_pow_frontier_and_available_dma() -> TestResult {
     Net::Main.enter();
     assert_eq!(consensus::HARD_FORK_INTERVAL, FORK);
-    let saved = proof::read(include_bytes!("../points/main.history"), Net::Main).checked()?;
-    assert_eq!(saved.point.height, 4_115_520);
-    assert_eq!(
-        full_hash(&saved.point),
-        "000622ed34fb7c40c407c79d70b27bcf5841d1c2893da88c191779b7b4761482"
-    );
-    proof::check(&saved, Net::Main, u32::try_from(saved.answers.len()).checked()?).checked()?;
-    let answer = saved
-        .answers
-        .iter()
-        .find(|a| {
-            a.run.first().map(|h| h.height) == Some(FIRST)
-                && a.run.last().map(|h| h.height) == Some(262_087)
-        })
-        .checked()?;
-    let run = &answer.run;
+    let (peaks, mut rest) = include_bytes!("mainnet/first-fork.bin").split_at_checked(12 * 32).checked()?;
+    let peaks: Vec<Hash> = peaks.chunks_exact(32).map(Hash::from_vec).collect();
+    let mut run = Vec::new();
+    while !rest.is_empty() {
+        let (size, body) = rest.split_first_chunk::<2>().checked()?;
+        let (raw, left) = body.split_at_checked(usize::from(u16::from_be_bytes(*size))).checked()?;
+        run.push(read_header(raw).checked()?);
+        rest = left;
+    }
+    let run = &run;
     assert_eq!(run.len(), 63);
     for (i, h) in run.iter().enumerate() {
         assert_eq!(h.height, FIRST + i as u64);
@@ -112,15 +108,8 @@ fn first_mainnet_fork_checks_real_versioned_pow_frontier_and_available_dma() -> 
     assert!(using_graph_for_height(after, FORK)?);
     assert!(!using_graph_for_height(after, FORK - 1)?);
 
-    // The inclusion path for h262087 lies in the first mountain at the
-    // packaged point. At each set bit of the earlier leaf count, its left
-    // sibling covers one complete mountain of the prefix before the fork.
-    let peaks = (0..64)
-        .rev()
-        .filter(|level| (FORK >> level) & 1 == 1)
-        .map(|level| answer.place.path.get(level).copied().checked())
-        .collect::<TestResult<Vec<_>>>()?;
-    assert_eq!(peaks.len(), 12);
+    // The root of the peaks is bound to the block after the fork, whose hash
+    // is named above.
     let mut frontier = Peaks::from_parts(FORK, peaks).checked()?;
     assert_eq!(frontier.size(), 524_148);
     assert_eq!(frontier.root(), after.prev_root);

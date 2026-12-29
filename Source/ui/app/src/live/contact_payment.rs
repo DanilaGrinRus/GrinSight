@@ -253,7 +253,7 @@ pub(super) fn attach(app: &App) {
                 }
             }
             5 if card.pass_text => reopen_by_hand(&app, op),
-            6 if card.send_direct => show_signed(&app, op, true),
+            6 if card.send_direct => show_signed(&app, op, true, false),
             7 if card.sign => open_sign(&app, SendFlow { op, slate_id: None }, None),
             _ => {}
         }

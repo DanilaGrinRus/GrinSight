@@ -13079,3 +13079,15 @@ msgstr "联系人副本没有更新"
 #. runtime
 msgid "For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."
 msgstr "钱包已有一天或更久无法将其写入所选文件夹。资金不受影响。请在设置中打开“保存副本”查看原因，或选择其他文件夹。"
+
+#. runtime
+msgid "not sent by itself — decide what to do with it"
+msgstr "不会自动发送，请决定如何处理"
+
+#. runtime
+msgid "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details."
+msgstr "钱包不会自动发送这笔付款。它曾失败或已经付过，但其资金在链上又可以使用了。请先询问收款人：如果对方已经收到钱，就会收到两次。然后再发送，或在付款详情中把钱转回给自己。"
+
+#. runtime
+msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
+msgstr "再按一次即可发送。如果收款人已经通过这笔或另一笔付款收到了这笔钱，就会收到两次。"

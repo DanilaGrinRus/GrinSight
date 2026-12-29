@@ -7,6 +7,11 @@ struct PeopleView: View {
     @State private var adding = false
     @State private var error = ""
 
+    private static func way(of contact: Contact) -> String {
+        let name = contact.isGlaux ? "GlauxMail" : "Nostr"
+        return contact.level > 0 ? name + " · " + Say.trust(contact.level) : name
+    }
+
     private var shown: [Contact] {
         session.contacts.filter { search.isEmpty || $0.name.text.localizedCaseInsensitiveContains(search) }
     }
@@ -23,7 +28,7 @@ struct PeopleView: View {
                                 Text(contact.name.text).lineLimit(1)
                                 if contact.level >= 2 { Image(systemName: "checkmark.shield").foregroundStyle(Paint.ok).accessibilityHidden(true) }
                             }
-                            Text((contact.isGlaux ? "GlauxMail" : "Nostr") + (contact.level > 0 ? " · " + Say.trust(contact.level) : "")).font(.caption).foregroundStyle(Paint.muted)
+                            Text(Self.way(of: contact)).font(.caption).foregroundStyle(Paint.muted)
                         }
                         Spacer()
                         if let count = session.unread[contact.key], count > 0 { Text(verbatim: String(count)).font(.caption.bold()) }

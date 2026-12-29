@@ -95,7 +95,8 @@ final class TorSetup {
         if offline || wrongClock {
             notBefore = .now + .seconds(60)
         } else {
-            notBefore = .now + .seconds(15 * 60 * (1 << min(failures, 3)))
+            let pause = 900 << min(failures, 3)
+            notBefore = ContinuousClock.now + .seconds(pause)
             failures += 1
         }
     }
