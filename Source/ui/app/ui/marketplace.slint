@@ -1330,13 +1330,6 @@ component BoardFilters inherits VerticalLayout {
     }
 }
 
-// Said once under the listings, in the language of the window
-component BoardFootnote inherits MarketText {
-    text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
-    color: Theme.muted;
-    font-size: 12px;
-}
-
 // Apply the same projection to the counter and every column.
 component BoardFeed inherits VerticalLayout {
     // A wide board in columns, each taking every n-th listing
@@ -1392,7 +1385,11 @@ component BoardFeed inherits VerticalLayout {
         color: Theme.muted;
         font-size: 12px;
     }
-    if root.footnote: BoardFootnote { }
+    if root.footnote: MarketText {
+        text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
 }
 
 // The owner's listings and the ones they saved
@@ -1969,7 +1966,12 @@ export component BoardListingSheet inherits Sheet {
     for row in (Marketplace.tab == 4 ? Marketplace.dialogs : Marketplace.personal): VerticalLayout {
         if row.id == Marketplace.detail-id: ListingCard { listing: row; personal: true; }
     }
-    BoardFootnote { }
+    // the same line as under the feed
+    MarketText {
+        text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
 }
 
 // The acknowledgement belongs to this window and this route revision.
