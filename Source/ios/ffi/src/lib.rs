@@ -269,11 +269,16 @@ mod tests {
         for helper in ["chain", "transport", "onion"] { assert_eq!(status[helper]["configured"], true, "{helper}: {status}"); }
         let made = wallet.ask("host.profile.create", json!({"password": password, "network": "test", "require_backup_confirmation": true, "word_count": 12}))?;
         let words: Vec<String> = made["mnemonic"].as_str().ok_or("no words")?.split(' ').map(str::to_owned).collect();
-        // the phone was put away before the words were written down
-        assert_eq!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["code"], -32055);
+        // it opens at once, and shows no address until the words are written down
+        assert!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["error"].is_null());
+        assert_eq!(wallet.ask("host.status", json!({}))?["words_due"], true);
+        assert_eq!(wallet.ask("paycore.address", json!({}))?["code"], -32026);
         assert_eq!(wallet.ask("host.profile.resume_backup", json!({"password": password}))?["mnemonic"], made["mnemonic"]);
         let numbered = format!("1 {} 5 {} 12 {}", words[0], words[4], words[11]);
-        assert_eq!(wallet.ask("host.profile.complete_backup", json!({"password": password, "words": numbered}))?, json!({}));
+        assert!(wallet.ask("host.profile.complete_backup", json!({"password": password, "words": numbered}))?["code"].is_null());
+        assert_ne!(wallet.ask("host.status", json!({}))?["words_due"], true);
+        assert!(wallet.ask("paycore.address", json!({}))?["code"].is_null());
+        assert!(wallet.ask("host.lock", json!({}))?["error"].is_null());
         for _ in 0..2 {
             assert!(wallet.ask("host.unlock", json!({"password": password, "setup_pending": false}))?["error"].is_null());
             let open = wallet.ask("host.status", json!({}))?;
