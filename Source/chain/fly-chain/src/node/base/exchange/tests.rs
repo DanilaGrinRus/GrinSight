@@ -138,6 +138,26 @@ fn a_source_is_one_address_or_one_public_name() {
 }
 
 #[test]
+fn over_tor_nobody_is_asked_before_tor_works_and_home_is_out_of_reach() {
+    let folder = tempfile::tempdir().unwrap();
+    let route = Route::tor(folder.path().into(), String::new(), Duration::from_secs(1));
+    let mut client = Client::default();
+    for (text, phase) in [
+        ("127.0.0.1:19451", "home_over_tor"), ("192.168.1.5:19451", "home_over_tor"), ("[fd00::5]:19451", "home_over_tor"),
+        ("8.8.8.8:19451", "asking"), ("points.example.org:19451", "asking"),
+    ] {
+        client.set(Source::read(text));
+        assert!(matches!(client.tick(&route, Instant::now(), None, Vec::new()), News::Nothing));
+        assert!(client.job.is_none(), "{text}");
+        assert_eq!(client.phase, phase, "{text}");
+    }
+    // the same address is asked as soon as the route is a direct one
+    client.set(Source::read("127.0.0.1:19451"));
+    let _ = client.tick(&Route::Native, Instant::now(), None, Vec::new());
+    assert!(client.job.is_some());
+}
+
+#[test]
 fn a_stopped_request_opens_no_connection() {
     let listener = TcpListener::bind(here()).unwrap();
     listener.set_nonblocking(true).unwrap();

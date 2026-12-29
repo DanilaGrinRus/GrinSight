@@ -81,6 +81,9 @@ pub(super) fn point_words(code: &str, height: Option<u64>) -> (String, i32) {
         "point_unreadable" | "point_path" => (tr(
             "Could not read the file.", "Не удалось прочитать файл.").into(), 2),
         "asking" | "checking" => (tr("Asking the source…", "Спрашиваем источник…").into(), 0),
+        "home_over_tor" => (tr(
+            "This address is on your home network and cannot be reached over Tor. Name an address on the internet.",
+            "Это адрес домашней сети, через Tor он недоступен. Укажите адрес в интернете.").into(), 2),
         "broken" => (tr(
             "The source does not answer. The wallet will ask again.",
             "Источник не отвечает. Кошелёк спросит снова.").into(), 2),
@@ -154,7 +157,7 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     };
     ui.set_point(point.into());
     ui.set_point_tone(tone);
-    ui.set_can_receive(!tor && !mobile && flag("can_receive"));
+    ui.set_can_receive(flag("main") && flag("can_receive"));
     ui.set_receive_from(code("receive_from").into());
     let receiving = !code("receive_from").is_empty();
     let (news, tone) = if receiving { point_words(code("receive_phase"), count("height")) } else { (String::new(), 0) };
@@ -361,7 +364,7 @@ mod tests {
     #[test]
     fn every_state_of_a_point_has_words_and_a_strange_one_shows_none_of_its_own() {
         for code in ["in_force", "waiting_headers", "below_start", "ahead_of_clock", "other_branch", "missing", "point_retired",
-            "point_unbalanced", "point_described", "point_not_better", "point_storage", "point_unreadable", "asking", "broken"] {
+            "point_unbalanced", "point_described", "point_not_better", "point_storage", "point_unreadable", "asking", "broken", "home_over_tor"] {
             assert_ne!(point_words(code, Some(1)).0, point_words("private.example", None).0, "{code}");
         }
         assert!(point_words("in_force", Some(4169700)).0.contains("4 169 700"));

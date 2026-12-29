@@ -19,6 +19,7 @@ extension Say {
         case "point_storage": return L("Could not save the point. Check free space.")
         case "point_unreadable", "point_path": return L("Could not read the file.")
         case "asking", "checking": return L("Asking the source…")
+        case "home_over_tor": return L("This address is on your home network and cannot be reached over Tor. Name an address on the internet.")
         case "broken": return L("The source does not answer. The wallet will ask again.")
         default: return L("The point did not pass the check.")
         }
@@ -254,7 +255,8 @@ private struct SharePoints: View {
             if let news = state.news { Hint(Say.point(news, state.height)) }
         } else {
             TextField(L("Take new points from an address you choose"), text: $from, prompt: Text(verbatim: "IP:port")).textFieldStyle(.roundedBorder)
-            Hint(L("This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."))
+            Hint(state.tor ? L("An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself.")
+                : L("This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."))
             WorkButton(L("Ask this source"), prominent: false) {
                 let source = from.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard Rules.isPointSource(source) else { return error = Say.share("point_source") }

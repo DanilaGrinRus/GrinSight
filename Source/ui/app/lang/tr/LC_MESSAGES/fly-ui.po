@@ -12647,8 +12647,15 @@ msgstr "Sorma"
 msgid "Take new points from an address you choose"
 msgstr "Yeni noktaları seçtiğiniz adresten al"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "Bu bilgisayar, ev ağınız veya internet. Kaynak IP adresinizi görür. Cüzdan her noktayı kendisi denetler."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Bu cihaz, ev ağınız veya internet. Kaynak IP adresinizi görür. Cüzdan her noktayı kendisi denetler."
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "İnternetteki bir adres. Kaynağa Tor üzerinden sorulur ve IP adresinizi görmez. Cüzdan her noktayı kendisi denetler."
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "Bu adres ev ağınızda ve Tor üzerinden erişilemez. İnternetteki bir adresi girin."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Cüzdan her noktayı kendisi denetler. Oturumdan çıktığınızda veya yolu değiştirdiğinizde paylaşım durur."

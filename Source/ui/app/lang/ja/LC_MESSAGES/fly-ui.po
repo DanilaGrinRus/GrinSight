@@ -12647,8 +12647,15 @@ msgstr "問い合わせない"
 msgid "Take new points from an address you choose"
 msgstr "指定したアドレスから新しいポイントを取得"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "このコンピューター、ホームネットワーク、またはインターネット。取得元にはあなたの IP アドレスが見えます。ウォレットはすべてのポイントを自分で検証します。"
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "この端末、ホームネットワーク、またはインターネット。取得元にはあなたの IP アドレスが見えます。ウォレットはすべてのポイントを自分で検証します。"
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "インターネット上のアドレス。取得元には Tor 経由で接続するため、あなたの IP アドレスは見えません。ウォレットはすべてのポイントを自分で検証します。"
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "これはホームネットワークのアドレスで、Tor 経由では接続できません。インターネット上のアドレスを指定してください。"
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "ウォレットはすべてのポイントを自分で検証します。セッションを終了するか経路を変えると、共有は止まります。"

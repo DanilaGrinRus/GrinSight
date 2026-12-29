@@ -6632,8 +6632,11 @@ msgstr "Не спрашивать"
 msgid "Take new points from an address you choose"
 msgstr "Брать новые точки по указанному адресу"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "Этот компьютер, домашняя сеть или интернет. Источник увидит ваш IP-адрес. Каждую точку кошелёк проверяет сам."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Это устройство, домашняя сеть или интернет. Источник увидит ваш IP-адрес. Каждую точку кошелёк проверяет сам."
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "Адрес в интернете. Источник спрашиваем через Tor, вашего IP-адреса он не увидит. Каждую точку кошелёк проверяет сам."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Кошелёк проверяет каждую точку сам. Раздача остановится, когда вы выйдете из сеанса или смените маршрут."

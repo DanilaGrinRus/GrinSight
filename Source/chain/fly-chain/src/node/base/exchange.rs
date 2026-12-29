@@ -39,6 +39,12 @@ const LIMITS: Limits = Limits {
     head: Duration::from_secs(5),
     file: Duration::from_secs(25),
 };
+/// A Tor circuit takes longer to open and answers later.
+const OVER_TOR: Limits = Limits {
+    connect: Duration::from_secs(45),
+    head: Duration::from_secs(20),
+    file: Duration::from_secs(60),
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Offer {
@@ -122,6 +128,11 @@ impl Source {
         &self.0
     }
 
+    /// An address of this device or of the home network, over Tor.
+    fn out_of_reach(&self, route: &Route) -> bool {
+        self.0.parse::<SocketAddr>().is_ok_and(|addr| !route.allowed(addr.ip()))
+    }
+
     /// A name is looked up anew each time and leads to public addresses only.
     fn connect(&self, route: &Route, within: Duration, stop: &AtomicBool) -> io::Result<TcpStream> {
         let found = route.lookup(&self.0, None);
@@ -133,7 +144,7 @@ impl Source {
             }
             // a silent address leaves time for the ones after it
             let share = until.saturating_duration_since(Instant::now()).checked_div(waiting).unwrap_or_default();
-            match route.connect(addr, share) {
+            match route.connect_cancellable(addr, share, Some(&|| stop.load(Ordering::Relaxed))) {
                 Ok(stream) => return Ok(stream),
                 Err(error) => failed = error,
             }
@@ -343,7 +354,11 @@ impl Client {
             }
             return News::Nothing;
         }
-        if self.next.is_some_and(|next| now < next) {
+        if source.out_of_reach(route) {
+            self.phase = "home_over_tor";
+            return News::Nothing;
+        }
+        if self.next.is_some_and(|next| now < next) || route.peer_wait().is_some() {
             return News::Nothing;
         }
         let refused = self.refused.clone();
@@ -354,7 +369,7 @@ impl Client {
         let stop = Arc::new(AtomicBool::new(false));
         let (halt, received, route) = (stop.clone(), self.received.clone(), route.clone());
         let started = thread::Builder::new().name("point-fetch".into()).spawn(move || {
-            let _ = send.send(fetch(&source, &route, wanted, LIMITS, &received, &halt));
+            let _ = send.send(fetch(&source, &route, wanted, if route.is_tor() { OVER_TOR } else { LIMITS }, &received, &halt));
         });
         if started.is_ok() {
             self.phase = "asking";

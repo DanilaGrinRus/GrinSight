@@ -12647,8 +12647,15 @@ msgstr "요청하지 않기"
 msgid "Take new points from an address you choose"
 msgstr "지정한 주소에서 새 포인트 받기"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "이 컴퓨터, 홈 네트워크 또는 인터넷. 제공하는 쪽에서 내 IP 주소를 볼 수 있습니다. 지갑은 모든 포인트를 직접 확인합니다."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "이 기기, 홈 네트워크 또는 인터넷. 제공하는 쪽에서 내 IP 주소를 볼 수 있습니다. 지갑은 모든 포인트를 직접 확인합니다."
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "인터넷 주소. Tor를 통해 요청하므로 제공하는 쪽에서 내 IP 주소를 볼 수 없습니다. 지갑은 모든 포인트를 직접 확인합니다."
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "홈 네트워크 주소이므로 Tor로는 연결할 수 없습니다. 인터넷 주소를 입력하세요."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "지갑은 모든 포인트를 직접 확인합니다. 세션을 나가거나 경로를 바꾸면 공유가 중지됩니다."

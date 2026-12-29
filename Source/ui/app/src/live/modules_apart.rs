@@ -738,24 +738,33 @@ mod tests {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
             }
             assert!(press(&app, if ru { "Получать" } else { "Receive only" }).is_err());
-            // a source can be named on a computer; it is shown until taken away
-            assert_eq!(ui.get_can_receive(), !phone);
+            // a source can be named on any device; it is shown until taken away
+            assert!(ui.get_can_receive());
             let asked = Rc::new(RefCell::new(None));
             let ask = asked.clone();
             ui.on_receive(move |from| { *ask.borrow_mut() = Some(from.to_string()); });
-            if !phone {
+            for tor in [false, true] {
                 {
                     let mut state = report.borrow_mut();
                     state.0["receive_from"] = json!("points.example.org:19451");
                     state.0["receive_phase"] = json!("broken");
+                    state.0["tor"] = json!(tor);
                 }
                 ui.invoke_refresh();
                 frames(2);
                 let from = if ru { "Источник точек: points.example.org:19451" } else { "Source of points: points.example.org:19451" };
                 assert!(ElementHandle::find_by_accessible_label(&app, from).next().is_some());
                 press(&app, if ru { "Не спрашивать" } else { "Do not ask" })?;
-                assert_eq!(asked.borrow().as_deref(), Some(""));
+                assert_eq!(asked.take().as_deref(), Some(""));
+                if let Some(fields) = report.borrow_mut().0.as_object_mut() { fields.remove("receive_from"); }
+                ui.invoke_refresh();
+                frames(2);
+                let ask = if ru { "Спрашивать этот источник" } else { "Ask this source" };
+                assert!(ElementHandle::find_by_accessible_label(&app, ask).next().is_some(), "Tor: {tor}");
             }
+            report.borrow_mut().0["tor"] = json!(false);
+            ui.invoke_refresh();
+            frames(2);
             let share = if ru { "Раздавать точки" } else { "Share checkpoints" };
             if phone {
                 assert!(press(&app, share).is_err());

@@ -1164,7 +1164,7 @@ fn run_generation(
         peer_swap: Default::default(),
         opened_headers: opened,
         gpu_point,
-        exchange: base::Exchange::open(&settings.data_dir, Node::exchange_allowed(net, &settings.route)),
+        exchange: base::Exchange::open(&settings.data_dir, net == Net::Main),
         kernel_stage: kernel_basis::StageLog::default(),
         phases: phases::Phases::new(phase_start),
         stages: stages::Stages::new(phase_start),

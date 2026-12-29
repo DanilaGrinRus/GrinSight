@@ -12647,8 +12647,15 @@ msgstr "No preguntar"
 msgid "Take new points from an address you choose"
 msgstr "Tomar puntos nuevos de la dirección que elija"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "Este ordenador, su red doméstica o internet. La fuente ve su dirección IP. El monedero comprueba cada punto por sí mismo."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Este dispositivo, su red doméstica o internet. La fuente ve su dirección IP. El monedero comprueba cada punto por sí mismo."
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "Una dirección de internet. La fuente se consulta a través de Tor y no ve su dirección IP. El monedero comprueba cada punto por sí mismo."
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "Esta dirección es de su red doméstica y no es accesible a través de Tor. Indique una dirección de internet."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "El monedero comprueba cada punto por sí mismo. Se deja de compartir al salir de la sesión o cambiar de ruta."

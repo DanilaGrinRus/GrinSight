@@ -12647,8 +12647,15 @@ msgstr "Nicht mehr fragen"
 msgid "Take new points from an address you choose"
 msgstr "Neue Punkte von einer Adresse Ihrer Wahl beziehen"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
-msgstr "Dieser Computer, Ihr Heimnetz oder das Internet. Die Quelle sieht Ihre IP-Adresse. Die Wallet prüft jeden Punkt selbst."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgstr "Dieses Gerät, Ihr Heimnetz oder das Internet. Die Quelle sieht Ihre IP-Adresse. Die Wallet prüft jeden Punkt selbst."
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "Eine Adresse im Internet. Die Quelle wird über Tor abgefragt und sieht Ihre IP-Adresse nicht. Die Wallet prüft jeden Punkt selbst."
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "Diese Adresse liegt in Ihrem Heimnetz und ist über Tor nicht erreichbar. Geben Sie eine Adresse im Internet an."
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "Die Wallet prüft jeden Punkt selbst. Die Freigabe endet, wenn Sie die Sitzung verlassen oder die Route wechseln."

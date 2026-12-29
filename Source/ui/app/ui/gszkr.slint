@@ -168,7 +168,8 @@ export component GszkrPanel inherits VerticalLayout {
                 hint: "IP:port"; plain: true; text <=> root.from;
             }
             if Gszkr.receive-from == "": Muted {
-                text: @tr("This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."); wrap: word-wrap;
+                text: Gszkr.tor ? @tr("An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself.")
+                    : @tr("This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."); wrap: word-wrap;
             }
             if Gszkr.receive-from == "": Btn {
                 size: S; kind: tonal; wrap-label: true;

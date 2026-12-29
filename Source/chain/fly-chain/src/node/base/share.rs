@@ -1,5 +1,6 @@
-//! The node's side of the exchange: asking the one source the owner named, and
-//! giving out the point in force. Desktop, Mainnet and the direct route only.
+//! The node's side of the exchange, on Mainnet only: asking the one source the
+//! owner named, on any device and over the chosen route, and giving out the
+//! point in force, on a computer and the direct route only.
 //! Nothing is asked and nothing is given out until the owner says so.
 use super::{
     exchange::{Client, News, Served, Server, Source},
@@ -110,13 +111,13 @@ impl Exchange {
 }
 
 impl Node {
-    pub(in crate::node) fn exchange_allowed(net: Net, route: &crate::net::Route) -> bool {
+    pub(in crate::node) fn sharing_allowed(net: Net, route: &crate::net::Route) -> bool {
         net == Net::Main && !cfg!(any(target_os = "android", target_os = "ios")) && !route.is_tor()
     }
 
     /// The point in force of a wallet that is at the tip of the network now.
     fn may_share(&self) -> bool {
-        Self::exchange_allowed(self.chain.net(), &self.route)
+        Self::sharing_allowed(self.chain.net(), &self.route)
             && self.at_tip()
             && self.gpu_basis_ready()
             && self.fresh_selection(Instant::now())
@@ -174,7 +175,7 @@ impl Node {
             let text = source.as_str().ok_or("configuration")?.trim();
             let source = if text.is_empty() {
                 None
-            } else if !Self::exchange_allowed(self.chain.net(), &self.route) {
+            } else if self.chain.net() != Net::Main {
                 return Err("configuration");
             } else {
                 Some(Source::read(text).ok_or("point_source")?)
@@ -226,7 +227,7 @@ impl Node {
             "mode": match &sharing.server { None => "local", Some((_, Mode::Share)) => "share", Some(_) => "lan" },
             "main": self.chain.net() == Net::Main,
             "tor": self.route.is_tor(),
-            "can_share": Self::exchange_allowed(self.chain.net(), &self.route),
+            "can_share": Self::sharing_allowed(self.chain.net(), &self.route),
             "can_lan": sharing.server.is_none() && self.may_share(),
             "lan_address": sharing.server.as_ref().filter(|_| lan).map(|(server, _)| server.address().to_string()),
             "serving": sharing.given.is_some(),
@@ -234,7 +235,7 @@ impl Node {
             "hash": point.map(|point| hash_bytes(point.header()).to_hex()),
             "source": if point.is_some() { "local" } else { "none" },
             "phase": error.unwrap_or(sharing.phase),
-            "can_receive": Self::exchange_allowed(self.chain.net(), &self.route),
+            "can_receive": self.chain.net() == Net::Main,
             "receive_from": sharing.client.source().map(Source::text),
             "receive_phase": sharing.client.phase,
             "point": self.gpu_point.report(&self.chain, clock_ms() / 1000),
@@ -262,7 +263,7 @@ mod tests {
             assert!(source.is_some() && saved(root.path()) == source);
             assert_eq!(Exchange::open(root.path(), true).client.source(), source.as_ref());
         }
-        // Tor, a phone or another network: the setting stays and is not used
+        // another network: the setting stays and is not used
         assert_eq!(Exchange::open(root.path(), false).client.source(), None);
         for bad in ["0.0.0.0:19451", "127.0.0.1:80", "\u{feff}127.0.0.1:19451", "x"] {
             fs::write(root.path().join(SETTING), bad)?;

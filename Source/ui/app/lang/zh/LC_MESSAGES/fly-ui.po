@@ -12647,8 +12647,15 @@ msgstr "不再询问"
 msgid "Take new points from an address you choose"
 msgstr "从您指定的地址获取新的点"
 
-msgid "This computer, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
+msgid "This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."
 msgstr "本机、本地网络或互联网。来源会看到您的 IP 地址。钱包会自行验证每个点。"
+
+msgid "An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself."
+msgstr "互联网上的地址。通过 Tor 向来源请求，来源看不到您的 IP 地址。钱包会自行验证每个点。"
+
+#. runtime
+msgid "This address is on your home network and cannot be reached over Tor. Name an address on the internet."
+msgstr "这是本地网络的地址，无法通过 Tor 访问。请输入互联网上的地址。"
 
 msgid "The wallet checks every point itself. Sharing stops when you leave the session or change routes."
 msgstr "钱包会自行检查每个点。退出会话或更换路由后，分享即停止。"
