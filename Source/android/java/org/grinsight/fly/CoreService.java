@@ -97,6 +97,7 @@ public class CoreService extends Service {
     private final Object lock = new Object();
     /** Guards window selection and ordering. It is never held during socket I/O. */
     private final Object windowLock = new Object();
+    private CopyTree copies;
     private java.lang.Process host;
     private OutputStream hostIn;
     private Window client;
@@ -140,6 +141,8 @@ public class CoreService extends Service {
         } catch (RuntimeException unavailable) {
             connectivity = null;
         }
+        copies = new CopyTree(this);
+        copies.start();
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
@@ -167,6 +170,7 @@ public class CoreService extends Service {
             catch (RuntimeException ignored) {}
         }
         genesisPoll.shutdownNow();
+        if (copies != null) copies.stop();
         synchronized (listenerLock) {
             if (server != null) {
                 // Wake an accept waiting on the descriptor before closing it.

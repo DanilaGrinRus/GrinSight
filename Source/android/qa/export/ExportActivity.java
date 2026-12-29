@@ -13,12 +13,16 @@ public final class ExportActivity extends Activity {
     volatile boolean selectingPair;
     volatile boolean hold;
     private FileExports exports;
+    CopyTree.Picker copies;
+    /** Where the system's window of folders opens, for a test only. */
+    volatile android.net.Uri begin;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         // Exercise the Android 8/9 two-step save flow even on API 29+.
         exports = new FileExports(this, false);
         exports.start(saved);
+        copies = new CopyTree.Picker(this, saved == null ? null : saved.getString(CopyTree.ASK));
     }
 
     @Override protected void onResume() {
@@ -41,6 +45,7 @@ public final class ExportActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         exports.save(state);
+        if (copies.waiting() != null) state.putString(CopyTree.ASK, copies.waiting());
     }
 
     @Override protected void onDestroy() {
@@ -63,6 +68,10 @@ public final class ExportActivity extends Activity {
             // Only for deterministic late callbacks while testing recreation.
             if (hold) return;
         }
+        if (Intent.ACTION_OPEN_DOCUMENT_TREE.equals(intent.getAction())) {
+            request = id;
+            if (begin != null) intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, begin);
+        }
         super.startActivityForResult(intent, id);
     }
 
@@ -70,5 +79,6 @@ public final class ExportActivity extends Activity {
         super.onActivityResult(id, code, data);
         if (!hold && code == RESULT_OK) document = data;
         exports.result(id, code, data);
+        copies.result(id, code, data);
     }
 }
