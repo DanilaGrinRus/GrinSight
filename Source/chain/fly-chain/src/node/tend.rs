@@ -335,6 +335,7 @@ impl Node {
     pub(super) fn keep_house(&mut self, now: Instant) {
         self.gpu_point.advance(&self.chain, clock_ms() / 1000);
         self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
+        self.tend_exchange(now);
         // A local queue overflow cancels the affected request without
         // attributing a timeout or invalid data to the remote peer.
         let interrupted: Vec<_> = self.links.iter()

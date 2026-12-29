@@ -37,6 +37,7 @@ impl NotTaken {
             Self::Refused(Refused::Retired) => "point_retired",
             Self::Refused(Refused::Unbalanced) => "point_unbalanced",
             Self::Refused(_) => "point_refused",
+            Self::Described => "point_described",
             Self::OtherBranch => "point_other_branch",
             Self::NotBetter => "point_not_better",
             Self::Storage(_) => "point_storage",
@@ -55,7 +56,7 @@ impl Node {
             Err(error) if error.kind() == std::io::ErrorKind::InvalidData => return Err("point_refused".into()),
             _ => return Err("point_unreadable".into()),
         };
-        let place = self.gpu_point.offer(&bytes, &self.chain, crate::node::clock_ms() / 1000)
+        let place = self.gpu_point.offer(&bytes, None, &self.chain, crate::node::clock_ms() / 1000)
             .map_err(|why| {
                 if let NotTaken::Storage(error) = &why {
                     fly_debug_log::dlog!(Chain, Info, "point not stored: {}", error.kind());

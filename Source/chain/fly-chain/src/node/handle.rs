@@ -250,7 +250,7 @@ impl Node {
             }
             Event::PeerPanel { data, deadline, reply } => {
                 let result = if data.get("action").and_then(serde_json::Value::as_str) == Some("gszkr") {
-                    Ok(self.point_panel())
+                    Ok(self.point_panel(&data))
                 } else {
                     self.peer_panel(&data, deadline)
                 };

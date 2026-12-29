@@ -122,22 +122,21 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     create(&mut host, "test password", &[])?;
     assert_eq!(host.kind("host.make_own_point", json!({}))?, "locked");
     assert_eq!(host.kind("host.export_checkpoint", json!({}))?, "locked");
-    assert_eq!(host.kind("host.import_zerorisk", json!({}))?, "locked");
+    assert_eq!(host.kind("host.import_point", json!({}))?, "locked");
     host.ok("host.unlock", json!({"password":"test password"}))?;
     let file = t.0.join("chosen file");
     let proof = t.0.join("another file");
     std::fs::write(&file, b"unused").checked()?;
     std::fs::write(&proof, b"unused").checked()?;
     assert_eq!(host.kind("host.export_checkpoint",json!({"file_path":"relative"}))?, "invalid_params");
-    let m3 = t.0.join("header.gsz");
-    let m51 = t.0.join("history.gsk51");
-    std::fs::write(&m3, b"placeholder").checked()?;
-    std::fs::write(&m51, b"placeholder").checked()?;
-    let pair = json!({"file_path":m3,"kernel_path":m51,"expected_kind":"gspair51"});
-    assert_eq!(host.kind("host.import_zerorisk",pair.clone())?, "checkpoint_import_refused");
-    assert_eq!(host.kind("host.import_checkpoint",pair.clone())?, "checkpoint_start_import_disabled");
-    assert_eq!(host.kind("host.export_checkpoint",pair)?, "invalid_params");
-    assert_eq!(host.kind("host.import_zerorisk",json!({"file_path":m3}))?, "invalid_params");
+    let point = t.0.join("base.gszkr");
+    std::fs::write(&point, b"placeholder").checked()?;
+    let chosen = json!({"file_path":point});
+    assert_eq!(host.kind("host.import_point",chosen.clone())?, "checkpoint_import_refused");
+    assert_eq!(host.kind("host.import_checkpoint",chosen.clone())?, "checkpoint_start_import_disabled");
+    // a point is given out only by its height
+    assert_eq!(host.kind("host.export_checkpoint",chosen)?, "invalid_params");
+    assert_eq!(host.kind("host.import_point",json!({"file_path":file}))?, "invalid_params");
     let profile = t.0.join("wallet");
     // Windows locks the open journal. Compare the full files between
     // otherwise identical closed sessions.
@@ -255,7 +254,7 @@ fn a_checkpoint_action_with_a_file_is_not_passed_to_the_open_wallet() -> TestRes
     // an action without a file reaches the wallet, which has no chain to ask
     assert_eq!(host.kind(method, json!({"request":{"action":"peers"}}))?, "no_chain");
     let file = t.0.join("point.gshp");
-    for action in ["export", "import_zerorisk", "preview_waypoint", "install_waypoint"] {
+    for action in ["export", "import_point", "preview_waypoint", "install_waypoint"] {
         assert_eq!(host.kind(method, json!({"request":{"action":action,"file_path":file}}))?, "invalid_params", "{action}");
     }
     assert!(!file.exists());
@@ -276,19 +275,16 @@ fn checkpoint_requests_refuse_shares_and_parent_dirs() -> TestResult {
     host.ok("host.unlock", json!({"password":password}))?;
     let out = tmp.0.join("out");
     std::fs::create_dir_all(out.join("sub")).checked()?;
-    std::fs::write(out.join("point.gsz"), b"abc").checked()?;
-    std::fs::write(out.join("point.gsk51"), b"defg").checked()?;
+    std::fs::write(out.join("point.gszkr"), b"abc").checked()?;
     let local = out.display().to_string();
     let file = |root: &str, leaf: &str| format!("{root}\\{leaf}");
     let answers = |host: &mut Proc, root: &str| -> TestResult<Vec<(&'static str, String)>> {
         let mut all = Vec::new();
         for (name, method, params) in [
             ("export", "host.export_checkpoint", json!({"file_path":file(root, "path-check.gshp")})),
-            ("export of a pair", "host.export_checkpoint", json!({"file_path":file(root, "path-check.gsz"),
-                "kernel_path":file(root, "path-check.gsk51"),"expected_height":100,"expected_kind":"gspair51"})),
+            ("export of a point", "host.export_checkpoint", json!({"file_path":file(root, "path-check.gszkr"),"expected_height":100})),
             ("export of a kept point", "host.export_preserved_checkpoint", json!({"file_path":file(root, "path-check.gshp")})),
-            ("import", "host.import_zerorisk", json!({"file_path":file(root, "point.gsz"),
-                "kernel_path":file(root, "point.gsk51"),"expected_kind":"gspair51"})),
+            ("import", "host.import_point", json!({"file_path":file(root, "point.gszkr")})),
         ] {
             all.push((name, host.kind(method, params)?));
         }

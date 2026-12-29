@@ -232,11 +232,7 @@ struct HostParams {
     checkpoint_path: Option<PathBuf>,
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
-    kernel_path: Option<PathBuf>,
-    m5_path: Option<PathBuf>,
-    range_path: Option<PathBuf>,
     expected_height: Option<u64>,
-    expected_kind: Option<String>,
     confirmed: Option<bool>,
     action: Option<String>,
     way: Option<connection::Way>,
@@ -1867,7 +1863,7 @@ impl Host {
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
             "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
-            "host.import_zerorisk" => self.import_zerorisk(&p),
+            "host.import_point" => self.import_point(&p),
             "host.make_own_point" => self.make_own_point(),
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
             "host.decline_genesis_transfer" => self.decline_genesis_transfer(),
@@ -2272,7 +2268,7 @@ mod note_tests {
         for action in ["status", "tx_observation", "peers", "gszkr", "retry_genesis_transfer", "ack_retired_points"] {
             assert!(asked(action), "{action}");
         }
-        for action in ["export", "import_zerorisk", "preview_waypoint", "install_waypoint", "remove_waypoint",
+        for action in ["export", "import_point", "preview_waypoint", "install_waypoint", "remove_waypoint",
             "old_search_committed", "", "Status"] {
             assert!(!asked(action), "{action}");
         }

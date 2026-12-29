@@ -102,7 +102,8 @@ impl Point {
         self.bridge = Some((bridge, dir));
     }
 
-    pub(in crate::node) fn offer(&mut self, bytes: &[u8], chain: &HeaderChain, now: u64) -> Result<Place, NotTaken> {
+    pub(in crate::node) fn offer(&mut self, bytes: &[u8], described: Option<(u64, [u8; 32], u64)>, chain: &HeaderChain, now: u64)
+        -> Result<Place, NotTaken> {
         let bridge = self.bridge.take();
         let look = |height| match own(chain, height)? {
             Own::Below => match &bridge {
@@ -112,7 +113,7 @@ impl Point {
             found => Ok(found),
         };
         let taken = match &mut self.base {
-            Some(base) => base.offer(bytes, look, now),
+            Some(base) => base.offer(bytes, described, look, now),
             None => Err(NotTaken::OtherBranch),
         };
         self.bridge = bridge;
@@ -126,6 +127,10 @@ impl Point {
             (Some(base), Some(active)) => base.file(&active.digest(), BUILT_IN),
             _ => Ok(None),
         }
+    }
+
+    pub(in crate::node) fn digests(&self) -> Vec<[u8; 32]> {
+        self.base.as_ref().map(Base::digests).unwrap_or_default()
     }
 
     pub(in crate::node) fn heights(&self) -> [Option<u64>; 3] {

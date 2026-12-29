@@ -18,16 +18,15 @@ use std::{
 };
 
 mod boundary;
-// Put to use by the node in the next step.
-#[allow(dead_code)]
 mod exchange;
 mod import;
 #[cfg(test)]
 mod live;
-mod panel;
 mod point;
+mod share;
 pub(super) use boundary::Boundary;
 pub(super) use point::Point;
+pub(super) use share::Exchange;
 
 const DIR: &str = "base-point-v1";
 const SUFFIX: &str = ".gszkr";
@@ -94,6 +93,8 @@ fn place(point: &BasePoint, own: Own, now: u64) -> Place {
 #[derive(Debug)]
 pub(super) enum NotTaken {
     Refused(Refused),
+    /// The receipt says something else than the source did.
+    Described,
     /// Another block of the wallet's own chain stands at its height.
     OtherBranch,
     /// The one in force has at least as much work.
@@ -166,6 +167,10 @@ impl Base {
         Ok(bytes.filter(|bytes| Sha256::digest(bytes).as_slice() == digest))
     }
 
+    pub(super) fn digests(&self) -> Vec<[u8; 32]> {
+        self.held.iter().map(|held| held.boundary.digest()).collect()
+    }
+
     /// Of all held points: their blocks are replayed with the outputs kept.
     pub(super) fn heights(&self) -> [Option<u64>; 3] {
         let mut held = self.held.iter().map(|held| held.boundary.header().height);
@@ -210,11 +215,15 @@ impl Base {
     pub(super) fn offer(
         &mut self,
         bytes: &[u8],
+        described: Option<(u64, [u8; 32], u64)>,
         own: impl Fn(u64) -> io::Result<Own>,
         now: u64,
     ) -> Result<Place, NotTaken> {
         let boundary = self.check(bytes).map_err(NotTaken::Refused)?;
         let point = boundary.point();
+        if described.is_some_and(|said| said != (point.height(), point.hash(), point.work())) {
+            return Err(NotTaken::Described);
+        }
         let at = place(point, own(point.height()).map_err(NotTaken::Storage)?, now);
         if at == Place::OtherBranch {
             return Err(NotTaken::OtherBranch);

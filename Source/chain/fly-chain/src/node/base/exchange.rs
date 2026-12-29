@@ -272,12 +272,14 @@ impl Client {
                     self.phase = "nothing_new";
                     self.pause(now, HOUR_PART);
                 }
-                Err(Fault::Refused(_)) => {
+                Err(Fault::Refused(why)) => {
+                    fly_debug_log::dlog!(Chain, Info, "the source of points answered wrongly: {why}");
                     self.broken = 0;
                     self.phase = "refused";
                     self.pause(now, HOUR_PART);
                 }
-                Err(Fault::Broken(_)) => {
+                Err(Fault::Broken(why)) => {
+                    fly_debug_log::dlog!(Chain, Info, "no answer from the source of points: {}", why.kind());
                     let wait = RETRY.get(self.broken).copied().unwrap_or(HOUR_PART);
                     self.broken = self.broken.saturating_add(1);
                     self.phase = "broken";
