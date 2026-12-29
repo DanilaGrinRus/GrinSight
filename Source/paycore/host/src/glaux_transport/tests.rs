@@ -234,6 +234,11 @@ fn reserve() -> TestResult<SocketAddr> {
         .local_addr()
         .checked()?)
 }
+/// An address that answers nobody. A port that was reserved and let go can be taken
+/// by a listener of another test; the system never gives port 1 out by itself.
+fn silent() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 1))
+}
 fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
     GlauxPeer {
         key: i.key(),
@@ -792,7 +797,7 @@ fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResul
 fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> TestResult {
     let (a, b) = (identity(41)?, identity(42)?);
     let dir = tempdir().checked()?;
-    let dead = reserve()?;
+    let dead = silent();
     let live = TcpListener::bind("127.0.0.1:0").checked()?;
     let alive = live.local_addr().checked()?;
     let mut contact = peer(&b, dead);
@@ -843,7 +848,7 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         }
         Err(TestFailure::new("no free TCP/UDP port for the local fixture"))
     }
-    let dead = reserve()?;
+    let dead = silent();
     let signalled = |i: &GlauxIdentity| GlauxPeer { signal: Some([7; 32]), ..peer(i, dead) };
     let ax = dual_port()?;
     let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![signalled(&b)], ad.path(), None, Some(Vec::new())).checked()?;
