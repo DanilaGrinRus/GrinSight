@@ -3,7 +3,7 @@
 //! it. One [`RelayInbox`] per relay serves all contacts of a profile. Storage of
 //! what is sent and received is the caller's.
 //! The mailbox coordinates relays and hands messages to the wallet.
-use std::{collections::VecDeque, time::Duration};
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
 use ::nostr::prelude::{Event, EventId, EventBuilder, Keys, Kind, PublicKey, RelayMessage,
@@ -12,7 +12,8 @@ use futures_util::future::BoxFuture as BoxedFuture;
 use nostr_sdk::client::{ClientBuilder, ClientNotification};
 use nostr_sdk::relay::{Relay, RelayStatus};
 use tokio::sync::broadcast;
-use super::{protocol, tor_transport};
+use nostr_sdk::transport::websocket::DefaultWebsocketTransport;
+use super::{backlog::{Backlog, Paced}, protocol, tor_transport};
 
 mod inbox;
 pub mod invitations;
@@ -60,7 +61,7 @@ pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 /// What a relay sent and the reader has not taken from the library yet. The
 /// reader takes it at once, so this fills only when the device cannot keep up.
-/// Counted, not weighed: an event takes two places of up to 128 KB each.
+/// Counted, not weighed: what it may hold in all is kept down by [`Backlog`].
 const LIBRARY_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(1024).unwrap();
 /// Ids that were read, of one contact: no fewer than a whole list can hold, or
 /// asking for the list again would bring the first of them back.
@@ -269,7 +270,9 @@ impl RelayInbox {
         if let Some(addr) = proxy {
             builder = builder.proxy(nostr_sdk::proxy::Proxy::all(addr));
         }
-        Self::open(builder.build(), keys, audience, url, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = builder.websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, url, timeout, Some(note)).await
     }
 
     /// Connect through Tor. Contacts must already be authenticated by the
@@ -280,8 +283,9 @@ impl RelayInbox {
         if !valid_timeout(timeout) || audience.includes(&keys.public_key()) { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::open(client, keys, audience, relay, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = tor_transport::client(tor, keys.clone(), backlog.clone());
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, Some(note)).await
     }
 
     #[cfg(feature = "loopback-testing")]
@@ -298,7 +302,9 @@ impl RelayInbox {
     pub async fn connect_loopback(keys: Keys, audience: Audience, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
         let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
-        Self::open(session_builder(None).build(), keys, audience, relay, timeout, None).await
+        let backlog = Arc::<Backlog>::default();
+        let client = session_builder(None).websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, None).await
     }
 
     /// [`RelayInbox::connect_loopback`] with the client built as the
@@ -308,7 +314,9 @@ impl RelayInbox {
     pub async fn connect_loopback_noted(keys: Keys, audience: Audience, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
         let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
-        Self::open(session_builder(Some(keys.clone())).build(), keys, audience, relay, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = session_builder(Some(keys.clone())).websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, Some(note)).await
     }
 }
 

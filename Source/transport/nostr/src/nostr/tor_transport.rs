@@ -90,9 +90,9 @@ pub fn destination(url: &Url, timeout: Duration) -> Result<(&str, u16), Transpor
 
 /// Build the client with the Tor-only transport installed before any relay
 /// is added. Keep SDK default builders away from network-capable app code.
-pub fn client(tor: SharedTor, keys: Keys) -> Client {
+pub(super) fn client(tor: SharedTor, keys: Keys, backlog: std::sync::Arc<super::backlog::Backlog>) -> Client {
     super::contact_session::session_builder(Some(keys))
-        .websocket_transport(TorWebSocketTransport { tor }).build()
+        .websocket_transport(super::backlog::Paced { inner: TorWebSocketTransport { tor }, backlog }).build()
 }
 
 impl WebSocketTransport for TorWebSocketTransport {

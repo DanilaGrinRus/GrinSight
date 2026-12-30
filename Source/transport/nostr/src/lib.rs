@@ -15,6 +15,8 @@ pub mod nostr {
     pub mod tor_transport;
     #[cfg(not(target_arch = "wasm32"))]
     pub mod contact_session;
+    #[cfg(not(target_arch = "wasm32"))]
+    mod backlog;
     pub mod verified_unwrap;
     pub mod protocol;
     pub mod sanitize;

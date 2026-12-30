@@ -13,7 +13,7 @@ use super::{
     AUTH_RESUBSCRIBE, AUTH_RESUBSCRIBE_MAX, FULL_PAGE, INBOX_SPAN, MAX_AUTH_ROUNDS, MAX_DEFERRED,
     MAX_ENVELOPE_JSON, MAX_PAGES, MAX_PENDING, MAX_SEEN, PAGES_WAIT,
 };
-use crate::nostr::verified_unwrap::unwrap_verified_sender;
+use crate::nostr::{backlog::Backlog, verified_unwrap::unwrap_verified_sender};
 use ::nostr::prelude::{ClientMessage, Event, EventId, Filter, Keys, Kind, PublicKey, RelayMessage, SubscriptionId, Tags, Timestamp, Url};
 use nostr_sdk::client::{Client, ClientNotification, ReqTarget};
 use nostr_sdk::relay::Relay;
@@ -283,6 +283,7 @@ struct Reader {
     /// The subscription an older page is being read under.
     page: Option<SubscriptionId>,
     incoming: broadcast::Receiver<ClientNotification>,
+    backlog: Arc<Backlog>,
     shared: Arc<Shared>,
     /// Came and not opened yet, with what each takes.
     unopened: VecDeque<(Event, usize)>,
@@ -413,7 +414,10 @@ impl Reader {
             for _ in 0..MAX_PENDING {
                 match self.incoming.try_recv() {
                     Ok(notice) => self.hear(notice)?,
-                    Err(broadcast::error::TryRecvError::Empty) => break,
+                    Err(broadcast::error::TryRecvError::Empty) => {
+                        self.backlog.emptied();
+                        break;
+                    }
                     Err(broadcast::error::TryRecvError::Lagged(_)) => return Ok(Signal::Lost),
                     Err(broadcast::error::TryRecvError::Closed) => return Err(SessionError::Closed),
                 }
@@ -444,6 +448,7 @@ impl Reader {
             let shared = self.shared.clone();
             let received = tokio::select! {
                 received = self.incoming.recv() => received,
+                () = self.backlog.held() => continue,
                 () = shared.changed.notified(), if !self.opening => return Ok(Signal::Changed),
                 () = async {
                     match until {
@@ -680,7 +685,14 @@ impl RelayInbox {
     /// Report progress and relay responses when a note is supplied.
     /// When a relay requests authentication (NIP-42), answer with the
     /// profile's key and repeat the subscription within the same deadline.
+    #[cfg(any(test, feature = "loopback-testing"))]
     pub(super) async fn open(client: Client, keys: Keys, audience: Audience, relay: Url, timeout: Duration,
+        note: Option<&Note>) -> Result<Self, SessionError> {
+        Self::open_paced(client, Arc::default(), keys, audience, relay, timeout, note).await
+    }
+
+    /// The same for a client whose connection shares `backlog` with this inbox.
+    pub(super) async fn open_paced(client: Client, backlog: Arc<Backlog>, keys: Keys, audience: Audience, relay: Url, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
         let incoming = client.raw_notifications();
         client.add_relay(relay.as_str()).await.map_err(|_| SessionError::ConnectionFailed)?;
@@ -710,7 +722,7 @@ impl RelayInbox {
         let shared = Arc::new(Shared { state: Mutex::new(State::new(audience)), arrived: Notify::new(), changed: Notify::new() });
         let mut reader = Reader {
             client: client.clone(), keys: keys.clone(), relay: relay.clone(), relay_state: relay_state.clone(),
-            filter, subscription: subscription.clone(), page: None, incoming, shared: shared.clone(),
+            filter, subscription: subscription.clone(), page: None, incoming, backlog, shared: shared.clone(),
             unopened: VecDeque::new(), unopened_bytes: 0, taken: 0, opened: 0, signals: VecDeque::new(),
             listing: None, passed: Recent::default(), deeper: None, from_top: false, opening: true, heard: Instant::now(),
         };
