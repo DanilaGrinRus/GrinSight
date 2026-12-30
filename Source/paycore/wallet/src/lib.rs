@@ -61,6 +61,9 @@ const SESSION_ENDED: &str = "signing session ended; start a new exchange";
 pub const KIND_EVENT: u8 = 0x20;
 /// Reorg depth beyond which the wallet re-anchors (specification: `R_undo`).
 pub const R_UNDO: u64 = 720;
+/// The deepest change of branch the chain layer follows (`MAX_REORG` of its
+/// headers): what lies this far below a position holds on any chain it moves to.
+pub const R_SETTLED: u64 = 1440;
 /// Open receive drafts allowed at once.
 pub const MAX_OPEN_DRAFTS: usize = 16;
 /// Words in the check code of a contact (K199): 66 bits.

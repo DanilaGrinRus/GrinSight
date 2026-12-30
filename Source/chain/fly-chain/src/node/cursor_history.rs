@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(old_cursor, Some(CursorRecovery::DisplacedArchive { cursor: b_cursor, archive: b_archive }));
         assert_eq!(follow_a.step_with_recovery(Some(b_cursor), &selected, false, old_cursor), Err(Unknown));
         assert_eq!(follow_a.step_with_recovery(Some(b_cursor), &selected, true, old_cursor),
-            Ok(Step::Reanchor(a_archive)));
+            Ok(Step::ReanchorForked(a_archive)));
         Ok(())
     }
 

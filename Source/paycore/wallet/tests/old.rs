@@ -1772,6 +1772,40 @@ fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
     Ok(())
 }
 
+/// The chain layer follows a change of branch up to twice as deep as a wallet can
+/// undo. A payment mined only on the branch that was left is not confirmed by it,
+/// whichever way the wallet is told to begin anew.
+#[test]
+fn a_payment_of_a_branch_left_deep_is_not_confirmed() -> TestResult {
+    use fly_paycore_wallet::R_UNDO;
+    for (above, kept) in [(R_UNDO.saturating_add(5), false), (R_UNDO.saturating_mul(2), true)] {
+        let (mut world, _) = followed()?;
+        let (sim, sim_b) = (Sim::new(), Sim::new());
+        let mut a = create(&sim, 1)?;
+        let mut b = create(&sim_b, 2)?;
+        for c in [&mut a, &mut b] {
+            c.chain_reanchor(0, [0; 32]).checked()?;
+            world.feed(c)?;
+        }
+        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+        let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+        let fin = a.send_finalize(&p.op, &s2).checked()?;
+        world.mine_tx(&fin.tx)?;
+        world.empty(above)?;
+        for c in [&mut a, &mut b] { world.feed(c)?; }
+        assert_eq!(a.send_status(&p.op), Some(SendStatus::Confirmed));
+        assert!(b.incoming_kernel_height(&id).is_some());
+        for c in [&mut a, &mut b] { c.chain_reanchor_forked(world.height, [0xEE; 32]).checked()?; }
+        assert_eq!(a.send_status(&p.op) == Some(SendStatus::Confirmed), kept, "{above} above");
+        assert_eq!(b.incoming_kernel_height(&id).is_some(), kept, "{above} above");
+        // and the journal says the same
+        drop(a);
+        assert_eq!(open(&sim, 1)?.send_status(&p.op) == Some(SendStatus::Confirmed), kept);
+    }
+    Ok(())
+}
+
 /// A payment that came long ago and was never spent is as received over a new
 /// starting point, while the search runs and after it.
 #[test]

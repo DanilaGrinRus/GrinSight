@@ -247,9 +247,9 @@ fn the_wallet_is_given_the_blocks() -> TestResult {
     assert_eq!(chain.next(Some(strange)), Ok(Step::Rollback { to: 29 }));
     assert!(matches!(chain.next(Some(tip_of(29)?)), Ok(Step::Block(facts)) if facts.height == 30));
     // at the archive header itself, or below it, no step back leads anywhere
-    assert_eq!(chain.next(Some(Tip { height: 20, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20)?)));
+    assert_eq!(chain.next(Some(Tip { height: 20, hash: [7; 32] })), Ok(Step::ReanchorForked(tip_of(20)?)));
     assert_eq!(chain.next(Some(tip_of(15)?)), Ok(Step::ReanchorExtending(tip_of(20)?)));
-    assert_eq!(chain.next(Some(Tip { height: 15, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20)?)));
+    assert_eq!(chain.next(Some(Tip { height: 15, hash: [7; 32] })), Ok(Step::ReanchorForked(tip_of(20)?)));
     // a position above what has been applied: unknown
     assert_eq!(chain.next(Some(Tip { height: 41, hash: [7; 32] })), Err(Unknown));
     assert_eq!(chain.post(&[1, 2, 3]), Posted::Rejected, "three bytes are not a transaction: refused here, and nothing was sent anywhere");
@@ -650,7 +650,7 @@ fn the_live_follower_uses_the_new_archive_when_the_old_branch_ends_before_it() -
             view.lock().checked()?.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.hash == tip)
         }))?;
         assert_eq!(feed.next(Some(old_tip)).checked()?, Step::Rollback { to: 39 });
-        assert_eq!(feed.next(Some(old_anchor)).checked()?, Step::Reanchor(Tip { height: 20, hash: hash_bytes(&archive) }));
+        assert_eq!(feed.next(Some(old_anchor)).checked()?, Step::ReanchorForked(Tip { height: 20, hash: hash_bytes(&archive) }));
         assert_eq!(std::fs::read(&state_file).checked()?, old_state);
         assert_eq!(std::fs::read(&bodies_file).checked()?, old_bodies);
         Ok(())

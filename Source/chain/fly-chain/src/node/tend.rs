@@ -148,7 +148,7 @@ impl Node {
                         let parted = self.trail.back_to(|height| chain.hash_at(height));
                         self.outbox.taken_back(parted);
                     }
-                    Ok(Step::Reanchor(tip) | Step::ReanchorExtending(tip)) => {
+                    Ok(Step::Reanchor(tip) | Step::ReanchorExtending(tip) | Step::ReanchorForked(tip)) => {
                         // the blocks kept begin above everything looked at
                         if self.trail.at().is_some() {
                             self.outbox.taken_back(None);

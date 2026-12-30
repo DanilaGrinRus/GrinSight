@@ -77,7 +77,10 @@ impl State {
             Event::ResetLegacyChainEvidence => self.apply_reset_legacy_chain_evidence(),
             Event::EnableArchiveConflictUndo => self.apply_enable_archive_conflict_undo(),
             Event::EnableArchiveInstances => self.apply_enable_archive_instances(),
-            Event::Reanchor { height, hash, since, extends, settled } => self.apply_reanchor(height, hash, since, extends, *settled),
+            Event::Reanchor { height, hash, since, extends, settled, deep } => {
+                let settled = settled.then_some(if *deep { R_SETTLED } else { R_UNDO });
+                self.apply_reanchor(height, hash, since, extends, settled)
+            }
             Event::Advance {
                 height,
                 hash,

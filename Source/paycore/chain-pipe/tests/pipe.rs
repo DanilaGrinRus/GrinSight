@@ -176,6 +176,7 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
                     Ok(Step::Rollback { to: 99 }),
                     Err(Unknown),
                     Ok(Step::Reanchor(tip(5, 5))),
+                    Ok(Step::ReanchorForked(tip(5, 6))),
                 ],
                 posts: vec![Posted::Accepted, Posted::Rejected, Posted::Unknown],
                 problems: vec![Some(format!("peer said: no\n\u{1b}[31mway\u{7} \u{e9}{}", "x".repeat(500))), Some(String::new()), None],
@@ -199,6 +200,7 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
     assert_eq!(c.next(Some(tip(99, 9))), Err(Unknown));
     assert!(c.alive(), "\"unknown\" is an answer, not a failure of the pipe");
     assert_eq!(c.next(Some(tip(99, 9))), Ok(Step::Reanchor(tip(5, 5))));
+    assert_eq!(c.next(Some(tip(99, 9))), Ok(Step::ReanchorForked(tip(5, 6))));
 
     let tx = vec![0x42; 70_000];
     assert_eq!(c.post(&tx), Posted::Accepted);
@@ -219,7 +221,7 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
     let asked = asked.lock().checked()?;
     assert_eq!(
         asked.iter().filter(|a| a.starts_with("next")).cloned().collect::<Vec<_>>(),
-        ["next None", "next Some((100, 1))", "next Some((101, 3))", "next Some((101, 3))", "next Some((99, 9))", "next Some((99, 9))"]
+        ["next None", "next Some((100, 1))", "next Some((101, 3))", "next Some((101, 3))", "next Some((99, 9))", "next Some((99, 9))", "next Some((99, 9))"]
     );
     assert_eq!(asked.iter().filter(|a| a.starts_with("post")).count(), 3, "refused locally, never sent");
     Ok(())

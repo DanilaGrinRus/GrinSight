@@ -34,7 +34,7 @@ impl State {
 
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
-    pub(super) fn discard_chain_evidence(&mut self, remember: bool, keep_settled: bool) {
+    pub(super) fn discard_chain_evidence(&mut self, remember: bool, keep_settled: Option<u64>) {
         // Where a coin stands on another chain is not known, only that it was
         // spent once. `GONE` keeps that and shows nothing: should the coin
         // appear at another place, it has come back. An event of an earlier
@@ -42,10 +42,12 @@ impl State {
         //
         // The usual cause is no fork but a program with a newer starting point:
         // its headers begin above the block the wallet stood at. What lies
-        // `R_UNDO` below that block is as settled as an undo can say. It stays:
-        // a payment made long ago is not in question again.
+        // `R_UNDO` below that block is as settled as an undo can say. It stays: a
+        // payment made long ago is not in question again. Only a branch that was
+        // left asks for `R_SETTLED`: the chain layer follows a change of branch
+        // deeper than a wallet can undo.
         let tip = self.tip.as_ref().map_or(0, |(height, _)| *height);
-        let settled = |height: u64| keep_settled && tip.saturating_sub(height) >= R_UNDO;
+        let settled = |height: u64| keep_settled.is_some_and(|depth| tip.saturating_sub(height) >= depth);
         for o in self.outputs.values().filter(|o| o.bound && settled(o.height)) {
             Self::retain_bound_spend(&mut self.drafts, o, o.spent);
         }

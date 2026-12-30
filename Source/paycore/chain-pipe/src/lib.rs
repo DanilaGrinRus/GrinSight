@@ -181,6 +181,7 @@ impl PipeChain {
             (wire::REANCHOR_EXTENDING, Some(previous)) => wire::decode_tip(&body).flatten()
                 .filter(|anchor| anchor.height > previous.height)
                 .map(Step::ReanchorExtending),
+            (wire::REANCHOR_FORKED, Some(_)) => wire::decode_tip(&body).flatten().map(Step::ReanchorForked),
             (wire::REANCHOR, _) => wire::decode_tip(&body).flatten().map(Step::Reanchor),
             (wire::UNKNOWN, _) if body.is_empty() => return Err(Unknown),
             _ => None,
@@ -434,6 +435,9 @@ where
                     Ok(Step::Rollback { to }) => write_frame(writer, wire::ROLLBACK, &to.to_le_bytes(), MAX_FRAME)?,
                     Ok(Step::ReanchorExtending(tip)) => {
                         write_frame(writer, wire::REANCHOR_EXTENDING, &wire::encode_tip(Some(tip)), MAX_FRAME)?
+                    }
+                    Ok(Step::ReanchorForked(tip)) => {
+                        write_frame(writer, wire::REANCHOR_FORKED, &wire::encode_tip(Some(tip)), MAX_FRAME)?
                     }
                     Ok(Step::Reanchor(tip)) => {
                         write_frame(writer, wire::REANCHOR, &wire::encode_tip(Some(tip)), MAX_FRAME)?

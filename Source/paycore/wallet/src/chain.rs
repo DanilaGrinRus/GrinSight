@@ -245,7 +245,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn chain_reanchor(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
         fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height}");
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true,
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true, deep: false,
+        })
+    }
+
+    /// The same when the chain layer has another block where the wallet stood.
+    /// What was mined less than [`R_SETTLED`](crate::R_SETTLED) below may have been
+    /// on the branch that was left, and is not confirmed until it is met again.
+    pub fn chain_reanchor_forked(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
+        fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height} after a change of branch");
+        self.commit_plain(Event::Reanchor {
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true, deep: true,
         })
     }
 
@@ -256,7 +266,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("archive does not extend the previous position"));
         }
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true), settled: false,
+            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true), settled: false, deep: false,
         })
     }
 

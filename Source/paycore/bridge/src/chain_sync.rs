@@ -39,6 +39,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             self.asked.steps = self.asked.steps.saturating_add(1);
             let step = answer.and_then(|step| step.ok_or(chain_port::Unknown));
+            // steps back that ran out are a branch that was left as well
+            let left_branch = self.awaiting_chain_anchor || matches!(step, Ok(Step::ReanchorForked(_)));
             if self.awaiting_chain_anchor {
                 self.awaiting_chain_anchor = false;
                 if !matches!(step, Ok(Step::Reanchor(_))) {
@@ -90,8 +92,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     self.kernel_history.clear();
                     reanchored = true;
                 }
-                Ok(Step::Reanchor(tip)) => {
-                    self.core.chain_reanchor(tip.height, tip.hash)?;
+                Ok(Step::Reanchor(tip) | Step::ReanchorForked(tip)) => {
+                    if left_branch {
+                        self.core.chain_reanchor_forked(tip.height, tip.hash)?;
+                    } else {
+                        self.core.chain_reanchor(tip.height, tip.hash)?;
+                    }
                     self.kernel_history.clear();
                     reanchored = true;
                 }

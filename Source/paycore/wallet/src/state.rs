@@ -1,5 +1,5 @@
 //! Wallet state and the single function that changes it.
-use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_UNDO};
+use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_SETTLED, R_UNDO};
 use fly_paycore_keys::ledger::BranchState;
 use fly_paycore_keys::path::{classify, KeyPath};
 use serde::{Deserialize, Serialize};
@@ -485,11 +485,15 @@ pub(crate) enum Event {
         /// Absent in older journals, before the chain layer attested ancestry.
         #[serde(default)]
         extends: Option<bool>,
-        /// With `extends: false`: what lies `R_UNDO` below the position left
+        /// With `extends: false`: what lies deep below the position left
         /// behind stays confirmed. Absent in journals written before that: what
         /// follows such an event there counts on everything being forgotten.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         settled: bool,
+        /// With `settled`: the wallet stood on a branch that was left, and only
+        /// what lies `R_SETTLED` below stays, not `R_UNDO`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
     },
     ResetLegacyChainEvidence,
     /// Switch an existing journal to reversible archive conflict observations.

@@ -109,6 +109,10 @@ pub enum Step {
     /// The archive is above the requested wallet tip and the chain process
     /// verified that the exact previous (height, hash) is on its prefix.
     ReanchorExtending(Tip),
+    /// Start over from this block, and the followed chain has another block at
+    /// the wallet's height: the wallet stood on a branch that was left.
+    /// [`Step::Reanchor`] says only that its block is not known.
+    ReanchorForked(Tip),
 }
 
 /// How far the chain layer is.
