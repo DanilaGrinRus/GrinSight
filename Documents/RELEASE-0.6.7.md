@@ -86,6 +86,13 @@
 - **Проверка заявки больше не пропадает**, пока биржа обновляет данные.
 - **Доска проще:** три вкладки, поиск и фильтры списком. Объявление раскрывается нажатием, один автор не занимает всю ленту.
 
+### Сеть Grin
+
+- **Первая загрузка не останавливается**, когда узлы присылают один и тот же кусок цепи в разном виде. Раньше кошелёк мог ждать около 12 часов.
+- **Молчащие узлы заменяются**, если другие показывают более длинную цепь. Раньше кошелёк мог остаться на старом блоке.
+- **Узел, который не подтвердил названную высоту цепи, больше не мешает отправке.**
+- **Один узел не занимает всю очередь загрузки**, а испорченное сообщение не обрывает чтение остальных.
+
 ### После долгого перерыва
 
 - **Кошелёк, который не открывали больше недели, сам догонит цепь.** Старые блоки хранят немногие узлы. Если рядом таких нет, он соберёт нынешнее состояние заново у обычных.
@@ -100,7 +107,7 @@
 
 ### Mac
 
-Один пакет для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот, сценок, нового калькулятора и новой доски в нём нет. Нажатие на строку стакана работает и там.
+Один пакет для Apple silicon и для Intel. На Apple silicon нужна macOS 26, на Intel macOS 15 или новее. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот, сценок, нового калькулятора и новой доски в нём нет. Нажатие на строку стакана работает и там.
 
 ### Обновление
 
@@ -113,7 +120,7 @@
 Известные ограничения:
 
 - На Linux слова могут остаться в истории буфера обмена, если её ведёт ваша система.
-- Посторонний может на время занять места приёма через Tor. Примите платёж через Nostr или Slatepack.
+- Посторонний может на время занять места приёма через Tor, хотя молчащие соединения кошелёк теперь закрывает. Примите платёж через Nostr или Slatepack.
 
 <a id="en"></a>
 ## English
@@ -199,6 +206,13 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 - **The review of an order no longer vanishes** while the exchange's data is read again.
 - **A simpler board:** three tabs, a search, and filters as a list. A press opens a listing, and one author cannot fill the whole feed.
 
+### The Grin network
+
+- **The first download no longer stops** when nodes send the same piece of the chain in different forms. The wallet could wait for about 12 hours.
+- **Silent nodes are replaced** when others show a longer chain. The wallet could stay on an old block.
+- **A node that does not prove the height it claims no longer holds up sending.**
+- **One node cannot take the whole download queue**, and a broken message does not stop the reading of the others.
+
 ### After a long break
 
 - **A wallet not opened for more than a week catches up by itself.** Few nodes keep old blocks. If none is at hand, it collects the present state anew from ordinary ones.
@@ -213,7 +227,7 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 ### Mac
 
-There is one package for Apple silicon and for Intel. It needs macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells, the scenes, the new calculator and the new board. A press on a row of the order book works there too.
+There is one package for Apple silicon and for Intel. Apple silicon needs macOS 26, Intel macOS 15 or later. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells, the scenes, the new calculator and the new board. A press on a row of the order book works there too.
 
 ### Updating
 
@@ -226,4 +240,4 @@ The tests of the wallet, chain, delivery and interface pass. Several independent
 Known limits:
 
 - On Linux the words can stay in the clipboard history if your system keeps one.
-- A stranger can occupy the places for receiving over Tor for a while. Receive the payment over Nostr or as a Slatepack.
+- A stranger can occupy the places for receiving over Tor for a while, although the wallet now closes silent connections. Receive the payment over Nostr or as a Slatepack.

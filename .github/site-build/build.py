@@ -177,8 +177,8 @@ def render(html, ver, packages, ru, mac=None):
     kind = mac[3] if mac else mac_suffix(packages, ver) or MAC
     if kind == UNIVERSAL:
         html, count = re.subn(r'(<div class="platform" id="os-1"><h3>)[^<]+(</h3>.*?-macos-)arm64(\.dmg")',
-                              lambda m: m[1] + ("macOS 26 и новее · Apple silicon и Intel" if ru
-                                                else "macOS 26+ · Apple silicon and Intel") + m[2] + "universal" + m[3],
+                              lambda m: m[1] + ("macOS 26 и новее · Apple silicon, macOS 15 и новее · Intel" if ru
+                                                else "macOS 26+ · Apple silicon, macOS 15+ · Intel") + m[2] + "universal" + m[3],
                               html, count=1, flags=re.S)
         require(count == 1, "Missing Mac download block")
     if f"GrinSight-{ver}-{INTEL}" in packages:
