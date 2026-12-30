@@ -225,6 +225,7 @@ pub(crate) fn history(args: &Value) -> Answer {
                 "code": need.code(), "op": row.op, "amount_text": amount(row.amount), "contact": row.to,
                 "name": row.to.as_deref().and_then(|key| names.get(key)), "until": row.delivery_until,
                 "late": row.delivery_until.is_some_and(|until| until <= now), "session_ended": row.session_expired,
+                "contested": row.state == "contested",
             }));
         }
         if let Some(bytes) = row.kernel_history_bytes {

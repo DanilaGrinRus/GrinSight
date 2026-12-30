@@ -51,6 +51,9 @@ pub struct SendRow {
     pub kernel_history_uncovered: bool,
     /// The wallet signed it and keeps the final text.
     pub signed: bool,
+    /// No reply to it was chosen for signing here. Neither this nor `signed`
+    /// is true of a signing that was cut short: its outcome is not known.
+    pub unsigned: bool,
     /// The block the wallet stood at when it was prepared.
     pub made: Option<u64>,
     /// The number of the payment's slate, as the wallet gives it.
@@ -101,6 +104,7 @@ impl SendRow {
             kernel_history_uncovered: flag(send, "kernel_history_uncovered"),
             kernel_history_reading: flag(send, "kernel_history_reading"),
             signed: flag(send, "signed"),
+            unsigned: flag(send, "unsigned"),
             made: number(send, "made_height"),
             slate_id: text(send, "slate_id").unwrap_or_default(),
             replaces: text(send, "replaces"),
@@ -652,7 +656,7 @@ impl Need {
             return Some(Self::Confirm);
         }
         // Unsigned, and another copy of the wallet spent its input.
-        let unsigned = row.state == "contested" && !row.signed;
+        let unsigned = row.state == "contested" && !row.signed && (row.unsigned || row.locked || row.session_expired);
         if row.state != "prepared" && !unsigned {
             return None;
         }
@@ -776,8 +780,9 @@ mod tests {
         assert_eq!(hold(|r| { r.state = "awaiting_chain".into(); r.held = true; }), Some(Need::Confirm));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; }), Some(Need::Locked));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; r.signed = true; }), None);
-        assert_eq!(hold(|r| r.state = "contested".into()), Some(Need::Contact), "it can be cancelled");
-        assert_eq!(hold(|r| { r.state = "contested".into(); r.held = true; }), None);
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.unsigned = true; }), Some(Need::Contact), "it can be cancelled");
+        assert_eq!(hold(|r| r.state = "contested".into()), None, "its signing was cut short: it may have paid");
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.unsigned = true; r.held = true; }), None);
         assert_eq!(hold(|r| { r.state = "contested".into(); r.signed = true; }), None);
         for ended in ["finalized", "confirmed", "cancelled", "dead", "released"] {
             assert_eq!(Need::of(&sent(ended)), None, "{ended}");

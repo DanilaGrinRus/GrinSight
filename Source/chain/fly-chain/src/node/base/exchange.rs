@@ -329,6 +329,8 @@ pub(super) struct Client {
     wrong: u32,
     /// With the time of the verdict.
     refused: Vec<([u8; 32], &'static str, Instant)>,
+    /// The file last refused for the chain the wallet stood on.
+    waiting: Option<[u8; 32]>,
     received: Arc<AtomicU64>,
     pub(super) phase: &'static str,
 }
@@ -449,7 +451,13 @@ impl Client {
             self.wrong = 0;
             return;
         }
-        self.refusal(now);
+        // The same good file, looked at again after a while, is no new fault
+        // of its source.
+        if OF_THE_CHAIN.contains(&verdict) && self.waiting.replace(sha256) == Some(sha256) {
+            self.pause(now, HOUR_PART);
+        } else {
+            self.refusal(now);
+        }
         self.refused.push((sha256, verdict, now));
         if self.refused.len() > REFUSED {
             self.refused.remove(0);

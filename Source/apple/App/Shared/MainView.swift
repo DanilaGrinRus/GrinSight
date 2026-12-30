@@ -412,6 +412,7 @@ struct NeedRow: View {
         case "confirm": return L("replied to the payment of {} GRIN — you need to confirm", need.amountText)
         case "reply": return L("{} GRIN waits for the recipient's reply", need.amountText)
         case "contact":
+            if need.contested { return L("The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again.", need.amountText) }
             guard let until = need.until else { return L("has not replied to the payment of {} GRIN yet — the money is reserved", need.amountText) }
             let time = Words.date(until, time: true)
             return need.late

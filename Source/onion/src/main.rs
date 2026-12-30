@@ -595,7 +595,6 @@ async fn a_stalled_response_has_a_deadline() {
 }
 
 async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsIdKeypair) -> &'static str {
-    use tor_hsservice::status::State as Service;
     let Ok(nickname) = tor_hsservice::HsNickname::new("wallet".to_string()) else {
         return "the onion service could not be set up";
     };
@@ -606,27 +605,110 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
     let Ok(Some((service, requests))) = client.launch_onion_service_with_hsid(config, key) else {
         return "the onion service could not be started";
     };
-    let mut status = service.status_events();
-    let mut requests = Box::pin(tor_hsservice::handle_rend_requests(requests));
+    let states = service.status_events().map(|status| status.state());
+    let requests = Box::pin(tor_hsservice::handle_rend_requests(requests));
+    follow(&shared, states, requests, async |request| serve_one(&shared, request).await).await
+}
+
+/// How long an address that was reachable may be out of reach. The library
+/// calls itself connected for ever after its first connection, so a Tor that
+/// has gone away shows only in this.
+const AWAY: Duration = Duration::from_secs(180);
+/// The same before the address was reachable for the first time.
+const FIRST_AWAY: Duration = Duration::from_secs(600);
+
+/// Follow the service and serve what comes to it, until it ends.
+async fn follow<R>(shared: &Shared, states: impl futures::Stream<Item = tor_hsservice::status::State>,
+    requests: impl futures::Stream<Item = R>, serve: impl AsyncFn(R)) -> &'static str {
+    use tor_hsservice::status::State as Service;
+    let mut states = std::pin::pin!(states);
+    let mut requests = std::pin::pin!(requests);
+    let after = |wait| Instant::now().checked_add(wait);
+    // when the address counts as lost, unless it is reachable
+    let mut until = after(FIRST_AWAY);
+    let mut lost = false;
     loop {
+        let away = async { match until { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } };
         tokio::select! {
-            seen = status.next() => match seen.map(|s| s.state()) {
-                Some(Service::Running | Service::DegradedReachable) => shared.set(Phase::Listening, ""),
-                // "not launched" is also what a service says of itself
-                // before its first step; its end is the end of the requests
-                Some(Service::Bootstrapping | Service::Shutdown) => shared.set(Phase::Up, "the address is being announced in Tor"),
+            seen = states.next() => match seen {
+                Some(Service::Running | Service::DegradedReachable) => {
+                    (until, lost) = (None, false);
+                    shared.set(Phase::Listening, "");
+                }
                 // its publisher or its introduction points have ended for good
                 None | Some(Service::Broken) => return "the onion service stopped",
-                Some(_) => shared.set(Phase::Up, "the address cannot be reached through Tor now"),
+                Some(other) => {
+                    if until.is_none() && !lost { until = after(AWAY); }
+                    // "not launched" is also what a service says of itself
+                    // before its first step; its end is the end of the requests
+                    if !lost {
+                        shared.set(Phase::Up, if matches!(other, Service::Bootstrapping | Service::Shutdown) { "the address is being announced in Tor" }
+                            else { "the address cannot be reached through Tor now" });
+                    }
+                }
             },
             request = requests.next() => match request {
                 Some(request) => {
-                    serve_one(&shared, request).await;
+                    // what comes through Tor shows that Tor is there
+                    if until.is_some() { until = after(AWAY); }
+                    serve(request).await;
                 }
                 None => return "the onion service stopped",
             },
+            // The wallet starts this program anew if it stays so, and looks for another way to Tor.
+            () = away => {
+                (until, lost) = (None, true);
+                shared.set(Phase::Failed, "Tor stopped answering");
+            }
         }
     }
+}
+
+/// A Tor that goes away while the address listens is told as a failure, and
+/// not held for one that is only slow; one that comes back listens again.
+#[tokio::test(start_paused = true)]
+async fn a_tor_that_went_away_is_not_called_up_for_ever() {
+    use tor_hsservice::status::State as Service;
+    let shared = Arc::new(Shared::default());
+    let (tell, told) = futures::channel::mpsc::unbounded();
+    let (ask, asked) = futures::channel::mpsc::unbounded::<()>();
+    let following = tokio::spawn({
+        let shared = shared.clone();
+        async move { follow(&shared, told, asked, async |()| {}).await }
+    });
+    let phase = || held(&shared.state).phase;
+    let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+    let say = |state| assert!(tell.unbounded_send(state).is_ok());
+    // the first time takes as long as it takes
+    say(Service::Bootstrapping);
+    wait(500).await;
+    assert_eq!(phase(), Phase::Up);
+    say(Service::Running);
+    wait(10_000).await;
+    assert_eq!(phase(), Phase::Listening);
+    // a short trouble is not a loss, nor is one through which payments still come
+    say(Service::Recovering);
+    wait(100).await;
+    assert!(ask.unbounded_send(()).is_ok());
+    wait(100).await;
+    assert_eq!(phase(), Phase::Up);
+    say(Service::Running);
+    wait(1).await;
+    // gone: other words of the service do not put the end off
+    say(Service::Bootstrapping);
+    wait(170).await;
+    assert_eq!(phase(), Phase::Up);
+    say(Service::DegradedUnreachable);
+    wait(20).await;
+    assert_eq!(phase(), Phase::Failed);
+    say(Service::Bootstrapping);
+    wait(1).await;
+    assert_eq!(phase(), Phase::Failed);
+    say(Service::Running);
+    wait(1).await;
+    assert_eq!(phase(), Phase::Listening);
+    drop(tell);
+    assert_eq!(following.await.ok(), Some("the onion service stopped"));
 }
 
 async fn run(shared: Arc<Shared>, mut config: Config) {

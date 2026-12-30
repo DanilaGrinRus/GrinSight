@@ -2,16 +2,33 @@
 
 use super::*;
 
+/// Whether no claim, each with whether its peer is doubted, stands above our
+/// work. A doubted peer's word holds nothing up, but one that claims no more
+/// than we have is as good a witness as any.
+fn nothing_ahead<W: Ord + Copy>(claims: impl Iterator<Item = (W, bool)>, ours: W) -> bool {
+    claims.filter(|(work, doubted)| !doubted || *work <= ours)
+        .map(|(work, _)| work).max().is_some_and(|best| best <= ours)
+}
+
+#[test]
+fn a_doubted_node_at_our_tip_is_still_a_witness() {
+    let stands = |claims: &[(u32, bool)]| nothing_ahead(claims.iter().copied(), 10);
+    assert!(stands(&[(10, true)]), "the only node, once slow");
+    assert!(stands(&[(10, false), (99, true)]), "an empty claim holds nothing up");
+    assert!(!stands(&[(99, true)]), "nobody has confirmed our tip");
+    assert!(!stands(&[(11, false), (10, true)]));
+    assert!(!stands(&[]));
+}
+
 impl Node {
     /// No connected control peer claims more work than is verified here.
     /// The address budget retires a stalled link, never a check. The gate
     /// remains strict through the first rest and requires a live control peer
-    /// that has not been caught claiming work it could not show.
+    /// that is not just now claiming work it could not show.
     pub(super) fn caught_up(&self) -> bool {
-        let ours = self.our_work();
-        self.control_links()
-            .filter(|l| !self.candidates.iter().any(|c| c.addr == l.addr && c.doubted))
-            .map(|l| l.work).max().is_some_and(|best| best <= ours)
+        let claims = self.control_links()
+            .map(|l| (l.work, self.candidates.iter().any(|c| c.addr == l.addr && c.doubted)));
+        nothing_ahead(claims, self.our_work())
     }
 
     pub(super) fn wait_for_maturity_context(&mut self, archive: u64) -> bool {

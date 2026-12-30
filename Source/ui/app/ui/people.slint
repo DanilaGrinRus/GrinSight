@@ -330,6 +330,14 @@ export component PeoplePage inherits Rectangle {
     // what is being written stays while the list is looked at
     private property <string> kept-draft;
     private property <string> kept-key;
+    // given to be sent: a draft again only if it did not go
+    private property <string> given;
+    private property <string> given-key;
+    changed sent => { root.given = ""; }
+    changed error => {
+        if root.error != "" && root.given != "" && root.kept-draft == "" && root.kept-key == root.given-key { root.kept-draft = root.given; }
+        if root.error != "" { root.given = ""; }
+    }
     changed tab => { root.filters = false; root.query = ""; root.filter = 0; }
     function back() {
         root.detail = false; root.selected = -1; root.token = ""; root.adding = false;
@@ -511,7 +519,11 @@ export component PeoplePage inherits Rectangle {
                     channel-index: root.current;
                     channel(i) => { root.write(i); }
                     edit-route => { root.edit(root.current); }
-                    send(t) => { root.chat-send(t); }
+                    send(t) => {
+                        root.given = t; root.given-key = root.chat-key;
+                        root.kept-draft = "";
+                        root.chat-send(t);
+                    }
                 }
             }
             if !root.talking: ScrollView {

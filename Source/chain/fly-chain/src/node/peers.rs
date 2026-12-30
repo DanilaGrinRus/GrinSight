@@ -480,6 +480,9 @@ impl Node {
                 c.claim.advanced(ours, now);
                 c.doubted = false;
             }
+        } else if selected_progress {
+            // at the tip headers come as news, without being asked for
+            if let Some(c) = self.candidate(from) { c.doubted = false; }
         }
         let mut full = false;
         if reply {

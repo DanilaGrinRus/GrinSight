@@ -38,7 +38,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 let who = row.map_or_else(|| tr("Payment", "Платёж").into(), |row| payee(f, row));
                 let value = row.map_or(0, |s| s.amount);
                 let what = if row.is_some_and(|row| row.state == "contested") {
-                    fill(tr("The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it.", "платёж на {} GRIN завершить нельзя: его монета уже потрачена, вероятно другой копией этого кошелька. Отмените его."), &[&amount(value)])
+                    fill(tr("The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again.", "монета платежа на {} GRIN уже потрачена, возможно, этим же платежом из другой копии кошелька. Прежде чем платить снова, спросите получателя."), &[&amount(value)])
                 } else { sent_words(value, row.and_then(|row| row.delivery_until), now) };
                 Waiting { who: who.into(), what: what.into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
             }

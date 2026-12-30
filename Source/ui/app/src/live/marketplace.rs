@@ -1997,6 +1997,8 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
                 || !matches!(side, "sell" | "buy")
                 || safe_decimal(&price).is_none()
                 || safe_decimal(&quantity).is_none()
+                || fly_ui_rules::market::ambiguous(b)
+                || fly_ui_rules::market::ambiguous(c)
             {
                 // beside the form, where the next reading does not wipe it
                 m.set_order_error("invalid".into());

@@ -307,6 +307,20 @@ pub fn at_price(asset: &str, buy: bool, typed: &str, by_money: bool, price: &str
     found.enough.then_some(Sweep { reached: 0, ..found })
 }
 
+/// Whether a comma in a typed number may stand between thousands as well as
+/// before a fraction: "1,000". An order is not placed on a guess.
+pub fn ambiguous(text: &str) -> bool {
+    let number = text.trim().replace([' ', '\u{a0}', '\u{202f}'], "");
+    number.split_once(',').is_some_and(|(whole, rest)|
+        rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit()) && whole.bytes().any(|b| matches!(b, b'1'..=b'9')))
+}
+
+#[test]
+fn a_comma_that_may_part_thousands_is_told() {
+    for text in ["1,000", " 12,500", "1\u{a0}000,250"] { assert!(ambiguous(text), "{text}"); }
+    for text in ["0,125", "1,5", "1,2345", "1000", "1.000", ",125"] { assert!(!ambiguous(text), "{text}"); }
+}
+
 /// A typed number without the marks between its digits, with a point.
 pub fn plain(text: &str) -> String {
     text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".")

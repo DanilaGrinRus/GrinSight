@@ -254,6 +254,19 @@ fn a_source_that_only_sends_what_is_refused_is_asked_ever_more_seldom() {
 }
 
 #[test]
+fn a_good_point_refused_for_the_branch_again_is_not_put_off_ever_longer() {
+    let (mut client, now) = (Client::default(), Instant::now());
+    for _ in 0..12 {
+        client.judged([7; 32], "point_other_branch", true, now);
+        assert_eq!(client.next, now.checked_add(HOUR_PART));
+    }
+    // one file after another is a source that only sends what is refused
+    client.judged([8; 32], "point_other_branch", true, now);
+    client.judged([9; 32], "point_other_branch", true, now);
+    assert!(client.next > now.checked_add(HOUR_PART));
+}
+
+#[test]
 fn a_slow_guest_gets_a_large_file_whole() {
     let server = Server::open(here(), |_, _| true).unwrap();
     let file: Vec<u8> = (0..MAX_LENGTH).map(|at| (at % 251) as u8).collect();
