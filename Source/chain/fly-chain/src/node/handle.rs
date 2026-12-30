@@ -123,6 +123,7 @@ impl Node {
                             detached: 0,
                             rest_until: now,
                             fruitless: 0,
+                            unasked: 0,
                             side_height: 0,
                         });
                         if let Some(old) = replace {
@@ -187,7 +188,7 @@ impl Node {
                     }
                 }
             }
-            Event::Block { from, block, ticket } => {
+            Event::Block { from, block, ticket, share: _share } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if self.maturity_failure.is_none() && self.current_link(from, ticket) {
                     if self.ranges.local.gap_arrived(from, &block) { return; }
@@ -197,6 +198,7 @@ impl Node {
                     } else if let (Some(queue), Some(fetch)) = (&mut self.prefetched, &self.fetch) {
                         queue.receive(from, *block, &self.chain, fetch.header().height)
                     } else { Got::Unasked };
+                    self.note_piece(from, !matches!(arrival, Got::Unasked));
                     match arrival {
                         Got::Invalid(source) => self.leave(source, true, "a block differs from its verified header"),
                         Got::Pushy => self.leave(from, false, "blocks nobody asked for"),
@@ -360,7 +362,7 @@ impl Node {
                 }).map(|(_, tx)| tx.clone());
                 let _ = reply.try_send(tx);
             }
-            Event::Segment { from, block, piece, ticket } => {
+            Event::Segment { from, block, piece, ticket, share: _share } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if !self.current_link(from, ticket) {
                     return;
@@ -406,7 +408,9 @@ impl Node {
                     let Arrived::Rangeproof(segment) = piece else {
                         return;
                     };
-                    match self.old.arrived(from, block, segment, follow.live()) {
+                    let came = self.old.arrived(from, block, segment, follow.live());
+                    self.note_piece(from, !matches!(came, Came::Unasked));
+                    match came {
                         Came::Taken | Came::Unasked => {}
                         Came::Pushy => self.leave(from, false, "segments nobody asked for"),
                         Came::Invalid => {
@@ -420,12 +424,14 @@ impl Node {
                     return;
                 }
                 let Some(fetch) = self.fetch.as_mut() else {
+                    self.note_piece(from, false);
                     return;
                 };
                 let outcome = fetch.arrived(from, block, piece);
                 if let Some(reason) = fetch.take_recovery() {
                     self.peer_swap.recovered("pibd", reason);
                 }
+                self.note_piece(from, !matches!(outcome, Took::Unasked));
                 match outcome {
                     Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
@@ -465,7 +471,7 @@ mod tests {
             link.peer_difficulty(PeerAddr(addr), Difficulty::from_num(1), 1);
             assert!(is_ours(&inbox.try_recv()?));
         }
-        let block = |ticket| Event::Block { ticket, from: addr, block: Box::default() };
+        let block = |ticket| Event::Block { share: Default::default(), ticket, from: addr, block: Box::default() };
         assert!(is_ours(&block(Some(Arc::clone(&id)))));
         assert!(carried(&block(None)).is_none());
         // Local work says nothing about the network.

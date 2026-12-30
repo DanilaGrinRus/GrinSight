@@ -34,5 +34,5 @@
   "Source/ui/host-link/Cargo.lock": "006b1c618f433eb06f7d56f6feac7c1cfd70ed411bb3b6715b7a3559af415fd2",
   "Source/ui/safe-display/Cargo.lock": "f28f804e1b32421d18865532c0e69948c59925cee8d9e0b1f5bc4f605d932b94",
   "Source/update/Cargo.lock": "2a9feaff3ef3d2ffe5d03a502cdb896a2f41a960b74bc3d87ff368eb52e709f4",
-  "Source/vendor": "1cfc18be13b4955ea131b925e2a75493201c9833220decd872c8badbafe9421b"
+  "Source/vendor": "27e98712bab1c2da600c1f8ab094dbc21616cbb50e35c596af95e9626697850b"
 }

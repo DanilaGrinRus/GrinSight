@@ -727,6 +727,36 @@ mod tests {
         Ok(())
     }
 
+    /// More strangers' events than one walk reads must not hide a message for good.
+    #[tokio::test(start_paused = true)]
+    async fn a_message_behind_more_pages_than_one_walk_reads_still_comes() -> TestResult {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let first = known.created_at.as_secs();
+        let page = FULL_PAGE;
+        let strangers = u64::try_from(page * (2 * MAX_PAGES + 4)).checked()?;
+        let mut backlog = vec![known];
+        for i in 0..strangers {
+            backlog.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                .custom_created_at(Timestamp::from_secs(first + 1 + i / 60)).finalize(&Keys::generate()).checked()?);
+        }
+        let relay = FakeRelay { backlog, page, ..Default::default() };
+        let asked = relay.asked.clone();
+        let client = ClientBuilder::new().websocket_transport(relay).build();
+        let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(20)).await.checked()?;
+        assert!(*asked.lock().checked()? <= 1 + MAX_PAGES, "one walk asks for a bounded number of pages");
+        let mut found = Err(SessionError::Timeout);
+        for _ in 0..30 {
+            found = session.receive(Duration::from_secs(10)).await;
+            if found != Err(SessionError::Timeout) { break; }
+        }
+        assert_eq!(found, Ok("known".to_owned()));
+        assert!(*asked.lock().checked()? <= 4 * (1 + MAX_PAGES));
+        session.close().await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn oversized_duplicate_backlog_produces_one_message() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();

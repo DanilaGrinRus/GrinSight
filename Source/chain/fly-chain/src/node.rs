@@ -374,6 +374,9 @@ struct Candidate {
     next_fork_probe: Instant,
     // A fresh socket must not erase a previous unanswered higher tip.
     claim: header_claim::Claim,
+    /// It said it had more work and did not show it. Until it brings a header
+    /// that counts, its word alone holds nothing up.
+    doubted: bool,
     wait: Duration,
     /// The last attempt ended with [`greeting::CLOSED`](crate::greeting::CLOSED).
     closed: bool,
@@ -389,7 +392,7 @@ impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
         Self {
             onion: None, addr, bulk_only, spare: false, state: Try::Idle, next_try: now, next_fork_probe: now,
-            claim: Default::default(), wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
+            claim: Default::default(), doubted: false, wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
             named_unix: unix_now(), dialing_since: None,
         }
     }
@@ -521,6 +524,8 @@ struct Link {
     rest_until: Instant,
     /// Answers in a row that added nothing to the chain.
     fruitless: u32,
+    /// Blocks and segments in a row that nobody had asked it for.
+    unasked: u32,
     /// Highest verified competing header on this link since the last advance.
     side_height: u64,
 }
@@ -677,6 +682,7 @@ struct Node {
     peer_survey: peer_survey::Survey,
     bulk_discovery_at: Option<Instant>,
     extra_dial_after: Instant,
+    overtaken: bulk_discovery::Overtaken,
     #[cfg(target_os = "android")]
     network: network_return::NetworkReturn,
     last_failure: Option<String>,
@@ -1221,6 +1227,7 @@ fn run_generation(
         peer_survey: peer_survey::Survey::default(),
         bulk_discovery_at: None,
         extra_dial_after: Instant::now(),
+        overtaken: bulk_discovery::Overtaken::default(),
         #[cfg(target_os = "android")]
         network: network_return::NetworkReturn::new(Instant::now()),
         last_failure: None,

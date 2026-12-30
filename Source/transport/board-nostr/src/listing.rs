@@ -147,9 +147,6 @@ fn value<'a>(event: &'a Event, name: &str) -> Option<&'a str> {
     only_tag(event, name)?.get(1).map(String::as_str)
 }
 
-/// Whether the work of a listing stands behind this event: the one check that is dear to a flood and cheap here.
-pub(crate) fn has_proof(event: &Event) -> bool { leading_zero_bits(event.id.as_bytes()) >= PROOF_BITS }
-
 pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing> {
     let created = event.created_at.as_secs();
     if event.kind != KIND || created > now.saturating_add(CLOCK_GRACE) || event.tags.len() > MAX_EVENT_TAGS

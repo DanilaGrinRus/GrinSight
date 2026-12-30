@@ -124,6 +124,9 @@ pub struct Schedule<K> {
     retired: std::collections::VecDeque<(K, SocketAddr)>,
     recovered: Option<&'static str>,
     peers: HashMap<SocketAddr, Use>,
+    /// Nodes that left requests unanswered and are gone, the latest last. One
+    /// that comes back is not taken for a node nobody knows yet.
+    unanswered: std::collections::VecDeque<SocketAddr>,
     /// Keep the reason until the piece is recovered or withdrawn. Leaving
     /// an invalid sender must not erase the reason for using a replacement.
     failed: Vec<(K, SocketAddr, Failure)>,
@@ -163,6 +166,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             failed: Vec::new(),
             deferred: Vec::new(),
             unreadable: Vec::new(),
+            unanswered: std::collections::VecDeque::new(),
             looked: None,
             stats: None,
             gap: ASK_GAP,
@@ -436,6 +440,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         peer.last_reply = Some(now);
         peer.silent = 0;
         peer.stray = 0;
+        self.unanswered.retain(|known| *known != from);
         if let Some(stats) = self.stats {
             stats.answer(from, now);
         }
@@ -533,9 +538,15 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     /// A peer is gone: what it was asked is free to be asked of others.
     pub fn forget(&mut self, addr: SocketAddr) {
+        let pending = self.out_to(addr) > 0;
         self.out.retain(|o| o.addr != addr);
         self.retired.retain(|(_, peer)| *peer != addr);
-        self.peers.remove(&addr);
+        let left = self.peers.remove(&addr).is_some_and(|peer| peer.silent > 0) || pending;
+        if left {
+            self.unanswered.retain(|known| *known != addr);
+            if self.unanswered.len() >= HISTORY_LIMIT { self.unanswered.pop_front(); }
+            self.unanswered.push_back(addr);
+        }
     }
 }
 
@@ -582,14 +593,14 @@ impl Schedule<u64> {
             let slow = peer.is_some_and(|p| p.responses.len() >= 3)
                 && median.zip(slow_after).is_some_and(|(rtt, limit)| rtt > limit);
             if !slow {
-                active.push((*addr, median.unwrap_or_default()));
+                active.push((*addr, (self.unanswered.contains(addr), median.unwrap_or_default())));
             } else if self.out_to(*addr) == 0 && peer.and_then(|p| p.last)
                 .is_none_or(|sent| now.saturating_duration_since(sent) >= Duration::from_secs(6))
             {
                 reserve.push(*addr);
             }
         }
-        active.sort_by_key(|(_, rtt)| *rtt);
+        active.sort_by_key(|(_, order)| *order);
         let ready: Vec<_> = active.into_iter().map(|(addr, _)| addr).collect();
         let mut plan = Vec::new();
         // Hedge at most one of the first four missing heights per pass. Do
@@ -1075,6 +1086,23 @@ mod tests {
         q.peers.insert(a, sampled(t, 50));
         q.peers.insert(b, sampled(t, 1100));
         assert_eq!(q.body_plan(t, &[1, 2], &[b, a]), [(a, 1), (b, 2)]);
+    }
+
+    /// Leaving and coming back does not turn a node that kept requests to itself
+    /// into one that nobody knows and everybody tries first.
+    #[test]
+    fn a_node_that_left_requests_unanswered_comes_back_behind_the_proven() {
+        let (proven, silent) = (addr(1), addr(2));
+        let mut q = Schedule::new();
+        let t = Instant::now() + Duration::from_secs(2);
+        q.peers.insert(proven, sampled(t, 50));
+        assert_eq!(q.body_plan(t, &[1], &[proven, silent]), [(silent, 1)], "a new node is tried at once");
+        q.forget(silent);
+        assert_eq!(q.body_plan(t + ASK_GAP, &[1], &[proven, silent]), [(proven, 1)]);
+        // an answer clears the record
+        assert_eq!(q.body_plan(t + ASK_GAP, &[2], &[silent]), [(silent, 2)]);
+        assert!(q.answered_at(silent, 2, t + ASK_GAP));
+        assert!(q.unanswered.is_empty());
     }
 
     #[test]

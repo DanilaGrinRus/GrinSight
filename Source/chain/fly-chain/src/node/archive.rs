@@ -5,10 +5,13 @@ use super::*;
 impl Node {
     /// No connected control peer claims more work than is verified here.
     /// The address budget retires a stalled link, never a check. The gate
-    /// remains strict through the first rest and requires a live control peer.
+    /// remains strict through the first rest and requires a live control peer
+    /// that has not been caught claiming work it could not show.
     pub(super) fn caught_up(&self) -> bool {
         let ours = self.our_work();
-        self.control_links().map(|l| l.work).max().is_some_and(|best| best <= ours)
+        self.control_links()
+            .filter(|l| !self.candidates.iter().any(|c| c.addr == l.addr && c.doubted))
+            .map(|l| l.work).max().is_some_and(|best| best <= ours)
     }
 
     pub(super) fn wait_for_maturity_context(&mut self, archive: u64) -> bool {

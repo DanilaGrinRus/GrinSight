@@ -36,7 +36,7 @@ tokio-tungstenite = { version = "=0.28.0", default-features = false, features = 
 nostr-legacy = { package = "nostr", version = "=0.44.8", features = ["nip59"] }
 base64 = "0.22"
 goblin-codec-snapshot = { path = "../vendor/goblin-bc62dd68" }
-tokio = { version = "1", features = ["macros", "rt", "net"] }
+tokio = { version = "1", features = ["macros", "rt", "net", "test-util"] }
 tokio-tungstenite = { version = "=0.28.0", features = ["handshake"] }
 tracing = "0.1"
 

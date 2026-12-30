@@ -309,7 +309,8 @@ impl Board {
             let relays = self.read.relays().await;
             for (url, relay) in relays.clone() {
                 let query = filter.clone();
-                reads.spawn(async move { (url, read_listings(relay, query, budget).await) });
+                let coordinate = self.coordinate.clone();
+                reads.spawn(async move { (url, read_listings(relay, query, &coordinate, others, now, budget).await) });
             }
             let mut completed = false;
             while let Some(result) = reads.join_next().await {
@@ -676,18 +677,47 @@ async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Op
 /// Pages of one relay read in a row when most of them is junk.
 const FEED_PAGES: usize = 6;
 
-/// The listings of one relay. A page full of events without the work of a listing
+/// Listings of one author that count, and the marks of sold ones.
+const AUTHOR_LISTINGS: usize = 5;
+const AUTHOR_SOLD: usize = 20;
+
+/// Which events of a relay count as listings. Only these fill the page: an event
+/// that has the work but is no listing, or the sixth of one author, would take the
+/// place of a real one and be thrown away afterwards.
+struct Countable<'a> {
+    coordinate: &'a str,
+    others: bool,
+    now: u64,
+    authors: BTreeMap<String, (usize, usize)>,
+}
+
+impl Countable<'_> {
+    /// Events are taken newest first.
+    fn take(&mut self, event: &Event) -> bool {
+        let Some(view) = listing::read(event, self.coordinate, self.now).filter(|view| view.others == self.others) else { return false };
+        let (open, sold) = self.authors.entry(view.author).or_default();
+        let (count, most) = if view.sold { (sold, AUTHOR_SOLD) } else { (open, AUTHOR_LISTINGS) };
+        *count = count.saturating_add(1);
+        *count <= most
+    }
+}
+
+/// The listings of one relay. A page full of events that are none
 /// hides the real ones behind it: then the page before it is asked for.
-async fn read_listings(relay: Relay, mut filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
+async fn read_listings(relay: Relay, mut filter: Filter, coordinate: &str, others: bool, now: u64, budget: Duration) -> Option<BTreeSet<Event>> {
     let end = Instant::now().checked_add(budget);
     let mut found = BTreeSet::new();
+    let mut countable = Countable { coordinate, others, now, authors: BTreeMap::new() };
     for page in 0..FEED_PAGES {
         let Some(events) = read_relay_feed(relay.clone(), filter.clone(), remaining(end)).await else {
             // the relay said nothing at all, or stopped halfway: what it gave still counts
             return (page > 0).then_some(found);
         };
         let (full, oldest) = (events.len() >= MAX_FEED, events.last().map(|event| event.created_at));
-        for event in events.into_iter().filter(listing::has_proof) { insert_recent(&mut found, event, &filter); }
+        for event in events {
+            // the second between two pages is asked for twice
+            if !found.contains(&event) && countable.take(&event) { insert_recent(&mut found, event, &filter); }
+        }
         let Some(oldest) = oldest.filter(|_| full && found.len() < MAX_FEED) else { break };
         // a second full of junk is stepped over
         let next = if filter.until == Some(oldest) { oldest.as_secs().checked_sub(1).map(Timestamp::from_secs) } else { Some(oldest) };
@@ -754,7 +784,7 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     items.retain(|view| {
         let kept = per_author.entry(view.author.clone()).or_default();
         *kept = kept.saturating_add(1);
-        *kept <= 5
+        *kept <= AUTHOR_LISTINGS
     });
     items.truncate(MAX_FEED);
     items

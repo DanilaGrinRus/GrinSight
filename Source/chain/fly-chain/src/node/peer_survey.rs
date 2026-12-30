@@ -374,6 +374,11 @@ impl Survey {
         attempted == 0 && now.saturating_duration_since(first) < FIRST_LINK_GRACE
     }
 
+    /// Nodes outside our links have shown valid headers of a heavier chain.
+    pub(super) fn others_ahead(&self, now: Instant) -> bool {
+        self.round.as_ref().is_some_and(|round| round.phase(now) != "expired" && round.result.ahead > 0)
+    }
+
     fn matched_until(&self, now: Instant) -> Option<Instant> {
         let round = self.round.as_ref()?;
         if round.result.ahead > 0 || round.result.conflicts > 0 {

@@ -424,9 +424,25 @@ async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn s
     });
     reader.connect().and_wait(LOOK_BUDGET).await;
     let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), FEED_BUDGET_TOR).await.ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), BOARD, false, now, FEED_BUDGET_TOR).await.ok_or_else(err)?;
     assert_eq!(found.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
     assert_eq!(relay.await??, 2);
+    Ok(())
+}
+
+/// Work alone does not make an event count, and one author cannot fill the page.
+#[test]
+fn only_a_readable_listing_counts_and_an_author_has_a_limit() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let author = Keys::generate();
+    let mut countable = Countable { coordinate: BOARD, others: false, now: NOW, authors: BTreeMap::new() };
+    let expired = read_listing(&author, "expired", NOW - 400 * 86_400, false)?;
+    assert!(!countable.take(&expired));
+    for n in 0..AUTHOR_LISTINGS {
+        assert!(countable.take(&read_listing(&author, &format!("own-{n}"), NOW, false)?));
+    }
+    assert!(!countable.take(&read_listing(&author, "own-more", NOW, false)?));
+    assert!(countable.take(&read_listing(&author, "own-sold", NOW, true)?), "a mark of a sold one still comes through");
+    assert!(countable.take(&read_listing(&Keys::generate(), "another", NOW, false)?));
     Ok(())
 }
 

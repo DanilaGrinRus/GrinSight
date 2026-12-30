@@ -183,4 +183,67 @@ mod tests {
         peer.stop("test finished");
         Ok(())
     }
+
+    /// Sends a `Headers` message that claims `count` headers and carries one,
+    /// and answers whether the connection was closed for it.
+    fn closed_after_headers(count: u16) -> Result<bool, Box<dyn std::error::Error>> {
+        use grin_core::ser::{self, ProtocolVersion};
+        use grin_p2p::msg::{MsgHeader, Type};
+        use std::io::Write;
+
+        // The reader thread knows only the network of the whole process.
+        grin_core::global::init_global_chain_type(fly_chain_headers::Net::Automated.chain_type());
+        let (addr, node) = fixture::polite()?;
+        let peer = greeting(addr, Duration::from_secs(5))??;
+        let mut socket = node.join().map_err(|_| "node panicked")??;
+        let version = ProtocolVersion::local();
+        let header = grin_core::pow::mine_genesis_block().map_err(|e| e.to_string())?.header;
+        let mut body = count.to_be_bytes().to_vec();
+        body.extend(ser::ser_vec(&header, version).map_err(|e| e.to_string())?);
+        let length = u64::try_from(body.len())?;
+        let mut frame = ser::ser_vec(&MsgHeader::new(Type::Headers, length), version).map_err(|e| e.to_string())?;
+        frame.extend(body);
+        socket.write_all(&frame)?;
+        socket.set_read_timeout(Some(Duration::from_secs(1)))?;
+        let left = socket.read(&mut [0u8]).map_err(|e| e.kind());
+        peer.stop("test finished");
+        match left {
+            Ok(0) | Err(io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted) => Ok(true),
+            Err(io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => Ok(false),
+            other => Err(format!("{other:?}").into()),
+        }
+    }
+
+    /// A count of zero in front of a header must end the connection like any
+    /// other broken message, not the thread that reads it: without that thread
+    /// the connection stays open and deaf until it is found silent.
+    #[test]
+    fn a_headers_message_with_a_wrong_count_closes_the_connection() -> Checked {
+        assert!(!closed_after_headers(1)?, "a right message was refused");
+        assert!(closed_after_headers(0)?);
+        assert!(closed_after_headers(2)?);
+        Ok(())
+    }
+
+    /// The bound of the output and kernel counts follows the height a sender
+    /// claims; the largest height must not overflow it.
+    #[test]
+    fn a_header_that_claims_the_largest_height_is_read() -> Checked {
+        use grin_core::core::{BlockHeader, UntrustedBlockHeader};
+        use grin_core::ser::{self, DeserializationMode, ProtocolVersion};
+        use grin_core::{consensus, global, pow};
+
+        fly_chain_headers::Net::Automated.enter();
+        let mut header = pow::mine_genesis_block().map_err(|e| e.to_string())?.header;
+        header.height = u64::MAX;
+        header.version = consensus::header_version(header.height);
+        pow::pow_size(&mut header, Difficulty::from_num(1), global::proofsize(), global::min_edge_bits())
+            .map_err(|e| e.to_string())?;
+        let version = ProtocolVersion::local();
+        let bytes = ser::ser_vec(&header, version).map_err(|e| e.to_string())?;
+        let read: UntrustedBlockHeader = ser::deserialize(&mut bytes.as_slice(), version, DeserializationMode::default())
+            .map_err(|e| e.to_string())?;
+        assert_eq!(BlockHeader::from(read), header);
+        Ok(())
+    }
 }

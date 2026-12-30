@@ -1538,6 +1538,32 @@ fn floods_and_garbage_are_bounded() -> TestResult {
     Ok(())
 }
 
+/// Replies to payments this copy of the wallet does not know, as after a return to
+/// an older copy, do not mute the contact.
+#[test]
+fn replies_to_unknown_payments_do_not_mute_an_honest_contact() -> TestResult {
+    let reply = {
+        let World { relay, mut a, mut b, .. } = world(true)?;
+        prepare(&mut a, 2, GRIN)?;
+        a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        assert_eq!(b.kinds()?, vec!["payment_answered"]);
+        let reply = relay.borrow().stored.last().checked()?.3.clone();
+        reply
+    };
+    let World { relay, mut a, mut b, mut chain } = world(true)?;
+    chain.fund(2, &[3 * GRIN], &mut [&mut a, &mut b])?;
+    chain.empty(1, &mut [&mut a, &mut b])?;
+    a.rpc("paycore.receive.set_auto", json!({"on": true}))?.checked()?;
+    for _ in 0..=MAX_STRIKES {
+        relay.borrow_mut().inject(contact(2)?, contact(1)?, &reply)?;
+        while !a.kinds()?.is_empty() {}
+    }
+    prepare(&mut b, 1, GRIN)?;
+    b.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(a.kinds()?, vec!["payment_answered"]);
+    Ok(())
+}
+
 #[test]
 fn replayed_signed_reply_never_prompts_for_a_second_signature() -> TestResult {
     let World { relay, mut a, mut b, mut chain } = world(true)?;

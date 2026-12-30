@@ -21,7 +21,8 @@ pub(super) struct Admission {
     known: VecDeque<(IpAddr, [u8; 32])>,
 }
 impl Admission {
-    pub(super) fn allow(&mut self, group: IpAddr, at: Instant) -> bool {
+    /// `announced`: a contact gave an address of this network as its own.
+    pub(super) fn allow(&mut self, group: IpAddr, announced: bool, at: Instant) -> bool {
         self.attempts.retain(|_, queue| {
             while queue
                 .front()
@@ -33,7 +34,7 @@ impl Admission {
         });
         // Strangers with many networks do not shut out one a contact came from.
         if self.attempts.len() >= MAX_GROUPS && !self.attempts.contains_key(&group)
-            && !self.known.iter().any(|(ip, _)| *ip == group) {
+            && !announced && !self.known.iter().any(|(ip, _)| *ip == group) {
             return false;
         }
         let queue = self.attempts.entry(group).or_default();
@@ -57,8 +58,9 @@ impl Admission {
         incoming: IpAddr,
         active: impl Iterator<Item = IpAddr>,
         is_contact: impl Fn(&[u8; 32]) -> bool,
+        announced: impl Fn(IpAddr) -> bool,
     ) -> bool {
-        let known_group = |group| self.known.iter().any(|(ip, contact)| *ip == group && is_contact(contact));
+        let known_group = |group| announced(group) || self.known.iter().any(|(ip, contact)| *ip == group && is_contact(contact));
         let mut count = 0usize;
         let mut known = known_group(incoming);
         for group in active {
@@ -83,15 +85,19 @@ mod tests {
         let seven = || (1..=7).map(ip);
         let key = [1; 32];
         let is_current = |contact: &[u8; 32]| *contact == key;
-        assert!(!admission.has_slot(ip(8), seven(), is_current));
+        let nobody = |_| false;
+        assert!(!admission.has_slot(ip(8), seven(), is_current, nobody));
+        // before a contact has been here: the address it gave in its invitation
+        assert!(admission.has_slot(ip(8), seven(), is_current, |group| group == ip(8)));
+        assert!(!admission.has_slot(ip(9), seven(), is_current, |group| group == ip(8)));
         admission.authenticated(ip(8), key);
-        assert!(admission.has_slot(ip(8), seven(), is_current));
-        assert!(!admission.has_slot(ip(8), seven(), |_| false));
-        assert!(!admission.has_slot(ip(7), seven(), is_current));
-        assert!(!admission.has_slot(ip(9), (1..=8).map(ip), is_current));
+        assert!(admission.has_slot(ip(8), seven(), is_current, nobody));
+        assert!(!admission.has_slot(ip(8), seven(), |_| false, nobody));
+        assert!(!admission.has_slot(ip(7), seven(), is_current, nobody));
+        assert!(!admission.has_slot(ip(9), (1..=8).map(ip), is_current, nobody));
         // If a contact arrived earlier, one of seven active connections is
         // already using the reserved place. A seventh general place remains.
-        assert!(admission.has_slot(ip(9), (2..=8).map(ip), is_current));
+        assert!(admission.has_slot(ip(9), (2..=8).map(ip), is_current, nobody));
     }
 
     #[test]
@@ -107,18 +113,19 @@ mod tests {
         let mut budget = Admission::default();
         let at = Instant::now();
         for _ in 0..ATTEMPTS_PER_GROUP {
-            assert!(budget.allow(a, at));
+            assert!(budget.allow(a, false, at));
         }
-        assert!(!budget.allow(b, at));
-        assert!(budget.allow(other, at));
-        assert!(budget.allow(b, at.checked_add(WINDOW).ok_or("clock range")?));
+        assert!(!budget.allow(b, false, at));
+        assert!(budget.allow(other, false, at));
+        assert!(budget.allow(b, false, at.checked_add(WINDOW).ok_or("clock range")?));
         let mut crowded = Admission::default();
         for n in 0..MAX_GROUPS {
-            assert!(crowded.allow(IpAddr::V6(Ipv6Addr::from((n as u128) << 64)), at));
+            assert!(crowded.allow(IpAddr::V6(Ipv6Addr::from((n as u128) << 64)), false, at));
         }
-        assert!(!crowded.allow(other, at));
+        assert!(!crowded.allow(other, false, at));
+        assert!(crowded.allow(b, true, at), "a contact gave this network");
         crowded.authenticated(other, [1; 32]);
-        assert!(crowded.allow(other, at), "a contact is let in");
+        assert!(crowded.allow(other, false, at), "a contact is let in");
         Ok(())
     }
 }

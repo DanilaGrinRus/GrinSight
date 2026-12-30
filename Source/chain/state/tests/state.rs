@@ -853,6 +853,21 @@ fn segments_inside_one_pruned_subtree_are_kept_whole() -> TestResult {
     assert!(matches!(store.wanted(), Wanted::RangeproofTail(_)));
     drop(store);
 
+    // the third from a node that has pruned nothing and the fourth from one
+    // that has: the subtree around both then begins left of the fourth
+    let dir = Temp::new("mixed");
+    let (mut store, _) = Store::open(&dir.0, header.clone()).checked()?;
+    store.add_bitmap(Segment::from_pmmr(SegmentIdentifier { height: 9, idx: 0 }, &node.readonly_pmmr(), false).checked()?, output_root).checked()?;
+    for idx in 0..5 {
+        let segment = if idx == 3 { pruned(idx)? } else { full(idx)? };
+        store.add_output(segment)
+            .map_err(|err| TestFailure::new(format_args!("mixed segment {idx}: {err:?}")))?;
+    }
+    assert!(matches!(store.wanted(), Wanted::RangeproofTail(_)));
+    drop(store);
+    let (_, opened) = Store::open(&dir.0, header.clone()).checked()?;
+    assert_eq!(opened, Opened { kept: 6, cut_bytes: 0 });
+
     let counts = fly_chain_state::archive::take_retained_counts;
     let _ = counts();
     // the same from a node that has pruned nothing

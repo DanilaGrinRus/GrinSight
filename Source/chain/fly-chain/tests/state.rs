@@ -403,7 +403,9 @@ fn what_stands_in_the_way_is_said() -> TestResult {
     addrs.push(node.addr);
     let run = collect(&t, &addrs, 40)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert!(run.out.contains("peers=8") && !run.out.contains("peers=9"), "{}", run.out);
+    // Once the state is there the blocks begin, and with them more places.
+    let gathering = run.out.split("stage: name=archive event=end").next().checked()?;
+    assert!(gathering.contains("peers=8") && !gathering.contains("peers=9"), "{}", run.out);
     assert_eq!(old.served.asked.load(Ordering::Relaxed) + more.iter().map(|node| node.served.asked.load(Ordering::Relaxed)).sum::<usize>(), 0);
     assert_eq!(node.served.asked.load(Ordering::Relaxed), 4);
     Ok(())

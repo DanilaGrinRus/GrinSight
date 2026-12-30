@@ -514,10 +514,14 @@ impl GlauxMailbox {
                         if let Some((stream, remote)) = listeners.iter().find_map(|l| l.accept().ok()) {
                             let accepted = Instant::now();
                             let group = admission::group(remote.ip());
-                            let has_slot = shared_listener.peers.read().is_ok_and(|peers| {
-                                admission.has_slot(group, serving.iter().map(|(ip, _)| *ip), |key| peers.contains_key(key))
+                            let (has_slot, announced) = shared_listener.peers.read().map_or((false, false), |peers| {
+                                let announced = |group| peers.values().any(|contact| {
+                                    contact.endpoint.iter().chain(&contact.also).any(|at| admission::group(at.ip()) == group)
+                                });
+                                (admission.has_slot(group, serving.iter().map(|(ip, _)| *ip), |key| peers.contains_key(key), announced),
+                                    announced(group))
                             });
-                            if !admission.allow(group, accepted)
+                            if !admission.allow(group, announced, accepted)
                                 || !has_slot
                             {
                                 drop(stream);

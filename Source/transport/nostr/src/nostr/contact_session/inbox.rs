@@ -259,6 +259,16 @@ impl Listing {
     }
 }
 
+/// How a walk through the relay's list ended.
+enum Walk {
+    /// At the end of the list.
+    Whole,
+    /// The relay did not give a page in time.
+    Late,
+    /// The list goes on past the pages of one walk, before this time.
+    Cut(u64),
+}
+
 /// What the relay said besides events.
 enum Signal {
     End(SubscriptionId),
@@ -290,6 +300,10 @@ struct Reader {
     /// Each with the number of events that came before it.
     signals: VecDeque<(u64, Signal)>,
     listing: Option<Listing>,
+    /// Where the next walk goes on, when the last one was cut. Anyone can put
+    /// thousands of events in front of a contact's message: a walk that began
+    /// with the newest ones every time would never get behind them.
+    resume: Option<u64>,
     passed: Recent,
     opening: bool,
     /// When the last event of the answer being read came.
@@ -507,14 +521,13 @@ impl Reader {
     }
 
     /// Ask for the pages older than what is listed, or for the newest one if
-    /// nothing is, each within `wait` and all before `end`. `false` if the
-    /// relay did not give them all in time.
-    async fn pages(&mut self, wait: Duration, end: Option<Instant>, note: Option<&Note>) -> Result<bool, SessionError> {
+    /// nothing is, each within `wait` and all before `end`.
+    async fn pages(&mut self, wait: Duration, end: Option<Instant>, note: Option<&Note>) -> Result<Walk, SessionError> {
         let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
         let mut asked = None;
         let newest = usize::from(self.listing.as_ref().is_some_and(|listing| listing.oldest.is_none()));
         for _ in 0..MAX_PAGES.saturating_add(newest) {
-            let Some(listing) = self.listing.as_mut() else { return Ok(true) };
+            let Some(listing) = self.listing.as_mut() else { return Ok(Walk::Whole) };
             // the newest page has no lower end: a new contact may have sent
             // something without a deadline long ago
             let mut older = self.filter.clone();
@@ -522,7 +535,7 @@ impl Reader {
             let mut stepped = false;
             let known = listing.ids.len();
             if let Some(oldest) = listing.oldest {
-                if listing.page < FULL_PAGE || oldest <= since { return Ok(true); }
+                if listing.page < FULL_PAGE || oldest <= since { return Ok(Walk::Whole); }
                 // Events of one second can be split between two pages, so that
                 // second is asked for again, and stepped over only the next time.
                 stepped = asked == Some(oldest);
@@ -537,7 +550,7 @@ impl Reader {
             let last = limit(Instant::now().checked_add(wait.saturating_mul(PATIENCE)))?;
             let mut deadline = limit(Instant::now().checked_add(wait))?;
             let request = self.client.subscribe(ReqTarget::single(self.relay.as_str(), [older]));
-            let Ok(Ok(output)) = tokio::time::timeout_at(deadline, request).await else { return Ok(false) };
+            let Ok(Ok(output)) = tokio::time::timeout_at(deadline, request).await else { return Ok(Walk::Late) };
             let page = output.value;
             self.page = Some(page.clone());
             let whole = loop {
@@ -559,29 +572,53 @@ impl Reader {
             };
             self.page = None;
             let _ = tokio::time::timeout(Duration::from_secs(1), self.client.unsubscribe(&page)).await;
-            if !whole { return Ok(false); }
+            if !whole { return Ok(Walk::Late); }
             let listing = self.listing.get_or_insert_default();
             // an empty first page, or a second that holds nothing new
-            if listing.oldest.is_none() || (listing.ids.len() == known && stepped) { return Ok(true); }
+            if listing.oldest.is_none() || (listing.ids.len() == known && stepped) { return Ok(Walk::Whole); }
         }
-        Ok(true)
+        Ok(match self.listing.as_ref().map(|listing| (listing.oldest, listing.page)) {
+            Some((Some(oldest), page)) if page >= FULL_PAGE && oldest > since => Walk::Cut(oldest),
+            _ => Walk::Whole,
+        })
     }
 
-    /// Ask the relay for its whole list again. What is known is passed over.
+    /// Note how a walk ended: what is left of the list is asked for later.
+    fn walked(&mut self, walk: &Walk) {
+        match walk {
+            Walk::Whole => self.resume = None,
+            Walk::Late => self.shared.state().missed = true,
+            Walk::Cut(oldest) => {
+                self.resume = Some(*oldest);
+                self.shared.state().missed = true;
+            }
+        }
+    }
+
+    /// Ask the relay for its whole list again, or for the rest of it if the last
+    /// walk was cut. What is known is passed over.
     async fn relist(&mut self, wait: Duration) -> Result<(), SessionError> {
         {
             let mut state = self.shared.state();
-            if state.added { self.passed = Recent::default(); }
+            if state.added {
+                self.passed = Recent::default();
+                self.resume = None;
+            }
             state.added = false;
             state.missed = false;
-            state.requests_missed = false;
-            for lane in state.lanes.iter_mut().flat_map(|lanes| lanes.values_mut()) { lane.missed = false; }
+            // What found no room is nearer than the rest of the list: only a
+            // walk from the newest event gets to it.
+            if self.resume.is_none() {
+                state.requests_missed = false;
+                for lane in state.lanes.iter_mut().flat_map(|lanes| lanes.values_mut()) { lane.missed = false; }
+            }
         }
-        self.listing = Some(Listing::default());
-        let whole = self.pages(wait, None, None).await;
+        self.listing = Some(self.resume.map_or_else(Listing::default,
+            |oldest| Listing { oldest: Some(oldest), page: FULL_PAGE, ..Listing::default() }));
+        let walk = self.pages(wait, None, None).await;
         self.listing = None;
         self.page = None;
-        if !whole? { self.shared.state().missed = true; }
+        self.walked(&walk?);
         Ok(())
     }
 
@@ -596,7 +633,8 @@ impl Reader {
             };
             if added || (wants && Instant::now() >= after) {
                 if let Err(error) = self.relist(wait).await { break error; }
-                pause = if self.shared.state().missed { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
+                // a walk that got further is not a failed one
+                pause = if self.resume.is_none() && self.shared.state().missed { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
                 after = Instant::now().checked_add(pause).unwrap_or_else(Instant::now);
                 continue;
             }
@@ -605,6 +643,8 @@ impl Reader {
                 // The library connected again and repeated the subscription.
                 // The answer holds the newest events only.
                 Ok(Signal::End(id)) if id == self.subscription => {
+                    // Mail sent meanwhile may carry an older date.
+                    self.resume = None;
                     self.shared.state().missed = true;
                     pause = RELIST_AFTER;
                     after = Instant::now();
@@ -682,13 +722,14 @@ impl RelayInbox {
             client: client.clone(), keys: keys.clone(), relay: relay.clone(), relay_state: relay_state.clone(),
             filter, subscription: subscription.clone(), page: None, incoming, shared: shared.clone(),
             unopened: VecDeque::new(), unopened_bytes: 0, taken: 0, opened: 0, signals: VecDeque::new(),
-            listing: None, passed: Recent::default(), opening: true, heard: Instant::now(),
+            listing: None, resume: None, passed: Recent::default(), opening: true, heard: Instant::now(),
         };
         tokio::time::timeout(timeout.saturating_mul(PATIENCE), reader.first_answer(timeout, note)).await.map_err(|_| SessionError::Timeout)??;
         // Pages that do not come leave the inbox with what the relay did list.
         let deadline = Instant::now().checked_add(PAGES_WAIT.min(timeout)).ok_or(SessionError::Timeout)?;
         if reader.listing.as_ref().is_some_and(|listing| listing.oldest.is_some()) {
-            if !reader.pages(PAGES_WAIT, Some(deadline), note).await? { shared.state().missed = true; }
+            let walk = reader.pages(PAGES_WAIT, Some(deadline), note).await?;
+            reader.walked(&walk);
         }
         reader.listing = None;
         reader.page = None;
