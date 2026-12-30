@@ -856,8 +856,15 @@ export component Login inherits Rectangle {
                         enabled: !root.busy;
                         title: @tr("Network");
                         why: @tr("Testnet is for trying things out: its coins are worth nothing.");
-                        note: root.testnet ? "Testnet" : "Mainnet";
-                        VerticalLayout { alignment: center; login-network := Btn { enabled: !root.busy; text: root.testnet ? "Mainnet" : "Testnet"; clicked => { root.testnet = !root.testnet; } } }
+                        // both are named and the chosen one is lit: a lone button with
+                        // the name of the other network read as the network in use
+                        VerticalLayout {
+                            alignment: center;
+                            Segmented {
+                                Segment { row: 0; col: 0; text: "Mainnet"; enabled: !root.busy; selected: !root.testnet; clicked => { root.testnet = false; } }
+                                Segment { row: 0; col: 1; text: "Testnet"; enabled: !root.busy; selected: root.testnet; clicked => { root.testnet = true; } }
+                            }
+                        }
                     }
                     // The same window of choices as on the first start (Tor,
                     // bridges, Nostr, how blocks load, and the network while there is

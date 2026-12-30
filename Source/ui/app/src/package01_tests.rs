@@ -373,7 +373,10 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     assert!(!app.get_testnet());
     button(&app, "Testnet")?.invoke_accessible_default_action();
     assert!(app.get_testnet());
-    app.set_testnet(false);
+    button(&app, "Testnet")?.invoke_accessible_default_action();
+    assert!(app.get_testnet(), "a second press changes nothing");
+    button(&app, "Mainnet")?.invoke_accessible_default_action();
+    assert!(!app.get_testnet());
     let setup = app.global::<crate::ui::Onboarding>();
     button(&app, "Connection")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
