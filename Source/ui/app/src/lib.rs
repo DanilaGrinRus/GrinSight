@@ -379,7 +379,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
-    "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch",
+    "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch", "bridge_download",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -610,6 +610,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if !settings.get_animations() { values.insert("anim", "off".into()); }
     if !settings.get_tor_search() { values.insert("torsearch", "off".into()); }
+    if !app.global::<ui::ConnectionCheck>().get_allow_bridge_download() { values.insert("bridge_download", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
@@ -730,6 +731,14 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(!restored.get_key_quiet());
     assert_eq!(restored.get_for_wallet(), 2);
     assert!(!again.global::<ui::ConnectionCheck>().get_try_direct());
+    // bridges are asked for without Tor until the owner refuses, and the refusal is kept
+    assert!(again.global::<ui::ConnectionCheck>().get_allow_bridge_download() && !saved.contains("bridge_download"));
+    again.global::<ui::ConnectionCheck>().set_allow_bridge_download(false);
+    assert!(again.global::<Settings>().invoke_save());
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "bridge_download=off"));
+    let refused = App::new()?;
+    wire_settings(&refused, Some(path.clone()));
+    assert!(!refused.global::<ui::ConnectionCheck>().get_allow_bridge_download());
     // used up: the word goes from the file
     restored.set_pending(false);
     restored.set_key_due(false);
@@ -970,6 +979,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "anim=off" => app.global::<Settings>().set_animations(false),
                 "torsearch=off" => app.global::<Settings>().set_tor_search(false),
+                "bridge_download=off" => app.global::<ui::ConnectionCheck>().set_allow_bridge_download(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),

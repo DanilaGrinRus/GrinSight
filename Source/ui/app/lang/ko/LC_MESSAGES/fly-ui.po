@@ -8236,6 +8236,9 @@ msgstr "직접 연결하면 선택한 노드나 릴레이에 IP가 표시됩니�
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "선택한 Tor 연결 방식만 시도하고 Grin 노드와 Nostr 릴레이를 확인합니다."
 
+msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
+msgstr "Tor에 연결되지 않으면 지갑이 Tor 없이 WebTunnel 브리지를 요청합니다. 요청을 전달하는 네트워크는 사용자의 IP를 볼 수 있습니다."
+
 msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
 msgstr "Tor를 쓸 수 없으면 WebTunnel 직접 다운로드 허용(IP 노출)"
 

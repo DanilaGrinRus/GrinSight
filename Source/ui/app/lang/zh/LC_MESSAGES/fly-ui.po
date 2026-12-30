@@ -8236,6 +8236,9 @@ msgstr "直连时，所选节点或中继能看到您的 IP 地址。"
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "仅尝试选定的 Tor 连接方式，检查 Grin 节点和 Nostr 中继。"
 
+msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
+msgstr "如果 Tor 无法连接，钱包会不经 Tor 请求 WebTunnel 网桥。传送该请求的网络会看到您的 IP。"
+
 msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
 msgstr "Tor 不可用时允许直接获取 WebTunnel 网桥（暴露 IP）"
 

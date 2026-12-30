@@ -34,6 +34,7 @@ final class TorSetup {
         self.session = session
         options.blocked = session.settings["tor_blocked"] == "on"
         options.ways.formIntersection(Platform.ways)
+        options.download = session.settings["bridge_download"] != "off"
         looking = session.personal["tor-looking"] == "on"
     }
 
@@ -225,6 +226,16 @@ final class TorSetup {
         options.blocked = blocked
         session?.save("tor_blocked", blocked ? "on" : "off")
     }
+
+    /// Whether bridges may be asked for without Tor. A search already under way
+    /// took the old answer with it, so a refusal starts it anew.
+    func remember(download: Bool) {
+        options.download = download
+        session?.save("bridge_download", download ? "on" : "off")
+        if !download, case .running = state { check(setup: isSetup) }
+    }
+
+    var asksForBridges: Bool { options.download && options.ways.contains(.webtunnel) }
 }
 
 extension Say {
@@ -320,7 +331,7 @@ struct WaysView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        @Bindable var tor = session.tor
+        let tor = session.tor
         VStack(alignment: .leading, spacing: 6) {
             if Platform.ways.contains(.obfs4) { Toggle(L("Start with bridges where Tor is blocked"), isOn: Binding(get: { tor.options.blocked }, set: { tor.remember(blocked: $0) })) }
             ForEach([TorWay.tor, .webtunnel, .obfs4, .snowflake, .meek].filter { Platform.ways.contains($0) }) { way in
@@ -329,11 +340,22 @@ struct WaysView: View {
                     set: { if $0 { tor.options.ways.insert(way) } else { tor.options.ways.remove(way) } }))
             }
             if tor.options.ways.contains(.webtunnel) {
-                Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: $tor.options.download)
+                BridgeDownload()
             }
             if tor.options.ways.isEmpty { Hint(L("Tick at least one way.")) }
         }
         .disabled(tor.isRunning)
+    }
+}
+
+/// The one request that goes without Tor before Tor works.
+struct BridgeDownload: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let tor = session.tor
+        Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
+        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
     }
 }
 
@@ -482,8 +504,10 @@ struct SetupCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
         if open {
             TorCheckView()
+            if tor.options.ways.contains(.webtunnel) { BridgeDownload() }
             if !tor.isRunning { WorkButton(L("Check again"), prominent: false) { await tor.again() }.disabled(tor.options.ways.isEmpty) }
         }
     }

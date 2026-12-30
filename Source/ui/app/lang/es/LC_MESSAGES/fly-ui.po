@@ -8236,6 +8236,9 @@ msgstr "Las conexiones directas revelan tu IP a los nodos o relés seleccionados
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "Solo se prueban los métodos de Tor seleccionados. El monedero comprueba un nodo Grin y los relés Nostr."
 
+msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
+msgstr "Si Tor no se abre, el monedero pide puentes WebTunnel sin Tor. La red que transporta la solicitud ve su IP."
+
 msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
 msgstr "Permitir la descarga directa de WebTunnel si Tor no está disponible (revela la IP)"
 

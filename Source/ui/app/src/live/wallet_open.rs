@@ -184,7 +184,6 @@ fn discard_other_setup(app: &App, number: i32) {
     wizard.set_chain_tor(false);
     wizard.set_nostr_tor(true);
     wizard.set_sync_now(!wizard.get_chain() && !wizard.get_direct());
-    app.global::<crate::ui::ConnectionCheck>().set_allow_bridge_download(false);
 }
 
 pub(super) fn wire_wallets(app: &App, notes: Notes) {

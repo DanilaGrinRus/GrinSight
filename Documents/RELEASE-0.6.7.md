@@ -15,6 +15,7 @@
 - **Новые монеты получают случайный номер ключа.** Кошелёк, восстановленный из слов, или второй кошелёк с теми же словами больше не выдают ключи по одному и тому же счёту. Обычный grin-wallet находит такие монеты в основном счёте. Автоприём, кроме того, записывает занятые номера и не выдаёт один номер дважды.
 - **Вернувшаяся монета.** Если уже потраченная монета снова появилась в цепи, кошелёк предупреждает и тратит её первой, чтобы её не забрала старая транзакция.
 - **Непрошедший платёж не уйдёт сам второй раз.** В редком случае, после глубокой смены цепи или когда его монету создали заново, такой платёж мог снова отправиться без вопроса. Если вы уже заплатили ещё раз, получатель получил бы деньги дважды. Теперь кошелёк ждёт вашего решения: отправить его или вернуть деньги себе.
+- **Две копии кошелька.** Если монету платежа уже потратила другая копия, кошелёк говорит, что это мог быть тот же платёж, и советует спросить получателя, прежде чем платить снова.
 - **Доказательство оплаты проверяется строже.** Адрес, подпись которого может подделать кто угодно, больше не принимается.
 - **Подпись другой стороны сверяется полностью** ещё до того, как кошелёк потратит свою. Раньше платёж мог застрять на последнем шаге.
 - **Отменённый приём не отвечает повторно**, а ответ, который ещё уходит через Nostr, останавливается.
@@ -63,6 +64,8 @@
 
 - **Поиск быстрее.** Если способ молчит, рядом начинается следующий. Способ, который Tor сам считает застрявшим, уступает очередь.
 - **Кошелёк ищет сам.** Когда Tor несколько минут не отвечает, кошелёк пробует другие разрешённые вами способы Tor. На прямое соединение он не переходит, вставленные вами мосты не меняет. Выключатель есть в настройках мостов.
+- **Мосты WebTunnel кошелёк запрашивает сам**, если Tor не открылся. Запрос идёт мимо Tor, и сеть, через которую он проходит, видит ваш IP. Отключить это можно галочкой в настройках мостов, выбор сохраняется. Со своими мостами и при работе без Tor запросов нет.
+- **Tor, пропавший во время работы, больше не считается рабочим.** Кошелёк замечает это примерно через три минуты.
 - **Кошельком можно пользоваться, пока он ищет.** В шапке стоит «Ищу Tor», ход поиска с медведем открывается по нажатию.
 - **Один вопрос вместо окна настройки**, и только если не открылся ни один способ: искать дальше, вставить свой мост или работать без Tor.
 - **Понятнее при сбое.** Кошелёк отдельно говорит о неверных часах, об отсутствии интернета и о сети, которая блокирует Tor.
@@ -135,6 +138,7 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **New coins get a random key number.** A wallet restored from its words, or a second wallet with the same words, no longer hands out keys by the same count. The ordinary grin-wallet finds these coins in its main account. Automatic receiving also writes down the numbers it has taken and never gives one out twice.
 - **A coin that comes back.** If a coin you had spent appears on the chain again, the wallet warns you and spends it first, so that the old transaction cannot take it.
 - **A failed payment does not go out a second time by itself.** In a rare case, after a deep change of the chain or when its coin was made anew, such a payment could be sent again without a question. If you had already paid once more, the recipient would have got the money twice. Now the wallet waits for your decision: send it, or take the money back.
+- **Two copies of a wallet.** If another copy has already spent the coin of a payment, the wallet says that it may have been the same payment, and advises you to ask the recipient before you pay again.
 - **Payment proofs are checked more strictly.** An address whose signature anybody can make is no longer accepted.
 - **The other side's signature is compared in full** before the wallet spends its own. A payment could get stuck at the last step.
 - **A cancelled receipt does not answer again**, and a reply still on its way over Nostr is stopped.
@@ -183,6 +187,8 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 - **A faster search.** When one way is silent, the next one starts beside it. A way that Tor itself calls stuck gives up its turn.
 - **The wallet searches by itself.** When Tor has not answered for several minutes, the wallet tries the other ways of Tor you allow. It does not go over to a direct connection and does not change bridges you pasted. There is a switch in the bridge settings.
+- **The wallet asks for WebTunnel bridges by itself** if Tor does not open. The request goes without Tor, and the network that carries it sees your IP. A checkbox in the bridge settings turns this off, and the choice is kept. With your own bridges, or without Tor, nothing is asked for.
+- **A Tor that goes away while the wallet runs is no longer called working.** The wallet notices it in about three minutes.
 - **You can use the wallet while it searches.** The header says “Looking for Tor”; a press opens the progress with the bear.
 - **One question instead of a setup window**, and only when no way opened: keep looking, paste your own bridge or work without Tor.
 - **Clearer when it fails.** The wallet tells apart a wrong clock, a missing internet connection and a network that blocks Tor.

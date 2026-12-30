@@ -4103,6 +4103,9 @@ msgstr "При прямом подключении выбранные узлы �
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "Кошелёк попробует только выбранные способы подключения к Tor и проверит ответы узла Grin и релеев Nostr."
 
+msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
+msgstr "Если Tor не открывается, кошелёк запрашивает мосты WebTunnel без Tor. Сеть, через которую идёт запрос, видит ваш IP."
+
 msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
 msgstr "Если Tor недоступен, разрешить прямую загрузку мостов WebTunnel (виден IP)"
 
