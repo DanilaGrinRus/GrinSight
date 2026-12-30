@@ -13117,3 +13117,19 @@ msgstr "请检查名称、密码和 2FA 代码。"
 #. runtime
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN 付款的币已被花费，可能正是钱包另一个副本发出的这笔付款。再次付款之前，请先询问收款人。"
+
+msgid "Lock by itself"
+msgstr "自动锁定"
+
+msgid "Never"
+msgstr "从不"
+
+msgid "{} min"
+msgstr "{} 分钟"
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "窗口一段时间不使用后，会再次要求输入密码。钱包继续工作：进行中的付款会完成，新的付款会照常接收。"
+
+#. runtime
+msgid "The window was not used for {} min and is locked. The wallet goes on working."
+msgstr "窗口已有 {} 分钟未使用，现已锁定。钱包继续工作。"

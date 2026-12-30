@@ -4430,6 +4430,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-idlelockchoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-listingcard"
 version = "0.1.0"
 dependencies = [
@@ -4694,6 +4703,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-communicationtabs",
+ "fly-ui-part-idlelockchoice",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
@@ -10896,6 +10906,7 @@ dependencies = [
  "i-slint-backend-android-activity",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",

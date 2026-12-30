@@ -87,6 +87,7 @@ mod sheets;
 mod more;
 mod password_change;
 mod copies;
+pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
@@ -716,7 +717,7 @@ thread_local! {
     static SESSION: RefCell<Arc<()>> = RefCell::new(Arc::new(()));
     #[cfg(target_os = "android")]
     static ANDROID_WINDOW: RefCell<Option<slint::Weak<App>>> = const { RefCell::new(None) };
-    #[cfg(target_os = "android")]
+    /// The window is left and the wallet stays open behind it.
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -779,16 +780,19 @@ pub(super) fn suspend_android_window() {
         // Do not let an unlock already queued on a worker open in the background.
         Suspend::CancelOpening => app.invoke_cancel_opening(),
         Suspend::CloseSetup => close_setup(&app),
-        Suspend::Leave => SUSPENDING.with(|flag| {
-            flag.set(true);
-            app.invoke_leave();
-            flag.set(false);
-        }),
+        Suspend::Leave => leave_suspended(&app),
     }
 }
 
-/// What the loss of the screen does to the window (Android).
-#[cfg(any(target_os = "android", test))]
+/// Leaves the window as "Lock" does, but the wallet goes on working.
+fn leave_suspended(app: &App) {
+    SUSPENDING.with(|flag| flag.set(true));
+    app.invoke_leave();
+    SUSPENDING.with(|flag| flag.set(false));
+}
+
+/// What the loss of the screen does to the window (Android). Elsewhere it tells
+/// whether there is an open wallet to lock (`idle_lock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Suspend {
     /// The page of the password with nothing under way.
@@ -803,7 +807,6 @@ enum Suspend {
 }
 
 /// Decides by the page alone, so that it can be checked off a device.
-#[cfg(any(target_os = "android", test))]
 fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_empty: bool) -> Suspend {
     if opening_loading {
         return Suspend::Leave;
@@ -2502,6 +2505,7 @@ impl Live {
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
+                idle_lock::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
                 let now = Instant::now();
@@ -2608,11 +2612,12 @@ impl Live {
                 };
                 app.set_busy(true);
                 app.global::<crate::ui::Session>().set_locking(true);
-                #[cfg(target_os = "android")]
                 let suspend = SUSPENDING.with(|flag| flag.get()) && switch.is_none() && !with(|f| f.restart_after_lock);
                 spawn(&app, move || {
                     #[cfg(target_os = "android")]
                     if suspend { return client.suspend_window(QUICK); }
+                    #[cfg(not(target_os = "android"))]
+                    if suspend { return idle_lock::suspend(&client); }
                     client.call("host.lock", json!({}), SLOW)
                 }, move |app, receipt| {
                     app.set_busy(false);
@@ -2622,8 +2627,10 @@ impl Live {
                         app.set_switching(SharedString::new());
                         return;
                     }
-                    if receipt.is_ok() {
+                    if let Ok(_answer) = &receipt {
                         with(|f| f.lock_unconfirmed = false);
+                        #[cfg(not(target_os = "android"))]
+                        if suspend { idle_lock::note(app, _answer); }
                         password_change::remind(app);
                         if let Some((number, mode)) = switch {
                             switch_after_lock(app, number, mode);

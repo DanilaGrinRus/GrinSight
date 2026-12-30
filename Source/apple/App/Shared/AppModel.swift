@@ -280,7 +280,9 @@ final class AppModel {
 
     /// Closes the wallet. Everything it showed goes at once; the wallet
     /// process says when it is locked, and one that does not is ended.
-    func lock() async {
+    /// `unused`: nobody used the window for so many minutes. The wallet goes
+    /// on working behind the page of the password.
+    func lock(unused: Int? = nil) async {
         guard session != nil else { return }
         attempt += 1
         isUnlocking = false
@@ -290,7 +292,11 @@ final class AppModel {
         guard let wallet else { return }
         busy = true
         do {
-            try await wallet.lock()
+            if let unused {
+                if try await wallet.lockUnused() { loginNote = L("The window was not used for {} min and is locked. The wallet goes on working.", String(unused)) }
+            } else {
+                try await wallet.lock()
+            }
             busy = false
         } catch {
             await run(current)

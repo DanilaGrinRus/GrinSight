@@ -47,6 +47,13 @@ final class HostProcessTests: XCTestCase {
         XCTAssertNil(none)
         try await wallet.lock()
 
+        // a window nobody used asks for the password again, the wallet stays open behind it (ADR-083)
+        _ = try await wallet.unlock(password: password)
+        let worksOn = try await wallet.lockUnused()
+        XCTAssertTrue(worksOn)
+        let hidden = try await wallet.status()
+        XCTAssertEqual(hidden.profile, "locked")
+
         let wrong = await failure { try await wallet.unlock(password: SecretBytes("another password")) }
         XCTAssertEqual(wrong?.name, "wrong_password")
         var opened = 0

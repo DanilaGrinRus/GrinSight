@@ -246,6 +246,7 @@ pub(crate) fn open(app: &App) -> bool {
         return shown;
     }
     let Ok(window) = AddressBookWindow::new() else { return false };
+    idle_lock::watch(window.window());
     crate::glyphs::wire(&window.global());
     sync_look(app, &window);
     window.global::<Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));

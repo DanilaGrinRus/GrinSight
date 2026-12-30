@@ -6820,3 +6820,15 @@ msgstr "Показать: {}"
 
 msgid "Check the name, the password and the 2FA code."
 msgstr "Проверьте имя, пароль и код 2FA."
+
+msgid "Lock by itself"
+msgstr "Запирать само"
+
+msgid "Never"
+msgstr "Никогда"
+
+msgid "{} min"
+msgstr "{} мин"
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "Если окном не пользоваться, оно снова спросит пароль. Кошелёк при этом работает: начатые платежи завершаются, новые принимаются."

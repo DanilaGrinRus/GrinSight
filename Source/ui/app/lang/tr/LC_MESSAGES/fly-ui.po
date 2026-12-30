@@ -13117,3 +13117,19 @@ msgstr "Adı, parolayı ve 2FA kodunu kontrol edin."
 #. runtime
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN ödemesinin coini zaten harcanmış; belki de cüzdanın başka bir kopyasından yapılan bu aynı ödemeyle. Yeniden ödemeden önce alıcıya sorun."
+
+msgid "Lock by itself"
+msgstr "Kendiliğinden kilitle"
+
+msgid "Never"
+msgstr "Hiçbir zaman"
+
+msgid "{} min"
+msgstr "{} dk"
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "Pencere kullanılmazsa parolayı yeniden sorar. Cüzdan çalışmayı sürdürür: başlamış ödemeler tamamlanır, yenileri alınır."
+
+#. runtime
+msgid "The window was not used for {} min and is locked. The wallet goes on working."
+msgstr "Pencere {} dk kullanılmadı ve kilitlendi. Cüzdan çalışmayı sürdürüyor."

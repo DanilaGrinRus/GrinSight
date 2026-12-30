@@ -137,6 +137,7 @@ fly-ui-part-fundingsteps = { incremental = false, debug = 0 }
 fly-ui-part-glauxsheet = { incremental = false, debug = 0 }
 fly-ui-part-groupssheet = { incremental = false, debug = 0 }
 fly-ui-part-hiddenauthors = { incremental = false, debug = 0 }
+fly-ui-part-idlelockchoice = { incremental = false, debug = 0 }
 fly-ui-part-listingcard = { incremental = false, debug = 0 }
 fly-ui-part-login = { incremental = false, debug = 0 }
 fly-ui-part-meetsheet = { incremental = false, debug = 0 }
@@ -229,6 +230,7 @@ fly-ui-part-fundingsteps = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-glauxsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-groupssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hiddenauthors = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-idlelockchoice = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-listingcard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-login = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-meetsheet = { opt-level = "z", codegen-units = 1 }

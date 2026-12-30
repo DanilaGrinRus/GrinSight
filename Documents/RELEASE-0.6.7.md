@@ -19,6 +19,7 @@
 - **Доказательство оплаты проверяется строже.** Адрес, подпись которого может подделать кто угодно, больше не принимается.
 - **Подпись другой стороны сверяется полностью** ещё до того, как кошелёк потратит свою. Раньше платёж мог застрять на последнем шаге.
 - **Отменённый приём не отвечает повторно**, а ответ, который ещё уходит через Nostr, останавливается.
+- **Окно на компьютере запирается само**, если им не пользоваться 15 минут. Кошелёк при этом работает: начатые платежи завершаются, новые принимаются, выплаты майнеру и касса не выключаются. Срок меняется в «Настройки» → «Безопасность»: 5, 15, 30, 60 минут или «Никогда».
 - **Файл нельзя сохранить в папку самого кошелька.** Файл с неудачным именем мог помешать кошельку открыться.
 - Усилены проверки данных, которые приходят от узлов сети.
 
@@ -141,6 +142,7 @@ Most of the errors were found and described in detail by whiteblackman. Thank yo
 - **Payment proofs are checked more strictly.** An address whose signature anybody can make is no longer accepted.
 - **The other side's signature is compared in full** before the wallet spends its own. A payment could get stuck at the last step.
 - **A cancelled receipt does not answer again**, and a reply still on its way over Nostr is stopped.
+- **On a computer the window locks by itself** when it is not used for 15 minutes. The wallet goes on working: payments under way are finished, new ones are received, and miner payouts and the point of sale stay on. Change the time in Settings → Security: 5, 15, 30, 60 minutes or “Never”.
 - **A file cannot be saved into the wallet's own folder.** With an unlucky name it could keep the wallet from opening.
 - Data that comes from nodes of the network is checked more strictly.
 

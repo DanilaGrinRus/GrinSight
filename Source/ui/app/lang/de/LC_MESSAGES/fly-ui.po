@@ -13117,3 +13117,19 @@ msgstr "Prüfen Sie Name, Passwort und 2FA-Code."
 #. runtime
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "Die Münze der Zahlung über {} GRIN ist bereits ausgegeben, möglicherweise durch dieselbe Zahlung aus einer anderen Kopie der Wallet. Fragen Sie den Empfänger, bevor Sie erneut zahlen."
+
+msgid "Lock by itself"
+msgstr "Selbst sperren"
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "{} min"
+msgstr "{} Min."
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "Wird das Fenster nicht benutzt, fragt es wieder nach dem Passwort. Die Wallet arbeitet weiter: Begonnene Zahlungen werden abgeschlossen, neue empfangen."
+
+#. runtime
+msgid "The window was not used for {} min and is locked. The wallet goes on working."
+msgstr "Das Fenster wurde {} Min. nicht benutzt und ist gesperrt. Die Wallet arbeitet weiter."

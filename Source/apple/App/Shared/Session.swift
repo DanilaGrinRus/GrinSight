@@ -631,6 +631,15 @@ final class Session {
     /// The name of the owner's own card, as it was given last.
     var cardName: String { personal["card-name"] ?? "" }
 
+    /// Minutes without use after which the window locks; 0 is "never". A value
+    /// that is none of the choices is taken for the usual one.
+    static let idleChoices = [5, 15, 30, 60, 0]
+    var idleLock: Int {
+        guard let word = settings["idle-lock"] else { return 15 }
+        if word == "off" { return 0 }
+        return Int(word).flatMap { $0 != 0 && Self.idleChoices.contains($0) ? $0 : nil } ?? 15
+    }
+
     var confirmsItself: Bool { settings["auto-finalize-contacts"] != "off" }
 
     func save(_ key: String, _ value: String?) {

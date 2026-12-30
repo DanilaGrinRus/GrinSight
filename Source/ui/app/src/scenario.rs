@@ -733,7 +733,31 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let reopened = run.pump(&app, SLOW, |a| a.get_page() == 1 || connection.get_asking());
     run.check("a later unlock of the direct profile skips the questions and the one-time notice", reopened
         && app.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Hidden && connection.get_direct_active(), "");
-    app.invoke_leave();
+
+    // ---- nobody uses the window: it asks for the password, the wallet works on (ADR-083)
+    run.pump(&app, QUICK, |a| !a.get_busy() && !a.get_address_full().is_empty());
+    live::idle_lock::look_after(&app, 14);
+    run.check("a window that was used a while ago stays open", app.get_page() == 1, "");
+    live::idle_lock::look_after(&app, 15);
+    let hidden = run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("an unused window locks and says why", hidden && app.get_page() == 0 && app.get_login_error().is_empty()
+        && app.get_login_note() == "Окном не пользовались 15 мин, и оно заперто. Кошелёк продолжает работать.", &app.get_login_note());
+    run.check("the wallet itself refuses the locked window", live::profile_locked_at_host(), "");
+    run.draw("live-idle-locked");
+    app.invoke_enter("another password".into());
+    let refused = run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("another password does not open it", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), "");
+    app.invoke_enter("1".into());
+    let resumed = run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
+    run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
+    run.check("its own password brings the same wallet back", resumed && app.get_page() == 1 && app.get_login_note().is_empty()
+        && app.get_address_full() == mine.as_str(), &app.get_login_error());
+    app.global::<ui::Settings>().set_idle_lock(0);
+    live::idle_lock::look_after(&app, 100_000);
+    run.check("with \u{ab}Never\u{bb} the window stays open", app.get_page() == 1, "");
+    app.global::<ui::Settings>().set_idle_lock(5);
+    // the next part begins behind a window locked this way, not by the button
+    live::idle_lock::look_after(&app, 5);
 
     // ---- several wallets side by side: the second lives next to the first, under its own password
     let locked = run.pump(&app, QUICK, |a| !a.get_busy() && a.get_page() == 0);

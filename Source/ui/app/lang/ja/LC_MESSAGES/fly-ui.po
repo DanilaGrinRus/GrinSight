@@ -13117,3 +13117,19 @@ msgstr "名前、パスワード、2FA コードを確認してください。"
 #. runtime
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN の支払いのコインはすでに使われています。ウォレットの別のコピーからのこの同じ支払いによるものかもしれません。もう一度支払う前に、受取人に確認してください。"
+
+msgid "Lock by itself"
+msgstr "自動ロック"
+
+msgid "Never"
+msgstr "しない"
+
+msgid "{} min"
+msgstr "{}分"
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "ウィンドウを使わないでいると、もう一度パスワードを求めます。ウォレットは動き続けます。進行中の支払いは完了し、新しい支払いも受け取ります。"
+
+#. runtime
+msgid "The window was not used for {} min and is locked. The wallet goes on working."
+msgstr "ウィンドウが{}分間使われなかったため、ロックしました。ウォレットは動き続けています。"

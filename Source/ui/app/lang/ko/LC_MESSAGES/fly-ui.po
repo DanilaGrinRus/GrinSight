@@ -13117,3 +13117,19 @@ msgstr "이름, 비밀번호, 2FA 코드를 확인하세요."
 #. runtime
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN 결제의 코인이 이미 사용되었습니다. 지갑의 다른 사본에서 보낸 바로 이 결제일 수 있습니다. 다시 결제하기 전에 받는 사람에게 확인하세요."
+
+msgid "Lock by itself"
+msgstr "자동 잠금"
+
+msgid "Never"
+msgstr "안 함"
+
+msgid "{} min"
+msgstr "{}분"
+
+msgid "When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."
+msgstr "창을 사용하지 않으면 비밀번호를 다시 묻습니다. 지갑은 계속 작동합니다. 진행 중인 결제는 완료되고 새 결제도 받습니다."
+
+#. runtime
+msgid "The window was not used for {} min and is locked. The wallet goes on working."
+msgstr "창을 {}분 동안 사용하지 않아 잠갔습니다. 지갑은 계속 작동합니다."

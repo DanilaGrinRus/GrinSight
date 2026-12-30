@@ -629,6 +629,8 @@ export global Settings {
     in-out property <bool> auto-finalize-contacts: true;
     // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
+    // A computer: minutes without use after which the window locks, 0 for never
+    in-out property <int> idle-lock: 15;
     // the scenes beside the balance
     in-out property <bool> animations: true;
     // Tor that stopped answering is replaced by another way of Tor without asking

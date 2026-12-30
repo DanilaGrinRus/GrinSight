@@ -258,6 +258,10 @@ struct HostParams {
     /// `host.profile.restore_transfer`: the copy and the password of that file.
     transfer_password: Option<Secret>,
     transfer_path: Option<PathBuf>,
+    /// `host.window.suspend`: the window was only not used for a while. What the
+    /// owner switched on with the password to be taken with nobody there stays on.
+    #[serde(default)]
+    keep_payouts: bool,
     /// `host.miner.payouts`: take payouts by themselves, from this sum in nanogrin.
     on: Option<bool>,
     min_amount: Option<String>,
@@ -1657,8 +1661,9 @@ impl Host {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
             }
-            // The window was locked: payouts are not on again by themselves.
-            self.end_payouts()?;
+            // The window was left: payouts are not on again by themselves.
+            // A window locked for want of use did not hold them.
+            if self.runner.as_ref().is_some_and(|wallet| wallet.held.load(Ordering::SeqCst)) { self.end_payouts()?; }
             // only now the window is open: an earlier return leaves the contacts closed
             if let Some(wallet) = &self.runner {
                 *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
@@ -1833,16 +1838,15 @@ impl Host {
         };
         let p = request.params.unwrap_or_default();
         let result = match method {
-            #[cfg(any(target_os = "android", feature = "test-chain"))]
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
                 if let Some(wallet) = &self.runner {
                     // before the call below: a busy wallet may not hear that one
-                    wallet.held.store(true, Ordering::SeqCst);
+                    if !p.keep_payouts { wallet.held.store(true, Ordering::SeqCst); }
                     wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
                 }
                 // A busy wallet keeps the mark, and the next unlock tries again.
-                let _ = self.end_payouts();
+                if !p.keep_payouts { let _ = self.end_payouts(); }
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {

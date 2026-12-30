@@ -103,6 +103,16 @@ public struct Wallet: Sendable {
 
     public func lock() async throws { _ = try await host.call("host.lock", wait: .slow) }
 
+    /// The window was not used for a while: it asks for the password again and
+    /// the wallet goes on working behind it (ADR-083). One that does not say
+    /// that the window is locked is closed altogether, and the answer is `false`.
+    public func lockUnused() async throws -> Bool {
+        let answer = try? await host.call("host.window.suspend", ["keep_payouts": true])
+        if answer?["profile"].string == "locked" { return true }
+        try await lock()
+        return false
+    }
+
     public func words(password: SecretBytes) async throws -> [String] {
         try Self.words(await host.call("host.profile.mnemonic", secrets: [Secret("password", password)], wait: .slow))
     }

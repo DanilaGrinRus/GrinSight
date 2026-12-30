@@ -37,8 +37,6 @@ fn every_host_method_of_the_window_is_known() -> TestResult {
     assert!(unknown(&host.call("host.no_such_method", json!({}))?));
     let mut lost = Vec::new();
     for method in &methods {
-        // meant for Android only, or refused by design in this build
-        if method == "host.window.suspend" { continue; }
         if unknown(&host.call(method, json!({}))?) { lost.push(method.clone()); }
     }
     assert_eq!(lost, Vec::<String>::new(), "the window asks for methods the host does not know");
@@ -211,6 +209,27 @@ fn payouts_are_taken_until_the_wallet_is_closed() -> TestResult {
     assert_eq!(is_on(&mut miner)?, false);
     // the window of a phone was left: the wallet goes on, payouts do not
     miner.ok("host.miner.payouts", on(PASS, "1000000000"))?;
+    miner.ok("host.window.suspend", json!({}))?;
+    assert_eq!(*miner.ok("host.unlock", json!({"password": PASS}))?.get_or_null("resumed"), true);
+    assert_eq!(is_on(&mut miner)?, false);
+    // the window of a computer was not used and locked: payouts go on, before
+    // the password and after it (ADR-083)
+    miner.ok("host.miner.payouts", on(PASS, "1000000000"))?;
+    miner.ok("host.window.suspend", json!({"keep_payouts": true}))?;
+    for method in ["paycore.balance", "paycore.send.intent", "host.miner.payouts", "paycore.onion.status"] {
+        assert_eq!(miner.kind(method, json!({}))?, "locked", "{method}");
+    }
+    assert_eq!(miner.kind("host.unlock", json!({"password": "another password"}))?, "wrong_password");
+    let sent = pool.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
+    pool.ok("paycore.onion.send", json!({"op": sent.get_or_null("op")}))?;
+    wait_for("the reply to a payout behind the locked window", || {
+        let state = pool.ok("paycore.send.status", json!({"op": sent.get_or_null("op")}))?;
+        Ok(*state.get_or_null("reply_held") == true || *state.get_or_null("state") != "prepared")
+    })?;
+    assert_eq!(*miner.ok("host.unlock", json!({"password": PASS}))?.get_or_null("resumed"), true);
+    assert_eq!(is_on(&mut miner)?, true);
+    // left for good after that, it holds them as before
+    miner.ok("host.window.suspend", json!({"keep_payouts": true}))?;
     miner.ok("host.window.suspend", json!({}))?;
     assert_eq!(*miner.ok("host.unlock", json!({"password": PASS}))?.get_or_null("resumed"), true);
     assert_eq!(is_on(&mut miner)?, false);
