@@ -479,14 +479,10 @@ impl Board {
         self.interact.connect().await;
         // A failed pool read can look like an empty page and reset the cursor,
         // so an intermittent relay would keep us on the newest replies.
-        let Some(events) = completed_page(&self.interact, filter, LOOK_BUDGET).await else {
+        let Some(Replies { events, before }) = completed_page(&self.interact, filter, LOOK_BUDGET, MAX_WRAP).await else {
             return error(ErrorCode::Unavailable);
         };
-        let mut oldest = None;
-        let crowded = events.len() >= limit;
         for event in events {
-            let stamp = event.created_at.as_secs();
-            oldest = Some(oldest.map_or(stamp, |old: u64| old.min(stamp)));
             let outer_id = event.id.to_hex();
             if self.delivered.contains(&outer_id) { continue; }
             let Ok(gift) = unwrap_verified_sender(&keys, &event).await else { continue };
@@ -507,7 +503,7 @@ impl Board {
         }
         // A full page of already seen or irrelevant wraps must not pin the
         // reader to the newest page forever. Return to the head when caught up.
-        if let Some(until) = oldest.filter(|_| crowded).and_then(|t| next_page(cursor, t, floor)) {
+        if let Some(until) = before.and_then(|t| next_page(cursor, t.as_secs(), floor)) {
             if self.inbox_before.len() >= 256 && !self.inbox_before.contains_key(&reader) { self.inbox_before.pop_first(); }
             self.inbox_before.insert(reader,until);
         } else {
@@ -551,7 +547,7 @@ impl Board {
         let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
         // As the feed: no copy is an answer only when a relay finished its
         // stored events; a pool fetch would take failures for no copy.
-        let Some(events) = completed_page(&client, filter, FEED_BUDGET_TOR).await else {
+        let Some(Replies { events, .. }) = completed_page(&client, filter, FEED_BUDGET_TOR, usize::MAX).await else {
             return error(ErrorCode::Unavailable);
         };
         let now = Timestamp::now().as_secs();
@@ -651,22 +647,36 @@ fn insert_recent(events: &mut BTreeSet<Event>, event: Event, filter: &Filter) {
     }
 }
 
+/// An envelope of a reply is not larger: `MAX_REPLY` sealed twice, with room to spare.
+const MAX_WRAP: usize = 32 * 1024;
+
+/// What the relays gave together, and the time before which one of them has more.
+struct Replies {
+    events: BTreeSet<Event>,
+    before: Option<Timestamp>,
+}
+
 /// Merge independently completed subscriptions. Only EOSE can establish
 /// an empty answer. A refusal or disconnection is not a successful read.
-async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
+async fn completed_page(client: &Client, filter: Filter, budget: Duration, largest: usize) -> Option<Replies> {
     let mut reads = tokio::task::JoinSet::new();
     for relay in client.relays().await.into_values() {
-        reads.spawn(read_relay_feed(relay, filter.clone(), budget, usize::MAX));
+        reads.spawn(read_relay_feed(relay, filter.clone(), budget, largest));
     }
+    let limit = filter.limit.unwrap_or(usize::MAX);
     let mut events = BTreeSet::new();
+    let mut before = None;
     let mut completed = false;
     while let Some(result) = reads.join_next().await {
         if let Ok(Some(page)) = result {
             completed = true;
-            for event in page.events { insert_recent(&mut events, event, &filter); }
+            if page.seen >= limit { before = before.max(page.oldest); }
+            // Not cut to the limit again: each page keeps to it, and a relay that
+            // answers with fresh junk would push out what an honest one gave.
+            events.extend(page.events);
         }
     }
-    completed.then_some(events)
+    completed.then_some(Replies { events, before })
 }
 
 /// Pages of one relay read in a row when most of them is junk.
@@ -761,6 +771,8 @@ async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration, largest
                     }
                 RelayMessage::Event { subscription_id, event }
                     if subscription_id.as_ref() == &id => {
+                        // a relay that does not keep to `until` would lead back to the top
+                        if filter.until.is_some_and(|until| event.created_at > until) { continue; }
                         page.seen = page.seen.saturating_add(1);
                         page.oldest = Some(page.oldest.map_or(event.created_at, |old| old.min(event.created_at)));
                         if largest == usize::MAX || event.as_json().len() <= largest {

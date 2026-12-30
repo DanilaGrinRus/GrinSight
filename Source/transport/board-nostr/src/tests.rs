@@ -394,6 +394,82 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     Ok(())
 }
 
+/// Envelopes too large for a reply are counted and not kept: a page of them
+/// neither fills the memory nor hides the reply behind it.
+#[tokio::test]
+async fn large_envelopes_do_not_hide_an_older_reply() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (listener, _, reader) = open().await?;
+    let to = Keys::generate().public_key();
+    let wrap = |content: String, at: u64| EventBuilder::new(Kind::GiftWrap, content).tag(Tag::public_key(to))
+        .custom_created_at(Timestamp::from_secs(at)).finalize(&Keys::generate());
+    let real = wrap("reply".into(), NOW - 1_000)?;
+    let large: Vec<Event> = (0..64u64).map(|n| wrap("x".repeat(100_000), NOW - n)).collect::<Result<_, _>>()?;
+    let kept = real.clone();
+    let relay = tokio::spawn(async move {
+        let mut ws = accept_async(listener.accept().await?.0).await?;
+        let mut asked = 0usize;
+        while let Some(Ok(frame)) = ws.next().await {
+            let Frame::Text(raw) = frame else { continue };
+            let value: serde_json::Value = serde_json::from_str(&raw)?;
+            if value.get(0).and_then(|v| v.as_str()) != Some("REQ") { continue; }
+            asked += 1;
+            let until = value.get(2).and_then(|f| f.get("until")).and_then(serde_json::Value::as_u64).unwrap_or(u64::MAX);
+            for event in large.iter().chain([&kept]).filter(|event| event.created_at.as_secs() <= until).take(64) {
+                ws.send(Frame::Text(serde_json::json!(["EVENT", value.get(1), event]).to_string().into())).await?;
+            }
+            ws.send(Frame::Text(serde_json::json!(["EOSE", value.get(1)]).to_string().into())).await?;
+            if asked == 2 { break; }
+        }
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
+    });
+    reader.connect().and_wait(LOOK_BUDGET).await;
+    let asked = Filter::new().kind(Kind::GiftWrap).pubkey(to).limit(64);
+    let first = completed_page(&reader, asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    assert!(first.events.is_empty());
+    let (until, limit) = first.before.and_then(|t| next_page(None, t.as_secs(), NOW - 10_000)).ok_or_else(err)?;
+    let second = completed_page(&reader, asked.until(Timestamp::from_secs(until)).limit(limit), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    assert_eq!(second.events.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
+    assert!(second.before.is_none());
+    relay.await??;
+    Ok(())
+}
+
+/// One relay that answers everything with a page of fresh envelopes of
+/// strangers does not push out the reply another relay holds.
+#[tokio::test]
+async fn a_page_of_one_relay_does_not_push_out_the_reply_of_another() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (noisy, _, reader) = open().await?;
+    let honest = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    reader.add_relay(format!("ws://{}", honest.local_addr()?)).await?;
+    let to = Keys::generate().public_key();
+    let wrap = |at: u64| EventBuilder::new(Kind::GiftWrap, "envelope").tag(Tag::public_key(to))
+        .custom_created_at(Timestamp::from_secs(at)).finalize(&Keys::generate());
+    let real = wrap(NOW - 1_000)?;
+    let junk: Vec<Event> = (0..64u64).map(|n| wrap(NOW - n)).collect::<Result<_, _>>()?;
+    for (listener, events) in [(noisy, junk), (honest, vec![real.clone()])] {
+        tokio::spawn(async move {
+            let mut ws = accept_async(listener.accept().await?.0).await?;
+            while let Some(Ok(frame)) = ws.next().await {
+                let Frame::Text(raw) = frame else { continue };
+                let value: serde_json::Value = serde_json::from_str(&raw)?;
+                if value.get(0).and_then(|v| v.as_str()) != Some("REQ") { continue; }
+                for event in &events { ws.send(Frame::Text(serde_json::json!(["EVENT", value.get(1), event]).to_string().into())).await?; }
+                ws.send(Frame::Text(serde_json::json!(["EOSE", value.get(1)]).to_string().into())).await?;
+            }
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
+        });
+    }
+    reader.connect().and_wait(LOOK_BUDGET).await;
+    let asked = Filter::new().kind(Kind::GiftWrap).pubkey(to).limit(64);
+    let page = completed_page(&reader, asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    assert!(page.events.iter().any(|event| event.id == real.id));
+    // the noisy relay pays no heed to `until`: its events are not part of an older page
+    let older = completed_page(&reader, asked.until(Timestamp::from_secs(NOW - 500)), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    assert_eq!(older.events.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
+    assert!(older.before.is_none());
+    Ok(())
+}
+
 /// A stranger's flood without work fills whole pages; the listings behind it are still found.
 #[tokio::test]
 async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
