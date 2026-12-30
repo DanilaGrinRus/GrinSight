@@ -1504,7 +1504,12 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     paint();
     app.set_busy(false);
     paint();
-    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, "2 / 24").next().is_some(), "a later refusal leaves the words");
+    app.set_page(0);
+    paint();
+    app.set_page(3);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some(), "the words go with the page");
     // the phone's keyboard stays available for those who paste, and says what it costs
     tap("Type or paste with the phone's keyboard")?;
     input(&app, "The words, separated by spaces")?;
@@ -1686,7 +1691,14 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
     button(&app, "Restore")?.invoke_accessible_default_action();
     assert_eq!(*restored.borrow(), [list.join(" "), list.join(" ")]);
     paint();
-    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
+    app.set_busy(false);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "24 / 24").next().is_some(), "a later refusal leaves the words");
+    app.set_page(0);
+    paint();
+    app.set_page(3);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some(), "the words go with the page");
     app.hide()?;
     Ok(())
 }
