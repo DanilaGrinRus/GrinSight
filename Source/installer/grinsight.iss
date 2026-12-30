@@ -52,6 +52,11 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
+; run-installer.ps1 defines this and the tool named grinsight when a certificate is given
+#ifdef SignSetup
+SignTool=grinsight
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

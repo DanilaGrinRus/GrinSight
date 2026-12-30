@@ -21,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 . (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
 . (Join-Path $PSScriptRoot 'tools-release\tools-root.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\sign-windows.ps1')
 if (!$TorBundleStore) { $TorBundleStore = Get-GrinSightTools 'tor-expert-bundle' }
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
@@ -80,6 +81,10 @@ if ($ExchangeExe) {
     Copy-Item -LiteralPath $ExchangeExe -Destination (Join-Path $tree 'bin\grinsight-exchange.exe')
     $allowed += 'bin\grinsight-exchange.exe'
 }
+# The programs built here are signed before their sums are taken. lyrebird keeps the bytes of its
+# pinned bundle and the CRT already carries Microsoft's signature.
+$own = @($allowed | Where-Object { $_ -eq 'GrinSight.exe' -or $_ -like 'bin\grinsight-*.exe' })
+Invoke-GrinSightSign -Path @($own | ForEach-Object { Join-Path $tree $_ })
 # README is specific to this candidate.
 $readme = Join-Path $tree 'README.txt'
 $portableReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dist-files\README.txt'))
@@ -112,6 +117,7 @@ if ($result.Count -ne 1) { throw 'No unambiguous portable executable produced.' 
 [void][IO.Directory]::CreateDirectory($OutputDir)
 $exe = Join-Path $OutputDir "$name.exe"
 [IO.File]::Copy($result[0].Substring(8),$exe,$false)
+Invoke-GrinSightSign -Path $exe
 Write-Output ("PACKAGED=" + $exe)
 } finally {
     # The package is out of this folder by now (or the run failed): move the folder out of the
