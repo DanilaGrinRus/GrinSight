@@ -17,6 +17,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub(crate) mod creation;
+mod neighbour_chain;
 pub(crate) mod previous_chain;
 
 /// The payment core as the host runs it.
@@ -580,6 +581,9 @@ pub(crate) fn open(
         Some(given) => {
             let data = chain_dir(&places.profile, &secrets.instance);
             make_private_dir(&data).map_err(|_| other("the chain directory could not be made"))?;
+            // a new wallet need not download what a neighbour has; without
+            // it the chain is fetched as ever
+            let _ = neighbour_chain::take(&places.profile, &data, identity.network);
             let data_dir = data
                 .to_str()
                 .ok_or_else(|| other("the profile path is not text"))?

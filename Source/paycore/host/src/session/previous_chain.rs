@@ -24,7 +24,7 @@ fn reparse(metadata: &Metadata) -> bool {
     }
 }
 
-fn plain_metadata(path: &Path) -> io::Result<Metadata> {
+pub(super) fn plain_metadata(path: &Path) -> io::Result<Metadata> {
     let metadata = fs::symlink_metadata(path)?;
     if reparse(&metadata) {
         return Err(io::Error::other("unexpected link in wallet archive"));
