@@ -3694,6 +3694,9 @@ msgstr "연결 확인 중…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "연결 설정 완료: {} · 릴레이: {} / {}"
 
+msgid "Do not use Tor"
+msgstr "Tor 사용 안 함"
+
 msgid "Work without Tor"
 msgstr "Tor 없이 계속"
 

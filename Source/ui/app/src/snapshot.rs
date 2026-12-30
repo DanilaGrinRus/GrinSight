@@ -3106,3 +3106,55 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+/// The start page as a person without a wallet sees it.
+#[test]
+#[ignore = "pictures for a look"]
+fn review_start() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::glyphs::wire(&app.global());
+    app.show()?;
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.set_page(0);
+    app.set_live(true);
+    app.set_start_point("Default: the release starting point.".into());
+    app.set_own_nodes("None".into());
+    app.set_has_profile(false);
+    app.set_app_version("GrinSight 0.6.8".into());
+    app.set_tor_way("Tor без мостов".into());
+    let setup = app.global::<ui::Onboarding>();
+    for (phone, lang, tint, look) in [(false, "ru", ui::Tint::Aurora, "aurora"), (false, "en", ui::Tint::Day, "day"), (true, "ru", ui::Tint::Aurora, "phone"), (true, "de", ui::Tint::Forest, "phone-forest")] {
+        set_language(&app, lang);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_tint(tint);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1560, 1290) });
+        for (name, open, plain, testnet) in [("1-start", false, false, false), ("2-more", true, false, false), ("3-no-tor-testnet", true, true, true)] {
+            app.set_options_open(open);
+            app.set_testnet(testnet);
+            setup.invoke_without_tor(plain, false, 1);
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
+        }
+    }
+    // the address before the words are written down
+    set_language(&app, "ru");
+    app.set_testnet(false);
+    fill_sample(&app);
+    app.set_page(1);
+    app.global::<ui::Settings>().set_side_open(true);
+    app.global::<ui::WordsFirst>().set_due(true);
+    app.global::<Theme>().set_tint(ui::Tint::Aurora);
+    app.global::<Device>().set_phone(false);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+    window.set_size(PhysicalSize::new(1920, 1290));
+    draw(&window, &dir.join("address-before-words.bmp"))?;
+    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-details").next().ok_or("details")?.invoke_accessible_default_action();
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("address-before-words.bmp"))?;
+    app.hide()?;
+    Ok(())
+}

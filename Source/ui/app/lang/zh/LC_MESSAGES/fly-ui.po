@@ -3694,6 +3694,9 @@ msgstr "正在检查连接…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "连接已设置：{} · 中继：{} / {}"
 
+msgid "Do not use Tor"
+msgstr "不使用 Tor"
+
 msgid "Work without Tor"
 msgstr "不使用 Tor 继续"
 

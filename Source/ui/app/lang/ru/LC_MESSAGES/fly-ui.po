@@ -1188,6 +1188,9 @@ msgstr "Проверяем подключение…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Подключение настроено: {} · релеи: {} из {}"
 
+msgid "Do not use Tor"
+msgstr "Не использовать Tor"
+
 msgid "Work without Tor"
 msgstr "Работать без Tor"
 

@@ -395,7 +395,7 @@ fn connection_and_bridges_are_separate_login_targets() -> UiResult {
     for (lang, caption) in [("ru", "Мосты Tor"), ("en", "Tor bridges")] {
         crate::set_language(&app, lang);
         app.set_options_open(true);
-        window.set_size(PhysicalSize::new(320, 568));
+        window.set_size(PhysicalSize::new(320, 900));
         let setup = by_id(&app, "Login::login-tor")?;
         let tor = control(&app, caption)?;
         let gap = tor.absolute_position().y - setup.absolute_position().y - setup.size().height;

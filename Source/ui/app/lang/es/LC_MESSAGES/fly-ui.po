@@ -3694,6 +3694,9 @@ msgstr "Comprobando la conexión…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Conexión configurada: {} · relés: {} de {}"
 
+msgid "Do not use Tor"
+msgstr "No usar Tor"
+
 msgid "Work without Tor"
 msgstr "Trabajar sin Tor"
 

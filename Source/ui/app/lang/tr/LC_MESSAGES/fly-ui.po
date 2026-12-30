@@ -3694,6 +3694,9 @@ msgstr "Bağlantı kontrol ediliyor…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Bağlantı ayarlandı: {} · röleler: {} / {}"
 
+msgid "Do not use Tor"
+msgstr "Tor kullanma"
+
 msgid "Work without Tor"
 msgstr "Tor olmadan çalış"
 

@@ -166,7 +166,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let mut run = Run { queue, window, dir: dir.to_path_buf(), lines: Vec::new(), failed: 0 };
     // English first: the default of a new install
     live::Live::start(&app, program, &args_a, network_settings.clone()).map(drop)?;
-    run.check("English by default", app.get_login_note() == "There is no wallet on this computer yet." || app.get_login_note() == "There is no wallet on this phone yet.", &app.get_login_note());
+    run.check("English by default", app.global::<Settings>().get_language() == "en", &app.global::<Settings>().get_language());
     // the checks below are written against the Russian wording
     set_language(&app, "ru");
 

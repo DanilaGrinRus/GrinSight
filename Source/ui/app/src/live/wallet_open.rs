@@ -136,14 +136,10 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
                 app.set_storage_shared(status.get("profile_storage_shared").and_then(Value::as_bool).unwrap_or(false));
                 app.set_short_password(status.get("short_password").and_then(Value::as_bool).unwrap_or(false));
                 app.set_login_error(SharedString::new());
-                if !none {
-                    app.set_login_note(SharedString::new());
-                    password_change::remind(app);
-                } else if cfg!(target_os = "android") {
-                    note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
-                } else {
-                    note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
-                }
+                // that there is no wallet yet the buttons of the page say themselves
+                app.set_login_note(SharedString::new());
+                crate::forget_note();
+                if !none { password_change::remind(app); }
                 wallets.set_open(false);
                 show_wallets(app);
                 match mode {

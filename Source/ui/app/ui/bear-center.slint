@@ -1,6 +1,7 @@
 import { Divider, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
 import { Theme, Lamps, Files, Glaux } from "theme.slint";
 import { ConnectionCheck } from "connection.slint";
+import { WordsFirst } from "words-first.slint";
 import { Marketplace } from "marketplace.slint";
 import { LogRow } from "app-types.slint";
 import { WalletCheckBox } from "flows.slint";
@@ -265,8 +266,11 @@ export component BearMap inherits Rectangle {
         : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
     private property <string> chat-route: ConnectionCheck.pending ? "" : Lamps.nostr-configured;
-    private property <bool> address-ready: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
+    private property <bool> address-up: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
+    // the service answers, but takes no money before the words are written down
+    private property <bool> address-ready: address-up && !WordsFirst.due;
     private property <string> address-status: !ConnectionCheck.uses-tor || root.addr-tone == 0 ? @tr("Off") : ConnectionCheck.pending ? @tr("Not checked")
+        : address-up && WordsFirst.due ? @tr("First write down your words")
         : address-ready ? (root.masked || root.address == "" ? @tr("Listening") : root.address)
         : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
     private property <bool> sync-ready: !ConnectionCheck.chain-pending && root.ready && Lamps.chain-verified;

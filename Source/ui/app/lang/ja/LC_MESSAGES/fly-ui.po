@@ -3694,6 +3694,9 @@ msgstr "接続を確認しています…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "接続設定完了：{} · リレー：{} / {}"
 
+msgid "Do not use Tor"
+msgstr "Tor を使わない"
+
 msgid "Work without Tor"
 msgstr "Tor を使わずに続ける"
 

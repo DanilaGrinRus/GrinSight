@@ -3694,6 +3694,9 @@ msgstr "Verbindung wird geprüft…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Verbindung eingerichtet: {} · Relays: {} von {}"
 
+msgid "Do not use Tor"
+msgstr "Tor nicht verwenden"
+
 msgid "Work without Tor"
 msgstr "Ohne Tor arbeiten"
 

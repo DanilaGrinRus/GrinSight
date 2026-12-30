@@ -350,7 +350,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         };
         assert_no_private_routes();
         // No tabs and no updates here; «Connection» opens the window
-        // of choices of the first start, the network is chosen inside it
+        // of choices of the first start
         assert!(button(&app, "Updates").is_err());
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
         // the last row stands under the edge of a low window: it is there once it is drawn
@@ -367,15 +367,8 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         let onboarding = app.global::<crate::ui::Onboarding>();
         assert!(onboarding.get_open() && onboarding.get_setup_only());
         assert_eq!(onboarding.get_step(), 3);
-        if width == 1280 {
-            button(&app, "More")?.invoke_accessible_default_action();
-            paint();
-            // the page underneath has the network among its options too
-            ElementHandle::find_by_accessible_label(&app, "Testnet")
-                .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton))).last()
-                .ok_or_else(|| TestFailure::new("Testnet among the choices"))?.invoke_accessible_default_action();
-            assert!(app.get_testnet());
-        }
+        // the network is not asked about a second time here
+        assert!(button(&app, "Testnet").is_err() && button(&app, "Mainnet").is_err());
         button(&app, "Done")?.invoke_accessible_default_action();
         paint();
         assert!(!onboarding.get_open() && !onboarding.get_setup_only());

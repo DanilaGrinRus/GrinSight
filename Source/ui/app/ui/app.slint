@@ -908,6 +908,13 @@ export component App inherits Window {
         Settings.save();
     }
 
+    private property <bool> words-asked: WordsFirst.asked;
+    changed words-asked => {
+        if root.words-asked {
+            WordsFirst.asked = false;
+            if (root.page == 1 || root.page == 4) && !root.sheet-busy { root.quick-sheet(4); }
+        }
+    }
     private property <bool> delete-asked: Settings.delete-asked;
     changed delete-asked => {
         if root.delete-asked && root.sheet != 7 {
@@ -1119,6 +1126,8 @@ export component App inherits Window {
             tor => { root.open-tor(); }
             // The window of choices again, from the options
             setup => { Onboarding.repeat-setup(root.has-profile); }
+            without-tor: Onboarding.pending || !root.has-profile ? Onboarding.direct : ConnectionCheck.direct-active;
+            plain(on) => { Onboarding.without-tor(on, root.has-profile, max(1, Wallets.current)); Settings.save(); }
             start-point: root.start-point;
             own-nodes: root.own-nodes;
             options-open <=> root.options-open;
@@ -1152,8 +1161,6 @@ export component App inherits Window {
         if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow {
             width: parent.width;
             height: parent.height;
-            testnet <=> root.testnet;
-            fixed-network: root.has-profile && root.live;
             setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Settings.save(); }
         }
         if root.page == 0 && Onboarding.open && Onboarding.tour: OnboardingWindow {

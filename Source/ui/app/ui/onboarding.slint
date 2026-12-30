@@ -80,6 +80,15 @@ export global Onboarding {
         root.step = 3;
         root.open = true;
     }
+    // The one switch of the start page. A wallet that exists takes it at its
+    // next unlock; one that works so already has nothing to take.
+    public function without-tor(on: bool, existing: bool, wallet: int) {
+        root.mode = on ? 1 : root.default-mode;
+        root.sync-now = !root.direct && !root.chain;
+        root.for-wallet = wallet;
+        root.pending = !existing || on != ConnectionCheck.direct-active;
+        root.redo = existing && root.pending;
+    }
     public function cancel-setup() {
         if !root.setup-only { return; }
         root.mode = root.saved-mode;
@@ -279,13 +288,9 @@ component Way inherits Rectangle {
 }
 
 export component OnboardingWindow inherits Rectangle {
-    in-out property <bool> testnet;
-    // A wallet exists and was made on its network: no choice of it here
-    in property <bool> fixed-network;
     callback setup-done();
     // the cards, read to the end or left
     callback leave();
-    private property <bool> more;
     private property <bool> advanced;
     private property <bool> can-finish: Onboarding.step != 3 || Onboarding.direct || ConnectionCheck.try-any;
     private property <bool> wide: root.width >= 640px;
@@ -457,15 +462,6 @@ export component OnboardingWindow inherits Rectangle {
                                 : @tr("blocks wait until Tor is checked: 1–2 minutes");
                             checked: Onboarding.sync-now;
                             toggled => { Onboarding.sync-now = !Onboarding.sync-now; }
-                        }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            alignment: start;
-                            if !root.fixed-network: Btn { text: @tr("More"); kind: BtnKind.text; clicked => { root.more = !root.more; } }
-                            if root.more && !root.fixed-network: Segmented {
-                                Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; clicked => { root.testnet = false; } }
-                                Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; clicked => { root.testnet = true; } }
-                            }
                         }
                     }
                 }

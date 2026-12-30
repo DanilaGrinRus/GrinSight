@@ -8,6 +8,8 @@ import { Field, Sheet } from "flows.slint";
 export global WordsFirst {
     // The wallet says so: nothing is received yet
     in-out property <bool> due;
+    // a place that would show the address leads to the words instead
+    in-out property <bool> asked;
     // 0: the password, 1: the words, 2: three of them touched
     in-out property <int> step;
     in-out property <bool> busy;

@@ -97,7 +97,20 @@ export component RequisitesCard inherits Card {
             alignment: start;
             show-card := Btn { size: S; kind: BtnKind.tonal; leading-icon: Icons.qr; text: @tr("Show the card and its QR code"); clicked => { root.show-contact-card(); } }
         }
-        AddressLine {
+        // no address before the words are written down: said as it is, with the way there
+        if WordsFirst.due: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                alignment: center;
+                Muted { text: @tr("Wallet address"); wrap: word-wrap; }
+                Text { text: @tr("First write down your words"); color: Theme.text; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+            }
+            VerticalLayout { alignment: center; Btn { size: S; text: @tr("Write down"); clicked => { WordsFirst.asked = true; } } }
+        }
+        if !WordsFirst.due: AddressLine {
             groups: root.address-groups;
             full: root.address-full;
             copyable: root.address-full != "";

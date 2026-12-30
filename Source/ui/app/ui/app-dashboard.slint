@@ -36,6 +36,7 @@ import { Meet } from "meet.slint";
 import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
+import { WordsFirst } from "words-first.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -261,8 +262,8 @@ component FourStates inherits VerticalLayout {
     }
     StateLine {
         label: @tr("Your address");
-        value: !root.tor-on ? @tr("off") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
-        tone: !root.tor-on ? 0 : root.addr-good ? 1 : 3;
+        value: !root.tor-on ? @tr("off") : WordsFirst.due ? @tr("First write down your words") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
+        tone: !root.tor-on || WordsFirst.due ? 0 : root.addr-good ? 1 : 3;
     }
     StateLine {
         label: @tr("Messages");

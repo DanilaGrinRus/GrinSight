@@ -3,7 +3,7 @@ import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
-import { Switch } from "setting-rows.slint";
+import { Switch, SwitchRow } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Device, Settings, Session, Wallets, Scene } from "theme.slint";
 import { PathLine, WalletPaths } from "pages.slint";
@@ -279,7 +279,9 @@ export component OptionRow inherits Rectangle {
     // them at the full width of the row - so that a narrow phone has room
     // for both, and nothing is pushed out of the screen
     VerticalLayout {
-        padding: 6px;
+        padding: 8px;
+        padding-left: 14px;
+        padding-right: 14px;
         spacing: 3px;
         HorizontalLayout {
             spacing: 10px;
@@ -569,6 +571,9 @@ export component Login inherits Rectangle {
     // How Tor is reached, set before unlocking too
     in property <string> tor-way;
     callback tor();
+    // Tor is not used at all: one switch, taken at the next opening
+    in property <bool> without-tor;
+    callback plain(bool);
     // The window of choices of the first start, again
     callback setup();
     // Three cards for one who does not know Grin
@@ -687,7 +692,7 @@ export component Login inherits Rectangle {
             alignment: center;
             spacing: 12px;
             if ReleaseNews.version != "": ReleaseFlag { enabled: !root.busy; }
-            if !root.options-open || root.height >= 650px: HorizontalLayout {
+            if !root.options-open || root.height >= 900px: HorizontalLayout {
                 alignment: center;
                 FlipLogo {
                     width: 72px;
@@ -697,7 +702,7 @@ export component Login inherits Rectangle {
                 }
             }
             // without the logo the bear still needs a place over the name
-            if root.options-open && root.height < 650px: Rectangle { height: 12px; }
+            if root.options-open && root.height < 900px: Rectangle { height: 12px; }
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
@@ -731,16 +736,11 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            if !root.short-options: HorizontalLayout {
-                alignment: center;
-                Muted {
-                    text: root.bear-awake ? @tr("You found the bear’s den!") : @tr("Bear crafts");
-                    accessible-label: self.text;
-                    color: root.bear-awake ? Theme.text : Theme.muted;
-                    font-size: 14px;
-                }
+            // the answer to a turned logo; its place is kept, so nothing jumps
+            if !root.short-options: Rectangle {
+                height: 22px;
+                if root.bear-awake: Muted { text: @tr("You found the bear’s den!"); accessible-label: self.text; color: Theme.text; font-size: 14px; horizontal-alignment: center; }
             }
-            if !root.short-options: Rectangle { height: 8px; }
             if root.live && Wallets.available && Wallets.current-unavailable: Text {
                 text: Wallets.title(Wallets.current) + " · " + @tr("This profile is unavailable");
                 accessible-label: self.text;
@@ -749,10 +749,24 @@ export component Login inherits Rectangle {
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
-            if root.note != "": Text {
+            if root.live && !root.has-profile && !Wallets.current-unavailable && Wallets.list.length > 0: Text {
                 // an empty place beside wallets that exist is not "no wallet on this device"
-                text: root.live && !root.has-profile && !Wallets.current-unavailable && Wallets.list.length > 0 ? @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current) : root.note;
+                text: @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current);
                 color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if root.note != "": Text {
+                text: root.note;
+                color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if root.testnet && !root.has-profile: Text {
+                text: @tr("Testnet is for trying things out: its coins are worth nothing.");
+                color: Theme.brand;
                 font-size: 14px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
@@ -827,16 +841,17 @@ export component Login inherits Rectangle {
             // O58: the three buttons stand together above the options, so that
             // restoring is seen without scrolling, whatever the options take
             if !root.has-profile || !root.live: login-restore := Btn { enabled: !root.busy; text: root.has-profile ? (Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words")) : @tr("I have the words"); clicked => { root.restore(); } }
-            if !root.has-profile: HorizontalLayout {
-                alignment: center;
-                login-about := Btn { kind: BtnKind.text; size: BtnSize.S; link-arrow: false; enabled: !root.busy; text: @tr("What is Grin?"); clicked => { root.about(); } }
-            }
             // nothing to choose from while there is no wallet at all
             if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
                 enabled: !root.busy && !root.profile-search-busy;
                 before-switch => { root.clear-login(); }
             }
-            Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : root.has-profile ? @tr("Options") : @tr("More"); clicked => { root.options-open = !root.options-open; } }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                if !root.has-profile: login-about := Btn { kind: BtnKind.text; link-arrow: false; enabled: !root.busy; text: @tr("What is Grin?"); clicked => { root.about(); } }
+                Btn { kind: BtnKind.text; link-arrow: false; enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : root.has-profile ? @tr("Options") : @tr("More"); clicked => { root.options-open = !root.options-open; } }
+            }
             if root.options-open: Card {
                 VerticalLayout {
                     padding: 8px;
@@ -852,47 +867,48 @@ export component Login inherits Rectangle {
                             wrap: word-wrap;
                         }
                     }
-                    if !root.has-profile: OptionRow {
+                    SwitchRow {
                         enabled: !root.busy;
-                        title: @tr("Network");
-                        why: @tr("Testnet is for trying things out: its coins are worth nothing.");
-                        // both are named and the chosen one is lit: a lone button with
-                        // the name of the other network read as the network in use
-                        VerticalLayout {
-                            alignment: center;
-                            Segmented {
-                                Segment { row: 0; col: 0; text: "Mainnet"; enabled: !root.busy; selected: !root.testnet; clicked => { root.testnet = false; } }
-                                Segment { row: 0; col: 1; text: "Testnet"; enabled: !root.busy; selected: root.testnet; clicked => { root.testnet = true; } }
-                            }
-                        }
+                        title: @tr("Do not use Tor");
+                        detail: @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
+                        on: root.without-tor;
+                        toggled(on) => { root.plain(on); }
                     }
-                    // The same window of choices as on the first start (Tor,
-                    // bridges, Nostr, how blocks load, and the network while there is
-                    // no wallet); updates left this list
-                    OptionRow {
+                    Divider {}
+                    // How Tor is used and how it is reached, for one who wants more than the switch
+                    if !root.without-tor: OptionRow {
                         enabled: !root.busy;
                         title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock.");
-                        note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 8px;
-                            login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } }
-                            Btn { enabled: !root.busy; text: @tr("Tor bridges"); clicked => { root.tor(); } }
-                        }
+                        note: root.tor-way;
+                        VerticalLayout { alignment: center; login-tor := Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } } }
+                    }
+                    if !root.without-tor: OptionRow {
+                        enabled: !root.busy;
+                        title: @tr("Tor bridges");
+                        VerticalLayout { alignment: center; Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Tor bridges"); clicked => { root.tor(); } } }
                     }
                     // one row and one window for both: they are set together (О34)
                     OptionRow {
                         enabled: !root.busy;
                         title: @tr("Own nodes");
-                        last: true;
+                        last: root.has-profile;
                         why: @tr("Add a node you run to the sources this wallet asks.");
                         note: root.start-point + "\n" + root.own-nodes;
-                        VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Own nodes"); clicked => { root.options(); } } }
+                        VerticalLayout { alignment: center; Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Own nodes"); clicked => { root.options(); } } }
+                    }
+                    // the only place where the network is chosen: off is the real one
+                    if !root.has-profile: SwitchRow {
+                        enabled: !root.busy;
+                        title: "Testnet";
+                        detail: @tr("Testnet is for trying things out: its coins are worth nothing.");
+                        on: root.testnet;
+                        toggled(on) => { root.testnet = on; }
                     }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;
                         Btn {
+                            kind: BtnKind.text;
                             text: @tr("Find profiles");
                             enabled: !root.busy && !root.profile-search-busy;
                             clicked => {
@@ -946,7 +962,8 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            HorizontalLayout { alignment: center; Muted { text: root.version; } }
+            HorizontalLayout { alignment: center; Muted { text: root.version; font-size: 12px; } }
+            HorizontalLayout { alignment: center; Muted { text: @tr("Bear crafts"); accessible-label: self.text; font-size: 12px; } }
         }
     }
 }

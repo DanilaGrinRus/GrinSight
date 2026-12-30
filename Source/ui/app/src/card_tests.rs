@@ -804,6 +804,42 @@ fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry()
     Ok(())
 }
 
+/// Before the words are written down there is no address to show. The window
+/// says that, with the way to the words, and does not call it ready.
+#[test]
+fn a_held_back_address_leads_to_the_words() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_held_back_address_leads_to_the_words");
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    crate::fill_sample(&app);
+    app.global::<crate::ui::Settings>().set_side_open(true);
+    app.set_tor_on(true);
+    app.set_addr_good(true);
+    app.set_addr_tone(1);
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_managed(true);
+    check.set_uses_tor(true);
+    let words = app.global::<crate::ui::WordsFirst>();
+    const FIRST: &str = "First write down your words";
+    screen.paint(1280);
+    element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    let address = || element(&app, "AddressLine::address-list").is_ok() || element(&app, "AddressLine::address-preview").is_ok();
+    assert!(address());
+    assert!(ElementHandle::find_by_accessible_label(&app, FIRST).next().is_none());
+    words.set_due(true);
+    screen.paint(1280);
+    assert!(!address());
+    assert!(ElementHandle::find_by_accessible_label(&app, FIRST).next().is_some());
+    button(&app, "Write down")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 4);
+    assert!(!words.get_asked());
+    app.hide()?;
+    Ok(())
+}
+
 #[test]
 fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("card_tests::the_phone_wallet_shares_both_public_details_from_the_balance");

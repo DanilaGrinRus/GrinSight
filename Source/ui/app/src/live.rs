@@ -2365,11 +2365,6 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
-            if cfg!(target_os = "android") {
-                note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
-            } else {
-                note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
-            }
         }
         if !unlocked && app.get_has_profile() { password_change::remind(app); }
         wire_create(app);
