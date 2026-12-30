@@ -13121,7 +13121,7 @@ msgstr "Revisa el nombre, la contraseña y el código 2FA."
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "La moneda del pago de {} GRIN ya se gastó, quizá con este mismo pago desde otra copia del monedero. Pregunta al destinatario antes de volver a pagar."
 
-msgid "Lock by itself"
+msgid "Lock automatically"
 msgstr "Bloqueo automático"
 
 msgid "Never"

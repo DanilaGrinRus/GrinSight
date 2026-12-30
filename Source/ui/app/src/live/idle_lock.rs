@@ -222,4 +222,53 @@ mod tests {
         assert_eq!((left.get(), app.get_page()), (1, 1));
         Ok(())
     }
+
+    /// Every time offered in the settings can be pressed, fits and is saved.
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn the_time_is_chosen_in_the_settings_of_the_computer_only() -> Result<(), Box<dyn std::error::Error>> {
+        use i_slint_backend_testing::ElementHandle;
+        crate::package01_tests::own_process!("live::idle_lock::tests::the_time_is_chosen_in_the_settings_of_the_computer_only");
+        let window = crate::keys_tests::window()?;
+        let app = App::new()?;
+        app.show()?;
+        let settings = app.global::<crate::ui::Settings>();
+        let saved = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let count = saved.clone();
+        settings.on_save(move || { count.set(count.get().saturating_add(1)); true });
+        let shots = std::env::var_os("GRINSIGHT_IDLE_SHOTS").map(std::path::PathBuf::from);
+        app.set_page(1);
+        for lang in ["ru", "en", "de", "fr", "zh", "ko", "ja", "tr", "es"] {
+            crate::set_language(&app, lang);
+            for (width, height) in [(1280u32, 900u32), (700, 700)] {
+                window.set_size(slint::PhysicalSize::new(width, height));
+                app.global::<crate::ui::Device>().set_phone(false);
+                app.set_sheet(0);
+                app.global::<crate::ui::Commands>().set_settings_pane(1);
+                app.set_sheet(16);
+                crate::keys_tests::paint(&window);
+                let options: Vec<_> = ElementHandle::find_by_element_id(&app, "IdleLockChoice::idle-option").collect();
+                assert_eq!(options.len(), CHOICES.len(), "{lang}/{width}");
+                for (at, (option, minutes)) in options.iter().zip(CHOICES).enumerate() {
+                    let (x, wide) = (option.absolute_position().x, option.size().width);
+                    assert!(x >= 0. && x + wide <= width as f32 && wide > 40., "{lang}/{width}: {at} at {x}, {wide} wide");
+                    let before = saved.get();
+                    option.invoke_accessible_default_action();
+                    assert_eq!((settings.get_idle_lock(), saved.get()), (minutes, before + 1), "{lang}/{width}");
+                }
+                settings.set_idle_lock(USUAL);
+                if let Some(dir) = &shots {
+                    std::fs::create_dir_all(dir)?;
+                    crate::snapshot::draw(&window, &dir.join(format!("{lang}-{width}.bmp")))?;
+                }
+            }
+        }
+        app.set_sheet(0);
+        app.global::<crate::ui::Device>().set_phone(true);
+        app.global::<crate::ui::Commands>().set_settings_pane(1);
+        app.set_sheet(16);
+        crate::keys_tests::paint(&window);
+        assert!(ElementHandle::find_by_element_id(&app, "IdleLockChoice::idle-option").next().is_none(), "a phone locks when it is left");
+        Ok(())
+    }
 }

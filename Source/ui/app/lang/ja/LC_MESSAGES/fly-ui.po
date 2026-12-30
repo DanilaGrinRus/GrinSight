@@ -13121,7 +13121,7 @@ msgstr "名前、パスワード、2FA コードを確認してください。"
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN の支払いのコインはすでに使われています。ウォレットの別のコピーからのこの同じ支払いによるものかもしれません。もう一度支払う前に、受取人に確認してください。"
 
-msgid "Lock by itself"
+msgid "Lock automatically"
 msgstr "自動ロック"
 
 msgid "Never"

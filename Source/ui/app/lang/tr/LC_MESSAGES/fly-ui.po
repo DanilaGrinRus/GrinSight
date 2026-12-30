@@ -13121,8 +13121,8 @@ msgstr "Adı, parolayı ve 2FA kodunu kontrol edin."
 msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
 msgstr "{} GRIN ödemesinin coini zaten harcanmış; belki de cüzdanın başka bir kopyasından yapılan bu aynı ödemeyle. Yeniden ödemeden önce alıcıya sorun."
 
-msgid "Lock by itself"
-msgstr "Kendiliğinden kilitle"
+msgid "Lock automatically"
+msgstr "Otomatik kilitle"
 
 msgid "Never"
 msgstr "Hiçbir zaman"

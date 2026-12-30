@@ -250,7 +250,7 @@ component ViewChoice inherits VerticalLayout {
 
 component IdleLockChoice inherits VerticalLayout {
     spacing: 6px;
-    title := Heading { text: @tr("Lock by itself"); font-size: 14px; font-weight: 700; }
+    title := Heading { text: @tr("Lock automatically"); font-size: 14px; font-weight: 700; }
     Segmented {
         for minutes[i] in [5, 15, 30, 60, 0]: idle-option := Segment {
             row: 0;
@@ -454,7 +454,7 @@ export component SettingsSheet inherits Sheet {
                 RowGroup {
                     simple-password := LinkRow { title: @tr("Password and words"); clicked => { root.open(7); } }
                     RowLine { }
-                    if !Device.phone: simple-idle-lock := LinkRow { title: @tr("Lock by itself"); value: Settings.idle-lock == 0 ? @tr("Never") : @tr("{} min", Settings.idle-lock); clicked => { root.category = SettingsCategory.security; root.asked = true; } }
+                    if !Device.phone: simple-idle-lock := LinkRow { title: @tr("Lock automatically"); value: Settings.idle-lock == 0 ? @tr("Never") : @tr("{} min", Settings.idle-lock); clicked => { root.category = SettingsCategory.security; root.asked = true; } }
                     if !Device.phone: RowLine { }
                     simple-copy := LinkRow { title: @tr("Save a copy"); detail: root.copy-note; clicked => { if !root.book-busy { root.open(28); } } }
                 }

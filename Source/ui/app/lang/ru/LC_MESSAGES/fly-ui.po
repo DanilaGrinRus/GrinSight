@@ -6824,8 +6824,8 @@ msgstr "Показать: {}"
 msgid "Check the name, the password and the 2FA code."
 msgstr "Проверьте имя, пароль и код 2FA."
 
-msgid "Lock by itself"
-msgstr "Запирать само"
+msgid "Lock automatically"
+msgstr "Запирать автоматически"
 
 msgid "Never"
 msgstr "Никогда"
