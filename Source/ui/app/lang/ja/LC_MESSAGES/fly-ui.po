@@ -13142,3 +13142,6 @@ msgstr "ウィンドウを使わないでいると、もう一度パスワード
 #. runtime
 msgid "The window was not used for {} min and is locked. The wallet goes on working."
 msgstr "ウィンドウが{}分間使われなかったため、ロックしました。ウォレットは動き続けています。"
+
+msgid "Saved listings, {}. The relays have not answered yet."
+msgstr "保存済みの掲載（{}）。リレーはまだ応答していません。"

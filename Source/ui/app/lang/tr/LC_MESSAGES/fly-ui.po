@@ -13142,3 +13142,6 @@ msgstr "Pencere kullanılmazsa parolayı yeniden sorar. Cüzdan çalışmayı s�
 #. runtime
 msgid "The window was not used for {} min and is locked. The wallet goes on working."
 msgstr "Pencere {} dk kullanılmadı ve kilitlendi. Cüzdan çalışmayı sürdürüyor."
+
+msgid "Saved listings, {}. The relays have not answered yet."
+msgstr "Kayıtlı ilanlar, {}. Röleler henüz yanıt vermedi."

@@ -13142,3 +13142,6 @@ msgstr "Si la fenêtre n’est pas utilisée, elle redemande le mot de passe. Le
 #. runtime
 msgid "The window was not used for {} min and is locked. The wallet goes on working."
 msgstr "La fenêtre n’a pas été utilisée pendant {} min et est verrouillée. Le portefeuille continue de fonctionner."
+
+msgid "Saved listings, {}. The relays have not answered yet."
+msgstr "Annonces enregistrées, {}. Les relais n’ont pas encore répondu."

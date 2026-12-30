@@ -14,8 +14,8 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
-    PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
+    BackupCopy, Config, Delivery, Edit, ErrorCode, FeedState, Gone, Key, Listing, Message, MessageKind, Request, Response, Route,
+    PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
 use serde::Deserialize;
@@ -32,11 +32,23 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 /// One relay's answer to the feed. Over Tor a circuit to a relay
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
+/// The same without Tor. The feed no longer waits for the slowest relay.
+const FEED_BUDGET_DIRECT: Duration = Duration::from_secs(10);
+/// A call for the feed answers within this, whatever the relays do: what the
+/// owner sends must not wait behind a silent relay.
+const FEED_WAIT: Duration = Duration::from_secs(2);
+/// After one relay answered, the quick ones beside it are waited for.
+const FEED_SETTLE: Duration = Duration::from_millis(300);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
 // A publication answers within this, under the pipe's 45 s
 const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
 /// How long a relay's last answer to the feed stands in for it.
 const ANSWER_KEPT: Duration = Duration::from_secs(3600);
+/// Listings in one answer. With the marks of those taken off it fits a frame of the pipe.
+const PAGE_BYTES: usize = 160 * 1024;
+/// How long a finished reading waits for the host to come for it.
+const ROUND_KEPT: Duration = Duration::from_secs(300);
+const RECORD_EVERY: Duration = Duration::from_secs(600);
 const MAX_RELAYS: usize = 16;
 
 #[derive(Deserialize)]
@@ -55,6 +67,9 @@ struct Board {
     last_record_lookup: Instant,
     pages: Vec<Listing>,
     page_others: bool,
+    page_state: FeedState,
+    /// The readings under way, by scope.
+    rounds: BTreeMap<bool, Round>,
     /// Each relay's last full answer to the feed, by scope: a relay
     /// that does not answer in time keeps its listings for an hour, so one
     /// quick relay with few listings does not empty the board.
@@ -70,6 +85,32 @@ struct Board {
     tor: Option<fly_tor::SharedTor>,
     relays: Vec<String>,
     backup: Option<Client>,
+}
+
+type RelayRead = Result<(RelayUrl, Option<Found>), tokio::task::JoinError>;
+
+/// The listings of one relay, and whether it gave all it was asked for.
+struct Found {
+    events: BTreeSet<Event>,
+    whole: bool,
+}
+
+#[derive(Default)]
+struct Count {
+    answered: usize,
+    whole: usize,
+}
+
+/// One reading of the feed. Each relay has its own time to answer, and the
+/// calls of the host take what has come so far.
+struct Round {
+    /// The last call of the host about this part.
+    touched: Instant,
+    asked: usize,
+    /// What waited to be sent again had its turn.
+    resent: bool,
+    count: Count,
+    reads: tokio::task::JoinSet<(RelayUrl, Option<Found>)>,
 }
 
 struct ListingEdit {
@@ -238,9 +279,9 @@ impl Board {
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
-            page_others: false, answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), delivery_order:std::collections::VecDeque::new(), inbox_before:BTreeMap::new(),
+            page_others: false, page_state: FeedState::Reading, rounds: BTreeMap::new(), answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), delivery_order:std::collections::VecDeque::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
-            last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
+            last_record_lookup: now.checked_sub(RECORD_EVERY).unwrap_or(now),
         })
     }
 
@@ -254,7 +295,7 @@ impl Board {
     }
 
     async fn refresh_record(&mut self) {
-        if self.last_record_lookup.elapsed() < Duration::from_secs(600) ||
+        if self.last_record_lookup.elapsed() < RECORD_EVERY ||
             matches!(self.config.route, Route::Direct)
         {
             return;
@@ -294,42 +335,112 @@ impl Board {
     }
 
     async fn feed(&mut self, others: bool, offset: Option<usize>) -> Response {
+        let mut gone = Vec::new();
         if offset.is_none() {
-            self.resend_due().await;
-            self.refresh_record().await;
-            let now = Timestamp::now().as_secs();
-            let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
-            // A pool fetch discards individual relay failures. At least one relay
-            // must complete its subscription before an empty feed is authoritative.
-            let mut reads = tokio::task::JoinSet::new();
-            let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
-            let relays = self.read.relays().await;
-            for (url, relay) in relays.clone() {
-                let query = filter.clone();
-                let coordinate = self.coordinate.clone();
-                reads.spawn(async move { (url, read_listings(relay, query, &coordinate, others, now, budget).await) });
-            }
-            let mut completed = false;
-            while let Some(result) = reads.join_next().await {
-                if let Ok((url, Some(page))) = result {
-                    completed = true;
-                    self.answers.insert((others, url), (Instant::now(), page.into_iter().collect()));
+            let mut state = FeedState::Reading;
+            let mut round = self.round(others).await;
+            let fresh = self.gather(others, &mut round).await;
+            let done = round.reads.is_empty();
+            // What waits its turn at the relays is sent after the listings are
+            // shown, one thing in a call, so that each call stays short.
+            let resend = self.resend_waits() && !round.resent;
+            if !done || resend || self.record_due() {
+                if done && !fresh {
+                    // A silent relay can leave some of it for the next reading.
+                    if resend {
+                        round.resent = true;
+                        self.resend_due().await;
+                    } else {
+                        self.refresh_record().await;
+                    }
                 }
+                self.rounds.insert(others, round);
+                if !fresh { return Response::FeedPending; }
+            } else {
+                // At least one relay must complete its subscription before
+                // an empty feed is authoritative.
+                if round.count.answered == 0 { return error(ErrorCode::Unavailable); }
+                state = if round.count.whole < round.asked { FeedState::Missing } else { FeedState::Whole };
             }
-            if !completed { return error(ErrorCode::Unavailable); }
+            let relays = self.read.relays().await;
             self.answers.retain(|(_, url), (at, _)| relays.contains_key(url) && at.elapsed() < ANSWER_KEPT);
             let events = self.answers.iter().filter(|((scope, _), _)| *scope == others)
                 .flat_map(|(_, (_, page))| page.iter().cloned());
-            self.pages = collect_listings(events, &self.coordinate, others, now);
+            (self.pages, gone) = collect_listings(events, &self.coordinate, others, Timestamp::now().as_secs());
             self.page_others = others;
+            self.page_state = state;
         }
         let from = offset.unwrap_or_default();
         if self.page_others != others || from > self.pages.len() {
             return error(ErrorCode::BadRequest);
         }
-        let listings: Vec<Listing> = self.pages.iter().skip(from).take(PAGE_SIZE).cloned().collect();
+        if let Some(round) = self.rounds.get_mut(&others) { round.touched = Instant::now(); }
+        // The host takes an answer every other second: as many as fit go at once.
+        let mut room = PAGE_BYTES;
+        let listings: Vec<Listing> = self.pages.iter().skip(from).take_while(|view| {
+            let size = serde_json::to_vec(view).map_or(usize::MAX, |bytes| bytes.len());
+            let fits = size <= room;
+            room = room.saturating_sub(size);
+            fits
+        }).cloned().collect();
         let read = from.saturating_add(listings.len());
-        Response::Feed { listings, next: (read < self.pages.len()).then_some(read) }
+        Response::Feed { listings, next: (read < self.pages.len()).then_some(read), state: self.page_state, gone }
+    }
+
+    /// The reading under way, or a new one: every relay is asked at once.
+    async fn round(&mut self, others: bool) -> Round {
+        let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => FEED_BUDGET_DIRECT };
+        if let Some(mut round) = self.rounds.remove(&others) {
+            // A finished one waits longer, but not until its answers are old.
+            let kept = if round.reads.is_empty() { ROUND_KEPT } else { budget.saturating_mul(2) };
+            if round.touched.elapsed() < kept { return round; }
+            // Left long ago, when the owner went to another part of the board.
+            // What came meanwhile is kept.
+            while let Some(result) = round.reads.try_join_next() { self.answered(others, &mut round.count, result); }
+        }
+        let now = Timestamp::now().as_secs();
+        let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
+        // A pool fetch discards individual relay failures: each relay is read by itself.
+        let mut reads = tokio::task::JoinSet::new();
+        let relays = self.read.relays().await;
+        let asked = relays.len();
+        for (url, relay) in relays {
+            let query = filter.clone();
+            let coordinate = self.coordinate.clone();
+            reads.spawn(async move { (url, read_listings(relay, query, &coordinate, others, now, budget).await) });
+        }
+        Round { touched: Instant::now(), asked, resent: false, count: Count::default(), reads }
+    }
+
+    /// Waits a little for the relays. True when at least one more answered.
+    async fn gather(&mut self, others: bool, round: &mut Round) -> bool {
+        let mut fresh = false;
+        round.touched = Instant::now();
+        let mut end = Instant::now().checked_add(FEED_WAIT);
+        while let Ok(Some(result)) = tokio::time::timeout(remaining(end), round.reads.join_next()).await {
+            if self.answered(others, &mut round.count, result) && !fresh {
+                fresh = true;
+                end = end.min(Instant::now().checked_add(FEED_SETTLE));
+            }
+        }
+        fresh
+    }
+
+    fn answered(&mut self, others: bool, count: &mut Count, result: RelayRead) -> bool {
+        let Ok((url, Some(Found { events, whole }))) = result else { return false };
+        count.answered = count.answered.saturating_add(1);
+        count.whole = count.whole.saturating_add(usize::from(whole));
+        self.answers.insert((others, url), (Instant::now(), events.into_iter().collect()));
+        true
+    }
+
+    fn resend_waits(&self) -> bool {
+        let now = Instant::now();
+        self.resend.iter().any(|item| item.next <= now)
+    }
+
+    fn record_due(&self) -> bool {
+        self.last_record_lookup.elapsed() >= RECORD_EVERY && matches!(self.config.route, Route::Tor { .. })
     }
 
     async fn publish(&mut self, update: ListingEdit) -> Response {
@@ -712,14 +823,14 @@ impl Countable<'_> {
 /// The listings of one relay. A page full of events that are no listings of this
 /// board, or of one busy author, hides the others behind it: then the page
 /// before it is asked for.
-async fn read_listings(relay: Relay, mut filter: Filter, coordinate: &str, others: bool, now: u64, budget: Duration) -> Option<BTreeSet<Event>> {
+async fn read_listings(relay: Relay, mut filter: Filter, coordinate: &str, others: bool, now: u64, budget: Duration) -> Option<Found> {
     let end = Instant::now().checked_add(budget);
     let mut found = BTreeSet::new();
     let mut countable = Countable { coordinate, others, now, authors: BTreeMap::new() };
     for page in 0..FEED_PAGES {
         let Some(Page { events, seen, oldest }) = read_relay_feed(relay.clone(), filter.clone(), remaining(end), MAX_EVENT).await else {
             // the relay said nothing at all, or stopped halfway: what it gave still counts
-            return (page > 0).then_some(found);
+            return (page > 0).then_some(Found { events: found, whole: false });
         };
         // a relay that gives fewer at a time than asked, and mostly junk, has more too
         let before = found.len();
@@ -729,13 +840,14 @@ async fn read_listings(relay: Relay, mut filter: Filter, coordinate: &str, other
         }
         let junk = seen.saturating_sub(found.len().saturating_sub(before));
         let more = seen >= MAX_FEED || seen >= 100 && junk.saturating_mul(2) > seen;
-        let Some(oldest) = oldest.filter(|_| more && found.len() < MAX_FEED) else { break };
+        let Some(oldest) = oldest.filter(|_| more && found.len() < MAX_FEED) else { return Some(Found { events: found, whole: true }) };
         // a second full of junk is stepped over
         let next = if filter.until == Some(oldest) { oldest.as_secs().checked_sub(1).map(Timestamp::from_secs) } else { Some(oldest) };
         let Some(next) = next else { break };
         filter = filter.until(next);
     }
-    Some(found)
+    // there is more behind the pages read
+    Some(Found { events: found, whole: false })
 }
 
 /// What a relay gave for one question: the events of a bearable size, how many
@@ -800,7 +912,7 @@ fn feed_filter(route: &Route, coordinate: &str, others: bool, now: u64) -> Filte
     }
 }
 
-fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, others: bool, now: u64) -> Vec<Listing> {
+fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, others: bool, now: u64) -> (Vec<Listing>, Vec<Gone>) {
     let mut newest = BTreeMap::<String, Listing>::new();
     for event in events.take(MAX_FEED.saturating_mul(MAX_RELAYS)) {
         let Some(view) = listing::read(&event, coordinate, now) else { continue };
@@ -811,7 +923,10 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
             newest.insert(view.id.clone(), view);
         }
     }
-    let mut items: Vec<_> = newest.into_values().filter(|view| !view.sold).collect();
+    let (sold, mut items): (Vec<_>, Vec<_>) = newest.into_values().partition(|view| view.sold);
+    let mut gone: Vec<_> = sold.into_iter().map(|view| Gone { id: view.id, at: view.created_at }).collect();
+    gone.sort_unstable_by_key(|mark| std::cmp::Reverse(mark.at));
+    gone.truncate(MAX_FEED);
     items.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.event_id.cmp(&b.event_id)));
     let mut per_author = BTreeMap::<String, usize>::new();
     items.retain(|view| {
@@ -820,7 +935,7 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
         *kept <= AUTHOR_LISTINGS
     });
     items.truncate(MAX_FEED);
-    items
+    (items, gone)
 }
 
 /// The client of the copy of the contact book.

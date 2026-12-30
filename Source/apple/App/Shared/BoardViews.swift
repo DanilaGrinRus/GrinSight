@@ -70,6 +70,9 @@ struct BoardView: View {
                 } else {
                     head(board)
                     if shelf == .all { finding }
+                    if shelf == .all, !rows.isEmpty, board.keptOthers == others, let kept = board.kept {
+                        Hint(L("Saved listings, {}. The relays have not answered yet.", Words.date(kept, time: true)))
+                    }
                     SideBySide {
                         list(board)
                         if let listing = rows.first(where: { $0.id == chosen }) {

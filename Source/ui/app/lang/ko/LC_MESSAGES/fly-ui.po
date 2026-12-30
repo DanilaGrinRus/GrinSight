@@ -13142,3 +13142,6 @@ msgstr "창을 사용하지 않으면 비밀번호를 다시 묻습니다. 지�
 #. runtime
 msgid "The window was not used for {} min and is locked. The wallet goes on working."
 msgstr "창을 {}분 동안 사용하지 않아 잠갔습니다. 지갑은 계속 작동합니다."
+
+msgid "Saved listings, {}. The relays have not answered yet."
+msgstr "저장된 게시글({}). 릴레이가 아직 응답하지 않았습니다."

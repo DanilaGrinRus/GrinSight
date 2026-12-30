@@ -625,3 +625,25 @@ fn recent_trade_requires_time_and_does_not_change_the_listing_amount() -> TestRe
     assert!(listing_quote("2.00", &absent).is_none());
     Ok(())
 }
+
+#[test]
+fn saved_listings_say_so_until_a_relay_answers() -> TestResult {
+    crate::keys_tests::window().checked()?;
+    let app = App::new().checked()?;
+    let m = app.global::<Marketplace>();
+    let status = |read: Value, others: bool| json!({
+        "available": true, "enabled": true, "phase": "ready", "route": "tor",
+        "feed_read": read, "feed_others": others, "feed_saved_at": unix_now().saturating_sub(720),
+    });
+    show_board_status(&app, Ok(status(Value::Null, false)));
+    assert!(m.get_feed_kept().contains("12"));
+    assert_eq!(m.get_feed_state(), "loading");
+    show_board_status(&app, Ok(status(json!(false), false)));
+    assert!(m.get_feed_kept().contains("12"));
+    // the answer was about the other part of the board
+    show_board_status(&app, Ok(status(Value::Null, true)));
+    assert_eq!(m.get_feed_kept(), "");
+    show_board_status(&app, Ok(status(json!(true), false)));
+    assert_eq!(m.get_feed_kept(), "");
+    Ok(())
+}

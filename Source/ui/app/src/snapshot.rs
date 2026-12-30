@@ -3169,6 +3169,30 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{name}.bmp")))?;
     }
     app.set_sheet(0);
+    // the board before a relay answered: the listings of the last time
+    let market = app.global::<ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("starting".into());
+    market.set_board_route("tor".into());
+    market.set_tor_waiting(true);
+    market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+    app.set_page(1);
+    market.set_modules_open(true);
+    for (phone, look) in [(false, "board-kept"), (true, "phone-board-kept")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1560, 1290) });
+        market.invoke_pick(1);
+        market.set_feed_state("loading".into());
+        market.set_feed_kept("12 мин назад".into());
+        market.set_feed(model(vec![ui::Listing {
+            id: SharedString::from("03".repeat(32)), title: "Лампа".into(), description: "Рабочая лампа с регулируемой стойкой.".into(),
+            category: "sell".into(), price: "0.50".into(), place: "Москва".into(), search: "лампа".into(), ..Default::default()
+        }]));
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{look}.bmp")))?;
+    }
     app.hide()?;
     Ok(())
 }

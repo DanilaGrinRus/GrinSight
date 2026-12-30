@@ -241,6 +241,8 @@ export global Marketplace {
     in-out property <string> publish-state;
     in-out property <string> publication-token;
     in-out property <string> feed-state;
+    // how long ago the listings on the screen were read, while no relay has answered
+    in-out property <string> feed-kept;
     in-out property <int> tab;
     // the listing that is open in the feed: it stays open when the feed is read again
     in-out property <string> opened;
@@ -638,6 +640,7 @@ export global Marketplace {
         root.others = other-apps;
         root.feed = [];
         root.feed-state = "loading";
+        root.feed-kept = "";
         root.board-diag = "";
     }
 
@@ -1430,6 +1433,7 @@ component BoardFeed inherits VerticalLayout {
     private property <bool> saved: Marketplace.tab == 3;
     private property <bool> empty: root.rows.length == 0;
     private property <bool> waiting-tor: Marketplace.tor-waiting && Marketplace.board-route != "direct";
+    private property <bool> kept: !root.saved && Marketplace.feed-kept != "" && Marketplace.feed.length > 0;
     spacing: 8px;
     alignment: start;
     min-width: 0px;
@@ -1437,10 +1441,13 @@ component BoardFeed inherits VerticalLayout {
         text: Marketplace.bookmarks.length == 0 ? @tr("No saved listings yet.") : @tr("No matching listings.");
         color: Theme.muted;
     }
-    if !root.saved && root.waiting-tor: MarketText {
+    if root.kept: MarketText {
+        text: @tr("Saved listings, {}. The relays have not answered yet.", Marketplace.feed-kept); color: Theme.muted;
+    }
+    if !root.saved && !root.kept && root.waiting-tor: MarketText {
         text: @tr("Waiting for Tor: it is still starting. The listings are read once it is up."); color: Theme.muted;
     }
-    if !root.saved && !root.waiting-tor && (Marketplace.feed-state == "unavailable" || Marketplace.board-phase == "unavailable"): MarketText {
+    if !root.saved && !root.kept && !root.waiting-tor && (Marketplace.feed-state == "unavailable" || Marketplace.board-phase == "unavailable"): MarketText {
         text: @tr("Could not read listings from a relay."); color: Theme.warn;
     }
     if !root.saved && root.empty && Marketplace.board-phase == "ready" && Marketplace.feed-state != "unavailable": MarketText {
@@ -1448,7 +1455,7 @@ component BoardFeed inherits VerticalLayout {
             : Marketplace.feed.length > 0 ? @tr("No matching listings.") : @tr("No listings to show.");
         color: Theme.muted;
     }
-    if !root.saved && Marketplace.board-diag != "" && !root.waiting-tor: MarketText {
+    if !root.saved && !root.kept && Marketplace.board-diag != "" && !root.waiting-tor: MarketText {
         text: Marketplace.board-diag; color: Theme.muted; font-size: 12px;
     }
     // a wide board has the sign for it beside the tabs
@@ -1585,9 +1592,6 @@ export component BoardPanel inherits Card {
                 enabled: !Marketplace.board-requesting;
                 clicked => { Marketplace.board-action("hidden", "", false); }
             }
-        }
-        if Marketplace.board-enabled && Marketplace.board-wait != "" && Marketplace.board-phase != "consent": MarketText {
-            text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
         }
         // The board switched off: one card in the middle, the button
         // at its own size, nothing stretched behind it

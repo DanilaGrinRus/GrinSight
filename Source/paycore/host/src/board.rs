@@ -9,7 +9,7 @@ use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
-    listing_body_limit, listing_words, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
+    listing_body_limit, listing_words, Config, Delivery, Draft, Edit, ErrorCode, FeedState, Key, Listing, Message, MessageKind, PipeBoard,
     Request, Response, Route, Starting, MAX_FEED, PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
@@ -468,6 +468,7 @@ pub(super) struct Service {
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
     feed: [Vec<Listing>; 2],
+    feeds: feed::Feeds,
     feed_read: [Option<bool>; 2],
     next_feed: [Instant; 2],
     wanted_feed: [bool; 2],
@@ -734,23 +735,31 @@ impl Service {
         ).retain_if(legacy.is_some());
         let damaged = loaded.is_none();
         let time = Instant::now();
+        let feeds = feed::Feeds::new(file.as_ref(), &secrets.root);
         let relays: BTreeSet<String> = match &places.nostr {
             Some(nostr) => nostr.launcher.chat_relay.lines().chain(nostr.launcher.relay.lines())
                 .chain(DEFAULT_RELAYS.lines()).map(str::to_owned).collect(),
             None => DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
         };
-        Self {
+        let mut service = Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
             witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
-            feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
+            feed: [Vec::new(), Vec::new()], feeds, feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time, inbox_empty: 0,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
             backup_keys: crate::backup::derive(&secrets.seed, secrets.network), backup_queued: None,
             backup: BackupView::default(),
-        }
+        };
+        if service.enabled() { service.feed = service.feeds.load(); } else { service.feeds.clear(); }
+        service
+    }
+
+    fn empty_feed(&mut self) {
+        for rows in &mut self.feed { rows.clear(); }
+        self.feeds.clear();
     }
 
     fn store(&mut self, saved: Saved) -> Result<(), HostFail> {
@@ -845,7 +854,7 @@ impl Service {
         self.page = None;
         // A change of the way or a restart of the process does not empty the board:
         // what was read is shown until the relays answer again.
-        if !self.enabled() { self.feed = [Vec::new(), Vec::new()]; }
+        if !self.enabled() { self.empty_feed(); }
         self.feed_read = [None; 2];
         self.next_feed = [Instant::now(); 2];
         self.active_config = None;
@@ -885,6 +894,8 @@ impl Service {
     }
 
     fn advance_connection(&mut self) {
+        // The board can be switched off in the connection form too, after the pause.
+        if self.feeds.any() && !self.enabled() { self.empty_feed(); }
         let config = self.config();
         if config != self.active_config {
             self.pause_with_reason("settings");
@@ -952,6 +963,7 @@ impl Service {
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
+            "feed_saved_at": self.feeds.read_at(self.selected_scope),
             "unseen": self.saved.unseen(),
             "diag": {
                 "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
@@ -1002,7 +1014,7 @@ impl Service {
             if !enabled {
                 self.wanted_feed = [false; 2];
                 self.pause();
-                self.feed = [Vec::new(), Vec::new()];
+                self.empty_feed();
             }
             saved.enabled = enabled;
         }
@@ -1904,29 +1916,33 @@ impl Service {
         Ok(notify && incoming)
     }
 
+    /// Some relays are still being read: their part is asked for at once. The
+    /// board process waits a little in each call, and other work goes between them.
+    fn read_on(&mut self, others: bool) {
+        *feed_slot(&mut self.wanted_feed, others) = true;
+        *feed_slot(&mut self.next_feed, others) = Instant::now();
+    }
+
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
         match (job, response) {
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
             (job, _) if self.saved.backup.wants_job(&job) => self.backup_failed(),
-            (Job::Feed { others,first }, Response::Feed { listings,next }) => {
+            (Job::Feed { others,first }, Response::Feed { listings,next,state,gone }) => {
+                let reading = state == FeedState::Reading;
+                let told = self.take_page(feed::FeedPage { others, first, listings, next, state, gone });
                 let index = usize::from(others);
-                if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
-                if first && self.selected_scope == others {
-                    let ads = listings.iter().filter(|item| item.category != Some(fly_paycore_board_pipe::Category::People)).count();
-                    self.diag.feed = Some((Instant::now(), format!("ok {ads}")));
+                let ads = self.feed.get(index).into_iter().flatten()
+                    .filter(|item| item.category != Some(fly_paycore_board_pipe::Category::People)).count();
+                // An empty answer of the first relay does not make the board empty.
+                if told {
+                    if let Some(read) = self.feed_read.get_mut(index) { *read = Some(true); }
+                    if self.selected_scope == others { self.diag.feed = Some((Instant::now(), format!("ok {ads}"))); }
                 }
-                if let Some(feed) = self.feed.get_mut(index) {
-                    if first { feed.clear(); }
-                    if listings.len() <= PAGE_SIZE {
-                        let remaining = MAX_FEED.saturating_sub(feed.len());
-                        feed.extend(listings.into_iter().take(remaining));
-                        self.page = next.filter(|offset| *offset == feed.len() && *offset < MAX_FEED)
-                            .map(|offset| (others,offset));
-                    }
-                }
+                if reading { self.read_on(others); }
             }
+            (Job::Feed { others, .. }, Response::FeedPending) => self.read_on(others),
             (Job::Feed {others, ..}, Response::Error {..}) => {
                 if self.selected_scope == others { self.diag.feed = Some((Instant::now(), "unavailable".to_owned())); }
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
@@ -2016,7 +2032,8 @@ impl Service {
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;
         }
-        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now()) else { return };
+        // The feed of the last time does not show that the card is on the board now.
+        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now()).filter(|id| self.feeds.confirmed(id)) else { return };
         self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
         let _ = self.queue_edit("extend", id, false);
     }
@@ -2347,5 +2364,6 @@ impl Service {
 }
 
 mod direct_inbox;
+mod feed;
 #[cfg(test)]
 mod tests;

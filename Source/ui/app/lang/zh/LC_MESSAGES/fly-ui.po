@@ -13142,3 +13142,6 @@ msgstr "窗口一段时间不使用后，会再次要求输入密码。钱包继
 #. runtime
 msgid "The window was not used for {} min and is locked. The wallet goes on working."
 msgstr "窗口已有 {} 分钟未使用，现已锁定。钱包继续工作。"
+
+msgid "Saved listings, {}. The relays have not answered yet."
+msgstr "已保存的信息（{}）。中继尚未响应。"

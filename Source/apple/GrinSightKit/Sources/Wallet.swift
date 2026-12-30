@@ -1013,6 +1013,10 @@ public struct Wallet: Sendable {
         public let route: String
         public let directAllowed: Bool
         public let unseen: UInt64
+        /// When the listings shown were read, while no relay has answered.
+        public let kept: Date?
+        /// The part of the board `kept` is about.
+        public let keptOthers: Bool
 
         /// What a publication or a reply tells the wallet about the route: a
         /// direct one was agreed to. `nil`: it cannot be sent now.
@@ -1028,7 +1032,9 @@ public struct Wallet: Sendable {
     public func board() async throws -> Board {
         let status = try await host.call("host.board.status")
         return Board(available: status["available"].bool ?? true, enabled: status["enabled"].isTrue, phase: status["phase"].string ?? "unavailable",
-                     route: status["route"].string ?? "offline", directAllowed: status["direct_allowed"].isTrue, unseen: status["unseen"].uint ?? 0)
+                     route: status["route"].string ?? "offline", directAllowed: status["direct_allowed"].isTrue, unseen: status["unseen"].uint ?? 0,
+                     kept: status["feed_read"].isTrue ? nil : status["feed_saved_at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                     keptOthers: status["feed_others"].isTrue)
     }
 
     /// `direct`: the owner read that relays see the address of this computer.

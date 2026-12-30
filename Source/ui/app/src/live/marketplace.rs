@@ -270,6 +270,9 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     } else { "loading" };
     m.set_feed_state(feed_state.into());
+    let kept = reply.get("feed_saved_at").and_then(Value::as_u64)
+        .filter(|_| feed_state != "ready" && flag(&reply, "feed_others") == m.get_others());
+    m.set_feed_kept(kept.map(|at| super::chat::when(at, unix_now())).unwrap_or_default().into());
     m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     super::notices::board_unseen(app, m.get_unseen());

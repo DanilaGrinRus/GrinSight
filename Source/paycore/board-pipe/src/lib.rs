@@ -54,7 +54,7 @@ pub const MAX_REPLY_CHARS: usize = 2_000;
 pub const MAX_REPLY_BYTES: usize = 3_000;
 pub const MAX_REPLY: usize = 4_096;
 pub const WIDE_SECS: u64 = 7 * 86_400;
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const POLL_BUDGET: Duration = Duration::from_millis(1);
@@ -338,13 +338,39 @@ pub enum Delivery {
     Refused,
 }
 
+/// How far the relays have been read.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedState {
+    /// Some relays are still being read: ask again for the rest.
+    Reading,
+    /// The reading is over and some relay did not answer.
+    Missing,
+    /// Every relay answered.
+    Whole,
+}
+
+/// A listing its author took off, and when.
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gone {
+    pub id: String,
+    pub at: u64,
+}
+
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Response {
     Feed {
         listings: Vec<Listing>,
         next: Option<usize>,
+        state: FeedState,
+        /// Listings their authors took off. Sent with the first page.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        gone: Vec<Gone>,
     },
+    /// The relays are being read and nothing new came yet: ask again.
+    FeedPending,
     Published {
         status: Delivery,
         deletion: Option<Delivery>,

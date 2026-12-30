@@ -82,8 +82,143 @@ fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn
 #[tokio::test]
 async fn unavailable_relay_cannot_report_an_empty_feed() -> Result<(), Box<dyn std::error::Error>> {
     let mut board = local_board().await?;
-    let reply = board.feed(false,None).await;
+    let (reply, calls) = read_to_end(&mut board).await?;
     assert!(matches!(reply, Response::Error { code:ErrorCode::Unavailable }));
+    // each call came back in time to let something else through
+    assert!(calls > 1);
+    assert!(board.rounds.is_empty());
+    Ok(())
+}
+
+/// Asks for the feed as the host does until the reading is over.
+async fn read_to_end(board: &mut Board) -> Result<(Response, usize), std::io::Error> {
+    for calls in 1..30 {
+        let began = Instant::now();
+        let reply = board.feed(false, None).await;
+        assert!(began.elapsed() < FEED_WAIT.saturating_mul(2));
+        if !matches!(reply, Response::FeedPending | Response::Feed { state: FeedState::Reading, .. }) {
+            return Ok((reply, calls));
+        }
+    }
+    Err(err())
+}
+
+/// A relay that gives these events to every question, or never answers.
+async fn relay_with(events: Option<Vec<Event>>) -> Result<String, std::io::Error> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("ws://{}", listener.local_addr()?);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let events = events.clone();
+            tokio::spawn(async move {
+                let Ok(mut ws) = accept_async(stream).await else { return };
+                while let Some(Ok(frame)) = ws.next().await {
+                    let Frame::Text(raw) = frame else { continue };
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
+                    if value.get(0).and_then(serde_json::Value::as_str) != Some("REQ") { continue; }
+                    let Some(events) = &events else { continue };
+                    for event in events {
+                        let _ = ws.send(Frame::Text(serde_json::json!(["EVENT", value.get(1), event]).to_string().into())).await;
+                    }
+                    let _ = ws.send(Frame::Text(serde_json::json!(["EOSE", value.get(1)]).to_string().into())).await;
+                }
+            });
+        }
+    });
+    Ok(url)
+}
+
+async fn board_with(relays: &[String]) -> Result<Board, Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    board.coordinate = BOARD.to_owned();
+    board.read = client(None);
+    for url in relays { board.read.add_relay(url.as_str()).await?; }
+    board.read.connect().await;
+    Ok(board)
+}
+
+#[tokio::test]
+async fn a_silent_relay_does_not_hold_back_the_listings_of_another() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let now = Timestamp::now().as_secs();
+    let there = read_listing(&Keys::generate(), "there", now.saturating_sub(60), false)?;
+    let author = Keys::generate();
+    let sold = read_listing(&author, "sold", now.saturating_sub(30), true)?;
+    let quick = relay_with(Some(vec![there.clone(), sold.clone()])).await?;
+    let silent = relay_with(None).await?;
+    let mut board = board_with(&[quick, silent]).await?;
+    let began = Instant::now();
+    let Response::Feed { listings, state, gone, .. } = board.feed(false, None).await else { return Err(err().into()) };
+    assert!(began.elapsed() < FEED_WAIT.saturating_mul(2));
+    assert_eq!(state, FeedState::Reading);
+    assert_eq!(listings.iter().map(|view| view.event_id.clone()).collect::<Vec<_>>(), [there.id.to_hex()]);
+    assert_eq!(gone.iter().map(|mark| mark.at).collect::<Vec<_>>(), [sold.created_at.as_secs()]);
+    // nothing new from the silent one: the same listings are not sent again
+    assert!(matches!(board.feed(false, None).await, Response::FeedPending));
+    let (Response::Feed { listings, state, .. }, _) = read_to_end(&mut board).await? else { return Err(err().into()) };
+    assert_eq!((listings.len(), state), (1, FeedState::Missing));
+    Ok(())
+}
+
+/// However slowly the host takes the listings, the reading comes to its end.
+#[tokio::test]
+async fn a_finished_reading_is_not_begun_again() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let now = Timestamp::now().as_secs();
+    let one = read_listing(&Keys::generate(), "one", now.saturating_sub(60), false)?;
+    let mut board = board_with(&[relay_with(Some(vec![one])).await?]).await?;
+    // a published event waits for its turn: the listings go first
+    let waiting = read_listing(&Keys::generate(), "mine", now, false)?;
+    board.resend.push(Resend { event: waiting, taken: BTreeSet::new(), tries: 0, next: Instant::now() });
+    let Response::Feed { state, .. } = board.feed(false, None).await else { return Err(err().into()) };
+    assert_eq!(state, FeedState::Reading);
+    let long_ago = Instant::now().checked_sub(FEED_BUDGET_TOR.saturating_mul(3)).ok_or_else(err)?;
+    board.rounds.get_mut(&false).ok_or_else(err)?.touched = long_ago;
+    assert!(matches!(board.feed(false, None).await, Response::FeedPending));
+    assert_eq!(board.resend.first().ok_or_else(err)?.tries, 1);
+    // it did not go through, and does not hold the reading any longer
+    board.resend.iter_mut().for_each(|item| item.next = Instant::now());
+    let Response::Feed { state, .. } = board.feed(false, None).await else { return Err(err().into()) };
+    assert_eq!(state, FeedState::Whole);
+    // one left behind for long is not taken for the board of today
+    let old = Instant::now().checked_sub(ROUND_KEPT).ok_or_else(err)?;
+    let count = Count { answered: 1, whole: 1 };
+    board.rounds.insert(false, Round { touched: old, asked: 1, resent: true, count, reads: tokio::task::JoinSet::new() });
+    board.answers.clear();
+    board.resend.clear();
+    let (Response::Feed { listings, .. }, _) = read_to_end(&mut board).await? else { return Err(err().into()) };
+    assert_eq!(listings.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn long_listings_go_in_pages_that_fit_the_pipe() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let now = Timestamp::now().as_secs();
+    let event = read_listing(&Keys::generate(), "long", now, false)?;
+    let mut view = listing::read(&event, BOARD, now).ok_or_else(err)?;
+    view.text = "\"я".repeat(1_000);
+    board.pages = (0..MAX_FEED).map(|n| Listing { id: format!("{n:064x}"), ..view.clone() }).collect();
+    let (mut from, mut pages) = (Some(0), 0);
+    while let Some(offset) = from {
+        let reply = board.feed(false, Some(offset)).await;
+        assert!(serde_json::to_vec(&reply)?.len() < fly_paycore_board_pipe::MAX_FRAME - 64 * 1024);
+        let Response::Feed { listings, next, .. } = reply else { return Err(err().into()) };
+        assert_eq!(listings.first().ok_or_else(err)?.id, format!("{offset:064x}"));
+        assert_eq!(next.unwrap_or(MAX_FEED), offset + listings.len());
+        (from, pages) = (next, pages + 1);
+    }
+    assert!((5..20).contains(&pages), "{pages}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_whole_reading_says_so() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let now = Timestamp::now().as_secs();
+    let one = read_listing(&Keys::generate(), "one", now.saturating_sub(60), false)?;
+    let two = read_listing(&Keys::generate(), "two", now.saturating_sub(50), false)?;
+    let relays = [relay_with(Some(vec![one])).await?, relay_with(Some(vec![two])).await?, relay_with(Some(Vec::new())).await?];
+    let mut board = board_with(&relays).await?;
+    let (Response::Feed { listings, state, gone, .. }, _) = read_to_end(&mut board).await? else { return Err(err().into()) };
+    assert_eq!((listings.len(), state, gone.len()), (2, FeedState::Whole, 0));
     Ok(())
 }
 
@@ -274,12 +409,14 @@ fn replaces_by_key_and_identifier_applies_limits_and_expiry() -> Result<(), Box<
     for name in ["1","2","3","4","5","6"] {
         events.push(read_listing(&key,name,NOW,false)?);
     }
-    let list = collect_listings(events.into_iter(),BOARD,false,now);
+    let (list, _) = collect_listings(events.into_iter(),BOARD,false,now);
     assert_eq!(list.len(),5);
     assert_eq!(list.first().map(|listing| &listing.event_id), Some(&recent.id.to_hex()));
     assert!(listing::read(&recent,BOARD,NOW.saturating_add(3).saturating_add(LISTING_SECS)).is_none());
     let sold = read_listing(&key,"same",NOW.saturating_add(5),true)?;
-    assert!(collect_listings([sold,recent].into_iter(),BOARD,false,now).is_empty());
+    let (list, gone) = collect_listings([sold,recent].into_iter(),BOARD,false,now);
+    assert!(list.is_empty());
+    assert_eq!(gone.len(), 1);
     Ok(())
 }
 
@@ -500,7 +637,7 @@ async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn s
     });
     reader.connect().and_wait(LOOK_BUDGET).await;
     let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), BOARD, false, now, FEED_BUDGET_TOR).await.ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), BOARD, false, now, FEED_BUDGET_TOR).await.ok_or_else(err)?.events;
     assert_eq!(found.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
     assert_eq!(relay.await??, 2);
     Ok(())
@@ -533,7 +670,7 @@ async fn one_busy_author_does_not_fill_the_board() -> Result<(), Box<dyn std::er
     });
     reader.connect().and_wait(LOOK_BUDGET).await;
     let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), BOARD, false, now, FEED_BUDGET_TOR).await.ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), BOARD, false, now, FEED_BUDGET_TOR).await.ok_or_else(err)?.events;
     assert_eq!(found.iter().filter(|event| event.pubkey == busy.public_key()).count(), AUTHOR_LISTINGS);
     assert!(found.iter().any(|event| event.id == real.id) && found.iter().all(|event| event.id != old.id));
     relay.await??;

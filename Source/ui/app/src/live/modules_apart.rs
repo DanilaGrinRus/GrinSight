@@ -52,6 +52,7 @@ shared_fields!(Board {
     publish_state: SharedString => get_publish_state, set_publish_state;
     publication_token: SharedString => get_publication_token, set_publication_token;
     feed_state: SharedString => get_feed_state, set_feed_state;
+    feed_kept: SharedString => get_feed_kept, set_feed_kept;
     board_diag: SharedString => get_board_diag, set_board_diag;
     tor_waiting: bool => get_tor_waiting, set_tor_waiting;
     relays_asked: bool => get_relays_asked, set_relays_asked;
@@ -1531,7 +1532,9 @@ mod tests {
         assert!(!m.get_others());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
+        m.set_feed_kept("12 min ago".into());
         sync();
+        assert_eq!(a.get_feed_kept(), "12 min ago");
         assert_eq!(a.get_board_error(), "busy");
         // a pure helper answers from the main window
         m.on_char_count(|text| i32::try_from(text.chars().count()).unwrap_or(i32::MAX));
