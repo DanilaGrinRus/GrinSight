@@ -836,12 +836,13 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     // The TCP listener and UDP hub need the same port. A free TCP
     // port can already have a UDP owner, especially during parallel tests.
     fn dual_port() -> TestResult<SocketAddr> {
-        for _ in 0..32 {
+        for _ in 0..4096 {
             let tcp = TcpListener::bind("127.0.0.1:0").checked()?;
             let addr = tcp.local_addr().checked()?;
             match std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, addr.port())) {
                 Ok(_) => return Ok(addr),
-                // Windows also keeps ranges of ports for itself (WSL, Hyper-V)
+                // Windows also keeps ranges of ports for itself (WSL, Hyper-V),
+                // hundreds in a row, and hands free ones out in order
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied) => continue,
                 Err(e) => return Err(TestFailure::new(e)),
             }
