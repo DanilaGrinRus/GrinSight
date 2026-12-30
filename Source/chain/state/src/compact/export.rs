@@ -137,28 +137,56 @@ pub(super) fn spent(
     nodes: &mut impl FnMut() -> io::Result<(u64, Hash)>,
 ) -> io::Result<Hash> {
     let first = nodes()?;
-    fold(top, width, first, nodes)
+    let (pos, hash) = fold(top, width, first, nodes)?;
+    if pos == top { Ok(hash) } else { Err(invalid()) }
 }
+/// The hash at `top`, or that of a subtree around it: parts of a spent subtree
+/// can be followed by its own hash, when the segments came from nodes that had
+/// pruned differently. The larger hash stands for all of it.
 fn fold(
     top: u64,
     width: u64,
     (pos, hash): (u64, Hash),
     nodes: &mut impl FnMut() -> io::Result<(u64, Hash)>,
-) -> io::Result<Hash> {
-    if pos == top {
-        return Ok(hash);
+) -> io::Result<(u64, Hash)> {
+    if pos >= top {
+        return Ok((pos, hash));
     }
-    if pos > top || width <= 1 {
+    if width <= 1 {
         return Err(invalid());
     }
-    let left = fold(
-        top.checked_sub(width).ok_or_else(invalid)?,
-        width >> 1,
-        (pos, hash),
-        nodes,
-    )?;
-    let right = spent(top.checked_sub(1).ok_or_else(invalid)?, width >> 1, nodes)?;
-    Ok((left, right).hash_with_index(top))
+    let left_top = top.checked_sub(width).ok_or_else(invalid)?;
+    let left = fold(left_top, width >> 1, (pos, hash), nodes)?;
+    if left.0 != left_top {
+        return if left.0 >= top { Ok(left) } else { Err(invalid()) };
+    }
+    let right_top = top.checked_sub(1).ok_or_else(invalid)?;
+    let next = nodes()?;
+    let right = fold(right_top, width >> 1, next, nodes)?;
+    if right.0 != right_top {
+        return Ok(right);
+    }
+    Ok((top, (left.1, right.1).hash_with_index(top)))
+}
+
+#[test]
+fn a_larger_hash_after_its_parts_stands_for_all_of_them() {
+    let hash = |n: u8| Hash::from_vec(&[n; 32]);
+    let read = |list: &[(u64, u8)]| {
+        let mut nodes = list.iter().map(|&(pos, n)| (pos, hash(n)));
+        let result = spent(6, 4, &mut || nodes.next().ok_or_else(invalid));
+        (result.ok(), nodes.count())
+    };
+    let whole = ((hash(1), hash(2)).hash_with_index(2), hash(5)).hash_with_index(6);
+    // leaves 0 and 1 and the subtree at 5; the parent of the leaves after one of them
+    assert_eq!(read(&[(0, 1), (1, 2), (5, 5)]), (Some(whole), 0));
+    assert_eq!(read(&[(0, 1), (2, 7), (5, 5)]), (Some((hash(7), hash(5)).hash_with_index(6)), 0));
+    // the hash of everything after the left half
+    assert_eq!(read(&[(2, 7), (6, 9)]), (Some(hash(9)), 0));
+    assert_eq!(read(&[(6, 9)]), (Some(hash(9)), 0));
+    // a hash outside, and a position that is no root where it stands
+    assert_eq!(read(&[(2, 7), (14, 9)]).0, None);
+    assert_eq!(read(&[(0, 1), (4, 9)]).0, None);
 }
 
 pub(super) fn encode(

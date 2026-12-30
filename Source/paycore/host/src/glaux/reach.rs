@@ -367,6 +367,30 @@ fn upnp_add(
     }
 }
 
+/// Answers to the search that are tried, in all and from one device: each may take
+/// seconds, and any device of the network can send as many as it likes.
+const MAX_GATEWAYS: usize = 8;
+const MAX_PER_DEVICE: usize = 2;
+
+fn keep_gateway(found: &mut Vec<(Ipv4Addr, String)>, responder: Ipv4Addr, location: String) {
+    let own = found.iter().filter(|(device, _)| *device == responder).count();
+    if found.len() < MAX_GATEWAYS && own < MAX_PER_DEVICE && !found.iter().any(|(_, known)| *known == location) {
+        found.push((responder, location));
+    }
+}
+
+#[test]
+fn one_device_cannot_fill_the_router_search() {
+    let mut found = Vec::new();
+    let device = |n| Ipv4Addr::new(192, 168, 0, n);
+    for n in 0..100 { keep_gateway(&mut found, device(9), format!("http://192.168.0.9/{n}")); }
+    assert_eq!(found.len(), MAX_PER_DEVICE);
+    keep_gateway(&mut found, device(1), "http://192.168.0.1/".into());
+    assert_eq!(found.last().map(|(ip, _)| *ip), Some(device(1)));
+    for n in 10..100 { keep_gateway(&mut found, device(n), format!("http://192.168.0.{n}/")); }
+    assert_eq!(found.len(), MAX_GATEWAYS);
+}
+
 fn ssdp_search(local: Ipv4Addr, stop: &AtomicBool) -> Vec<(Ipv4Addr, String)> {
     let mut found = Vec::new();
     let Ok(socket) = UdpSocket::bind((local, 0)) else { return found };
@@ -402,9 +426,7 @@ fn ssdp_search(local: Ipv4Addr, stop: &AtomicBool) -> Vec<(Ipv4Addr, String)> {
             continue;
         }
         let Some(location) = buffer.get(..size).and_then(|got| ssdp_location(&String::from_utf8_lossy(got))) else { continue };
-        if !found.iter().any(|(_, known)| *known == location) {
-            found.push((responder, location));
-        }
+        keep_gateway(&mut found, responder, location);
     }
     found
 }

@@ -620,8 +620,11 @@ impl Reader {
                 (state.added, state.wants_more())
             };
             if added || (wants && Instant::now() >= after) {
+                let before = self.deeper;
                 if let Err(error) = self.relist(wait).await { break error; }
-                pause = if { let state = self.shared.state(); state.missed || state.more_below } { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
+                // a reading that got further down is not a failed one
+                let further = self.deeper.is_some() && self.deeper != before;
+                pause = if !further && { let state = self.shared.state(); state.missed || state.more_below } { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
                 after = Instant::now().checked_add(pause).unwrap_or_else(Instant::now);
                 continue;
             }
@@ -630,6 +633,8 @@ impl Reader {
                 // The library connected again and repeated the subscription.
                 // The answer holds the newest events only.
                 Ok(Signal::End(id)) if id == self.subscription => {
+                    // Mail sent meanwhile may carry an older date.
+                    self.deeper = None;
                     self.shared.state().missed = true;
                     pause = RELIST_AFTER;
                     after = Instant::now();

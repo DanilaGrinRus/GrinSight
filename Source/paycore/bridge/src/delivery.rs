@@ -622,7 +622,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             SlateStage::S2 => {
                 let op = match self.core.send_find_for_reply(&slate, &msg.from) {
                     Ok(op) => op,
-                    Err(CoreError::BadSlate(_)) | Err(CoreError::NotFound) => {
+                    // No fault of the sender: this copy of the wallet may be older
+                    // than the payment, and a relay repeats a reply for days.
+                    Err(CoreError::NotFound) => return dropped("reply to nothing we sent"),
+                    Err(CoreError::BadSlate(_)) => {
                         self.strike(&msg.from);
                         return dropped("reply to nothing we sent");
                     }

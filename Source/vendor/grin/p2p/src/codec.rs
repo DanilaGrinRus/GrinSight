@@ -179,7 +179,9 @@ impl Codec {
 					items_left,
 					headers,
 				} => {
-					if *bytes_left == 0 {
+					// GrinSight: a count of zero with bytes behind it is as wrong as a
+					// count larger than the bytes; counting on below would overflow.
+					if *bytes_left == 0 || *items_left == 0 {
 						// Incorrect item count
 						self.state = None;
 						return Err(Error::BadMessage);
