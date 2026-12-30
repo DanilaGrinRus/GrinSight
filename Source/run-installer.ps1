@@ -67,12 +67,24 @@ $set['grinsight-install.marker'] = Sha (Join-Path $core 'installer\grinsight-ins
 ($set.Keys | Sort-Object | ForEach-Object { "{0}  {1}" -f $set[$_], $_ }) | Out-File -FilePath (Join-Path $extra 'SHA256SUMS.txt') -Encoding ascii
 
 $setup = Join-Path $stage "$name.exe"
+# When signing is on, Inno Setup signs both the installer and the uninstaller it carries.
+. (Join-Path $core 'tools-release\sign-windows.ps1')
+$signer = Get-GrinSightSigner
+$sign = @()
+if ($signer) {
+    $command = '$q' + $signer.Tool + '$q ' + ($signer.Arguments -join ' ') + ' $f'
+    $sign = @('/DSignSetup', "/Sgrinsight=$command")
+}
 $numeric = $packageVersion.windows
-$built = & $iscc "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$src" "/DExtraDir=$extra" "/DOutDir=$stage" "/DOutName=$name" (Join-Path $core 'installer\grinsight.iss') 2>&1 | ForEach-Object { "$_" }
+$built = & $iscc @sign "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$src" "/DExtraDir=$extra" "/DOutDir=$stage" "/DOutName=$name" (Join-Path $core 'installer\grinsight.iss') 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
 $built | Add-Content -Path $log -Encoding utf8
 Say "iscc exit=$code"
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $setup)) { Say "the installer was not built"; exit 1 }
+if ($signer) {
+    try { Assert-GrinSightSignature -Path $setup -Signer $signer }
+    catch { Say "$_"; exit 1 }
+}
 Say ("setup: $setup  {0:N0} bytes  sha256 {1}" -f (Get-Item -LiteralPath $setup).Length, (Sha $setup))
 Say "version: $version"
 # the installer itself must carry the project's mark: the largest picture of the .ico, byte for byte
