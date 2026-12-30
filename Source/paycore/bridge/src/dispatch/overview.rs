@@ -164,6 +164,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),
                     "signed": excess.is_some(),
+                    // no reply to it was chosen for signing here
+                    "unsigned": self.core.send_unsigned(&op),
                 });
                 if let Some(value) = reserved {
                     row["reserved"] = Value::String(value.to_string());

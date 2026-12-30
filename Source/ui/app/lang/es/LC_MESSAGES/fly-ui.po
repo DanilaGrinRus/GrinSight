@@ -2319,10 +2319,6 @@ msgid "confirmed, with a caveat: a claim of more work went unsettled not long ag
 msgstr "confirmada, con una salvedad: hace poco quedó sin resolver una declaración de más trabajo"
 
 #. runtime
-msgid "contested — check it"
-msgstr "en conflicto: compruébalo"
-
-#. runtime
 msgid "create a message key first (My contact card)"
 msgstr "crea primero una clave de mensajes (Mi tarjeta de contacto)"
 
@@ -13119,5 +13115,5 @@ msgid "Check the name, the password and the 2FA code."
 msgstr "Revisa el nombre, la contraseña y el código 2FA."
 
 #. runtime
-msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
-msgstr "El pago de {} GRIN no puede completarse: su moneda ya se gastó, probablemente desde otra copia de este monedero. Cancélalo."
+msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
+msgstr "La moneda del pago de {} GRIN ya se gastó, quizá con este mismo pago desde otra copia del monedero. Pregunta al destinatario antes de volver a pagar."

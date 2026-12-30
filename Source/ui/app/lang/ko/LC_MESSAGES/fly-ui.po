@@ -2319,10 +2319,6 @@ msgid "confirmed, with a caveat: a claim of more work went unsettled not long ag
 msgstr "조건부 확인됨 · 최근 더 많은 작업량을 주장한 사례가 해결되지 않았습니다"
 
 #. runtime
-msgid "contested — check it"
-msgstr "불일치 — 확인하세요"
-
-#. runtime
 msgid "create a message key first (My contact card)"
 msgstr "먼저 메시지 키를 만드세요 (내 연락처 카드)"
 
@@ -13119,5 +13115,5 @@ msgid "Check the name, the password and the 2FA code."
 msgstr "이름, 비밀번호, 2FA 코드를 확인하세요."
 
 #. runtime
-msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
-msgstr "{} GRIN 결제를 완료할 수 없습니다. 이 코인은 이미 사용되었으며, 아마 이 지갑의 다른 사본에서 사용한 것입니다. 취소하세요."
+msgid "The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again."
+msgstr "{} GRIN 결제의 코인이 이미 사용되었습니다. 지갑의 다른 사본에서 보낸 바로 이 결제일 수 있습니다. 다시 결제하기 전에 받는 사람에게 확인하세요."

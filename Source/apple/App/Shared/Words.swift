@@ -387,7 +387,7 @@ enum Say {
         case "awaits_chain": return L("The wallet is checking the chain and will then finish. Funds are reserved.")
         case "signed": return L("going to the network")
         case "in_block": return L("in a block")
-        case "contested": return L("contested — check it")
+        case "contested": return L("The outcome of this payment is not known yet. Do not pay again.")
         case "stopped": return L("not sent by itself — decide what to do with it")
         case "failed": return L("failed")
         case "proved_at_least": return L("Kernel proved in history · at least {} confirmations", n)

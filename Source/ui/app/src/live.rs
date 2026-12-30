@@ -1096,7 +1096,7 @@ fn send_words(state: SendState) -> &'static str {
         SendState::Signed => tr("going to the network", "уходит в сеть"),
         SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
             tr("in a block", "в блоке"),
-        SendState::Contested => tr("contested — check it", "спорный — проверьте"),
+        SendState::Contested => tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно."),
         SendState::Stopped => tr("not sent by itself — decide what to do with it", "сам не отправится — решите, что с ним делать"),
         SendState::Failed => tr("failed", "не прошёл"),
         SendState::Interrupted => interrupted_signing(),

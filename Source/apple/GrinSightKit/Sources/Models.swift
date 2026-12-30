@@ -172,6 +172,8 @@ public struct Need: Sendable, Equatable, Identifiable {
     public let until: Date?
     public let late: Bool
     public let sessionEnded: Bool
+    /// Its coin is spent already, perhaps by this same payment.
+    public let contested: Bool
     public let bytes: String?
     public let megabytes: UInt64?
     public var id: String { code + ":" + op }
@@ -185,6 +187,7 @@ public struct Need: Sendable, Equatable, Identifiable {
         until = value["until"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         late = value["late"].isTrue
         sessionEnded = value["session_ended"].isTrue
+        contested = value["contested"].isTrue
         bytes = value["bytes"].string
         megabytes = value["megabytes"].uint
     }

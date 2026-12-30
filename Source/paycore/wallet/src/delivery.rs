@@ -249,7 +249,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Nothing of it was chosen for signing here. Another copy of the wallet
     /// may have spent an input since: it is contested then, and still the
     /// owner's to give up.
-    fn send_unsigned(&self, op: &OpId) -> bool {
+    pub fn send_unsigned(&self, op: &OpId) -> bool {
         match self.st.send_status(op) {
             Some(SendStatus::Prepared) => true,
             Some(SendStatus::Contested) => self.st.sends.get(&state::hex(op)).is_some_and(|s| s.armed.is_none() && s.fin.is_none()),

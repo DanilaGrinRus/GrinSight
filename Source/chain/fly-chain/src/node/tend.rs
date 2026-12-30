@@ -287,10 +287,12 @@ impl Node {
                 // only for the archive header they have now
                 if let Ok(Some(header)) = self.chain.header_at(archive) {
                     let preserved = matches!(self.cached_archive, CachedArchive::Ahead(_) | CachedArchive::OtherBranch);
-                    let dir = if preserved {
-                        self.data_dir.join(STAGED_ARCHIVE)
-                    } else {
-                        self.fetch.as_ref().map_or_else(|| self.data_dir.clone(), |fetch| fetch.directory().to_owned())
+                    // what is being collected already stays where it is: the
+                    // other slot may hold the last complete state
+                    let dir = match self.fetch.as_ref().map(|fetch| fetch.directory()) {
+                        Some(dir) if !preserved || dir != self.data_dir => dir.to_owned(),
+                        None if !preserved => self.data_dir.clone(),
+                        _ => self.data_dir.join(STAGED_ARCHIVE),
                     };
                     // the file is let go of before it is opened anew
                     self.fetch = None;

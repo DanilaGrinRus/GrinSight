@@ -284,7 +284,8 @@ impl Node {
         let Ok(fetch) = Self::open_roll(&dir, header) else { return };
         fly_debug_log::dlog!(Chain, Info, "the state at {at} is out of reach of the nodes at hand; collecting the one at {archive}");
         self.release_archive();
-        self.trail.clear();
+        // The trail stays: with it the blocks passed over are known to have
+        // been looked at, and the payments in them are taken back.
         self.prefetched = Some(BodyQueue::with_events(&dir, self.chain.net(), self.events.clone()));
         self.fetch = Some(fetch);
     }

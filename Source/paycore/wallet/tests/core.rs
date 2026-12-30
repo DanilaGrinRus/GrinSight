@@ -818,6 +818,7 @@ fn rollback_locks_prepared_operations() -> TestResult {
     assert!(core.chain_advance(&projected).is_ok());
     assert_eq!(core.send_status(&p.op), Some(SendStatus::Contested));
     assert!(core.send_locked(&p.op), "an unsigned contested payment is still the owner's to give up");
+    assert!(core.send_unsigned(&p.op) && !core.send_unsigned(&q.op));
     let contested = core.journal_tail();
     assert!(core.send_cancel(&p.op).is_err());
     assert_eq!(core.journal_tail(), contested);
@@ -3747,6 +3748,16 @@ fn a_chain_change_after_arming_can_resume_only_the_original_reply_in_the_live_se
             );
             assert_eq!(reopened.balance().reserved, reserved);
             assert_eq!(reopened.signatures_made(), 0);
+            // Its coin is spent now, perhaps by this very payment: the owner
+            // is not told that it can be given up.
+            let mut spent = Advance {
+                inputs: reopened.unspent().into_iter().map(|(bytes, _)| Commitment(bytes)).collect(),
+                ..Advance::default()
+            };
+            chain.block(&mut spent)?;
+            reopened.chain_advance(&spent).checked()?;
+            assert_eq!(reopened.send_status(&send.op), Some(SendStatus::Contested));
+            assert!(!reopened.send_unsigned(&send.op));
         } else {
             let fin = core.send_finalize_held_if_current(&send.op, Some(latest), || true).checked()?;
             assert_eq!(core.send_finalize(&send.op, &s2), Ok(fin));
