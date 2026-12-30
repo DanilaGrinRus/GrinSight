@@ -86,7 +86,7 @@ pub(super) fn tick(app: &App) {
 }
 
 /// A look at the window as it would be after so many minutes without use.
-#[cfg(feature = "qa-tools")]
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) fn look_after(app: &App, minutes: u64) {
     let now = clocks();
     USED.set(Some(now));
@@ -131,6 +131,7 @@ pub(super) fn suspend(client: &Client) -> Result<Value, CallError> {
 }
 
 /// The answer of a wallet that stays open behind the locked window.
+#[cfg(not(target_os = "android"))]
 fn works_on(answer: &Value) -> bool { answer.get("profile").and_then(Value::as_str) == Some("locked") }
 
 #[cfg(test)]
@@ -181,7 +182,7 @@ mod tests {
         crate::package01_tests::own_process!("live::idle_lock::tests::the_open_window_is_left_once_and_no_other_page_is");
         let _window = crate::keys_tests::window()?;
         let app = App::new()?;
-        let left = Rc::new(std::cell::Cell::new(0u32));
+        let left = std::rc::Rc::new(std::cell::Cell::new(0u32));
         let (seen, weak) = (left.clone(), app.as_weak());
         app.on_leave(move || {
             assert!(SUSPENDING.with(|flag| flag.get()), "the wallet is left open behind the window");

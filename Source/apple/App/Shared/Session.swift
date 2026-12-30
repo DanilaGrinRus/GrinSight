@@ -640,6 +640,21 @@ final class Session {
         return Int(word).flatMap { $0 != 0 && Self.idleChoices.contains($0) ? $0 : nil } ?? 15
     }
 
+    static func idleWord(_ minutes: Int) -> String {
+        if minutes == 0 { return L("Never") }
+        return L("{} min", String(minutes))
+    }
+
+    func save(idleLock minutes: Int) {
+        let word: String?
+        switch minutes {
+        case 0: word = "off"
+        case 15: word = nil
+        default: word = String(minutes)
+        }
+        save("idle-lock", word)
+    }
+
     var confirmsItself: Bool { settings["auto-finalize-contacts"] != "off" }
 
     func save(_ key: String, _ value: String?) {

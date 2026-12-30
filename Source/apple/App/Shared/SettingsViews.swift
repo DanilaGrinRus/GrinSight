@@ -108,9 +108,8 @@ struct SettingsView: View {
             Section(L("Security")) {
                 if session.shortPassword { Hint(L("The password is short. A longer one protects the wallet's files better.")) }
                 if session.storageShared { Hint(L("Other users of this computer can read the wallet's folder.")) }
-                Picker(L("Lock by itself"), selection: Binding(
-                    get: { session.idleLock }, set: { session.save("idle-lock", $0 == 0 ? "off" : $0 == 15 ? nil : String($0)) })) {
-                    ForEach(Session.idleChoices, id: \.self) { Text($0 == 0 ? L("Never") : L("{} min", String($0))).tag($0) }
+                Picker(L("Lock by itself"), selection: Binding(get: { session.idleLock }, set: { session.save(idleLock: $0) })) {
+                    ForEach(Session.idleChoices, id: \.self) { minutes in Text(Session.idleWord(minutes)).tag(minutes) }
                 }
                 Hint(L("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."))
                 Button(L("Change the password")) { session.settingsWindow = .password }
