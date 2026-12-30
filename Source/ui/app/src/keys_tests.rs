@@ -181,6 +181,77 @@ fn the_cyrillic_layout_pastes_copies_and_cuts() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+/// "Paste" in the main line opens what was copied; a password never stays in
+/// sight. The text asked for by "Copy the Slatepack" is on the clipboard at once.
+#[test]
+fn what_was_copied_opens_by_one_press_and_the_made_text_is_copied() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::App;
+    use i_slint_backend_testing::ElementHandle;
+    crate::package01_tests::own_process!("keys_tests::what_was_copied_opens_by_one_press_and_the_made_text_is_copied");
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let held = Rc::new(RefCell::new(String::new()));
+    slint::platform::set_platform(Box::new(WithClipboard { window: window.clone(), held: held.clone() }))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::live::wire_commands(&app);
+    app.set_page(1);
+    app.show()?;
+    let commands = app.global::<crate::ui::Commands>();
+    for (width, height) in [(360, 1400), (1280, 900)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(PhysicalSize::new(width, height));
+        let settle = || { slint::platform::update_timers_and_animations(); draw(&window); };
+        settle();
+        let paste = || -> Result<(), Box<dyn std::error::Error>> {
+            let button = ElementHandle::find_by_element_id(&app, "CommandLine::flow-paste").next().ok_or("no Paste")?;
+            assert!(button.absolute_position().x + button.size().width <= width as f32, "{width}");
+            button.invoke_accessible_default_action();
+            Ok(())
+        };
+        *held.borrow_mut() = "correct horse battery staple".into();
+        paste()?;
+        assert_eq!((commands.get_text().as_str(), app.get_sheet()), ("", 0), "{width}: a password does not stay in the line");
+        assert!(commands.get_picture_note().contains("not an address"));
+        // what was pasted cannot be undone back, and undoing does no harm
+        ElementHandle::find_by_accessible_label(&app, "Find or do")
+            .find(|field| field.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput)).ok_or("no line")?
+            .mock_single_click(slint::platform::PointerEventButton::Left);
+        press(&window, "x");
+        for _ in 0..3 { with_control(&window, "z"); }
+        with_control(&window, "y");
+        assert!(!commands.get_text().contains("horse"), "{width}");
+        commands.set_text("".into());
+        *held.borrow_mut() = String::new();
+        paste()?;
+        assert!(commands.get_picture_note().contains("Nothing is copied"), "{width}");
+        *held.borrow_mut() = "grinsight:ask?v=1&id=0123456789abcdef&a=1500000000".into();
+        paste()?;
+        assert!(commands.get_open() && app.get_sheet() == 0 && !commands.get_text().is_empty(), "{width}: an ask is only named");
+        *held.borrow_mut() = format!(" {}\n", crate::SAMPLE_ADDRESS);
+        paste()?;
+        assert_eq!((app.get_sheet(), commands.get_text().as_str(), commands.get_picture_note().as_str()), (1, "", ""), "{width}");
+        settle();
+        assert!(ElementHandle::find_by_accessible_label(&app, "Recipient's address")
+            .chain(ElementHandle::find_by_accessible_label(&app, "Recipient's address (optional)"))
+            .any(|field| field.accessible_value().as_deref() == Some(crate::SAMPLE_ADDRESS)), "{width}: the address is in the form");
+        app.set_sheet(0);
+        settle();
+    }
+    // a text only shown is not copied; one asked for is
+    *held.borrow_mut() = "mine".into();
+    for (copied, expected) in [(false, "mine"), (true, "BEGINSLATEPACK. abc. ENDSLATEPACK.")] {
+        app.set_out_text("BEGINSLATEPACK. abc. ENDSLATEPACK.".into());
+        app.set_out_copied(copied);
+        app.set_sheet(2);
+        slint::platform::update_timers_and_animations();
+        draw(&window);
+        assert_eq!(held.borrow().as_str(), expected);
+        app.set_sheet(0);
+        draw(&window);
+    }
+    Ok(())
+}
+
 /// O74: "Copy the words" puts the words on the clipboard as one line; the
 /// clipboard is emptied later only if it still holds them, never when the
 /// owner has put something else there meanwhile.

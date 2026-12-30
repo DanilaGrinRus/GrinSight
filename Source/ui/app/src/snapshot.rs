@@ -3169,6 +3169,38 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{name}.bmp")))?;
     }
     app.set_sheet(0);
+    // a payment as a text: the sum, the fee and both ways on one page
+    app.set_tor_address(true);
+    app.set_send_amount("1.5".into());
+    app.set_send_quote_ready(true);
+    app.set_send_quote_line("Комиссия сети 0.023 GRIN · получатель получит 1.5 · спишется 1.523".into());
+    app.set_contact_names(model(vec!["Аня".into(), "Борис".into()]));
+    app.global::<ui::ContactRoutes>().set_rows(model(vec![
+        ui::ContactEndpoint { key: "a".into(), peer: -1, nostr: true, verified: true, pay_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ui::ContactEndpoint { key: "b".into(), peer: -1, nostr: true, ..Default::default() },
+    ]));
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    app.set_out_title("Передайте получателю".into());
+    app.set_out_note("Текст скопирован. Отправьте его получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ, вставьте ответ ниже.".into());
+    app.set_out_text("BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY. ENDSLATEPACK.".into());
+    app.set_out_wants_reply(true);
+    app.set_out_copied(true);
+    for (phone, look) in [(false, "send"), (true, "phone-send")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        for (name, sheet, to) in [("main", 0, -2), ("nobody", 1, -2), ("contact", 1, 0), ("text", 2, -2)] {
+            app.set_sheet(0);
+            app.set_send_to(to);
+            app.set_sheet(sheet);
+            app.set_send_amount("1.5".into());
+            app.set_send_quote_ready(true);
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
+        }
+        app.set_sheet(0);
+    }
     // the board before a relay answered: the listings of the last time
     let market = app.global::<ui::Marketplace>();
     market.set_board_available(true);

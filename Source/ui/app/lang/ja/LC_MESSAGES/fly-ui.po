@@ -743,9 +743,6 @@ msgstr "自分の開始点を作る"
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
 msgstr "誰にも画面を見られないようにしてください。単語を知っている人は誰でも資金を動かせます。"
 
-msgid "Make the Slatepack text"
-msgstr "Slatepack テキストを作成"
-
 msgid "Many small outputs"
 msgstr "多くの小さな出力"
 
@@ -1244,8 +1241,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "このテキストを好きな方法で受取人に送ってください。相手は自分のウォレットに貼り付けて返信を送ります — その返信を下に貼り付けます。"
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
-msgstr "このテキストを好きな方法で受取人に送ってください。受取人がウォレットに貼り付けて返信を送るので、下に貼り付けてください。支払いがブロックに入るか取り消されるまで、お金は確保されます。"
+msgid "The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "テキストをコピーしました。このテキストを好きな方法で受取人に送ってください。受取人がウォレットに貼り付けて返信を送るので、下に貼り付けてください。支払いがブロックに入るか取り消されるまで、お金は確保されます。"
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -7708,9 +7705,6 @@ msgstr "ファイルに入れるものを選んでください。支払いアド
 msgid "Whom"
 msgstr "宛先"
 
-msgid "How much"
-msgstr "金額"
-
 msgid "over Tor, straight to that wallet"
 msgstr "Tor 経由でそのウォレットへ直接"
 
@@ -7738,9 +7732,6 @@ msgstr "確定すると、この支払いは取り消せません。それまで
 msgid "· did not get through Tor: {}"
 msgstr "· Tor で届かず：{}"
 
-msgid "you pass the text on yourself"
-msgstr "テキストは自分で渡す"
-
 msgid "The reply"
 msgstr "返信"
 
@@ -7754,9 +7745,6 @@ msgstr "いいえ"
 msgid "yes"
 msgstr "はい"
 
-msgid "Next: check"
-msgstr "次へ：確認"
-
 msgid "Every operation of this wallet"
 msgstr "このウォレットのすべての操作"
 
@@ -7768,9 +7756,6 @@ msgstr "オプションを変更"
 
 msgid "amount, GRIN"
 msgstr "金額、GRIN"
-
-msgid "By hand · Slatepack"
-msgstr "手動 · Slatepack"
 
 #. runtime
 msgid "Did not get through Tor"
@@ -10885,9 +10870,6 @@ msgstr "これは支払いテキストです。「受け取る」で読み取り
 msgid "How it goes: to the address, over Tor. The wallet there must be open."
 msgstr "届け方: Tor 経由でアドレスへ。相手のウォレットが開いている必要があります。"
 
-msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
-msgstr "届け方: 手動。支払いテキストを自分で受取人に渡します。"
-
 msgid "Another way of delivery"
 msgstr "別の届け方"
 
@@ -12376,11 +12358,8 @@ msgstr "価格の下がる先"
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "現在の板による計算です。取引所の手数料は含みません。"
 
-msgid "Without an address: a Slatepack text"
-msgstr "アドレスなし：Slatepack のテキスト"
-
-msgid "You pass the text on yourself, in any chat, and paste the reply here."
-msgstr "テキストはお好きなチャットでご自身で送り、返信をここに貼り付けます。"
+msgid "A Slatepack is a text: pass it on in any chat, then paste the reply."
+msgstr "Slatepackはテキストです。好きなチャットで渡し、返信を貼り付けてください。"
 
 #. runtime
 msgid "Looking for your GRIN"
@@ -13145,3 +13124,14 @@ msgstr "ウィンドウが{}分間使われなかったため、ロックしま�
 
 msgid "Saved listings, {}. The relays have not answered yet."
 msgstr "保存済みの掲載（{}）。リレーはまだ応答していません。"
+
+msgid "Copy the Slatepack"
+msgstr "Slatepackをコピー"
+
+#. runtime
+msgid "Nothing is copied yet. Copy a payment text or an address first."
+msgstr "まだ何もコピーされていません。先に支払いテキストかアドレスをコピーしてください。"
+
+#. runtime
+msgid "What you copied is not an address, a card or a payment of Grin."
+msgstr "コピーした内容はGrinのアドレス、カード、支払いのいずれでもありません。"

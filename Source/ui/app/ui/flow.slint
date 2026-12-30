@@ -41,6 +41,8 @@ export global Commands {
     in property <bool> picture-busy;
     in-out property <string> picture-note;
     callback picture();
+    // What was copied elsewhere, taken by a press
+    callback pasted(string);
     // a key that types a sign: the line takes it while nothing else is written
     pure callback printable(string) -> bool;
     // The window that teaches what the line can do
@@ -240,6 +242,25 @@ export component CommandLine inherits HorizontalLayout {
                         }
                         reject
                     }
+                    // The clipboard comes through here and never through the line:
+                    // it may hold a password, and the line can undo
+                    taken := TextInput {
+                        private property <bool> turn;
+                        visible: false;
+                        enabled: false;
+                        width: 0px;
+                        height: 0px;
+                        single-line: true;
+                        public function take() -> string {
+                            self.select-all();
+                            self.paste();
+                            let held = self.text;
+                            // never the blank it had before: only a change empties the undo
+                            self.turn = !self.turn;
+                            self.text = self.turn ? " " : "  ";
+                            return held;
+                        }
+                    }
                     field := TextInput {
                         width: parent.width;
                         height: parent.height;
@@ -274,6 +295,18 @@ export component CommandLine inherits HorizontalLayout {
                     says: @tr("QR code from a picture");
                     enabled: !Commands.picture-busy;
                     clicked => { Commands.picture(); }
+                }
+            }
+            // The clipboard is read by this press only
+            VerticalLayout {
+                alignment: center;
+                flow-paste := Btn {
+                    size: S;
+                    text: @tr("Paste");
+                    clicked => {
+                        Commands.picture-note = "";
+                        Commands.pasted(taken.take());
+                    }
                 }
             }
             VerticalLayout {

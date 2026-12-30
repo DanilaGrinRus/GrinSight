@@ -114,11 +114,12 @@ fn the_wallet_names_the_way_and_asks_only_when_there_is_none() -> Result<(), Box
     routes.on_payment(|_, _| {});
     app.invoke_choose_payment(0);
     screen.draw(360,800);
-    let manual = Rc::new(std::cell::Cell::new(0));
+    let manual = Rc::new(std::cell::Cell::new(-7));
     let picked = manual.clone();
     app.on_contact_pay(move |i| picked.set(i));
     button("Manual text").ok_or("missing Slatepack choice")?.invoke_accessible_default_action();
-    assert_eq!(manual.get(), -1);
+    // the text is made for this very person, and only by hand
+    assert_eq!((manual.get(), app.get_send_to(), routes.get_pending_text().as_str()), (0, 0, "a"));
     assert_eq!(app.get_sheet(), 0);
     app.invoke_choose_payment(0);
     routes.set_rows(crate::model(vec![ContactEndpoint { key: "b".into(), ..row }]));
@@ -213,7 +214,6 @@ fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<
         assert!(element(&app, "SendSheet::tor-this-time").is_err());
         app.set_addr_good(true);
         for _ in 0..2 {
-            if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
             if let Ok(next) = element(&app, "SendSheet::send-check") { next.invoke_accessible_default_action(); }
             screen.draw(w, h);
         }
@@ -229,7 +229,6 @@ fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<
         screen.draw(w, h);
         slint::platform::update_timers_and_animations();
         screen.draw(w, h);
-        if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
         screen.draw(w, h);
         assert!(note().contains("The relay sees your IP address."), "{w}: the next payment starts from the setting: {}", note());
         // GlauxMail with a fallback: what counts is whether this contact can be reached over I2P
@@ -267,7 +266,7 @@ fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off
     let log = calls.clone();
     app.on_send_prepare(move |_, to, address, auto| log.borrow_mut().push((to,address.to_string(),auto)));
     screen.draw(360,810);
-    assert_eq!(element(&app, "SendSheet::send-next")?.accessible_enabled(), Some(false));
+    assert_eq!(element(&app, "SendSheet::send-check")?.accessible_enabled(), Some(false));
     for (channel, target) in [("channel-glaux", 1), ("channel-tor", -2), ("channel-nostr", 0)] {
         if target == 0 {
             app.set_nostr_on(true);
@@ -280,7 +279,6 @@ fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off
         screen.submit(&app)?;
         let expected = if target == -2 { crate::SAMPLE_ADDRESS } else { "" };
         assert_eq!(calls.borrow().last(), Some(&(target,expected.to_string(),target != -2)));
-        element(&app, "SendSheet::send-back")?.invoke_accessible_default_action();
         screen.draw(360,810);
     }
     assert_eq!(calls.borrow().len(), 3);
@@ -373,11 +371,7 @@ struct Screen {
 impl Screen {
 
     fn amount(&self, app: &App) -> TestResult<()> {
-        if let Ok(next) = element(app, "SendSheet::send-next") {
-            next.invoke_accessible_default_action();
-            slint::platform::update_timers_and_animations();
-        }
-        element(app, "SendSheet::send-check")?;
+        element(app, "SendSheet::send-amount-field")?;
         Ok(())
     }
 
@@ -392,6 +386,11 @@ impl Screen {
 
     fn submit(&self, app: &App) -> TestResult<()> {
         self.amount(app)?;
+        if app.get_send_to() == -1 {
+            element(app, "SendSheet::copy-slatepack")?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            return Ok(());
+        }
         let check = element(app, "SendSheet::send-check")?;
         let ready = check.accessible_enabled() == Some(true);
         check.invoke_accessible_default_action();
@@ -645,36 +644,34 @@ fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::er
     app.set_send_ways_open(false);
     app.set_send_to(-1);
     screen.draw(width, height);
-    let next = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::send-next")?.accessible_enabled());
-    // nobody is named: the way without a name has a line of its own
-    assert_eq!(next(&app)?, Some(false), "nobody is named yet");
+    app.set_send_quote_ready(true);
+    screen.draw(width, height);
+    let next = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::send-check")?.accessible_enabled());
+    let copy = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::copy-slatepack")?.accessible_enabled());
+    // nobody is named: there is nobody to send to, and a text can be made
+    assert_eq!((next(&app)?, copy(&app)?), (Some(false), Some(true)), "nobody is named yet");
     for code in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", ""] {
         slint::select_bundled_translation(code)?;
         screen.draw(width, height);
-        let way = element(&app, "SendSheet::slatepack-way")?;
+        let way = element(&app, "SendSheet::copy-slatepack")?;
         assert!(way.absolute_position().x >= 0. && way.absolute_position().x + way.size().width <= width as f32, "{code}");
     }
     whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
     screen.draw(width, height);
-    assert_eq!(next(&app)?, Some(false), "a cut address");
-    assert!(element(&app, "SendSheet::slatepack-way").is_err(), "the line does not stand beside what was typed");
+    assert!(element(&app, "SendSheet::send-check").is_err(), "a cut address has nobody to be sent to");
+    assert_eq!(copy(&app)?, Some(false), "a cut address is not dropped in silence");
     // chosen by its name, the way by hand is open again
     app.set_send_ways_open(true);
     screen.draw(width, height);
-    assert_eq!(next(&app)?, Some(true));
+    assert_eq!(copy(&app)?, Some(true));
     app.set_send_ways_open(false);
     whom_field(&app)?.set_accessible_value("");
     // the way left from the last time does not matter while nobody is named
     for left in [-1, -2] {
         app.set_send_to(left);
         screen.draw(width, height);
-        assert_eq!(next(&app)?, Some(false), "{left}");
-        element(&app, "SendSheet::slatepack-way")?.invoke_accessible_default_action();
-        screen.draw(width, height);
-        assert_eq!(app.get_send_to(), -1, "to nobody by name");
+        assert_eq!((next(&app)?, copy(&app)?), (Some(false), Some(true)), "{left}");
         element(&app, "SendSheet::send-amount-field")?;
-        element(&app, "SendSheet::send-back")?.invoke_accessible_default_action();
-        screen.draw(width, height);
     }
     Ok(())
 }
@@ -708,7 +705,10 @@ fn a_text_made_for_a_person_forgets_the_address_typed_before() -> Result<(), Box
     screen.draw(360, 810);
     app.set_send_quote_ready(true);
     screen.draw(360, 810);
-    screen.submit(&app)?;
+    // the person stays named, so the payment is written down for them
+    assert_eq!(app.get_send_to(), 0);
+    assert!(element(&app, "SendSheet::send-check").is_err(), "by hand was chosen: nothing goes over a channel");
+    element(&app, "SendSheet::copy-slatepack")?.invoke_accessible_default_action();
     assert_eq!(*said.borrow(), [(-1, String::new())]);
     Ok(())
 }
@@ -741,6 +741,79 @@ fn the_list_of_contacts_opens_from_the_line_of_whom() -> Result<(), Box<dyn std:
         sign()?.invoke_accessible_default_action();
         screen.draw(width, height);
         assert!(ElementHandle::find_by_accessible_label(&app, "Add a contact").next().is_some(), "{width}: an empty book");
+    }
+    Ok(())
+}
+
+/// The sum and one press give the text, whoever the payment is for.
+#[test]
+fn the_slatepack_is_one_press_from_the_sum() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes};
+    let screen = Screen::new()?;
+    for (width, height, phone) in [(320, 1000, true), (360, 1000, true), (890, 1100, false)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        crate::live::wire_commands(&app);
+        app.set_tor_address(true);
+        app.set_send_ways_open(false);
+        app.set_contact_names(crate::model(vec!["Ada".into(), "Bob".into()]));
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![
+            ContactEndpoint { key: "a".into(), peer: -1, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ContactEndpoint { key: "b".into(), peer: -1, ..Default::default() },
+        ]));
+        let said = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = said.clone();
+        app.on_send_prepare(move |amount, to, address, auto| log.borrow_mut().push((amount.to_string(), to, address.to_string(), auto)));
+        app.set_send_to(-2);
+        app.set_send_amount("1.5".into());
+        app.set_send_quote_ready(false);
+        screen.draw(width, height);
+        let copy = || element(&app, "SendSheet::copy-slatepack");
+        assert_eq!(copy()?.accessible_enabled(), Some(false), "no fee is known yet");
+        copy()?.invoke_accessible_default_action();
+        assert!(said.borrow().is_empty());
+        app.set_send_quote_line("Network fee 0.023 GRIN".into());
+        app.set_send_quote_ready(true);
+        for code in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", ""] {
+            slint::select_bundled_translation(code)?;
+            screen.draw(width, height);
+            for id in ["SendSheet::copy-slatepack", "SendSheet::send-check", "SendSheet::send-fee-summary"] {
+                let it = element(&app, id)?;
+                assert!(it.absolute_position().x >= 0. && it.absolute_position().x + it.size().width <= f32::from(width), "{code} {width} {id}");
+            }
+        }
+        // nobody named
+        copy()?.invoke_accessible_default_action();
+        assert_eq!(said.borrow().last(), Some(&("1.5".into(), -1, String::new(), false)));
+        // a contact with an address, and one without
+        for (person, address) in [(0, crate::SAMPLE_ADDRESS), (1, "")] {
+            app.set_send_to(person);
+            screen.draw(width, height);
+            copy()?.invoke_accessible_default_action();
+            assert_eq!(said.borrow().last(), Some(&("1.5".into(), -1, address.to_string(), false)));
+            assert_eq!(app.get_send_to(), person, "the person stays named");
+        }
+        // an address: sent after a look, or taken as a text at once
+        app.set_send_to(-2);
+        screen.draw(width, height);
+        whom_field(&app)?.set_accessible_value(crate::SAMPLE_ADDRESS);
+        screen.draw(width, height);
+        copy()?.invoke_accessible_default_action();
+        assert_eq!(said.borrow().last(), Some(&("1.5".into(), -1, crate::SAMPLE_ADDRESS.into(), false)));
+        let before = said.borrow().len();
+        element(&app, "SendSheet::send-check")?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        assert_eq!(said.borrow().len(), before, "Send shows the check first");
+        element(&app, "SendSheet::prepare-payment")?.invoke_accessible_default_action();
+        assert_eq!(said.borrow().last(), Some(&("1.5".into(), -2, crate::SAMPLE_ADDRESS.into(), false)));
+        // one payment at a time
+        element(&app, "SendSheet::edit-amount")?.invoke_accessible_default_action();
+        app.set_sheet_busy(true);
+        screen.draw(width, height);
+        let before = said.borrow().len();
+        copy()?.invoke_accessible_default_action();
+        assert_eq!(said.borrow().len(), before);
+        app.hide()?;
     }
     Ok(())
 }
@@ -797,8 +870,6 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
 
     element(&app, "SendSheet::tor-bridges-link")?.invoke_accessible_default_action();
     assert!(bridge_check.get());
-    element(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
-    screen.draw(390, 930);
     screen.options(&app)?;
     let sign = "SendSheet::flow-sign";
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
@@ -891,7 +962,9 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     assert!(!app.get_send_includes_fee());
     app.set_send_includes_fee(true);
     app.set_send_auto_fee(false);
-    let button = "SendSheet::send-check";
+    let button = "SendSheet::copy-slatepack";
+    app.set_send_to(-1);
+    screen.draw(width, height);
     screen.amount(&app)?;
     screen.options(&app)?;
     // Exercise a wide fee line while switching all static layout strings.
@@ -984,7 +1057,7 @@ fn hiding_gate_instructions_keeps_the_memo_and_fee_guard() -> Result<(), Box<dyn
     toggle()?.invoke_accessible_default_action();
     screen.draw(1000, 1800);
     screen.amount(&app)?;
-    let ready = || element(&app, "SendSheet::send-check").map(|b| b.accessible_enabled());
+    let ready = || element(&app, "SendSheet::copy-slatepack").map(|b| b.accessible_enabled());
     app.set_send_quote_ready(true);
     assert_eq!(ready()?, Some(true));
     assert_eq!(element(&app, "SendSheet::send-share-ten")?.accessible_enabled(), Some(false));

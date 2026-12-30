@@ -743,9 +743,6 @@ msgstr "Kendi başlangıç noktamı oluştur"
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
 msgstr "Ekranı kimsenin görmediğinden emin olun. Kelimeleri bilen, paranın kontrolünü elinde tutar."
 
-msgid "Make the Slatepack text"
-msgstr "Slatepack metnini oluştur"
-
 msgid "Many small outputs"
 msgstr "Çok sayıda küçük çıktı"
 
@@ -1244,8 +1241,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "Bu metni alıcıya istediğiniz yoldan gönderin. Alıcı onu kendi cüzdanına yapıştırır ve size bir yanıt gönderir — yanıtı aşağıya yapıştırın."
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
-msgstr "Bu metni alıcıya dilediğiniz yolla gönderin. Alıcı metni cüzdanına yapıştırıp yanıt gönderir; yanıtı aşağıya yapıştırın. Ödeme bir bloğa girene veya iptal edilene kadar para ayrılır."
+msgid "The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "Metin kopyalandı. Bu metni alıcıya dilediğiniz yolla gönderin. Alıcı metni cüzdanına yapıştırıp yanıt gönderir; yanıtı aşağıya yapıştırın. Ödeme bir bloğa girene veya iptal edilene kadar para ayrılır."
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -7708,9 +7705,6 @@ msgstr "Dosyaya neyin gireceğini seçin. Ödeme adresi kaydedilmez: onu kurtarm
 msgid "Whom"
 msgstr "Kime"
 
-msgid "How much"
-msgstr "Ne kadar"
-
 msgid "over Tor, straight to that wallet"
 msgstr "Tor üzerinden, doğrudan o cüzdana"
 
@@ -7738,9 +7732,6 @@ msgstr "İzin verdikten sonra ödeme iptal edilemez. O zamana kadar cüzdanın k
 msgid "· did not get through Tor: {}"
 msgstr "· Tor üzerinden ulaşmayan: {}"
 
-msgid "you pass the text on yourself"
-msgstr "metni kendiniz iletirsiniz"
-
 msgid "The reply"
 msgstr "Yanıt"
 
@@ -7754,9 +7745,6 @@ msgstr "hayır"
 msgid "yes"
 msgstr "evet"
 
-msgid "Next: check"
-msgstr "İleri: kontrol"
-
 msgid "Every operation of this wallet"
 msgstr "Bu cüzdanın tüm işlemleri"
 
@@ -7768,9 +7756,6 @@ msgstr "Seçenekleri değiştir"
 
 msgid "amount, GRIN"
 msgstr "tutar, GRIN"
-
-msgid "By hand · Slatepack"
-msgstr "Elle · Slatepack"
 
 #. runtime
 msgid "Did not get through Tor"
@@ -10885,9 +10870,6 @@ msgstr "Bu bir ödeme metni. “Al” ekranında okunur: oraya yapıştırın."
 msgid "How it goes: to the address, over Tor. The wallet there must be open."
 msgstr "Nasıl gider: adrese, Tor üzerinden. Oradaki cüzdan açık olmalı."
 
-msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
-msgstr "Nasıl gider: elle. Ödeme metnini alıcıya kendiniz iletirsiniz."
-
 msgid "Another way of delivery"
 msgstr "Başka bir teslim yolu"
 
@@ -12376,11 +12358,8 @@ msgstr "Fiyat şuna düşer"
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "Şu anki emir defterine göre, borsa ücretleri hariç."
 
-msgid "Without an address: a Slatepack text"
-msgstr "Adres olmadan: Slatepack metni"
-
-msgid "You pass the text on yourself, in any chat, and paste the reply here."
-msgstr "Metni herhangi bir sohbette kendiniz iletir, yanıtı buraya yapıştırırsınız."
+msgid "A Slatepack is a text: pass it on in any chat, then paste the reply."
+msgstr "Slatepack bir metindir: istediğiniz sohbette iletin, sonra yanıtı yapıştırın."
 
 #. runtime
 msgid "Looking for your GRIN"
@@ -13145,3 +13124,14 @@ msgstr "Pencere {} dk kullanılmadı ve kilitlendi. Cüzdan çalışmayı sürd�
 
 msgid "Saved listings, {}. The relays have not answered yet."
 msgstr "Kayıtlı ilanlar, {}. Röleler henüz yanıt vermedi."
+
+msgid "Copy the Slatepack"
+msgstr "Slatepack’i kopyala"
+
+#. runtime
+msgid "Nothing is copied yet. Copy a payment text or an address first."
+msgstr "Henüz bir şey kopyalanmadı. Önce bir ödeme metni veya adres kopyalayın."
+
+#. runtime
+msgid "What you copied is not an address, a card or a payment of Grin."
+msgstr "Kopyaladığınız şey bir Grin adresi, kartı veya ödemesi değil."

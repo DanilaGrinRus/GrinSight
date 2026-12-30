@@ -214,6 +214,8 @@ export component App inherits Window {
     in property <string> out-text;
     in property <bool> out-wants-reply;
     in property <bool> out-needs-session;
+    // the text was asked for to be copied: it is on the clipboard when the window opens
+    in property <bool> out-copied;
     in property <string> sign-amount;
     in property <string> sign-fee;
     in property <string> sign-total;
@@ -1518,8 +1520,12 @@ export component App inherits Window {
                 manual => {
                     if parent.valid && !root.sheet-busy && !root.send-contact-retry {
                         ContactRoutes.pending-tor = "";
+                        let person = root.payment-index;
                         root.sheet = 0;
-                        root.contact-pay(-1);
+                        ContactRoutes.pending-text = root.payment-key;
+                        root.contact-pay(person);
+                        // this very row, not the other key of the same person
+                        root.send-to = person;
                     }
                 }
                 choose(key, tor) => {
@@ -1845,6 +1851,7 @@ export component App inherits Window {
             out: root.out-text;
             wants-reply: root.out-wants-reply;
             needs-session: root.out-needs-session;
+            copied: root.out-copied;
             can-tor: root.out-can-tor;
             can-resend: root.out-can-resend && !ConnectionCheck.pending;
             can-direct: root.out-can-direct;

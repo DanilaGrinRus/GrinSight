@@ -295,6 +295,36 @@ pub(super) fn pick_place(app: &App, id: &str) {
     }
 }
 
+/// What was copied, taken by a press on "Paste": a text of Grin
+/// opens the window that reads it. Anything else may be a password and is
+/// never shown.
+fn pasted_in(app: &App, text: &str) {
+    use crate::recognise::What;
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_selected(0);
+    match crate::recognise::what(text) {
+        What::Nothing => {
+            let empty = text.trim().is_empty();
+            commands.set_text(SharedString::new());
+            commands.set_picture_note(if empty {
+                tr("Nothing is copied yet. Copy a payment text or an address first.", "Пока ничего не скопировано. Сначала скопируйте текст платежа или адрес.")
+            } else {
+                tr("What you copied is not an address, a card or a payment of Grin.", "Скопирован не адрес, не визитка и не платёж Grin.")
+            }.into());
+            commands.set_open(true);
+        }
+        // these are read in a conversation: the line says so
+        What::Ask | What::AskAnswer | What::GroupMessage => {
+            commands.set_text(text.into());
+            commands.set_open(true);
+        }
+        _ => {
+            commands.set_text(text.into());
+            pick_place(app, "paste");
+        }
+    }
+}
+
 /// The line of plain commands and the wallets on the rail.
 pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
@@ -307,6 +337,12 @@ pub(crate) fn wire_commands(app: &App) {
         crate::recognise::What::Address => 1,
         crate::recognise::What::PaymentText | crate::recognise::What::RequestReply => 2,
         _ => 0,
+    });
+    let weak = app.as_weak();
+    commands.on_pasted(move |text| {
+        if let Some(app) = weak.upgrade() {
+            pasted_in(&app, &text);
+        }
     });
     let weak = app.as_weak();
     commands.on_pick(move |id| {

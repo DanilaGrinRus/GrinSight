@@ -500,6 +500,26 @@ final class Session {
 
     // ----- the texts somebody gave
 
+    /// "Paste a text" pressed: what was copied opens at once. A text whose
+    /// reading signs or answers something waits in the window for "Next";
+    /// what is no text of Grin may be a password and is not shown.
+    func openCopied() async {
+        let text = Platform.pasted() ?? ""
+        note = ""
+        let (kind, pack) = Rules.recognise(text)
+        switch kind {
+        case .address, .card, .mailInvite: await open(text: text)
+        case .requestReply: sheet = .read(text)
+        case .payment:
+            if !pack.hasPrefix("GRINSIGHT-REQUEST-1:"), let read = try? await wallet.read(slate: pack, from: nil), read.stage == "I2" {
+                if sheet == nil { sheet = .read(text) }
+            } else if sheet == nil {
+                await open(text: text)
+            }
+        default: sheet = .read("")
+        }
+    }
+
     /// Reads a pasted text and opens the window it belongs to.
     func open(text: String) async {
         let (kind, pack) = Rules.recognise(text)

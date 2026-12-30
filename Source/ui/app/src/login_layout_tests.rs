@@ -794,14 +794,11 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     paint();
     assert_eq!(app.get_send_to(), 0);
     assert!(exists("To a contact: Ada · GlauxMail"));
-    button(&app, "Next")?.invoke_accessible_default_action();
-    paint();
     assert!(!exists("Confirm the reply automatically"));
     button(&app, "More options")?.invoke_accessible_default_action();
     paint();
     assert!(exists("Confirm the reply automatically"));
-    button(&app, "Back")?.invoke_accessible_default_action();
-    ElementHandle::find_by_element_id(&app, "SendSheet::send-back").next().checked()?.invoke_accessible_default_action();
+    button(&app, "Fewer options")?.invoke_accessible_default_action();
     g.set_enabled(false);
     paint();
     assert!(!exists("Confirm the reply automatically"));

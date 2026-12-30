@@ -83,8 +83,8 @@ struct SendView: View {
                     session.save("delivery", "tor")
                     fill()
                 }
-            } else { Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil) }
-            recipient.disabled(replacing != nil)
+            } else { Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil || sending) }
+            recipient.disabled(replacing != nil || sending)
             // the sum of a deal is paid as it was agreed on
             TextField(L("Amount, GRIN"), text: $typedAmount)
                 .textFieldStyle(.roundedBorder)
@@ -102,7 +102,7 @@ struct SendView: View {
             Toggle(L("Fee from amount"), isOn: $includesFee).disabled(usesMemo || start.deal != nil)
             if way == .contact && !overTor { Toggle(L("Confirm the reply automatically"), isOn: $confirmsItself) }
             if !model.concealed, let reserved = session.home.balance?.reservedText { Hint(L("In reserve: {} GRIN, held by unfinished payments.", reserved)) }
-            if let price, priced == form {
+            if let price, isPriced(form ?? textForm) {
                 Line(L("The recipient gets"), price.amountText + " GRIN")
                 Line(L("Network fee"), price.feeText + " GRIN")
                 Line(L("Total debit"), price.debitText + " GRIN", strong: true)
@@ -116,14 +116,23 @@ struct SendView: View {
             if way != .contact && replacing == nil && start.deal == nil { exchangeMemo }
             if !session.home.ready && !session.home.soon { Hint(Say.wait(session.home.wait)) }
             ErrorLine(text: error)
-            Button(sending ? L("Sending…") : L("Send")) { Task { await send() } }
-                .buttonStyle(.main)
-                .controlSize(.large)
-                .disabled(sending || price == nil || priced != form)
-                .keyboardShortcut(.defaultAction)
+            HStack {
+                if way != .byHand {
+                    Button(sending ? L("Sending…") : L("Send")) { Task { await send(form) } }
+                        .buttonStyle(.main)
+                        .disabled(sending || !isPriced(form))
+                        .keyboardShortcut(.defaultAction)
+                }
+                if replacing == nil {
+                    Button(L("Copy the Slatepack")) { Task { await send(textForm) } }
+                        .disabled(sending || !isPriced(textForm))
+                }
+            }
+            .controlSize(.large)
+            if replacing == nil && way != .byHand { Hint(L("A Slatepack is a text: pass it on in any chat, then paste the reply.")) }
         }
         .onAppear { fill() }
-        .task(id: Question(form: form, ready: session.home.ready, round: round)) { await ask() }
+        .task(id: Question(form: form ?? textForm, ready: session.home.ready, round: round)) { await ask() }
         .task(id: choosing) {
             guard choosing else { return picked = [] }
             do { coins = try await session.wallet.coins().list } catch { self.error = Say.error(error) }
@@ -212,16 +221,41 @@ struct SendView: View {
             .font(.system(.body, design: .monospaced))
     }
 
-    /// The whole form when it can be priced. The price belongs to exactly it.
-    private var form: Wallet.SendForm? {
-        guard let amount = try? Rules.amount(typed: typedAmount), let recipient = try? readRecipient() else { return nil }
+    /// The whole form when it can be priced.
+    private var form: Wallet.SendForm? { (try? readRecipient()).flatMap { form(to: $0) } }
+
+    /// The same payment as a text to pass on: to the one chosen, or to nobody by name.
+    private var textForm: Wallet.SendForm? { replacing == nil ? textRecipient.flatMap { form(to: $0) } : nil }
+
+    private var textRecipient: Wallet.Recipient? {
+        if way == .contact {
+            guard let contact = session.contact(contactKey) else { return .byHand(nil) }
+            return contact.leftAddress ? nil : .byHand(contact.address)
+        }
+        if typedAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .byHand(nil) }
+        return (try? addressToPay(typedAddress)).map { .byHand($0) }
+    }
+
+    /// The fee does not depend on whom the payment goes to: the price on the
+    /// screen belongs to every form that differs only in that.
+    private func isPriced(_ wanted: Wallet.SendForm?) -> Bool {
+        guard price != nil, var asked = priced, let wanted else { return false }
+        asked.recipient = wanted.recipient
+        asked.confirmsItself = wanted.confirmsItself
+        return asked == wanted
+    }
+
+    private func form(to recipient: Wallet.Recipient) -> Wallet.SendForm? {
+        guard let amount = try? Rules.amount(typed: typedAmount) else { return nil }
+        var toContact = false
+        if case .contact = recipient { toContact = true }
         let chosen = choosing ? coins.filter { picked.contains($0.commit) } : []
         if chosen.contains(where: \.kept) && !spendKept { return nil }
         // a sum with a MEMO goes exactly as typed or not at all
         if usesMemo && (includesFee || !Rules.isMemo(memo, of: typedAmount)) { return nil }
         return Wallet.SendForm(amount: amount, includesFee: includesFee, lowerToFit: !usesMemo && start.deal == nil, recipient: recipient,
                                inputs: chosen.map(\.commit).sorted(), spendKept: spendKept,
-                               confirmsItself: way == .contact && !overTor && confirmsItself)
+                               confirmsItself: toContact && confirmsItself)
     }
 
     private func readRecipient() throws -> Wallet.Recipient {
@@ -274,10 +308,10 @@ struct SendView: View {
     private func ask() async {
         // a price on the screen does not change under the owner's hand: a new
         // block is no reason, a refusal takes it away before asking
-        if price != nil, priced == form { return }
+        if isPriced(form ?? textForm) { return }
         price = nil
         priceNote = ""
-        guard let form else {
+        guard let form = form ?? textForm else {
             if !typedAmount.isEmpty {
                 do { _ = try Rules.amount(typed: typedAmount) } catch { priceNote = Say.error(error) }
             }
@@ -308,8 +342,8 @@ struct SendView: View {
         }
     }
 
-    private func send() async {
-        guard !sending, let form, let price, priced == form else { return }
+    private func send(_ wanted: Wallet.SendForm?) async {
+        guard !sending, let form = wanted, let price, isPriced(form) else { return }
         if case .address = form.recipient {
             if withoutTor {
                 error = L("You work without Tor, so the payment is not carried to the address by itself. Choose “By hand” and pass the text on, or a contact.")
@@ -317,6 +351,8 @@ struct SendView: View {
             }
         }
         let window = session.sheet?.id
+        // the person of this payment, whatever the window shows by the time it is made
+        let person = way == .contact ? session.contact(contactKey) : nil
         sending = true
         error = ""
         defer { sending = false }
@@ -338,8 +374,8 @@ struct SendView: View {
             await session.wallet.acknowledge(op: op)
         case .prepared(let op, let slate, let slateID, let tor):
             Troubles.command("payment", failed: false, now: Date())
-            if let deal = start.deal, fits(deal, form) { session.paid(deal, op: op) }
-            show(form, op: op, slate: slate, slateID: slateID, tor: tor, from: window)
+            if let deal = start.deal, fits(deal, form, person: person) { session.paid(deal, op: op) }
+            show(form, person: person, op: op, slate: slate, slateID: slateID, tor: tor, from: window)
             await session.wallet.acknowledge(op: op)
         }
         session.refresh()
@@ -352,13 +388,14 @@ struct SendView: View {
     }
 
     /// Another person chosen in this window is not the one of the deal.
-    private func fits(_ deal: Deal, _ form: Wallet.SendForm) -> Bool {
+    private func fits(_ deal: Deal, _ form: Wallet.SendForm, person: Contact?) -> Bool {
         guard form.amount.nano == deal.amount.nano else { return false }
-        if case .contact(let contact) = form.recipient, let expected = start.contact { return contact.key == expected || contact.linkedKey == expected }
+        // a text made for a person is judged by that person too
+        if let person, let expected = start.contact { return person.key == expected || person.linkedKey == expected }
         return true
     }
 
-    private func show(_ form: Wallet.SendForm, op: String, slate: String, slateID: String?, tor: Result<Void, HostError>?, from window: String?) {
+    private func show(_ form: Wallet.SendForm, person: Contact?, op: String, slate: String, slateID: String?, tor: Result<Void, HostError>?, from window: String?) {
         let answer = Session.PassOn.Answer.payment(op: op, slateID: slateID)
         switch form.recipient {
         case .contact(let contact):
@@ -367,9 +404,11 @@ struct SendView: View {
                 ? L("Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.", contact.name.text)
                 : L("Queued for {} via {}. Confirm the payment under Waiting for you once they reply.", contact.name.text, contact.isGlaux ? "GlauxMail" : "Nostr")
         case .byHand:
+            // locked or turned to another window meanwhile: nothing is put on the clipboard unasked
+            if session.sheet?.id == window { Platform.copy(slate) }
             session.turn(from: window, to: .passOn(Session.PassOn(
-                title: L("Pass on to the recipient"),
-                note: L("Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."),
+                title: L("Pass on to the recipient") + (person.map { " · " + $0.name.text } ?? ""),
+                note: L("The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."),
                 text: slate, answer: answer)))
         case .address:
             if case .success? = tor {

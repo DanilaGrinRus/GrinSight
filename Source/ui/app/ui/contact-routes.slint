@@ -28,6 +28,8 @@ export global ContactRoutes {
     }
     // The send sheet consumes this once, even if the key is no longer present.
     in-out property <string> pending-tor;
+    // the contact a text by hand was chosen for, on its way to "Send"
+    in-out property <string> pending-text;
     callback payment(string, bool);
     callback prefer(string, int);
     callback goblin();

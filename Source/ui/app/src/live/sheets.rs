@@ -485,6 +485,7 @@ pub(super) fn show_out(app: &App, title: &str, note: &str, out: &str, wants_repl
     app.set_out_text(out.into());
     app.set_out_wants_reply(wants_reply);
     app.set_out_needs_session(wants_reply);
+    app.set_out_copied(false);
     app.set_out_can_tor(false);
     app.set_out_can_resend(false);
     app.set_out_can_direct(false);
@@ -495,6 +496,21 @@ pub(super) fn show_out(app: &App, title: &str, note: &str, out: &str, wants_repl
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
     app.set_sheet(2);
+}
+
+/// The address a payment names is the one on file for the chosen contact; a
+/// contact without one is paid by a text that names none.
+fn reviewed_address(on_file: Option<&str>, named: &str) -> bool {
+    on_file.unwrap_or_default() == named
+}
+
+#[cfg(test)]
+#[test]
+fn a_contact_without_an_address_can_be_given_a_text() {
+    assert!(reviewed_address(None, "") && reviewed_address(Some("grin1a"), "grin1a"));
+    for (on_file, named) in [(Some("grin1a"), ""), (Some("grin1a"), "grin1b"), (None, "grin1a")] {
+        assert!(!reviewed_address(on_file, named));
+    }
 }
 
 pub(super) fn contact_send_params(amount: u64, contact: &str, auto_finalize: bool) -> Value {
@@ -652,13 +668,13 @@ pub(super) fn wire_sheets(app: &App) {
                 return Ok((params, Some((c.shown.clone(), saved.map(str::to_owned)))));
             }
             let typed_address = typed_address.trim();
-            if to == TO_ADDRESS && app.get_send_to() >= 0 {
+            if app.get_send_to() >= 0 {
                 // The old words may be in other hands: nothing goes to that address.
                 if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| contact_routes::left_address(f, c)) {
                     return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
                 }
                 let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
-                if reviewed != Some(typed_address) {
+                if !reviewed_address(reviewed, typed_address) {
                     return Err(tr("Reopen the contact and check both addresses.", "Откройте контакт заново и сверьте оба адреса."));
                 }
             }
@@ -666,7 +682,9 @@ pub(super) fn wire_sheets(app: &App) {
                 if to == TO_ADDRESS {
                     return Err(tr("Type the recipient's grin1… address", "Впишите адрес получателя grin1…"));
                 }
-                return Ok((json!({ "amount": value.to_string() }), None));
+                // a text made for a contact without an address still names them in the payments
+                let named = usize::try_from(app.get_send_to()).ok().and_then(|i| f.contacts.get(i)).map(|c| (c.shown.clone(), None));
+                return Ok((json!({ "amount": value.to_string() }), named));
             }
             if to == TO_ADDRESS && (app.global::<crate::ui::Settings>().get_by_hand() || !app.get_tor_on() || !f.onion) {
                 return Err(tr("Delivery to a grin1 address requires Tor. Choose a delivery method again.", "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."));
@@ -872,7 +890,8 @@ pub(super) fn wire_sheets(app: &App) {
                             }
                             app.set_out_can_tor(true);
                         } else {
-                            show_out(app, tr("Pass on to the recipient", "Передайте получателю"), tr("Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled.", "Отправьте этот текст получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ — вставьте ответ ниже. Деньги зарезервированы, пока платёж не попадёт в блок или вы его не отмените."), &slate, true);
+                            show_out(app, tr("Pass on to the recipient", "Передайте получателю"), tr("The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled.", "Текст скопирован. Отправьте его получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ, вставьте ответ ниже. Деньги зарезервированы, пока платёж не попадёт в блок или вы его не отмените."), &slate, true);
+                            app.set_out_copied(true);
                         }
                     }
                 }

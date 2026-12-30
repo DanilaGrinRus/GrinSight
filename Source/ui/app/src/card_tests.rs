@@ -2549,8 +2549,6 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         }
         element(&app, "SendSheet::route-hand")?.invoke_accessible_default_action();
         screen.paint(width);
-        button(&app, "Next")?.invoke_accessible_default_action();
-        screen.paint(width);
         assert!(element(&app, "SendSheet::flow-outputs").is_err());
         element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -2742,7 +2740,8 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
         screen.paint(width);
         // the person is known already: nothing stands between them and the amount
         element(&app, "SendSheet::send-amount-field")?;
-        button(&app, "Next: check")?;
+        element(&app, "SendSheet::send-check")?;
+        element(&app, "SendSheet::copy-slatepack")?;
         assert!(element(&app, "SendSheet::route-bar").is_err());
         element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
         screen.paint(width);

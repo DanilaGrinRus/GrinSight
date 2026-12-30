@@ -743,9 +743,6 @@ msgstr "Eigenen Startpunkt erstellen"
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
 msgstr "Achten Sie darauf, dass niemand den Bildschirm sieht. Wer die Wörter kennt, verfügt über das Geld."
 
-msgid "Make the Slatepack text"
-msgstr "Slatepack-Text erstellen"
-
 msgid "Many small outputs"
 msgstr "Viele kleine Ausgänge"
 
@@ -1244,8 +1241,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "Senden Sie diesen Text an den Empfänger auf die von Ihnen gewünschte Art und Weise. Er fügt ihn in seine Wallet ein und sendet eine Antwort zurück. Fügen Sie die Antwort unten ein."
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
-msgstr "Senden Sie diesen Text auf beliebigem Weg an den Empfänger. Er fügt ihn in seine Wallet ein und schickt eine Antwort — fügen Sie die Antwort unten ein. Das Geld ist reserviert, bis die Zahlung in einem Block ist oder abgebrochen wird."
+msgid "The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "Der Text ist kopiert. Senden Sie diesen Text auf beliebigem Weg an den Empfänger. Er fügt ihn in seine Wallet ein und schickt eine Antwort — fügen Sie die Antwort unten ein. Das Geld ist reserviert, bis die Zahlung in einem Block ist oder abgebrochen wird."
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -7708,9 +7705,6 @@ msgstr "Wählen Sie, was in die Datei kommt. Die Zahlungsadresse wird nicht gesi
 msgid "Whom"
 msgstr "Wem"
 
-msgid "How much"
-msgstr "Wie viel"
-
 msgid "over Tor, straight to that wallet"
 msgstr "über Tor, direkt an diese Wallet"
 
@@ -7738,9 +7732,6 @@ msgstr "Nach Ihrer Genehmigung kann die Zahlung nicht mehr abgebrochen werden. L
 msgid "· did not get through Tor: {}"
 msgstr "· nicht über Tor durchgekommen: {}"
 
-msgid "you pass the text on yourself"
-msgstr "Sie geben den Text selbst weiter"
-
 msgid "The reply"
 msgstr "Die Antwort"
 
@@ -7754,9 +7745,6 @@ msgstr "nein"
 msgid "yes"
 msgstr "ja"
 
-msgid "Next: check"
-msgstr "Weiter: prüfen"
-
 msgid "Every operation of this wallet"
 msgstr "Alle Vorgänge dieser Wallet"
 
@@ -7768,9 +7756,6 @@ msgstr "Optionen ändern"
 
 msgid "amount, GRIN"
 msgstr "Betrag, GRIN"
-
-msgid "By hand · Slatepack"
-msgstr "Von Hand · Slatepack"
 
 #. runtime
 msgid "Did not get through Tor"
@@ -10885,9 +10870,6 @@ msgstr "Das ist ein Zahlungstext. Er wird unter „Empfangen“ gelesen: Fügen 
 msgid "How it goes: to the address, over Tor. The wallet there must be open."
 msgstr "So kommt es an: an die Adresse, über Tor. Das Wallet dort muss geöffnet sein."
 
-msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
-msgstr "So kommt es an: von Hand. Sie geben den Zahlungstext selbst an den Empfänger weiter."
-
 msgid "Another way of delivery"
 msgstr "Anderer Zustellweg"
 
@@ -12376,11 +12358,8 @@ msgstr "Der Preis fällt auf"
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "Nach dem jetzigen Orderbuch, ohne Börsengebühren."
 
-msgid "Without an address: a Slatepack text"
-msgstr "Ohne Adresse: ein Slatepack-Text"
-
-msgid "You pass the text on yourself, in any chat, and paste the reply here."
-msgstr "Sie geben den Text selbst weiter, in einem beliebigen Chat, und fügen die Antwort hier ein."
+msgid "A Slatepack is a text: pass it on in any chat, then paste the reply."
+msgstr "Ein Slatepack ist ein Text: Geben Sie ihn in einem beliebigen Chat weiter und fügen Sie dann die Antwort ein."
 
 #. runtime
 msgid "Looking for your GRIN"
@@ -13145,3 +13124,14 @@ msgstr "Das Fenster wurde {} Min. nicht benutzt und ist gesperrt. Die Wallet arb
 
 msgid "Saved listings, {}. The relays have not answered yet."
 msgstr "Gespeicherte Anzeigen, {}. Die Relays haben noch nicht geantwortet."
+
+msgid "Copy the Slatepack"
+msgstr "Slatepack kopieren"
+
+#. runtime
+msgid "Nothing is copied yet. Copy a payment text or an address first."
+msgstr "Noch nichts kopiert. Kopieren Sie zuerst einen Zahlungstext oder eine Adresse."
+
+#. runtime
+msgid "What you copied is not an address, a card or a payment of Grin."
+msgstr "Das Kopierte ist keine Adresse, Karte oder Zahlung von Grin."

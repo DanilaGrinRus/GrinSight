@@ -286,6 +286,9 @@ export component TextBox inherits VerticalLayout {
     in property <bool> with-files: false;
     // the text to pass on can be shown as a QR code
     in property <bool> with-qr: false;
+    // the press that opened this text asked to copy it
+    in property <bool> copy-first: false;
+    init => { if root.copy-first && root.read-only && root.text != "" { root.copy-text(); } }
     property <bool> as-qr: false;
     property <string> file-note;
     property <[string]> files;

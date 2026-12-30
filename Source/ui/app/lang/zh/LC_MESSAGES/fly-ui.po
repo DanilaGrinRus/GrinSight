@@ -743,9 +743,6 @@ msgstr "创建自己的起点"
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
 msgstr "请确保没有人看到屏幕。知道这些词的人就能动用资金。"
 
-msgid "Make the Slatepack text"
-msgstr "生成 Slatepack 文本"
-
 msgid "Many small outputs"
 msgstr "许多小额输出"
 
@@ -1244,8 +1241,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "用任何方式把这段文本发给收款人。对方粘贴到自己的钱包后会发回回复 — 把回复粘贴到下面。"
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
-msgstr "用任何方式把这段文本发给收款人。对方粘贴到钱包后会发来回复，请把回复粘贴到下方。在付款进入区块或取消之前，资金会一直预留。"
+msgid "The text is copied. Send it to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "文本已复制。用任何方式把这段文本发给收款人。对方粘贴到钱包后会发来回复，请把回复粘贴到下方。在付款进入区块或取消之前，资金会一直预留。"
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -7708,9 +7705,6 @@ msgstr "选择要放进文件的内容。收款地址不会保存：助记词可
 msgid "Whom"
 msgstr "收款人"
 
-msgid "How much"
-msgstr "金额"
-
 msgid "over Tor, straight to that wallet"
 msgstr "通过 Tor 直接发到该钱包"
 
@@ -7738,9 +7732,6 @@ msgstr "批准后付款无法取消。在此之前请保持钱包解锁。"
 msgid "· did not get through Tor: {}"
 msgstr "· 未能通过 Tor：{}"
 
-msgid "you pass the text on yourself"
-msgstr "由您自己转交文本"
-
 msgid "The reply"
 msgstr "回复"
 
@@ -7754,9 +7745,6 @@ msgstr "否"
 msgid "yes"
 msgstr "是"
 
-msgid "Next: check"
-msgstr "下一步：核对"
-
 msgid "Every operation of this wallet"
 msgstr "此钱包的全部操作"
 
@@ -7768,9 +7756,6 @@ msgstr "更改选项"
 
 msgid "amount, GRIN"
 msgstr "金额，GRIN"
-
-msgid "By hand · Slatepack"
-msgstr "手动 · Slatepack"
 
 #. runtime
 msgid "Did not get through Tor"
@@ -10885,9 +10870,6 @@ msgstr "这是付款文本。它在“接收”中读取：请粘贴到那里。
 msgid "How it goes: to the address, over Tor. The wallet there must be open."
 msgstr "送达方式：通过 Tor 发往该地址。对方钱包必须处于打开状态。"
 
-msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
-msgstr "送达方式：手动。您需要自己把付款文本交给收款人。"
-
 msgid "Another way of delivery"
 msgstr "其他送达方式"
 
@@ -12376,11 +12358,8 @@ msgstr "价格将降至"
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "按当前订单簿计算，未计交易所费用。"
 
-msgid "Without an address: a Slatepack text"
-msgstr "无需地址：Slatepack 文本"
-
-msgid "You pass the text on yourself, in any chat, and paste the reply here."
-msgstr "您自己通过任意聊天发送文本，然后把回复粘贴到这里。"
+msgid "A Slatepack is a text: pass it on in any chat, then paste the reply."
+msgstr "Slatepack 是一段文本：通过任意聊天工具转发，然后粘贴回复。"
 
 #. runtime
 msgid "Looking for your GRIN"
@@ -13145,3 +13124,14 @@ msgstr "窗口已有 {} 分钟未使用，现已锁定。钱包继续工作。"
 
 msgid "Saved listings, {}. The relays have not answered yet."
 msgstr "已保存的信息（{}）。中继尚未响应。"
+
+msgid "Copy the Slatepack"
+msgstr "复制 Slatepack"
+
+#. runtime
+msgid "Nothing is copied yet. Copy a payment text or an address first."
+msgstr "还没有复制任何内容。请先复制付款文本或地址。"
+
+#. runtime
+msgid "What you copied is not an address, a card or a payment of Grin."
+msgstr "您复制的内容不是 Grin 的地址、名片或付款。"

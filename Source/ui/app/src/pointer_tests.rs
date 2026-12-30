@@ -278,8 +278,6 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     crate::live::wire_test_send_amounts(&app);
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
-    by_id(&app, "SendSheet::slatepack-way")?.invoke_accessible_default_action();
-    slint::platform::update_timers_and_animations();
     by_id(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh", "tr", "es"] {

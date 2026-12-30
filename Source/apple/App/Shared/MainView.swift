@@ -209,7 +209,7 @@ struct HomeView: View {
                     Button { session.sheet = .send(Session.SendStart()) } label: { Label(L("Send"), systemImage: "arrow.up.right") }
                         .buttonStyle(.main)
                     Button { session.sheet = .receive } label: { Label(L("Receive"), systemImage: "arrow.down.left") }
-                    Button { session.sheet = .read("") } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
+                    Button { Task { await session.openCopied() } } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
                 }
                 .controlSize(.large)
                 TroubleLine()

@@ -408,9 +408,6 @@ msgstr "Tor: платёж контакту или на адрес grin1 дост
 msgid "Tor is chosen, but delivery does not work now: payments go by hand."
 msgstr "Выбран Tor, но доставка сейчас не работает: платежи передаются вручную."
 
-msgid "Make the Slatepack text"
-msgstr "Сделать текст Slatepack"
-
 msgid "The password is twelve characters or longer."
 msgstr "В пароле двенадцать знаков или больше."
 
@@ -3758,9 +3755,6 @@ msgstr "Выберите, что положить в файл. Платёжны�
 msgid "Whom"
 msgstr "Кому"
 
-msgid "How much"
-msgstr "Сколько"
-
 msgid "over Tor, straight to that wallet"
 msgstr "через Tor, прямо в тот кошелёк"
 
@@ -3791,9 +3785,6 @@ msgstr "Когда вы подтвердите платёж, отменить е
 msgid "· did not get through Tor: {}"
 msgstr "· не дошли через Tor: {}"
 
-msgid "you pass the text on yourself"
-msgstr "текст передаёте сами"
-
 msgid "Amount"
 msgstr "Сумма"
 
@@ -3809,9 +3800,6 @@ msgstr "нет"
 msgid "yes"
 msgstr "да"
 
-msgid "Next: check"
-msgstr "Далее: проверка"
-
 msgid "Every operation of this wallet"
 msgstr "Все операции этого кошелька"
 
@@ -3823,9 +3811,6 @@ msgstr "Изменить параметры"
 
 msgid "amount, GRIN"
 msgstr "сумма, GRIN"
-
-msgid "By hand · Slatepack"
-msgstr "Вручную · Slatepack"
 
 msgid "Relays"
 msgstr "Релеи"
@@ -5516,9 +5501,6 @@ msgstr "Это текст платежа. Он читается в «Получ�
 msgid "How it goes: to the address, over Tor. The wallet there must be open."
 msgstr "Как дойдёт: на адрес, через Tor. Кошелёк по этому адресу должен быть открыт."
 
-msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
-msgstr "Как дойдёт: вручную. Вы сами передадите текст платежа получателю."
-
 msgid "Another way of delivery"
 msgstr "Другой способ доставки"
 
@@ -6410,11 +6392,8 @@ msgstr "Цена опустится до"
 msgid "By the order book as it stands now, before exchange fees."
 msgstr "По нынешнему стакану, без учёта комиссии биржи."
 
-msgid "Without an address: a Slatepack text"
-msgstr "Без адреса: текст Slatepack"
-
-msgid "You pass the text on yourself, in any chat, and paste the reply here."
-msgstr "Текст вы передаёте сами, в любом чате, а ответ вставляете сюда."
+msgid "A Slatepack is a text: pass it on in any chat, then paste the reply."
+msgstr "Slatepack — это текст: передайте его в любом чате и вставьте ответ."
 
 msgid "Looking for your GRIN"
 msgstr "Ищем ваши GRIN"
@@ -6844,3 +6823,6 @@ msgstr "Если окном не пользоваться, оно снова с�
 
 msgid "Saved listings, {}. The relays have not answered yet."
 msgstr "Сохранённые объявления, {}. Реле пока не ответили."
+
+msgid "Copy the Slatepack"
+msgstr "Скопировать Slatepack"
