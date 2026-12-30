@@ -19,6 +19,9 @@ fn recovery_extends(height: u64, hash: [u8; 32], first: &BlockHeader) -> bool {
     height.checked_add(1) == Some(first.height) && first.prev_hash.as_bytes() == hash
 }
 
+/// Pieces in a row nobody asked for, of any kind, before a node is left.
+const MAX_UNASKED: u32 = 64;
+
 impl Node {
     pub(super) fn survey_candidates(&self, now: Instant, wanted: usize) -> Vec<SocketAddr> {
         self.book.survey(&self.candidates, &self.route, now, wanted)
@@ -224,6 +227,7 @@ impl Node {
             self.book.failed(addr);
             if let Some(c) = self.candidate(addr) {
                 c.next_try = c.claim.pause(Instant::now());
+                c.doubted = true;
             }
         }
     }
@@ -239,13 +243,26 @@ impl Node {
                 continue;
             }
             match c.state {
-                Try::Idle => c.next_try = c.claim.pause(now),
+                Try::Idle => {
+                    c.next_try = c.claim.pause(now);
+                    c.doubted = true;
+                }
                 Try::Connected => expired.push(c.addr),
                 Try::Pending => {} // Already dialing. Evaluate after the handshake.
             }
         }
         for addr in expired {
             self.retire_header_source(addr, "no verified progress for the advertised work");
+        }
+    }
+
+    /// Note whether a block or a segment was one it had been asked for. Late
+    /// answers after a change of plans are few; a stream of others is a flood.
+    pub(super) fn note_piece(&mut self, addr: SocketAddr, asked: bool) {
+        let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) else { return };
+        link.unasked = if asked { 0 } else { link.unasked.saturating_add(1) };
+        if link.unasked > MAX_UNASKED {
+            self.leave(addr, false, "pieces nobody asked for");
         }
     }
 
@@ -461,6 +478,7 @@ impl Node {
             let ours = self.our_work();
             if let Some(c) = self.candidate(from) {
                 c.claim.advanced(ours, now);
+                c.doubted = false;
             }
         }
         let mut full = false;

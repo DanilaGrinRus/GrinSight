@@ -215,6 +215,8 @@ export component MeetSheet inherits Sheet {
 // One line for each who came by the owner's link, until the owner has seen it.
 export component NewcomerCard inherits Rectangle {
     in property <Newcomer> who;
+    // the first press asks, the second deletes
+    private property <bool> sure;
     // The conversation is opened by the page that shows it
     callback write(int);
     border-width: 1px; border-color: Theme.state-ok; border-radius: Theme.corner(12px); background: Theme.card;
@@ -231,7 +233,7 @@ export component NewcomerCard inherits Rectangle {
                 let at = Meet.index(root.who.key);
                 if at >= 0 { root.write(at); Meet.seen(root.who.key); }
             } }
-            newcomer-remove := Btn { size: BtnSize.S; kind: BtnKind.outline; text: @tr("Delete"); clicked => { Meet.remove(root.who.key); } }
+            newcomer-remove := Btn { size: BtnSize.S; kind: BtnKind.outline; text: root.sure ? @tr("Delete the contact “{}”?", root.who.name) : @tr("Delete"); clicked => { if root.sure { Meet.remove(root.who.key); } else { root.sure = true; } } }
         }
     }
 }

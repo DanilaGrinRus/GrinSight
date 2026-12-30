@@ -37,7 +37,10 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 let row = view.sends.iter().find(|s| &s.op == op);
                 let who = row.map_or_else(|| tr("Payment", "Платёж").into(), |row| payee(f, row));
                 let value = row.map_or(0, |s| s.amount);
-                Waiting { who: who.into(), what: sent_words(value, row.and_then(|row| row.delivery_until), now).into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
+                let what = if row.is_some_and(|row| row.state == "contested") {
+                    fill(tr("The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it.", "платёж на {} GRIN завершить нельзя: его монета уже потрачена, вероятно другой копией этого кошелька. Отмените его."), &[&amount(value)])
+                } else { sent_words(value, row.and_then(|row| row.delivery_until), now) };
+                Waiting { who: who.into(), what: what.into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
             }
             Wait::Locked { amount: value, session_expired, .. } => {
                 let what = if *session_expired {
@@ -91,7 +94,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
         })
         .collect();
     f.waits = waits;
-    app.set_waiting(model(rows));
+    publish(app.get_waiting(), rows, |rows| app.set_waiting(rows));
     now
 }
 

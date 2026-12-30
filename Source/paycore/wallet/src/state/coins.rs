@@ -376,7 +376,15 @@ impl State {
                 return Some(output.spent.is_some());
             }
         }
-        draft.bound_spent.map(|_| true)
+        if draft.bound_spent.is_some() { return Some(true); }
+        // Bound before the chain was begun anew, and the coin is one the search
+        // asks about or has found: it is the same coin, only no longer tied to its block.
+        self.outputs.get(&hex(&draft.commit))
+            .filter(|o| o.key_id == draft.key_id && o.value == draft.value && (o.old || o.spent == Some(super::chain::GONE)))
+            .map(|o| match o.spent {
+                Some(super::chain::GONE) => !self.old.as_ref().is_some_and(|search| search.next.is_some()),
+                spent => spent.is_some(),
+            })
     }
 
     /// The block by which the money of this record was in the chain, when

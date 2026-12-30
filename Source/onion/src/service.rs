@@ -49,7 +49,7 @@ use std::time::Duration;
 #[cfg(test)]
 use tokio::io::AsyncReadExt;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-use tokio::sync::{oneshot, Semaphore};
+use tokio::sync::{oneshot, Notify, Semaphore};
 use tokio::time::Instant;
 use tor_rtcompat::PreferredRuntime;
 
@@ -70,8 +70,12 @@ const MAX_REFUSALS: usize = 16;
 const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 /// Posts under way at once.
 const MAX_POSTS: usize = 4;
-/// Connections to the service served at once.
-const MAX_SERVED: usize = 8;
+/// Connections to the service served at once. A place costs little until a
+/// request has come whole; how many of those wait is `MAX_WAITING`.
+const MAX_SERVED: usize = 32;
+/// With every place taken, a newcomer gets the one of the connection that has
+/// kept its request back the longest, if it has done so for this long.
+const MAY_KEEP_BACK: Duration = Duration::from_secs(3);
 /// Connections over one Tor circuit; one more closes the circuit with all of
 /// them. A wallet sends up to `MAX_POSTS` payments over one, and one stranger
 /// must not take every place with a single circuit.
@@ -264,10 +268,45 @@ impl Shared {
     }
 }
 
-struct ConnectionSlots(Arc<Semaphore>);
+struct ConnectionSlots {
+    places: Arc<Semaphore>,
+    /// Connections whose request has not come whole, the longest first.
+    keeping_back: Mutex<VecDeque<(Instant, Arc<Notify>)>>,
+}
 impl Default for ConnectionSlots {
     fn default() -> Self {
-        Self(Arc::new(Semaphore::new(MAX_SERVED)))
+        Self { places: Arc::new(Semaphore::new(MAX_SERVED)), keeping_back: Mutex::default() }
+    }
+}
+
+impl ConnectionSlots {
+    fn await_request(&self, now: Instant) -> KeepingBack<'_> {
+        let leave = Arc::new(Notify::new());
+        held(&self.keeping_back).push_back((now, leave.clone()));
+        KeepingBack { slots: self, leave }
+    }
+
+    /// Ask the connection that has kept its request back the longest to leave.
+    fn make_room(&self, now: Instant) -> bool {
+        let mut waiting = held(&self.keeping_back);
+        if waiting.front().is_none_or(|(since, _)| now.saturating_duration_since(*since) < MAY_KEEP_BACK) {
+            return false;
+        }
+        waiting.pop_front().is_some_and(|(_, leave)| {
+            leave.notify_one();
+            true
+        })
+    }
+}
+
+/// A connection is on the list for as long as this lives.
+struct KeepingBack<'a> {
+    slots: &'a ConnectionSlots,
+    leave: Arc<Notify>,
+}
+impl Drop for KeepingBack<'_> {
+    fn drop(&mut self) {
+        held(&self.slots.keeping_back).retain(|(_, leave)| !Arc::ptr_eq(leave, &self.leave));
     }
 }
 
@@ -326,7 +365,17 @@ fn configured(cache: &Path, state: &Path, bridges: &str) -> Result<(TorClientCon
 
 async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &'static str> {
     let (config, within) = configured(cache, state, bridges)?;
-    match tokio::time::timeout(within, TorClient::builder().config(config).create_bootstrapped()).await {
+    // With the list of relays of an earlier run on the disk the library calls
+    // itself ready before it has opened a single connection. A Tor that is closed
+    // here must not look as if it were up: the wallet would never try another way.
+    let up = async {
+        let client = TorClient::builder().config(config).create_bootstrapped().await?;
+        while !client.bootstrap_status().ready_for_traffic() {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        Ok::<_, arti_client::Error>(client)
+    };
+    match tokio::time::timeout(within, up).await {
         Err(_) => Err("Tor took too long to come up"),
         Ok(Err(_)) => Err("Tor did not come up"),
         Ok(Ok(client)) => Ok(client),
@@ -389,10 +438,18 @@ async fn admit_connection<S>(
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
-    if let Ok(permit) = Arc::clone(&shared.served.0).try_acquire_owned() {
+    let free = Arc::clone(&shared.served.places).try_acquire_owned().ok();
+    if free.is_some() || shared.served.make_room(Instant::now()) {
         let shared = Arc::clone(shared);
         tokio::spawn(async move {
-            let _permit = permit;
+            let _permit = match free {
+                Some(permit) => permit,
+                // the place of the one that was told to leave
+                None => match tokio::time::timeout(BUSY_WITHIN, Arc::clone(&shared.served.places).acquire_owned()).await {
+                    Ok(Ok(permit)) => permit,
+                    _ => return,
+                },
+            };
             if let Ok(Some(stream)) = tokio::time::timeout(REQUEST_WITHIN, accept).await {
                 // However slowly the other side sends, the place is given back
                 let _ = tokio::time::timeout(CONNECTION_WITHIN, talk(&shared, stream)).await;
@@ -443,7 +500,19 @@ where
                 else { (Some(bad), http::method_of(&head).to_string()) }
             })
         };
-        let body = match tokio::time::timeout(REQUEST_WITHIN, read).await {
+        let place = shared.served.await_request(Instant::now());
+        let read = tokio::select! {
+            biased;
+            read = tokio::time::timeout(REQUEST_WITHIN, read) => read,
+            () = place.leave.notified() => {
+                if turn == 0 {
+                    count(|s| &mut s.silent);
+                }
+                return;
+            }
+        };
+        drop(place);
+        let body = match read {
             Ok(Ok(body)) => body,
             // a connection that says nothing: after a served request that is its ordinary end
             Ok(Err((None, _))) => {
@@ -545,7 +614,8 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
                 // "not launched" is also what a service says of itself
                 // before its first step; its end is the end of the requests
                 Some(Service::Bootstrapping | Service::Shutdown) => shared.set(Phase::Up, "the address is being announced in Tor"),
-                None => return "the onion service stopped",
+                // its publisher or its introduction points have ended for good
+                None | Some(Service::Broken) => return "the onion service stopped",
                 Some(_) => shared.set(Phase::Up, "the address cannot be reached through Tor now"),
             },
             request = requests.next() => match request {
@@ -740,7 +810,7 @@ mod tests {
                 admit_connection(&shared, std::future::ready(Some(ours))).await;
                 peers.push(peer);
             }
-            assert_eq!(shared.served.0.available_permits(), 0);
+            assert_eq!(shared.served.places.available_permits(), 0);
             let (mut peer, ours) = tokio::io::duplex(512);
             admit_connection(&shared, std::future::ready(Some(ours))).await;
             let mut answer = Vec::new();
@@ -775,10 +845,46 @@ mod tests {
             drop(stalled);
             drop(peers);
             tokio::time::timeout(Duration::from_secs(5), async {
-                while shared.served.0.available_permits() != MAX_SERVED {
+                while shared.served.places.available_permits() != MAX_SERVED {
                     tokio::task::yield_now().await;
                 }
             }).await.checked()?;
+            Ok(())
+        })
+    }
+
+    /// Strangers that open every place and say nothing do not shut out a payer;
+    /// a request that waits for the wallet keeps its place.
+    #[test]
+    fn a_payer_gets_the_place_of_a_silent_stranger() -> TestResult {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().checked()?;
+        runtime.block_on(async {
+            let shared = Arc::new(Shared::default());
+            let connect = async || {
+                let (peer, ours) = tokio::io::duplex(4096);
+                admit_connection(&shared, std::future::ready(Some(ours))).await;
+                peer
+            };
+            let asked = async |count: usize| tokio::time::timeout(Duration::from_secs(1), async {
+                while held(&shared.wallet).queued.len() != count { tokio::time::sleep(Duration::from_millis(5)).await; }
+            }).await.is_ok();
+            let request = http::request("wallet.onion", "a payment");
+            let mut first = connect().await;
+            first.write_all(&request).await.checked()?;
+            assert!(asked(1).await);
+            let mut strangers = Vec::new();
+            for _ in 1..MAX_SERVED { strangers.push(connect().await); }
+            assert_eq!(shared.served.places.available_permits(), 0);
+            tokio::time::sleep(MAY_KEEP_BACK).await;
+            let mut payer = connect().await;
+            payer.write_all(&request).await.checked()?;
+            assert!(asked(2).await, "the payer was not served");
+            assert_eq!(held(&shared.seen).busy, 0);
+            // the stranger that came first is the one that left
+            let mut nothing = Vec::new();
+            let oldest = strangers.first_mut().checked()?;
+            tokio::time::timeout(Duration::from_secs(1), oldest.read_to_end(&mut nothing)).await.checked()?.checked()?;
+            assert!(nothing.is_empty());
             Ok(())
         })
     }

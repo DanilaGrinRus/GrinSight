@@ -28,7 +28,8 @@ impl<T: Clone + 'static> Model for FeedModel<T> {
     }
 }
 
-fn publish<T: Clone + PartialEq + 'static>(old: ModelRc<T>, rows: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+/// A list that holds what it held keeps its rows on the screen as they are.
+pub(crate) fn publish<T: Clone + PartialEq + 'static>(old: ModelRc<T>, rows: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
     if rows.is_empty() && old.row_count() == 0 { return; }
     if old.as_any().downcast_ref::<FeedModel<T>>().is_some_and(|m| *m.rows.borrow() == rows) {
         return;

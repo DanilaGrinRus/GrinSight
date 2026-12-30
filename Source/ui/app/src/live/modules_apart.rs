@@ -68,7 +68,6 @@ shared_fields!(Board {
     last_btc: SharedString => get_last_btc, set_last_btc;
     last_at: SharedString => get_last_at, set_last_at;
     others: bool => get_others, set_others;
-    external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
     way: SharedString => get_way, set_way;
     board_search: SharedString => get_board_search, set_board_search;
@@ -456,7 +455,7 @@ fn forward(window: &ModulesApart) {
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
     view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
     view.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
-    view.on_book_sweep(|market, asset, buy, amount, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, amount, turn)));
+    view.on_book_sweep(|market, asset, buy, typed, money, own, price, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, typed, money, own, price, turn)));
     view.on_order_total(|price, quantity, asset| {
         with_main(|m| m.invoke_order_total(price, quantity, asset))
     });
@@ -1456,8 +1455,9 @@ mod tests {
         let count = |labels: &[&str]| labels.iter().map(|label| ElementHandle::find_by_accessible_label(&window, label)
             .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::Tab | i_slint_backend_testing::AccessibleRole::RadioButton)))
             .count()).sum::<usize>();
+        let cards = || ElementHandle::find_by_element_type_name(&window, "ListingCard").count();
         // every listing of the feed, and only the board: no exchange tab here
-        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(cards(), 3);
         assert_eq!(count(&["Exchange service", "Биржа"]), 0);
         let shoot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
             if let Some(dir) = std::env::var_os("GRINSIGHT_APART_SHOT") {
@@ -1470,11 +1470,11 @@ mod tests {
         shoot("board-window-feed")?;
         frames(6);
         shoot("board-window-columns")?;
-        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(cards(), 3);
         // a search narrows it in the window too
         m.set_category("sell".into());
         frames(6);
-        assert_eq!(count(&["Reply", "Откликнуться"]), 1);
+        assert_eq!(cards(), 1);
         shoot("board-window-sell")?;
         Ok(())
     }

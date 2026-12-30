@@ -223,6 +223,14 @@ fn the_client_asks_only_the_named_source_and_not_too_often() {
         };
         assert_eq!((client.phase, client.received() - before), (said, HEAD as u64));
     }
+    // refused for the branch the wallet stood on: not at once, and again later
+    client.refused.clear();
+    client.judged(digest, "point_other_branch", true, now);
+    client.next = None;
+    assert!(matches!(wait(&mut client, now, None, &[]), News::Nothing));
+    client.next = None;
+    let later = now.checked_add(CHAIN_VERDICT).unwrap();
+    assert!(matches!(wait(&mut client, later, None, &[]), News::File(..)));
     // taking the source away ends everything
     client.next = None;
     let _ = client.tick(&Route::Native, now, None, Vec::new());

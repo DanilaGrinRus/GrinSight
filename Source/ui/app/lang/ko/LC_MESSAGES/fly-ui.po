@@ -488,8 +488,8 @@ msgid "Decline"
 msgstr "거절"
 
 #. runtime
-msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "기본값은 릴리스 시작점입니다. 잠금을 해제한 뒤 상세 정보에서 첫 블록부터 검증을 선택하세요."
+msgid "Default: the release starting point."
+msgstr "기본값은 릴리스 시작점입니다."
 
 msgid "Delete"
 msgstr "삭제"
@@ -555,8 +555,8 @@ msgstr "결제에 쓰는 출력마다 수수료가 늘어납니다. 다른 프�
 msgid "Everything is hidden"
 msgstr "모두 숨겨져 있습니다"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "이 지갑이 컴퓨터에 저장하는 데이터는 모두 첫 번째 폴더에 있습니다. 복구 단어 24개는 평문으로 저장되지 않으며, 비밀번호 없이는 파일을 사용할 수 없습니다. 두 번째 폴더에는 지갑을 이전 사본으로 되돌리는 것을 방지하는 작은 파일이 있습니다."
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "이 지갑이 컴퓨터에 저장하는 데이터는 모두 첫 번째 폴더에 있습니다. 복구 단어는 평문으로 저장되지 않으며, 비밀번호 없이는 파일을 사용할 수 없습니다. 두 번째 폴더에는 지갑을 이전 사본으로 되돌리는 것을 방지하는 작은 파일이 있습니다."
 
 msgid "Find a contact"
 msgstr "연락처 찾기"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "이 주소로는 결제할 수 없습니다."
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "자동으로 다시 보냅니다. 연결을 확인하세요. 최근 결제에서 해당 결제를 열면 지금 바로 네트워크로 다시 보낼 수 있습니다. 이 네트워크에서 Tor가 막혀 있다면 Tor 브리지를 시도하거나 첫 화면에서 직접 전송을 허용하거나 Tor를 끄세요. 직접 전송하면 노드에 주소가 노출됩니다."
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
+msgstr "자동으로 다시 보냅니다. 연결을 확인하세요. 모든 결제에서 해당 결제를 열면 지금 바로 네트워크로 다시 보낼 수 있습니다. 이 네트워크에서 Tor가 막혀 있다면 Tor 브리지를 시도하거나 첫 화면에서 직접 전송을 허용하거나 Tor를 끄세요. 직접 전송하면 노드에 주소가 노출됩니다."
 
 msgid "Keep it reserved"
 msgstr "예약 유지"
@@ -1268,8 +1268,8 @@ msgstr "설정"
 msgid "Settings"
 msgstr "설정"
 
-msgid "Show the 24 words"
-msgstr "24 단어 보기"
+msgid "Show the recovery words"
+msgstr "복구 단어 보기"
 
 msgid "Show the Slatepack text"
 msgstr "Slatepack 텍스트 보기"
@@ -1601,11 +1601,11 @@ msgstr "{} GRIN 결제의 교환이 중단되었습니다. 새 교환을 시작�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "텍스트 검증에 실패했습니다. 다른 결제의 텍스트이거나 손상되었습니다."
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "지갑과 지갑에 저장된 모든 것이 이 컴퓨터에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "지갑과 지갑이 보관하는 모든 것이 이 컴퓨터에서 삭제됩니다. 그 후에는 복구 단어로만 돈을 되찾을 수 있습니다."
 
-msgid "My 24 words are written down and I can find them"
-msgstr "24개 단어를 적어 두었고 어디에 있는지 알고 있습니다"
+msgid "My recovery words are written down and I can find them"
+msgstr "복구 단어를 적어 두었고 어디 있는지 알고 있습니다"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2190,8 +2190,8 @@ msgstr "받을 금액"
 msgid "You sent {} GRIN"
 msgstr "{} GRIN을 보냈어요"
 
-msgid "Your 24 words"
-msgstr "내 24개 단어"
+msgid "Your recovery words"
+msgstr "복구 단어"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "내 주소입니다. Tor로 이 주소에 보낸 결제는 지갑이 열려 있는 동안 자동으로 도착합니다. 보내는 사람은 결제 증명을 위해 이 주소를 적을 수도 있습니다."
@@ -3054,8 +3054,8 @@ msgstr "연락처를 편집하여 이전 GlauxMail 초대장을 교체하세요.
 msgid "Update invitation"
 msgstr "초대장 갱신"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "저장된 결제 응답의 전달 기한이 지났습니다. 최근 거래에서 해당 결제를 확인하세요."
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "저장된 결제 응답의 전달 기한이 지났습니다. 모든 결제에서 해당 결제를 확인하세요."
 
 #. runtime
 msgid "Use at least twelve characters for the new password."
@@ -3801,8 +3801,8 @@ msgstr "공통 결제 릴레이와 Tor 없이 결제할 수 있는 권한을 확
 msgid "Connection is taking a while"
 msgstr "연결에 시간이 오래 걸림"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "자동 모드로 Tor 브리지를 시도하세요. 동기화가 무엇을 기다리고 있는지 세부 정보에서 확인할 수 있습니다."
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "연결을 열어 Tor 브리지를 시도하세요. 세부 정보를 열면 동기화가 무엇을 기다리는지 볼 수 있습니다."
 
 #. runtime
 msgid "Outgoing"
@@ -3902,8 +3902,8 @@ msgstr "이 컴퓨터용 비밀번호"
 msgid "Password for this phone"
 msgstr "이 휴대폰용 비밀번호"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "지갑과 지갑에 저장된 모든 것이 이 휴대폰에서 삭제됩니다. 이후에는 24개 단어로만 돈을 되찾을 수 있습니다."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "지갑과 지갑이 보관하는 모든 것이 이 휴대전화에서 삭제됩니다. 그 후에는 복구 단어로만 돈을 되찾을 수 있습니다."
 
 #. runtime
 msgid "Select spendable outputs."
@@ -4503,9 +4503,6 @@ msgstr "주문 결과를 알 수 없음"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
 
-msgid "Others, from other apps"
-msgstr "다른 앱의 게시글"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "주문 일부 체결"
@@ -4831,12 +4828,6 @@ msgstr "주문. 가격 한도를 정합니다. 시장가 주문은 없습니다.
 
 msgid "Place (optional)"
 msgstr "장소(선택 사항)"
-
-msgid "Place: any"
-msgstr "장소: 모두"
-
-msgid "Place: {}"
-msgstr "장소: {}"
 
 msgid "Price"
 msgstr "가격"
@@ -5188,8 +5179,8 @@ msgstr "구분"
 msgid "Sum"
 msgstr "누적"
 
-msgid "Tap a price to put it into the order."
-msgstr "가격을 누르면 주문에 입력됩니다."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "행을 누르면 해당 가격과 수량이 주문에 입력됩니다."
 
 msgid "The order book has not been read yet."
 msgstr "호가창을 아직 불러오지 않았습니다."
@@ -5400,8 +5391,8 @@ msgstr "{} GRIN을 받았습니다"
 msgid "Automatic reply · {} GRIN"
 msgstr "자동 응답 · {} GRIN"
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "메시지와 연락처 카드에서 쓰는 이름(npub)입니다. 24개 단어로는 복원되지 않습니다. 다른 지갑에서 계속 쓰려면 그곳으로 옮기세요. 돈을 옮기지는 못하지만, 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다."
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "메시지와 연락처 카드에서 쓰는 이름(npub)입니다. 복구 단어로는 복원되지 않습니다. 다른 지갑에서 계속 쓰려면 그곳으로 옮기세요. 돈을 옮기지는 못하지만, 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다."
 
 msgid "Show the message key"
 msgstr "메시지 키 보기"
@@ -5876,8 +5867,8 @@ msgstr "OrkoSwap을 통한 교환"
 msgid "Settings and safety"
 msgstr "설정과 보안"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "설정에는 화면, 보안, 결제, 복구, 업데이트가 있습니다. 24개 단어는 오프라인에 보관하세요. 돈을 되찾는 유일한 방법입니다. 지갑은 복구할 때만 이 단어를 묻습니다."
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "설정에는 화면, 보안, 결제, 복구, 업데이트가 있습니다. 복구 단어는 오프라인에 보관하세요. 돈을 되찾는 유일한 방법입니다. 지갑은 첫 입금 전에 일부를, 복원할 때 전부를 묻습니다."
 
 msgid "Technical details"
 msgstr "기술 정보"
@@ -6019,8 +6010,8 @@ msgstr "다른 지갑에서 키 가져오기"
 msgid "Save the contact book…"
 msgstr "연락처 목록 저장…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "다른 지갑에서: 「설정」 → 「복구」 → 「메시지 키」 → 「다른 지갑에서 키 가져오기」. 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있지만, 자금은 옮기지 못합니다."
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "다른 지갑에서 메시지 키 페이지를 열고 다른 지갑의 키 가져오기를 선택하세요. 이 키를 가진 사람은 당신의 이름으로 메시지를 읽고 쓸 수 있지만 돈은 옮길 수 없습니다."
 
 #. runtime
 msgid "Line {}: the address is of the other network"
@@ -6040,9 +6031,6 @@ msgstr "코인베이스 성숙 확인에는 블록 {} 이전의 헤더가 필요
 
 msgid "Which service, in short"
 msgstr "어떤 서비스인지 짧게"
-
-msgid "Show in full"
-msgstr "전체 보기"
 
 msgid "What you want to buy, in short"
 msgstr "사고 싶은 것을 짧게"
@@ -6073,9 +6061,6 @@ msgstr "판매하는 것을 짧게"
 
 msgid "Which job, in short"
 msgstr "어떤 일인지 짧게"
-
-msgid "Fold"
-msgstr "접기"
 
 msgid "via Tor"
 msgstr "Tor 경유"
@@ -7670,8 +7655,8 @@ msgstr "지갑에 보이지 않는 돈 찾기"
 msgid "Nostr servers for messages, payments and the board"
 msgstr "메시지, 결제, 게시판용 Nostr 서버"
 
-msgid "password, the 24 words and the backup"
-msgstr "비밀번호, 24개 단어, 백업"
+msgid "password, the recovery words and the backup"
+msgstr "비밀번호, 복구 단어, 백업"
 
 msgid "the classifieds"
 msgstr "게시판"
@@ -7709,14 +7694,14 @@ msgstr "Nostr 릴레이가 응답하지 않음"
 msgid "Card"
 msgstr "명함"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "24개 단어로 코인과 결제 주소를 되찾을 수 있습니다. 단어로 되찾을 수 없는 것은 파일로 저장할 수 있습니다."
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "복구 단어로 코인과 결제 주소를 되찾을 수 있습니다. 단어로 되찾을 수 없는 것은 파일로 저장할 수 있습니다."
 
 msgid "Backup…"
 msgstr "백업…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "파일에 넣을 것을 고르세요. 결제 주소는 저장하지 않습니다: 24개 단어로 되찾을 수 있습니다."
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "파일에 넣을 것을 고르세요. 결제 주소는 저장하지 않습니다: 복구 단어로 되찾을 수 있습니다."
 
 msgid "Whom"
 msgstr "받는 사람"
@@ -12917,8 +12902,8 @@ msgstr "자동"
 msgid "With a password"
 msgstr "비밀번호로"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "폴더를 한 번만 선택하세요. 지갑이 연락처, 메시지, 기록의 최신 사본을 스스로 보관합니다. 24개 단어로 열리며 다른 비밀번호는 필요 없습니다."
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "폴더를 한 번만 선택하세요. 지갑이 연락처, 메시지, 기록의 최신 사본을 스스로 보관합니다. 복구 단어로 열리며 다른 비밀번호는 필요 없습니다."
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "이 파일과 단어를 모두 가진 사람은 메시지도 읽을 수 있습니다. 따로 보관하세요."
@@ -13047,8 +13032,8 @@ msgstr "{} / {} MB"
 msgid "Keep your contacts safe"
 msgstr "연락처를 안전하게 보관하세요"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "24개 단어는 돈을 되찾아 주지만 연락처와 메시지는 아닙니다. 폴더를 한 번 선택하면 지갑이 스스로 사본을 보관합니다."
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "복구 단어는 돈을 되찾아 주지만 연락처와 메시지는 아닙니다. 폴더를 한 번 선택하면 지갑이 스스로 사본을 보관합니다."
 
 msgid "Not needed"
 msgstr "필요 없음"
@@ -13091,3 +13076,48 @@ msgstr "지갑은 이 결제를 자동으로 보내지 않습니다. 이전에 �
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "보내려면 한 번 더 누르세요. 받는 사람이 이 결제나 다른 결제로 이미 이 돈을 받았다면 두 번 받게 됩니다."
+
+msgid "Put into the order"
+msgstr "주문에 입력"
+
+msgid "By the order book"
+msgstr "호가창 기준"
+
+msgid "At my price"
+msgstr "내 가격 기준"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "마지막 코인은 처음 코인보다 훨씬 불리한 가격에 거래됩니다."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "주문 자체에는 {}이(가) 필요합니다. 전량이 이 중 가장 높은 가격으로 계산됩니다."
+
+msgid "Deal"
+msgstr "거래 방식"
+
+msgid "Category"
+msgstr "분류"
+
+msgid "Board settings"
+msgstr "게시판 설정"
+
+msgid "Only listings from other apps"
+msgstr "다른 앱의 게시물만"
+
+msgid "Show: {}"
+msgstr "보기: {}"
+
+#. runtime
+msgid "Press the same button once more to do it."
+msgstr "실행하려면 같은 버튼을 한 번 더 누르세요."
+
+#. runtime
+msgid "Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data."
+msgstr "GrinSight를 닫고 이 파일을 현재 버전의 폴더 위에 풀어 주세요. 폴더를 삭제하지 마세요. 지갑은 usr/lib/grinsight-wallet/data에 있습니다."
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "이름, 비밀번호, 2FA 코드를 확인하세요."
+
+#. runtime
+msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
+msgstr "{} GRIN 결제를 완료할 수 없습니다. 이 코인은 이미 사용되었으며, 아마 이 지갑의 다른 사본에서 사용한 것입니다. 취소하세요."

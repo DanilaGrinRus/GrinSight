@@ -1,5 +1,5 @@
 use super::{
-    client, hex32, json, spawn, unix_now, App, CallError, Client, ComponentHandle, Value, QUICK,
+    client, hex32, json, publish, spawn, unix_now, App, CallError, Client, ComponentHandle, Value, QUICK,
 };
 use crate::ui::{
     BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
@@ -17,6 +17,8 @@ use zeroize::Zeroizing;
 
 mod exchange_refresh;
 mod exchange_view;
+#[cfg(any(test, feature = "qa-tools"))]
+pub(crate) use exchange_view::sweep_shown;
 mod icons;
 mod view;
 
@@ -152,7 +154,8 @@ fn listing(value: &Value) -> Option<Listing> {
     for tag in tags.into_iter().flatten().take(8).filter_map(Value::as_str) {
         let tag = foreign_line(tag, 32).text;
         // this one is added to every listing by the board itself
-        if tag != "grinsight" { own_tags.extend(canonical_tag(&tag)); }
+        // and the place has a field of its own
+        if tag != "grinsight" && tag != place_tag { own_tags.extend(canonical_tag(&tag)); }
         // Search matches tags with or without the leading #.
         search.push_str(&format!(" {tag} #{tag}"));
     }
@@ -227,6 +230,7 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "exchange_order_precision" => "order_precision",
         CallError::Rpc { name, .. } if name == "exchange_order_funds" => "order_funds",
         CallError::Rpc { name, .. } if name == "exchange_order_unavailable" => "order_unavailable",
+        CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" || name == "exchange_withdraw_minimum" => "invalid",
         CallError::Rpc { .. } => "refused",
         _ => "unavailable",
     }
@@ -323,7 +327,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     super::notices::publication(app);
     if !enabled {
         m.set_reply_notice("".into());
-        m.set_external_count(-1);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
         m.set_bookmarks(model(Vec::new()));
@@ -557,21 +560,17 @@ fn load_feed(app: &App) {
             }
             if let Ok(items) = reply {
                 if tab == 3 {
-                    m.set_bookmarks(model(items));
+                    publish(m.get_bookmarks(), items, |rows| m.set_bookmarks(rows));
                 } else if tab == 4 {
-                    m.set_dialogs(model(items));
+                    publish(m.get_dialogs(), items, |rows| m.set_dialogs(rows));
                 } else if tab == 2 {
-                    m.set_personal(model(items));
+                    // the marks first: a row that differs only by them is not a new one
+                    let items: Vec<_> = items.into_iter().map(|row| Listing { marked_sold: super::deals::is_sold(&row.id), ..row }).collect();
+                    publish(m.get_personal(), items, |rows| m.set_personal(rows));
                     super::deals::show_sold(&m);
                 } else {
                     let feed: Vec<_> = items.into_iter().filter(|row| !row.archived).collect();
-                    if others {
-                        m.set_external_count(
-                            i32::try_from(feed.iter().filter(|row| row.external).count())
-                                .unwrap_or_default(),
-                        );
-                    }
-                    m.set_feed(model(feed));
+                    publish(m.get_feed(), feed, |rows| m.set_feed(rows));
                     super::deals::show_searches(&m);
                     super::address_book::refresh(app);
                 }
@@ -1088,7 +1087,6 @@ pub(super) fn clear(app: &App) {
     m.set_publication_token("".into());
     m.set_tab(0);
     m.set_others(false);
-    m.set_external_count(-1);
     m.set_category("".into());
     m.set_way("".into());
     m.set_board_search("".into());
@@ -1763,6 +1761,7 @@ fn safe_exchange_error(code: &str) -> &'static str {
         "outcome_unknown" => "outcome_unknown",
         "busy" => "busy",
         "rejected" => "rejected",
+        "invalid" => "invalid",
         _ => "refused",
     }
 }
@@ -1991,19 +1990,21 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             let Some((base, quote)) = market.split_once('-') else {
                 return;
             };
+            let (price, quantity) = (fly_ui_rules::market::plain(b), fly_ui_rules::market::plain(c));
             if market != m.get_market_name().as_str()
                 || safe_asset(base).is_none()
                 || safe_asset(quote).is_none()
                 || !matches!(side, "sell" | "buy")
-                || safe_decimal(b).is_none()
-                || safe_decimal(c).is_none()
+                || safe_decimal(&price).is_none()
+                || safe_decimal(&quantity).is_none()
             {
-                m.set_exchange_error("invalid".into());
+                // beside the form, where the next reading does not wipe it
+                m.set_order_error("invalid".into());
                 return;
             }
             (
                 "host.exchange.order_prepare",
-                json!({ "market": market, "side": side, "price": b, "quantity": c }),
+                json!({ "market": market, "side": side, "price": price, "quantity": quantity }),
             )
         }
         "order_confirm" if m.get_can_confirm_order() => ("host.exchange.order_confirm", json!({"draft_id":a})),
@@ -2319,7 +2320,7 @@ fn wire_exchange(app: &App) {
         }
     });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
-    m.on_book_sweep(|market, asset, buy, amount, _| exchange_view::book_sweep(&market, &asset, buy, &amount));
+    m.on_book_sweep(|market, asset, buy, typed, money, own, price, _| exchange_view::book_sweep(&market, &asset, buy, &typed, money, own.then_some(price.as_str())));
     m.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     m.on_order_total(|price, quantity, asset| {
         view::order_total(&price, &quantity, &asset).into()

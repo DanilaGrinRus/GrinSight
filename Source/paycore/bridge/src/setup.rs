@@ -32,6 +32,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             publish_wait: BTreeMap::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
+            reply_wait: BTreeMap::new(),
             last_message_attempt: None,
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,

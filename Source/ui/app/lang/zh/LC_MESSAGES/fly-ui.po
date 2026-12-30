@@ -488,8 +488,8 @@ msgid "Decline"
 msgstr "拒绝"
 
 #. runtime
-msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "默认使用版本起点。解锁后，可在详情中选择从首个区块开始验证。"
+msgid "Default: the release starting point."
+msgstr "默认使用版本起点。"
 
 msgid "Delete"
 msgstr "删除"
@@ -555,8 +555,8 @@ msgstr "付款花费的输出越多，手续费越高。在其他程序中用恢
 msgid "Everything is hidden"
 msgstr "全部已隐藏"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "钱包在此电脑上保存的所有数据都位于第一个文件夹。24 个恢复词不会以明文保存在那里，没有密码就无法使用这些文件。第二个文件夹存有一个小文件，用来防止钱包回退到旧副本。"
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "钱包在此电脑上保存的所有数据都位于第一个文件夹。助记词不会以明文保存在那里，没有密码就无法使用这些文件。第二个文件夹存有一个小文件，用来防止钱包回退到旧副本。"
 
 msgid "Find a contact"
 msgstr "查找联系人"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "无法向其付款。"
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "钱包会自动重发。请检查连接。在“最近的交易”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥、在首屏选项中允许直接发送，或关闭 Tor。直接发送时，节点能看到您的地址。"
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
+msgstr "钱包会自动重发。请检查连接。在“所有付款”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥、在首屏选项中允许直接发送，或关闭 Tor。直接发送时，节点能看到您的地址。"
 
 msgid "Keep it reserved"
 msgstr "保持预留"
@@ -1268,8 +1268,8 @@ msgstr "设置"
 msgid "Settings"
 msgstr "设置"
 
-msgid "Show the 24 words"
-msgstr "显示 24 个词"
+msgid "Show the recovery words"
+msgstr "显示助记词"
 
 msgid "Show the Slatepack text"
 msgstr "显示 Slatepack 文本"
@@ -1601,11 +1601,11 @@ msgstr "{} GRIN 付款的交换中断了。开始新的交换前请检查这笔�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "文本验证失败，可能属于另一笔付款，或文本已损坏。"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "钱包及其保存的所有数据都将从这台电脑上删除。之后只有您的 24 个词能找回资金。"
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "钱包及其保存的所有内容将从此电脑中删除。之后只有您的助记词才能找回资金。"
 
-msgid "My 24 words are written down and I can find them"
-msgstr "我的 24 个词已经写下，并且我知道放在哪里"
+msgid "My recovery words are written down and I can find them"
+msgstr "我已写下助记词，并且知道放在哪里"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2190,8 +2190,8 @@ msgstr "您将收到"
 msgid "You sent {} GRIN"
 msgstr "您发送了 {} GRIN"
 
-msgid "Your 24 words"
-msgstr "您的 24 个词"
+msgid "Your recovery words"
+msgstr "您的助记词"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "这是您的地址。经由 Tor 发到这里的付款会在钱包打开时自动到账；发送方也可以填写它以获得付款证明。"
@@ -3054,8 +3054,8 @@ msgstr "编辑此联系人以替换其旧版 GlauxMail 邀请。"
 msgid "Update invitation"
 msgstr "更新邀请"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "已保存的付款回复已超过送达期限。请在最近交易中查看这笔付款。"
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "已保存的付款回复已超过送达期限。请在“所有付款”中查看这笔付款。"
 
 #. runtime
 msgid "Use at least twelve characters for the new password."
@@ -3801,8 +3801,8 @@ msgstr "请检查双方共用的付款中继，以及是否允许不通过 Tor �
 msgid "Connection is taking a while"
 msgstr "连接耗时较长"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "使用“自动”尝试 Tor 网桥。打开“详情”查看同步正在等待什么。"
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "打开“连接”尝试 Tor 网桥。打开“详情”查看同步正在等待什么。"
 
 #. runtime
 msgid "Outgoing"
@@ -3902,8 +3902,8 @@ msgstr "这台电脑的密码"
 msgid "Password for this phone"
 msgstr "这部手机的密码"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "钱包及其保存的所有数据都将从这部手机上删除。之后只有您的 24 个词能找回资金。"
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "钱包及其保存的所有内容将从此手机中删除。之后只有您的助记词才能找回资金。"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -4494,21 +4494,18 @@ msgstr "过去 24 小时无成交"
 
 #. runtime
 msgid "Order in progress"
-msgstr "委托正在执行"
+msgstr "订单正在执行"
 
 #. runtime
 msgid "Order outcome is unknown"
-msgstr "委托结果未知"
+msgstr "订单结果未知"
 
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
 
-msgid "Others, from other apps"
-msgstr "其他应用的公告"
-
 #. runtime
 msgid "Partially filled order"
-msgstr "委托部分成交"
+msgstr "订单部分成交"
 
 msgid "Place"
 msgstr "地点"
@@ -4597,7 +4594,7 @@ msgid "The listing was not accepted."
 msgstr "公告未被接受。"
 
 msgid "The order outcome is unknown."
-msgstr "委托结果未知。"
+msgstr "订单结果未知。"
 
 msgid "The other person will see your computer's IP address and port. Valid for 1 day."
 msgstr "对方将看到您计算机的 IP 地址和端口。邀请有效期为 1 天。"
@@ -4662,7 +4659,7 @@ msgstr "我们星期五能见面吗？"
 
 #. runtime
 msgid "Checking order outcome"
-msgstr "正在检查委托结果"
+msgstr "正在检查订单结果"
 
 #. runtime
 msgid "Moscow"
@@ -4831,12 +4828,6 @@ msgstr "订单。设置限价。不支持市价单。"
 
 msgid "Place (optional)"
 msgstr "地点（可选）"
-
-msgid "Place: any"
-msgstr "地点：任意"
-
-msgid "Place: {}"
-msgstr "地点：{}"
 
 msgid "Price"
 msgstr "价格"
@@ -5188,8 +5179,8 @@ msgstr "方向"
 msgid "Sum"
 msgstr "累计"
 
-msgid "Tap a price to put it into the order."
-msgstr "点击价格可填入委托。"
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "点击某一行，即可将其价格和数量填入订单。"
 
 msgid "The order book has not been read yet."
 msgstr "尚未读取订单簿。"
@@ -5235,13 +5226,13 @@ msgid "Withdraw funds"
 msgstr "提现"
 
 msgid "Cancel the order"
-msgstr "撤销委托"
+msgstr "撤销订单"
 
 msgid "Change the order"
-msgstr "修改委托"
+msgstr "修改订单"
 
 msgid "Check the order"
-msgstr "请核对委托"
+msgstr "请核对订单"
 
 msgid "Check the price and the quantity: the exchange takes fewer digits."
 msgstr "请检查价格和数量：交易所接受的小数位更少。"
@@ -5250,34 +5241,34 @@ msgid "My trades"
 msgstr "我的成交"
 
 msgid "No open orders."
-msgstr "没有未成交委托。"
+msgstr "没有未成交订单。"
 
 msgid "No trades yet."
 msgstr "暂无成交。"
 
 msgid "Not enough free funds at the exchange for this order."
-msgstr "交易所的可用资金不足以下此委托。"
+msgstr "交易所的可用资金不足以下此订单。"
 
 msgid "Orders are unavailable right now."
-msgstr "当前无法下委托。"
+msgstr "当前无法下订单。"
 
 msgid "Place the order"
-msgstr "提交委托"
+msgstr "提交订单"
 
 msgid "Reach the exchange without Tor"
 msgstr "不经 Tor 访问交易所"
 
 msgid "Reading your orders…"
-msgstr "正在读取您的委托…"
+msgstr "正在读取您的订单…"
 
 msgid "Reading your trades…"
 msgstr "正在读取您的成交…"
 
 msgid "Sign in to place orders."
-msgstr "登录后才能下委托。"
+msgstr "登录后才能下订单。"
 
 msgid "Sign in to see your orders."
-msgstr "登录后才能查看您的委托。"
+msgstr "登录后才能查看您的订单。"
 
 msgid "Taken from the free funds"
 msgstr "将占用可用资金"
@@ -5289,10 +5280,10 @@ msgid "The exchange refused the request."
 msgstr "交易所拒绝了请求。"
 
 msgid "The order is placed."
-msgstr "委托已提交。"
+msgstr "订单已提交。"
 
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
-msgstr "委托只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
+msgstr "订单只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
 
 msgid "Check order status"
 msgstr "检查订单状态"
@@ -5319,7 +5310,7 @@ msgid "Waiting for the unsigned offer to expire"
 msgstr "等待未签名的报价到期"
 
 msgid "The order was not sent."
-msgstr "委托未发送。"
+msgstr "订单未发送。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "立即成交：{} GRIN。"
@@ -5400,8 +5391,8 @@ msgstr "您收到了 {} GRIN"
 msgid "Automatic reply · {} GRIN"
 msgstr "自动回复 · {} GRIN"
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "这是您在消息和名片中的名字（npub）。24 个单词无法恢复它：要在另一个钱包中继续使用，请把它转移过去。它不能转移资金，但拥有它的人可以以您的身份读写消息。"
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "这是您在消息和名片中的名字（npub）。助记词无法恢复它：要在另一个钱包中继续使用，请把它转移过去。它不能转移资金，但拥有它的人可以以您的身份读写消息。"
 
 msgid "Show the message key"
 msgstr "显示消息密钥"
@@ -5876,8 +5867,8 @@ msgstr "通过 OrkoSwap 兑换"
 msgid "Settings and safety"
 msgstr "设置与安全"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "“设置”包含外观、安全、付款、恢复和更新。请离线保存 24 个单词：它们是找回资金的唯一途径。钱包只会在恢复时要求输入它们。"
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "“设置”包含外观、安全、付款、恢复和更新。请离线保存 助记词：它们是找回资金的唯一途径。钱包会在首次收款前询问其中几个，恢复时询问全部。"
 
 msgid "Technical details"
 msgstr "技术详情"
@@ -6019,8 +6010,8 @@ msgstr "从另一个钱包带来密钥"
 msgid "Save the contact book…"
 msgstr "保存联系人簿…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "在另一个钱包中：“设置” → “恢复” → “消息密钥” → “从另一个钱包带来密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "在另一个钱包中打开消息密钥页面，并选择从其他钱包导入密钥。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
 
 #. runtime
 msgid "Line {}: the address is of the other network"
@@ -6040,9 +6031,6 @@ msgstr "确认 coinbase 成熟需要区块 {} 或更早的区块头。请再等�
 
 msgid "Which service, in short"
 msgstr "什么服务，简短说明"
-
-msgid "Show in full"
-msgstr "显示全文"
 
 msgid "What you want to buy, in short"
 msgstr "想买什么，简短说明"
@@ -6073,9 +6061,6 @@ msgstr "卖什么，简短说明"
 
 msgid "Which job, in short"
 msgstr "什么工作，简短说明"
-
-msgid "Fold"
-msgstr "收起"
 
 msgid "via Tor"
 msgstr "经由 Tor"
@@ -7670,8 +7655,8 @@ msgstr "查找钱包没有显示的资金"
 msgid "Nostr servers for messages, payments and the board"
 msgstr "用于消息、付款和公告板的 Nostr 服务器"
 
-msgid "password, the 24 words and the backup"
-msgstr "密码、24 个助记词和备份"
+msgid "password, the recovery words and the backup"
+msgstr "密码、助记词和备份"
 
 msgid "the classifieds"
 msgstr "分类广告"
@@ -7709,14 +7694,14 @@ msgstr "Nostr 中继没有响应"
 msgid "Card"
 msgstr "名片"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "24 个助记词可以恢复币和收款地址。它们恢复不了的内容可以保存到文件。"
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "助记词可以恢复币和收款地址。它们恢复不了的内容可以保存到文件。"
 
 msgid "Backup…"
 msgstr "备份…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "选择要放进文件的内容。收款地址不会保存：24 个助记词可以恢复它。"
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "选择要放进文件的内容。收款地址不会保存：助记词可以恢复它。"
 
 msgid "Whom"
 msgstr "收款人"
@@ -12917,8 +12902,8 @@ msgstr "自动"
 msgid "With a password"
 msgstr "使用密码"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "只需选择一次文件夹。钱包会自动在其中保存联系人、消息和历史记录的最新副本。您的 24 个单词即可打开它，无需其他密码。"
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "只需选择一次文件夹。钱包会自动在其中保存联系人、消息和历史记录的最新副本。您的 助记词即可打开它，无需其他密码。"
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "同时拥有此文件和您的单词的人也能读到您的消息。请分开保存。"
@@ -13047,8 +13032,8 @@ msgstr "{} / {} MB"
 msgid "Keep your contacts safe"
 msgstr "保护好您的联系人"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "24 个单词能找回资金，但不能找回联系人和消息。只需选择一次文件夹，钱包就会自动在其中保存副本。"
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "助记词能找回资金，但不能找回联系人和消息。只需选择一次文件夹，钱包就会自动在其中保存副本。"
 
 msgid "Not needed"
 msgstr "不需要"
@@ -13091,3 +13076,48 @@ msgstr "钱包不会自动发送这笔付款。它曾失败或已经付过，但
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "再按一次即可发送。如果收款人已经通过这笔或另一笔付款收到了这笔钱，就会收到两次。"
+
+msgid "Put into the order"
+msgstr "填入订单"
+
+msgid "By the order book"
+msgstr "按订单簿"
+
+msgid "At my price"
+msgstr "按我的价格"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "最后一部分币的成交价会明显不如最先成交的。"
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "订单本身需要 {}：全部按其中最高的价格计算。"
+
+msgid "Deal"
+msgstr "交易方式"
+
+msgid "Category"
+msgstr "类别"
+
+msgid "Board settings"
+msgstr "公告板设置"
+
+msgid "Only listings from other apps"
+msgstr "仅显示其他应用的分类信息"
+
+msgid "Show: {}"
+msgstr "显示：{}"
+
+#. runtime
+msgid "Press the same button once more to do it."
+msgstr "再按一次同一按钮即可执行。"
+
+#. runtime
+msgid "Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data."
+msgstr "关闭 GrinSight，把此文件中的内容放入当前版本的文件夹并替换旧文件。不要删除该文件夹：钱包位于 usr/lib/grinsight-wallet/data。"
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "请检查名称、密码和 2FA 代码。"
+
+#. runtime
+msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
+msgstr "{} GRIN 的付款无法完成：它的币已被花费，可能是此钱包的另一个副本所为。请取消它。"

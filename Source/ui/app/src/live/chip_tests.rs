@@ -123,7 +123,7 @@ fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     assert!(first.contains("label: @tr(\"Wallet password\"); password-field: true;"));
     let pages = include_str!("../../ui/pages.slint");
     assert!(!pages.contains("@tr(\"Word number \")"), "no word is typed to delete a wallet");
-    assert!(pages.contains("WalletCheckBox { text: @tr(\"My 24 words are written down and I can find them\"); checked <=> root.words-kept; }"));
+    assert!(pages.contains("WalletCheckBox { text: @tr(\"My recovery words are written down and I can find them\"); checked <=> root.words-kept; }"));
     assert!(pages.contains("enabled: root.words-kept && root.del-pw != \"\";"));
     // a phone's keyboard shows its suggestions whatever it is asked: there
     // the words are typed on the wallet's own keys and no field is focused

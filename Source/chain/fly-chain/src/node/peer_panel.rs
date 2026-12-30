@@ -98,6 +98,9 @@ impl Meter {
     }
 }
 
+/// An answer slower than this is slow through Tor as well, in milliseconds.
+const TOR_DELAY: u64 = 2_500;
+
 #[derive(Clone, Copy)]
 struct Limits {
     kib: u64,
@@ -328,7 +331,11 @@ impl Node {
         let active = self.downloading(link.addr);
         let rate = link.rates(now).0;
         if automatic {
-            link.meter.automatic_target(now, active, rate, self.peer_swap.limits)
+            // An answer through Tor takes longer by itself: replaced for that,
+            // every link would be replaced for ever.
+            let mut limits = self.peer_swap.limits;
+            if self.route.is_tor() { limits.delay = limits.delay.max(TOR_DELAY); }
+            link.meter.automatic_target(now, active, rate, limits)
         } else {
             link.meter.needs_replacement(now, active, rate, self.peer_swap.limits)
         }

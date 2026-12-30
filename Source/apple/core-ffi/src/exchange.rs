@@ -113,7 +113,7 @@ fn view(args: &Value) -> Answer {
     let detail = if !chosen.is_empty() && field(detail, "market") == chosen { detail } else { &nothing };
     let book = Some(detail).filter(|detail| market::fresh_book(detail, now)).and_then(|detail| market::book(detail, asset));
     let tape = if asset.is_empty() { market::Tape::default() } else { market::tape(detail, asset) };
-    let levels = |side: &[market::Level]| side.iter().map(|level| json!({ "price": level.price, "qty": level.qty, "sum": level.sum, "share": level.share })).collect::<Vec<_>>();
+    let levels = |side: &[market::Level]| side.iter().map(|level| json!({ "price": level.price, "qty": level.qty, "order_price": level.order_price, "order_qty": level.order_qty, "sum": level.sum, "share": level.share })).collect::<Vec<_>>();
 
     let funds = of("free", signed_in);
     let free = |asset: &str| funds.get(asset).and_then(Value::as_str).and_then(safe_decimal);

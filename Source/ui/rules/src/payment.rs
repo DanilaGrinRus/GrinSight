@@ -652,9 +652,14 @@ impl Need {
             return Some(Self::Confirm);
         }
         // Unsigned, and another copy of the wallet spent its input.
-        let unsigned = row.state == "contested" && !row.signed && (row.locked || row.session_expired);
+        let unsigned = row.state == "contested" && !row.signed;
         if row.state != "prepared" && !unsigned {
             return None;
+        }
+        // It can only be given up: its coin is gone. A reply already held for
+        // signing is not let go by the wallet.
+        if unsigned && !row.locked && !row.session_expired {
+            return (!row.held).then_some(Self::Contact);
         }
         Some(if row.locked || row.session_expired {
             Self::Locked
@@ -771,6 +776,9 @@ mod tests {
         assert_eq!(hold(|r| { r.state = "awaiting_chain".into(); r.held = true; }), Some(Need::Confirm));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; }), Some(Need::Locked));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; r.signed = true; }), None);
+        assert_eq!(hold(|r| r.state = "contested".into()), Some(Need::Contact), "it can be cancelled");
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.held = true; }), None);
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.signed = true; }), None);
         for ended in ["finalized", "confirmed", "cancelled", "dead", "released"] {
             assert_eq!(Need::of(&sent(ended)), None, "{ended}");
         }

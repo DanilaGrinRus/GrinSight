@@ -47,6 +47,7 @@ fly-ui-part-renamewalletsheet = { path = "../part-renamewalletsheet" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-requisitescard = { path = "../part-requisitescard" }
 fly-ui-part-restorepage = { path = "../part-restorepage" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-settingssheet = { path = "../part-settingssheet" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-textbox = { path = "../part-textbox" }

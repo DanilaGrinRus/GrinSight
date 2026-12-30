@@ -12,7 +12,7 @@ use signing::FixtureSigning;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
-use fly_paycore_wallet::{Advance, Core, CoreError, OldPiece, OldProgress, SendStatus};
+use fly_paycore_wallet::{Advance, ChainState, Core, CoreError, OldPiece, OldProgress, Row, SendStatus};
 use grin_core::global::{self, ChainTypes};
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
@@ -1574,6 +1574,134 @@ fn a_receipt_found_by_the_search_is_known_by_its_block_at_the_latest() -> TestRe
     Ok(())
 }
 
+/// A payment that came and was spent keeps its record over a new anchor: while
+/// the search runs nothing is given up for its age, and after it neither.
+#[test]
+fn a_spent_receipt_is_not_given_up_after_a_new_anchor() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(12)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    // more than the rest of it holds: the received output is spent
+    let back = b.send_prepare(9 * GRIN, 0, None, false).checked()?;
+    let reply = a.receive_draft(&back.s1, Some(1_000)).checked()?;
+    let sent = b.send_finalize(&back.op, &reply).checked()?;
+    world.mine_tx(&sent.tx)?;
+    world.empty(1)?;
+    world.feed(&mut b)?;
+    let tip = b.tip_height().checked()?;
+    b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert!(b.old_search_running());
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 0, "nothing is concluded before the search");
+    world.search(&mut b, tip)?;
+    assert_eq!(held(&b), world.holds(2)?);
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 0, "its money came, and is spent");
+    Ok(())
+}
+
+/// A program with a newer starting point begins its headers above the block the
+/// wallet stood at. Payments settled long before stay confirmed on both sides,
+/// though their coins are spent, and nothing keeps the next payment back.
+#[test]
+fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(12)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    // both spend what that payment gave them: the change of one, the money of the other
+    let mut later = Vec::new();
+    for (from, to) in [(0, 1), (1, 0)] {
+        let (payer, payee) = if from < to { (&mut a, &mut b) } else { (&mut b, &mut a) };
+        let all = payer.balance().spendable;
+        let next = payer.send_prepare(all - GRIN, 0, None, false).checked()?;
+        let reply = payee.receive_draft(&next.s1, Some(1_000)).checked()?;
+        let done = payer.send_finalize(&next.op, &reply).checked()?;
+        world.mine_tx(&done.tx)?;
+        world.empty(12)?;
+        for c in [&mut a, &mut b] { world.feed(c)?; }
+        later.push(next.op);
+    }
+    world.empty(fly_paycore_wallet::R_UNDO)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    let (sent, came) = (a.send_status(&p.op), b.incoming_kernel_height(&id));
+    assert!(sent == Some(SendStatus::Confirmed) && came.is_some(), "{sent:?} {came:?}");
+    world.empty(5)?;
+    let tip = world.height;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(tip, world.hash(tip)?).checked()?;
+        assert_eq!(c.drafts_expire(Some(u64::MAX)).checked()?, 0);
+        world.search(c, tip)?;
+        assert_eq!(c.drafts_expire(Some(u64::MAX)).checked()?, 0);
+    }
+    assert_eq!((a.send_status(&p.op), b.incoming_kernel_height(&id)), (sent, came), "said as before");
+    assert_eq!((held(&a), held(&b)), (world.holds(1)?, world.holds(2)?));
+    assert!(!a.coin_returned() && !b.coin_returned());
+    for (c, op) in [(&mut a, later[0]), (&mut b, later[1])] {
+        assert_eq!(c.send_status(&op), Some(SendStatus::Confirmed));
+        let next = c.send_prepare(GRIN / 10, 0, None, false).checked()?;
+        c.send_cancel(&next.op).checked()?;
+    }
+    // the journal brings the same back
+    drop(a);
+    let a = open(&sim, 1)?;
+    assert_eq!(a.send_status(&p.op), sent);
+    Ok(())
+}
+
+/// A payment that came long ago and was never spent is as received over a new
+/// starting point, while the search runs and after it.
+#[test]
+fn an_old_unspent_receipt_stays_received_over_a_new_starting_point() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(fly_paycore_wallet::R_UNDO.saturating_add(5))?;
+    world.feed(&mut b)?;
+    let row = |c: &C| c.incoming_row(&id, ChainState::AtTip, 10);
+    assert_eq!(row(&b), Some(Row::S8));
+    let tip = world.height;
+    b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert!(b.old_search_running());
+    assert_eq!(row(&b), Some(Row::S8), "while the search runs");
+    world.search(&mut b, tip)?;
+    assert_eq!(row(&b), Some(Row::S8), "found again");
+    assert_eq!(held(&b), world.holds(2)?);
+    drop(b);
+    assert_eq!(row(&open(&sim_b, 2)?), Some(Row::S8), "from the journal");
+    Ok(())
+}
+
 /// The wallet of seed 1 on the chain of `followed`, at block 5, with a
 /// payment of 6 to seed 2 signed and not yet in a block: the chain, the
 /// wallet's machine, the wallet, the operation and its transaction.
@@ -1676,7 +1804,6 @@ fn older_folded_archive_conflicts_are_rechecked_before_releasing_live_inputs() -
 
 #[test]
 fn a_detached_payment_loses_both_chain_confirmations() -> TestResult {
-    use fly_paycore_wallet::{ChainState, Row};
     let (mut world, _) = followed()?;
     let mut other = world.clone();
     let (sa, sb) = (Sim::new(), Sim::new());

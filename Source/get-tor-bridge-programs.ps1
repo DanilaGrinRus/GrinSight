@@ -110,7 +110,7 @@ if ($AndroidLyrebirdDirectory) {
         }
         $fresh = (New-Item -ItemType Directory -Path $AndroidLyrebirdDirectory -ErrorAction Stop).FullName
         $member = 'tor/pluggable_transports/lyrebird'
-        & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $fresh $member
+        & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $fresh $member 'docs/lyrebird.txt'
         if ($LASTEXITCODE) { throw 'Could not extract the Android Lyrebird member.' }
         $binary = Join-Path $fresh $member
         Write-Output ('LYREBIRD_SHA256=' + (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)

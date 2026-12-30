@@ -238,7 +238,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn chain_reanchor(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
         fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height}");
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false),
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true,
         })
     }
 
@@ -249,7 +249,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("archive does not extend the previous position"));
         }
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true),
+            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true), settled: false,
         })
     }
 

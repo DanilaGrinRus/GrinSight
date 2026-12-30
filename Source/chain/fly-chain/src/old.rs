@@ -304,6 +304,8 @@ impl Old {
         if self.at.as_ref().is_some_and(|at| at.hash == hash) {
             return;
         }
+        // the blocks have not led there yet, and nothing is under way
+        if self.at.is_none() && header.height > live.header().height { return; }
         self.schedule = Schedule::counted(&crate::schedule::OLD);
         self.answered.clear();
         self.large = self.cache.is_some();

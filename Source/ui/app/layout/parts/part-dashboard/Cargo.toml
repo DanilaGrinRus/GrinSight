@@ -27,6 +27,7 @@ fly-ui-part-copyreminder = { path = "../part-copyreminder" }
 fly-ui-part-peoplepage = { path = "../part-peoplepage" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-requisitescard = { path = "../part-requisitescard" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-syncscene = { path = "../part-syncscene" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

@@ -106,6 +106,52 @@ fn keepers(links: &[(SocketAddr, bool)]) -> Vec<SocketAddr> {
     stay
 }
 
+/// How long others may be ahead with our tip unmoved before a link is changed,
+/// and again before the next one is.
+const OVERTAKEN_AFTER: Duration = Duration::from_secs(120);
+/// How long a node left for that is not dialled again.
+const STALE_REST: Duration = Duration::from_secs(30 * 60);
+
+/// Since when nodes outside our links have shown a heavier chain than ours.
+#[derive(Default)]
+pub(super) struct Overtaken(Option<(u64, Instant)>);
+
+impl Overtaken {
+    /// Whether it is time to change a link. The sight of others ahead lasts for
+    /// one survey; it stands until our own tip moves.
+    fn release(&mut self, ahead: bool, ours: u64, now: Instant) -> bool {
+        match self.0 {
+            Some((work, since)) if work == ours => {
+                let due = now.saturating_duration_since(since) >= OVERTAKEN_AFTER;
+                if due { self.0 = ahead.then_some((ours, now)); }
+                due
+            }
+            _ => {
+                self.0 = ahead.then_some((ours, now));
+                false
+            }
+        }
+    }
+}
+
+#[test]
+fn a_link_is_changed_when_others_stay_ahead_of_an_unmoved_tip() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut overtaken = Overtaken::default();
+    assert!(!overtaken.release(false, 100, start));
+    assert!(!overtaken.release(true, 100, at(1)));
+    assert!(!overtaken.release(false, 100, at(60)), "one survey ended, the tip has not moved");
+    assert!(overtaken.release(true, 100, at(121)));
+    assert!(!overtaken.release(true, 100, at(122)), "one link at a time");
+    assert!(overtaken.release(false, 100, at(241)));
+    assert!(!overtaken.release(false, 100, at(500)), "nobody is seen ahead any more");
+    // our tip has moved: nothing is wrong with the links
+    assert!(!overtaken.release(true, 100, at(501)));
+    assert!(!overtaken.release(false, 101, at(700)));
+    assert!(!overtaken.release(false, 101, at(900)));
+}
+
 impl Node {
     /// At most one early GetPeerAddrs. Never take the first GetHeaders
     /// slot, dial a special destination or wait for a list before sync.
@@ -260,6 +306,21 @@ impl Node {
                     c.wait = super::RETRY_FIRST;
                     c.next_try = super::later(now, Duration::from_secs(60));
                 }
+            }
+        }
+        // Others have shown headers beyond our tip, and none of our links has
+        // brought them: these nodes are stuck, or say nothing on purpose. With
+        // every place taken nobody new would be asked, so one place is freed.
+        let ahead = self.peer_survey.others_ahead(now);
+        if self.overtaken.release(ahead, self.our_work(), now) && self.asked.is_empty() && !self.outbox.waiting()
+            && self.fork_probe.is_none()
+        {
+            let ours = self.our_work();
+            let stale = self.control_links().filter(|l| self.onion(l.addr).is_none() && l.work <= ours && self.bulk_outstanding(l) == 0)
+                .min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr);
+            if let Some(addr) = stale {
+                self.leave(addr, false, "others are ahead of this node");
+                if let Some(c) = self.candidate(addr) { c.next_try = super::later(now, STALE_REST); }
             }
         }
         if !can_dial { return; }

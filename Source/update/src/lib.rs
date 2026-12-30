@@ -22,7 +22,7 @@ pub const MAX_SIGNATURE_BYTES: usize = 64;
 pub const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 
 // The owner fills this in before building a release that can verify updates.
-// See Documents/UPDATE-SIGNING.ru.md for extracting the 32-byte Ed25519 key.
+// The raw 32-byte Ed25519 key, the last 32 bytes of its DER form.
 const UPDATE_SIGNING_PUBLIC_KEY_HEX: Option<&str> =
     Some("a58e7e2953b6c71c0cfa27e82d0f6193c18b49efa78f8948ab13cba5cc3d0160");
 

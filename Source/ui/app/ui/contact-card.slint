@@ -93,6 +93,7 @@ export component ContactCardFace inherits Rectangle {
             }
 
             if Settings.previous-card-name != "": Btn {
+                wrap-label: true;
                 text: @tr("Use the former shared name «{}» for this wallet", Settings.previous-card-name);
                 clicked => { Settings.adopt-previous-name(); root.card-name = Settings.card-name; }
             }

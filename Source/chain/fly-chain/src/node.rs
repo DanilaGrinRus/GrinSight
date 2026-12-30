@@ -377,6 +377,9 @@ struct Candidate {
     next_fork_probe: Instant,
     // A fresh socket must not erase a previous unanswered higher tip.
     claim: header_claim::Claim,
+    /// It said it had more work and did not show it. Until it brings a header
+    /// that counts, its word alone holds nothing up.
+    doubted: bool,
     wait: Duration,
     /// The last attempt ended with [`greeting::CLOSED`](crate::greeting::CLOSED).
     closed: bool,
@@ -392,7 +395,7 @@ impl Candidate {
     fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
         Self {
             onion: None, addr, bulk_only, spare: false, state: Try::Idle, next_try: now, next_fork_probe: now,
-            claim: Default::default(), wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
+            claim: Default::default(), doubted: false, wait: RETRY_FIRST, closed: false, dropped: false, last_named: now,
             named_unix: unix_now(), dialing_since: None,
         }
     }
@@ -524,6 +527,8 @@ struct Link {
     rest_until: Instant,
     /// Answers in a row that added nothing to the chain.
     fruitless: u32,
+    /// Blocks and segments in a row that nobody had asked it for.
+    unasked: u32,
     /// Highest verified competing header on this link since the last advance.
     side_height: u64,
 }
@@ -680,6 +685,7 @@ struct Node {
     peer_survey: peer_survey::Survey,
     bulk_discovery_at: Option<Instant>,
     extra_dial_after: Instant,
+    overtaken: bulk_discovery::Overtaken,
     #[cfg(any(target_os = "android", target_os = "ios"))]
     network: network_return::NetworkReturn,
     last_failure: Option<String>,
@@ -699,6 +705,9 @@ struct Node {
     again_from: Option<u64>,
     /// Since when the state has been wanted with no node to ask.
     no_state_node_since: Option<Instant>,
+    /// The block the saved state stands at while the next one is only with
+    /// archive nodes, and since when.
+    out_of_reach: Option<(u64, Instant)>,
     follow: Option<Follow>,
     prefetched: Option<crate::follow::BodyQueue>,
     /// The state being collected anew at a later archive header.
@@ -1033,7 +1042,7 @@ fn run_generation(
     };
     // A successful retry hands status back to ordinary header/bootstrap
     // verification. The wallet still has no selected tip.
-    *view.lock().unwrap_or_else(|p| p.into_inner()) = opening;
+    *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
@@ -1095,13 +1104,26 @@ fn run_generation(
     let cache = settings.data_dir.clone();
     // Always from the header record: a point never begins the chain it is compared with.
     let header_dir = settings.data_dir.clone();
-    let opened_chain = match &handoff {
-        Some(local) => local.open_chain(net),
-        None => HeaderChain::open(&header_dir, net, &settings.record),
-    };
-    let (mut chain, opened) = match opened_chain {
-        Ok(opened) => opened,
-        Err(e) => {
+    let (mut chain, opened) = loop {
+        let opened_chain = match &handoff {
+            Some(local) => local.open_chain(net),
+            None => HeaderChain::open(&header_dir, net, &settings.record),
+        };
+        match opened_chain {
+            Ok(opened) => break opened,
+            // An old process that is still closing, or a scanner, holds the
+            // file for a while: it is tried again, as the points are.
+            Err(e @ (OpenError::Busy | OpenError::Io(std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::WouldBlock
+                | std::io::ErrorKind::ResourceBusy | std::io::ErrorKind::Interrupted | std::io::ErrorKind::TimedOut))) => {
+                let reason = open_error(e);
+                *view.lock().unwrap_or_else(|p| p.into_inner()) = View { problem: Some(reason.clone()), gpu_basis_pending: true, ..opening.clone() };
+                let started = Instant::now();
+                while started.elapsed() < RETRY_FIRST {
+                    if stop.load(Ordering::Relaxed) || !wait_start_event(inbox, &mut settings, &view, &reason, TICK) { return None; }
+                }
+                *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
+            }
+            Err(e) => {
             let failed = View {
                 failed: Some(open_error(e)),
                 ..View::default()
@@ -1111,6 +1133,7 @@ fn run_generation(
                 Err(poisoned) => *poisoned.into_inner() = failed,
             }
             return None;
+            }
         }
     };
     // A diagnostic write failure must not prevent using the verified prefix.
@@ -1224,6 +1247,7 @@ fn run_generation(
         peer_survey: peer_survey::Survey::default(),
         bulk_discovery_at: None,
         extra_dial_after: Instant::now(),
+        overtaken: bulk_discovery::Overtaken::default(),
         #[cfg(any(target_os = "android", target_os = "ios"))]
         network: network_return::NetworkReturn::new(Instant::now()),
         last_failure: None,
@@ -1242,6 +1266,7 @@ fn run_generation(
             .map(|start| start.height()),
         again_from: None,
         no_state_node_since: None,
+        out_of_reach: None,
         follow: None,
         prefetched: None,
         rolling: None,

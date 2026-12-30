@@ -120,7 +120,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        # the oldest system each processor may have, and the newest for Intel
+        runner: [macos-26, macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:

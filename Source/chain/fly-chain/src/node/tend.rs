@@ -270,6 +270,7 @@ impl Node {
             return;
         }
         self.maintain_compact_share();
+        self.leave_out_of_reach(now);
         if let Some(fetch) = self.fetch.as_mut() {
             fetch.retry_write(now);
             if fetch.complete() || fetch.file_trouble() {

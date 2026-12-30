@@ -36,6 +36,7 @@ fn uncertain() -> &'static str {
 
 pub(super) fn remind(app: &App) {
     if with(|f| f.profile.as_deref().is_some_and(pending)) {
+        crate::forget_note();
         app.set_login_note(uncertain().into());
     }
 }

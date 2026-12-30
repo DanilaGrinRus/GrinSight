@@ -311,6 +311,10 @@ pub(super) enum News {
 const HOUR_PART: Duration = Duration::from_secs(600);
 const RETRY: [Duration; 3] = [Duration::from_secs(10), Duration::from_secs(60), HOUR_PART];
 const REFUSED: usize = 32;
+/// What the wallet's own chain says of a file changes with that chain: after a
+/// short fork the same file can be the right one. It is looked at again.
+const OF_THE_CHAIN: [&str; 2] = ["point_other_branch", "point_not_better"];
+const CHAIN_VERDICT: Duration = Duration::from_secs(3600);
 /// A source that only sends what is refused is asked ever more seldom.
 const LONGEST: Duration = Duration::from_secs(24 * 3600);
 
@@ -323,7 +327,8 @@ pub(super) struct Client {
     broken: usize,
     /// Refusals in a row.
     wrong: u32,
-    refused: Vec<([u8; 32], &'static str)>,
+    /// With the time of the verdict.
+    refused: Vec<([u8; 32], &'static str, Instant)>,
     received: Arc<AtomicU64>,
     pub(super) phase: &'static str,
 }
@@ -385,9 +390,9 @@ impl Client {
                 }
                 Ok(Received::Skipped(offer)) => {
                     self.broken = 0;
-                    let before = self.refused.iter().find(|(digest, _)| *digest == offer.sha256);
+                    let before = self.refused.iter().find(|(digest, ..)| *digest == offer.sha256);
                     self.phase = match before {
-                        Some((_, why)) => why,
+                        Some((_, why, _)) => why,
                         None if work.is_none_or(|had| offer.work > had) => "held",
                         None => "nothing_new",
                     };
@@ -416,9 +421,10 @@ impl Client {
         if self.next.is_some_and(|next| now < next) || route.peer_wait().is_some() {
             return News::Nothing;
         }
+        self.refused.retain(|(_, why, at)| !OF_THE_CHAIN.contains(why) || now.saturating_duration_since(*at) < CHAIN_VERDICT);
         let refused = self.refused.clone();
         let wanted = move |offer: &Offer| {
-            work.is_none_or(|had| offer.work > had) && !held.contains(&offer.sha256) && !refused.iter().any(|(digest, _)| *digest == offer.sha256)
+            work.is_none_or(|had| offer.work > had) && !held.contains(&offer.sha256) && !refused.iter().any(|(digest, ..)| *digest == offer.sha256)
         };
         let (send, inbox) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
@@ -444,7 +450,7 @@ impl Client {
             return;
         }
         self.refusal(now);
-        self.refused.push((sha256, verdict));
+        self.refused.push((sha256, verdict, now));
         if self.refused.len() > REFUSED {
             self.refused.remove(0);
         }

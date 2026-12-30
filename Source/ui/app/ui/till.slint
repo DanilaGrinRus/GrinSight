@@ -1,7 +1,7 @@
 // The till. A page of its own over the whole window: a buyer may see
 // it, so the balance, the contacts and the history are not on it.
 import { Field, QrView, AddressLine, Sheet, WalletCheckBox } from "flows.slint";
-import { Btn, Card, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
+import { Btn, Card, FormError, Heading, Icons, Muted, Segmented, Segment, RowKeys } from "parts.slint";
 import { Theme, Device } from "theme.slint";
 import { Marketplace, ExchangeQuote } from "marketplace.slint";
 import { Miner } from "miner-state.slint";
@@ -72,6 +72,7 @@ component SaleRow inherits Rectangle {
     accessible-label: @tr("Order {}", root.order.number) + ", " + root.order.amount + " GRIN, " + root.order.words;
     accessible-action-default => { Till.show(root.order.id); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Till.show(root.order.id); } }
+    RowKeys { pressed => { Till.show(root.order.id); } }
     row := HorizontalLayout {
         padding: 8px;
         spacing: 12px;

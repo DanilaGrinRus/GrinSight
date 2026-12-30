@@ -4,7 +4,7 @@ import { NoticeBell } from "notice-popups.slint";
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { Scene, Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge, RowKeys } from "parts.slint";
 import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
@@ -116,7 +116,7 @@ export component PaymentDelivery inherits VerticalLayout {
     if Glaux.reply-window-expired: HorizontalLayout {
         spacing: 8px;
         Muted {
-            text: @tr("The delivery window for a saved payment reply expired. Check the payment in Recent payments.");
+            text: @tr("The delivery window for a saved payment reply expired. Check the payment in All payments.");
             color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1;
         }
         Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
@@ -361,6 +361,7 @@ export component PhoneNavItem inherits Rectangle {
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     nav-touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
     VerticalLayout {
         alignment: center;
         spacing: 4px;

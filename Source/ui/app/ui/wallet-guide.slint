@@ -4,7 +4,7 @@
 // when the screen changes, and every word is translated like the rest.
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Device, Glaux, Settings } from "theme.slint";
-import { Btn, BtnKind, Card, Heading } from "parts.slint";
+import { Btn, BtnKind, Card, Heading, RowKeys } from "parts.slint";
 import { Marketplace } from "marketplace.slint";
 
 export struct GuideTopic {
@@ -96,12 +96,12 @@ export global WalletGuideData {
         },
         {
             title: @tr("Connection is taking a while"),
-            answer: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."),
+            answer: @tr("Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."),
             action: @tr("Sync details"), go: 15, shown: true,
         },
         {
             title: @tr("Settings and safety"),
-            answer: @tr("Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."),
+            answer: @tr("Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."),
             action: @tr("Settings"), go: 16, shown: true,
         },
         // It opens from here and from the network center, never by itself
@@ -125,6 +125,7 @@ component TopicRow inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;

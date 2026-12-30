@@ -368,7 +368,6 @@ export component SyncScene inherits Rectangle {
         if root.shown == 3: Rectangle {
             private property <length> cell: 6px;
             private property <int> fall: min(root.t, 14);
-            private property <bool> landed: root.t >= 14;
             private property <float> glow: root.t < 14 ? 0 : root.t < 26 ? abs(sin(45deg * (root.t - 14))) : 0;
             x: 6px; y: 0px;
             width: 6 * self.cell; height: 36px;

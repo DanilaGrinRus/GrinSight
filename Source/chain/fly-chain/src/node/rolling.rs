@@ -14,6 +14,7 @@
 //!
 //! A wallet that reads blocks below the new header keeps the old state in
 //! place until it has read past them.
+use super::donors::Request;
 use super::{archive_height, later, maturity_floor, Node, STAGED_ARCHIVE};
 use crate::follow::{BodyQueue, Follow};
 use crate::schedule::Piece;
@@ -50,6 +51,10 @@ const INTERVALS: u64 = 14;
 const CARRY_AT_ONCE: usize = 32;
 /// After a failure the next attempt waits.
 const RETRY: Duration = Duration::from_secs(1800);
+/// How long a state out of the reach of ordinary nodes waits for a node that
+/// keeps every block, and for one that is there and gives nothing.
+const NO_ARCHIVE_NODE: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 6 } else { 180 });
+const ARCHIVE_NODE_SILENT: Duration = Duration::from_secs(600);
 
 
 /// The state being collected anew, and then the blocks that lead from it.
@@ -244,6 +249,44 @@ impl Node {
         } else {
             self.collect_rolling(now);
         }
+    }
+
+    /// Blocks older than the pruning horizon - a week on the main network - are
+    /// only with nodes that keep every block, and those are few. A state left
+    /// that far behind is not waited for: the present one is collected from
+    /// ordinary nodes into the other slot, as at a first start. The files of
+    /// the old one stay until the new one is complete.
+    pub(super) fn leave_out_of_reach(&mut self, now: Instant) {
+        let at = self.follow.as_ref().map(|follow| follow.header().height);
+        let waits = self.caught_up() && self.block_request() == Request::HistoricalBlock
+            && self.rolling.is_none() && self.maturity_failure.is_none() && !self.chain.switch_pending();
+        let Some(at) = at.filter(|_| waits) else {
+            self.out_of_reach = None;
+            return;
+        };
+        let since = match self.out_of_reach {
+            Some((stood, since)) if stood == at => since,
+            _ => {
+                self.out_of_reach = Some((at, now));
+                now
+            }
+        };
+        let donor = self.links.iter().any(|link| self.usable_donor(Request::HistoricalBlock, link));
+        if now.saturating_duration_since(since) < if donor { ARCHIVE_NODE_SILENT } else { NO_ARCHIVE_NODE }
+            || !self.links.iter().any(|link| Request::Segments.eligible(link)) {
+            return;
+        }
+        let archive = archive_height(self.chain.tip().height);
+        if archive <= at || self.chain.start().height() > maturity_floor(archive) { return; }
+        let Ok(Some(header)) = self.chain.header_at(archive) else { return };
+        let Some(dir) = self.fetch.as_ref().map(|fetch| self.roll_dir(fetch.directory())) else { return };
+        self.out_of_reach = None;
+        let Ok(fetch) = Self::open_roll(&dir, header) else { return };
+        fly_debug_log::dlog!(Chain, Info, "the state at {at} is out of reach of the nodes at hand; collecting the one at {archive}");
+        self.release_archive();
+        self.trail.clear();
+        self.prefetched = Some(BodyQueue::with_events(&dir, self.chain.net(), self.events.clone()));
+        self.fetch = Some(fetch);
     }
 
     fn begin_rolling(&mut self, now: Instant) {

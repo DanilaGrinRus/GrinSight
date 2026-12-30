@@ -3,7 +3,7 @@
 // message) and the conversation of one group. Only text.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Muted, Icons, Icon, IconBtn } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Muted, Icons, Icon, IconBtn, RowKeys } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 
 export struct GroupRow {
@@ -100,6 +100,7 @@ export component GroupsSheet inherits Sheet {
             accessible-label: g.name;
             accessible-action-default => { Groups.open-group(i); }
             row := TouchArea { mouse-cursor: pointer; clicked => { Groups.open-group(i); } }
+            RowKeys { pressed => { Groups.open-group(i); } }
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;

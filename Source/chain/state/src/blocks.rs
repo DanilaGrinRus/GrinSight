@@ -192,7 +192,9 @@ impl Blocks {
         let mut start = [0u8; 48];
         let n = read_up_to(&mut file, &mut start).map_err(BlocksError::Io)?;
         let found = start.get(..n).unwrap_or_default();
-        let unfinished = total < START_LEN && (MAGIC.starts_with(found) || found.starts_with(MAGIC));
+        // A power cut can leave the length of the start without its bytes.
+        let unfinished = total < START_LEN && (MAGIC.starts_with(found) || found.starts_with(MAGIC))
+            || total == START_LEN && found.iter().all(|byte| *byte == 0);
         let fresh = if total == 0 || unfinished {
             true
         } else {

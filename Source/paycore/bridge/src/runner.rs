@@ -544,6 +544,11 @@ impl Runner {
         self.lock_now();
     }
 
+    /// Whether the worker has ended by itself. Its wallet is closed then.
+    pub fn finished(&self) -> bool {
+        self.thread.try_lock().is_ok_and(|slot| slot.as_ref().is_none_or(JoinHandle::is_finished))
+    }
+
     /// The same as [`Runner::stop`] through a shared handle: other threads
     /// may still hold it and get [`RunnerError::Stopped`] from now on.
     pub fn lock_now(&self) {

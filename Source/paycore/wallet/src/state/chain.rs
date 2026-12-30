@@ -34,18 +34,31 @@ impl State {
 
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
-    pub(super) fn discard_chain_evidence(&mut self, remember: bool) {
+    pub(super) fn discard_chain_evidence(&mut self, remember: bool, keep_settled: bool) {
         // Where a coin stands on another chain is not known, only that it was
         // spent once. `GONE` keeps that and shows nothing: should the coin
         // appear at another place, it has come back. An event of an earlier
         // version forgets all, as it did when what follows it was written.
-        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some()));
+        //
+        // The usual cause is no fork but a program with a newer starting point:
+        // its headers begin above the block the wallet stood at. What lies
+        // `R_UNDO` below that block is as settled as an undo can say. It stays:
+        // a payment made long ago is not in question again.
+        let tip = self.tip.as_ref().map_or(0, |(height, _)| *height);
+        let settled = |height: u64| keep_settled && tip.saturating_sub(height) >= R_UNDO;
+        for o in self.outputs.values().filter(|o| o.bound && settled(o.height)) {
+            Self::retain_bound_spend(&mut self.drafts, o, o.spent);
+        }
+        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some() || settled(o.height)));
         for o in self.outputs.values_mut() {
             o.spent = Some(GONE);
             o.bound = false;
             o.old = false;
         }
         for s in self.sends.values_mut() {
+            if s.kernel_height.is_some_and(settled) {
+                continue;
+            }
             s.kernel_height = None;
             s.by_search = false;
             s.binding_interrupted = true;
@@ -53,7 +66,7 @@ impl State {
             s.conflict_from_archive = false;
             s.revive();
         }
-        for d in self.drafts.values_mut() {
+        for d in self.drafts.values_mut().filter(|d| !d.kernel_height.is_some_and(settled)) {
             d.kernel_height = None;
             d.bound = false;
             d.bound_spent = None;

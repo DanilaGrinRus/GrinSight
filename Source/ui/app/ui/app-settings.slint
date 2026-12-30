@@ -1,6 +1,6 @@
 import { Miner } from "miner-state.slint";
 import { Till } from "till.slint";
-import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
 import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
@@ -504,14 +504,18 @@ export component SettingsSheet inherits Sheet {
                                 Text { text: tile.label; overflow: elide; color: Theme.text; font-size: 12px; horizontal-alignment: center; }
                             }
                             TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
+                            RowKeys { pressed => { Theme.tint = t; Settings.save(); } }
                         }
                     }
                 }
                 if root.full && Settings.renderer-available: RendererChoice { }
                 if root.full || root.page == SimplePage.tiles: RowGroup {
                     caption: root.full ? @tr("Home tiles") : "";
-                    for id[i] in Settings.home-tiles: HorizontalLayout {
-                        height: 48px;
+                    // a phone has no tiles for people, the board and the exchange: they are in its bar
+                    for id[i] in Settings.home-tiles: tile-row := HorizontalLayout {
+                        private property <bool> idle: Device.phone && Math.abs(id) >= 2 && Math.abs(id) <= 4;
+                        height: self.idle ? 0px : 48px;
+                        visible: !self.idle;
                         spacing: 5px;
                         Rectangle {
                             width: 32px;
@@ -863,6 +867,7 @@ export component SettingsSheet inherits Sheet {
                         Btn {
                             kind: primary;
                             size: L;
+                            wrap-label: true;
                             text: root.confirmation == 5 ? @tr("Remove comparison point") : @tr("Do not save the transfer file");
                             horizontal-stretch: 1;
                             clicked => {

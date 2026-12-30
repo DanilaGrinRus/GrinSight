@@ -149,16 +149,6 @@
     "tr": "Zinciri yakalıyor",
     "zh": "正在追赶"
   },
-  "Category": {
-    "de": "Kategorie",
-    "es": "Categoría",
-    "fr": "Catégorie",
-    "ja": "カテゴリー",
-    "ko": "분류",
-    "ru": "Раздел",
-    "tr": "Kategori",
-    "zh": "类别"
-  },
   "Check and use": {
     "de": "Prüfen und verwenden",
     "es": "Comprobar y usar",
@@ -629,16 +619,6 @@
     "tr": "Diğer ayarlar",
     "es": "Más ajustes"
   },
-  "My recovery words are written down and I can find them": {
-    "de": "Meine Wiederherstellungswörter sind aufgeschrieben und ich finde sie wieder",
-    "es": "Tengo mis palabras de recuperación escritas y sé dónde están",
-    "fr": "Mes mots de récupération sont écrits et je sais où ils sont",
-    "ja": "復元用の単語を書き留めてあり、保管場所も分かります",
-    "ko": "복구 단어를 적어 두었고 어디 있는지 압니다",
-    "ru": "Слова для восстановления записаны, и я знаю, где они",
-    "tr": "Kurtarma kelimelerim yazılı ve nerede olduklarını biliyorum",
-    "zh": "我已写下恢复词，并且能找到它们"
-  },
   "New message": {
     "de": "Neue Nachricht",
     "es": "Mensaje nuevo",
@@ -1048,16 +1028,6 @@
     "ru": "Показать QR-код",
     "tr": "QR kodunu göster",
     "zh": "显示二维码"
-  },
-  "Show the recovery words": {
-    "de": "Wiederherstellungswörter anzeigen",
-    "es": "Mostrar las palabras de recuperación",
-    "fr": "Afficher les mots de récupération",
-    "ja": "復元用の単語を表示",
-    "ko": "복구 단어 표시",
-    "ru": "Показать слова для восстановления",
-    "tr": "Kurtarma kelimelerini göster",
-    "zh": "显示恢复词"
   },
   "Showing 512 contacts.": {
     "de": "512 Kontakte werden angezeigt.",
@@ -2128,26 +2098,6 @@
     "ru": "Ваш счёт",
     "tr": "Faturanız",
     "zh": "您的账单"
-  },
-  "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you.": {
-    "de": "Ihr Name für Nachrichten und Kontaktkarten (npub). Die Wiederherstellungswörter bringen ihn nicht zurück: Um ihn in einer anderen Wallet zu behalten, übertragen Sie ihn dorthin. Geld bewegt er nicht, aber wer ihn hat, liest und schreibt Nachrichten in Ihrem Namen.",
-    "es": "Tu nombre para mensajes y tarjetas de contacto (npub). Las palabras de recuperación no la devuelven: para tenerla en otro monedero, llévala allí. No mueve dinero, pero quien la tiene lee y escribe como tú.",
-    "fr": "Votre nom pour les messages et les cartes de contact (npub). Les mots de récupération ne la ramènent pas : pour la garder dans un autre portefeuille, transférez-la. Elle ne déplace pas d’argent, mais qui l’a lit et écrit en votre nom.",
-    "ja": "メッセージと連絡先カードで使うあなたの名前（npub）です。復元用の単語では戻せません。別のウォレットで使うには移してください。お金は動かせませんが、持っている人はあなたとして読み書きできます。",
-    "ko": "메시지와 연락처 카드에 쓰는 내 이름(npub)입니다. 복구 단어로는 되찾을 수 없으니 다른 지갑에서 쓰려면 옮기세요. 돈은 옮기지 못하지만 가진 사람은 내 이름으로 메시지를 읽고 씁니다.",
-    "ru": "Ваше имя для сообщений и визиток (npub). Слова для восстановления его не вернут: чтобы он был в другом кошельке, перенесите его туда. Деньги он не двигает, но у кого он есть, тот читает и пишет от вашего имени.",
-    "tr": "Mesajlar ve kişi kartları için adınız (npub). Kurtarma kelimeleri onu geri getirmez: başka cüzdanda kullanmak için oraya taşıyın. Para taşımaz, ama ona sahip olan sizin adınıza okur ve yazar.",
-    "zh": "您用于消息和联系人名片的身份（npub）。恢复词无法找回它：要在另一个钱包中使用，请转移过去。它不能动用资金，但拥有它的人可以您的身份读写消息。"
-  },
-  "Your recovery words": {
-    "de": "Ihre Wiederherstellungswörter",
-    "es": "Tus palabras de recuperación",
-    "fr": "Vos mots de récupération",
-    "ja": "復元用の単語",
-    "ko": "복구 단어",
-    "ru": "Ваши слова для восстановления",
-    "tr": "Kurtarma kelimeleriniz",
-    "zh": "您的恢复词"
   },
   "done": {
     "de": "erledigt",

@@ -475,7 +475,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed(model(vec![listing.clone()]));
             market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
             market.set_unseen(2);
-            market.set_external_count(4);
             // the main screen as it opens, nothing on top of it
             market.set_tab(0);
             shot("home")?;
@@ -771,6 +770,7 @@ fn sample_market(market: &ui::Marketplace<'_>) {
         qty: qty.into(),
         sum: sum.into(),
         share,
+        ..Default::default()
     };
     let trade = |time: &str, buy: bool, price: &str, qty: &str| ui::MarketTrade {
         time: time.into(),
@@ -1530,14 +1530,13 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     market.set_last_at("05:16 UTC".into());
     market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
-    market.on_book_sweep(|_, asset, buy, amount, _| {
+    market.on_book_sweep(|_, asset, buy, amount, money, own, price, _| {
+        if own { return fly_ui_rules::market::at_price(&asset, buy, &amount, money, &price).map(crate::live::sweep_shown).unwrap_or_default(); }
         let level = |price: &str, qty: &str| serde_json::json!({"price": price, "qty": qty});
         let book = serde_json::json!({"asks": [level("0.00000040", "4039.079"), level("0.00000047", "9000")],
             "bids": [level("0.00000018", "32942.555"), level("0.00000015", "14349.666")]});
-        fly_ui_rules::market::sweep(&book, &asset, buy, &amount).map(|it| ui::BookSweep {
-            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
-            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
-        }).unwrap_or_default()
+        let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
+        count(&book, &asset, buy, &amount).map(crate::live::sweep_shown).unwrap_or_default()
     });
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
@@ -2542,7 +2541,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             app.set_phone_tab(0);
             market.set_modules_open(true);
             shot("searches")?;
-            for name in [tr("All", "Все"), tr("Newest first", "Сначала новые")] {
+            for name in [tr("Filters", "Фильтры"), tr("Feed", "Лента")] {
                 let tall = ElementHandle::find_by_accessible_label(&app, name).map(|e| e.size().height).fold(0., f32::max);
                 assert!(tall > 0. && tall <= 48., "{lang} {width}: {name} is {tall} high");
             }

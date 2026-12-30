@@ -488,8 +488,8 @@ msgid "Decline"
 msgstr "拒否"
 
 #. runtime
-msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "既定ではリリースの開始点を使います。ロック解除後に「詳細」で最初のブロックからの検証を選べます。"
+msgid "Default: the release starting point."
+msgstr "既定ではリリースの開始点を使います。"
 
 msgid "Delete"
 msgstr "削除"
@@ -555,8 +555,8 @@ msgstr "支払いに使う出力が多いほど手数料が増えます。他の
 msgid "Everything is hidden"
 msgstr "すべて非表示です"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "このパソコンに保存するウォレットのデータはすべて最初のフォルダーにあります。24 語は平文で保存されません。パスワードなしではファイルを使用できません。2 番目のフォルダーには、ウォレットが古いコピーに戻されるのを防ぐための小さなファイルがあります。"
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "このパソコンに保存するウォレットのデータはすべて最初のフォルダーにあります。復元用の単語は平文で保存されません。パスワードなしではファイルを使用できません。2 番目のフォルダーには、ウォレットが古いコピーに戻されるのを防ぐための小さなファイルがあります。"
 
 msgid "Find a contact"
 msgstr "連絡先を検索"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "このアドレスには支払えません。"
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "自動で再送します。接続を確認してください。「最近の支払い」で該当する支払いを開くと、すぐにネットワークへ再送できます。このネットワークで Tor が遮断されている場合は、Tor ブリッジを試すか、最初の画面で直接送信を許可するか、Tor をオフにしてください。直接送信ではノードにアドレスが見えます。"
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
+msgstr "自動で再送します。接続を確認してください。「すべての支払い」で該当する支払いを開くと、すぐにネットワークへ再送できます。このネットワークで Tor が遮断されている場合は、Tor ブリッジを試すか、最初の画面で直接送信を許可するか、Tor をオフにしてください。直接送信ではノードにアドレスが見えます。"
 
 msgid "Keep it reserved"
 msgstr "予約を維持"
@@ -1268,8 +1268,8 @@ msgstr "設定"
 msgid "Settings"
 msgstr "設定"
 
-msgid "Show the 24 words"
-msgstr "24 語を表示"
+msgid "Show the recovery words"
+msgstr "復元用の単語を表示"
 
 msgid "Show the Slatepack text"
 msgstr "Slatepack のテキストを表示"
@@ -1601,11 +1601,11 @@ msgstr "{} GRINの支払いのやり取りが途中で終わりました。新�
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "テキストを検証できませんでした。別の支払いか、テキストが破損しています。"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。"
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "ウォレットと保存されているすべてのデータがこのコンピューターから削除されます。その後、お金を取り戻せるのは復元用の単語だけです。"
 
-msgid "My 24 words are written down and I can find them"
-msgstr "24 語を書き留めてあり、保管場所も分かっています"
+msgid "My recovery words are written down and I can find them"
+msgstr "復元用の単語を書き留めてあり、どこにあるか分かっています"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2190,8 +2190,8 @@ msgstr "受取額"
 msgid "You sent {} GRIN"
 msgstr "{} GRIN を送りました"
 
-msgid "Your 24 words"
-msgstr "あなたの 24 語"
+msgid "Your recovery words"
+msgstr "復元用の単語"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "あなたのアドレスです。Tor 経由でここに送られた支払いは、ウォレットが開いている間に自動で届きます。送信者は支払い証明のためにこのアドレスを指定することもできます。"
@@ -3054,8 +3054,8 @@ msgstr "この連絡先を編集し、古い GlauxMail 招待状を更新して�
 msgid "Update invitation"
 msgstr "招待状を更新"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "保存済みの支払い応答の配信期限が切れました。最近の取引で支払いを確認してください。"
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "保存済みの支払い応答の配信期限が切れました。「すべての支払い」で支払いを確認してください。"
 
 #. runtime
 msgid "Use at least twelve characters for the new password."
@@ -3801,8 +3801,8 @@ msgstr "支払い用の共通リレーと、Tor を経由しない支払いの�
 msgid "Connection is taking a while"
 msgstr "接続に時間がかかっています"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "「自動」で Tor ブリッジを試せます。「詳細」を開くと、同期が何を待っているかが分かります。"
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "「接続」を開いて Tor ブリッジを試してください。「詳細」を開くと、同期が何を待っているか分かります。"
 
 #. runtime
 msgid "Outgoing"
@@ -3902,8 +3902,8 @@ msgstr "このパソコン用のパスワード"
 msgid "Password for this phone"
 msgstr "このスマートフォン用のパスワード"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。"
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "ウォレットと保存されているすべてのデータがこの電話から削除されます。その後、お金を取り戻せるのは復元用の単語だけです。"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -4503,9 +4503,6 @@ msgstr "注文結果は不明"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
 
-msgid "Others, from other apps"
-msgstr "他のアプリの掲載"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "注文が一部約定"
@@ -4831,12 +4828,6 @@ msgstr "注文。指値を決めます。成行注文はありません。"
 
 msgid "Place (optional)"
 msgstr "場所（任意）"
-
-msgid "Place: any"
-msgstr "場所：すべて"
-
-msgid "Place: {}"
-msgstr "場所：{}"
 
 msgid "Price"
 msgstr "価格"
@@ -5188,8 +5179,8 @@ msgstr "売買"
 msgid "Sum"
 msgstr "累計"
 
-msgid "Tap a price to put it into the order."
-msgstr "価格をタップすると注文に入力されます。"
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "行をタップすると、その価格と数量が注文に入力されます。"
 
 msgid "The order book has not been read yet."
 msgstr "板はまだ取得されていません。"
@@ -5400,8 +5391,8 @@ msgstr "{} GRIN を受け取りました"
 msgid "Automatic reply · {} GRIN"
 msgstr "自動返信 · {} GRIN"
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "メッセージと連絡先カードでのあなたの名前（npub）です。24 語では復元できません。別のウォレットで使い続けるには、そちらへ移してください。お金は動かせませんが、持っている人はあなたとしてメッセージを読み書きできます。"
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "メッセージと連絡先カードでのあなたの名前（npub）です。復元用の単語では復元できません。別のウォレットで使い続けるには、そちらへ移してください。お金は動かせませんが、持っている人はあなたとしてメッセージを読み書きできます。"
 
 msgid "Show the message key"
 msgstr "メッセージ鍵を表示"
@@ -5876,8 +5867,8 @@ msgstr "OrkoSwap での交換"
 msgid "Settings and safety"
 msgstr "設定と安全"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "設定には表示、セキュリティ、支払い、復元、アップデートがあります。24 語はオフラインで保管してください。お金を取り戻す唯一の手段です。ウォレットがそれを尋ねるのは復元のときだけです。"
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "設定には表示、セキュリティ、支払い、復元、アップデートがあります。復元用の単語はオフラインで保管してください。お金を取り戻す唯一の手段です。ウォレットは最初の受け取りの前に一部を、復元のときにすべてを尋ねます。"
 
 msgid "Technical details"
 msgstr "技術情報"
@@ -6019,8 +6010,8 @@ msgstr "別のウォレットから鍵を持ってくる"
 msgid "Save the contact book…"
 msgstr "連絡先帳を保存…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "別のウォレットで：「設定」→「復元」→「メッセージ用の鍵」→「別のウォレットから鍵を持ってくる」。この鍵を持つ人はあなたとしてメッセージを読み書きできますが、資金は動かせません。"
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "もう一方のウォレットでメッセージ鍵のページを開き、別のウォレットの鍵を取り込んでください。この鍵を持つ人は、あなたとしてメッセージを読み書きできます。お金は動かせません。"
 
 #. runtime
 msgid "Line {}: the address is of the other network"
@@ -6040,9 +6031,6 @@ msgstr "コインベースの成熟確認にはブロック {} 以前のヘッ�
 
 msgid "Which service, in short"
 msgstr "どんなサービスか、短く"
-
-msgid "Show in full"
-msgstr "全文を表示"
 
 msgid "What you want to buy, in short"
 msgstr "買いたいもの、短く"
@@ -6073,9 +6061,6 @@ msgstr "売るもの、短く"
 
 msgid "Which job, in short"
 msgstr "どんな仕事か、短く"
-
-msgid "Fold"
-msgstr "折りたたむ"
 
 msgid "via Tor"
 msgstr "Tor 経由"
@@ -7670,8 +7655,8 @@ msgstr "ウォレットに表示されないお金を探す"
 msgid "Nostr servers for messages, payments and the board"
 msgstr "メッセージ・支払い・掲示板用の Nostr サーバー"
 
-msgid "password, the 24 words and the backup"
-msgstr "パスワード、24 語、バックアップ"
+msgid "password, the recovery words and the backup"
+msgstr "パスワード、復元用の単語、バックアップ"
 
 msgid "the classifieds"
 msgstr "掲示板"
@@ -7709,14 +7694,14 @@ msgstr "Nostr リレーが応答しない"
 msgid "Card"
 msgstr "名刺"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "24 語でコインと支払いアドレスは戻ります。戻らないものはファイルに保存できます。"
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "復元用の単語でコインと支払いアドレスは戻ります。戻らないものはファイルに保存できます。"
 
 msgid "Backup…"
 msgstr "バックアップ…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "ファイルに入れるものを選んでください。支払いアドレスは保存しません：24 語で戻ります。"
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "ファイルに入れるものを選んでください。支払いアドレスは保存しません：復元用の単語で戻ります。"
 
 msgid "Whom"
 msgstr "宛先"
@@ -12917,8 +12902,8 @@ msgstr "自動"
 msgid "With a password"
 msgstr "パスワードで"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "フォルダーを一度選ぶだけです。連絡先、メッセージ、履歴の最新コピーをウォレットが自動で保存します。24 個の単語で開き、ほかのパスワードは不要です。"
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "フォルダーを一度選ぶだけです。連絡先、メッセージ、履歴の最新コピーをウォレットが自動で保存します。復元用の単語で開き、ほかのパスワードは不要です。"
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "このファイルと単語の両方を持つ人はメッセージも読めます。別々に保管してください。"
@@ -13047,8 +13032,8 @@ msgstr "{} / {} MB"
 msgid "Keep your contacts safe"
 msgstr "連絡先を守りましょう"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "24 個の単語で資金は戻りますが、連絡先とメッセージは戻りません。フォルダーを一度選べば、ウォレットが自動でコピーを保存します。"
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "復元用の単語で資金は戻りますが、連絡先とメッセージは戻りません。フォルダーを一度選べば、ウォレットが自動でコピーを保存します。"
 
 msgid "Not needed"
 msgstr "不要"
@@ -13091,3 +13076,48 @@ msgstr "ウォレットはこの支払いを自動では送信しません。以
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "もう一度押すと送信します。この支払いまたは別の支払いで受取人がすでにこの資金を受け取っている場合、二重に受け取ることになります。"
+
+msgid "Put into the order"
+msgstr "注文に入力"
+
+msgid "By the order book"
+msgstr "板で計算"
+
+msgid "At my price"
+msgstr "自分の価格で計算"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "最後のコインは、最初のコインよりかなり不利な価格で取引されます。"
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "注文自体には {} が必要です。全量がこれらの中で最も高い価格で計算されます。"
+
+msgid "Deal"
+msgstr "取引方法"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "Board settings"
+msgstr "掲示板の設定"
+
+msgid "Only listings from other apps"
+msgstr "ほかのアプリの掲示のみ"
+
+msgid "Show: {}"
+msgstr "表示：{}"
+
+#. runtime
+msgid "Press the same button once more to do it."
+msgstr "実行するには、同じボタンをもう一度押してください。"
+
+#. runtime
+msgid "Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data."
+msgstr "GrinSight を閉じ、このファイルを現在のバージョンのフォルダーに上書き展開してください。フォルダーは削除しないでください。ウォレットは usr/lib/grinsight-wallet/data にあります。"
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "名前、パスワード、2FA コードを確認してください。"
+
+#. runtime
+msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
+msgstr "{} GRIN の支払いは完了できません。そのコインはすでに使われています。おそらくこのウォレットの別のコピーによるものです。取り消してください。"

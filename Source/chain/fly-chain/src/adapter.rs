@@ -10,7 +10,7 @@ use fly_chain_headers::Net;
 use grin_chain as chain;
 use grin_chain::txhashset::BitmapChunk;
 use grin_core::core::hash::{Hash, Hashed};
-use grin_core::core::{self, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use grin_core::core::{self, Committed, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use grin_core::pow::Difficulty;
 use grin_p2p::types::{HeaderSegmentAcceptance, TxHashSetRead};
 use grin_p2p::types::NetAdapter;
@@ -115,6 +115,8 @@ pub enum Event {
     },
     /// A segment of the state from a peer.
     Segment {
+        /// The share of its connection in the queue.
+        share: PieceShare,
         /// Ticket of the physical connection that provided the data.
         ticket: Option<Arc<AtomicBool>>,
         /// Who sent it.
@@ -126,6 +128,8 @@ pub enum Event {
     },
     /// A block from a peer.
     Block {
+        /// The share of its connection in the queue.
+        share: PieceShare,
         /// Ticket of the physical connection that provided the data.
         ticket: Option<Arc<AtomicBool>>,
         /// Who sent it.
@@ -270,6 +274,20 @@ pub struct OurTip {
 /// few megabytes; more than were asked for are not kept waiting.
 pub const MAX_WAITING_SEGMENTS: usize = 64;
 
+/// How many of those places one connection may hold. A node is asked for fewer
+/// at a time; one that sends without being asked cannot crowd out the answers
+/// of the others, who would then be left as silent.
+const MAX_WAITING_OF_ONE: usize = 16;
+
+/// Held by a queued segment or block for the connection it came by.
+#[derive(Default)]
+pub struct PieceShare(Option<Arc<AtomicUsize>>);
+impl Drop for PieceShare {
+    fn drop(&mut self) {
+        if let Some(own) = &self.0 { count_down(own); }
+    }
+}
+
 /// Return the new count from the successful increment, without a second load.
 fn count_up(counter: &AtomicUsize, limit: usize) -> Option<usize> {
     let mut seen = counter.load(Ordering::Relaxed);
@@ -388,6 +406,8 @@ pub struct Adapter {
     events: SyncSender<Event>,
     tip: Arc<OurTip>,
     waiting: Arc<AtomicUsize>,
+    /// Of `waiting`, those of this connection.
+    own_waiting: Arc<AtomicUsize>,
     backlog: Backlog,
     watch: Arc<Mutex<Watch>>,
     /// When the node of this connection last sent anything that was read.
@@ -422,7 +442,7 @@ impl Adapter {
     /// `waiting` counts the segments in the queue: whoever takes one out
     /// counts it down.
     pub fn new(net: Net, events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
-        Adapter { header_gap: Arc::default(), backlog: Backlog::default(), passive_budget: Default::default(), net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
+        Adapter { header_gap: Arc::default(), backlog: Backlog::default(), passive_budget: Default::default(), net, events, tip, waiting, own_waiting: Arc::default(), watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
     }
     fn count_payload<T: grin_core::ser::Writeable>(&self, value: &T, version: grin_core::ser::ProtocolVersion) {
         if self.tip.sync_samples_done.load(Ordering::Relaxed) {
@@ -445,15 +465,24 @@ impl Adapter {
     pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
         let heard = Arc::new(AtomicU64::new(heard_clock()));
         let backlog = Backlog { pools: self.backlog.pools.clone(), ..Default::default() };
-        Adapter { header_gap: Arc::default(), backlog, passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
+        Adapter { header_gap: Arc::default(), backlog, own_waiting: Arc::default(), passive_budget: Default::default(), connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
+    }
+    /// A place in the queue for a segment or a block. Whoever takes the event
+    /// out counts `waiting` down; the share goes with the event.
+    fn piece_place(&self) -> Option<PieceShare> {
+        let share = if self.connection.is_some() {
+            count_up(&self.own_waiting, MAX_WAITING_OF_ONE)?;
+            PieceShare(Some(Arc::clone(&self.own_waiting)))
+        } else {
+            PieceShare::default()
+        };
+        count_up(&self.waiting, MAX_WAITING_SEGMENTS).map(|_| share)
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
     fn tell_segment(&self, peer: &PeerInfo, block: Hash, piece: Arrived) {
-        if count_up(&self.waiting, MAX_WAITING_SEGMENTS).is_none() {
-            return;
-        }
-        let event = Event::Segment { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
+        let Some(share) = self.piece_place() else { return };
+        let event = Event::Segment { share, ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
             from: peer.addr.0,
             block,
             piece,
@@ -517,11 +546,11 @@ impl ChainAdapter for Adapter {
             let hash = kernel.hash();
             watch.kernels.iter().chain(&watch.passive).any(|(_, expected)| *expected == hash).then_some(hash)
         }).collect();
-        let passive = !watch.kernels.iter().any(|(_, hash)| kernels.contains(hash));
         drop(watch);
         if !kernels.is_empty() {
-            // Bound extra validation work per connection without delaying the first receipt.
-            if passive {
+            // Bound the validation work per connection. The first copy a node
+            // passes on is well within it.
+            {
                 let Ok(mut budget) = self.passive_budget.lock() else { return Ok(true) };
                 while budget.front().is_some_and(|t| received.saturating_duration_since(*t).as_secs() >= 1) {
                     budget.pop_front();
@@ -530,6 +559,10 @@ impl ChainAdapter for Adapter {
                 budget.push_back(received);
             }
             self.net.enter();
+            // The sum costs little beside the range proofs of many outputs, and
+            // is wrong when somebody else's outputs are put to our kernel.
+            tx.verify_kernel_sums(tx.overage(), tx.offset.clone())
+                .map_err(|_| chain::Error::Other("invalid transaction observation".to_string()))?;
             // P2P decoding does only lightweight structure checks. Aggregation is
             // allowed, but the received transaction must still verify in its own right.
             tx.validate(core::transaction::Weighting::AsTransaction)
@@ -564,8 +597,8 @@ impl ChainAdapter for Adapter {
         if !self.bulk_only {
             self.announce(peer, block.header.clone());
         }
-        if count_up(&self.waiting, MAX_WAITING_SEGMENTS).is_some() {
-            let event = Event::Block { ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
+        if let Some(share) = self.piece_place() {
+            let event = Event::Block { share, ticket: self.connection.as_ref().map(|c| Arc::clone(&c.1)),
                 from: peer.addr.0,
                 block: Box::new(block),
             };
@@ -851,6 +884,29 @@ mod tests {
         assert!(matches!(inbox.try_recv(), Ok(Event::Post { .. })));
         assert!(matches!(inbox.try_recv(), Ok(Event::Tor { .. })));
         assert_eq!(base.backlog.pools.used(), 0);
+    }
+
+    /// One node that sends pieces nobody asked for leaves room for the others.
+    #[test]
+    fn one_connection_cannot_fill_the_places_for_pieces() {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(256);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let (pushy, honest) = (test_peer(10), test_peer(11));
+        let link = |peer: &PeerInfo| base.connection(peer.addr.0, Arc::default(), true, true);
+        let (from_pushy, from_honest) = (link(&pushy), link(&honest));
+        for _ in 0..MAX_WAITING_SEGMENTS {
+            from_pushy.block_received(core::Block::default(), &pushy, chain::Options::NONE).unwrap();
+        }
+        from_honest.block_received(core::Block::default(), &honest, chain::Options::NONE).unwrap();
+        let mut queued: Vec<_> = inbox.try_iter().collect();
+        assert_eq!(queued.len(), MAX_WAITING_OF_ONE + 1);
+        assert!(matches!(queued.last(), Some(Event::Block { from, .. }) if *from == honest.addr.0));
+        // a piece that was taken out leaves its place to the next one
+        queued.remove(0);
+        from_pushy.block_received(core::Block::default(), &pushy, chain::Options::NONE).unwrap();
+        from_pushy.block_received(core::Block::default(), &pushy, chain::Options::NONE).unwrap();
+        assert_eq!(inbox.try_iter().count(), 1);
     }
 
     #[test]

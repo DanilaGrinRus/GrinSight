@@ -162,6 +162,7 @@ export component ConnectionSetupCard inherits Card {
             Btn {
                 kind: primary;
                 enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+                wrap-label: true;
                 text: @tr("Sync directly and check Tor");
                 clicked => { ConnectionCheck.resume-direct-sync(); }
             }
@@ -253,10 +254,12 @@ export component ConnectionCheckSheet inherits Sheet {
         }
         Btn {
             kind: primary;
+            wrap-label: true;
             text: @tr("Tor works for me, or I don't know");
             clicked => { ConnectionCheck.choose(false, true); }
         }
         Btn {
+            wrap-label: true;
             text: @tr("Tor is blocked here — start with bridges");
             clicked => { ConnectionCheck.choose(true, true); }
         }

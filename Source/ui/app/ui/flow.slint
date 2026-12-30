@@ -1,7 +1,7 @@
 // Desktop navigation, command search and wallet feed.
 import { NoticeBell } from "notice-popups.slint";
 import { Theme, Wallets } from "theme.slint";
-import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar } from "parts.slint";
+import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -89,6 +89,7 @@ export component RailButton inherits Rectangle {
     }
     if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
 }
 
 // A wallet of this computer: its number; the open one is light
@@ -107,6 +108,7 @@ component WalletSquare inherits Rectangle {
     accessible-role: button;
     accessible-label: root.says;
     accessible-action-default => { root.clicked(); }
+    RowKeys { pressed => { root.clicked(); } }
     Text {
         text: root.label;
         color: root.current ? Theme.bg : Theme.text;

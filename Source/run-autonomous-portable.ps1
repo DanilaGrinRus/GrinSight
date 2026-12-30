@@ -84,10 +84,8 @@ if ($ExchangeExe) {
 $readme = Join-Path $tree 'README.txt'
 $portableReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dist-files\README.txt'))
 [IO.File]::WriteAllText($readme,("GrinSight $version - Windows x64 portable wallet." + [Environment]::NewLine +
-    "A new Mainnet profile starts from the built-in checkpoint and checks the bundled history sample." + [Environment]::NewLine +
+    "A new Mainnet profile starts from the built-in checkpoint." + [Environment]::NewLine +
     "You can also check the headers from network genesis. After a successful check the wallet can resume from its local checkpoint." + [Environment]::NewLine +
-    "Wallet Settings contains checkpoint import, export, verification from the first block, and the wallet output scan. Each action has a help button." + [Environment]::NewLine +
-    "To move a checkpoint, save one .gshp file in Settings, then select it on the receiving wallet. For an older two-file export, select checkpoint.json with history.proof alongside it. Unlock after import to continue from the verified checkpoint." + [Environment]::NewLine +
     "Chain freshness and payment confirmation are checked separately." + [Environment]::NewLine +
     "When sending a payment or issuing an invoice, keep the wallet open and unlocked until the exchange finishes. After a restart, check unfinished payments before starting a new exchange. A saved final transaction can be sent again." + [Environment]::NewLine +
     [Environment]::NewLine + $portableReadme))

@@ -120,6 +120,7 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | Windows, installed | `%LOCALAPPDATA%\GrinSight\data` |
 | Windows, portable | `data\` next to the program |
 | Linux | `~/.local/share/grinsight` |
+| Linux, unpacked `.tar.gz` | `usr/lib/grinsight-wallet/data` inside the unpacked folder: do not delete it when updating |
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 

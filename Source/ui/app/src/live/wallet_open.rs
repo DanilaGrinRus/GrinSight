@@ -490,6 +490,7 @@ fn wire_guard(app: &App, notes: Notes) {
                 Ok(LoginOutcome::Unlocked(status)) => {
                     password_change::unlocked();
                     with(|f| f.lock_unconfirmed = false);
+                    crate::forget_note();
                     app.set_login_note(SharedString::new());
                     open_after_refresh(app, status);
                 }
@@ -647,6 +648,8 @@ pub(super) fn wire_create(app: &App) {
                                 line.push(' ');
                                 line.push_str(tr("The settings are put in place when it opens.", "Настройки встанут на место при входе."));
                             }
+                            // this longer line is not put back to the short one by a change of the settings
+                            crate::forget_note();
                             app.set_login_note(line.into());
                         }
                         app.set_page(0);

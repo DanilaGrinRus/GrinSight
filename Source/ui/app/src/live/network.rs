@@ -25,7 +25,7 @@ pub(super) fn sync_own_files() -> std::io::Result<()> {
 }
 
 /// The notes under «Chain starting point» and «Own nodes».
-pub(super) fn own_notes(app: &App) {
+pub(crate) fn own_notes(app: &App) {
     let Some(dir) = own_dir() else { return };
     let nodes = std::fs::read_to_string(dir.join(OWN_NODES)).map(|t| t.lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0);
     if nodes > 0 {

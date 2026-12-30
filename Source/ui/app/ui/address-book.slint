@@ -215,7 +215,7 @@ export component AddressBookWindow inherits Window {
                             height: self.matches ? 62px : 0px;
                             border-radius: Theme.corner(12px);
                             background: person-touch.has-hover ? Theme.veil(0.08) : Theme.card;
-                            person-touch := TouchArea { mouse-cursor: pointer; }
+                            person-touch := TouchArea { }
                             if self.matches: HorizontalLayout {
                                 padding: 8px;
                                 spacing: 12px;

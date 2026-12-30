@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Device, Theme, Glaux, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
-import { Btn, IconBtn, Icon, Icons, Heading, Muted } from "parts.slint";
+import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys } from "parts.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
@@ -9,6 +9,7 @@ import { Groups, GroupRow } from "groups.slint";
 import { Marketplace, BoardStart } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
 import { Meet, NewcomerCard, Trust, TrustChip } from "meet.slint";
+import { NoticeFeed } from "notice-popups.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export struct PeopleFilter { counts: [int], contacts: [bool], groups: [bool] }
@@ -18,8 +19,11 @@ export global People {
     in-out property <int> tab;
     in-out property <bool> creating;
     in-out property <bool> reading;
+    // something of the page stands over its list: Back closes that first
+    in-out property <bool> inside;
+    in-out property <int> back-ask;
     changed open => {
-        if !root.open { root.reading = false; root.creating = false; }
+        if !root.open { root.reading = false; root.creating = false; root.inside = false; }
     }
 }
 
@@ -79,6 +83,7 @@ component PersonRow inherits Rectangle {
         }
     }
     hit := TouchArea { enabled: root.usable; mouse-cursor: pointer; clicked => { root.pick(); } }
+    if root.show: RowKeys { enabled: root.usable; pressed => { root.pick(); } }
 }
 
 // The way a payment to a person takes. One rule for the conversation, Send and
@@ -316,7 +321,15 @@ export component PeoplePage inherits Rectangle {
     private property <bool> talking: root.tab == 0 && !root.creating && (root.detail || !root.compact)
         && root.current >= 0 && root.current < ContactRoutes.rows.length && root.chat-key == ContactRoutes.rows[root.current].key;
     changed talking => { People.reading = root.talking; }
-    init => { People.reading = root.talking; }
+    init => { People.reading = root.talking; People.inside = root.inside; }
+    private property <bool> popover: root.filters || root.adding || root.picking || root.menu-open;
+    private property <bool> inside: root.popover || root.creating || (root.compact && root.detail);
+    changed inside => { People.inside = root.inside; }
+    private property <int> back-ask: People.back-ask;
+    changed back-ask => { if root.popover { root.close-popover(); } else { root.back(); } }
+    // what is being written stays while the list is looked at
+    private property <string> kept-draft;
+    private property <string> kept-key;
     changed tab => { root.filters = false; root.query = ""; root.filter = 0; }
     function back() {
         root.detail = false; root.selected = -1; root.token = ""; root.adding = false;
@@ -485,6 +498,14 @@ export component PeoplePage inherits Rectangle {
                     }
                 }
                 ChatBox {
+                    init => {
+                        if root.kept-key != root.chat-key {
+                            root.kept-draft = Device.phone ? NoticeFeed.switch-draft(root.kept-key, root.kept-draft, root.chat-key) : "";
+                        }
+                        root.kept-key = root.chat-key;
+                        self.take-draft(root.kept-draft);
+                    }
+                    changed draft => { root.kept-draft = self.draft; root.kept-key = root.chat-key; }
                     name: root.chat-name; lines: root.lines; busy: root.busy; sent: root.sent; error: root.error;
                     can-write: root.can-write; draft-key: root.chat-key; flat: true; vertical-stretch: 1;
                     channel-index: root.current;

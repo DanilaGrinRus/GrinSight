@@ -1,11 +1,11 @@
-import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, BtnSize, Segmented, Segment } from "parts.slint";
+import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, BtnSize, Segmented, Segment, RowKeys } from "parts.slint";
 import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Session, Wallets } from "theme.slint";
+import { Theme, Device, Settings, Session, Wallets, Scene } from "theme.slint";
 import { PathLine, WalletPaths } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
@@ -403,6 +403,7 @@ export component WalletRow inherits Rectangle {
     accessible-label: root.says;
     accessible-enabled: root.enabled && !root.current;
     accessible-action-default => { if root.enabled && !root.current { root.clicked(); } }
+    RowKeys { enabled: root.enabled && !root.current; pressed => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 14px;
@@ -591,7 +592,7 @@ export component Login inherits Rectangle {
     private property <float> sweep: -0.25 + 1.5 * (root.reverse-sweep ? 1 - root.eased : root.eased);
     Timer {
         interval: root.sweep-time >= 2600ms ? 800ms : 40ms;
-        running: !root.busy && !root.short-options;
+        running: !root.busy && !root.short-options && !Scene.asleep && Settings.animations;
         triggered => {
             if root.sweep-time >= 2600ms {
                 root.reverse-sweep = !root.reverse-sweep;

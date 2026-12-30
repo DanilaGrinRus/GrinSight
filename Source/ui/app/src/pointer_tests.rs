@@ -483,11 +483,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
         tap(&app, by_id(&app, &format!("FlowRail::{id}"))?);
         assert!(market.get_modules_open());
         assert_eq!(market.get_modules_shown(), initial);
-        for (tab, view) in [("exchange", 2), ("board", 1)] {
-            tap(&app, by_id(&app, &format!("ModulesWindow::modules-{tab}"))?);
-            assert_eq!(market.get_modules_shown(), view);
-        }
-        tap(&app, by_id(&app, "ModulesWindow::modules-close")?);
+        tap(&app, by_id(&app, "SheetHeader::dismiss")?);
         assert!(!market.get_modules_open());
     }
     assert_eq!(book.get(), 0);

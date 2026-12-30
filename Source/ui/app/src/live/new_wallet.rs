@@ -60,6 +60,7 @@ pub(super) fn offered() -> bool {
 
 pub(super) fn open(app: &App) {
     close(app);
+    global(app).set_testnet(app.get_testnet());
     global(app).set_open(true);
 }
 

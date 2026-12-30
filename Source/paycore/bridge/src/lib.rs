@@ -222,7 +222,7 @@ impl From<CoreError> for Fail {
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len().saturating_mul(2));
     for b in bytes {
-        s.push_str(&format!("{b:02x}"));
+        for half in [b >> 4, b & 15] { s.push(char::from_digit(u32::from(half), 16).unwrap_or('0')); }
     }
     s
 }
@@ -494,6 +494,8 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], delivery::PublishWait>,
+    /// Replies to payment requests that relays refused: when each is tried again, and the pause before it.
+    reply_wait: BTreeMap<[u8; 32], (std::time::Instant, std::time::Duration)>,
     /// Resume after the last attempted chat envelope, even if it is still busy.
     last_message_attempt: Option<[u8; 32]>,
     phrases: contact_phrase::Phrases,

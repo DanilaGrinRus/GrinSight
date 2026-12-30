@@ -156,6 +156,9 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     news.set_download_how(if asset == Asset::WindowsPortable {
         tr("Close GrinSight and put this file in the place of the old one, next to the data folder.",
             "Закройте GrinSight и положите этот файл на место старого, рядом с папкой data.")
+    } else if matches!(asset, Asset::LinuxTarGz | Asset::LinuxCompatTarGz) {
+        tr("Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data.",
+            "Закройте GrinSight и распакуйте этот файл поверх папки этой версии. Саму папку не удаляйте: кошелёк лежит в usr/lib/grinsight-wallet/data.")
     } else {
         tr("Close GrinSight, open this file and install it over this version. The wallet data stays.",
             "Закройте GrinSight, откройте этот файл и установите поверх этой версии. Данные кошелька останутся.")

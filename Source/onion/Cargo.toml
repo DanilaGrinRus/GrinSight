@@ -25,4 +25,5 @@ fly-paycore-onion-pipe = { path = "../paycore/onion-pipe" }
 fly-paycore-pipe-link = { path = "../paycore/pipe-link" }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 getrandom = "0.2"

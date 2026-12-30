@@ -34,6 +34,8 @@ open_image() { # image, name of the mount point
   codesign --verify --deep --strict "$work/$2/GrinSight.app"
 }
 
+property() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
+
 programs() { (cd "$1/Contents/MacOS" && find . -type f | sort); }
 
 if [[ ${1:-} == join && $# -eq 4 ]]; then
@@ -55,9 +57,17 @@ if [[ ${1:-} == join && $# -eq 4 ]]; then
   A="$work/arm/GrinSight.app"; I="$work/intel/GrinSight.app"
   [[ "$(programs "$A")" == "$(programs "$I")" ]] || fail "The two packages hold different programs"
   # Everything that is not a program must be the same file. The icon is drawn
-  # by the system of each machine and may differ in its compression.
-  different=$(diff -rq -x MacOS -x _CodeSignature -x GrinSight.icns "$A" "$I" || true)
+  # by the system of each machine and may differ in its compression. The list
+  # of properties differs in one thing, the oldest system of each processor.
+  different=$(diff -rq -x MacOS -x _CodeSignature -x GrinSight.icns -x Info.plist "$A" "$I" || true)
   [[ -z "$different" ]] || fail "$different"
+  old_arm=$(property "$A" LSMinimumSystemVersion); old_intel=$(property "$I" LSMinimumSystemVersion)
+  cp "$A/Contents/Info.plist" "$work/arm.plist"; cp "$I/Contents/Info.plist" "$work/intel.plist"
+  for list in "$work/arm.plist" "$work/intel.plist"; do
+    /usr/libexec/PlistBuddy -c 'Delete :LSMinimumSystemVersion' "$list"
+    plutil -convert xml1 "$list"
+  done
+  cmp "$work/arm.plist" "$work/intel.plist"
   [[ -s "$A/Contents/Resources/GrinSight.icns" && -s "$I/Contents/Resources/GrinSight.icns" ]] || fail "No icon"
 
   mkdir "$out"
@@ -65,6 +75,13 @@ if [[ ${1:-} == join && $# -eq 4 ]]; then
   mkdir "$work/joint"
   ditto "$A" "$APP"
   rm -rf "$APP/Contents/_CodeSignature"
+  lowest=$(printf '%s\n' "$old_arm" "$old_intel" | sort -V | head -1)
+  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $lowest" \
+    -c 'Add :LSMinimumSystemVersionByArchitecture dict' \
+    -c "Add :LSMinimumSystemVersionByArchitecture:arm64 string $old_arm" \
+    -c "Add :LSMinimumSystemVersionByArchitecture:x86_64 string $old_intel" "$APP/Contents/Info.plist"
+  plutil -lint -s "$APP/Contents/Info.plist"
+  say "oldest systems: Apple silicon $old_arm, Intel $old_intel"
   while IFS= read -r program; do
     joint="$APP/Contents/MacOS/$program"
     rm "$joint"

@@ -432,7 +432,7 @@ pub(super) fn published(app: &App) {
     if draft.title.trim() == title.trim() && draft.text.trim() == text.trim() { m.invoke_keep_draft(ListingDraft { category: "sell".into(), ..ListingDraft::default() }); }
 }
 
-fn is_sold(listing: &str) -> bool {
+pub(super) fn is_sold(listing: &str) -> bool {
     PAGE.with_borrow(|page| page.sold.contains(listing))
 }
 
@@ -595,6 +595,8 @@ pub(crate) fn wire(app: &App) {
         m.set_board_search(search.words.as_str().into());
         m.set_board_place(search.place.as_str().into());
         m.set_category(search.category.as_str().into());
+        // the kind of deal is no part of a kept search: left on, it would hide what is new
+        m.set_way("".into());
         keep_searches(&app);
     });
     let weak = app.as_weak();

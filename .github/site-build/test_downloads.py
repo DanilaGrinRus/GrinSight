@@ -118,8 +118,8 @@ class Downloads(unittest.TestCase):
 
         release, name, digest, packages = swapped("0.6.7")
         self.assertEqual(len(packages), 12)
-        for page, title in [("index.html", "macOS 26 и новее · Apple silicon и Intel"),
-                            ("en/index.html", "macOS 26+ · Apple silicon and Intel")]:
+        for page, title in [("index.html", "macOS 26 и новее · Apple silicon, macOS 15 и новее · Intel"),
+                            ("en/index.html", "macOS 26+ · Apple silicon, macOS 15+ · Intel")]:
             source = (build.SITE / page).read_text(encoding="utf-8")
             html = build.render(source, "0.6.7", packages, page == "index.html")
             self.assertEqual(html.count(f'/download/v0.6.7/{name}" data-sha="{digest}"'), 1)

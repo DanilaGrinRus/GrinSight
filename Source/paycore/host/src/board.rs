@@ -45,6 +45,7 @@ const MAX_OPEN: usize = 100;
 const MAX_BLOCKED: usize = 256;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
+const INBOX_QUIET: Duration = Duration::from_secs(30);
 const FEED_POLL: Duration = Duration::from_secs(45);
 const FEED_RETRY: Duration = Duration::from_secs(10);
 const RESTART: Duration = Duration::from_secs(10);
@@ -475,6 +476,8 @@ pub(super) struct Service {
     inbox_cursors: [usize; 3],
     inbox_slot: usize,
     next_inbox: Instant,
+    /// Listings asked for in a row that had no mail.
+    inbox_empty: usize,
     last_background_was_inbox: bool,
     diag: Diag,
     next_renew: Instant,
@@ -747,7 +750,7 @@ impl Service {
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
-            page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
+            page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time, inbox_empty: 0,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
             backup_keys: crate::backup::derive(&secrets.seed, secrets.network), backup_queued: None,
             backup: BackupView::default(),
@@ -844,7 +847,9 @@ impl Service {
         self.queued = None;
         self.pending_done.clear();
         self.page = None;
-        self.feed = [Vec::new(), Vec::new()];
+        // A change of the way or a restart of the process does not empty the board:
+        // what was read is shown until the relays answer again.
+        if !self.enabled() { self.feed = [Vec::new(), Vec::new()]; }
         self.feed_read = [None; 2];
         self.next_feed = [Instant::now(); 2];
         self.active_config = None;
@@ -1001,6 +1006,7 @@ impl Service {
             if !enabled {
                 self.wanted_feed = [false; 2];
                 self.pause();
+                self.feed = [Vec::new(), Vec::new()];
             }
             saved.enabled = enabled;
         }
@@ -1775,7 +1781,20 @@ impl Service {
         // Empty groups give their slots back. Each group keeps its own cursor.
         const SLOTS: [usize; 7] = [0, 1, 0, 2, 0, 1, 0];
         let count: usize = groups.iter().map(Vec::len).sum();
-        let interval = if count > 3 { Duration::from_secs(2) } else { INBOX_POLL };
+        // Every listing was asked for and none has mail: the same letters are not
+        // fetched from the relays again so soon. A group gets its share of the
+        // slots, so a long one takes more turns than it has listings.
+        let whole = groups.iter().enumerate().map(|(at, group)| {
+            let share = SLOTS.iter().filter(|slot| **slot == at).count().max(1);
+            group.len().div_ceil(share).saturating_mul(SLOTS.len())
+        }).max().unwrap_or(0);
+        let quiet = count > 0 && self.inbox_empty >= whole;
+        let interval = match (quiet, count > 3) {
+            (false, true) => Duration::from_secs(2),
+            (true, true) => Duration::from_secs(4),
+            (false, false) => INBOX_POLL,
+            (true, false) => INBOX_QUIET,
+        };
         self.next_inbox = time.checked_add(interval).unwrap_or(time);
         for _ in SLOTS {
             let group = *SLOTS.get(self.inbox_slot)?;
@@ -1952,10 +1971,13 @@ impl Service {
                 };
                 row.delivery = Some(status);
                 row.retry_envelope = None;
+                // an answer can come soon
+                self.inbox_empty = 0;
                 let stored = self.store(saved).is_ok();
                 self.finish(if !stored { "unknown" } else if status == Delivery::Accepted { "accepted" } else { "refused" });
             }
             (Job::Inbox { id }, Response::Incoming { id:message_id, outer_id, sender, listing, created_at, message }) => {
+                self.inbox_empty = 0;
                 hash_bytes(&outer_id)?;
                 if id != listing || hash_bytes(&sender).is_none() || hash_bytes(&message_id).is_none() {
                     self.pending_done.push_back(outer_id);
@@ -1977,6 +1999,7 @@ impl Service {
                     }
                 }
             }
+            (Job::Inbox { .. }, Response::Empty) => self.inbox_empty = self.inbox_empty.saturating_add(1),
             (Job::Edit { .. } | Job::PrepareReply { .. }, Response::Error { .. }) => self.finish("refused"),
             (Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }, _) => self.finish("unknown"),
             _ => {}
@@ -2078,7 +2101,7 @@ impl Service {
                 // write only over what was read: a copy that does not open, a
                 // missing copy where one was written or seen, or an older one
                 // than seen this session are a relay's failure, not a copy
-                let known = self.saved.backup.seq > 0 || self.backup.seen_seq > 0;
+                let known = !self.saved.backup.written.is_empty() || self.backup.seen_seq > 0;
                 let (remote_cards, remote_seq, remote_created) = match &newest {
                     Some((plain, created)) => (plain.cards.clone(), plain.seq, *created),
                     None => (Vec::new(), 0, 0),
@@ -2101,6 +2124,8 @@ impl Service {
                 let plain = crate::backup::Plain { v: 1, seq, at: time, cards: all };
                 let Some(request) = self.backup_write_request(&plain, created, false) else {
                     self.backup.state = "too_many";
+                    // read again no sooner than after a failure
+                    self.backup.tried = Some(Instant::now());
                     return;
                 };
                 self.backup.state = "writing";
@@ -2128,7 +2153,8 @@ impl Service {
             saved.backup.written = hash;
             saved.backup.due = 0;
         }
-        self.backup.seen_seq = self.backup.seen_seq.max(seq);
+        // after a deletion the relays rightly hold nothing: that is no loss to wait out
+        self.backup.seen_seq = if forget { 0 } else { self.backup.seen_seq.max(seq) };
         if self.store(saved).is_err() {
             self.backup_failed();
         } else if current {
@@ -2215,6 +2241,8 @@ impl Service {
             // The empty replacement may already be on a relay, even without
             // a receipt. Schedule a fresh copy of an unchanged book too.
             saved.backup.written.clear();
+            // and what was seen of it before is not missed when it is gone
+            self.backup.seen_seq = 0;
         }
         saved.backup.enabled = enabled;
         saved.backup.forget = !enabled;

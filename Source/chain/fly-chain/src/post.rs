@@ -570,6 +570,11 @@ impl Outbox {
             not_tor: false,
         };
         let todo = sent.through_tor(false);
+        // trouble with an earlier payment that a node has shown since is not this one's
+        if self.try_trouble().is_none() {
+            self.trouble = None;
+            self.trouble_tor = false;
+        }
         self.sent.push(sent);
         (Posted::Unknown, Some(todo))
     }
@@ -614,6 +619,19 @@ impl Outbox {
         let Route::Tor { tries, .. } = sent.route else {
             return None;
         };
+        // Announced again after a node had shown it: whatever came of it, the
+        // payment is no trouble. It is looked at again after the same while.
+        if sent.seen {
+            // Tor failed it and the owner agreed to the direct way: that one is left
+            if matches!(&result, Err(failed) if failed.cause == crate::send::Cause::Tor)
+                && (direct || sent.direct) && !self.paused && !peers.is_empty() {
+                sent.seen = false;
+                return sent.go_direct(now, peers, false);
+            }
+            sent.observation.seen(now);
+            sent.route = Route::Tor { busy: false, failed: None, tries };
+            return None;
+        }
         match result {
             Ok(()) => {
                 sent.observation.sent(now);
@@ -743,11 +761,18 @@ impl Outbox {
         if self.paused { return due; }
         let direct = self.direct();
         for sent in &mut self.sent {
-            // Only on the direct way: a node reached through Tor refuses a
-            // transaction it still holds, which would look like trouble.
+            // One seen long ago and in no block can have fallen out of the pools.
             if sent.seen && sent.route == Route::Direct && (direct || sent.direct)
                 && !peers.is_empty() && sent.observation.stale(now) {
                 sent.seen = false;
+            }
+            // Through Tor it is announced once more, and stays "seen" until the
+            // answer: a node that refuses it holds it still (see `sent`).
+            if sent.seen && sent.mined.is_none() && sent.observation.stale(now)
+                && matches!(sent.route, Route::Tor { busy: false, .. }) {
+                sent.stage = Stage::Open { at: now, asked: Some(now) };
+                due.push(sent.through_tor(true));
+                continue;
             }
             if sent.mined.is_some() || sent.seen {
                 continue;

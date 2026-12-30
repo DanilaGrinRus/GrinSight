@@ -158,8 +158,10 @@ impl nostr_sdk::authenticator::Authenticator for MeteredSigner {
 /// above) and a frame larger than such an event with its frame around it.
 pub(super) fn session_builder(keys: Option<Keys>) -> ClientBuilder {
     let mut limits = nostr_sdk::relay::RelayLimits::default();
-    limits.messages.max_size = Some(MAX_ENVELOPE_JSON as u32 + 1024);
-    limits.events.max_size = Some(MAX_ENVELOPE_JSON as u32);
+    // Events are measured where they are taken in: one the library drops is not
+    // counted, and a page full of a stranger's large events would look short.
+    limits.messages.max_size = Some(1 << 20);
+    limits.events = nostr_sdk::relay::RelayEventLimits::disable();
     let builder = ClientBuilder::new().relay_limits(limits).notification_channel_size(LIBRARY_QUEUE);
     match keys {
         Some(keys) => builder.authenticator(MeteredSigner::new(keys)),
@@ -727,6 +729,61 @@ mod tests {
         Ok(())
     }
 
+    // More newer mail of strangers than one asking reads: the contact's message
+    // is not given up, the next asking goes on from where the last one stopped.
+    #[tokio::test]
+    async fn a_flood_of_strangers_does_not_hide_an_older_message() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let first = known.created_at.as_secs();
+        let mut backlog = vec![known];
+        let stranger = Keys::generate();
+        for i in 0..1_500u64 {
+            backlog.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                .custom_created_at(Timestamp::from_secs(first + 1 + i / 60)).finalize(&stranger).checked()?);
+        }
+        let relay = FakeRelay { backlog, page: 150, ..Default::default() };
+        let asked = relay.asked.clone();
+        let client = ClientBuilder::new().websocket_transport(relay).build();
+        let mut session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(20)).await.checked()?;
+        assert_eq!(session.receive(Duration::from_secs(10)).await, Ok("known".to_owned()));
+        assert!(*asked.lock().checked()? > 1 + MAX_PAGES, "one asking was not enough");
+        session.close().await;
+        Ok(())
+    }
+
+    /// More strangers' events than one walk reads must not hide a message for good.
+    #[tokio::test(start_paused = true)]
+    async fn a_message_behind_more_pages_than_one_walk_reads_still_comes() -> TestResult {
+        let (alice, bob) = (Keys::generate(), Keys::generate());
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let first = known.created_at.as_secs();
+        let page = FULL_PAGE;
+        let strangers = u64::try_from(page * (2 * MAX_PAGES + 4)).checked()?;
+        let mut backlog = vec![known];
+        for i in 0..strangers {
+            backlog.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                .custom_created_at(Timestamp::from_secs(first + 1 + i / 60)).finalize(&Keys::generate()).checked()?);
+        }
+        let relay = FakeRelay { backlog, page, ..Default::default() };
+        let asked = relay.asked.clone();
+        let client = ClientBuilder::new().websocket_transport(relay).build();
+        let mut session = ContactSession::connect_client(client, bob, alice.public_key(),
+            Url::parse("wss://relay.example").checked()?, Duration::from_secs(20)).await.checked()?;
+        assert!(*asked.lock().checked()? <= 1 + MAX_PAGES, "one walk asks for a bounded number of pages");
+        let mut found = Err(SessionError::Timeout);
+        for _ in 0..30 {
+            found = session.receive(Duration::from_secs(10)).await;
+            if found != Err(SessionError::Timeout) { break; }
+        }
+        assert_eq!(found, Ok("known".to_owned()));
+        assert!(*asked.lock().checked()? <= 4 * (1 + MAX_PAGES));
+        session.close().await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn oversized_duplicate_backlog_produces_one_message() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();
@@ -1267,16 +1324,19 @@ mod tests {
         Ok(())
     }
 
-    // A client built for a session makes the SDK itself drop an oversized
-    // frame or event, so that it is not kept in the notification queue either.
+    // A client built for a session makes the SDK itself drop a frame larger than
+    // any relay keeps. A smaller event that is too large for us is passed on: the
+    // inbox lets it go, but counts it, so that a page of such events is not taken
+    // for a short one.
     #[tokio::test]
-    async fn a_session_client_drops_oversized_events_inside_the_sdk() -> TestResult {
+    async fn a_session_client_drops_huge_frames_and_passes_on_large_events() -> TestResult {
 
         let alice = Keys::generate(); let bob = Keys::generate();
         let big = [sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(MAX_ENVELOPE_JSON))?,
             sec_probe_wrap_shell(&bob.public_key(), &"A".repeat(4_000_000))?];
         let small = sec_probe_wrap_shell(&bob.public_key(), "small")?;
         let small_id = small.id;
+        let large_id = big.first().checked()?.id;
         let relay = SecProbeHostile::new(move |sub, tx, _| {
             for event in &big { let _ = tx.send(sec_probe_frame(sub, event)); }
             let _ = tx.send(sec_probe_frame(sub, &small));
@@ -1292,7 +1352,7 @@ mod tests {
                 seen.push((event.id, event.as_json().len()));
             }
         }
-        assert_eq!(seen.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![small_id], "{seen:?}");
+        assert_eq!(seen.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![large_id, small_id], "{seen:?}");
         session.close().await;
         Ok(())
     }

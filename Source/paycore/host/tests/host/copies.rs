@@ -158,6 +158,38 @@ fn an_older_profile_does_not_take_the_place_of_a_fuller_copy() -> TestResult {
     Ok(())
 }
 
+/// Closed right after its copy came into place, the wallet knows the file for
+/// its own the next time. Deleted, it leaves nothing of the copies' choice.
+#[test]
+fn a_copy_finished_while_closing_is_not_taken_for_another_wallets() -> TestResult {
+    let t = Temp::new("copies-closing")?;
+    let folder = t.0.join("chosen");
+    fs::create_dir(&folder).checked()?;
+    let mut host = Proc::start(HOST_TEST, &t.0, "p", None)?;
+    create(&mut host, PASSWORD, &[])?;
+    host.ok("host.unlock", json!({"password":PASSWORD}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    name(&mut host, "Bob")?;
+    host.ok("host.copies.choose", json!({"folder":folder}))?;
+    let file = folder.join(copied(&mut host)?["file"].as_str().checked()?);
+    for (turn, label) in ["Robert", "Rob"].into_iter().enumerate() {
+        std::thread::sleep(Duration::from_millis(1100));
+        let before = fs::read(&file).checked()?;
+        name(&mut host, label)?;
+        host.ok("host.copies.now", json!({}))?;
+        wait_for("the file", || Ok(fs::read(&file).is_ok_and(|now| now != before)))?;
+        assert_eq!(host.end()?.0, 0);
+        host = Proc::start(HOST_TEST, &t.0, "p", None)?;
+        host.ok("host.unlock", json!({"password":PASSWORD}))?;
+        std::thread::sleep(Duration::from_millis(1100));
+        name(&mut host, &format!("{label} again"))?;
+        let said = copied(&mut host)?;
+        assert_eq!((&said["kept"], files(&folder)?.len()), (&Value::Null, 1), "{turn}");
+    }
+    let _ = host.end()?;
+    Ok(())
+}
+
 #[test]
 fn an_unfinished_payment_does_not_hold_the_copy_back() -> TestResult {
     let t = Temp::new("copies-open")?;

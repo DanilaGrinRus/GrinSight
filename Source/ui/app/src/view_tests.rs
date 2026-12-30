@@ -694,12 +694,11 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
     market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     let depth = Rc::new(Cell::new(400));
     let book = depth.clone();
-    market.on_book_sweep(move |_, asset, buy, amount, _| {
+    market.on_book_sweep(move |_, asset, buy, amount, money, own, price, _| {
+        if own { return fly_ui_rules::market::at_price(&asset, buy, &amount, money, &price).map(crate::live::sweep_shown).unwrap_or_default(); }
         let level = serde_json::json!([{"price": if buy { "0.00000020" } else { "0.00000010" }, "qty": book.get().to_string()}]);
-        fly_ui_rules::market::sweep(&serde_json::json!({"asks": level, "bids": level}), &asset, buy, &amount).map(|it| crate::ui::BookSweep {
-            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
-            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
-        }).unwrap_or_default()
+        let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
+        count(&serde_json::json!({"asks": level, "bids": level}), &asset, buy, &amount).map(crate::live::sweep_shown).unwrap_or_default()
     });
     market.set_exchange_available(true);
     market.set_exchange_enabled(true);
@@ -712,6 +711,11 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
     let said = |id: &str| -> Option<String> {
         by_id(id)?.query_descendants().match_type_name("MarketText").find_all().last()?.accessible_label().map(|it| it.to_string())
     };
+    // what stands in one of the calculator's fields
+    let typed = |id: &str| -> Option<String> {
+        by_id(&format!("ExchangeCalculator::{id}"))?.query_descendants().find_all().into_iter()
+            .find_map(|it| it.accessible_value()).map(|it| it.to_string())
+    };
     for (width, height) in [(360, 2400), (1280, 1600)] {
         app.global::<crate::ui::Device>().set_phone(width == 360);
         window.set_size(slint::PhysicalSize::new(width, height));
@@ -719,7 +723,7 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
             slint::select_bundled_translation(code)?;
             crate::keys_tests::draw(&window);
             let card = by_id("ExchangeSheet::exchange-calculator").ok_or("no calculator")?;
-            for id in ["calc-amount", "calc-price", "calc-sum", "calc-buy", "calc-sell", "calc-total", "calc-average", "calc-last"] {
+            for id in ["calc-amount", "calc-book", "calc-own", "calc-buy", "calc-sell", "calc-money", "calc-average", "calc-last"] {
                 let it = by_id(&format!("ExchangeCalculator::{id}")).ok_or(id)?;
                 assert!(it.absolute_position().x >= card.absolute_position().x
                     && it.absolute_position().x + it.size().width <= card.absolute_position().x + card.size().width, "{code} {width} {id}");
@@ -727,11 +731,10 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
         }
         slint::select_bundled_translation("")?;
         crate::keys_tests::draw(&window);
-        assert_eq!(said("ExchangeCalculator::calc-sum").as_deref(), Some("0.000015 BTC"), "100 at the last price");
-        assert_eq!(said("ExchangeCalculator::calc-total").as_deref(), Some("0.00002000 BTC"), "100 from the asks");
+        assert_eq!(typed("calc-money").as_deref(), Some("0.00002000"), "100 from the asks");
         by_id("ExchangeCalculator::calc-sell").ok_or("no side")?.invoke_accessible_default_action();
         crate::keys_tests::draw(&window);
-        assert_eq!(said("ExchangeCalculator::calc-total").as_deref(), Some("0.00001000 BTC"), "100 to the bids");
+        assert_eq!(typed("calc-money").as_deref(), Some("0.00001000"), "100 to the bids");
         by_id("ExchangeCalculator::calc-buy").ok_or("no side")?.invoke_accessible_default_action();
         // a new reading of the book is counted at once
         depth.set(50);
@@ -743,12 +746,121 @@ fn the_exchange_counts_what_an_amount_takes_from_the_book() -> Result<(), Box<dy
         market.set_book_turn(market.get_book_turn() + 1);
         // another pair, another price
         market.set_chosen(quote("USDT", "0.0139"));
+        by_id("ExchangeCalculator::calc-own").ok_or("no own price")?.invoke_accessible_default_action();
         crate::keys_tests::draw(&window);
-        assert_eq!(said("ExchangeCalculator::calc-sum").as_deref(), Some("1.39 USDT"));
+        assert_eq!((typed("calc-price").as_deref(), typed("calc-money").as_deref()), (Some("0.0139"), Some("1.3900")), "100 at the last price");
+        assert!(by_id("ExchangeCalculator::calc-average").is_none(), "one price has no average");
         market.set_chosen(quote("BTC", "0.00000015"));
         crate::keys_tests::draw(&window);
+        assert_eq!(typed("calc-money").as_deref(), Some("0.00001500"));
+        by_id("ExchangeCalculator::calc-book").ok_or("no book")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
         assert!(by_id("ExchangeCalculator::calc-thin").is_none());
+        assert_eq!(typed("calc-money").as_deref(), Some("0.00002000"));
     }
+    app.hide()?;
+    Ok(())
+}
+
+/// A press on an order of the book takes the other side of it, with its price
+/// and quantity, and sends nothing.
+#[test]
+fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_row_of_the_book_fills_the_order");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    let seen = Rc::new(std::cell::RefCell::new((String::new(), String::new())));
+    let form = seen.clone();
+    market.on_order_total(move |price, quantity, _| { form.replace((price.into(), quantity.into())); "1".into() });
+    let sent = Rc::new(Cell::new(false));
+    let asked = sent.clone();
+    market.on_exchange_action(move |_, _, _, _| asked.set(true));
+    let level = |price: &str, qty: &str| crate::ui::BookLevel { price: "shown".into(), qty: "cut".into(), order_price: price.into(), order_qty: qty.into(), sum: "1".into(), share: 500 };
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_chosen(crate::ui::ExchangeQuote { market: "GRIN-USDT".into(), asset: "USDT".into(), last: "0.0499".into(), ..Default::default() });
+    market.set_book_known(true);
+    market.set_book_asks(crate::model(vec![level("0.95", "480"), level("0.0499", "14.814046")]));
+    market.set_book_bids(crate::model(vec![level("0.0113", "8.849557")]));
+    market.on_book_sweep(|_, asset, buy, amount, money, own, price, _| {
+        if own { return fly_ui_rules::market::at_price(&asset, buy, &amount, money, &price).map(crate::live::sweep_shown).unwrap_or_default(); }
+        let book = serde_json::json!({"asks": [{"price": "0.0499", "qty": "14.814046"}, {"price": "0.95", "qty": "480"}], "bids": [{"price": "0.0113", "qty": "8.849557"}]});
+        let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
+        count(&book, &asset, buy, &amount).map(crate::live::sweep_shown).unwrap_or_default()
+    });
+    market.set_signed_in(true);
+    market.set_can_trade(true);
+    market.set_exchange_open(true);
+    window.set_size(slint::PhysicalSize::new(1280, 1600));
+    let press = |id: &str, nth: usize| -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::draw(&window);
+        ElementHandle::find_by_element_id(&app, id).nth(nth).ok_or("no row")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        Ok(())
+    };
+    let filled = |price: &str, qty: &str| assert_eq!(*seen.borrow(), (price.to_owned(), qty.to_owned()));
+    press("BookView::ask-row", 1)?;
+    filled("0.0499", "14.814046");
+    press("BookView::bid-row", 0)?;
+    filled("0.0113", "8.849557");
+    let marks = || ElementHandle::find_by_element_id(&app, "BookRow::taken-mark").count();
+    assert_eq!(marks(), 0, "nothing is marked before the calculator is used");
+    press("ExchangeCalculator::calc-buy", 0)?;
+    // the calculator: the money that is typed is turned into GRIN, marked and put into the form
+    let money = ElementHandle::find_by_element_id(&app, "ExchangeCalculator::calc-money").next().ok_or("no money field")?;
+    let at = money.absolute_position();
+    let position = slint::LogicalPosition::new(at.x + 30., at.y + money.size().height / 2.);
+    let button = slint::platform::PointerEventButton::Left;
+    app.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+    app.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+    app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::End.into() });
+    for _ in 0..12 { app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Backspace.into() }); }
+    for key in ["1", "0"] { app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.into() }); }
+    crate::keys_tests::draw(&window);
+    assert_eq!(marks(), 2, "both asks are taken from, and no bid");
+    for id in ["calc-steep", "calc-needs"] {
+        assert!(ElementHandle::find_by_element_id(&app, &format!("ExchangeCalculator::{id}")).next().is_some(), "{id}: 10 USDT do not pay for this order");
+    }
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        for (language, width, height) in [("ru", 1280, 1200), ("en", 1280, 1200)] {
+            window.set_size(slint::PhysicalSize::new(width, height));
+            crate::set_language(&app, language);
+            crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("exchange-calculator-{language}-{width}.bmp")))?;
+        }
+        window.set_size(slint::PhysicalSize::new(1280, 1600));
+        crate::set_language(&app, "en");
+    }
+    press("ExchangeCalculator::calc-order", 0)?;
+    // 14.814046 at 0.0499 cost 0.7392208954; the other 9.2607791046 buy at 0.95
+    filled("0.95", "24.562234531");
+    press("ExchangeCalculator::calc-sell", 0)?;
+    assert_eq!(marks(), 1, "the bid, and no ask");
+    // back to an ask: the form is again the one that buys
+    press("BookView::ask-row", 0)?;
+    filled("0.95", "480");
+    assert_eq!(marks(), 2, "the calculator took the same side");
+    // a phone shows the book and the order in turn: what was typed is still there
+    app.global::<crate::ui::Device>().set_phone(true);
+    window.set_size(slint::PhysicalSize::new(360, 1600));
+    crate::keys_tests::draw(&window);
+    assert!(ElementHandle::find_by_element_id(&app, "ExchangeSheet::exchange-calculator").next().is_none());
+    press("ExchangeSheet::book-part", 0)?;
+    let amount = ElementHandle::find_by_element_id(&app, "ExchangeCalculator::calc-amount").next().ok_or("no amount")?
+        .query_descendants().find_all().into_iter().find_map(|it| it.accessible_value());
+    assert_eq!(amount.as_deref(), Some("24.562234531"));
+    assert_eq!(marks(), 2);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        for language in ["ru", "de"] {
+            crate::set_language(&app, language);
+            crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("exchange-calculator-{language}-360.bmp")))?;
+        }
+        crate::set_language(&app, "en");
+    }
+    assert!(!sent.get(), "a press only fills the form");
     app.hide()?;
     Ok(())
 }

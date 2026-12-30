@@ -481,6 +481,13 @@ pub(super) fn wire(app: &App) {
     });
 }
 
+/// The dialogs of a direct channel name one person: they go when another
+/// conversation takes the place of theirs.
+pub(super) fn conversation_changed(app: &App) {
+    app.global::<Glaux>().set_channel_ask(false);
+    clear_offer(app);
+}
+
 fn clear_offer(app: &App) {
     let g = app.global::<Glaux>();
     g.set_offer_invite("".into());

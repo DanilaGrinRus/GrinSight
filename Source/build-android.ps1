@@ -215,6 +215,7 @@ foreach ($t in $targets) {
     $digest = @($report | Where-Object { $_ -cmatch '^LYREBIRD_SHA256=[0-9A-F]{64}$' })
     if ($digest.Count -ne 1) { throw "Missing verified Lyrebird digest for $abi." }
     $libs += @{ name = 'liblyrebird.so'; abi = $abi; path = (Join-Path $fresh 'tor/pluggable_transports/lyrebird'); digest = ($digest[0] -split '=', 2)[1] }
+    $bridgeNotice = Join-Path $fresh 'docs/lyrebird.txt'
 }
 foreach ($l in $libs) {
     if (-not (Test-Path $l.path)) { Say "missing $($l.path)"; exit 1 }
@@ -381,6 +382,7 @@ try {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, (Join-Path $dex 'classes.dex'), 'classes.dex')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\LICENSE-GPL-3.0.txt", 'assets/licenses/LICENSE-GPL-3.0.txt')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\SKIA-LICENSE.txt", 'assets/licenses/LICENSE-Skia.txt')
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, $bridgeNotice, 'assets/licenses/LICENSE-lyrebird.txt')
     foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\ui\app\fonts\LICENSE-$font.txt", "assets/licenses/LICENSE-$font.txt")
     }
@@ -503,7 +505,7 @@ foreach ($t in $targets) {
         $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
         $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
         if (Compare-Object -CaseSensitive $expected $actual) { throw "Unexpected native programs in the $abi APK." }
-        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK','Skia') {
+        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK','Skia','lyrebird') {
             $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
             if (!$entry -or !$entry.Length) { throw "Missing license for the $abi APK: $notice" }
         }

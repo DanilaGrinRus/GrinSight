@@ -175,6 +175,8 @@ pub(super) fn consider(app: &App) {
 pub(super) fn forget(app: &App) {
     let copy = app.global::<CopyItself>();
     copy.set_known(false);
+    // the answer to a question asked before the lock is dropped with it
+    copy.set_asking(false);
     copy.set_folder(SharedString::new());
     copy.set_problem(SharedString::new());
     copy.set_remind(false);

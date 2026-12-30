@@ -24,8 +24,8 @@ msgstr "Адрес получателя (необязательно)"
 msgid "Address copied"
 msgstr "Адрес скопирован"
 
-msgid "Your 24 words"
-msgstr "Ваши 24 слова"
+msgid "Your recovery words"
+msgstr "Слова вашего кошелька"
 
 msgid "On"
 msgstr "Вкл"
@@ -342,8 +342,8 @@ msgstr "Сменить пароль"
 msgid "Current password"
 msgstr "Текущий пароль"
 
-msgid "Show the 24 words"
-msgstr "Показать 24 слова"
+msgid "Show the recovery words"
+msgstr "Показать слова кошелька"
 
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
 msgstr "Убедитесь, что экран никто не видит. Кто знает слова, распоряжается деньгами."
@@ -525,11 +525,11 @@ msgstr "Подойдут любые символы: буквы любого яз
 msgid "Delete the wallet"
 msgstr "Удалить кошелёк"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "Кошелёк и всё, что он хранит, будет удалено с этого компьютера. После этого деньги вернут только ваши 24 слова."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "Кошелёк и всё, что он хранит, будет удалено с этого компьютера. После этого деньги вернут только слова кошелька."
 
-msgid "My 24 words are written down and I can find them"
-msgstr "Мои 24 слова записаны, и я знаю, где они"
+msgid "My recovery words are written down and I can find them"
+msgstr "Слова кошелька записаны, и я знаю, где они"
 
 msgid "Delete the wallet for good"
 msgstr "Удалить кошелёк насовсем"
@@ -537,8 +537,8 @@ msgstr "Удалить кошелёк насовсем"
 msgid "Where the wallet's files are"
 msgstr "Где лежат файлы кошелька"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "Всё, что этот кошелёк хранит на этом компьютере, лежит в первой папке. 24 слов текстом там нет: без пароля файлы бесполезны. Во второй папке — маленький файл защиты от отката кошелька к старой копии."
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "Всё, что этот кошелёк хранит на этом компьютере, лежит в первой папке. Слов кошелька текстом там нет: без пароля файлы бесполезны. Во второй папке — маленький файл защиты от отката кошелька к старой копии."
 
 msgid "What is this?"
 msgstr "Что это?"
@@ -969,8 +969,8 @@ msgstr "Состояние слушателя неизвестно"
 msgid "Update invitation"
 msgstr "Обновить приглашение"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "Срок доставки сохранённого ответа на платёж истёк. Проверьте платёж в разделе «Последние операции»."
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "Срок доставки сохранённого ответа на платёж истёк. Проверьте платёж в разделе «Все операции»."
 
 msgid "Use at least twelve characters for the new password."
 msgstr "Для нового пароля нужно не меньше двенадцати символов."
@@ -1204,7 +1204,7 @@ msgid "No connection"
 msgstr "Нет подключения"
 
 msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
-msgstr "Без Tor узлы Grin и релеи Nostr видят адрес вашего устройства. Включить Tor можно в настройках, раздел «Подключение»."
+msgstr "Без Tor узлы Grin и релеи Nostr видят адрес вашего устройства. Включить Tor можно в настройках, раздел «Связь»."
 
 msgid "Checking the password…"
 msgstr "Проверяем пароль…"
@@ -1266,8 +1266,8 @@ msgstr "Проверьте общий релей для платежей и ра
 msgid "Connection is taking a while"
 msgstr "Подключение затянулось"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "Нажмите «Авто», чтобы попробовать мосты Tor. Откройте «Подробнее», чтобы узнать, чего ждёт синхронизация."
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "Откройте «Связь», чтобы попробовать мосты Tor. Откройте «Подробнее», чтобы узнать, чего ждёт синхронизация."
 
 msgid "Incoming"
 msgstr "Входящие"
@@ -1356,8 +1356,8 @@ msgstr "Пароль для этого компьютера"
 msgid "Password for this phone"
 msgstr "Пароль для этого телефона"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только слова кошелька."
 
 msgid "Fewer confirmations"
 msgstr "Меньше подтверждений"
@@ -1740,9 +1740,6 @@ msgstr "Сохранённых объявлений пока нет."
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
 
-msgid "Others, from other apps"
-msgstr "Прочие, из других программ"
-
 msgid "Place"
 msgstr "Место"
 
@@ -1973,12 +1970,6 @@ msgstr "Заявка. Вы задаёте лимит. Рыночных заяв�
 
 msgid "Place (optional)"
 msgstr "Место, по желанию"
-
-msgid "Place: any"
-msgstr "Место: любое"
-
-msgid "Place: {}"
-msgstr "Место: {}"
 
 msgid "Price"
 msgstr "Цена"
@@ -2219,8 +2210,8 @@ msgstr "Сторона"
 msgid "Sum"
 msgstr "Сумма"
 
-msgid "Tap a price to put it into the order."
-msgstr "Нажмите цену, чтобы подставить её в заявку."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Нажмите строку, чтобы подставить её цену и количество в заявку."
 
 msgid "The order book has not been read yet."
 msgstr "Стакан ещё не получен."
@@ -2405,8 +2396,8 @@ msgstr "Набирать клавишами кошелька"
 msgid "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."
 msgstr "Добавляется новый блок. Можно подтверждать сейчас: кошелёк закончит через несколько секунд, когда блок встанет."
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "Ваше имя для сообщений и визиток (npub). 24 слова его не восстанавливают: чтобы сохранить его в другом кошельке, перенесите его туда. Деньги он не двигает, но тот, у кого он есть, читает и пишет сообщения от вашего имени."
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "Ваше имя для сообщений и визиток (npub). Слова кошелька его не восстанавливают: чтобы сохранить его в другом кошельке, перенесите его туда. Деньги он не двигает, но тот, у кого он есть, читает и пишет сообщения от вашего имени."
 
 msgid "Show the message key"
 msgstr "Показать ключ сообщений"
@@ -2627,8 +2618,8 @@ msgstr "Обмен через OrkoSwap"
 msgid "Settings and safety"
 msgstr "Настройки и безопасность"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "В «Настройках» — оформление, безопасность, платежи, восстановление и обновления. Храните 24 слова не в сети: только по ним можно вернуть деньги. Кошелёк спрашивает их только при восстановлении."
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "В «Настройках» — оформление, безопасность, платежи, восстановление и обновления. Храните слова кошелька не в сети: только по ним можно вернуть деньги. Часть из них кошелёк спрашивает перед первым получением, все — при восстановлении."
 
 msgid "Technical details"
 msgstr "Дополнительно"
@@ -2702,14 +2693,11 @@ msgstr "Принести ключ из другого кошелька"
 msgid "Save the contact book…"
 msgstr "Сохранить книгу контактов…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "В другом кошельке: «Настройки» → «Восстановление» → «Ключ для сообщений» → «Принести ключ из другого кошелька». Кто знает этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "В другом кошельке откройте страницу ключа сообщений и выберите перенос ключа из другого кошелька. У кого есть этот ключ, тот читает и пишет сообщения от вашего имени; деньги он не двигает."
 
 msgid "Which service, in short"
 msgstr "Какая услуга, коротко"
-
-msgid "Show in full"
-msgstr "Показать целиком"
 
 msgid "What you want to buy, in short"
 msgstr "Что хотите купить, коротко"
@@ -2740,9 +2728,6 @@ msgstr "Что продаёте, коротко"
 
 msgid "Which job, in short"
 msgstr "Какая работа, коротко"
-
-msgid "Fold"
-msgstr "Свернуть"
 
 msgid "via Tor"
 msgstr "через Tor"
@@ -3719,8 +3704,8 @@ msgstr "поискать деньги, которых кошелёк не вид
 msgid "Nostr servers for messages, payments and the board"
 msgstr "серверы Nostr для сообщений, платежей и доски"
 
-msgid "password, the 24 words and the backup"
-msgstr "пароль, 24 слова и резервная копия"
+msgid "password, the recovery words and the backup"
+msgstr "пароль, слова кошелька и резервная копия"
 
 msgid "the classifieds"
 msgstr "доска объявлений"
@@ -3755,14 +3740,14 @@ msgstr "подключаемся к Nostr…"
 msgid "the Nostr relays do not answer"
 msgstr "релеи Nostr не отвечают"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "24 слова возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить в файл."
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "Слова кошелька возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить в файл."
 
 msgid "Backup…"
 msgstr "Резервная копия…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "Выберите, что положить в файл. Платёжный адрес не сохраняется: его возвращают 24 слова."
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "Выберите, что положить в файл. Платёжный адрес не сохраняется: его возвращают слова кошелька."
 
 msgid "Whom"
 msgstr "Кому"
@@ -6752,8 +6737,8 @@ msgstr "Авто"
 msgid "With a password"
 msgstr "С паролем"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "Выберите папку один раз. Дальше кошелёк сам держит в ней свежую копию контактов, переписки и истории. Её открывают ваши 24 слова, другой пароль не нужен."
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "Выберите папку один раз. Дальше кошелёк сам держит в ней свежую копию контактов, переписки и истории. Её открывают слова вашего кошелька, другой пароль не нужен."
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "У кого есть и этот файл, и ваши слова, тот прочтёт и переписку. Храните их отдельно."
@@ -6794,11 +6779,44 @@ msgstr "Показать файл"
 msgid "Keep your contacts safe"
 msgstr "Сохраните контакты"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "24 слова вернут деньги, но не контакты и переписку. Выберите папку один раз, и кошелёк сам будет хранить в ней копию."
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "Слова кошелька вернут деньги, но не контакты и переписку. Выберите папку один раз, и кошелёк сам будет хранить в ней копию."
 
 msgid "Not needed"
 msgstr "Не нужно"
 
 msgid "Open the wallet first: the update is downloaded over its connection."
 msgstr "Сначала войдите в кошелёк: обновление скачивается через его соединение."
+
+msgid "Put into the order"
+msgstr "В заявку"
+
+msgid "By the order book"
+msgstr "По стакану"
+
+msgid "At my price"
+msgstr "По своей цене"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Последние монеты пойдут по цене намного хуже первых."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "Для самой заявки нужно {}: она вся считается по самой высокой из этих цен."
+
+msgid "Deal"
+msgstr "Сделка"
+
+msgid "Category"
+msgstr "Раздел"
+
+msgid "Board settings"
+msgstr "Настройки доски"
+
+msgid "Only listings from other apps"
+msgstr "Только объявления из других программ"
+
+msgid "Show: {}"
+msgstr "Показать: {}"
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "Проверьте имя, пароль и код 2FA."

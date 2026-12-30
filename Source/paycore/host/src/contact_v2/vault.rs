@@ -16,6 +16,9 @@ use std::{
 
 pub(crate) const STAGING: &str = "contact-v2-pending.box";
 pub(crate) const ACTIVE: &str = "contact-v2.box";
+/// The same bytes once more: a disk fault or a scanner that takes the one file
+/// away must not close a wallet whose coins are whole.
+pub(crate) const SECOND: &str = "contact-v2.bak";
 const LIMIT: usize = 8 * 1024 * 1024;
 
 // Gate session creation and Android resume. A v1 profile must never open
@@ -45,9 +48,31 @@ pub(crate) fn prepare(lease: &Lease, password: &[u8], minimum: u8, expected: (Ne
 pub(super) fn read_active(lease: &Lease, secrets: &Secrets, generation: Key) -> Result<Book> {
     let owner = Identity::from_profile(secrets)?;
     let vault = Vault::new(secrets, owner.id(), Some(generation))?;
-    Ok(vault
-        .load(&lease.contact_directory().join(ACTIVE), true)?
-        .book)
+    Ok(vault.load_active(lease.contact_directory())?.book)
+}
+
+fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = tempfile::Builder::new().prefix(".contacts-").tempfile_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(dir.join(name)).map(|_| ()).map_err(|failed| failed.error)
+}
+
+fn sealed_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut raw = Vec::new();
+    File::open(path)?.take(8_388_609).read_to_end(&mut raw)?;
+    Ok(raw)
+}
+
+/// Written after the first one, and never instead of it. Without it the wallet
+/// goes on as before: the next opening writes it.
+fn keep_second(dir: &Path) {
+    let Ok(bytes) = sealed_bytes(&dir.join(ACTIVE)) else { return };
+    if bytes.len() > LIMIT || sealed_bytes(&dir.join(SECOND)).is_ok_and(|second| second == bytes) { return; }
+    if put(dir, SECOND, &bytes).is_err() {
+        // one of an earlier state must not come back
+        let _ = std::fs::remove_file(dir.join(SECOND));
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,6 +89,8 @@ struct Persisted {
 struct Vault {
     owner: Key,
     network: Network,
+    /// Of a profile in force, not of one being staged.
+    generation: bool,
     cipher: XChaCha20Poly1305,
     aad: Vec<u8>,
 }
@@ -84,9 +111,31 @@ impl Vault {
         Ok(Self {
             owner,
             network: s.network,
+            generation: generation.is_some(),
             cipher: XChaCha20Poly1305::new((&*key).into()),
             aad: binding,
         })
+    }
+
+    /// The book in force. If its file is gone or does not open, the second one
+    /// takes its place. A file that only cannot be read now is left alone.
+    fn load_active(&self, dir: &Path) -> Result<Draft> {
+        let path = dir.join(ACTIVE);
+        let failed = match self.load(&path, true) {
+            Ok(draft) => {
+                keep_second(dir);
+                return Ok(draft);
+            }
+            Err(failed) => failed,
+        };
+        let gone = matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        if !gone && !["short contact store", "damaged contact store", "contact store format"].contains(&failed) {
+            return Err(failed);
+        }
+        let Ok(draft) = self.load(&dir.join(SECOND), true) else { return Err(failed) };
+        sealed_bytes(&dir.join(SECOND)).and_then(|bytes| put(dir, ACTIVE, &bytes)).map_err(|_| failed)?;
+        fly_debug_log::dlog!(Host, Info, "contacts: the second copy took the place of the first");
+        Ok(draft)
     }
 
     fn load(&self, path: &Path, required: bool) -> Result<Draft> {
@@ -290,7 +339,9 @@ impl Display {
     }
     pub(super) fn persist(&self, lease: &Lease, draft: Draft) -> Result<()> {
         let dir = lease.contact_directory();
-        self.vault.publish(dir, &dir.join(ACTIVE), draft)
+        self.vault.publish(dir, &dir.join(ACTIVE), draft)?;
+        keep_second(dir);
+        Ok(())
     }
 }
 
@@ -361,7 +412,7 @@ pub(super) fn with_display<T>(
     } else {
         STAGING
     });
-    let mut draft = vault.load(&path, generation.is_some())?;
+    let mut draft = if generation.is_some() { vault.load_active(dir)? } else { vault.load(&path, false)? };
     let output = operation(&keys, &mut draft)?;
     if draft.book.owner != owner.id()
         || draft.book.network != s.network
@@ -388,6 +439,7 @@ pub(super) fn with_display<T>(
             vault.publish(dir, &path, draft)?;
             vault
         };
+    if active_vault.generation { keep_second(dir); }
     if let Some(open) = lock.as_mut() {
         **open = Some(Display::new(s, active_vault)?);
     }

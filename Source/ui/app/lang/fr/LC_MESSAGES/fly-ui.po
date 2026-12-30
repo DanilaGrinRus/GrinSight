@@ -488,8 +488,8 @@ msgid "Decline"
 msgstr "Refuser"
 
 #. runtime
-msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "Par défaut, le point de départ de la version. Après le déverrouillage, choisissez la vérification depuis le premier bloc dans « Détails »."
+msgid "Default: the release starting point."
+msgstr "Par défaut, le point de départ de la version."
 
 msgid "Delete"
 msgstr "Supprimer"
@@ -555,8 +555,8 @@ msgstr "Chaque sortie dépensée augmente les frais du paiement. Dans un autre p
 msgid "Everything is hidden"
 msgstr "Tout est caché"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "Tout ce que ce portefeuille conserve sur cet ordinateur se trouve dans le premier dossier. Les 24 mots ne sont pas là en tant que texte: sans le mot de passe, les fichiers sont inutiles. Le deuxième dossier contient un petit fichier qui protège le portefeuille contre le retour à une ancienne copie."
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "Tout ce que ce portefeuille conserve sur cet ordinateur se trouve dans le premier dossier. Les mots de récupération ne sont pas là en tant que texte: sans le mot de passe, les fichiers sont inutiles. Le deuxième dossier contient un petit fichier qui protège le portefeuille contre le retour à une ancienne copie."
 
 msgid "Find a contact"
 msgstr "Trouver un contact"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "Impossible d’y envoyer un paiement."
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "Le portefeuille renvoie automatiquement le paiement. Vérifiez la connexion. Ouvrez le paiement dans « Paiements récents » pour le renvoyer au réseau maintenant. Si Tor est bloqué sur ce réseau, essayez les ponts Tor, autorisez l’envoi direct dans les options du premier écran ou désactivez Tor. En cas d’envoi direct, le nœud voit votre adresse."
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
+msgstr "Le portefeuille renvoie automatiquement le paiement. Vérifiez la connexion. Ouvrez le paiement dans « Tous les paiements » pour le renvoyer au réseau maintenant. Si Tor est bloqué sur ce réseau, essayez les ponts Tor, autorisez l’envoi direct dans les options du premier écran ou désactivez Tor. En cas d’envoi direct, le nœud voit votre adresse."
 
 msgid "Keep it reserved"
 msgstr "Maintenir la réserve"
@@ -1268,8 +1268,8 @@ msgstr "Définir"
 msgid "Settings"
 msgstr "Paramètres"
 
-msgid "Show the 24 words"
-msgstr "Afficher les 24 mots"
+msgid "Show the recovery words"
+msgstr "Afficher les mots de récupération"
 
 msgid "Show the Slatepack text"
 msgstr "Afficher le texte Slatepack"
@@ -1601,11 +1601,11 @@ msgstr "L’échange pour le paiement de {} GRIN a été interrompu. Vérifiez l
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "Le texte a échoué à la vérification: il s'agit d'un autre paiement ou il est endommagé"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "Le portefeuille et toutes ses données seront supprimés de cet ordinateur. Seuls vos 24 mots de récupération vous permettront ensuite de retrouver vos fonds."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "Le portefeuille et tout ce qu’il conserve sont supprimés de cet ordinateur. Ensuite, seuls vos mots de récupération rendent l’argent."
 
-msgid "My 24 words are written down and I can find them"
-msgstr "Mes 24 mots sont notés et je sais où les trouver"
+msgid "My recovery words are written down and I can find them"
+msgstr "Mes mots de récupération sont notés et je sais où ils sont"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2190,8 +2190,8 @@ msgstr "Vous recevez"
 msgid "You sent {} GRIN"
 msgstr "Vous avez envoyé {} GRIN"
 
-msgid "Your 24 words"
-msgstr "Vos 24 mots"
+msgid "Your recovery words"
+msgstr "Vos mots de récupération"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Votre adresse. Un paiement envoyé via Tor à cette adresse arrive tout seul tant que le portefeuille est ouvert ; un expéditeur peut aussi l’indiquer pour une preuve de paiement."
@@ -3054,8 +3054,8 @@ msgstr "Modifiez ce contact pour remplacer son ancienne invitation GlauxMail."
 msgid "Update invitation"
 msgstr "Mettre à jour l’invitation"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "Le délai de livraison d’une réponse de paiement enregistrée a expiré. Vérifiez le paiement dans les opérations récentes."
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "Le délai de livraison d’une réponse de paiement enregistrée a expiré. Vérifiez le paiement dans « Tous les paiements »."
 
 #. runtime
 msgid "Use at least twelve characters for the new password."
@@ -3801,8 +3801,8 @@ msgstr "Vérifiez le relais de paiement partagé et l’autorisation de payer sa
 msgid "Connection is taking a while"
 msgstr "La connexion prend du temps"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "Utilisez le mode Auto pour essayer les ponts Tor. Ouvrez les détails pour savoir ce qui retarde la synchronisation."
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "Ouvrez Connexion pour essayer les ponts Tor. Ouvrez Détails pour voir ce que la synchronisation attend."
 
 #. runtime
 msgid "Outgoing"
@@ -3902,8 +3902,8 @@ msgstr "Mot de passe pour cet ordinateur"
 msgid "Password for this phone"
 msgstr "Mot de passe pour ce téléphone"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "Le portefeuille et tout ce qu’il contient seront supprimés de ce téléphone. Ensuite, seuls vos 24 mots permettront de récupérer l’argent."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "Le portefeuille et tout ce qu’il conserve sont supprimés de ce téléphone. Ensuite, seuls vos mots de récupération rendent l’argent."
 
 #. runtime
 msgid "Select spendable outputs."
@@ -4503,9 +4503,6 @@ msgstr "Résultat de l’ordre inconnu"
 msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
 msgstr "OrkoSwap connaît votre compte, votre e-mail, les montants et la sortie sur la chaîne. Si vous retirez vers une adresse grin1, OrkoSwap connaît aussi cette adresse."
 
-msgid "Others, from other apps"
-msgstr "Autres, depuis d’autres applications"
-
 #. runtime
 msgid "Partially filled order"
 msgstr "Ordre partiellement exécuté"
@@ -4831,12 +4828,6 @@ msgstr "Ordre. Fixez votre limite. Aucun ordre au marché."
 
 msgid "Place (optional)"
 msgstr "Lieu (facultatif)"
-
-msgid "Place: any"
-msgstr "Lieu : tous"
-
-msgid "Place: {}"
-msgstr "Lieu : {}"
 
 msgid "Price"
 msgstr "Prix"
@@ -5188,8 +5179,8 @@ msgstr "Sens"
 msgid "Sum"
 msgstr "Cumul"
 
-msgid "Tap a price to put it into the order."
-msgstr "Touchez un prix pour le reporter dans l’ordre."
+msgid "Tap a row to fill the order with its price and quantity."
+msgstr "Touchez une ligne pour reporter son prix et sa quantité dans l’ordre."
 
 msgid "The order book has not been read yet."
 msgstr "Le carnet d’ordres n’a pas encore été chargé."
@@ -5400,8 +5391,8 @@ msgstr "Vous avez reçu {} GRIN"
 msgid "Automatic reply · {} GRIN"
 msgstr "Réponse automatique · {} GRIN"
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "Votre nom pour les messages et les cartes de contact (npub). Les 24 mots ne le restaurent pas : pour le garder dans un autre portefeuille, transférez-le. Il ne déplace pas d’argent, mais qui l’a lit et écrit des messages en votre nom."
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "Votre nom pour les messages et les cartes de contact (npub). Les mots de récupération ne le restaurent pas : pour le garder dans un autre portefeuille, transférez-le. Il ne déplace pas d’argent, mais qui l’a lit et écrit des messages en votre nom."
 
 msgid "Show the message key"
 msgstr "Afficher la clé de messagerie"
@@ -5876,8 +5867,8 @@ msgstr "Échange via OrkoSwap"
 msgid "Settings and safety"
 msgstr "Réglages et sécurité"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "Les Réglages regroupent apparence, sécurité, paiements, restauration et mises à jour. Gardez les 24 mots hors ligne : ce sont le seul moyen de retrouver l’argent. Le portefeuille ne les demande que lors d’une restauration."
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "Les Réglages regroupent apparence, sécurité, paiements, restauration et mises à jour. Gardez les mots de récupération hors ligne : ce sont le seul moyen de retrouver l’argent. Le portefeuille en demande quelques-uns avant la première réception, et tous lors de la restauration."
 
 msgid "Technical details"
 msgstr "Détails techniques"
@@ -6019,8 +6010,8 @@ msgstr "Apporter la clé d’un autre portefeuille"
 msgid "Save the contact book…"
 msgstr "Enregistrer le carnet de contacts…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "Dans l’autre portefeuille : « Réglages » → « Récupération » → « Clé de messagerie » → « Apporter une clé d’un autre portefeuille ». Qui a cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent."
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "Dans l’autre portefeuille, ouvrez la page de la clé de messagerie et choisissez d’apporter une clé d’un autre portefeuille. Qui possède cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent."
 
 #. runtime
 msgid "Line {}: the address is of the other network"
@@ -6040,9 +6031,6 @@ msgstr "La maturité du coinbase exige les en-têtes depuis le bloc {} ou avant.
 
 msgid "Which service, in short"
 msgstr "Quel service, en bref"
-
-msgid "Show in full"
-msgstr "Afficher en entier"
 
 msgid "What you want to buy, in short"
 msgstr "Ce que vous voulez acheter, en bref"
@@ -6073,9 +6061,6 @@ msgstr "Ce que vous vendez, en bref"
 
 msgid "Which job, in short"
 msgstr "Quel travail, en bref"
-
-msgid "Fold"
-msgstr "Replier"
 
 msgid "via Tor"
 msgstr "via Tor"
@@ -7670,8 +7655,8 @@ msgstr "chercher l’argent que le portefeuille n’affiche pas"
 msgid "Nostr servers for messages, payments and the board"
 msgstr "serveurs Nostr pour les messages, les paiements et le tableau"
 
-msgid "password, the 24 words and the backup"
-msgstr "mot de passe, les 24 mots et la sauvegarde"
+msgid "password, the recovery words and the backup"
+msgstr "mot de passe, les mots de récupération et la sauvegarde"
 
 msgid "the classifieds"
 msgstr "les petites annonces"
@@ -7709,14 +7694,14 @@ msgstr "les relais Nostr ne répondent pas"
 msgid "Card"
 msgstr "Carte"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "Les 24 mots ramènent les pièces et l’adresse de paiement. Ce qu’ils ne ramènent pas peut être enregistré dans un fichier."
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "Les mots de récupération ramènent les pièces et l’adresse de paiement. Ce qu’ils ne ramènent pas peut être enregistré dans un fichier."
 
 msgid "Backup…"
 msgstr "Sauvegarde…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "Choisissez ce qui va dans le fichier. L’adresse de paiement n’est pas enregistrée : les 24 mots la ramènent."
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "Choisissez ce qui va dans le fichier. L’adresse de paiement n’est pas enregistrée : les mots de récupération la ramènent."
 
 msgid "Whom"
 msgstr "À qui"
@@ -12917,8 +12902,8 @@ msgstr "Automatique"
 msgid "With a password"
 msgstr "Avec mot de passe"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "Choisissez un dossier une seule fois. Le portefeuille y garde lui-même une copie à jour des contacts, des messages et de l’historique. Vos 24 mots l’ouvrent : aucun autre mot de passe."
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "Choisissez un dossier une seule fois. Le portefeuille y garde lui-même une copie à jour des contacts, des messages et de l’historique. Vos mots de récupération l’ouvrent : aucun autre mot de passe."
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "Qui possède ce fichier et vos mots lit aussi vos messages. Conservez-les séparément."
@@ -13047,8 +13032,8 @@ msgstr "{} sur {} Mo"
 msgid "Keep your contacts safe"
 msgstr "Gardez vos contacts en sécurité"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "Les 24 mots rendent l’argent, mais pas les contacts ni les messages. Choisissez un dossier une fois, et le portefeuille y garde lui-même une copie."
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "Les mots de récupération rendent l’argent, mais pas les contacts ni les messages. Choisissez un dossier une fois, et le portefeuille y garde lui-même une copie."
 
 msgid "Not needed"
 msgstr "Pas nécessaire"
@@ -13091,3 +13076,48 @@ msgstr "Le portefeuille n’envoie pas ce paiement tout seul. Son argent est de 
 #. runtime
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Appuyez encore une fois pour l’envoyer. Si le destinataire a déjà cet argent, par ce paiement ou par un autre, il le recevra deux fois."
+
+msgid "Put into the order"
+msgstr "Reporter dans l’ordre"
+
+msgid "By the order book"
+msgstr "Selon le carnet"
+
+msgid "At my price"
+msgstr "À mon prix"
+
+msgid "The last coins trade at a much worse price than the first ones."
+msgstr "Les dernières pièces s’échangent à un prix bien moins bon que les premières."
+
+msgid "The order itself needs {}: all of it is counted at the highest of these prices."
+msgstr "L’ordre lui-même demande {} : il est entièrement compté au plus élevé de ces prix."
+
+msgid "Deal"
+msgstr "Échange"
+
+msgid "Category"
+msgstr "Catégorie"
+
+msgid "Board settings"
+msgstr "Réglages des annonces"
+
+msgid "Only listings from other apps"
+msgstr "Seulement les annonces d’autres applications"
+
+msgid "Show: {}"
+msgstr "Afficher : {}"
+
+#. runtime
+msgid "Press the same button once more to do it."
+msgstr "Appuyez encore une fois sur le même bouton pour le faire."
+
+#. runtime
+msgid "Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data."
+msgstr "Fermez GrinSight et décompressez ce fichier par-dessus le dossier de cette version. Ne supprimez pas ce dossier : le portefeuille est dans usr/lib/grinsight-wallet/data."
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "Vérifiez le nom, le mot de passe et le code 2FA."
+
+#. runtime
+msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
+msgstr "Le paiement de {} GRIN ne peut pas aboutir : sa pièce a déjà été dépensée, sans doute par une autre copie de ce portefeuille. Annulez-le."
