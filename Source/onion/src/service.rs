@@ -606,7 +606,10 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
     };
     let states = service.status_events().map(|status| status.state());
     let requests = Box::pin(tor_hsservice::handle_rend_requests(requests));
-    follow(&shared, states, requests, async |request| serve_one(&shared, request).await).await
+    follow(&shared, states, requests, |request| {
+        let shared = shared.clone();
+        async move { serve_one(&shared, request).await }
+    }).await
 }
 
 /// How long an address that was reachable may be out of reach. The library
@@ -617,8 +620,8 @@ const AWAY: Duration = Duration::from_secs(180);
 const FIRST_AWAY: Duration = Duration::from_secs(600);
 
 /// Follow the service and serve what comes to it, until it ends.
-async fn follow<R>(shared: &Shared, states: impl futures::Stream<Item = tor_hsservice::status::State>,
-    requests: impl futures::Stream<Item = R>, serve: impl AsyncFn(R)) -> &'static str {
+async fn follow<R, F: std::future::Future<Output = ()>>(shared: &Shared, states: impl futures::Stream<Item = tor_hsservice::status::State>,
+    requests: impl futures::Stream<Item = R>, serve: impl Fn(R) -> F) -> &'static str {
     use tor_hsservice::status::State as Service;
     let mut states = std::pin::pin!(states);
     let mut requests = std::pin::pin!(requests);
@@ -673,7 +676,7 @@ async fn a_tor_that_went_away_is_not_called_up_for_ever() {
     let (ask, asked) = futures::channel::mpsc::unbounded::<()>();
     let following = tokio::spawn({
         let shared = shared.clone();
-        async move { follow(&shared, told, asked, async |()| {}).await }
+        async move { follow(&shared, told, asked, |()| async {}).await }
     });
     let phase = || held(&shared.state).phase;
     let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
