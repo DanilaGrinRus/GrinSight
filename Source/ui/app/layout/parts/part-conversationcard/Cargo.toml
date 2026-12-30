@@ -15,4 +15,5 @@ slint = { version = "=1.19.1", default-features = false, features = ["std", "com
 fly-ui-base = { path = "../base" }
 fly-ui-part-chatbox = { path = "../part-chatbox" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

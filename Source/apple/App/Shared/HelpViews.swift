@@ -59,10 +59,10 @@ struct HelpView: View {
                   answer: L("Check the shared payment relay and permission for payments without Tor."),
                   action: L("Nostr relays"), go: .connection),
             Topic(id: 13, title: L("Connection is taking a while"),
-                  answer: L("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."),
+                  answer: L("Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."),
                   action: L("Sync details"), go: .connection),
             Topic(id: 14, title: L("Settings and safety"),
-                  answer: L("Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."),
+                  answer: L("Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."),
                   action: L("Settings"), go: .settings),
         ]
     }
@@ -152,7 +152,7 @@ struct CommandView: View {
             example("Tor", L("Tor and bridges: obfs4, Snowflake, meek, WebTunnel"))
             example(L("relays"), L("Nostr servers for messages, payments and the board"))
             example(L("theme"), L("appearance, colour, language"))
-            example(L("password"), L("password, the 24 words and the backup"))
+            example(L("password"), L("password, the recovery words and the backup"))
         }
     }
 

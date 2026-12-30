@@ -2,7 +2,7 @@
 // of, so that they look alike: a group of rows on a card, a row with a
 // switch, a row that opens something, an item of a side rail, and the switch.
 import { Theme, Device } from "theme.slint";
-import { Icon, Icons } from "parts.slint";
+import { Icon, Icons, RowKeys } from "parts.slint";
 
 // the switch itself: a track with a knob
 export component Switch inherits Rectangle {
@@ -100,6 +100,7 @@ export component SwitchRow inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    RowKeys { enabled: root.enabled; pressed => { root.toggled(!root.on); } }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -137,6 +138,7 @@ export component LinkRow inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     touch := TouchArea { enabled: root.enabled && !root.busy; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { enabled: root.enabled && !root.busy; pressed => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 12px;
@@ -178,6 +180,7 @@ export component NavItem inherits Rectangle {
     accessible-description: root.state;
     accessible-action-default => { root.clicked(); }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
     HorizontalLayout {
         padding-left: root.compact ? 6px : 12px;
         padding-right: root.compact ? 6px : 10px;

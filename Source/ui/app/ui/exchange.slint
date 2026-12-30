@@ -1169,7 +1169,7 @@ export component ExchangeLoginSheet inherits Sheet {
     login-submit := Btn {
         text: Marketplace.exchange-busy ? @tr("Connecting…") : @tr("Sign in");
         kind: BtnKind.primary;
-        enabled: Marketplace.exchange-ready && Marketplace.can-login && !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
+        enabled: Marketplace.exchange-ready && Marketplace.can-login && !Marketplace.exchange-busy && root.user-name != "" && root.password != "" && root.otp.character-count == 6;
         clicked => {
             Marketplace.exchange-login(root.user-name, root.password, root.otp, root.remember);
             root.password = "";
@@ -1302,6 +1302,8 @@ component ExchangeCalculator inherits Card {
     // also when the page gives other numbers for another pair
     private property <bool> used: root.kept.used;
     changed used => { root.show(); }
+    private property <bool> price-typed: root.kept.price-typed;
+    changed price-typed => { if !root.price-typed { root.show(); } }
     init => { root.show(); }
     min-width: 0px;
     VerticalLayout {
@@ -1655,7 +1657,7 @@ export component ExchangeSheet inherits Sheet {
     private property <int> funds-form: Marketplace.exchange-focus == 1 || Marketplace.exchange-focus == 2 ? Marketplace.exchange-focus : 0;
     private property <bool> code-form: root.funds-form == 2;
     changed code-form => { Marketplace.exchange-code-form = root.code-form; }
-    init => { Marketplace.exchange-code-form = root.code-form; }
+    init => { Marketplace.exchange-code-form = root.code-form; root.ticket-pair = Marketplace.chosen.market; }
     private property <bool> buying: true;
     private property <string> buy-price;
     private property <string> buy-quantity;
@@ -1665,7 +1667,11 @@ export component ExchangeSheet inherits Sheet {
     private property <int> calc-reached;
     private property <CalculatorState> calculator: { typed: "100" };
     private property <string> pair: root.quote.market;
+    // the pair the ticket was written for; a reading that failed names none
+    private property <string> ticket-pair;
     changed pair => {
+        if root.pair == "" || root.pair == root.ticket-pair { return; }
+        root.ticket-pair = root.pair;
         root.clear-ticket();
         // another pair has another price and another money; an amount of GRIN stays
         root.calculator = { typed: root.calculator.money ? "100" : root.calculator.typed, own: root.calculator.own };
@@ -1684,9 +1690,11 @@ export component ExchangeSheet inherits Sheet {
         root.sell-price = "";
         root.sell-quantity = "";
     }
-    private property <bool> signed: Marketplace.signed-in;
-    changed signed => {
-        if !root.signed {
+    // without an answer of the exchange nobody has signed out: the forms wait
+    // for the next one
+    private property <bool> left: !Marketplace.signed-in && Marketplace.exchange-phase != "unavailable" && Marketplace.exchange-phase != "starting";
+    changed left => {
+        if root.left {
             root.funds-form = 0;
             root.clear-ticket();
         }

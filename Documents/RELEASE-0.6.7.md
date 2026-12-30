@@ -79,6 +79,20 @@
 - **Сбои, которые кошелёк чинит сам, больше не пугают в шапке.** Он называет их, только если не справился за отведённый срок, от 20 секунд до 5 минут. В «Неполадках» они видны сразу.
 - **Два кошелька дома.** Узлы сети принимают одно соединение с одного интернет-адреса, и второй кошелёк мог не найти ни одного. Теперь кошелёк не держит лишние узлы, чаще пробует снова, называет причину, а в запасе у него есть список публичных узлов.
 
+### Биржа и доска
+
+- **Нажатие на строку стакана заполняет заявку**: сторону, цену и количество. Отправляете её вы сами, после проверки.
+- **Новый калькулятор.** «По стакану» считает, во что обойдётся сумма по нынешним заявкам, «По своей цене» — по вашей. Считает в обе стороны и переносит результат в заявку.
+- **Проверка заявки больше не пропадает**, пока биржа обновляет данные.
+- **Доска проще:** три вкладки, поиск и фильтры списком. Объявление раскрывается нажатием, один автор не занимает всю ленту.
+
+### После долгого перерыва
+
+- **Кошелёк, который не открывали больше недели, сам догонит цепь.** Старые блоки хранят немногие узлы. Если рядом таких нет, он соберёт нынешнее состояние заново у обычных.
+- **Старые платежи остаются подтверждёнными** после обновления начальной точки.
+- **Неверное слово при восстановлении не стирает остальные.**
+- **Повреждённый файл контактов не запирает кошелёк:** рядом хранится вторая копия.
+
 ### Вид
 
 - Кнопки действий стали объёмными сотами и проседают при нажатии. Вкладки и переключатели прежние.
@@ -86,7 +100,7 @@
 
 ### Mac
 
-Один пакет для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот и сценок в нём нет.
+Один пакет для Apple silicon и для Intel, нужна macOS 26. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет. Исправления кошелька и связи вошли и в окно Mac, но сот, сценок, нового калькулятора и новой доски в нём нет. Нажатие на строку стакана работает и там.
 
 ### Обновление
 
@@ -178,6 +192,20 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 - **Failures the wallet mends by itself no longer alarm you in the header.** It names them only if it has not managed in time, from 20 seconds to 5 minutes. In “Problems” they are seen at once.
 - **Two wallets at home.** Nodes of the network take one connection from an internet address, and a second wallet could find none. The wallet no longer keeps more nodes than it needs, tries again sooner, says why, and has a list of public nodes in reserve.
 
+### Exchange and board
+
+- **A press on a row of the order book fills in the order**: side, price and quantity. You still review it and place it yourself.
+- **A new calculator.** “By the order book” counts what an amount costs at the present orders, “At my own price” counts at yours. It works both ways and carries the result into the order.
+- **The review of an order no longer vanishes** while the exchange's data is read again.
+- **A simpler board:** three tabs, a search, and filters as a list. A press opens a listing, and one author cannot fill the whole feed.
+
+### After a long break
+
+- **A wallet not opened for more than a week catches up by itself.** Few nodes keep old blocks. If none is at hand, it collects the present state anew from ordinary ones.
+- **Old payments stay confirmed** when the starting point is renewed.
+- **One wrong word at a restore no longer erases the others.**
+- **A damaged contacts file does not lock the wallet:** a second copy is kept beside it.
+
 ### Look
 
 - Action buttons are raised honeycomb cells and sink when pressed. Tabs and switches are as before.
@@ -185,7 +213,7 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 ### Mac
 
-There is one package for Apple silicon and for Intel. It needs macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells and the scenes.
+There is one package for Apple silicon and for Intel. It needs macOS 26. For earlier systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes. The Mac window has the fixes of the wallet and the connection, but not the cells, the scenes, the new calculator and the new board. A press on a row of the order book works there too.
 
 ### Updating
 

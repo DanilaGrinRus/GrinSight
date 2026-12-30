@@ -121,11 +121,11 @@ fn check_record(config: &Config, event: &Event) -> Option<Record> {
 
 fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
     let mut limits = nostr_sdk::relay::RelayLimits::default();
-    limits.messages.max_size = Some(32_768);
-    limits.events.max_size = Some(16_384);
-    limits.events.max_size_per_kind.insert(listing::KIND, Some(8192));
-    // The SDK filters before listing::read separates image tags from the other 16.
-    limits.events.max_num_tags_per_kind.insert(listing::KIND, Some(listing_tag_limit()));
+    // More than relays keep. What the library drops for its size is not seen
+    // here: a page would look short, and what waits behind it would never be
+    // asked for. So events are measured where they are read.
+    limits.messages.max_size = Some(1 << 20);
+    limits.events = nostr_sdk::relay::RelayEventLimits::disable();
     let builder = ClientBuilder::new().relay_limits(limits);
     match tor {
         Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
@@ -133,9 +133,6 @@ fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
     }
 }
 
-fn listing_tag_limit() -> u16 {
-    u16::try_from(listing::MAX_EVENT_TAGS).unwrap_or(16)
-}
 
 // Nostr timestamps have one-second resolution. Revisit the boundary
 // inclusively, then widen a tied page within a fixed memory budget.
@@ -308,8 +305,8 @@ impl Board {
             let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
             let relays = self.read.relays().await;
             for (url, relay) in relays.clone() {
-                let query = filter.clone();
-                reads.spawn(async move { (url, read_listings(relay, query, budget).await) });
+                let (query, coordinate) = (filter.clone(), self.coordinate.clone());
+                reads.spawn(async move { (url, read_listings(relay, query, budget, coordinate, others).await) });
             }
             let mut completed = false;
             while let Some(result) = reads.join_next().await {
@@ -660,14 +657,14 @@ fn insert_recent(events: &mut BTreeSet<Event>, event: Event, filter: &Filter) {
 async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
     let mut reads = tokio::task::JoinSet::new();
     for relay in client.relays().await.into_values() {
-        reads.spawn(read_relay_feed(relay, filter.clone(), budget));
+        reads.spawn(read_relay_feed(relay, filter.clone(), budget, usize::MAX));
     }
     let mut events = BTreeSet::new();
     let mut completed = false;
     while let Some(result) = reads.join_next().await {
         if let Ok(Some(page)) = result {
             completed = true;
-            for event in page { insert_recent(&mut events, event, &filter); }
+            for event in page.events { insert_recent(&mut events, event, &filter); }
         }
     }
     completed.then_some(events)
@@ -676,19 +673,37 @@ async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Op
 /// Pages of one relay read in a row when most of them is junk.
 const FEED_PAGES: usize = 6;
 
-/// The listings of one relay. A page full of events without the work of a listing
-/// hides the real ones behind it: then the page before it is asked for.
-async fn read_listings(relay: Relay, mut filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
+/// Events of one author taken from one relay: more than the listings shown of
+/// one, so that a withdrawn listing is still known for one.
+const FEED_PER_AUTHOR: usize = 20;
+
+/// The listings of one relay. A page full of events that are no listings of this
+/// board, or of one busy author, hides the others behind it: then the page
+/// before it is asked for.
+async fn read_listings(relay: Relay, mut filter: Filter, budget: Duration, coordinate: String, others: bool) -> Option<BTreeSet<Event>> {
     let end = Instant::now().checked_add(budget);
+    let now = Timestamp::now().as_secs();
+    let mut authors = BTreeMap::<nostr_sdk::prelude::PublicKey, usize>::new();
     let mut found = BTreeSet::new();
     for page in 0..FEED_PAGES {
-        let Some(events) = read_relay_feed(relay.clone(), filter.clone(), remaining(end)).await else {
+        let Some(Page { events, seen, oldest }) = read_relay_feed(relay.clone(), filter.clone(), remaining(end), MAX_EVENT).await else {
             // the relay said nothing at all, or stopped halfway: what it gave still counts
             return (page > 0).then_some(found);
         };
-        let (full, oldest) = (events.len() >= MAX_FEED, events.last().map(|event| event.created_at));
-        for event in events.into_iter().filter(listing::has_proof) { insert_recent(&mut found, event, &filter); }
-        let Some(oldest) = oldest.filter(|_| full && found.len() < MAX_FEED) else { break };
+        // a relay that gives fewer at a time than asked, and mostly junk, has more too
+        let before = found.len();
+        for event in events {
+            // the cheap check first
+            if found.contains(&event) || !listing::has_proof(&event)
+                || listing::read(&event, &coordinate, now).is_none_or(|view| view.others != others) { continue; }
+            let kept = authors.entry(event.pubkey).or_default();
+            if *kept >= FEED_PER_AUTHOR { continue; }
+            *kept = kept.saturating_add(1);
+            insert_recent(&mut found, event, &filter);
+        }
+        let junk = seen.saturating_sub(found.len().saturating_sub(before));
+        let more = seen >= MAX_FEED || seen >= 100 && junk.saturating_mul(2) > seen;
+        let Some(oldest) = oldest.filter(|_| more && found.len() < MAX_FEED) else { break };
         // a second full of junk is stepped over
         let next = if filter.until == Some(oldest) { oldest.as_secs().checked_sub(1).map(Timestamp::from_secs) } else { Some(oldest) };
         let Some(next) = next else { break };
@@ -697,7 +712,15 @@ async fn read_listings(relay: Relay, mut filter: Filter, budget: Duration) -> Op
     Some(found)
 }
 
-async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
+/// What a relay gave for one question: the events of a bearable size, how many
+/// there were in all, and the time of the oldest one.
+struct Page {
+    events: BTreeSet<Event>,
+    seen: usize,
+    oldest: Option<Timestamp>,
+}
+
+async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration, largest: usize) -> Option<Page> {
     use nostr_sdk::relay::RelayNotification;
     let id = SubscriptionId::generate();
     let mut notices = relay.raw_notifications();
@@ -706,7 +729,7 @@ async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Opti
         relay.wait_for_connection(budget).await;
         if !relay.status().is_connected() { return None; }
         relay.subscribe(filter.clone()).with_id(id.clone()).await.ok()?;
-        let mut events = BTreeSet::new();
+        let mut page = Page { events: BTreeSet::new(), seen: 0, oldest: None };
         loop {
             let message = match notices.recv().await.ok()? {
                 RelayNotification::Message { message } => *message,
@@ -715,9 +738,21 @@ async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Opti
             };
             match message {
                 RelayMessage::EndOfStoredEvents(sub)
-                    if sub.as_ref() == &id => return Some(events),
+                    if sub.as_ref() == &id => {
+                        // more than asked for: the oldest of them were let go
+                        if filter.limit.is_some_and(|limit| page.seen > limit) {
+                            page.oldest = page.events.last().map(|event| event.created_at).or(page.oldest);
+                        }
+                        return Some(page);
+                    }
                 RelayMessage::Event { subscription_id, event }
-                    if subscription_id.as_ref() == &id => insert_recent(&mut events, event.into_owned(), &filter),
+                    if subscription_id.as_ref() == &id => {
+                        page.seen = page.seen.saturating_add(1);
+                        page.oldest = Some(page.oldest.map_or(event.created_at, |old| old.min(event.created_at)));
+                        if largest == usize::MAX || event.as_json().len() <= largest {
+                            insert_recent(&mut page.events, event.into_owned(), &filter);
+                        }
+                    }
                 RelayMessage::Closed { subscription_id, .. }
                     if subscription_id.as_ref() == &id => return None,
                 _ => {}

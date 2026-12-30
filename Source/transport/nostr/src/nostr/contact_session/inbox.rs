@@ -149,6 +149,8 @@ struct State {
     bytes: usize,
     /// Events were lost before it was known whose they are.
     missed: bool,
+    /// The list goes on below what the last asking read.
+    more_below: bool,
     /// A contact was added: what it sent before was let go as a stranger's.
     added: bool,
     closed: Option<SessionError>,
@@ -217,7 +219,7 @@ impl State {
     /// Whether the relay holds something that would find room now. A contact
     /// whose mail is not being read does not hold up the others.
     fn wants_more(&self) -> bool {
-        self.missed || (self.requests_missed && self.requests.is_empty())
+        self.missed || self.more_below || (self.requests_missed && self.requests.is_empty())
             || self.lanes.iter().flat_map(|lanes| lanes.values()).any(Lane::has_room_again)
     }
 }
@@ -291,6 +293,12 @@ struct Reader {
     signals: VecDeque<(u64, Signal)>,
     listing: Option<Listing>,
     passed: Recent,
+    /// How far back the list was read when all the pages of one asking were used
+    /// up: the next asking goes on from here.
+    deeper: Option<u64>,
+    /// Something above that place was lost meanwhile: the list is read from the
+    /// top once more when its end was reached.
+    from_top: bool,
     opening: bool,
     /// When the last event of the answer being read came.
     heard: Instant,
@@ -508,7 +516,7 @@ impl Reader {
 
     /// Ask for the pages older than what is listed, or for the newest one if
     /// nothing is, each within `wait` and all before `end`. `false` if the
-    /// relay did not give them all in time.
+    /// relay did not give them all in time, or more is left than one asking takes.
     async fn pages(&mut self, wait: Duration, end: Option<Instant>, note: Option<&Note>) -> Result<bool, SessionError> {
         let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
         let mut asked = None;
@@ -564,24 +572,41 @@ impl Reader {
             // an empty first page, or a second that holds nothing new
             if listing.oldest.is_none() || (listing.ids.len() == known && stepped) { return Ok(true); }
         }
-        Ok(true)
+        // Newer mail of strangers can fill every page: what waits behind it is
+        // asked for the next time.
+        self.deeper = self.listing.as_ref().filter(|listing| listing.page >= FULL_PAGE).and_then(|listing| listing.oldest)
+            .filter(|oldest| *oldest > since);
+        Ok(self.deeper.is_none())
     }
 
     /// Ask the relay for its whole list again. What is known is passed over.
     async fn relist(&mut self, wait: Duration) -> Result<(), SessionError> {
         {
             let mut state = self.shared.state();
-            if state.added { self.passed = Recent::default(); }
+            // a new contact's mail can stand anywhere in the list
+            if state.added { self.passed = Recent::default(); self.deeper = None; }
             state.added = false;
+            let lost = state.missed || state.requests_missed
+                || state.lanes.iter().flat_map(|lanes| lanes.values()).any(|lane| lane.missed);
+            self.from_top = self.deeper.is_some() && (self.from_top || lost);
             state.missed = false;
+            state.more_below = false;
             state.requests_missed = false;
             for lane in state.lanes.iter_mut().flat_map(|lanes| lanes.values_mut()) { lane.missed = false; }
         }
-        self.listing = Some(Listing::default());
+        let from = self.deeper.take();
+        self.listing = Some(Listing { oldest: from, page: from.map_or(0, |_| FULL_PAGE), ..Listing::default() });
         let whole = self.pages(wait, None, None).await;
         self.listing = None;
         self.page = None;
-        if !whole? { self.shared.state().missed = true; }
+        if !whole? {
+            // a relay that stopped halfway is asked from the same place again
+            if self.deeper.is_none() { self.deeper = from; }
+            let mut state = self.shared.state();
+            if self.deeper.is_some() { state.more_below = true; } else { state.missed = true; }
+        } else if std::mem::take(&mut self.from_top) {
+            self.shared.state().missed = true;
+        }
         Ok(())
     }
 
@@ -596,7 +621,7 @@ impl Reader {
             };
             if added || (wants && Instant::now() >= after) {
                 if let Err(error) = self.relist(wait).await { break error; }
-                pause = if self.shared.state().missed { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
+                pause = if { let state = self.shared.state(); state.missed || state.more_below } { pause.saturating_mul(2).min(RELIST_MAX) } else { RELIST_AFTER };
                 after = Instant::now().checked_add(pause).unwrap_or_else(Instant::now);
                 continue;
             }
@@ -682,13 +707,16 @@ impl RelayInbox {
             client: client.clone(), keys: keys.clone(), relay: relay.clone(), relay_state: relay_state.clone(),
             filter, subscription: subscription.clone(), page: None, incoming, shared: shared.clone(),
             unopened: VecDeque::new(), unopened_bytes: 0, taken: 0, opened: 0, signals: VecDeque::new(),
-            listing: None, passed: Recent::default(), opening: true, heard: Instant::now(),
+            listing: None, passed: Recent::default(), deeper: None, from_top: false, opening: true, heard: Instant::now(),
         };
         tokio::time::timeout(timeout.saturating_mul(PATIENCE), reader.first_answer(timeout, note)).await.map_err(|_| SessionError::Timeout)??;
         // Pages that do not come leave the inbox with what the relay did list.
         let deadline = Instant::now().checked_add(PAGES_WAIT.min(timeout)).ok_or(SessionError::Timeout)?;
         if reader.listing.as_ref().is_some_and(|listing| listing.oldest.is_some()) {
-            if !reader.pages(PAGES_WAIT, Some(deadline), note).await? { shared.state().missed = true; }
+            if !reader.pages(PAGES_WAIT, Some(deadline), note).await? {
+                let mut state = shared.state();
+                if reader.deeper.is_some() { state.more_below = true; } else { state.missed = true; }
+            }
         }
         reader.listing = None;
         reader.page = None;

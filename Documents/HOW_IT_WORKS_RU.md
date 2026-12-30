@@ -120,6 +120,7 @@
 | Windows, установленная | `%LOCALAPPDATA%\GrinSight\data` |
 | Windows, переносная | `data\` рядом с программой |
 | Linux | `~/.local/share/grinsight` |
+| Linux, распакованный `.tar.gz` | `usr/lib/grinsight-wallet/data` внутри распакованной папки: не удаляйте её при обновлении |
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | собственное хранилище приложения |
 

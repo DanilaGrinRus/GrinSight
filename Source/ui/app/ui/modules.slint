@@ -5,9 +5,10 @@
 import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
-import { Btn, Card, Segment, Muted } from "parts.slint";
+import { Card, Muted } from "parts.slint";
 import { Marketplace, BoardPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors, DealsSheet } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
+import { SheetHeader } from "flows.slint";
 import { ScrollView } from "std-widgets.slint";
 
 component ExchangeOverview inherits ScrollView {
@@ -99,29 +100,28 @@ export component ModulesWindow inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         clip: true;
+        background: Theme.sheet;
+        edge: Theme.window-edge;
+        border-width: Device.phone ? 0px : 1px;
         TouchArea { }
+        // the title and the cross of every other window; the way between the
+        // board and the exchange is in the rail and the bar below
+        modules-header := SheetHeader {
+            x: 0px; y: 0px;
+            width: parent.width;
+            inset: Device.phone ? 14px : 18px;
+            title: Marketplace.modules-shown == 2 ? @tr("Exchange service") : @tr("Board");
+            can-close: true;
+            close-icon: true;
+            close => { Marketplace.modules-open = false; }
+        }
         VerticalLayout {
-            padding: Device.phone ? 10px : 14px;
+            y: modules-header.height;
+            height: parent.height - self.y;
+            padding-left: Device.phone ? 14px : 18px;
+            padding-right: self.padding-left;
+            padding-bottom: 14px;
             spacing: 10px;
-            HorizontalLayout {
-                spacing: 6px;
-                if Marketplace.board-available: modules-board := Segment {
-                    text: @tr("Board") + Marketplace.board-count;
-                    selected: Marketplace.modules-shown == 1;
-                    clicked => { root.choose(1); }
-                }
-                if Marketplace.exchange-available: modules-exchange := Segment {
-                    text: @tr("Exchange service");
-                    selected: Marketplace.modules-shown == 2;
-                    clicked => { root.choose(2); }
-                }
-                Rectangle { horizontal-stretch: 1; }
-                modules-close := Btn {
-                    text: @tr("Close");
-                    horizontal-stretch: 0;
-                    clicked => { Marketplace.modules-open = false; }
-                }
-            }
             // 0.5.2B-ref: nothing to show yet: say why, and keep the Close button its own size
             if Marketplace.modules-shown < 1: VerticalLayout {
                 vertical-stretch: 1;

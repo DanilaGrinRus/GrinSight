@@ -1114,6 +1114,28 @@ fn backup_switch_discards_pending_writes_before_reconnect_in_both_directions() -
     Ok(())
 }
 
+/// Switched off, the copy is deleted from the relays; switched on again, their
+/// empty answer is no failure and a new copy is written.
+#[test]
+fn backup_is_written_again_after_it_was_deleted() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.backup_keys = crate::backup::derive(&[7; 32], secrets.network);
+    success(service.set_backup_enabled(true))?;
+    service.backup_written(1, now(), "first".into(), false, Delivery::Accepted);
+    // while a copy stands, an empty answer is a relay's failure
+    service.saved.backup.due = 1;
+    service.backup_read(BackupRead::Merge { cards: vec![], hash: "second".into() }, &[]);
+    assert!(service.backup_queued.is_none());
+    success(service.set_backup_enabled(false))?;
+    service.backup_written(2, now(), String::new(), true, Delivery::Accepted);
+    assert_eq!(service.backup.state, "off");
+    success(service.set_backup_enabled(true))?;
+    service.backup_read(BackupRead::Merge { cards: vec![], hash: "third".into() }, &[]);
+    assert!(matches!(service.backup_queued, Some((Job::BackupWrite { seq: 3, forget: false, .. }, _))));
+    Ok(())
+}
+
 #[test]
 fn backup_merge_reply_cannot_publish_after_disable_or_a_quick_reenable() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;

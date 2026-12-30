@@ -179,6 +179,9 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
                 crate::keys_tests::paint(&window);
                 for line in ElementHandle::find_by_element_id(&app, "BoardFilters::category-line") { line.invoke_accessible_default_action(); }
                 shoot("filters")?;
+                // on a phone the filters stand in place of the feed and of the gear
+                for done in ElementHandle::find_by_element_id(&app, "BoardPanel::drawer-done") { done.invoke_accessible_default_action(); }
+                crate::keys_tests::paint(&window);
                 button(&app, if language == "ru" { "Настройки доски" } else { "Einstellungen der Anzeigen" })?.invoke_accessible_default_action();
                 shoot("settings")?;
             }
@@ -1599,6 +1602,9 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     input(&app, "Exchange password")?.set_accessible_value("local-only");
     paint();
     assert!(id("ExchangeLoginSheet::login-account").is_err());
+    assert_eq!(id("ExchangeLoginSheet::login-submit")?.accessible_enabled(), Some(false), "the exchange asks for the code too");
+    input(&app, "2FA code")?.set_accessible_value("123456");
+    paint();
     click(id("ExchangeLoginSheet::login-submit")?);
     assert_eq!(count.get(), 1);
     assert_eq!(id("ExchangeLoginSheet::login-submit")?.accessible_enabled(), Some(false));

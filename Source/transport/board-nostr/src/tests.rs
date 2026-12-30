@@ -255,7 +255,6 @@ fn unknown_icon_falls_back_and_disappears_on_withdrawal() -> Result<(), Box<dyn 
     }, &AtomicBool::new(false));
     let event = build(&ad, false).ok_or_else(err)?;
     assert_eq!(event.tags.len(), 12);
-    assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
     let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
     assert_eq!(view.icon, "other");
     let sold = build(&ad, true).ok_or_else(err)?;
@@ -375,8 +374,8 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     let mut notices = reader.raw_notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
     let relay = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let page = read_relay_feed(relay, query, LOOK_BUDGET).await.ok_or_else(err)?;
-    assert!(page.is_empty());
+    let page = read_relay_feed(relay, query, LOOK_BUDGET, MAX_EVENT).await.ok_or_else(err)?;
+    assert!(page.events.is_empty() && page.seen == 0);
     let sent = reading.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("REQ"));
     let filter = sent.get(2).and_then(serde_json::Value::as_object).ok_or_else(err)?;
@@ -402,7 +401,8 @@ async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn s
     let now = Timestamp::now().as_secs();
     let real = read_listing(&Keys::generate(), "real", now.saturating_sub(9_000), false)?;
     let author = Keys::generate();
-    let junk: Vec<Event> = (0..700u64).map(|n| EventBuilder::new(listing::KIND, "junk").custom_created_at(Timestamp::from_secs(now.saturating_sub(n)))
+    // some of it is larger than any listing: it is counted all the same
+    let junk: Vec<Event> = (0..700u64).map(|n| EventBuilder::new(listing::KIND, if n % 50 == 3 { "junk".repeat(5_000) } else { "junk".into() }).custom_created_at(Timestamp::from_secs(now.saturating_sub(n)))
         .finalize(&author)).collect::<Result<_, _>>()?;
     let kept = real.clone();
     let relay = tokio::spawn(async move {
@@ -424,9 +424,43 @@ async fn a_flood_without_work_does_not_empty_the_board() -> Result<(), Box<dyn s
     });
     reader.connect().and_wait(LOOK_BUDGET).await;
     let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), FEED_BUDGET_TOR).await.ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), FEED_BUDGET_TOR, BOARD.into(), false).await.ok_or_else(err)?;
     assert_eq!(found.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
     assert_eq!(relay.await??, 2);
+    Ok(())
+}
+
+/// Work alone does not make a listing: events of one author with it, and expired
+/// ones, do not take the places of the others.
+#[tokio::test]
+async fn one_busy_author_does_not_fill_the_board() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (listener, _, reader) = open().await?;
+    let now = Timestamp::now().as_secs();
+    let real = read_listing(&Keys::generate(), "real", now.saturating_sub(9_000), false)?;
+    let busy = Keys::generate();
+    let mut sent = vec![real.clone()];
+    for n in 0..30u64 { sent.push(read_listing(&busy, &format!("busy-{n}"), now.saturating_sub(100).saturating_add(n), false)?); }
+    // one that has run out: made with the time of the tests' own clock, long ago
+    let old = EventBuilder::new(listing::KIND, "old").custom_created_at(Timestamp::from_secs(now.saturating_sub(400 * 86_400))).finalize(&Keys::generate())?;
+    sent.push(old.clone());
+    let relay = tokio::spawn(async move {
+        let mut ws = accept_async(listener.accept().await?.0).await?;
+        while let Some(Ok(frame)) = ws.next().await {
+            let Frame::Text(raw) = frame else { continue };
+            let value: serde_json::Value = serde_json::from_str(&raw)?;
+            if value.get(0).and_then(|v| v.as_str()) != Some("REQ") { continue; }
+            for event in &sent { ws.send(Frame::Text(serde_json::json!(["EVENT", value.get(1), event]).to_string().into())).await?; }
+            ws.send(Frame::Text(serde_json::json!(["EOSE", value.get(1)]).to_string().into())).await?;
+            break;
+        }
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
+    });
+    reader.connect().and_wait(LOOK_BUDGET).await;
+    let relay_side = reader.relays().await.into_values().next().ok_or_else(err)?;
+    let found = read_listings(relay_side, feed_filter(&Route::Direct, BOARD, false, now), FEED_BUDGET_TOR, BOARD.into(), false).await.ok_or_else(err)?;
+    assert_eq!(found.iter().filter(|event| event.pubkey == busy.public_key()).count(), FEED_PER_AUTHOR);
+    assert!(found.iter().any(|event| event.id == real.id) && found.iter().all(|event| event.id != old.id));
+    relay.await??;
     Ok(())
 }
 

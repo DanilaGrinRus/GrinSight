@@ -1,7 +1,7 @@
-import { Divider, Ask, Btn, BtnKind, Card, FilterChip, FilterChips, Icon, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
+import { Divider, Ask, Btn, BtnKind, Card, FilterChip, FilterChips, Icon, Icons, IconBtn, RowKeys, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck, RouteChange } from "connection-state.slint";
-import { LinkRow, SwitchRow } from "setting-rows.slint";
+import { LinkRow, RowGroup, RowLine, SwitchRow } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
 
@@ -339,7 +339,6 @@ export global Marketplace {
     // an amount of GRIN at a price, in digits for a person; empty when it cannot be counted
     pure callback worth-words(string, string, string) -> string;
     in-out property <bool> others;
-    in-out property <int> external-count: -1;
     in-out property <string> category;
     in-out property <string> way;
     in-out property <[Listing]> feed;
@@ -740,6 +739,7 @@ export global Marketplace {
         if code == "outcome_unknown" { return @tr("The outcome is unknown."); }
         if code == "funds_kept" { return @tr("Funds already deposited remain at OrkoSwap."); }
         if code == "invalid_listing" { return @tr("Check the listing title, price and tags."); }
+        if code == "login" { return @tr("Check the name, the password and the 2FA code."); }
         if code == "invalid" { return @tr("Check the amount and required details."); }
         if code == "unsupported" { return @tr("This action is not available in this build."); }
         if code == "unavailable" { return @tr("The connection is unavailable."); }
@@ -1073,11 +1073,19 @@ component ListingCard inherits Rectangle {
         mouse-cursor: pointer;
         accessible-role: button;
         accessible-label: root.listing.title;
+        accessible-description: BoardWords.category(root.listing.category) + (root.listing.category == "people" ? ""
+            : " · " + (root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable")));
         accessible-expandable: true;
         accessible-expanded: root.unfolded;
         accessible-action-default => { root.turn(); }
         clicked => { root.turn(); }
-        Rectangle { border-radius: root.border-radius; background: card-touch.has-hover ? Theme.soft : transparent; }
+        Rectangle { border-radius: root.border-radius; background: card-touch.has-hover ? Theme.soft : transparent; border-width: card-focus.has-focus ? 1px : 0px; border-color: Theme.accent; }
+        card-focus := FocusScope {
+            key-pressed(event) => {
+                if event.text == " " || event.text == "\n" { root.turn(); return accept; }
+                reject
+            }
+        }
     }
     // one layout gives the card its height whichever form it takes
     VerticalLayout {
@@ -1255,10 +1263,10 @@ component FilterLine inherits Rectangle {
     accessible-expanded: root.open;
     accessible-action-default => { root.clicked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    Rectangle { x: 0px; y: 0px; width: 100%; height: 1px; background: Theme.line; }
+    RowKeys { pressed => { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
+        padding-left: 14px;
+        padding-right: 12px;
         spacing: 8px;
         MarketText { text: root.label; font-weight: 600; vertical-alignment: center; wrap: no-wrap; }
         MarketText { text: root.value; color: root.chosen ? Theme.accent : Theme.muted; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0px; }
@@ -1278,9 +1286,10 @@ component FilterChoice inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 4px;
+        padding-left: 28px;
+        padding-right: 12px;
         MarketText { text: root.text; color: root.selected ? Theme.accent : Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; min-width: 0px; }
         if root.selected: VerticalLayout { alignment: center; Icon { sign: Icons.tick; size: 14px; tint: Theme.accent; } }
     }
@@ -1299,77 +1308,77 @@ component BoardFilters inherits VerticalLayout {
     // a saved search does not know how the deal goes
     private property <bool> can-keep: root.kept < 0 && Marketplace.way == "" && Marketplace.searches.length < 20
         && (root.search != "" || root.place != "" || Marketplace.category != "");
+    private property <bool> keeps: !Marketplace.people && !Marketplace.others && (root.can-keep || root.kept >= 0);
     function turn(line: int) { root.open = root.open == line ? 0 : line; }
     alignment: start;
     min-width: 0px;
+    spacing: 8px;
     HorizontalLayout {
-        padding-bottom: 6px;
-        spacing: 6px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            MarketHeading { text: @tr("Filters"); }
-            MarketText { text: @tr("Found: {}", root.count); color: Theme.muted; font-size: 12px; }
-        }
+        height: 36px;
+        spacing: 8px;
+        MarketHeading { text: @tr("Filters"); font-size: 16px; vertical-alignment: center; }
+        MarketText { text: @tr("Found: {}", root.count); color: Theme.muted; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
         if root.filtered: Btn {
-            text: @tr("Reset filters"); size: S; kind: BtnKind.text; link-arrow: false;
+            text: @tr("Reset filters"); size: S; kind: BtnKind.text; link-arrow: false; inset: 0px;
             clicked => { root.open = 0; root.reset(); }
         }
     }
-    if !Marketplace.people: way-line := FilterLine {
-        label: @tr("Deal"); open: root.open == 1; chosen: Marketplace.way != "";
-        value: Marketplace.way == "" ? @tr("All") : BoardWords.way(Marketplace.way);
-        clicked => { root.turn(1); }
-    }
-    if !Marketplace.people && root.open == 1: VerticalLayout {
-        for value in ["", "online-crypto", "online-barter", "offline-barter"]: way-choice := FilterChoice {
-            text: value == "" ? @tr("All") : BoardWords.way(value);
-            selected: Marketplace.way == value;
-            clicked => { Marketplace.way = value; root.open = 0; }
+    RowGroup {
+        if !Marketplace.people: way-line := FilterLine {
+            label: @tr("Deal"); open: root.open == 1; chosen: Marketplace.way != "";
+            value: Marketplace.way == "" ? @tr("All") : BoardWords.way(Marketplace.way);
+            clicked => { root.turn(1); }
         }
-    }
-    if !Marketplace.people: category-line := FilterLine {
-        label: @tr("Category"); open: root.open == 2; chosen: Marketplace.category != "";
-        value: Marketplace.category == "" ? @tr("All") : BoardWords.category(Marketplace.category);
-        clicked => { root.turn(2); }
-    }
-    if !Marketplace.people && root.open == 2: VerticalLayout {
-        for value in ["", "sell", "buy", "trade", "services", "jobs"]: category-choice := FilterChoice {
-            text: value == "" ? @tr("All") : BoardWords.category(value);
-            selected: Marketplace.category == value;
-            clicked => { Marketplace.category = value; root.open = 0; }
+        if !Marketplace.people && root.open == 1: VerticalLayout {
+            for value in ["", "online-crypto", "online-barter", "offline-barter"]: way-choice := FilterChoice {
+                text: value == "" ? @tr("All") : BoardWords.way(value);
+                selected: Marketplace.way == value;
+                clicked => { Marketplace.way = value; root.open = 0; }
+            }
         }
-    }
-    place-line := FilterLine {
-        label: @tr("Place"); open: root.open == 3; chosen: root.place != "";
-        value: root.place == "" ? @tr("Any") : root.place;
-        clicked => { root.turn(3); }
-    }
-    if root.open == 3: VerticalLayout {
-        padding-left: 18px;
-        padding-bottom: 8px;
-        spacing: 6px;
-        PlacePicker { place <=> root.place; label: ""; hint: @tr("Any"); }
-        if root.place != "": HorizontalLayout { alignment: start; Btn { text: @tr("Any place"); size: S; clicked => { root.place = ""; root.open = 0; } } }
-    }
-    if !Marketplace.people: sort-line := FilterLine {
-        label: @tr("Sort"); open: root.open == 4; chosen: root.sort != 0;
-        value: root.sort == 1 ? @tr("Lowest price") : root.sort == 2 ? @tr("Highest price") : @tr("Newest first");
-        clicked => { root.turn(4); }
-    }
-    if !Marketplace.people && root.open == 4: VerticalLayout {
-        for label[i] in [@tr("Newest first"), @tr("Lowest price"), @tr("Highest price")]: sort-choice := FilterChoice {
-            text: label; selected: root.sort == i;
-            clicked => { root.sort = i; root.open = 0; }
+        if !Marketplace.people: RowLine { }
+        if !Marketplace.people: category-line := FilterLine {
+            label: @tr("Category"); open: root.open == 2; chosen: Marketplace.category != "";
+            value: Marketplace.category == "" ? @tr("All") : BoardWords.category(Marketplace.category);
+            clicked => { root.turn(2); }
         }
-    }
-    // Searches kept for later stand over the feed
-    if !Marketplace.people && !Marketplace.others && (root.can-keep || root.kept >= 0): HorizontalLayout {
-        padding-top: 6px;
-        alignment: start;
-        Btn {
-            text: root.can-keep ? @tr("Remember this search") : @tr("Forget this search");
-            size: S; kind: BtnKind.text; link-arrow: false; leading-icon: root.can-keep ? Icons.plus : "";
+        if !Marketplace.people && root.open == 2: VerticalLayout {
+            for value in ["", "sell", "buy", "trade", "services", "jobs"]: category-choice := FilterChoice {
+                text: value == "" ? @tr("All") : BoardWords.category(value);
+                selected: Marketplace.category == value;
+                clicked => { Marketplace.category = value; root.open = 0; }
+            }
+        }
+        if !Marketplace.people: RowLine { }
+        place-line := FilterLine {
+            label: @tr("Place"); open: root.open == 3; chosen: root.place != "";
+            value: root.place == "" ? @tr("Any") : root.place;
+            clicked => { root.turn(3); }
+        }
+        if root.open == 3: VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-bottom: 10px;
+            spacing: 6px;
+            PlacePicker { place <=> root.place; label: ""; hint: @tr("Any"); }
+            if root.place != "": HorizontalLayout { alignment: start; Btn { text: @tr("Any place"); size: S; clicked => { root.place = ""; root.open = 0; } } }
+        }
+        if !Marketplace.people: RowLine { }
+        if !Marketplace.people: sort-line := FilterLine {
+            label: @tr("Sort"); open: root.open == 4; chosen: root.sort != 0;
+            value: root.sort == 1 ? @tr("Lowest price") : root.sort == 2 ? @tr("Highest price") : @tr("Newest first");
+            clicked => { root.turn(4); }
+        }
+        if !Marketplace.people && root.open == 4: VerticalLayout {
+            for label[i] in [@tr("Newest first"), @tr("Lowest price"), @tr("Highest price")]: sort-choice := FilterChoice {
+                text: label; selected: root.sort == i;
+                clicked => { root.sort = i; root.open = 0; }
+            }
+        }
+        // Searches kept for later stand over the feed
+        if root.keeps: RowLine { }
+        if root.keeps: LinkRow {
+            title: root.can-keep ? @tr("Remember this search") : @tr("Forget this search");
             clicked => { if root.can-keep { Marketplace.search-keep(); } else { Marketplace.search-drop(root.kept); } }
         }
     }
@@ -1379,30 +1388,36 @@ component BoardFilters inherits VerticalLayout {
 component BoardSettings inherits VerticalLayout {
     alignment: start;
     min-width: 0px;
-    spacing: 2px;
-    MarketHeading { text: @tr("Board settings"); }
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-top: 6px;
-        padding-bottom: 6px;
-        spacing: 8px;
-        MarketText { text: @tr("Connection"); font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-        ModuleRoute { service: 5; }
-    }
-    if !Marketplace.people && Marketplace.tab == 1: others-switch := SwitchRow {
-        title: @tr("Only listings from other apps");
-        on: Marketplace.others;
-        toggled(on) => { Marketplace.choose-scope(on); }
-    }
-    LinkRow {
-        title: @tr("Hidden authors");
-        enabled: !Marketplace.board-requesting;
-        clicked => { Marketplace.board-action("hidden", "", false); }
-    }
-    LinkRow {
-        title: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");
-        enabled: !Marketplace.relays-asked && Marketplace.board-wait == "";
-        clicked => { Marketplace.ask-relays(); }
+    spacing: 8px;
+    HorizontalLayout { height: 36px; MarketHeading { text: @tr("Board settings"); font-size: 16px; vertical-alignment: center; } }
+    RowGroup {
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 8px;
+            MarketText { text: @tr("Connection"); font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+            ModuleRoute { service: 5; }
+        }
+        RowLine { }
+        if !Marketplace.people && Marketplace.tab == 1: others-switch := SwitchRow {
+            title: @tr("Only listings from other apps");
+            on: Marketplace.others;
+            toggled(on) => { Marketplace.choose-scope(on); }
+        }
+        if !Marketplace.people && Marketplace.tab == 1: RowLine { }
+        LinkRow {
+            title: @tr("Hidden authors");
+            enabled: !Marketplace.board-requesting;
+            clicked => { Marketplace.board-action("hidden", "", false); }
+        }
+        RowLine { }
+        LinkRow {
+            title: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");
+            enabled: !Marketplace.relays-asked && Marketplace.board-wait == "";
+            clicked => { Marketplace.ask-relays(); }
+        }
     }
 }
 
@@ -1536,11 +1551,13 @@ export component BoardPanel inherits Card {
     in property <bool> wide;
     private property <bool> stacked: !root.wide;
     min-width: 0px;
+    // in a window of its own the window is the frame
+    border-width: root.scrolls ? 0px : 1px;
+    background: root.scrolls ? transparent : Theme.card;
     VerticalLayout {
         spacing: 10px;
-        padding: 12px;
-        padding-top: 12px;
-        if Marketplace.board-enabled: HorizontalLayout {
+        padding: root.scrolls ? 0px : 12px;
+        if Marketplace.board-enabled && !root.covered: HorizontalLayout {
             spacing: 6px;
             BoardTabs { horizontal-stretch: 1; max-width: root.stacked ? 10000px : 460px; }
             if !root.stacked: Rectangle { horizontal-stretch: 1; }
@@ -1557,6 +1574,8 @@ export component BoardPanel inherits Card {
             }
             if !root.stacked: PublishBtn { }
         }
+        // in a page that scrolls as a whole the end of the feed is far away
+        if Marketplace.board-enabled && root.stacked && !root.scrolls && !root.covered: PublishBtn { }
         if Marketplace.board-enabled && !root.feeding && !root.covered: MineTabs { }
         if Marketplace.board-available && !Marketplace.board-enabled: HorizontalLayout {
             alignment: start;
@@ -1617,6 +1636,10 @@ export component BoardPanel inherits Card {
                 : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                 : @tr("Classifieds are offline.");
             color: Theme.muted;
+        }
+        if Marketplace.board-enabled && Marketplace.board-phase == "consent": HorizontalLayout {
+            alignment: start;
+            board-allow := Btn { text: @tr("Network center"); size: S; clicked => { Marketplace.network-center(5); } }
         }
         if ConnectionCheck.failed("board_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
         if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
@@ -1696,7 +1719,7 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && !root.scrolls && !root.covered && !root.history: BoardFeed { rows: root.results; footnote: true; }
         if Marketplace.board-enabled && !root.scrolls && !root.covered && root.history: BoardMine { }
         // a phone keeps the one main button under the thumb
-        if Marketplace.board-enabled && root.stacked && !root.covered: PublishBtn { }
+        if Marketplace.board-enabled && root.stacked && root.scrolls && !root.covered: PublishBtn { }
         if Marketplace.board-enabled && root.covered: drawer-done := Btn {
             text: root.drawer == 1 ? @tr("Show: {}", root.results.length) : @tr("Done");
             kind: BtnKind.primary;
@@ -1814,6 +1837,8 @@ export component BoardCompose inherits Sheet {
     // My contact goes by the name of my contact card
     // A listing begun earlier is taken up where it was left
     private property <bool> again;
+    // the kept draft is of this form, not of another listing begun before
+    private property <bool> own-draft;
     private property <bool> taken-up;
     function fill(form: ListingDraft) {
         root.listing-title = form.title;
@@ -1825,8 +1850,17 @@ export component BoardCompose inherits Sheet {
         root.tags = form.tags;
         root.symbol = form.icon != "" ? form.icon : "other";
     }
+    pure function changed-again() -> bool {
+        return root.listing-title != Marketplace.compose-form.title || root.description != Marketplace.compose-form.text
+            || root.price != Marketplace.compose-form.price || root.tags != Marketplace.compose-form.tags || root.place != Marketplace.compose-form.place
+            || root.category != Marketplace.compose-form.category || root.negotiable != Marketplace.compose-form.negotiable
+            || root.symbol != (Marketplace.compose-form.icon != "" ? Marketplace.compose-form.icon : "other");
+    }
     function keep() {
-        if !root.person && !root.again {
+        // published again, a listing is a draft too once it was changed, unless
+        // another one is waiting
+        if !root.person && (!root.again || root.own-draft || (root.changed-again() && Marketplace.listing-draft.title == "" && Marketplace.listing-draft.text == "")) {
+            root.own-draft = true;
             Marketplace.keep-draft({
                 title: root.listing-title, text: root.description, category: root.category, price: root.price,
                 negotiable: root.negotiable, place: root.place, tags: root.tags, icon: root.symbol

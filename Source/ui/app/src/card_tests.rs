@@ -2996,7 +2996,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     market.set_signed_in(false);
     market.set_exchange_enabled(false);
     screen.paint(1280);
-    element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
+    element(&app, "SheetHeader::dismiss")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(!market.get_modules_open());
     element(&app, "Dashboard::flow-conversation")?;
@@ -3024,14 +3024,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert_eq!(market.get_modules_shown(), -1);
     market.set_board_available(true);
     screen.paint(1280);
-    element(&app, "ModulesWindow::modules-exchange")?.invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!(market.get_modules_shown(), 2);
-    assert_eq!(market.get_tab(), 0);
-    element(&app, "ModulesWindow::modules-board")?.invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!(market.get_tab(), 1);
-    element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
+    element(&app, "SheetHeader::dismiss")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(!market.get_modules_open());
     assert_eq!(market.get_tab(), 0);

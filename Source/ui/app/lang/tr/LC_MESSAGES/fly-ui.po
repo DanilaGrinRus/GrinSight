@@ -488,8 +488,8 @@ msgid "Decline"
 msgstr "Reddet"
 
 #. runtime
-msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "Varsayılan: sürümün başlangıç noktası. İlk bloktan doğrulamayı, kilidi açtıktan sonra “Ayrıntılar” bölümünde seçebilirsiniz."
+msgid "Default: the release starting point."
+msgstr "Varsayılan: sürümün başlangıç noktası."
 
 msgid "Delete"
 msgstr "Sil"
@@ -555,8 +555,8 @@ msgstr "Bir ödemenin harcadığı her çıktı ücretini artırır; kelimelerde
 msgid "Everything is hidden"
 msgstr "Hepsi gizli"
 
-msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "Bu cüzdanın bu bilgisayarda sakladığı her şey ilk klasördedir. 24 kelime orada metin olarak bulunmaz: parola olmadan dosyalar işe yaramaz. İkinci klasörde, cüzdanın eski bir kopyaya döndürülmesine karşı koruyan küçük bir dosya vardır."
+msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
+msgstr "Bu cüzdanın bu bilgisayarda sakladığı her şey ilk klasördedir. Kurtarma kelimeleri orada metin olarak bulunmaz: parola olmadan dosyalar işe yaramaz. İkinci klasörde, cüzdanın eski bir kopyaya döndürülmesine karşı koruyan küçük bir dosya vardır."
 
 msgid "Find a contact"
 msgstr "Kişi bul"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "Bu adrese ödeme yapılamaz."
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "Kendiliğinden yeniden gönderilir. Bağlantıyı kontrol edin. Ödemeyi “Son ödemeler” bölümünde açın: oradan şimdi ağa yeniden gönderebilirsiniz. Bu ağda Tor kapalıysa: Tor köprülerini deneyin, ilk ekranın seçeneklerinde doğrudan göndermeye izin verin veya Tor’u kapatın; o zaman düğüm adresinizi görür."
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
+msgstr "Kendiliğinden yeniden gönderilir. Bağlantıyı kontrol edin. Ödemeyi “Tüm ödemeler” bölümünde açın: oradan şimdi ağa yeniden gönderebilirsiniz. Bu ağda Tor kapalıysa: Tor köprülerini deneyin, ilk ekranın seçeneklerinde doğrudan göndermeye izin verin veya Tor’u kapatın; o zaman düğüm adresinizi görür."
 
 msgid "Keep it reserved"
 msgstr "Ayrılmış kalsın"
@@ -1268,8 +1268,8 @@ msgstr "Ayarla"
 msgid "Settings"
 msgstr "Ayarlar"
 
-msgid "Show the 24 words"
-msgstr "24 kelimeyi göster"
+msgid "Show the recovery words"
+msgstr "Kurtarma kelimelerini göster"
 
 msgid "Show the Slatepack text"
 msgstr "Slatepack metnini göster"
@@ -1601,11 +1601,11 @@ msgstr "{} GRIN ödemesinin alışverişi yarıda kaldı. Yeni bir alışverişe
 msgid "The text failed the check: it is another payment or it is damaged"
 msgstr "Metin denetimden geçmedi: başka bir ödemeye ait veya hasarlı"
 
-msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back."
-msgstr "Cüzdan ve sakladığı her şey bu bilgisayardan kaldırılır. Bundan sonra parayı yalnızca 24 kelimeniz geri getirir."
+msgid "The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back."
+msgstr "Cüzdan ve sakladığı her şey bu bilgisayardan silinir. Sonrasında parayı yalnızca kurtarma kelimeleriniz geri getirir."
 
-msgid "My 24 words are written down and I can find them"
-msgstr "24 kelimem yazılı ve nerede bulacağımı biliyorum"
+msgid "My recovery words are written down and I can find them"
+msgstr "Kurtarma kelimelerim yazılı ve nerede olduklarını biliyorum"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
@@ -2190,8 +2190,8 @@ msgstr "Alacağınız tutar"
 msgid "You sent {} GRIN"
 msgstr "{} GRIN gönderdiniz"
 
-msgid "Your 24 words"
-msgstr "24 kelimeniz"
+msgid "Your recovery words"
+msgstr "Kurtarma kelimeleriniz"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Adresiniz. Cüzdan açıkken bu adrese Tor üzerinden gönderilen ödeme kendiliğinden gelir; gönderen, ödeme kanıtı için de bu adresi belirtebilir."
@@ -3054,8 +3054,8 @@ msgstr "Eski GlauxMail davetini değiştirmek için bu kişiyi düzenleyin."
 msgid "Update invitation"
 msgstr "Daveti güncelle"
 
-msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
-msgstr "Kayıtlı bir ödeme yanıtının teslim süresi doldu. Ödemeyi “Son ödemeler” bölümünde kontrol edin."
+msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
+msgstr "Kayıtlı bir ödeme yanıtının teslim süresi doldu. Ödemeyi “Tüm ödemeler” bölümünde kontrol edin."
 
 #. runtime
 msgid "Use at least twelve characters for the new password."
@@ -3801,8 +3801,8 @@ msgstr "Ortak ödeme rölesini ve Tor’suz ödeme iznini kontrol edin."
 msgid "Connection is taking a while"
 msgstr "Bağlantı uzun sürüyor"
 
-msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
-msgstr "Tor köprülerini denemek için “Otomatik” seçeneğini kullanın. Eşitlemenin neyi beklediğini görmek için “Ayrıntılar” bölümünü açın."
+msgid "Open Connection to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "Tor köprülerini denemek için Bağlantı’yı açın. Eşitlemenin neyi beklediğini görmek için Ayrıntılar’ı açın."
 
 #. runtime
 msgid "Outgoing"
@@ -3902,8 +3902,8 @@ msgstr "Bu bilgisayarın parolası"
 msgid "Password for this phone"
 msgstr "Bu telefonun parolası"
 
-msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back."
-msgstr "Cüzdan ve içinde saklanan her şey bu telefondan silinir. Bundan sonra parayı yalnızca 24 kelimeniz geri getirir."
+msgid "The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back."
+msgstr "Cüzdan ve sakladığı her şey bu telefondan silinir. Sonrasında parayı yalnızca kurtarma kelimeleriniz geri getirir."
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5391,8 +5391,8 @@ msgstr "{} GRIN aldınız"
 msgid "Automatic reply · {} GRIN"
 msgstr "Otomatik yanıt · {} GRIN"
 
-msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
-msgstr "Mesajlarda ve kartvizitlerde kullanılan adınız (npub). 24 kelime onu geri getirmez: başka bir cüzdanda da kullanmak için onu oraya taşıyın. Para aktaramaz, ama ona sahip olan herkes sizin adınıza mesaj okur ve yazar."
+msgid "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "Mesajlarda ve kartvizitlerde kullanılan adınız (npub). Kurtarma kelimeleri onu geri getirmez: başka bir cüzdanda da kullanmak için onu oraya taşıyın. Para aktaramaz, ama ona sahip olan herkes sizin adınıza mesaj okur ve yazar."
 
 msgid "Show the message key"
 msgstr "Mesaj anahtarını göster"
@@ -5867,8 +5867,8 @@ msgstr "OrkoSwap ile alım satım"
 msgid "Settings and safety"
 msgstr "Ayarlar ve güvenlik"
 
-msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
-msgstr "“Ayarlar” bölümünde görünüm, güvenlik, ödemeler, kurtarma ve güncellemeler bulunur. 24 kelimeyi çevrimdışı saklayın: paraya yeniden ulaşmanın tek yolu onlardır. Cüzdan bu kelimeleri yalnızca geri yükleme sırasında sorar."
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the recovery words offline: they are the only way back to the money. The wallet asks for some of them before your first payment comes in, and for all of them when you restore it."
+msgstr "“Ayarlar” bölümünde görünüm, güvenlik, ödemeler, kurtarma ve güncellemeler bulunur. Kurtarma kelimelerini çevrimdışı saklayın: paraya yeniden ulaşmanın tek yolu onlardır. Cüzdan ilk ödeme almadan önce birkaçını, geri yüklerken hepsini sorar."
 
 msgid "Technical details"
 msgstr "Teknik ayrıntılar"
@@ -6010,8 +6010,8 @@ msgstr "Anahtarı başka bir cüzdandan getir"
 msgid "Save the contact book…"
 msgstr "Kişi defterini kaydet…"
 
-msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "Diğer cüzdanda: “Ayarlar” → “Kurtarma” → “Mesaj anahtarı” → “Başka bir cüzdandan anahtar getir”. Bu anahtara sahip olan herkes sizin adınıza mesaj okur ve yazar; anahtar para aktaramaz."
+msgid "In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "Diğer cüzdanda mesaj anahtarı sayfasını açın ve başka bir cüzdandan anahtar getirmeyi seçin. Bu anahtara sahip olan, sizin adınıza mesaj okur ve yazar; para taşımaz."
 
 #. runtime
 msgid "Line {}: the address is of the other network"
@@ -7655,8 +7655,8 @@ msgstr "cüzdanın göstermediği parayı arama"
 msgid "Nostr servers for messages, payments and the board"
 msgstr "mesajlar, ödemeler ve pano için Nostr sunucuları"
 
-msgid "password, the 24 words and the backup"
-msgstr "parola, 24 kelime ve yedek"
+msgid "password, the recovery words and the backup"
+msgstr "parola, kurtarma kelimeleri ve yedek"
 
 msgid "the classifieds"
 msgstr "ilan panosu"
@@ -7694,14 +7694,14 @@ msgstr "Nostr röleleri yanıt vermiyor"
 msgid "Card"
 msgstr "Kartvizit"
 
-msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
-msgstr "24 kelime coinleri ve ödeme adresini geri getirir. Geri getirmedikleri bir dosyaya kaydedilebilir."
+msgid "The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."
+msgstr "Kurtarma kelimeleri coinleri ve ödeme adresini geri getirir. Geri getirmedikleri bir dosyaya kaydedilebilir."
 
 msgid "Backup…"
 msgstr "Yedek…"
 
-msgid "Choose what goes into the file. The payment address is not saved: the 24 words bring it back."
-msgstr "Dosyaya neyin gireceğini seçin. Ödeme adresi kaydedilmez: onu 24 kelime geri getirir."
+msgid "Choose what goes into the file. The payment address is not saved: the recovery words bring it back."
+msgstr "Dosyaya neyin gireceğini seçin. Ödeme adresi kaydedilmez: onu kurtarma kelimeleri geri getirir."
 
 msgid "Whom"
 msgstr "Kime"
@@ -12902,8 +12902,8 @@ msgstr "Otomatik"
 msgid "With a password"
 msgstr "Parolayla"
 
-msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."
-msgstr "Bir kez klasör seçin. Cüzdan kişilerin, mesajların ve geçmişin güncel kopyasını orada kendisi tutar. 24 kelimeniz onu açar, başka parola gerekmez."
+msgid "Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."
+msgstr "Bir kez klasör seçin. Cüzdan kişilerin, mesajların ve geçmişin güncel kopyasını orada kendisi tutar. Kurtarma kelimeleriniz onu açar, başka parola gerekmez."
 
 msgid "Whoever has both this file and your words reads your messages too. Keep them apart."
 msgstr "Hem bu dosyaya hem kelimelerinize sahip olan mesajlarınızı da okur. İkisini ayrı saklayın."
@@ -13032,8 +13032,8 @@ msgstr "{} / {} MB"
 msgid "Keep your contacts safe"
 msgstr "Kişilerinizi güvende tutun"
 
-msgid "The 24 words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
-msgstr "24 kelime parayı geri getirir, kişileri ve mesajları değil. Bir kez klasör seçin, cüzdan orada kopyayı kendisi tutar."
+msgid "The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."
+msgstr "Kurtarma kelimeleri parayı geri getirir, kişileri ve mesajları değil. Bir kez klasör seçin, cüzdan orada kopyayı kendisi tutar."
 
 msgid "Not needed"
 msgstr "Gerekmez"
@@ -13106,3 +13106,18 @@ msgstr "Yalnızca diğer uygulamalardaki ilanlar"
 
 msgid "Show: {}"
 msgstr "Göster: {}"
+
+#. runtime
+msgid "Press the same button once more to do it."
+msgstr "Yapmak için aynı düğmeye bir kez daha basın."
+
+#. runtime
+msgid "Close GrinSight and unpack this file over the folder of this version. Do not delete that folder: the wallet is in usr/lib/grinsight-wallet/data."
+msgstr "GrinSight’ı kapatın ve bu dosyayı bu sürümün klasörünün üzerine açın. Klasörü silmeyin: cüzdan usr/lib/grinsight-wallet/data içindedir."
+
+msgid "Check the name, the password and the 2FA code."
+msgstr "Adı, parolayı ve 2FA kodunu kontrol edin."
+
+#. runtime
+msgid "The payment of {} GRIN cannot be completed: its coin was already spent, probably by another copy of this wallet. Cancel it."
+msgstr "{} GRIN ödemesi tamamlanamaz: coini zaten harcanmış, büyük olasılıkla bu cüzdanın başka bir kopyası tarafından. İptal edin."

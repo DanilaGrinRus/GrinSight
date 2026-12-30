@@ -96,6 +96,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let keep = |wait: &PublishWait| wait.route != route || wait.draining_since.is_some();
         self.publish_wait.retain(|_, wait| keep(wait));
         self.message_wait.retain(|_, wait| keep(wait));
+        if route == Route::Nostr { self.reply_wait.clear(); }
     }
 
     /// A current header alone does not settle inputs after a gap in the chain.
@@ -683,13 +684,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(CoreError::Conflict) => return dropped("request does not match the saved draft"),
                     Err(e) => return Err(e.into()),
                 };
+                let at = self.ports.clock.monotonic_now();
                 let accepted = self.approvals.iter().any(|item| item.id == msg.id
                     && item.fingerprint == fingerprint && item.relay_accepted);
                 if manual && !accepted && !self.resending.iter().any(|(id, _)| *id == msg.id) {
                     if self.resending.len() >= MAX_TRACKED_SENDERS { self.resending.pop_front(); }
                     self.resending.push_back((msg.id, fingerprint));
                 }
-                let stored = if accepted { Some(Published::Accepted) } else { self.mailboxes.resend_reply(&msg.id) };
+                let stored = if accepted { Some(Published::Accepted) } else if self.reply_wait.get(&msg.id).is_some_and(|(due, _)| at < *due) {
+                    // refused a moment ago: the same question every round keeps a relay refusing
+                    Some(Published::Busy)
+                } else { self.mailboxes.resend_reply(&msg.id) };
                 // Its sender was told how long it waits. Signing it later would
                 // only make a reply that nobody takes.
                 let run_out = stored.is_none() && !manual && self.ports.clock.confirmed_time().is_some_and(|now| {
@@ -755,6 +760,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         self.mailboxes.reply(&msg.id, &text)
                     }
                 };
+                match outcome {
+                    Published::Unknown if !glaux => {
+                        let pause = self.reply_wait.get(&msg.id).map_or(self.publish_retry.0, |(_, last)| last.saturating_mul(2).min(self.publish_retry.1));
+                        if self.reply_wait.len() >= MAX_TRACKED_SENDERS && !self.reply_wait.contains_key(&msg.id) { self.reply_wait.pop_first(); }
+                        self.reply_wait.insert(msg.id, (at.checked_add(pause).unwrap_or(at), pause));
+                    }
+                    Published::Busy | Published::Full => {}
+                    _ => { self.reply_wait.remove(&msg.id); }
+                }
                 match outcome {
                     Published::Accepted => {
                         about.push(("auto", (!manual).into()));

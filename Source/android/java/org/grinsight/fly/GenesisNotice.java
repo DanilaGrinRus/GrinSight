@@ -39,6 +39,36 @@ final class GenesisNotice {
         }
     }
 
+    /** The wallet's process ended by itself while its window was closed. */
+    static String stopped(String code) {
+        switch (code) {
+            case "ru": return "Кошелёк остановился · откройте его снова";
+            case "de": return "Wallet angehalten · bitte wieder öffnen";
+            case "fr": return "Portefeuille arrêté · rouvrez-le";
+            case "zh": return "钱包已停止 · 请重新打开";
+            case "ko": return "지갑이 중지됨 · 다시 여세요";
+            case "ja": return "ウォレットが停止 · もう一度開いてください";
+            case "tr": return "Cüzdan durdu · yeniden açın";
+            case "es": return "Monedero detenido · ábrelo de nuevo";
+            default: return "Wallet stopped · open it again";
+        }
+    }
+
+    /** The process runs, but the wallet is locked: it receives nothing. */
+    static String locked(String code) {
+        switch (code) {
+            case "ru": return "Кошелёк заперт · откройте, чтобы получать";
+            case "de": return "Wallet gesperrt · zum Empfangen öffnen";
+            case "fr": return "Portefeuille verrouillé · ouvrez-le pour recevoir";
+            case "zh": return "钱包已锁定 · 打开后才能收款";
+            case "ko": return "지갑 잠김 · 받으려면 여세요";
+            case "ja": return "ウォレットはロック中 · 受け取るには開いてください";
+            case "tr": return "Cüzdan kilitli · almak için açın";
+            case "es": return "Monedero bloqueado · ábrelo para recibir";
+            default: return "Wallet locked · open it to receive";
+        }
+    }
+
     static boolean hasTarget(GenesisPower.Progress progress) {
         return progress.target > 0 && progress.target >= progress.verified;
     }

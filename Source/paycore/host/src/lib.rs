@@ -28,6 +28,9 @@
     missing_docs
 )]
 
+#[cfg(all(feature = "release-package", feature = "test-chain"))]
+compile_error!("a release is not built with the test chain");
+
 #[cfg(test)]
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
@@ -1654,11 +1657,12 @@ impl Host {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
             }
+            // The window was locked: payouts are not on again by themselves.
+            self.end_payouts()?;
+            // only now the window is open: an earlier return leaves the contacts closed
             if let Some(wallet) = &self.runner {
                 *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
-            // The window was locked: payouts are not on again by themselves.
-            self.end_payouts()?;
             if let Some(wallet) = &self.runner { wallet.held.store(false, Ordering::SeqCst); }
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed), "words_due": self.words_due()}));
@@ -2051,6 +2055,8 @@ impl Host {
 
     /// One request line in, one answer line out (empty for a notification).
     fn handle(&mut self, line: &str) -> Zeroizing<String> {
+        // a wallet whose worker has ended answers nothing: it is closed, and can be opened again
+        if self.runner.as_ref().is_some_and(|wallet| wallet.runner.finished()) { self.lock(); }
         let head: Head = match serde_json::from_str(line) {
             Ok(h) => h,
             Err(e) if e.is_data() => return answer(&Value::Null, Err(fail(-32600, "invalid_request", ""))),

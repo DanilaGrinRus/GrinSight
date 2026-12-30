@@ -156,7 +156,9 @@ impl Store {
         };
         // a start that was never finished - ours as far as it goes - is no
         // start; anything else that is not a start is somebody else's file
-        let unfinished = total < START_LEN && (MAGIC.starts_with(found) || found.starts_with(MAGIC));
+        // A power cut can leave the length of the start without its bytes.
+        let unfinished = total < START_LEN && (MAGIC.starts_with(found) || found.starts_with(MAGIC))
+            || total == START_LEN && found.iter().all(|byte| *byte == 0);
         let fresh = if total == 0 || unfinished {
             true
         } else {

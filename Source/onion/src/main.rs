@@ -327,7 +327,17 @@ fn configured(cache: &Path, state: &Path, bridges: &str) -> Result<(TorClientCon
 
 async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &'static str> {
     let (config, within) = configured(cache, state, bridges)?;
-    match tokio::time::timeout(within, TorClient::builder().config(config).create_bootstrapped()).await {
+    // With the list of relays of an earlier run on the disk the library calls
+    // itself ready before it has opened a single connection. A Tor that is closed
+    // here must not look as if it were up: the wallet would never try another way.
+    let up = async {
+        let client = TorClient::builder().config(config).create_bootstrapped().await?;
+        while !client.bootstrap_status().ready_for_traffic() {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        Ok::<_, arti_client::Error>(client)
+    };
+    match tokio::time::timeout(within, up).await {
         Err(_) => Err("Tor took too long to come up"),
         Ok(Err(_)) => Err("Tor did not come up"),
         Ok(Ok(client)) => Ok(client),
@@ -546,7 +556,8 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
                 // "not launched" is also what a service says of itself
                 // before its first step; its end is the end of the requests
                 Some(Service::Bootstrapping | Service::Shutdown) => shared.set(Phase::Up, "the address is being announced in Tor"),
-                None => return "the onion service stopped",
+                // its publisher or its introduction points have ended for good
+                None | Some(Service::Broken) => return "the onion service stopped",
                 Some(_) => shared.set(Phase::Up, "the address cannot be reached through Tor now"),
             },
             request = requests.next() => match request {

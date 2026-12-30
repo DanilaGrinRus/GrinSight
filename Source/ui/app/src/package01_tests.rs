@@ -883,7 +883,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         assert!(ElementHandle::find_by_accessible_label(&app, "Copy")
             .filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).count() >= 2);
         button(&app, "Password and words")?.invoke_accessible_default_action();
-        button(&app, "Show the 24 words")?.invoke_accessible_default_action();
+        button(&app, "Show the recovery words")?.invoke_accessible_default_action();
         button(&app, "Show the words")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();

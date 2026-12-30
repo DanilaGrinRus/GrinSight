@@ -858,6 +858,7 @@ export component App inherits Window {
     out property <bool> secret-on-screen: Meet.open || root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28 || (root.sheet == 4 && WordsFirst.due)))
+        || (root.page == 1 && ((root.sheet == 30 && Miner.view == 0 && !Miner.on) || (root.sheet == 29 && Till.asking)))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
@@ -990,7 +991,10 @@ export component App inherits Window {
             return;
         }
         // from another part of the wallet page, Back first returns to the wallet itself
-        if root.page == 1 && People.open { People.open = false; return; }
+        if root.page == 1 && People.open {
+            if People.inside { People.back-ask += 1; } else { People.open = false; }
+            return;
+        }
         if root.page == 1 && root.phone-tab != 0 {
             root.phone-tab = 0;
             return;

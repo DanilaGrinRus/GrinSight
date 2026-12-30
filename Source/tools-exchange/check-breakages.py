@@ -51,8 +51,8 @@ CASES = [
     ),
     (
         "accept a different side in order acknowledgement",
-        PIPE, CONTRACT_TEST, "verifies_partial_execution_and_rejects_changed_terms",
-        "src/orders.rs", "|| result.side != intent.side", "|| (result.side != intent.side && !cfg!(debug_assertions))",
+        TRANSPORT, HELPER_TEST, "tests::an_order_is_sent_once_and_its_answer_is_read",
+        "src/model.rs", "|| side(&answer) != Some(order.side)", "|| (side(&answer) != Some(order.side) && !cfg!(debug_assertions))",
     ),
     (
         "treat an incomplete orders page as proof of absence",
@@ -94,8 +94,8 @@ CASES = [
     (
         "call a lost order answer a plain failure",
         TRANSPORT, HELPER_TEST, "tests::a_lost_order_answer_is_unknown_and_a_refusal_is_final",
-        "src/lib.rs", "let reply = write_result(self.rate.note(result))?;\n        Ok(Response::OrderPlaced {",
-        "let reply = self.rate.note(result)?;\n        Ok(Response::OrderPlaced {",
+        "src/lib.rs", "let reply = write_result(self.rate.note(result))?;\n        match model::placed(",
+        "let reply = self.rate.note(result)?;\n        match model::placed(",
     ),
     (
         "list an open order whose side cannot be read",

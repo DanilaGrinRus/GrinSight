@@ -51,7 +51,7 @@ For a UI check without packaging or Tor archives, use `bash Source/build-linux.s
 
 ### macOS
 
-There is one package for Apple silicon and one for Intel, each built on a Mac with that processor; both need macOS 26. Install the Rust toolchain and Xcode 26 in advance. On a connected preparer, `python3 Source/tools-release/prepare-macos.py` fetches the pinned Tor archive if it is missing and checks its SHA-256 value. For an offline machine, transfer that file and the prepared Cargo registry. Run `bash Source/build-macos-swiftui.sh` with the reviewed source tree and vendor fingerprint for a release. The manual macOS workflow keeps network preparation in its own step.
+Each processor's part is built on a Mac with that processor, and the release joins them into one universal package; it needs macOS 26. Install the Rust toolchain and Xcode 26 in advance. On a connected preparer, `python3 Source/tools-release/prepare-macos.py` fetches the pinned Tor archive if it is missing and checks its SHA-256 value. For an offline machine, transfer that file and the prepared Cargo registry. Run `bash Source/build-macos-swiftui.sh` with the reviewed source tree and vendor fingerprint for a release. The manual macOS workflow keeps network preparation in its own step.
 
 ## Android
 

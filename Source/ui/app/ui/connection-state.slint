@@ -67,11 +67,6 @@ export global ConnectionCheck {
     public function choose-glaux() {
         if root.can-resume-glaux { root.review(RouteChange.glaux-resume); }
     }
-    public function choose-module(id: int, direct: bool) {
-        if !direct { root.set-module-route(id, false, false); }
-        else if id == 5 { root.review(RouteChange.board-route); }
-        else if id == 2 { root.review(RouteChange.exchange-route); }
-    }
     in property <SetupStage> setup-stage;
     in-out property <bool> setup-help;
     // Pending profiles have no active route. Keep this selection separate

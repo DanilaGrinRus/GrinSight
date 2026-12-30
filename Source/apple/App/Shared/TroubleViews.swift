@@ -36,7 +36,7 @@ extension Say {
         case "chain_held":
             return (L("Another GrinSight process holds the files of the network check"), L("This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time."))
         case "not_sent":
-            return (L("A transaction is not sent yet"), L("It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."))
+            return (L("A transaction is not sent yet"), L("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."))
         case "delivery_down":
             return (L("Message delivery stopped"), L("Payments still go by hand (Slatepack). It is started again by itself; Tor may be blocked on this network."))
         case "delivery_failing":

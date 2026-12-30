@@ -68,7 +68,6 @@ shared_fields!(Board {
     last_btc: SharedString => get_last_btc, set_last_btc;
     last_at: SharedString => get_last_at, set_last_at;
     others: bool => get_others, set_others;
-    external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
     way: SharedString => get_way, set_way;
     board_search: SharedString => get_board_search, set_board_search;

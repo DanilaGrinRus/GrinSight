@@ -38,7 +38,7 @@ pub(crate) fn read_option(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 pub(crate) fn write(dir: &Path, body: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let at = dir.join(FILE);
-    if !body.is_empty() { return std::fs::write(&at, body); }
+    if !body.is_empty() { return crate::replace_settings(&at, body).map(|_| ()); }
     if at.exists() { std::fs::remove_file(&at) } else { Ok(()) }
 }
 

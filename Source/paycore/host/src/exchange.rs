@@ -760,18 +760,20 @@ impl Service {
             Some(Path::Direct) => "direct",
             None => "offline",
         };
-        let draft = self.order.as_ref().filter(|_| self.work.is_none());
+        // A review stays in sight while the market is read again; what it leads to
+        // starts only when nothing else is at work.
+        let draft = self.order.as_ref();
+        let idle = self.work.is_none();
         let order = draft.map(|draft| {
             let order = &draft.terms;
             json!({"draft_id":draft.id,"market":order.market,"side":order.side,"price":order.price,"qty":order.qty,
                    "total":order.total(),"needs":order.needs().map(|(asset, amount)| json!({"asset":asset,"amount":amount}))})
         });
         let amount_min = self.asset_amount("min_deposit");
-        let deposit = self.deposit.filter(|_| self.work.is_none());
+        let deposit = self.deposit;
         let offer = self
             .offer
             .as_ref()
-            .filter(|_| self.work.is_none())
             .map(|review| &review.offer);
         let free = self.funding_can_start();
         let placed = if matches!(self.work, Some(Work::Order)) {
@@ -825,10 +827,10 @@ impl Service {
             "actions": {"snapshot":ready,"market":ready,"login":ready && !self.signed_in,
                         "deposit_address":ready && self.trading_allowed(),
                         "deposit":free && self.asset_open("deposit") && amount_min.is_some(),
-                        "confirm_deposit":ready && deposit.is_some(),"cancel_deposit":deposit.is_some(),
+                        "confirm_deposit":ready && idle && deposit.is_some(),"cancel_deposit":idle && deposit.is_some(),
                         "withdraw":free && self.asset_open("withdrawal"),
-                        "confirm_withdraw":ready && offer.is_some_and(|offer| offer.expires_at > now()),
-                        "cancel_withdraw":ready && offer.is_some_and(|offer| offer.expires_at > now()),
+                        "confirm_withdraw":ready && idle && offer.is_some_and(|offer| offer.expires_at > now()),
+                        "cancel_withdraw":ready && idle && offer.is_some_and(|offer| offer.expires_at > now()),
                         "trade":self.trading_allowed(),
                         "order":self.trading_can_start() && self.saved.pending_order.is_none() && self.order.is_none(),
                         "confirm_order":draft.is_some() && self.trading_can_start(),
@@ -1322,6 +1324,9 @@ impl Service {
 
     fn withdraw_prepare(&mut self, amount: Amount, totp: Secret) -> Result<Value, HostFail> {
         self.connection();
+        if self.asset_amount("min_withdrawal").is_some_and(|minimum| amount < minimum) {
+            return Err(error("exchange_withdraw_minimum"));
+        }
         if !self.funding_can_start()
             || !self.asset_open("withdrawal")
             || funding::nano(amount).is_none_or(|n| n == 0)

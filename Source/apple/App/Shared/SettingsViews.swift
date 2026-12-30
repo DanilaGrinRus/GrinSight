@@ -462,7 +462,7 @@ struct CopiesView: View {
     }
 
     @ViewBuilder private func byItself(_ copy: Wallet.OwnCopy) -> some View {
-        Hint(L("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed."))
+        Hint(L("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed."))
         Hint(L("Whoever has both this file and your words reads your messages too. Keep them apart."))
         if !copy.folder.isEmpty {
             Text(copy.at.map { L("Last renewed: {}", Words.date($0, time: true)) } ?? L("The first copy is being made.")).fontWeight(.semibold)

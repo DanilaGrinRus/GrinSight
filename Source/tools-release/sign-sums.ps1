@@ -9,7 +9,9 @@ param(
     [Parameter(Mandatory)][string]$PublicKeyDer,
     [string]$OpenSsl = 'openssl',
     # The Mac package of this version comes out in a release of its own.
-    [switch]$WithoutMac
+    [switch]$WithoutMac,
+    # One package for both processors, in place of the one for Apple silicon.
+    [switch]$UniversalMac
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +44,7 @@ if ($numericVersion -ge [Version]'0.5.6') {
 }
 $macTarget = if ($numericVersion -gt [Version]'0.5.0' -or
     ($numericVersion -eq [Version]'0.5.0' -and $ReleaseVersion -cne '0.5.0')) { 'macos-arm64' } else { 'macos-universal' }
+if ($UniversalMac) { $macTarget = 'macos-universal' }
 if (!$WithoutMac) { $required.Add("$prefix-$macTarget.dmg", $macTarget) }
 foreach ($line in ($content -split '\r?\n')) {
     if ($line -cnotmatch '\A([A-Fa-f0-9]{64}) [ *]([A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,159})\z') {

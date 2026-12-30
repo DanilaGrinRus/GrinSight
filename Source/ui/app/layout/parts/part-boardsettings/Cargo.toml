@@ -16,4 +16,5 @@ fly-ui-base = { path = "../base" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

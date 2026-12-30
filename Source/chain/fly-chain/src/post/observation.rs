@@ -330,10 +330,20 @@ mod tests {
         assert!(out.tend(now + SEEN_FOR, &[]).is_empty(), "nobody to tell");
         let due = out.tend(now + SEEN_FOR, &peers);
         assert!(matches!(&due[..], [Do::Announce { .. }]), "{due:?}");
-        // without the owner's permission, and through Tor, nothing is due
+        // without the owner's permission nothing is due
         assert!(seen(Route::Direct, false).tend(now + SEEN_FOR * 2, &peers).is_empty());
+        // through Tor it is announced once more, and a refusal is no trouble
         let tor = Route::Tor { busy: false, failed: None, tries: 1 };
-        assert!(seen(tor, true).tend(now + SEEN_FOR * 2, &peers).is_empty());
+        let mut out = seen(tor, true);
+        assert!(out.tend(now + almost, &peers).is_empty());
+        let due = out.tend(now + SEEN_FOR, &peers);
+        let [Do::Send { key, fluff: true, .. }] = &due[..] else { panic!("{due:?}") };
+        assert!(out.tend(now + SEEN_FOR, &peers).is_empty(), "one try at a time");
+        let refused = crate::send::Failed { cause: crate::send::Cause::Node, why: "already have it".into() };
+        assert!(out.sent(&key.clone(), Err(refused), now + SEEN_FOR, &peers).is_none());
+        assert!(out.trouble().is_none() && out.sent[0].seen);
+        assert!(out.tend(now + SEEN_FOR + almost, &peers).is_empty());
+        assert_eq!(out.tend(now + SEEN_FOR * 2, &peers).len(), 1);
     }
 
     #[test]

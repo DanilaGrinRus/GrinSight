@@ -475,7 +475,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed(model(vec![listing.clone()]));
             market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
             market.set_unseen(2);
-            market.set_external_count(4);
             // the main screen as it opens, nothing on top of it
             market.set_tab(0);
             shot("home")?;

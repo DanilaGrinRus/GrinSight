@@ -14,8 +14,9 @@ mod chain;
 
 pub(crate) fn hex(b: &[u8]) -> String {
     let mut s = String::with_capacity(b.len().saturating_mul(2));
-    for x in b {
-        s.push_str(&format!("{:02x}", x));
+    for b in b {
+        // written many times for every payment: no text of its own for each byte
+        for half in [b >> 4, b & 15] { s.push(char::from_digit(u32::from(half), 16).unwrap_or('0')); }
     }
     s
 }
@@ -484,6 +485,11 @@ pub(crate) enum Event {
         /// Absent in older journals, before the chain layer attested ancestry.
         #[serde(default)]
         extends: Option<bool>,
+        /// With `extends: false`: what lies `R_UNDO` below the position left
+        /// behind stays confirmed. Absent in journals written before that: what
+        /// follows such an event there counts on everything being forgotten.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        settled: bool,
     },
     ResetLegacyChainEvidence,
     /// Switch an existing journal to reversible archive conflict observations.

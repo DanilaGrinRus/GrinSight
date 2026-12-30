@@ -628,6 +628,17 @@ fn host_restarts_require_the_authenticated_active_generation_before_reset() -> R
     unlock(false)?;
     let active = dir.join(ACTIVE);
     let staged = dir.join(STAGING);
+    let second = dir.join(crate::contact_v2::SECOND);
+    let book = fs::read(&active).map_err(|_| "read")?;
+    // one of the two files is enough, whichever it is
+    assert_eq!(fs::read(&second).map_err(|_| "second")?, book);
+    fs::write(&active, b"damaged by a disk, and longer than a nonce").map_err(|_| "fixture")?;
+    unlock(false)?;
+    assert_eq!(fs::read(&active).map_err(|_| "read")?, book);
+    fs::remove_file(&active).map_err(|_| "remove")?;
+    unlock(false)?;
+    assert_eq!(fs::read(&active).map_err(|_| "read")?, book);
+    fs::remove_file(&second).map_err(|_| "remove")?;
     let profile_bytes = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
     fs::rename(&active, &staged).map_err(|_| "staged")?;
     for reset in [false, true] {

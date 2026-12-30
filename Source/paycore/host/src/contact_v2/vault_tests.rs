@@ -281,6 +281,8 @@ fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()
     );
     let body = fs::read(a.join(ACTIVE)).map_err(|_| "book")?;
     assert!(!body.windows(16).any(|w| w == b"wss://relay.test"));
+    // the second copy of its own would take the place of a stranger's file
+    for dir in [a, b] { fs::remove_file(dir.join(crate::contact_v2::SECOND)).map_err(|_| "second")?; }
     fs::write(b.join(ACTIVE), &body).map_err(|_| "copy")?;
     assert!(apply(b, false, |_, _| Ok(())).is_err());
     fs::write(a.join(ACTIVE), b"broken").map_err(|_| "damage")?;

@@ -557,6 +557,8 @@ struct Flow {
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
+    /// The payment whose cancelling or declining was asked for once.
+    wait_asked: Option<(String, Instant)>,
     incoming: Vec<Incoming>,
     my_address: String,
     send: Option<SendFlow>,
@@ -1325,6 +1327,7 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
     apart::close_keys(&keys);
     if with(|f| f.chat.as_ref().is_some_and(|open| keys.contains(open))) {
         with(|f| f.chat = None);
+        glaux::conversation_changed(app);
         app.set_chat_key(SharedString::new());
         app.set_chat_index(-1);
         app.set_chat_lines(model(Vec::new()));
@@ -1821,6 +1824,20 @@ fn install_rest(app: &App) {
         let Some(wait) = usize::try_from(index).ok().and_then(|i| with(|f| f.waits.get(i).cloned())) else { return };
         app.set_sheet_error(SharedString::new());
         app.set_wait_note(SharedString::new());
+        // What cannot be taken back is asked for twice, and both times for the
+        // same payment: the list can move between two looks at it.
+        let final_step = match (&wait, yes) {
+            (Wait::Reply(op), false) | (Wait::Sent(op), _) => Some(op.clone()),
+            (Wait::Incoming(inc), false) => Some(inc.id.clone()),
+            _ => None,
+        };
+        // a press of long ago is no first press
+        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(id, _)| id);
+        if final_step.is_some() && asked != final_step {
+            with(|f| f.wait_asked = final_step.map(|id| (id, Instant::now())));
+            app.set_wait_note(tr("Press the same button once more to do it.", "Нажмите ту же кнопку ещё раз, чтобы это сделать.").into());
+            return;
+        }
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
             (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
@@ -1982,6 +1999,7 @@ fn say_cancel(err: &CallError) -> String {
 /// in an earlier run of the window too.
 fn reopen_by_hand(app: &App, op: String) {
     let Some(client) = client() else { return };
+    let asker = Asker::now(app);
     spawn(
         app,
         move || client.call("paycore.send.review", json!({ "op": op }), QUICK).map(|review| (op, review)),
@@ -1990,6 +2008,8 @@ fn reopen_by_hand(app: &App, op: String) {
                 Ok(found) => found,
                 Err(e) => return app.set_wait_note(say_cancel(&e).into()),
             };
+            // another window was opened meanwhile: it is not replaced
+            if !asker.is_open(app) { return; }
             if review.get("request_id").is_some_and(Value::is_string) {
                 return payment_request::show_payment_text(app, op, &review);
             }
@@ -2036,6 +2056,7 @@ fn stopped_note() -> &'static str {
 fn show_signed(app: &App, op: String, waiting: bool, stopped: bool) {
     let Some(client) = client() else { return };
     let asked = op.clone();
+    let asker = Asker::now(app);
     spawn(app, move || client.call("paycore.send.result", json!({ "op": asked }), QUICK), move |app, out| {
         let Some(result) = out.ok() else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
@@ -2043,6 +2064,7 @@ fn show_signed(app: &App, op: String, waiting: bool, stopped: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
+        if !asker.is_open(app) { return; }
         let note = if stopped { stopped_note() } else if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
@@ -2443,6 +2465,7 @@ impl Live {
                         Ok(LoginOutcome::Unlocked(status)) => {
                             password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
+                            crate::forget_note();
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
                         }

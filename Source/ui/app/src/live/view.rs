@@ -22,6 +22,9 @@ pub(super) struct View {
     pub(super) signing_wait: SigningWait,
     pub(super) address: Option<String>,
     pub(super) npub: Option<String>,
+    /// The wallet answered about its address, about its message key.
+    pub(super) address_read: bool,
+    pub(super) identity_read: bool,
     /// What the synchronisation block and the list of troubles are made of.
     pub(super) sync: crate::sync::Facts,
     pub(super) transport_line: String,
@@ -381,9 +384,11 @@ pub(super) fn gather_from(
         }
     }
     if let Ok(a) = call("paycore.address", json!({})) {
+        view.address_read = true;
         view.address = view_address(a.get("address").and_then(Value::as_str).and_then(hex32), view.testnet);
     }
     if let Ok(id) = call("paycore.identity.get", json!({})) {
+        view.identity_read = true;
         view.npub = text(&id, "npub");
     }
     let mut cursor = None;

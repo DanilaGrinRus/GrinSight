@@ -19,6 +19,9 @@ pub(super) const FIRST: Duration = Duration::from_secs(15);
 const PER_CALLER: usize = 2;
 pub(super) const FRAME: Duration = Duration::from_secs(45);
 const RETRY: Duration = Duration::from_secs(5);
+/// Pauses between cold starts where I2P does not come up: they double.
+const COLD_FIRST: Duration = Duration::from_secs(15);
+const COLD_LONGEST: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
 enum State {
@@ -65,6 +68,7 @@ impl Router {
         let mut serving: Vec<(bool, String, JoinHandle<()>)> = Vec::new();
         let stop = &shared.closing;
         let mut first_start = true;
+        let mut cold = COLD_FIRST;
         while !stop.load(Ordering::Acquire) {
             // Verify local storage before DNS, reseed or creating a new identity.
             // A damaged key must never be replaced by a new address.
@@ -200,10 +204,11 @@ impl Router {
                 }
             }
             let failed_open = embedded.is_none();
+            cold = if failed_open { cold.saturating_mul(2).min(COLD_LONGEST) } else { COLD_FIRST };
             drop(embedded);
             if !stop.load(Ordering::Acquire) {
                 thread::park_timeout(if port == 0 && failed_open && !first_attempt {
-                    Duration::from_secs(30)
+                    cold
                 } else {
                     RETRY
                 });

@@ -34,7 +34,7 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
         ("no_recent_trades", _, Some(time)) => {
             let clock = crate::sync::clock(time);
             let words = tr("No trades in the last 24 hours", "Сделок за сутки не было");
-            (format!("{words} · OrkoSwap · {clock}"), "", clock, true)
+            (format!("{words} · OrkoSwap · {clock}"), "", String::new(), true)
         }
         _ => (
             tr("Exchange quote unavailable", "Котировка биржи недоступна").to_owned(),
@@ -416,7 +416,9 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         .and_then(Value::as_str)
         .filter(|message| !message.is_empty())
     {
-        m.set_exchange_error(safe_exchange_error(message).into());
+        // before the sign-in there is only one thing to be wrong
+        let code = safe_exchange_error(message);
+        m.set_exchange_error(if code == "invalid" && !signed_in { "login" } else { code }.into());
     } else if retry.is_none() && m.get_exchange_error() == "rate_limited" {
         m.set_exchange_error("".into());
     }

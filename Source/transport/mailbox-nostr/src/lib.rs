@@ -37,6 +37,8 @@ pub use fly_paycore_mailbox::MAX_CONTACTS;
 pub const MAX_RELAYS: usize = 5;
 /// Pause before a contact whose relay connection failed is tried again.
 pub const RECONNECT_AFTER: Duration = Duration::from_secs(5);
+/// A session that lived this long is opened again at once when it ends.
+const STEADY: Duration = Duration::from_secs(300);
 /// The pause doubles with every failed attempt, up to this: a relay that
 /// turns us away is not knocked on every few seconds for hours.
 pub const RECONNECT_MAX: Duration = Duration::from_secs(300);
@@ -178,6 +180,8 @@ pub struct NostrMailbox<C: Connector> {
     /// When a session that failed to open may be tried again, and the pause
     /// that led there.
     retry_at: BTreeMap<usize, (Instant, Duration)>,
+    /// When each open session began, and the pause that led to it.
+    opened: BTreeMap<usize, (Instant, Option<Duration>)>,
     /// Connections on their way, each with where it leaves its words.
     connecting: BTreeMap<usize, Opening>,
     /// One per relay, filled by publications with what the relay answered.
@@ -409,6 +413,7 @@ impl<C: Connector> NostrMailbox<C> {
             contacts: list,
             sessions: BTreeMap::new(),
             retry_at: BTreeMap::new(),
+            opened: BTreeMap::new(),
             connecting: BTreeMap::new(),
             notes: (0..relays).map(|_| Note::default()).collect(),
             trouble: vec![None; relays],
@@ -487,7 +492,8 @@ impl<C: Connector> NostrMailbox<C> {
             match result.unwrap_or_else(|| self.rt.block_on(task).unwrap_or(Err(SessionError::ConnectionFailed))) {
                 Ok(s) => {
                     fly_debug_log::dlog!(Nostr, Debug, "relay {relay}: subscription ready");
-                    self.retry_at.remove(&relay);
+                    let pause = self.retry_at.remove(&relay).map(|(_, pause)| pause);
+                    self.opened.insert(relay, (Instant::now(), pause));
                     // they may have changed while it was opening
                     s.set_contacts(&self.contact_keys());
                     self.sessions.insert(relay, s);
@@ -495,7 +501,7 @@ impl<C: Connector> NostrMailbox<C> {
                 }
                 Err(error) => {
                     let words = self.describe(relay, Some(error), Some(&note));
-                    self.trouble_at(relay, words);
+                    self.trouble_at(relay, Some(error), words);
                     let pause = match self.retry_at.get(&relay) {
                         Some((_, last)) => last.saturating_mul(2).min(self.timing.reconnect_max),
                         None => self.timing.reconnect,
@@ -518,9 +524,9 @@ impl<C: Connector> NostrMailbox<C> {
         }
     }
 
-    fn trouble_at(&mut self, relay: usize, words: String) {
-        // the same words the user is shown: the kind of failure and the relay, no contact
-        fly_debug_log::dlog!(Nostr, Warn, "relay {relay}: {words}");
+    fn trouble_at(&mut self, relay: usize, kind: Option<SessionError>, words: String) {
+        // the kind of failure only: the relay's own words can name the owner's address
+        fly_debug_log::dlog!(Nostr, Warn, "relay {relay}: {kind:?}");
         if let Some(t) = self.trouble.get_mut(relay) {
             *t = Some(words);
         }
@@ -574,7 +580,7 @@ impl<C: Connector> NostrMailbox<C> {
                 }
             } else if self.disconnected.insert(relay) {
                 let words = self.describe(relay, Some(SessionError::Closed), None);
-                self.trouble_at(relay, words);
+                self.trouble_at(relay, Some(SessionError::Closed), words);
             }
         }
     }
@@ -586,6 +592,17 @@ impl<C: Connector> NostrMailbox<C> {
         self.last_trouble.filter(|r| relays.contains(r))
             .and_then(|r| self.trouble.get(r)?.clone())
             .or_else(|| relays.iter().find_map(|r| self.trouble.get(*r)?.clone()))
+    }
+
+    /// Close a session that failed. One that did not live long is not opened
+    /// again at once: a relay that ends every subscription, or a flood the
+    /// device cannot take in, would keep it connecting without end.
+    fn session_failed(&mut self, relay: usize) {
+        if let Some((_, last)) = self.opened.remove(&relay).filter(|(since, _)| since.elapsed() < STEADY) {
+            let pause = last.map_or(self.timing.reconnect, |last| last.saturating_mul(2).min(self.timing.reconnect_max));
+            if let Some(at) = Instant::now().checked_add(pause) { self.retry_at.insert(relay, (at, pause)); }
+        }
+        self.drop_session(relay);
     }
 
     /// Close a session whose connection failed; it is reopened on demand.
@@ -699,14 +716,14 @@ impl<C: Connector> NostrMailbox<C> {
                     // cleared by a delayed observation of socket recovery.
                     self.disconnected.remove(&relay);
                     let words = self.describe(relay, None, None);
-                    self.trouble_at(relay, words);
+                    self.trouble_at(relay, None, words);
                 }
                 Err(SessionError::Expired) => late = true,
                 Err(SessionError::InvalidInput) => {}
                 Err(e) => {
                     let words = self.describe(relay, Some(e), None);
-                    self.trouble_at(relay, words);
-                    self.drop_session(relay);
+                    self.trouble_at(relay, Some(e), words);
+                    self.session_failed(relay);
                 }
             }
         }
@@ -818,8 +835,8 @@ impl<C: Connector> NostrMailbox<C> {
             Err(SessionError::Timeout) => return Some(Err(())),
             Err(error) => {
                 let words = self.describe(relay, Some(error), None);
-                self.trouble_at(relay, words);
-                self.drop_session(relay);
+                self.trouble_at(relay, Some(error), words);
+                self.session_failed(relay);
                 return Some(Err(()));
             }
         };
@@ -917,6 +934,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
                 self.drop_session(relay);
             }
             self.retry_at.clear();
+            self.opened.clear();
             self.disconnected.clear();
             self.trouble.fill(None);
             self.last_trouble = None;

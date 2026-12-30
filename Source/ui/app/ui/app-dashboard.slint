@@ -1340,14 +1340,14 @@ export component Dashboard inherits Rectangle {
                         Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                         compact-journal := Btn { size: S; kind: text; text: @tr("Payments"); clicked => { root.all-ops(); } }
                     }
-                    for line[i] in root.all-lines: VerticalLayout {
-                        if i < 8: FeedRow {
-                            line: line;
+                    for i in min(8, root.all-lines.length): VerticalLayout {
+                        FeedRow {
+                            line: root.all-lines[i];
                             open => { root.detail(i); }
                             retry => { root.op-tor-retry(i); }
                             show-text => { root.op-show(i); }
                         }
-                        if i < 8 && line.cancel && !root.op-carded[i]: OpCancelLine { index: i; }
+                        if root.all-lines[i].cancel && !root.op-carded[i]: OpCancelLine { index: i; }
                     }
                     if root.all-lines.length == 0: Muted { text: @tr("No operations yet"); }
                 }

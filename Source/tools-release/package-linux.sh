@@ -90,7 +90,7 @@ arch_glibc='glibc>=2.28'
 if [[ $edition == skia ]]; then
   arch_glibc='glibc>=2.39'
   # The Skia font manager uses unversioned COLRv1 functions.
-  rpm_font_requirement='Requires: freetype >= 2.12.1'
+  rpm_font_requirement='Requires: (freetype >= 2.12.1 or libfreetype6 >= 2.12.1)'
   arch_freetype='freetype2>=2.12.1'
 fi
 

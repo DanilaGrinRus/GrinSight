@@ -561,7 +561,7 @@ impl Lease {
     /// Finish a removal after the owning worker has stopped and its files
     /// have been removed. The old temporary name may remain after upgrade.
     pub(crate) fn remove(&self) -> Result<(), ProfileError> {
-        for name in ["last-ui-failure", "password-change-pending", crate::contact_v2::STAGING, crate::contact_v2::ACTIVE, TMP, FILE] {
+        for name in ["last-ui-failure", "password-change-pending", crate::contact_v2::STAGING, crate::contact_v2::ACTIVE, crate::contact_v2::SECOND, TMP, FILE] {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}

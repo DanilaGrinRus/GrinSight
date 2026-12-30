@@ -422,18 +422,20 @@ impl State {
             // answer. Keep the record for replay, publication and tracking.
             // One that is in a block takes no place either.
             .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none() && d.fin.is_none())
-            .filter(|d| self.receipt_found_by(d).is_none())
+            .filter(|d| self.receipt_found_by(d).is_none() && self.known_output(&d.commit).is_none())
             .count()
     }
 
     pub(crate) fn expired_drafts(&self, now: u64, ttl: u64) -> Vec<SlateId> {
+        // After a new anchor nothing says yet which drafts were paid.
+        if self.old_search_running() { return Vec::new(); }
         self.drafts
             .values()
             // A chosen invoice response survives until settlement or review.
             // It cannot be abandoned and must not interrupt other expirations.
             .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none())
-            // Its money is here: there is nothing left to give up.
-            .filter(|d| self.receipt_found_by(d).is_none())
+            // Its money is here, or was and is spent: there is nothing left to give up.
+            .filter(|d| self.receipt_found_by(d).is_none() && self.known_output(&d.commit).is_none())
             .filter(|d| {
                 d.created
                     .map(|c| now.saturating_sub(c) >= ttl)

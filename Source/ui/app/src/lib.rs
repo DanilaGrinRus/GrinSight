@@ -141,6 +141,9 @@ thread_local! {
     static NOTE: std::cell::RefCell<(&'static str, &'static str)> = const { std::cell::RefCell::new(("", "")) };
 }
 
+/// The line of the login page is said by someone else from now on.
+pub(crate) fn forget_note() { NOTE.with(|n| *n.borrow_mut() = ("", "")); }
+
 /// Puts a note on the login screen in the chosen language.
 pub(crate) fn note(app: &App, en: &'static str, ru: &'static str) {
     NOTE.with(|n| *n.borrow_mut() = (en, ru));
@@ -1028,8 +1031,17 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
             let Some(toggled) = tile.checked_neg() else { return };
             *tile = toggled;
         } else {
-            let Some(to) = index.checked_add(delta).and_then(|x| usize::try_from(x).ok()) else { return };
-            if to >= list.len() { return; }
+            // a phone has its own buttons for these: they are passed over
+            let hidden = |tile: &i32| app.global::<ui::Device>().get_phone() && matches!(tile.checked_abs(), Some(2..=4));
+            let mut to = from;
+            for _ in 0..delta.unsigned_abs() {
+                loop {
+                    let Some(next) = (if delta > 0 { to.checked_add(1) } else { to.checked_sub(1) }) else { return };
+                    let Some(tile) = list.get(next) else { return };
+                    to = next;
+                    if !hidden(tile) { break; }
+                }
+            }
             let entry = list.remove(from);
             list.insert(to, entry);
         }
@@ -1087,6 +1099,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         set_language(&app, language.as_str());
         // what the program wrote once, again in the new language
         fill_common(&app);
+        live::own_notes(&app);
         live::say_again(&app);
         let (en, ru) = NOTE.with(|n| *n.borrow());
         if !en.is_empty() && !app.get_login_note().is_empty() {
@@ -1336,6 +1349,18 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
+/// Writes a file whole or leaves the one that was there: the new one takes its
+/// place only when all of it is on the disk.
+pub(crate) fn whole_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let folder = path.parent().filter(|dir| !dir.as_os_str().is_empty()).ok_or(std::io::ErrorKind::InvalidInput)?;
+    // a folder that takes no new files can still hold one that may be written
+    let Ok(mut file) = tempfile::NamedTempFile::new_in(folder) else { return std::fs::write(path, bytes) };
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map(|_| ()).map_err(|failed| failed.error)
+}
+
 pub(crate) fn fill_common(app: &App) {
     let xt = cfg!(target_os = "android") && option_env!("GRINSIGHT_XT_SOCKET").is_some();
     let display_version = if xt { "XT" } else { APP_VERSION };
@@ -1343,7 +1368,7 @@ pub(crate) fn fill_common(app: &App) {
     // a QR code is drawn the same way on every screen, the sample ones too
     live::wire_qr(app);
     app.set_version(fill(tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[display_version]).into());
-    app.set_start_point(tr("Default: the release starting point. Choose verification from the first block in Details after unlocking.", "По умолчанию используется точка из выпуска. После входа в разделе «Подробнее» можно выбрать проверку от первого блока.").into());
+    app.set_start_point(tr("Default: the release starting point.", "По умолчанию используется точка из выпуска.").into());
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
 }
 

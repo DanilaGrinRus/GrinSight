@@ -585,6 +585,24 @@ export component ContactPeerHint inherits Rectangle {
     }
 }
 
+// The keyboard's way to a row that is pressed as a whole: Tab reaches it,
+// Space and Enter press it, and a frame shows where one stands.
+export component RowKeys inherits Rectangle {
+    in property <bool> enabled: true;
+    callback pressed();
+    border-radius: Theme.corner(8px);
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.pressed(); return accept; }
+            reject
+        }
+    }
+}
+
 export component Heading inherits Text {
     color: Theme.text;
     font-size: 15px;
@@ -962,6 +980,7 @@ component LineButton inherits Rectangle {
         vertical-alignment: center;
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
 }
 
 export component OpCancelLine inherits Rectangle {

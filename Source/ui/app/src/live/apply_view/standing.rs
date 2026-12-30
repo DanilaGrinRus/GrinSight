@@ -85,11 +85,15 @@ pub(super) fn show_address(app: &App, view: &View) -> String {
         Some(Ok(a)) => (a.groups.iter().cloned().map(SharedString::from).collect(), a.full),
         _ => (vec![tr("address unavailable", "адрес недоступен").into()], String::new()),
     };
+    app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
+    // a wallet that was busy said nothing: what it said before stands
+    if view.identity_read || !app.get_identity_made() {
+        app.set_identity_made(view.npub.is_some());
+        app.set_phrase(view.npub.as_deref().map(|n| foreign_line(n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
+    }
+    if !view.address_read && !app.get_address_full().is_empty() { return app.get_address_full().into(); }
     app.set_address_groups(model(groups));
     app.set_address_full(full.clone().into());
-    app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
-    app.set_identity_made(view.npub.is_some());
-    app.set_phrase(view.npub.as_deref().map(|n| foreign_line(n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
     full
 }
 

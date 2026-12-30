@@ -232,6 +232,12 @@ impl Node {
         }) {
             return;
         }
+        self.release_archive();
+        self.cached_archive = CachedArchive::Unchecked;
+    }
+
+    /// Let go of the state in use and of all that was worked out from it. Its files stay.
+    pub(super) fn release_archive(&mut self) {
         self.again_from = self.fetch.as_ref().map(|archive| archive.header().height);
         self.follow = None;
         self.prefetched = None;
@@ -242,7 +248,6 @@ impl Node {
         self.old.taken_back();
         self.old_since = None;
         self.history_kernels = kernel_history::HistoryKernels::new(&self.data_dir);
-        self.cached_archive = CachedArchive::Unchecked;
     }
 
     /// Wallet data must come from the selected headers and the independently

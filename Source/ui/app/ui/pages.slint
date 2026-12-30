@@ -265,6 +265,8 @@ export component ChatBox inherits VerticalLayout {
         root.submitted = "";
         root.follow();
     }
+    // not sent: it is a draft again, and goes with the conversation
+    changed error => { if root.error != "" { root.submitted = ""; } }
     changed sent => {
         if root.submitted != "" && root.draft == root.submitted {
             root.draft = "";
@@ -1314,7 +1316,7 @@ export component WalletPaths inherits VerticalLayout {
     spacing: 8px;
     in property <bool> can-delete: false;
     in property <bool> show-heading: true;
-    if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
+    if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     if root.files-path != "": PathLine { path: root.files-path; compact-copy: root.can-delete; can-open: true; can-delete: root.can-delete; }
     if root.guard-path != "": PathLine { path: root.guard-path; compact-copy: root.can-delete; can-open: true; can-delete: root.can-delete; }
     if Settings.place-error != "": Muted { text: Theme.caution + Settings.place-error; wrap: word-wrap; }
@@ -1364,7 +1366,7 @@ export component ProfileTransferSheet inherits Sheet {
         }
     }
     if root.mode == 2: Muted {
-        text: @tr("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your 24 words open it: no other password is needed.");
+        text: @tr("Choose a folder once. The wallet keeps a fresh copy of contacts, messages and history there by itself. Your recovery words open it: no other password is needed.");
         wrap: word-wrap;
     }
     if root.mode == 2: Muted {
@@ -1602,7 +1604,7 @@ export component SecuritySheet inherits Sheet {
         spacing: 6px;
         words-section := Btn {
             leading-icon: Icons.key;
-            text: @tr("Show the 24 words");
+            text: @tr("Show the recovery words");
             size: S;
             kind: root.panel == SecurityPanel.words ? BtnKind.tonal : BtnKind.outline;
             enabled: !root.busy;
@@ -1637,7 +1639,7 @@ export component SecuritySheet inherits Sheet {
             horizontal-stretch: 1;
             clicked => { root.toggle(SecurityPanel.files); }
         }
-        if root.panel == SecurityPanel.files: Ask { title: @tr("Where the wallet's files are"); text: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
+        if root.panel == SecurityPanel.files: Ask { title: @tr("Where the wallet's files are"); text: @tr("Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     }
     if root.panel == SecurityPanel.files: VerticalLayout {
         spacing: 6px;
@@ -1659,13 +1661,13 @@ export component SecuritySheet inherits Sheet {
         spacing: 6px;
         Text {
             text: Device.phone
-                ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back.")
-                : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back.");
+                ? @tr("The wallet and everything it keeps are removed from this phone. After that only your recovery words bring the money back.")
+                : @tr("The wallet and everything it keeps are removed from this computer. After that only your recovery words bring the money back.");
             color: Theme.warn;
             font-size: 13px;
             wrap: word-wrap;
         }
-        WalletCheckBox { text: @tr("My 24 words are written down and I can find them"); checked <=> root.words-kept; }
+        WalletCheckBox { text: @tr("My recovery words are written down and I can find them"); checked <=> root.words-kept; }
         Field { label: @tr("Password"); password-field: true; text <=> root.del-pw; input-height: 42px; }
         delete-button := Btn {
             danger-filled: true;
@@ -1700,7 +1702,7 @@ export component MessageKeySheet inherits Sheet {
     property <string> key-in-pw;
     title: @tr("Message key");
     row-spacing: 8px;
-    Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
+    Muted { text: @tr("Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
     if root.has-key: Field { label: @tr("Password"); password-field: true; text <=> root.key-pw; input-height: 42px; }
     if root.has-key: Btn {
         busy: root.busy;
@@ -1741,7 +1743,7 @@ export component WordsSheet inherits Sheet {
     property <bool> copy-failed;
     callback copy-words() -> bool;
     property <int> cols: root.width < 600px ? 2 : 4;
-    title: @tr("Your 24 words");
+    title: @tr("Your recovery words");
     Muted { text: @tr("Write them on paper in order. Close this window when done."); }
     GridLayout {
         spacing: 8px;
@@ -1774,7 +1776,7 @@ export component KeySheet inherits Sheet {
     property <bool> copy-failed;
     callback copy-key() -> bool;
     title: @tr("Your message key");
-    Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
+    Muted { text: @tr("In the other wallet open the page of the message key and choose to bring a key from another wallet. Whoever has this key reads and writes messages as you; it moves no money."); }
     Text {
         text: root.key;
         color: Theme.text;

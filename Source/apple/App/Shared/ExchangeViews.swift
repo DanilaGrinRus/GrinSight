@@ -168,7 +168,7 @@ extension Say {
         case "exchange_offer_expired": return L("The offer of the exchange has run out. Nothing was signed.")
         case "exchange_review_required": return L("What you were looking at has changed. Read it again.")
         case "exchange_storage": return L("The module could not read its saved data.")
-        case "invalid_params", "bad_params": return L("Check the amount and required details.")
+        case "invalid_params", "bad_params", "exchange_withdraw_minimum": return L("Check the amount and required details.")
         default: return Say.error(error)
         }
     }

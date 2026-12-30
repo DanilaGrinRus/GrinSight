@@ -165,6 +165,7 @@ fn the_known_block_is_written_with_the_gap() {
         hash: vec![1],
         since: Some((5, vec![9; 32])),
         extends: Some(true),
+        settled: false,
     };
     let back = Event::decode(&ev.encode().unwrap()).unwrap();
     assert!(matches!(back, Event::Reanchor { height: 7, since: Some((5, hash)), .. } if hash == vec![9; 32]));
@@ -183,7 +184,7 @@ fn the_known_block_is_written_with_the_gap() {
 /// refused and the wallet would not open.
 #[test]
 fn only_a_new_anchor_event_remembers_what_was_spent() -> Result<(), CoreError> {
-    let anchor = |since| Event::Reanchor { height: 20, hash: vec![20; 32], since, extends: Some(false) };
+    let anchor = |since| Event::Reanchor { height: 20, hash: vec![20; 32], since, extends: Some(false), settled: false };
     let mut start = State::new(0);
     start.apply(&Event::Init { account: 0, branch: 7, archive_conflict_undo: true, archive_instances: true })?;
     start.advance(1, &[1; 32], &[], &[], &[], &[])?;
@@ -226,6 +227,33 @@ fn only_a_new_anchor_event_remembers_what_was_spent() -> Result<(), CoreError> {
     new.rollback(20)?;
     assert_eq!(new.outputs, known.outputs);
     assert!(!new.coin_returned());
+    Ok(())
+}
+
+/// An anchor written before old payments were kept through it: what follows it in
+/// that journal gave the draft up, and must be read the same way.
+#[test]
+fn an_anchor_without_the_mark_forgets_old_payments_too() -> Result<(), CoreError> {
+    let far = R_UNDO.saturating_add(10);
+    let mut start = State::new(0);
+    start.apply(&Event::Init { account: 0, branch: 7, archive_conflict_undo: true, archive_instances: true })?;
+    start.tip = Some((far, vec![1; 32]));
+    let draft = DraftRec {
+        request_id: None, slate_id: [10; 16], s1_fp: vec![], s1: vec![], s2: vec![],
+        key_id: vec![], commit: vec![10; 33], value: 10, excess: vec![], r_height: 1,
+        binding_interrupted: false, created: None, branch: 0, index: 0, abandoned: false,
+        key_reused: false, kernel_height: Some(2), bound: true, bound_spent: None,
+        invoice: None, legacy_context: (), session_expired: false, armed: None, fin: None,
+    };
+    start.drafts.insert(hex(&draft.slate_id), draft);
+    for settled in [false, true] {
+        let mut st = start.clone();
+        let event = Event::Reanchor { height: far.saturating_add(5), hash: vec![2; 32], since: Some((far, vec![1; 32])), extends: Some(false), settled };
+        let written = event.encode()?;
+        assert_eq!(written.windows(7).any(|part| part == b"settled"), settled, "the mark is written only when set");
+        st.apply(&Event::decode(&written)?)?;
+        assert_eq!(st.apply(&Event::DraftAbandon { slate_id: [10; 16] }).is_ok(), !settled);
+    }
     Ok(())
 }
 

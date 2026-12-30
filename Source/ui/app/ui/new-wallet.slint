@@ -13,6 +13,8 @@ export global NewWallet {
     in-out property <bool> busy;
     in-out property <string> error;
     in-out property <string> title;
+    // it is made on the network of the open one
+    in-out property <bool> testnet;
     // name, password twice, 12, 18 or 24 words, and a short password allowed (0.5.3B)
     callback make(string, string, string, int, bool);
     callback go();
@@ -38,7 +40,7 @@ export component NewWalletSheet inherits Sheet {
     changed made => { if root.made { root.first = ""; root.second = ""; } }
     if !NewWallet.made: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("The wallet you have open stays open while the new one is made."); }
+        Muted { text: (NewWallet.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("The wallet you have open stays open while the new one is made."); }
         Field { label: @tr("Name (optional)"); text <=> root.name; }
         Field { label: @tr("Password"); password-field: true; text <=> root.first; }
         Field { label: @tr("The password again"); password-field: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }

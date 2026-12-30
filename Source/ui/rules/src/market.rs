@@ -307,8 +307,8 @@ pub fn at_price(asset: &str, buy: bool, typed: &str, by_money: bool, price: &str
     found.enough.then_some(Sweep { reached: 0, ..found })
 }
 
-/// A typed number without the marks between its digits.
-fn plain(text: &str) -> String {
+/// A typed number without the marks between its digits, with a point.
+pub fn plain(text: &str) -> String {
     text.trim().replace([' ', '\u{a0}', '\u{202f}'], "").replace(',', ".")
 }
 
@@ -442,8 +442,8 @@ pub fn tape(detail: &Value, asset: &str) -> Tape {
 /// What an order of this price and quantity costs or brings, in the quote
 /// asset. Empty until both numbers are valid.
 pub fn order_total(price: &str, quantity: &str, asset: &str) -> String {
-    let total = units(price)
-        .zip(units(quantity))
+    let total = units(&plain(price))
+        .zip(units(&plain(quantity)))
         .and_then(|(price, quantity)| price.checked_mul(quantity)?.checked_add(SCALE - 1)?.checked_div(SCALE));
     total
         // Match LimitOrder::total. A total may need more places than the unit price.
@@ -459,7 +459,7 @@ pub fn order_part(funds: &str, percent: i32, price: &str, buy: bool) -> String {
         .filter(|(_, percent)| (1..=100).contains(percent))
         .and_then(|(funds, percent)| funds.checked_mul(percent)?.checked_div(100));
     let quantity = if buy {
-        part.zip(units(price))
+        part.zip(units(&plain(price)))
             .and_then(|(funds, price)| funds.checked_mul(SCALE)?.checked_div(price))
     } else {
         part
@@ -538,8 +538,10 @@ mod tests {
     fn a_share_never_exceeds_the_funds_and_a_cost_is_never_shown_too_low() {
         assert_eq!(order_part("0.000081", 100, "0.00000028", true), "289.285714");
         assert_eq!(order_total("0.00000028", "289.285714", "BTC"), "0.00008100");
+        // a comma and spaces are read as the calculator reads them
+        assert_eq!((order_total("0,05", "1 000", "USDT"), order_part("5", 100, "0,05", true)), (order_total("0.05", "1000", "USDT"), "100".into()));
         assert_eq!((order_part("1", 101, "", false), order_part("x", 50, "", false)), (String::new(), String::new()));
-        for odd in ["", ".5", "1.", "-1", "1e3", "1,5", "0.1234567890123"] { assert_eq!(order_total(odd, "1", "BTC"), "", "{odd}"); }
+        for odd in ["", ".5", "1.", "-1", "1e3", "1,5,0", "0.1234567890123"] { assert_eq!(order_total(odd, "1", "BTC"), "", "{odd}"); }
     }
 
     #[test]

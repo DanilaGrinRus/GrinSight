@@ -303,7 +303,7 @@ fn main_window_review_expires_on_revision_change_or_lock() -> Result<(), Box<dyn
     update(&app, consent_status(8)?);
     assert!(!check.get_reviewing());
     assert_eq!(check.get_route_revision(), "8");
-    check.invoke_choose_module(5, true);
+    check.invoke_choose_nostr(true);
     assert!(check.get_review_current());
     leave(Some(&app));
     assert!(!check.get_reviewing());
