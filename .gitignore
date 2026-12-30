@@ -23,3 +23,6 @@ local.properties
 # Logs of Source/scripts/live
 /Source/*-test*-*.log
 /Source/target-transport/
+
+# Written by the site build (ADR-085)
+/site/bridges.json

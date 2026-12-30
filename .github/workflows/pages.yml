@@ -13,6 +13,9 @@ on:
   workflow_run:
     workflows: ['Mirror release files to Telegram']
     types: [requested]
+  # The list of public bridges is renewed once a day (ADR-085).
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +45,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/site-build/build.py
+      - name: Take the public bridges of the Tor Project
+        run: |
+          python3 -B .github/site-build/test_bridges.py
+          python3 .github/site-build/bridges.py
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:

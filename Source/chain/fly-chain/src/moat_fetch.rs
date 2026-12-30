@@ -1,9 +1,10 @@
-//! `moat-webtunnel` fetches WebTunnel bridges from the Tor Project and
-//! prints one bridge per line for the UI.
+//! `moat-bridges` asks the Tor Project which ways to Tor work where the user
+//! is, and prints them with their bridges for the window.
 //!
-//! `moat-webtunnel cdn <state> <seconds>`: through the domain-fronted CDN,
+//! `moat-bridges cdn <state> <seconds>`: through the domain-fronted CDN,
 //! by the meek transport of the bridge program next to this one; the
-//! provider sees a CDN, not the service. `moat-webtunnel tor <state>
+//! provider sees a CDN, not the service; if that fails, the list on the wallet's
+//! site (ADR-085). `moat-bridges tor <state>
 //! <bridges> <seconds> [country]`: through a Tor that works with the given
 //! bridges; there the service sees a Tor exit, so the country found the
 //! first way is named.
@@ -151,12 +152,40 @@ fn by_cdn(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
         let own = Instant::now().checked_add(left).unwrap_or(deadline).min(deadline);
         let Some(socket) = through_meek(&meek, front, left) else { continue };
         let again = || through_meek(&meek, front, own.checked_duration_since(Instant::now()).unwrap_or_default());
-        match moat::webtunnel(socket, None, again, left) {
+        match moat::ask(socket, None, again, left) {
             Ok(bridges) => return Ok(bridges),
             Err(error) => last = error,
         }
     }
     Err(last)
+}
+
+/// The list on the wallet's site, reached as any web page is.
+fn by_site(within: Duration) -> Result<Bridges, MoatError> {
+    use std::net::ToSocketAddrs;
+    let deadline = Instant::now().checked_add(within).ok_or(MoatError::Late)?;
+    let left = || deadline.checked_duration_since(Instant::now());
+    let mut last = MoatError::Connect;
+    for address in (moat::SITE, 443).to_socket_addrs().map_err(|_| MoatError::Connect)?.take(4) {
+        let Some(time) = left() else { return Err(MoatError::Late) };
+        let Ok(socket) = TcpStream::connect_timeout(&address, time.min(Duration::from_secs(8))) else { continue };
+        match moat::from_site(socket, left().ok_or(MoatError::Late)?) {
+            Ok(bridges) => return Ok(bridges),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// Without Tor: the service through the CDN, and only when that failed the
+/// list on the site. The reason told is the service's.
+fn without_tor(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
+    let site = Duration::from_secs(25).min(within.checked_div(3).unwrap_or_default());
+    either(|| by_cdn(state, within.saturating_sub(site)), || by_site(site))
+}
+
+fn either(service: impl FnOnce() -> Result<Bridges, MoatError>, site: impl FnOnce() -> Result<Bridges, MoatError>) -> Result<Bridges, MoatError> {
+    service().or_else(|why| site().map_err(|_| why))
 }
 
 fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Duration) -> Result<Bridges, MoatError> {
@@ -173,16 +202,32 @@ fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Dura
     };
     let socket = open().ok_or(MoatError::Connect)?;
     let left = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
-    moat::webtunnel(socket, country, open, left)
+    moat::ask(socket, country, open, left)
 }
 
-/// `moat-webtunnel …`: the lines on standard output, then `country=xx` when
-/// the service said it. Exit 0 with at least one line.
+/// What the window reads: `country=xx` when the service said it, then for
+/// every way, the best first, `way=<kind>` and its bridges, one a line.
+fn printed(bridges: &Bridges) -> String {
+    let mut text = String::new();
+    if let Some(country) = &bridges.country {
+        text.push_str(&format!("country={country}\n"));
+    }
+    for way in &bridges.ways {
+        text.push_str(&format!("way={}\n", way.kind));
+        for line in &way.lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// `moat-bridges …`: see [`printed`]. Exit 0 with at least one bridge.
 pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     let seconds = |text: &str| text.parse::<u64>().ok().filter(|s| (10..=600).contains(s)).map(Duration::from_secs);
     let got = match args {
         [_, way, state, secs] if way == "cdn" => match seconds(secs) {
-            Some(within) => by_cdn(state.as_ref(), within),
+            Some(within) => without_tor(state.as_ref(), within),
             None => return std::process::ExitCode::from(2),
         },
         [_, way, state, bridges, secs, rest @ ..] if way == "tor" && rest.len() <= 1 => match seconds(secs) {
@@ -192,13 +237,8 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
         _ => return std::process::ExitCode::from(2),
     };
     match got {
-        Ok(bridges) if !bridges.lines.is_empty() => {
-            for line in &bridges.lines {
-                println!("{line}");
-            }
-            if let Some(country) = bridges.country {
-                println!("country={country}");
-            }
+        Ok(bridges) if !bridges.ways.is_empty() => {
+            print!("{}", printed(&bridges));
             std::process::ExitCode::SUCCESS
         }
         Ok(_) => {
@@ -224,5 +264,24 @@ mod tests {
             let text = String::from_utf8(args).unwrap_or_default();
             assert!(text.starts_with("url=https://") && text.ends_with(&format!(";front={front}")));
         }
+    }
+
+    #[test]
+    fn the_ways_are_printed_in_their_order() {
+        let way = |kind, line: &str| moat::Way { kind, lines: vec![line.to_owned()] };
+        let bridges = Bridges { ways: vec![way("snowflake", "snowflake 192.0.2.3:80 A"), way("obfs4", "obfs4 192.0.2.1:443 B")], country: Some("by".into()) };
+        assert_eq!(printed(&bridges), "country=by\nway=snowflake\nsnowflake 192.0.2.3:80 A\nway=obfs4\nobfs4 192.0.2.1:443 B\n");
+    }
+
+    #[test]
+    fn the_site_is_asked_only_when_the_service_failed_and_does_not_hide_why() {
+        let bridges = || Bridges { ways: vec![moat::Way { kind: "obfs4", lines: vec!["obfs4 192.0.2.1:443 B".into()] }], country: None };
+        let asked = std::cell::Cell::new(0);
+        let site = |answer: Result<Bridges, MoatError>| { asked.set(asked.get() + 1); answer };
+        assert_eq!(either(|| Ok(bridges()), || site(Err(MoatError::Late))), Ok(bridges()));
+        assert_eq!(asked.get(), 0);
+        assert_eq!(either(|| Err(MoatError::Connect), || site(Ok(bridges()))), Ok(bridges()));
+        assert_eq!(either(|| Err(MoatError::Late), || site(Err(MoatError::Connect))), Err(MoatError::Late));
+        assert_eq!(asked.get(), 2);
     }
 }

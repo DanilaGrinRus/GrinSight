@@ -623,9 +623,9 @@ fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
         return if label.is_some() { Err(()) } else { Ok((Way::Tor, String::new())) };
     }
     let way = match label {
-        Some("obfs4") if wallet_file::is_built_in("obfs4", &lines) => Way::Obfs4,
-        Some("snowflake") if wallet_file::is_built_in("snowflake", &lines) => Way::Snowflake,
-        Some("meek") if wallet_file::is_built_in("meek", &lines) => Way::Meek,
+        Some("obfs4") if wallet_file::is_ours("obfs4", &text, &lines) => Way::Obfs4,
+        Some("snowflake") if wallet_file::is_ours("snowflake", &text, &lines) => Way::Snowflake,
+        Some("meek") if wallet_file::is_ours("meek", &text, &lines) => Way::Meek,
         Some("webtunnel") if lines.iter().all(|line| wallet_file::is_webtunnel_bridge(line)) => Way::WebTunnel,
         Some("webtunnel") => return Err(()),
         _ => Way::Own,

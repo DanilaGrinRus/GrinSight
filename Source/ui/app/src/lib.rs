@@ -93,6 +93,7 @@ mod update_download;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 mod own_nodes;
+mod bridge_search;
 mod sync;
 #[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]

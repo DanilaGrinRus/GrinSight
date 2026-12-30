@@ -1204,7 +1204,7 @@ fn main() -> ExitCode {
         }
         Some("release-update") => release_check::download::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
-        Some("moat-webtunnel") => moat_fetch::run(&args),
+        Some("moat-bridges") => moat_fetch::run(&args),
         Some("nip05") => nip05_fetch::run(&args),
         Some("latest-stable-release") => {
             let Some((state, bridges, direct)) = release_check::chosen_route(&args) else { return ExitCode::from(2) };

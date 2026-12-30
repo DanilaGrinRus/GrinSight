@@ -15,10 +15,19 @@ pub(crate) fn built_in(kind: &str) -> Vec<String> {
     if newer.is_empty() { listed(BUILT_IN, "/bridges", kind) } else { newer }
 }
 
-/// Whether these are the built-in bridges of one kind, as they are now or
-/// as the bundle has them: a choice saved earlier keeps its name.
-pub(crate) fn is_built_in(kind: &str, lines: &[&str]) -> bool {
-    !lines.is_empty() && (*lines == *built_in(kind) || *lines == *listed(BUILT_IN, "/bridges", kind))
+/// The second line of a file whose bridges the wallet got from the Tor Project.
+pub(crate) const FOUND: &str = "# from the Tor Project";
+
+/// Whether the bridges of a file named after one kind are the wallet's own
+/// doing, so that the choice keeps that name: built-in ones, all or some, as
+/// they are now or as the bundle has them, or ones the wallet fetched itself.
+/// Anything else was put there by the owner.
+pub(crate) fn is_ours(kind: &str, text: &str, lines: &[&str]) -> bool {
+    if lines.is_empty() { return false; }
+    let transport = if kind == "meek" { "meek_lite" } else { kind };
+    let fetched = text.lines().nth(1).map(str::trim) == Some(FOUND) && lines.iter().all(|line| transport_name(line) == Some(transport));
+    let known = [built_in(kind), listed(BUILT_IN, "/bridges", kind)].concat();
+    fetched || lines.iter().all(|line| known.iter().any(|one| one == line))
 }
 
 fn listed(text: &str, place: &str, kind: &str) -> Vec<String> {

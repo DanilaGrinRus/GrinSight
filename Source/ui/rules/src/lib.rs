@@ -18,6 +18,7 @@
 
 pub mod approval;
 pub mod asks;
+pub mod bridges;
 pub mod chain;
 pub mod channel;
 pub mod commands;
