@@ -11,7 +11,7 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn, CopyItself } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn, CopyItself, WordsMade } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
@@ -23,7 +23,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } fr
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
 import { Meet, MeetSheet, Newcomer, Trust } from "meet.slint";
-import { WordsFirst, WordsFirstSheet } from "words-first.slint";
+import { WordsFirst, WordsFirstSheet, WordsQuestion } from "words-first.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -61,7 +61,7 @@ export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, Group
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
+export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself, WordsMade }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
@@ -910,6 +910,10 @@ export component App inherits Window {
         Settings.save();
     }
 
+    // after whatever else a new wallet opens with, and over nothing
+    private property <bool> words-question: WordsFirst.question && WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 0
+        && !Onboarding.open && !Help.open && !NewWallet.open && !Marketplace.modules-open && !Commands.open
+        && !ConnectionCheck.open && !ConnectionCheck.reviewing && !ConnectionCheck.center-open;
     private property <bool> words-asked: WordsFirst.asked;
     changed words-asked => {
         if root.words-asked {
@@ -955,6 +959,7 @@ export component App inherits Window {
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Onboarding.open && Onboarding.tour { Onboarding.open = false; Onboarding.tour = false; return true; }
         if Help.open { Help.open = false; return true; }
+        if root.words-question { WordsFirst.answer(false); return true; }
         if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
             ConnectionCheck.center-open = false;
@@ -1895,6 +1900,7 @@ export component App inherits Window {
             sign => { root.sign(); }
             cancel-payment => { root.cancel-payment(); }
         }
+        if root.words-question: WordsQuestion { }
         // Nothing is received before the words are written down. Then the
         // sheet turns into "Receive" by itself.
         if (root.page == 1 || root.page == 4) && root.sheet == 4 && WordsFirst.due: WordsFirstSheet {

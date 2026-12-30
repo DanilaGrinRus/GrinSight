@@ -217,6 +217,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if let (Some((height, _)), Some(map)) = (s.since, view.as_object_mut()) {
                     map.insert("since".to_string(), json!(height));
                 }
+                // What is older was never looked for: the month the owner's
+                // date led to, as 202503.
+                if let (Some((month, height)), Some(map)) = (self.core.searched_from(), view.as_object_mut()) {
+                    map.insert("from_height".to_string(), json!(height));
+                    map.insert("from_month".to_string(), json!(month));
+                    // no coin and no payment was ever met: the date may be wrong
+                    map.insert("empty".to_string(), json!(self.core.never_had_money()));
+                }
                 view
             }
         }

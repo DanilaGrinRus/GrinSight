@@ -32,6 +32,10 @@ public struct Home: Sendable, Equatable {
     /// Verified a moment ago, and only the next block is being added.
     public let calm: Bool
     public let searching: Bool
+    /// "02.2025": what is older was never looked at. `nil`: all of the chain was.
+    public let searchedFrom: String?
+    /// And no coin or payment was met since: the date may be wrong.
+    public let foundNothing: Bool
     public let share: Double?
     public let balance: Balance?
     /// What the wallet waits for before it signs; empty when for nothing.
@@ -51,6 +55,8 @@ public struct Home: Sendable, Equatable {
         good = value["good"].isTrue
         calm = value["calm"].isTrue
         searching = value["searching"].isTrue
+        searchedFrom = value["searched_from"].string
+        foundNothing = value["found_nothing"].isTrue
         share = value["gauge"]["share"].share
         wait = value["wait"].string ?? "connection"
         soon = value["soon"].isTrue

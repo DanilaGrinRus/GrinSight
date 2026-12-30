@@ -13135,3 +13135,44 @@ msgstr "Rien n'est encore copié. Copiez d'abord un texte de paiement ou une adr
 #. runtime
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "Ce que vous avez copié n'est ni une adresse, ni une carte, ni un paiement Grin."
+
+msgid "When was the wallet made? (optional)"
+msgstr "Quand le portefeuille a-t-il été créé ? (facultatif)"
+
+msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
+msgstr "Une année ou un mois suffit : 2025 ou 03.2025. Le portefeuille ignore alors ce qui est plus ancien et télécharge jusqu'à plusieurs centaines de mégaoctets de moins. En cas de doute, indiquez une date antérieure ou laissez le champ vide."
+
+msgid "I do not remember: search everything"
+msgstr "Je ne sais plus : tout parcourir"
+
+msgid "No coins since {}. Search from the beginning"
+msgstr "Aucune pièce depuis {}. Chercher depuis le début"
+
+msgid "Coins were searched from {} on. What is older was not looked at."
+msgstr "Les pièces ont été cherchées à partir de {}. Ce qui est plus ancien n'a pas été examiné."
+
+#. runtime
+msgid "from {} on · found {} · spent {}"
+msgstr "depuis {} · trouvées {} · dépensées {}"
+
+#. runtime
+msgid "Write a year or a month with a year, for example 2025 or 03.2025."
+msgstr "Indiquez une année ou un mois avec l'année, par exemple 2025 ou 03.2025."
+
+#. runtime
+msgid "Grin did not exist yet then: it began in January 2019."
+msgstr "Grin n'existait pas encore : il a commencé en janvier 2019."
+
+#. runtime
+msgid "This month has not come yet."
+msgstr "Ce mois n'est pas encore arrivé."
+
+#. runtime
+msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
+msgstr "Le portefeuille cherche ses pièces à partir de {}, et un mois plus tôt par sécurité."
+
+msgid "Do you want to write down the words?"
+msgstr "Voulez-vous noter les mots ?"
+
+msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
+msgstr "Ils vous rendent votre argent si cet appareil est perdu ou cassé. Tant qu'ils ne sont pas notés, le portefeuille n'accepte pas d'argent."

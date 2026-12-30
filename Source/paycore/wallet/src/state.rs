@@ -497,6 +497,10 @@ pub(crate) enum Event {
     EnableArchiveInstances,
     /// Start the search for old outputs, from the first piece.
     OldSearch {},
+    /// The same for a wallet whose owner says when its words were made: what
+    /// is older than this block is not searched (ADR-088). Written only when a
+    /// date was given; versions before 0.6.8 cannot open such a journal.
+    OldSearchFrom(Born),
     /// One piece of the old outputs, read while the wallet stood at the
     /// block `at_height`, `at_hash`.
     Old {
@@ -589,6 +593,7 @@ impl Event {
             Event::EnableArchiveConflictUndo => "enable_archive_conflict_undo",
             Event::EnableArchiveInstances => "enable_archive_instances",
             Event::OldSearch { .. } => "old_search",
+            Event::OldSearchFrom(..) => "old_search_from",
             Event::Old { .. } => "old",
             Event::AutoReceive { .. } => "auto_receive",
             Event::Keep { .. } => "keep",
@@ -750,6 +755,11 @@ pub(crate) struct State {
     /// The search for old outputs: asked for, under way or over.
     #[serde(default)]
     pub old: Option<OldSearch>,
+    /// The block before which the owner says the words were not in use. Outputs
+    /// older than it were never looked for, whatever the search has finished.
+    /// A search for everything takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born: Option<Born>,
     /// Text messages by contact key (hex), oldest first (K120–K122).
     #[serde(default)]
     pub conversations: Conversations,
@@ -894,6 +904,23 @@ mod branch_serde {
         let bytes = Vec::<u8>::deserialize(d)?;
         BranchState::decode(&bytes).map_err(|_| serde::de::Error::custom("branch state"))
     }
+}
+
+/// Where the owner's date led to: the first block of a month.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Born {
+    /// As 202502.
+    pub month: u32,
+    pub height: u64,
+    pub hash: Vec<u8>,
+    /// A coin of the wallet was met since, wherever it is now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub met: bool,
+}
+
+impl Born {
+    fn since(&self) -> (u64, Vec<u8>) { (self.height, self.hash.clone()) }
 }
 
 impl OldSearch {

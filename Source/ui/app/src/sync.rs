@@ -63,9 +63,19 @@ pub(crate) struct Search {
     pub pieces: u64,
     pub found: u64,
     pub gone: u64,
+    /// The month the search began at, as 202502; `None`: all of the chain.
+    pub from: Option<u32>,
+    /// With a month: no coin and no payment of the wallet was ever met.
+    pub empty: bool,
 }
 
 impl Search {
+    /// "02.2025", or nothing when everything was searched.
+    pub(crate) fn from_text(&self) -> String { self.from.map(fly_ui_rules::born::shown).unwrap_or_default() }
+
+    /// Over, with a date, and empty-handed: the date may be wrong.
+    pub(crate) fn found_nothing(&self) -> bool { self.state == "done" && self.empty && self.from.is_some() }
+
     fn progress_text(&self) -> String {
         // Recovery has a cursor before the archive size is known.
         if self.pieces == 0 {
@@ -645,6 +655,7 @@ pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
         None => ("—".into(), 0),
         Some(s) => match s.state.as_str() {
             "reading" => (s.progress_text(), 0),
+            "done" if s.from.is_some() => (fill(tr("from {} on · found {} · spent {}", "с {} · найдено {} · потрачено {}"), &[&s.from_text(), &spaced(s.found), &spaced(s.gone)]), 1),
             "done" => (fill(tr("finished · found {} · spent {}", "закончен · найдено {} · потрачено {}"), &[&spaced(s.found), &spaced(s.gone)]), 1),
             "none" => (tr("not needed", "не нужен").into(), 1),
             _ => ("—".into(), 0),

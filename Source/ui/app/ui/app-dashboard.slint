@@ -806,6 +806,11 @@ export component Dashboard inherits Rectangle {
                                 status: root.sync-readiness;
                                 details => { root.open(15); }
                             }
+                            if Money.searched-from != "" && Money.found-nothing: flow-search-all := Btn {
+                                size: S; kind: BtnKind.text; wrap-label: true;
+                                text: @tr("No coins since {}. Search from the beginning", Money.searched-from);
+                                clicked => { root.open(22); }
+                            }
                         }
                         if feed-pane.beside: VerticalLayout {
                             row: 0;
@@ -1289,6 +1294,11 @@ export component Dashboard inherits Rectangle {
                             verified: root.settled;
                             status: root.sync-readiness;
                             details => { root.open(15); }
+                        }
+                        if Money.searched-from != "" && Money.found-nothing: phone-search-all := Btn {
+                            size: S; kind: BtnKind.text; wrap-label: true;
+                            text: @tr("No coins since {}. Search from the beginning", Money.searched-from);
+                            clicked => { root.open(22); }
                         }
                     }
                 }

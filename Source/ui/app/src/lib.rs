@@ -1185,6 +1185,9 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     if let Some(fresh) = refreshed_rows(&app.get_sync_technical(), lines(rest)) { app.set_sync_technical(fresh); }
     if let Some(fresh) = refreshed_rows(&app.get_sync_rows(), lines(rows)) { app.set_sync_rows(fresh); }
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
+    let money = app.global::<ui::Money>();
+    money.set_searched_from(facts.search.as_ref().map(sync::Search::from_text).unwrap_or_default().into());
+    money.set_found_nothing(facts.search.as_ref().is_some_and(sync::Search::found_nothing));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says
     let stages: Vec<SyncRow> = sync::stages(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();

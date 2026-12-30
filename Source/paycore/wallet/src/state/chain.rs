@@ -141,6 +141,9 @@ impl State {
         if piece.checked_add(1).map(|after| if last { after == pieces } else { after < pieces }) != Some(true) {
             return Err(CoreError::Refused("the piece does not fit the number of pieces"));
         }
+        if let Some(born) = self.born.as_mut().filter(|_| !found.is_empty()) {
+            born.met = true;
+        }
         for f in found {
             let key = hex(&f.commit);
             // at another place in the set it is another one, not the same one found again
@@ -209,6 +212,10 @@ impl State {
         search.next = if last { None } else { piece.checked_add(1) };
         if !last {
             return Ok(());
+        }
+        // A search of the whole chain is over: nothing is left unlooked at.
+        if search.since.is_none() {
+            self.born = None;
         }
         // Every piece has been read. An output the wallet holds that
         // existed by the time each piece was complete, and that none of
@@ -313,6 +320,9 @@ impl State {
         }
 
         // own outputs created by this block
+        if let Some(born) = self.born.as_mut().filter(|_| !found.is_empty()) {
+            born.met = true;
+        }
         for f in found {
             let key = hex(&f.commit);
             if let Some(previous) = self.outputs.get(&key).filter(|o| o.spent.is_none()) {

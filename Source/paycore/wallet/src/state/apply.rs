@@ -88,6 +88,7 @@ impl State {
             } => self.advance(*height, hash, found, spent, kernels, v_delta),
             Event::Rollback { height } => self.rollback(*height),
             Event::OldSearch {} => self.apply_old_search(),
+            Event::OldSearchFrom(born) => self.apply_old_search_from(born),
             Event::Old {
                 piece,
                 last,

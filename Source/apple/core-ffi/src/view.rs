@@ -149,6 +149,9 @@ pub(crate) fn home(args: &Value) -> Answer {
     let place = said.state.as_deref().map(|state| (state, said.wallet, said.selected))
         .filter(|(state, _, _)| *state != "at_tip" || (fresh.is_some() && current))
         .or_else(|| (quiet && !current).then_some(("behind", said.wallet, said.selected)));
+    // a search by the owner's date: what is older was never looked at
+    let search = |key: &str| part("search").and_then(|s| s.get(key)).and_then(Value::as_bool);
+    let from = part("search").and_then(|s| s.get("from_month")).and_then(Value::as_u64).and_then(|month| u32::try_from(month).ok());
     let mark = Mark::of(place, configured || (quiet && status.is_none()), searching, quiet);
     let good = mark.calm() && current;
     memory.synced |= good;
@@ -162,6 +165,7 @@ pub(crate) fn home(args: &Value) -> Answer {
         "network": status.and_then(|s| s.get("network")).and_then(Value::as_str).filter(|n| matches!(*n, "main" | "test")),
         "mark": { "code": mark.code(), "at": at, "tip": tip, "left": left },
         "good": good, "calm": mark.calm() && memory.synced && !searching, "searching": searching,
+        "searched_from": from.map(fly_ui_rules::born::shown), "found_nothing": from.is_some() && search("empty") == Some(true) && !searching,
         "gauge": scale.map(|(from, to, share)| json!({ "from": from, "to": to, "share": share })),
         "balance": money,
         "wait": wait.code(), "soon": coming && wait != SigningWait::Ready && chain::signing_soon(&memory.watch, &said, now),

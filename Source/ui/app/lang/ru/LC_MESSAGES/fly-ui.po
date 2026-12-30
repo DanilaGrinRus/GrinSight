@@ -6826,3 +6826,24 @@ msgstr "Сохранённые объявления, {}. Реле пока не 
 
 msgid "Copy the Slatepack"
 msgstr "Скопировать Slatepack"
+
+msgid "When was the wallet made? (optional)"
+msgstr "Когда создан кошелёк? (необязательно)"
+
+msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
+msgstr "Достаточно года или месяца: 2025 или 03.2025. Тогда кошелёк пропустит всё, что старше, и скачает меньше, иногда на несколько сотен мегабайт. Если не уверены, назовите дату раньше или оставьте поле пустым."
+
+msgid "I do not remember: search everything"
+msgstr "Не помню: искать с начала"
+
+msgid "No coins since {}. Search from the beginning"
+msgstr "Монет с {} не нашлось. Искать с начала"
+
+msgid "Coins were searched from {} on. What is older was not looked at."
+msgstr "Монеты искали с {}. Всё, что старше, не проверялось."
+
+msgid "Do you want to write down the words?"
+msgstr "Хотите записать слова?"
+
+msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
+msgstr "Они вернут деньги, если это устройство потеряется или сломается. Пока слова не записаны, кошелёк не принимает деньги."

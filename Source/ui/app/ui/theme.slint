@@ -348,6 +348,10 @@ export global Money {
     in-out property <string> kept;
     in-out property <string> total;
     in-out property <bool> searching;
+    // The month the search for old money began at, "02.2025"; empty when all of
+    // the chain was searched. Nothing found by such a search says little.
+    in-out property <string> searched-from;
+    in-out property <bool> found-nothing;
     // the wallet is still finding out what it has: the first check, or a search
     in-out property <bool> looking;
     in-out property <bool> has-reserved;
@@ -476,6 +480,15 @@ export global Words {
 
 // A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
+// When the words of a wallet being restored were made: what is older is not
+// searched. Empty: everything is.
+export global WordsMade {
+    in-out property <string> month;
+    // what the month typed leads to, or why it cannot be taken; the network is said
+    pure callback says(string, bool) -> string;
+    pure callback wrong(string, bool) -> bool;
+}
+
 export global CopyIn {
     in property <bool> available: true;
     // the system's window copies the chosen file for the wallet: no path to type

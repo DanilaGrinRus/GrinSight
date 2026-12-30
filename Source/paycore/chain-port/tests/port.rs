@@ -1,6 +1,6 @@
 //! The limits of the port, which both sides of it rely on.
 use fly_paycore_chain_port::{
-    plain_problem, BlockFacts, ChainFeed, OldOutputs, OutputFact, Posted, Status, Step, Tip, Unknown, MAX_INPUTS, MAX_KERNELS,
+    plain_problem, BlockFacts, ChainFeed, Mark, OldOutputs, OutputFact, Posted, Status, Step, Tip, Unknown, MAX_INPUTS, MAX_KERNELS,
     MAX_OLD_OUTPUTS, MAX_OUTPUTS, MAX_PROBLEM_LEN, MAX_PROOF_LEN, MAX_V_DELTA,
 };
 
@@ -184,5 +184,38 @@ fn an_offline_profile_can_rule_out_a_waypoint_only_in_an_accessible_directory() 
     std::fs::remove_file(installed).checked()?;
     std::fs::remove_dir(&root).checked()?;
     assert!(!no_waypoint(&root));
+    Ok(())
+}
+
+/// A search begins at least a month before the words, never later for earlier
+/// words, and always at a block the chain process knows by its hash.
+#[test]
+fn the_months_lead_to_a_block_a_month_earlier() -> TestResult {
+    let next = |month: u32| if month % 100 == 12 { month + 89 } else { month + 1 };
+    for testnet in [false, true] {
+        let first = Mark::launch(testnet);
+        assert_eq!(Mark::for_words_of(testnet, first), None, "the first month is searched from the beginning");
+        assert_eq!(Mark::for_words_of(testnet, next(first)), None, "and so is the second");
+        let (mut month, mut count) = (next(first), 0);
+        let mut last: Option<&Mark> = None;
+        while month <= 202_701 {
+            month = next(month);
+            let mark = Mark::for_words_of(testnet, month).checked()?;
+            assert!(next(mark.month) <= month, "{month}");
+            assert_eq!(Mark::at(mark.height, &mark.hash), Some(mark));
+            assert_eq!(Mark::at(mark.height + 1, &mark.hash), None);
+            if last.is_some_and(|last| last != mark) || last.is_none() {
+                assert!(last.is_none_or(|last| mark.height > last.height && mark.leaves > last.leaves && mark.month > last.month), "{month}");
+                count += 1;
+            }
+            last = Some(mark);
+        }
+        assert!(count > 90, "{count}");
+        // later than the table: its last block
+        assert_eq!(Mark::for_words_of(testnet, 209_901), last);
+    }
+    for (time, month) in [(0, 197_001), (951_782_400, 200_002), (951_868_800, 200_003), (1_735_689_599, 202_412), (1_735_689_600, 202_501), (1_740_787_199, 202_502)] {
+        assert_eq!(Mark::month_of(time), month, "{time}");
+    }
     Ok(())
 }

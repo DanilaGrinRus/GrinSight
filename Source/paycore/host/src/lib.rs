@@ -52,6 +52,7 @@ mod app_layout;
 
 pub use session::{HostBridge, HostCore};
 
+use fly_paycore_bridge::chain_port::Mark;
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept};
 use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
@@ -88,7 +89,7 @@ mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use transport::{Launcher, Phase, Report, SharedReport};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -224,6 +225,10 @@ struct HostParams {
     /// `host.profile.create`: 12, 18 or 24 words; 24 when not said.
     #[serde(default)]
     word_count: Option<u8>,
+    /// `host.profile.restore`: the month the words were made in, as 202503.
+    /// Not said: everything is searched.
+    #[serde(default)]
+    born: Option<u32>,
     #[serde(default)]
     reset_guard: Option<bool>,
     /// `host.tor`: Tor off (`true`) or on.
@@ -1607,6 +1612,7 @@ impl Host {
         let pending = session::creation::UnpublishedProfile::begin(&lease, &self.places, &secrets.instance, &text)
             .map_err(profile_io)?;
         let (places, setup) = (self.places.clone(), self.setup);
+        let from = if restored { search_from(p.born, secrets.network != Network::Main)? } else { None };
         let extra = match self.setup.after_create {
             Some(_) => p.test.clone().unwrap_or(Value::Null),
             None => Value::Null,
@@ -1620,7 +1626,7 @@ impl Host {
         let made = thread::Builder::new()
             .name("paycore-create".into())
             .spawn(move || {
-                session::create(&secrets, &places, &setup, &extra, restored, copy.as_ref(), pending)
+                session::create(&secrets, &places, &setup, &extra, restored, from, copy.as_ref(), pending)
                     .map(|(profile, taken)| (profile, taken, extra))
             })
             .map_err(|_| fail(-32049, "profile_io", "no thread"))?
@@ -2437,6 +2443,18 @@ mod device_key_tests {
 fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
     !old.glaux_paused() && !new.glaux_paused() && old.way != connection::Way::Pending
         && (new.way == connection::Way::Direct || (old.way.uses_tor() && new.way.uses_tor()))
+}
+
+/// Where the search of a restored wallet begins, by the month its owner names:
+/// `None` for the whole chain. A month before the network or after today is a
+/// slip of the pen: searched by it, the wallet would show no money.
+fn search_from(born: Option<u32>, testnet: bool) -> Result<Option<&'static Mark>, HostFail> {
+    let Some(month) = born else { return Ok(None) };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| bad_params("born"))?.as_secs();
+    if !(1..=12).contains(&(month % 100)) || month < Mark::launch(testnet) || month > Mark::month_of(now) {
+        return Err(bad_params("born"));
+    }
+    Ok(Mark::for_words_of(testnet, month))
 }
 
 /// Which helpers a saved change of the connection leaves running.

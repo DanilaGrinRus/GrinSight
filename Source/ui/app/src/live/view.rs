@@ -438,6 +438,8 @@ pub(super) fn gather_from(
             pieces: count("pieces").unwrap_or(0),
             found: count("found").unwrap_or(0),
             gone: count("gone").unwrap_or(0),
+            from: count("from_month").and_then(|month| u32::try_from(month).ok()),
+            empty: s.get("empty").and_then(Value::as_bool).unwrap_or(false),
         });
     }
     // K190: the owner's number of confirmations for "received" is told to

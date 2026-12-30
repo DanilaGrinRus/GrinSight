@@ -152,6 +152,7 @@ pub(super) fn wire(app: &App) {
         wizard.set_pending(true);
         wizard.set_key_due(true);
         app.global::<crate::ui::Settings>().set_first_steps_due(true);
+        words_first::made(crate::wallets::first().and_then(|first| crate::wallets::folder(&first, number)), &password);
         // the same switch as to any other wallet, with the password just typed
         app.global::<crate::ui::Commands>().invoke_switch_wallet_with(i32::try_from(number).unwrap_or(0), password.as_str().into());
     });

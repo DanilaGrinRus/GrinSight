@@ -1079,6 +1079,109 @@ fn a_piece_without_range_proofs_is_not_taken_by_a_search_for_everything() -> Tes
     Ok(())
 }
 
+/// A restored wallet told when its words were made reads what is older without
+/// range proofs. A wrong date leaves money out, the wallet keeps saying from
+/// where it searched, and a search for everything finds the rest.
+#[test]
+fn a_date_shortens_the_search_and_a_search_for_everything_mends_a_wrong_one() -> TestResult {
+    let (world, own) = history()?;
+    let sim = Sim::new();
+    let mut w = create(&sim, 1)?;
+    assert_eq!(w.searched_from(), None);
+    w.old_search_start_from(202_502, 2, world.hash(2)?).checked()?;
+    // the date is given once, before anything is known
+    assert!(w.old_search_start_from(202_502, 3, world.hash(3)?).is_err());
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    assert!(w.old_search_start_from(202_502, 3, world.hash(3)?).is_err());
+    assert_eq!(since_of(&w), Some(2));
+    // the first stretch was full by block 2: nobody is asked for its proofs
+    assert_eq!(world.search_since(&mut w, 8)?, (1, 2));
+    let missed = own.first().checked()?.0;
+    assert!(!held(&w).iter().any(|(c, _)| *c == missed));
+    assert_eq!(w.balance().spendable, 15 * GRIN);
+    // over, and still not a search for everything: also after a reopening and a fold
+    assert_eq!(w.searched_from(), Some((202_502, 2)));
+    drop(w);
+    let mut w = open(&sim, 1)?;
+    w.checkpoint(None).checked()?;
+    drop(w);
+    let mut w = open(&sim, 1)?;
+    assert_eq!(w.searched_from(), Some((202_502, 2)));
+    // keys used before the date were not seen: the next ones start far from them
+    assert!(w.standard_keys_settle().checked()?);
+    assert!(w.branches().legacy_next().is_some_and(|next| next > 8_000));
+
+    w.old_search_start().checked()?;
+    assert_eq!((w.searched_from(), since_of(&w)), (None, None));
+    world.search(&mut w, 8)?;
+    assert_eq!(held(&w), world.holds(1)?);
+    assert_eq!(w.balance().spendable, 20 * GRIN);
+    assert_eq!(w.searched_from(), None);
+    Ok(())
+}
+
+/// "Nothing found since" is said of a wallet that met no money at all: not of
+/// one whose latest search had nothing to add, nor of one paid since.
+#[test]
+fn only_a_wallet_that_never_had_money_doubts_its_date() -> TestResult {
+    let (mut world, _) = history()?;
+    let sim = Sim::new();
+    let mut w = create(&sim, 1)?;
+    w.old_search_start_from(202_502, 2, world.hash(2)?).checked()?;
+    assert!(w.never_had_money());
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 8)?;
+    assert!(!w.never_had_money());
+    // away for long, then a search that adds nothing
+    world.empty(7)?;
+    w.chain_reanchor_extending(15, world.hash(15)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 15)?;
+    assert_eq!(w.old_search().checked()?.found, 0);
+    assert_eq!((w.never_had_money(), w.searched_from()), (false, Some((202_502, 2))));
+    // nor after its coins were spent elsewhere and the chain was begun anew
+    let mine: Vec<Commitment> = world.outs.iter().filter(|o| o.died.is_none() && held(&w).iter().any(|(c, _)| *c == o.commit.0)).map(|o| o.commit).collect();
+    world.block(&[], &mine)?;
+    world.feed(&mut w)?;
+    w.chain_reanchor(16, world.hash(16)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 16)?;
+    assert!(held(&w).is_empty() && !w.never_had_money());
+    // the words of somebody never paid, until they are
+    let sim = Sim::new();
+    let mut w = create(&sim, 3)?;
+    w.old_search_start_from(202_502, 2, world.hash(2)?).checked()?;
+    w.chain_reanchor(16, world.hash(16)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 16)?;
+    assert!(w.never_had_money());
+    world.block(&[(3, GRIN, false)], &[])?;
+    world.feed(&mut w)?;
+    assert!(!w.never_had_money());
+    Ok(())
+}
+
+/// A new starting point of the program begins the search anew, and the date
+/// holds for it as well: the whole chain is not fetched again.
+#[test]
+fn a_new_starting_point_keeps_the_date() -> TestResult {
+    let (world, _) = history()?;
+    let sim = Sim::new();
+    let mut w = create(&sim, 1)?;
+    w.old_search_start_from(202_502, 2, world.hash(2)?).checked()?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 8)?;
+    w.chain_reanchor(9, world.hash(9)?).checked()?;
+    world.feed(&mut w)?;
+    assert_eq!((since_of(&w), w.searched_from()), (Some(2), Some((202_502, 2))));
+    assert_eq!(world.search_since(&mut w, 9)?, (1, 2));
+    assert_eq!(w.balance().spendable, 15 * GRIN);
+    Ok(())
+}
+
 /// What the wallet knew before a gap it still knows after the next one.
 /// A search that was not finished when another gap opened leaves the
 /// wallet knowing no more than that search began with; a finished one

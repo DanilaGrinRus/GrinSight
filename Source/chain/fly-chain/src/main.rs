@@ -119,6 +119,8 @@ struct Trial {
     /// archive header must be above the state, and the run goes on until
     /// the new state is in use.
     roll_after: Option<u64>,
+    /// Reading the old outputs: the month the wallet says its words were made in.
+    born: Option<u32>,
 }
 
 #[cfg(feature = "qa-tools")]
@@ -128,7 +130,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
     let (mut rounds, mut sample) = (5u32, 0usize);
     let mut traffic = false;
     let (mut wallet, mut tor) = (false, false);
-    let mut roll_after = None;
+    let (mut roll_after, mut born) = (None, None);
     let mut it = args.iter();
     while let Some(name) = it.next() {
         let value = it.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -143,6 +145,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
             "--sync" if value == "tor" => (wallet, tor) = (true, true),
             "--sync" if value == "direct" => tor = false,
             "--roll-after" => roll_after = Some(value.parse().ok().filter(|n| *n > 0).ok_or("--roll-after is a number of blocks")?),
+            "--born" => born = Some(value.parse().map_err(|_| "--born is a month, as 202503".to_string())?),
             "--steady" => steady = value.parse().map_err(|_| "--steady is a number".to_string())?,
             "--nodes" => nodes = value.parse().ok().filter(|n| (1..=8).contains(n)).ok_or("--nodes is a number from 1 to 8")?,
             #[cfg(feature = "header-proofs-probe")]
@@ -167,6 +170,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
         wallet,
         tor,
         roll_after,
+        born,
     })
 }
 
@@ -368,7 +372,12 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             let mut finished = None;
             let round = Instant::now();
             while round.elapsed() < Duration::from_millis(200) {
-                let Ok(piece) = feed.old_outputs(old.next) else {
+                let from = trial.born.and_then(|month| fly_paycore_chain_port::Mark::for_words_of(trial.net == Net::Test, month));
+                let answer = match from {
+                    Some(mark) => feed.old_outputs_since(old.next, fly_paycore_chain_port::Tip { height: mark.height, hash: mark.hash }),
+                    None => feed.old_outputs(old.next),
+                };
+                let Ok(piece) = answer else {
                     break;
                 };
                 old.pieces = piece.pieces;

@@ -137,6 +137,24 @@ private struct SwitchView: View {
     }
 }
 
+/// Asked once, right after a wallet was made.
+private struct WordsQuestionView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        Panel(title: L("Do you want to write down the words?")) {
+            Text(L("They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money.")).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(L("No")) { session.sheet = nil }
+                Button(L("Yes")) { session.sheet = .receive }.buttonStyle(.main).keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+        }
+        // closed in any way but "Yes": the password is not kept for later
+        .onDisappear { if session.sheet != .receive { session.takeMadeWith()?.wipe() } }
+    }
+}
+
 /// Nothing is received before the words are written down, whichever way led here.
 private struct ReceiveOrWords: View {
     @Environment(Session.self) private var session
@@ -157,6 +175,7 @@ struct SheetView: View {
         switch sheet {
         case .send(let start): SendView(start: start)
         case .receive: ReceiveOrWords()
+        case .wordsQuestion: WordsQuestionView()
         case .confirm(let op, let reply): ConfirmView(op: op, reply: reply)
         case .passOn(let text): PassOnView(text: text)
         case .incoming(let incoming, let approval): IncomingView(incoming: incoming, approval: approval)
@@ -304,6 +323,12 @@ struct HomeView: View {
                     Label(model.concealed ? L("Show balance") : L("Hide balance"), systemImage: model.concealed ? "eye.slash" : "eye").labelStyle(.iconOnly)
                 }
                 .help(model.concealed ? L("Show balance") : L("Hide balance"))
+            }
+            if session.home.foundNothing, let from = session.home.searchedFrom {
+                WorkButton(L("No coins since {}. Search from the beginning", from), prominent: false) {
+                    do { try await session.wallet.searchOldMoney() } catch { session.note = Say.error(error) }
+                    session.refresh()
+                }
             }
             if let money, money.visible {
                 if !money.current && !session.home.calm, let block = session.home.block {

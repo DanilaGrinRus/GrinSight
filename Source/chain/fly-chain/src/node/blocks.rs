@@ -274,6 +274,11 @@ impl Node {
                 return Some(leaves);
             }
         }
+        // A chain followed from its starting point has no headers below it. The
+        // block a restored wallet begins at comes with the program (ADR-088).
+        if let Some(mark) = fly_paycore_chain_port::Mark::at(since.height, &since.hash).filter(|_| applied >= since.height) {
+            return on_chain.is_none_or(|hash| hash == since.hash).then_some(mark.leaves);
+        }
         let leaves = crate::old::leaves_after(since, on_chain, applied, || self.chain.header_at(since.height).ok().flatten())?;
         self.old_since = Some((since, leaves));
         Some(leaves)

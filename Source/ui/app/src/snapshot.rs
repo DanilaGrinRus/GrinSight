@@ -3140,6 +3140,18 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
             draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
         }
     }
+    crate::live::wire_words_made(&app);
+    app.global::<ui::WordsMade>().set_month("03.2025".into());
+    for (phone, lang, name) in [(false, "ru", "restore"), (true, "ru", "phone-restore")] {
+        set_language(&app, lang);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 2700) } else { PhysicalSize::new(1560, 1800) });
+        app.set_page(3);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
     // the address before the words are written down
     set_language(&app, "ru");
     app.set_testnet(false);
@@ -3169,6 +3181,19 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{name}.bmp")))?;
     }
     app.set_sheet(0);
+    // a new wallet asks about the words
+    let asked = app.global::<ui::WordsFirst>();
+    asked.set_due(true);
+    asked.set_question(true);
+    for (phone, look) in [(false, "words-question"), (true, "phone-words-question")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{look}.bmp")))?;
+    }
+    asked.set_question(false);
+    asked.set_due(false);
     // a payment as a text: the sum, the fee and both ways on one page
     app.set_tor_address(true);
     app.set_send_amount("1.5".into());

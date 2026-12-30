@@ -113,7 +113,7 @@ pub(super) fn sample_facts() -> sync::Facts {
         status_answered: true,
         confirmed_time: Some(1_795_480_000),
         k_conf: Some(10),
-        search: Some(sync::Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
+        search: Some(sync::Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1, ..Default::default() }),
         tor_off: false,
         nostr_off: false,
         direct_chat: false,

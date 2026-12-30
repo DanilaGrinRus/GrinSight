@@ -10,6 +10,9 @@ export global WordsFirst {
     in-out property <bool> due;
     // a place that would show the address leads to the words instead
     in-out property <bool> asked;
+    // The wallet has just been made: its owner is asked once, right away
+    in-out property <bool> question;
+    callback answer(bool);
     // 0: the password, 1: the words, 2: three of them touched
     in-out property <int> step;
     in-out property <bool> busy;
@@ -26,6 +29,20 @@ export global WordsFirst {
     callback touch(string);
     callback copy() -> bool;
     callback forget();
+}
+
+// Asked once, when a new wallet opens for the first time. "No" is a choice:
+// the first steps and "Receive" lead to the words later.
+export component WordsQuestion inherits Sheet {
+    title: @tr("Do you want to write down the words?");
+    card-width: 440px;
+    close => { WordsFirst.answer(false); }
+    Text { text: @tr("They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."); color: Theme.text; font-size: 15px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 10px;
+        words-no := Btn { size: BtnSize.L; horizontal-stretch: 1; min-width: 0px; text: @tr("No"); clicked => { WordsFirst.answer(false); } }
+        words-yes := Btn { kind: BtnKind.primary; size: BtnSize.L; horizontal-stretch: 1; min-width: 0px; text: @tr("Yes"); clicked => { WordsFirst.answer(true); } }
+    }
 }
 
 export component WordsFirstSheet inherits Sheet {

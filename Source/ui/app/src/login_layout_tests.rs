@@ -223,6 +223,111 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+/// A new wallet asks one question, over nothing else, and both answers fit.
+#[test]
+fn a_new_wallet_asks_whether_to_write_the_words_down() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::a_new_wallet_asks_whether_to_write_the_words_down");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let words = app.global::<crate::ui::WordsFirst>();
+    let answers = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let said = answers.clone();
+    let weak = app.as_weak();
+    words.on_answer(move |yes| {
+        said.borrow_mut().push(yes);
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::WordsFirst>().set_question(false); }
+    });
+    let paint = || { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
+    let find = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    for (width, phone) in [(320u32, true), (1280, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 900));
+        app.set_page(1);
+        words.set_question(true);
+        words.set_due(false);
+        paint();
+        assert!(find("WordsQuestion::words-yes").is_none(), "nothing to write down");
+        words.set_due(true);
+        for lang in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", "en"] {
+            crate::set_language(&app, lang);
+            paint();
+            for id in ["WordsQuestion::words-no", "WordsQuestion::words-yes"] {
+                let it = find(id).ok_or_else(|| TestFailure::new(format_args!("{lang} {width}: no {id}")))?;
+                assert!(it.absolute_position().x >= 0. && it.absolute_position().x + it.size().width <= width as f32 && it.size().height >= 40., "{lang} {width} {id}");
+            }
+        }
+        // it waits for whatever else is open
+        app.set_sheet(15);
+        paint();
+        assert!(find("WordsQuestion::words-yes").is_none());
+        app.set_sheet(0);
+        for id in ["WordsQuestion::words-yes", "WordsQuestion::words-no"] {
+            words.set_question(true);
+            paint();
+            find(id).ok_or("no answer")?.invoke_accessible_default_action();
+            paint();
+            assert!(find(id).is_none(), "asked once");
+        }
+    }
+    assert_eq!(*answers.borrow(), [true, false, true, false]);
+    app.hide()?;
+    Ok(())
+}
+
+/// The month of the words is one optional field; what it leads to is said at
+/// once, and a search by it that found nothing is not called the whole search.
+#[test]
+fn a_restore_asks_for_the_month_and_says_where_the_search_began() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::a_restore_asks_for_the_month_and_says_where_the_search_began");
+    use crate::ui::WordsMade;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::live::wire_words_made(&app);
+    app.show()?;
+    let made = app.global::<WordsMade>();
+    let element = |app: &App, id: &str| ElementHandle::find_by_element_id(app, id).next().ok_or_else(|| TestFailure::new(format_args!("no {id}")));
+    let paint = || { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
+    for (width, phone) in [(320u32, true), (900, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 2400));
+        app.set_page(3);
+        for lang in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", "en"] {
+            crate::set_language(&app, lang);
+            made.set_month("".into());
+            paint();
+            assert!(element(&app, "RestorePage::words-made-note").is_err(), "{lang}: nothing typed, nothing said");
+            for (typed, wrong) in [("2025", false), ("03.2025", false), ("march", true), ("2018", true), ("2999", true)] {
+                made.set_month(typed.into());
+                paint();
+                assert_eq!(made.invoke_wrong(typed.into(), false), wrong, "{typed}");
+                let note = element(&app, "RestorePage::words-made-note")?;
+                assert!(!made.invoke_says(typed.into(), false).is_empty());
+                assert!(note.absolute_position().x >= 0. && note.absolute_position().x + note.size().width <= width as f32, "{lang} {width}");
+            }
+        }
+        assert!(made.invoke_says("03.2025".into(), false).contains("03.2025"));
+        assert!(made.invoke_wrong("2018".into(), false) && !made.invoke_wrong("2018".into(), true), "Testnet is older");
+        // the main screen: only a search that began at a date and found nothing speaks up
+        app.set_page(1);
+        let money = app.global::<crate::ui::Money>();
+        let id = if phone { "Dashboard::phone-search-all" } else { "Dashboard::flow-search-all" };
+        for (from, nothing, shown) in [("", false, false), ("02.2025", false, false), ("", true, false), ("02.2025", true, true)] {
+            money.set_searched_from(from.into());
+            money.set_found_nothing(nothing);
+            paint();
+            assert_eq!(element(&app, id).is_ok(), shown, "{width} {from} {nothing}");
+        }
+        element(&app, id)?.invoke_accessible_default_action();
+        paint();
+        assert_eq!(app.get_sheet(), 22, "the page that searches everything");
+        app.set_sheet(0);
+        money.set_found_nothing(false);
+    }
+    app.hide()?;
+    Ok(())
+}
+
 #[test]
 fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("login_layout_tests::restore_offers_a_per_form_short_password_choice_on_a_narrow_window");

@@ -179,6 +179,7 @@ struct ConnectionView: View {
             }
             Section(L("Search for old money")) {
                 Hint(L("Looks through the chain for coins of these words that this wallet does not know yet."))
+                if let searchedFrom = session.home.searchedFrom { Text(L("Coins were searched from {} on. What is older was not looked at.", searchedFrom)) }
                 WorkButton(L("Try again"), prominent: false) {
                     do {
                         try await session.wallet.searchOldMoney()

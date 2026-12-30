@@ -1,6 +1,6 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself, WordsMade } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -1287,6 +1287,19 @@ export component RestorePage inherits Rectangle {
                 password: root.pw1;
                 enabled: !root.busy;
                 checked <=> root.allow-short-password;
+            }
+            words-made := Field {
+                label: @tr("When was the wallet made? (optional)");
+                help: @tr("A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty.");
+                hint: @tr("I do not remember: search everything");
+                plain: true;
+                enabled: !root.busy;
+                text <=> WordsMade.month;
+            }
+            if WordsMade.month != "": words-made-note := Muted {
+                text: (WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.caution : "") + WordsMade.says(WordsMade.month, root.testnet);
+                color: WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.warn : Theme.muted;
+                font-size: 12px; wrap: word-wrap;
             }
             if CopyIn.available: WalletCheckBox {
                 text: @tr("I also have a transfer file (.gst)");

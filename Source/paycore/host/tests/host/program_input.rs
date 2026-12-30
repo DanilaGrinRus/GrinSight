@@ -34,6 +34,30 @@ fn product_restore_accepts_a_short_password_only_after_explicit_approval() -> Te
     Ok(())
 }
 
+/// The month of the words is a month of the network's life, and the wallet
+/// says afterwards from where it searches.
+#[test]
+fn a_restore_may_name_the_month_of_the_words() -> TestResult {
+    let t = Temp::new("product-restore-born")?;
+    let mut host = Proc::start(HOST, &t.0, "p", None)?;
+    let phrase = grin_keychain::mnemonic::from_entropy(&[0u8; 32]).checked()?;
+    let with = |born: Value| json!({"password": "a long password", "network": "main", "mnemonic": &phrase, "born": born});
+    for wrong in [json!(202500), json!(202513), json!(201812), json!(2025), json!(209901), json!(0), json!("202503")] {
+        assert_eq!(host.kind("host.profile.restore", with(wrong.clone()))?, "invalid_params", "{wrong}");
+        assert_eq!((*host.status()?.get_or_null("profile")), "none");
+    }
+    host.ok("host.profile.restore", with(json!(202503)))?;
+    host.ok("host.unlock", json!({"password": "a long password"}))?;
+    let search = host.ok("paycore.search.status", json!({}))?;
+    assert_eq!((search.get_or_null("state"), search.get_or_null("from_month")), (&json!("reading"), &json!(202502)));
+    assert_eq!(search.get_or_null("empty"), &json!(true));
+    // everything after all
+    let search = host.ok("paycore.search.start", json!({}))?;
+    assert_eq!(search.get_or_null("from_month"), &Value::Null);
+    assert_eq!(host.end()?, (0, String::new()));
+    Ok(())
+}
+
 /// Lines that are not requests get an error and do no harm; the product
 /// program has no test chain and no test network; a wrong start is refused.
 #[test]

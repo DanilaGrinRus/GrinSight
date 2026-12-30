@@ -57,7 +57,7 @@ fn at_tip() -> Facts {
         status_answered: true,
         confirmed_time: Some(1_795_490_000),
         k_conf: Some(10),
-        search: Some(Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
+        search: Some(Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1, ..Default::default() }),
         ..Facts::default()
     }
 }
@@ -459,7 +459,7 @@ fn catching_up_says_how_much_is_left() {
     let mut f = at_tip();
     f.state = Some("behind".into());
     f.wallet_height = Some(4_120_000);
-    f.search = Some(Search { state: "reading".into(), next: Some(120), pieces: 310, found: 2, gone: 0 });
+    f.search = Some(Search { state: "reading".into(), next: Some(120), pieces: 310, found: 2, gone: 0, ..Default::default() });
     let rows = rows(&f);
     assert_eq!(value(&rows, "Wallet").value, "block 4 120 000 of 4 120 281 · 281 left");
     assert_eq!(value(&rows, "Search for old money").value, "part 120 of 310 · found 2");

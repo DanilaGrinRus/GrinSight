@@ -1503,6 +1503,12 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     assert_eq!(*restored.borrow(), ["zone zoo"]);
     paint();
     app.set_busy(false);
+    // the count stands at the top of the page
+    app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+        position: slint::LogicalPosition::new(195., 400.),
+        delta_x: 0.,
+        delta_y: 2000.,
+    });
     paint();
     assert!(ElementHandle::find_by_accessible_label(&app, "2 / 24").next().is_some(), "a later refusal leaves the words");
     app.set_page(0);

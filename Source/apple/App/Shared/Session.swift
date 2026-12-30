@@ -11,6 +11,8 @@ final class Session {
     enum Sheet: Identifiable, Equatable {
         case send(SendStart)
         case receive
+        /// Asked once, when a new wallet opens for the first time.
+        case wordsQuestion
         /// Look at a payment and confirm it. `reply` is the recipient's text.
         case confirm(op: String, reply: String?)
         case passOn(PassOn)
@@ -49,6 +51,7 @@ final class Session {
             switch self {
             case .send(let start): return "send:" + start.id.uuidString
             case .receive: return "receive"
+            case .wordsQuestion: return "words"
             case .confirm(let op, _): return "confirm:" + op
             case .passOn(let text): return "pass:" + text.id.uuidString
             case .incoming(let incoming, let approval): return "in:" + (approval?.id ?? incoming.slateID ?? "text")
@@ -250,6 +253,23 @@ final class Session {
     }
 
     func refresh() { poked = true }
+
+    /// The password this wallet was made with a moment ago, for the one who
+    /// writes the words down right away. Wiped when used or with the session.
+    @ObservationIgnored private var madeWith: SecretBytes?
+
+    /// A wallet that has just been made. "No" is a choice: the first steps and
+    /// "Receive" lead to the words later.
+    func askAboutWords(password: SecretBytes) {
+        guard wordsDue, sheet == nil else { return password.wipe() }
+        madeWith = password
+        sheet = .wordsQuestion
+    }
+
+    func takeMadeWith() -> SecretBytes? {
+        defer { madeWith = nil }
+        return madeWith
+    }
 
     /// Three words came back: from now on money is received.
     func wordsWritten() {
@@ -465,6 +485,7 @@ final class Session {
     /// The end of the session: nothing read after this is shown.
     func end() {
         ended = true
+        takeMadeWith()?.wipe()
         loop?.cancel()
         tor.end()
         Place.stopNews()

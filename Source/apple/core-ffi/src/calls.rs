@@ -165,6 +165,14 @@ fn dispatch(name: &str, args: &Value) -> Answer {
             }))))
         }
         "amount.memo" => Ok(json!(send::memo_amount(text(args, "text")?, text(args, "memo")?))),
+        // the month the words were made in, as the owner types it
+        "words.made" => {
+            use fly_ui_rules::born;
+            let now = args.get("now").and_then(Value::as_u64).ok_or("bad_call")?;
+            born::month(text(args, "text")?, testnet(args)?, now)
+                .map(|month| json!({ "month": month, "shown": month.map(born::shown) }))
+                .map_err(|wrong| match wrong { born::Wrong::Unread => "month", born::Wrong::Early => "month_early", born::Wrong::Late => "month_late" })
+        }
         "amount.share" => {
             let share = parse_amount(text(args, "percent")?).map_err(amount_error)?;
             let part = send::share_amount(nano(args, "available")?, share).filter(|n| *n > 0).ok_or("zero")?;
@@ -256,6 +264,14 @@ mod tests {
         assert_eq!(ask("amount.share", json!({"available":"8312879942", "percent":"25"})), Ok(json!({"nano":"2078219985", "text":"2.078219985", "whole":false})));
         assert_eq!(ask("amount.share", json!({"available":"8312879942", "percent":"100"})).map(|v| v["whole"].clone()), Ok(json!(true)));
         assert_eq!(ask("amount.share", json!({"available":"8312879942", "percent":"101"})), Err("zero"));
+    }
+
+    #[test]
+    fn the_month_of_the_words_is_read_or_refused_by_a_code() {
+        let made = |typed: &str| ask("words.made", json!({"text": typed, "network": "main", "now": 1_798_700_000u64}));
+        assert_eq!(made(""), Ok(json!({"month": null, "shown": null})));
+        assert_eq!(made("3/2025"), Ok(json!({"month": 202_503, "shown": "03.2025"})));
+        assert_eq!((made("march"), made("2018"), made("2030")), (Err("month"), Err("month_early"), Err("month_late")));
     }
 
     #[test]

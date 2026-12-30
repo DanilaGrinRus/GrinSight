@@ -13135,3 +13135,44 @@ msgstr "まだ何もコピーされていません。先に支払いテキスト
 #. runtime
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "コピーした内容はGrinのアドレス、カード、支払いのいずれでもありません。"
+
+msgid "When was the wallet made? (optional)"
+msgstr "ウォレットの作成時期は？（任意）"
+
+msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
+msgstr "年だけでも入力できます：2025 または 03.2025。それより古い部分を飛ばすので、ダウンロードが最大で数百MB減ります。不確かな場合は、もっと前の日付を入力するか空欄のままにしてください。"
+
+msgid "I do not remember: search everything"
+msgstr "わからない：すべて検索"
+
+msgid "No coins since {}. Search from the beginning"
+msgstr "{} 以降のコインはありません。最初から検索"
+
+msgid "Coins were searched from {} on. What is older was not looked at."
+msgstr "コインは {} 以降を検索しました。それより古い部分は確認していません。"
+
+#. runtime
+msgid "from {} on · found {} · spent {}"
+msgstr "{} 以降 · 検出 {} · 使用済み {}"
+
+#. runtime
+msgid "Write a year or a month with a year, for example 2025 or 03.2025."
+msgstr "年、または年を含む日付を入力してください。例：2025 または 03.2025。"
+
+#. runtime
+msgid "Grin did not exist yet then: it began in January 2019."
+msgstr "そのときGrinはまだありませんでした。01.2019 に始まりました。"
+
+#. runtime
+msgid "This month has not come yet."
+msgstr "この日付はまだ来ていません。"
+
+#. runtime
+msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
+msgstr "ウォレットは {} 以降のコインを検索します。確実にするため、少し前から始めます。"
+
+msgid "Do you want to write down the words?"
+msgstr "単語を書き留めますか？"
+
+msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
+msgstr "この端末をなくしたり壊れたりしても、単語があればお金を取り戻せます。書き留めるまで、ウォレットはお金を受け取りません。"

@@ -28,6 +28,7 @@ impl State {
             contacts: BTreeMap::new(),
             contact_links: BTreeSet::new(),
             old: None,
+            born: None,
             conversations: Conversations::default(),
             group_choices: BTreeMap::new(),
             past_payments: Vec::new(),

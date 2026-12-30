@@ -13135,3 +13135,44 @@ msgstr "Noch nichts kopiert. Kopieren Sie zuerst einen Zahlungstext oder eine Ad
 #. runtime
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "Das Kopierte ist keine Adresse, Karte oder Zahlung von Grin."
+
+msgid "When was the wallet made? (optional)"
+msgstr "Wann wurde die Wallet erstellt? (optional)"
+
+msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
+msgstr "Ein Jahr oder ein Monat genügt: 2025 oder 03.2025. Die Wallet überspringt dann alles Ältere und lädt bis zu mehreren Hundert Megabyte weniger. Wenn Sie unsicher sind, nennen Sie ein früheres Datum oder lassen Sie das Feld leer."
+
+msgid "I do not remember: search everything"
+msgstr "Weiß ich nicht: alles durchsuchen"
+
+msgid "No coins since {}. Search from the beginning"
+msgstr "Seit {} keine Münzen. Von Anfang an suchen"
+
+msgid "Coins were searched from {} on. What is older was not looked at."
+msgstr "Münzen wurden ab {} gesucht. Älteres wurde nicht geprüft."
+
+#. runtime
+msgid "from {} on · found {} · spent {}"
+msgstr "ab {} · gefunden {} · ausgegeben {}"
+
+#. runtime
+msgid "Write a year or a month with a year, for example 2025 or 03.2025."
+msgstr "Schreiben Sie ein Jahr oder einen Monat mit Jahr, zum Beispiel 2025 oder 03.2025."
+
+#. runtime
+msgid "Grin did not exist yet then: it began in January 2019."
+msgstr "Damals gab es Grin noch nicht: Es begann im Januar 2019."
+
+#. runtime
+msgid "This month has not come yet."
+msgstr "Dieser Monat ist noch nicht gekommen."
+
+#. runtime
+msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
+msgstr "Die Wallet sucht ihre Münzen ab {} und sicherheitshalber einen Monat früher."
+
+msgid "Do you want to write down the words?"
+msgstr "Möchten Sie die Wörter aufschreiben?"
+
+msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
+msgstr "Sie bringen Ihr Geld zurück, wenn dieses Gerät verloren geht oder kaputtgeht. Solange sie nicht aufgeschrieben sind, nimmt die Wallet kein Geld an."

@@ -5,7 +5,7 @@ import { PerchedBear } from "sync-scene.slint";
 
 import { Switch, SwitchRow } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Session, Wallets, Scene } from "theme.slint";
+import { Theme, Device, Settings, Session, Wallets, Scene, Money } from "theme.slint";
 import { PathLine, WalletPaths } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
@@ -990,6 +990,10 @@ export component OutputScanSheet inherits Sheet {
         text: @tr("Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details.");
         wrap: word-wrap;
     }
+    if Money.searched-from != "": Text {
+        text: @tr("Coins were searched from {} on. What is older was not looked at.", Money.searched-from);
+        color: Theme.text; wrap: word-wrap;
+    }
     if root.submitting: Muted { text: @tr("Requesting the full output scan…"); }
     if root.feedback != "": Text { text: root.feedback; color: Theme.warn; wrap: word-wrap; }
     if root.active: HorizontalLayout {
@@ -997,7 +1001,8 @@ export component OutputScanSheet inherits Sheet {
         Text { text: @tr("Output scan in progress"); color: Theme.accent; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
         scan-details := Btn { kind: text; text: @tr("Details"); horizontal-stretch: 0; clicked => { root.details(); } }
     }
-    if !root.active: start-scan := Btn {
+    // a wrong date is mended at once, not after its search is over
+    if !root.active || Money.searched-from != "": start-scan := Btn {
         kind: primary;
         size: L;
         text: @tr("Start full output scan");

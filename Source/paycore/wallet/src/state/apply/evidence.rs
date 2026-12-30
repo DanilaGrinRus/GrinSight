@@ -79,7 +79,7 @@ impl State {
                 Some(false) => {
                     self.discard_chain_evidence(since.is_some(), settled);
                     self.legacy_chain_evidence = false;
-                    self.old = Some(OldSearch::start());
+                    self.old = Some(OldSearch::start_since(self.born.as_ref().map(Born::since)));
                 }
                 Some(true) => {
                     self.begin_archive_search(since.clone());
@@ -103,7 +103,19 @@ impl State {
         Ok(())
     }
 
+    pub(super) fn apply_old_search_from(&mut self, born: &Born) -> Result<(), CoreError> {
+        // Only a wallet that has seen nothing yet can be told where to begin:
+        // later the same words would put known outputs out of its sight.
+        if self.tip.is_some() || self.old.is_some() || born.hash.len() != 32 {
+            return Err(CoreError::Refused("a search from a date begins a restored wallet"));
+        }
+        self.born = Some(born.clone());
+        self.begin_archive_search(Some(born.since()));
+        Ok(())
+    }
+
     pub(super) fn apply_old_search(&mut self) -> Result<(), CoreError> {
+        self.born = None;
         self.begin_archive_search(None);
         Ok(())
     }

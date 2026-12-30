@@ -91,6 +91,8 @@ pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
+#[cfg(test)]
+pub(crate) use wallet_open::wire_words_made;
 mod network;
 mod wallet_open;
 mod host;
@@ -2436,10 +2438,12 @@ impl Live {
                 },
                 move |app, result| {
                     let cancelled = with(|f| std::mem::take(&mut f.opening_cancelled));
+                    if cancelled { words_first::not_opened(); }
                     let (restarted, opened) = match result {
                         Ok(out) => out,
                         Err(error) => {
                             finish_opening(app);
+                            words_first::not_opened();
                             if cancelled {
                                 app.invoke_leave();
                                 return;
@@ -2457,6 +2461,7 @@ impl Live {
                         return;
                     }
                     if !matches!(&opened, Ok(LoginOutcome::Unlocked(_))) {
+                        words_first::not_opened();
                         finish_opening(app);
                     }
                     match opened {
