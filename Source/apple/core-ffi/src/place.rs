@@ -16,7 +16,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
 pub(crate) const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
-const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "tor_everything", "first-steps", "till", "miner", "miner-least", "miner-rig", "other-coins"];
+const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "tor_everything", "bridge_download", "first-steps", "till", "miner", "miner-least", "miner-rig", "other-coins"];
 /// Kept inside the wallet's own folder, once it is open.
 const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "card-name-ask", "ip-notice", "system-notices", "tor-looking"];
 /// The reminder of a password change whose answer was lost.

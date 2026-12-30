@@ -8236,6 +8236,9 @@ msgstr "Doğrudan bağlantılarda seçilen düğümler veya röleler IP adresini
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "Yalnızca seçilen Tor yöntemleri denenir. Cüzdan bir Grin düğümünü ve Nostr rölelerini denetler."
 
+msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
+msgstr "Tor açılmazsa cüzdan, WebTunnel köprülerini Tor olmadan ister. İsteği taşıyan ağ IP adresinizi görür."
+
 msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
 msgstr "Tor kullanılamıyorsa WebTunnel köprülerini doğrudan indirmeye izin ver (IP görünür)"
 

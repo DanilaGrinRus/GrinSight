@@ -310,7 +310,7 @@ export component BearBridges inherits VerticalLayout {
                     if ConnectionCheck.has-webtunnel: Btn { row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; wrap-label: true; elide-label: true; size: S; text: @tr("Use saved bridges"); clicked => { BearTransport.own = ConnectionCheck.saved-webtunnel(BearTransport.own); } }
                 }
                 if ConnectionCheck.webtunnel-note != "": Muted { text: ConnectionCheck.webtunnel-note; }
-                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); checked <=> ConnectionCheck.allow-bridge-download; }
+                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); enabled: !ConnectionCheck.busy; checked <=> ConnectionCheck.allow-bridge-download; toggled => { Settings.save(); } }
             }
             if root.mode != 4 || root.lines.length == 0: Muted { text: root.mode == 0 ? @tr("Connect directly to Tor")
                 : root.mode == 4 ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
