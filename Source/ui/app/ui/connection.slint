@@ -1,4 +1,4 @@
-import { Theme, Lamps } from "theme.slint";
+import { Theme, Lamps, Settings } from "theme.slint";
 import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
@@ -47,6 +47,7 @@ export component WaysToCheck inherits VerticalLayout {
         enabled: root.enabled;
         text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
         checked <=> ConnectionCheck.allow-bridge-download;
+        toggled => { Settings.save(); }
     }
     if !ConnectionCheck.try-any: Muted { text: Theme.caution + @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
 }
@@ -88,6 +89,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
     }
     if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; }
     if root.first: Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
+    if root.first && ConnectionCheck.bridge-notice != "": Muted { text: ConnectionCheck.bridge-notice; wrap: word-wrap; }
     if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
@@ -121,6 +123,7 @@ export component ConnectionSetupCard inherits Card {
         }
         if ConnectionCheck.setup-stage == SetupStage.running && !ConnectionCheck.open: TorScene { under: true; }
         if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; }
+        if ConnectionCheck.setup-stage == SetupStage.running && ConnectionCheck.bridge-notice != "": Muted { text: ConnectionCheck.bridge-notice; font-size: 12px; wrap: word-wrap; }
         if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
             spacing: 8px;
             Btn { size: S; text: @tr("Details"); clicked => { ConnectionCheck.details(); } }

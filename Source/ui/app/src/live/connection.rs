@@ -2191,7 +2191,6 @@ pub(super) fn leave(app: Option<&App>) {
     cancel_lookups(app);
     if let Some(app) = app {
         app.global::<ConnectionCheck>().invoke_cancel_review();
-        app.global::<ConnectionCheck>().set_allow_bridge_download(false);
         app.global::<ConnectionCheck>().set_temporary_sync(false);
     }
     if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }

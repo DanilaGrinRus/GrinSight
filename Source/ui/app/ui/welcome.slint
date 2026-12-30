@@ -318,7 +318,7 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
                                 on: ConnectionCheck.allow-bridge-download;
                                 enabled: !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy;
-                                toggled(v) => { ConnectionCheck.allow-bridge-download = v; }
+                                toggled(v) => { ConnectionCheck.allow-bridge-download = v; Settings.save(); }
                             }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: @tr("Start with bridges where Tor is blocked");

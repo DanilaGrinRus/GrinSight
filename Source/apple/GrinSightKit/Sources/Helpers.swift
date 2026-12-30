@@ -139,8 +139,9 @@ public enum TorCheck {
         /// Tor is blocked here: start with bridges.
         public var blocked = false
         public var ways: Set<TorWay> = [.tor, .webtunnel, .obfs4, .snowflake, .meek]
-        /// WebTunnel bridges may be asked for directly when Tor is not up.
-        public var download = false
+        /// WebTunnel bridges may be asked for directly when Tor is not up,
+        /// until the owner refuses.
+        public var download = true
         public init() {}
     }
 

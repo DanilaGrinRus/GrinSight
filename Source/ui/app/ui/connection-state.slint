@@ -157,7 +157,11 @@ export global ConnectionCheck {
     callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool, bool);
-    in-out property <bool> allow-bridge-download;
+    // WebTunnel bridges may be asked for without Tor when Tor does not open:
+    // on until the owner takes it away, and that choice is kept
+    in-out property <bool> allow-bridge-download: true;
+    out property <string> bridge-notice: allow-bridge-download && try-webtunnel
+        ? @tr("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.") : "";
     // The ways to check; all unless the owner takes some away
     in-out property <bool> try-direct: true;
     in-out property <bool> try-obfs4: true;
