@@ -64,6 +64,7 @@
 
 - **Поиск быстрее.** Если способ молчит, рядом начинается следующий. Способ, который Tor сам считает застрявшим, уступает очередь.
 - **Кошелёк ищет сам.** Когда Tor несколько минут не отвечает, кошелёк пробует другие разрешённые вами способы Tor. На прямое соединение он не переходит, вставленные вами мосты не меняет. Выключатель есть в настройках мостов.
+- **Мосты WebTunnel кошелёк запрашивает сам**, если Tor не открылся. Запрос идёт мимо Tor, и сеть, через которую он проходит, видит ваш IP. Отключить это можно галочкой в настройках мостов, выбор сохраняется. Со своими мостами и при работе без Tor запросов нет.
 - **Tor, пропавший во время работы, больше не считается рабочим.** Кошелёк замечает это примерно через три минуты.
 - **Кошельком можно пользоваться, пока он ищет.** В шапке стоит «Ищу Tor», ход поиска с медведем открывается по нажатию.
 - **Один вопрос вместо окна настройки**, и только если не открылся ни один способ: искать дальше, вставить свой мост или работать без Tor.
@@ -186,6 +187,7 @@ Copied words stay on the clipboard for a minute so that you can paste them, and 
 
 - **A faster search.** When one way is silent, the next one starts beside it. A way that Tor itself calls stuck gives up its turn.
 - **The wallet searches by itself.** When Tor has not answered for several minutes, the wallet tries the other ways of Tor you allow. It does not go over to a direct connection and does not change bridges you pasted. There is a switch in the bridge settings.
+- **The wallet asks for WebTunnel bridges by itself** if Tor does not open. The request goes without Tor, and the network that carries it sees your IP. A checkbox in the bridge settings turns this off, and the choice is kept. With your own bridges, or without Tor, nothing is asked for.
 - **A Tor that goes away while the wallet runs is no longer called working.** The wallet notices it in about three minutes.
 - **You can use the wallet while it searches.** The header says “Looking for Tor”; a press opens the progress with the bear.
 - **One question instead of a setup window**, and only when no way opened: keep looking, paste your own bridge or work without Tor.
