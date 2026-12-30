@@ -3694,6 +3694,9 @@ msgstr "接続を確認しています…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "接続設定完了：{} · リレー：{} / {}"
 
+msgid "The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."
+msgstr "ウォレットは Tor への経路を自動で見つけます。通常はブリッジなし、Tor が遮断されている場所ではお住まいの国に合うブリッジを使います。"
+
 msgid "Do not use Tor"
 msgstr "Tor を使わない"
 

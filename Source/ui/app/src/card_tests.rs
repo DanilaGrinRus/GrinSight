@@ -2368,6 +2368,17 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             screen.paint(width);
             assert_eq!(settings.absolute_position().y, header_y);
             if tab == 1 {
+                // Without a choice the wallet finds a way by itself, and the list opens
+                // when it is asked for. A way that is chosen is shown at once.
+                let chosen = editor.get_mode();
+                assert_ne!(chosen, 0);
+                assert!(button(&app, "By hand").is_err());
+                editor.set_mode(0);
+                screen.paint(width);
+                assert!(button(&app, "By hand").is_ok());
+                assert!(button(&app, "obfs4").is_err());
+                editor.set_mode(chosen);
+                screen.paint(width);
                 let weak = app.as_weak();
                 editor.on_choose_bridge(move |i| {
                     if let Some(app) = weak.upgrade() {
@@ -2946,6 +2957,10 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     // Switching from custom obfs4 must not carry that draft into WebTunnel.
     check.set_has_webtunnel(true);
     check.on_saved_webtunnel(|_| "webtunnel saved".into());
+    // the ways are shown to one who asks for them
+    assert!(element(&app, "TorSheet::custom-mode").is_err());
+    element(&app, "TorSheet::tor-by-hand")?.invoke_accessible_default_action();
+    screen.paint(1280);
     element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
     app.set_tor_own_text("obfs4 draft".into());
     element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();

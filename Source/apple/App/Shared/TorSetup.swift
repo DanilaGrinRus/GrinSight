@@ -23,6 +23,10 @@ final class TorSetup {
     /// stops it or chooses to stay offline. It outlives the program.
     private(set) var looking = false
 
+    /// The choice of a way and bridges of one's own are shown only when asked for.
+    var byHand = false
+
+    @ObservationIgnored private var reserved = false
     @ObservationIgnored private weak var session: Session?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var lookedAt: ContinuousClock.Instant?
@@ -68,7 +72,12 @@ final class TorSetup {
         // bridges of the owner's own stay
         guard !connection.isDirect, connection.way != TorWay.own.rawValue else { return worked() }
         switch session.receiving.address {
-        case .ready: return worked()
+        case .ready:
+            if !reserved {
+                reserved = true
+                TorCheck.reserve(session.place, connection: connection, network: session.network)
+            }
+            return worked()
         case .connecting, .failed: break
         // one answer that did not come says nothing about Tor
         default: return
@@ -514,7 +523,10 @@ struct SetupCard: View {
         Hint(L("The wallet keeps trying by itself. Payments to an address wait for Tor."))
         HStack {
             WorkButton(L("Keep looking")) { await tor.keepLooking() }
-            Button(L("Paste your own bridge")) { session.page = .connection }
+            Button(L("Paste your own bridge")) {
+                tor.byHand = true
+                session.page = .connection
+            }
             WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
         }
         Hint(L("Without Tor, nodes and relays see your IP, and payments to an address do not arrive.") + " " + Say.servicesToo)

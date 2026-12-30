@@ -3694,6 +3694,9 @@ msgstr "Bağlantı kontrol ediliyor…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Bağlantı ayarlandı: {} · röleler: {} / {}"
 
+msgid "The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."
+msgstr "Cüzdan Tor yolunu kendisi bulur: köprüsüz, Tor engelliyse ülkenize uygun köprülerle."
+
 msgid "Do not use Tor"
 msgstr "Tor kullanma"
 

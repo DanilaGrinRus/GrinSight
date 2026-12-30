@@ -84,6 +84,8 @@ export global Onboarding {
     // next unlock; one that works so already has nothing to take.
     public function without-tor(on: bool, existing: bool, wallet: int) {
         root.mode = on ? 1 : root.default-mode;
+        // "Tor is blocked here" belongs to the network, and the switch does not change it
+        root.bridges = ConnectionCheck.blocked;
         root.sync-now = !root.direct && !root.chain;
         root.for-wallet = wallet;
         root.pending = !existing || on != ConnectionCheck.direct-active;

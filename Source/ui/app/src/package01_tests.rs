@@ -403,6 +403,16 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     assert!(setup.get_direct() && setup.get_pending() && setup.get_redo());
     setup.invoke_without_tor(false, true, 1);
     assert!(!setup.get_direct() && !setup.get_pending() && !setup.get_redo());
+    // "Tor is blocked here" outlives the switch
+    app.global::<crate::ui::ConnectionCheck>().set_blocked(true);
+    app.global::<crate::ui::ConnectionCheck>().set_direct_active(true);
+    setup.invoke_without_tor(false, true, 1);
+    assert!(setup.get_pending() && setup.get_bridges() && !setup.get_direct());
+    app.global::<crate::ui::ConnectionCheck>().set_blocked(false);
+    app.global::<crate::ui::ConnectionCheck>().set_direct_active(false);
+    setup.set_pending(false);
+    setup.set_redo(false);
+    setup.set_bridges(false);
     window.set_size(PhysicalSize::new(360, 930));
     crate::keys_tests::paint(&window);
     button(&app, "Connection")?.invoke_accessible_default_action();

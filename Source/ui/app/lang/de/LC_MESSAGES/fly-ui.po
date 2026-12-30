@@ -3694,6 +3694,9 @@ msgstr "Verbindung wird geprüft…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Verbindung eingerichtet: {} · Relays: {} von {}"
 
+msgid "The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."
+msgstr "Die Wallet findet selbst einen Weg zu Tor: ohne Brücken und, wo Tor gesperrt ist, über Brücken für dein Land."
+
 msgid "Do not use Tor"
 msgstr "Tor nicht verwenden"
 

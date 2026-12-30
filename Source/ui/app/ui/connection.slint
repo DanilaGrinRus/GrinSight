@@ -91,7 +91,11 @@ export component LoginConnectionQuestion inherits VerticalLayout {
     if root.first: Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
     if root.first && ConnectionCheck.bridge-notice != "": Muted { text: ConnectionCheck.bridge-notice; wrap: word-wrap; }
     if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
-    if root.first: WaysToCheck {}
+    if root.first && !ConnectionCheck.by-hand && ConnectionCheck.try-all: HorizontalLayout {
+        alignment: start;
+        Btn { kind: BtnKind.text; text: @tr("By hand"); clicked => { ConnectionCheck.by-hand = true; } }
+    }
+    if root.first && (ConnectionCheck.by-hand || !ConnectionCheck.try-all): WaysToCheck {}
     if root.first: HorizontalLayout {
         spacing: 8px;
         Btn { kind: primary; text: @tr("Yes"); enabled: ConnectionCheck.try-any; clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(true); } }

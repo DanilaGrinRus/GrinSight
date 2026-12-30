@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+mod shared_list;
 mod state_dir;
 pub use state_dir::{real_dir, storage};
 pub mod probe;

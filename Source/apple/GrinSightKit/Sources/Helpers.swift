@@ -184,6 +184,13 @@ public enum TorCheck {
         }
     }
 
+    /// Tor works: asks through it for bridges for the day it is blocked, in the
+    /// background and no more than once a day.
+    public static func reserve(_ place: Place, connection: Connection, network: Network) {
+        guard let chain = place.program("--chain") else { return }
+        _ = try? Rules.call("tor.reserve", ["first": .string(place.first), "chain": .string(chain), "status": connection.raw, "network": .string(network.rawValue)])
+    }
+
     public static func skip() { _ = try? Rules.call("tor.skip") }
     public static func stop() { _ = try? Rules.call("tor.stop") }
 

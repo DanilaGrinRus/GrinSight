@@ -93,6 +93,15 @@ impl Stock {
         self.ways.iter().find(|(known, _)| *known == kind).map(|(_, lines)| lines.as_slice()).unwrap_or_default()
     }
 
+    /// An answer that came through Tor without the country being named: the
+    /// service saw the exit of Tor. The bridges are good, its country and order
+    /// are those of another place.
+    pub fn from_elsewhere(mut self) -> Stock {
+        self.country = None;
+        self.ways.sort_by_key(|(kind, _)| Kind::ALL.iter().position(|one| one == kind));
+        self
+    }
+
     /// These bridges, and those of an earlier answer that worked here.
     pub fn with_good_of(mut self, earlier: &Stock, memory: &Memory, now: u64) -> Stock {
         for (kind, lines) in &earlier.ways {
@@ -306,6 +315,13 @@ mod tests {
         memory.note(&[obfs4(1), obfs4(2)], false, DAY);
         assert!(memory.wants_more(&stock, DAY));
         assert!(memory.wants_more(&Stock::default(), DAY));
+    }
+
+    #[test]
+    fn an_answer_through_tor_without_a_country_keeps_the_bridges_only() {
+        let stock = Stock::read("country=de\nway=snowflake\nsnowflake 192.0.2.3:80 A\nway=webtunnel\nwebtunnel 192.0.2.4:443 B\n").from_elsewhere();
+        assert_eq!(stock.country, None);
+        assert_eq!(stock.ways.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), [Kind::WebTunnel, Kind::Snowflake]);
     }
 
     #[test]

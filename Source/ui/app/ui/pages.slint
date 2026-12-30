@@ -1845,7 +1845,14 @@ export component TorSheet inherits Sheet {
         }
         if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
     }
-    tor-ways := Segmented {
+    // The wallet looks for a way by itself; a choice is for one who wants it
+    private property <bool> choosing: ConnectionCheck.by-hand || root.mode != 0 || !ConnectionCheck.managed;
+    if !root.choosing: VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        HorizontalLayout { alignment: start; tor-by-hand := Btn { kind: BtnKind.text; text: @tr("By hand"); clicked => { ConnectionCheck.by-hand = true; } } }
+    }
+    if root.choosing: tor-ways := Segmented {
         Segment {
             row: 0; col: 0; colspan: root.split-ways ? 2 : 1;
             text: @tr("Directly"); wrap-label: true; selected: root.mode == 0; clicked => { root.pick-mode(0); }
@@ -1871,7 +1878,7 @@ export component TorSheet inherits Sheet {
             text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
         }
     }
-    Muted {
+    if root.choosing: Muted {
         font-size: 12px;
         text: root.mode == 0 ? @tr("Directly — the ordinary way")
             : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
@@ -1933,5 +1940,5 @@ export component TorSheet inherits Sheet {
     if ConnectionCheck.failed("sync"): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
+    if root.choosing: Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

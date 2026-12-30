@@ -50,7 +50,11 @@ fn child(parent: &Path, name: &str) -> io::Result<PathBuf> {
 pub fn storage(data_dir: &Path) -> io::Result<(PathBuf, PathBuf)> {
     real_dir(data_dir)?;
     let tor = child(&std::fs::canonicalize(data_dir)?, "tor")?;
-    Ok((child(&tor, "cache")?, child(&tor, "state")?))
+    let (cache, state) = (child(&tor, "cache")?, child(&tor, "state")?);
+    // a list of relays fetched a while ago saves the first start its longest
+    // part; without one Tor fetches its own as always
+    let _ = crate::shared_list::seed(&cache, data_dir);
+    Ok((cache, state))
 }
 
 #[cfg(all(test, unix))]

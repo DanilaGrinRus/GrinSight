@@ -3694,6 +3694,9 @@ msgstr "正在检查连接…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "连接已设置：{} · 中继：{} / {}"
 
+msgid "The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."
+msgstr "钱包会自动寻找连接 Tor 的途径：先不使用网桥；在 Tor 被封锁的地方，则使用适合您所在国家的网桥。"
+
 msgid "Do not use Tor"
 msgstr "不使用 Tor"
 

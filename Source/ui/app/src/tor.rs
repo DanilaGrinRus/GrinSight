@@ -15,6 +15,8 @@ pub(crate) const FILE: &str = "tor-bridges.txt";
 pub(crate) const MAX_FILE: usize = 60_000;
 #[path = "../../../tor-bridges/src/wallet_file.rs"]
 mod wallet_file;
+#[path = "../../../tor-bridges/src/shared_list.rs"]
+pub(crate) mod shared_list;
 pub(crate) use wallet_file::{bridge_lines, built_in, starts_slowly};
 pub(crate) use wallet_file::MAX_LINES;
 use wallet_file::{is_ours, FOUND, looks_like_a_bridge, HEAD, MAX_LINE};
@@ -150,6 +152,21 @@ pub(crate) fn found_text(mode: Mode, lines: &[String]) -> Result<String, OwnErro
 
 /// Whether the wallet chose these bridges itself (see [`found_text`]).
 pub(crate) fn found_by_the_wallet(text: &str) -> bool { text.lines().nth(1).map(str::trim) == Some(FOUND) }
+
+/// The recipe at `path` if its bridges are ones the wallet chose itself. They
+/// are no choice of the owner: when they die, other ways are tried.
+pub(crate) fn found_recipe(path: &Path) -> Option<(Mode, String)> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_FILE as u64 { return None; }
+    let text = std::fs::read_to_string(path).ok()?;
+    if !found_by_the_wallet(&text) { return None; }
+    let lines: Vec<String> = bridge_lines(&text).map(str::to_owned).collect();
+    let mode = read_text(&text).0;
+    Some((mode, found_text(mode, &lines).ok()?))
+}
+
+/// The folder in the cache of a check where the Tor of the node probe lives.
+pub(crate) const NODE: &str = "grin";
 
 /// What a file says: the choice, and the user's own lines when it is
 /// theirs. A file with bridges and no first line of ours is the user's own.

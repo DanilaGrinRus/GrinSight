@@ -543,7 +543,7 @@ impl Targets {
         let seconds = seconds.to_string();
         // Tor keeps its directory between checks of the same way, so a repeat
         // check does not download the whole network list again.
-        let chain_dir = cache.join("grin");
+        let chain_dir = cache.join(tor::NODE);
         let relay_dir = cache.join("nostr");
         if private_dirs(&chain_dir).is_err() || (self.nostr && private_dirs(&relay_dir).is_err()) {
             return Err(ProbeStart);
@@ -668,8 +668,8 @@ impl Check {
         let Some((search, ways)) = self.search.as_mut().filter(|(search, _)| !search.renewed()) else { return };
         search.begun(&Source::Ask, recipe);
         search.renew(&folder);
-        self.remaining.retain(|attempt| attempt.source == Source::Saved);
-        self.remaining.extend(search.attempts(|mode| ticked(*ways, mode)).into_iter().map(|(mode, source)| Attempt::of(mode, source)));
+        let fresh = search.attempts(|mode| ticked(*ways, mode)).into_iter().map(|(mode, source)| Attempt::of(mode, source));
+        self.remaining = bridge_search::rejoin(std::mem::take(&mut self.remaining), |attempt| attempt.source == Source::Saved, fresh);
     }
 
     /// Remembers how the bridges of a finished probe did. A missing network or a
@@ -1371,10 +1371,13 @@ fn ask_webtunnel(chain: &Path, scratch: &Path, route: Option<(Mode, &str)>, coun
             args.push(std::ffi::OsStr::new("90"));
             download_timeout(false)
         };
-        let (ok, out, why) = helper_reply(chain, &args, None, within, cancelled)?;
+        let reply = helper_reply(chain, &args, None, within, cancelled);
+        // the lines may be the owner's own: they do not stay in a folder of the check
+        if route.is_some() { let _ = std::fs::remove_file(&file); }
+        let (ok, out, why) = reply?;
         if !ok { return Err(bridge_failure(&why)); }
         if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
-        bridge_search::keep(&scratch.join("connection-check"), &out, write_private).map_err(|error|
+        bridge_search::keep(&scratch.join("connection-check"), &out, route.is_some() && country.is_none(), write_private).map_err(|error|
             if error.kind() == io::ErrorKind::InvalidData { "no bridges returned" } else { "cannot save bridges" })
     })();
     note_webtunnel(scratch, way, result.as_ref().err().copied().unwrap_or("bridges saved"));
@@ -1386,7 +1389,8 @@ fn ask_webtunnel(chain: &Path, scratch: &Path, route: Option<(Mode, &str)>, coun
 fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> {
     let route = targets.webtunnel_route.as_ref().map(|(mode, text)| (*mode, text.as_ref()));
     if route.is_none() && !targets.allow_bridge_download { return None; }
-    let stock = ask_webtunnel(&targets.chain, &targets.scratch, route, None, cancelled).ok()?;
+    let country = bridge_search::kept(&targets.scratch.join("connection-check")).0.country;
+    let stock = ask_webtunnel(&targets.chain, &targets.scratch, route, country.as_deref(), cancelled).ok()?;
     bridge_search::first_webtunnel(&stock)
 }
 
@@ -1530,7 +1534,10 @@ impl Nip05Ask {
             return Err(tr("Not a name: alice or alice@domain", "Укажите имя в виде alice или alice@domain").to_owned());
         }
         let args = [OsStr::new("nip05"), OsStr::new("-"), self.state.as_os_str(), self.file.as_os_str(), OsStr::new("120")];
-        let (ok, text, why) = helper_reply(&self.chain, &args, Some(name), Duration::from_secs(125), &self.cancelled)
+        let reply = helper_reply(&self.chain, &args, Some(name), Duration::from_secs(125), &self.cancelled);
+        // the lines may be the owner's own: they do not stay here
+        let _ = std::fs::remove_file(&self.file);
+        let (ok, text, why) = reply
             .map_err(|_| tr("The name service did not answer", "Сервис имён не ответил").to_owned())?;
         let key = text.lines().find_map(|line| line.strip_prefix("key=")).map(str::trim);
         match key {
@@ -1612,7 +1619,8 @@ fn fetch_webtunnel_now(app: &App) {
     let weak = app.as_weak();
     let worker = std::thread::Builder::new().name("webtunnel-now".into()).spawn(move || {
         let route = through_tor.as_ref().map(|(mode, recipe)| (*mode, recipe.as_ref()));
-        let result = ask_webtunnel(&chain, &scratch, route, None, &cancelled);
+        let country = bridge_search::kept(&scratch.join("connection-check")).0.country;
+        let result = ask_webtunnel(&chain, &scratch, route, country.as_deref(), &cancelled);
         let _ = weak.upgrade_in_event_loop(move |app| {
             if cancelled.load(Ordering::Acquire) { return; }
             let check = app.global::<ConnectionCheck>();
@@ -1658,7 +1666,8 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     let download_budget = if fetch { download_timeout(targets.webtunnel_route.is_some()) } else { Duration::ZERO };
     let state = tempfile::Builder::new().prefix("grinsight-connect-").tempdir_in(&targets.scratch)?;
     let mode = attempt.mode;
-    let cache = check_cache(&targets.scratch, mode);
+    let claim = bridge_search::Claim::of(&targets.scratch.join("connection-check"), Route::Tor(mode).word());
+    let cache = claim.path().to_path_buf();
     let bridge = state.path().join(tor::FILE);
     std::fs::write(&bridge, bridges.as_bytes())?;
     let (send, reply) = mpsc::sync_channel(1);
@@ -1707,6 +1716,12 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
             }
             Ok(Evidence::default())
         });
+        // the list this Tor fetched serves the other programs; without it they fetch their own
+        if mode == Mode::Direct && result.as_ref().is_ok_and(|evidence| evidence.node) {
+            let _ = tor::shared_list::publish(&cache.join(tor::NODE), &targets.scratch);
+        }
+        // its programs have ended: the folder is free before the answer is heard
+        drop(claim);
         let _ = send.send(result);
     })?;
     Ok(Probe { attempt, climb, early: None, priority_only: false, download_budget, bridges, fetched, began, cancelled, node_ready, first_answers, confirming, reply })
@@ -1737,9 +1752,10 @@ fn launch(check: &mut Check) -> (Option<Probe>, bool) {
         if let Some((search, _)) = &mut check.search {
             search.begun(&attempt.source, bridges.as_ref().unwrap_or(&Arc::from("")));
         }
+        let targets = check.targets.clone();
         let tried = match bridges {
-            Ok(bridges) => start_probe(check.targets.clone(), attempt, bridges),
-            Err(()) => start_probe_with(check.targets.clone(), attempt, Arc::from(""), true),
+            Ok(bridges) => start_probe(targets, attempt, bridges),
+            Err(()) => start_probe_with(targets, attempt, Arc::from(""), true),
         };
         match tried {
             Ok(mut probe) => {
@@ -2143,12 +2159,18 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
             if saved.is_some() { return None; }
             bridge_choice()
         });
+        // Bridges the wallet found itself are no choice of the owner's.
+        let found = if choice.is_none() && saved.is_none() { tor_file().and_then(|path| bridge_search::found(&targets.scratch.join("connection-check"), &path)) } else { None };
         let keep_partial = saved.as_ref().filter(|_| status.using_builtin_fallback()
             && matches!(kind, CheckKind::Setup | CheckKind::Foreground)).map(|(mode, _)| *mode);
         // A private bridge file awaiting its first receipt must not trigger a bare Tor dial.
         let pinned = choice.as_ref().or(bridge.as_ref()).map(|(mode, _)| *mode)
-            .filter(|mode| choice.is_some() || matches!(mode, Mode::WebTunnel | Mode::Own));
-        let search = Search::begin(&targets.scratch.join("connection-check"));
+            .filter(|mode| choice.is_some() || found.is_none() && matches!(mode, Mode::WebTunnel | Mode::Own));
+        let mut search = Search::begin(&targets.scratch.join("connection-check"));
+        // the saved bridges have an attempt of their own
+        if let Some((_, recipe)) = &saved { search.leave_out(recipe); }
+        else if let Some((_, recipe)) = &found { search.leave_out(recipe); }
+        else if let Some(recipe) = bridge.as_ref().and_then(|(mode, lines)| tor::file_text(*mode, lines).ok()) { search.leave_out(&recipe); }
         let mut remaining: VecDeque<Attempt> = if let Some(mode) = pinned {
             let mut single = VecDeque::new();
             if choice.is_some() || (ticked(ways, mode) && (mode == Mode::Own || with(|f| f.tor_program))) {
@@ -2161,6 +2183,11 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
             // `bridge` is what was saved for a wallet without a route in use
             if kind == CheckKind::Recover && status.route != Route::Tor(Mode::Direct) && !(state.watch.from_plain && !blocked) {
                 planned.retain(|attempt| attempt.mode != Mode::Direct);
+            }
+            if let Some((mode, recipe)) = &found {
+                for attempt in planned.iter_mut().filter(|attempt| attempt.source == Source::Saved && attempt.mode == *mode) {
+                    attempt.source = Source::Pool(Arc::from(recipe.as_str()));
+                }
             }
             fly_ui_rules::route::saved_first(planned.into(), |attempt| attempt.mode, Mode::Direct, bridge.as_ref().map(|(mode, _)| *mode)).into()
         };
@@ -3218,6 +3245,7 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
         if let Some(app) = weak.upgrade() {
             let check = app.global::<ConnectionCheck>();
             if check.get_busy() { return; }
+            check.set_by_hand(true);
             let draft = STATE.with(|state| state.borrow().bridge_draft.clone());
             check.set_return_after_bridges(check.get_open());
             check.set_open(false);

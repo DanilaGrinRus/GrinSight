@@ -3155,6 +3155,20 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-details").next().ok_or("details")?.invoke_accessible_default_action();
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("address-before-words.bmp"))?;
+    // the wallet finds its way to Tor by itself; the choice stands behind "By hand"
+    let check = app.global::<ui::ConnectionCheck>();
+    check.set_managed(true);
+    check.set_available(true);
+    check.set_uses_tor(true);
+    app.global::<ui::WordsFirst>().set_due(false);
+    app.set_tor_program(true);
+    for (name, by_hand) in [("tor-by-itself", false), ("tor-by-hand", true)] {
+        check.set_by_hand(by_hand);
+        app.set_sheet(12);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    app.set_sheet(0);
     app.hide()?;
     Ok(())
 }

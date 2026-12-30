@@ -41,6 +41,8 @@ pub(crate) struct Search {
     asked: bool,
     renewed: bool,
     tried: Vec<Arc<str>>,
+    /// The bridges of the saved route, which has an attempt of its own.
+    aside: Option<Arc<str>>,
 }
 
 pub(crate) fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0) }
@@ -77,9 +79,11 @@ pub(crate) fn kept(folder: &Path) -> (Stock, bool) {
 fn memory(folder: &Path) -> Memory { text(&folder.join(MEMORY)).map(|(text, _)| Memory::read(&text)).unwrap_or_default() }
 
 /// Keeps what the service gave, with the earlier bridges that answered here.
-pub(crate) fn keep(folder: &Path, given: &str, write: impl Fn(&Path, &[u8]) -> io::Result<()>) -> io::Result<Stock> {
+/// `elsewhere`: it was asked through Tor without a country.
+pub(crate) fn keep(folder: &Path, given: &str, elsewhere: bool, write: impl Fn(&Path, &[u8]) -> io::Result<()>) -> io::Result<Stock> {
     let given = sound(Stock::read(given));
     if given.ways.is_empty() { return Err(io::ErrorKind::InvalidData.into()); }
+    let given = if elsewhere { given.from_elsewhere() } else { given };
     let stock = given.with_good_of(&kept(folder).0, &memory(folder), now());
     write(&folder.join(STOCK), stock.text().as_bytes())?;
     Ok(stock)
@@ -119,6 +123,59 @@ pub(crate) fn plan(saved: Option<Mode>, blocked: bool, bridges_work: bool, searc
     attempts
 }
 
+/// A Tor folder of the check, held as long as a probe works in it. Tor lets no
+/// second process in, and a probe that was left ends a moment later than the
+/// next one begins: each gets a folder of its own.
+pub(crate) struct Claim(std::path::PathBuf);
+
+static HELD: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+impl Claim {
+    /// The usual folder of a way, or the first free one beside it.
+    pub(crate) fn of(folder: &Path, way: &str) -> Claim {
+        let mut held = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let named = |number: usize| if number == 0 { folder.join(way) } else { folder.join(format!("{way}-{}", number.saturating_add(1))) };
+        let path = (0..=held.len()).map(named).find(|path| !held.contains(path)).unwrap_or_else(|| named(0));
+        held.push(path.clone());
+        Claim(path)
+    }
+
+    pub(crate) fn path(&self) -> &Path { &self.0 }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let mut held = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(at) = held.iter().position(|path| *path == self.0) { held.swap_remove(at); }
+    }
+}
+
+/// The saved bridges at `file` if the wallet found them itself. Versions up to
+/// 0.6.7 left no word about that: theirs are told by the list they were kept in.
+pub(crate) fn found(folder: &Path, file: &Path) -> Option<(Mode, String)> {
+    tor::found_recipe(file).or_else(|| {
+        let (mode, lines) = tor::load(file);
+        let (text, _) = text(&folder.join(EARLIER))?;
+        let earlier = Stock::read(&text);
+        let lines: Vec<String> = tor::bridge_lines(&lines).map(str::to_owned).collect();
+        (mode == Mode::WebTunnel && !lines.is_empty() && lines.iter().all(|line| earlier.lines(Kind::WebTunnel).contains(line)))
+            .then(|| tor::found_text(mode, &lines).ok()).flatten().map(|recipe| (mode, recipe))
+    })
+}
+
+/// The attempts left after an answer: `fresh` ones in place of those the search
+/// chose before. The saved route keeps its side, first or last.
+pub(crate) fn rejoin<T>(left: impl IntoIterator<Item = T>, saved: impl Fn(&T) -> bool, fresh: impl IntoIterator<Item = T>) -> std::collections::VecDeque<T> {
+    let mut before = true;
+    let (mut first, mut last) = (std::collections::VecDeque::new(), Vec::new());
+    for one in left {
+        if !saved(&one) { before = false; } else if before { first.push_back(one); } else { last.push(one); }
+    }
+    first.extend(fresh);
+    first.extend(last);
+    first
+}
+
 /// The best WebTunnel bridges of an answer, as the recipe tried at once.
 pub(crate) fn first_webtunnel(stock: &Stock) -> Option<String> {
     let (_, lines) = rounds(stock, &Memory::default(), |_| Vec::new(), now()).into_iter().find(|(kind, _)| *kind == Kind::WebTunnel)?;
@@ -146,6 +203,9 @@ impl Search {
         if !recipe.is_empty() { self.tried.push(recipe.clone()); }
     }
 
+    /// The saved route is tried by itself: its bridges are not tried again.
+    pub(crate) fn leave_out(&mut self, recipe: &str) { self.aside = Some(Arc::from(recipe)); }
+
     /// Whether nothing was begun yet but the first way.
     pub(crate) fn opening(&self) -> bool { self.tried.len() < 2 }
 
@@ -168,7 +228,7 @@ impl Search {
 
     /// Whether every bridge of a recipe was tried in this search.
     fn already(&self, recipe: &str) -> bool {
-        tor::bridge_lines(recipe).all(|line| self.tried.iter().any(|tried| tor::bridge_lines(tried).any(|one| one == line)))
+        tor::bridge_lines(recipe).all(|line| self.tried.iter().chain(&self.aside).any(|tried| tor::bridge_lines(tried).any(|one| one == line)))
     }
 }
 
@@ -201,7 +261,7 @@ mod tests {
         let folder = tempfile::tempdir()?;
         let mut search = Search::begin(folder.path());
         let first: Arc<str> = tor::found_text(Mode::WebTunnel, &[WEB.into()]).unwrap_or_default().into();
-        keep(folder.path(), &format!("country=by\nway=snowflake\nsnowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://b.example/\nway=webtunnel\n{WEB}\nway=obfs4\n{OBFS4}\n"), save)?;
+        keep(folder.path(), &format!("country=by\nway=snowflake\nsnowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://b.example/\nway=webtunnel\n{WEB}\nway=obfs4\n{OBFS4}\n"), false, save)?;
         search.begun(&Source::Ask, &first);
         search.renew(folder.path());
         let attempts = search.attempts(|_| true);
@@ -217,14 +277,14 @@ mod tests {
     #[test]
     fn what_answered_is_first_next_time_and_stays_when_the_service_gives_others() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
-        keep(folder.path(), &format!("way=obfs4\n{OBFS4}\n"), save)?;
+        keep(folder.path(), &format!("way=obfs4\n{OBFS4}\n"), false, save)?;
         note(folder.path(), &format!("# GrinSight: obfs4\n{OBFS4}\n"), true, save);
-        let stock = keep(folder.path(), &format!("way=webtunnel\n{WEB}\n"), save)?;
+        let stock = keep(folder.path(), &format!("way=webtunnel\n{WEB}\n"), false, save)?;
         assert_eq!(stock.lines(Kind::Obfs4), [OBFS4]);
         let last = Search::begin(folder.path()).attempts(|mode| mode == Mode::Obfs4);
         assert!(matches!(last.first(), Some((_, Source::Pool(recipe))) if tor::bridge_lines(recipe).next() == Some(OBFS4)));
         // an answer without a bridge leaves what is kept
-        assert!(keep(folder.path(), "country=ru\n", save).is_err());
+        assert!(keep(folder.path(), "country=ru\n", false, save).is_err());
         assert_eq!(kept(folder.path()).0, stock);
         Ok(())
     }
@@ -233,13 +293,60 @@ mod tests {
     fn a_list_of_public_bridges_alone_does_not_stop_the_asking_and_a_bad_line_spoils_no_pair() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
         // the list of the wallet's site: one line lacks its fingerprint
-        let stock = keep(folder.path(), &format!("way=obfs4\nobfs4 192.0.2.9:443 cert=x\n{OBFS4}\n"), save)?;
+        let stock = keep(folder.path(), &format!("way=obfs4\nobfs4 192.0.2.9:443 cert=x\n{OBFS4}\n"), false, save)?;
         assert_eq!(stock.lines(Kind::Obfs4), [OBFS4]);
         assert!(wants_more(folder.path()));
         let attempts = Search::begin(folder.path()).attempts(|_| true);
         assert_eq!(attempts.iter().position(|(_, source)| *source == Source::Ask), Some(1), "beside the first way, not before it");
         assert!(matches!(attempts.first(), Some((Mode::Obfs4, Source::Pool(recipe))) if recipe.contains(OBFS4)));
         Ok(())
+    }
+
+    #[test]
+    fn the_saved_bridges_are_tried_once_and_keep_their_place() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut search = Search::begin(folder.path());
+        search.leave_out(&tor::file_text(Mode::Obfs4, "").unwrap_or_default());
+        assert!(search.opening(), "nothing has begun by that");
+        let planned = plan(Some(Mode::Obfs4), true, true, &search, |_| true);
+        assert_eq!(planned.first(), Some(&(Mode::Obfs4, Source::Saved)));
+        assert_eq!(modes(&planned).iter().filter(|mode| **mode == Mode::Obfs4).count(), 1);
+        // an answer of the service changes nothing about where the saved route stands
+        let saved = |one: &&str| one.starts_with('s');
+        assert_eq!(rejoin(["s1", "a", "b"], saved, ["x"]), ["s1", "x"]);
+        assert_eq!(rejoin(["a", "b", "s1"], saved, ["x"]), ["x", "s1"]);
+        Ok(())
+    }
+
+    #[test]
+    fn bridges_the_wallet_found_are_not_the_owners_choice() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let file = folder.path().join("tor-bridges.txt");
+        assert_eq!(tor::found_recipe(&file), None);
+        let recipe = tor::found_text(Mode::WebTunnel, &[WEB.into()]).unwrap_or_default();
+        std::fs::write(&file, &recipe)?;
+        assert_eq!(tor::found_recipe(&file), Some((Mode::WebTunnel, recipe)));
+        // the same lines pasted by the owner
+        std::fs::write(&file, tor::file_text(Mode::WebTunnel, WEB).unwrap_or_default())?;
+        assert_eq!(found(folder.path(), &file), None);
+        // saved by 0.6.7, which had fetched them itself
+        std::fs::write(folder.path().join(EARLIER), format!("{WEB}\ncountry=ru\n"))?;
+        assert!(matches!(found(folder.path(), &file), Some((Mode::WebTunnel, _))));
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_is_held_until_its_probe_has_ended() {
+        let folder = Path::new("a-folder-of-this-test");
+        let (first, second) = (Claim::of(folder, "obfs4"), Claim::of(folder, "obfs4"));
+        assert_eq!(first.path(), folder.join("obfs4"));
+        assert_eq!(second.path(), folder.join("obfs4-2"));
+        assert_eq!(Claim::of(folder, "tor").path(), folder.join("tor"));
+        // a probe that was left and has not ended, and one beside it
+        assert_eq!(Claim::of(folder, "obfs4").path(), folder.join("obfs4-3"));
+        drop(first);
+        assert_eq!(Claim::of(folder, "obfs4").path(), folder.join("obfs4"));
+        drop(second);
     }
 
     #[test]
@@ -252,6 +359,129 @@ mod tests {
         let (stock, fresh) = kept(folder.path());
         assert_eq!((stock.lines(Kind::WebTunnel), fresh), (&[WEB.to_owned()][..], false));
         assert_eq!(modes(&Search::begin(folder.path()).attempts(|_| true)).first(), Some(&Mode::WebTunnel));
+        Ok(())
+    }
+
+    // Trials of whole searches (T7): countries as the service answered for them
+    // on 30.12.2026, with one thing after another blocked. The bridges are made up.
+    const COUNTRIES: [(&str, &[Kind], Mode); 7] = [
+        ("cn", &[Kind::WebTunnel, Kind::Snowflake, Kind::Obfs4], Mode::WebTunnel),
+        ("ir", &[Kind::WebTunnel, Kind::Snowflake, Kind::Obfs4], Mode::WebTunnel),
+        ("ru", &[Kind::Snowflake, Kind::WebTunnel, Kind::Obfs4], Mode::WebTunnel),
+        ("by", &[Kind::Snowflake, Kind::WebTunnel], Mode::WebTunnel),
+        ("tm", &[Kind::Snowflake, Kind::Obfs4, Kind::Meek], Mode::Obfs4),
+        ("mm", &[Kind::WebTunnel, Kind::Obfs4, Kind::Snowflake], Mode::WebTunnel),
+        ("eg", &[Kind::Obfs4, Kind::Snowflake], Mode::Obfs4),
+    ];
+
+    fn given(kind: Kind) -> String {
+        match kind {
+            Kind::WebTunnel => WEB.into(),
+            Kind::Obfs4 => OBFS4.into(),
+            Kind::Snowflake => "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://b.example/".into(),
+            Kind::Meek => "meek_lite 192.0.2.20:80 316E643333645F6D79216558614D3931657A5F5F url=https://c.example/ front=www.example.org".into(),
+        }
+    }
+
+    /// What is open in a trial.
+    struct World<'a> { bare: bool, service: Option<(&'a str, &'a [Kind])>, bridge: &'a dyn Fn(&str) -> bool }
+
+    /// One search as the windows make it, one way after another: the way that
+    /// was found and every way that was tried.
+    fn search_in(world: &World, folder: &Path) -> io::Result<(Option<Mode>, Vec<Mode>)> {
+        let mut search = Search::begin(folder);
+        let mut left: std::collections::VecDeque<_> = plan(None, false, true, &search, |_| true).into();
+        let (mut tried, mut lines) = (Vec::new(), Vec::new());
+        while let Some((mode, source)) = left.pop_front() {
+            tried.push(mode);
+            let recipe: Arc<str> = match &source {
+                Source::Saved => {
+                    assert_eq!(mode, Mode::Direct);
+                    if world.bare { return Ok((Some(mode), tried)); }
+                    continue;
+                }
+                Source::Pool(recipe) => recipe.clone(),
+                Source::Ask => {
+                    let answer = world.service.map(|(country, ways)| ways.iter().fold(format!("country={country}\n"), |text, kind| text + &format!("way={}\n{}\n", kind.word(), given(*kind))));
+                    let recipe: Arc<str> = answer.map(|answer| keep(folder, &answer, false, save)).transpose()?.as_ref().and_then(first_webtunnel).unwrap_or_default().into();
+                    search.begun(&source, &recipe);
+                    search.renew(folder);
+                    left.retain(|(_, source)| *source == Source::Saved);
+                    left.extend(search.attempts(|_| true));
+                    recipe
+                }
+            };
+            if source != Source::Ask { search.begun(&source, &recipe); }
+            for line in tor::bridge_lines(&recipe) {
+                assert!(!lines.contains(&line.to_owned()), "tried twice: {line}");
+                lines.push(line.to_owned());
+            }
+            let worked = tor::bridge_lines(&recipe).any(|line| (world.bridge)(line));
+            note(folder, &recipe, worked, save);
+            if worked { return Ok((Some(mode), tried)); }
+        }
+        Ok((None, tried))
+    }
+
+    #[test]
+    fn every_country_comes_through_with_the_bridges_of_the_service() -> io::Result<()> {
+        for (country, ways, best) in COUNTRIES {
+            let folder = tempfile::tempdir()?;
+            // bare Tor and every built-in bridge are blocked
+            let open = |line: &str| Kind::ALL.iter().any(|kind| given(*kind) == line);
+            let world = World { bare: false, service: Some((country, ways)), bridge: &open };
+            let (found, tried) = search_in(&world, folder.path())?;
+            assert_eq!(found, Some(best), "{country}");
+            assert!(tried.len() <= 3, "{country}: {tried:?}");
+            assert_eq!(kept(folder.path()).0.country.as_deref(), Some(country));
+            // the next search goes there at once, though the service is blocked now
+            let world = World { bare: false, service: None, bridge: &open };
+            let (found, tried) = search_in(&world, folder.path())?;
+            assert_eq!((found, tried.len()), (Some(best), 2), "{country}: bare Tor, then what answered");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_one_way_open_is_found_wherever_it_is() -> io::Result<()> {
+        for (country, ways, _) in COUNTRIES {
+            // one bridge of the service alone, the slow ones too
+            for only in ways {
+                let folder = tempfile::tempdir()?;
+                let open = |line: &str| given(*only) == line;
+                let (found, _) = search_in(&World { bare: false, service: Some((country, ways)), bridge: &open }, folder.path())?;
+                assert_eq!(found, Some(mode(*only)), "{country}");
+            }
+        }
+        // the service is blocked: a single built-in bridge, the last of its list too
+        for kind in [Kind::Obfs4, Kind::Snowflake, Kind::Meek] {
+            for line in tor::built_in(kind.word()) {
+                let folder = tempfile::tempdir()?;
+                let open = |one: &str| one == line;
+                let (found, _) = search_in(&World { bare: false, service: None, bridge: &open }, folder.path())?;
+                assert_eq!(found, Some(mode(kind)), "{line}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn with_everything_blocked_the_search_ends_and_forgets_no_bridge() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let (country, ways, _) = COUNTRIES[0];
+        for turn in 0..5 {
+            let (found, tried) = search_in(&World { bare: false, service: (turn == 0).then_some((country, ways)), bridge: &|_| false }, folder.path())?;
+            assert_eq!(found, None);
+            assert!(tried.len() <= 16, "{tried:?}");
+            assert_eq!(tried.iter().filter(|mode| **mode == Mode::Direct).count(), 1, "bare Tor has one chance and is never fallen back to");
+        }
+        // silent five times running, and still tried on the day it opens
+        let open = |line: &str| line == OBFS4;
+        let (found, _) = search_in(&World { bare: false, service: None, bridge: &open }, folder.path())?;
+        assert_eq!(found, Some(Mode::Obfs4));
+        // where Tor is open nothing of this is touched
+        let (found, tried) = search_in(&World { bare: true, service: None, bridge: &|_| false }, folder.path())?;
+        assert_eq!((found, tried), (Some(Mode::Direct), vec![Mode::Direct]));
         Ok(())
     }
 }

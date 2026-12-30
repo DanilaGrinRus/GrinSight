@@ -733,7 +733,7 @@ fn the_bridges_the_service_gives_join_a_search_that_is_under_way() -> TestResult
     check.search = Some((Search::default(), [true, true, true, true, false]));
     check.probing.as_mut().checked()?.attempt = Attempt::of(Mode::WebTunnel, Source::Ask);
     // the first answer names no WebTunnel bridge at all
-    bridge_search::keep(&folder, &format!("country=tm\nway=obfs4\n{given}\n"), write_private).checked()?;
+    bridge_search::keep(&folder, &format!("country=tm\nway=obfs4\n{given}\n"), false, write_private).checked()?;
     check.replan(&Arc::from(""));
     let first = check.remaining.front().checked()?;
     assert!(first.mode == Mode::Obfs4 && matches!(&first.source, Source::Pool(recipe) if recipe.contains(given)));

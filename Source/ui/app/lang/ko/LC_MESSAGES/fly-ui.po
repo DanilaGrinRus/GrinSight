@@ -3694,6 +3694,9 @@ msgstr "연결 확인 중…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "연결 설정 완료: {} · 릴레이: {} / {}"
 
+msgid "The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."
+msgstr "지갑이 Tor로 가는 길을 스스로 찾습니다. 브리지 없이 연결하고, Tor가 차단된 곳에서는 해당 국가에 맞는 브리지를 사용합니다."
+
 msgid "Do not use Tor"
 msgstr "Tor 사용 안 함"
 
