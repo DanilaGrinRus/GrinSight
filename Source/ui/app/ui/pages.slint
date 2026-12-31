@@ -507,7 +507,8 @@ export component ChatBox inherits VerticalLayout {
             alignment: end;
             horizontal-stretch: 0;
             Btn {
-                kind: primary;
+                // beside the page of the wallet, whose main action is another
+                kind: primary; cell: false;
                 size: L;
                 busy: root.busy;
                 text: @tr("Send");
@@ -1518,7 +1519,6 @@ export component SecuritySheet inherits Sheet {
         }
     }
     row-spacing: 6px;
-    close-icon: true;
     HorizontalLayout {
         spacing: 6px;
         password-section := Btn {

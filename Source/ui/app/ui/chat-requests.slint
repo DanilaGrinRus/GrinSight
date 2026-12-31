@@ -52,7 +52,6 @@ export component ChatRequestsSheet inherits Sheet {
     property <string> expanded;
     title: ChatRequests.editing-limit ? @tr("Request limit") : ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
     can-close: !ChatRequests.busy;
-    close-icon: true;
     close => { ChatRequests.dismiss(); }
 
     if ChatRequests.failed: Muted {

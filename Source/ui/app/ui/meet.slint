@@ -113,7 +113,6 @@ export component MeetSheet inherits Sheet {
         : Meet.view == 3 ? @tr("Show your screen") : Meet.view == 4 ? @tr("Which of them is your person?") : @tr("Share your contact");
     card-width: 460px;
     can-close: !Meet.busy;
-    close-icon: true;
     close => { Meet.dismiss(); }
     footer-label: Meet.view == 1 ? @tr("Done") : root.link-ready ? (Device.phone ? @tr("Share") : Meet.copied ? @tr("Copied") : @tr("Copy the link")) : "";
     footer-enabled: !Meet.busy && (Meet.view != 1 || ChatRequests.valid-sender(root.name));

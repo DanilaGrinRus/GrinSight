@@ -1570,7 +1570,7 @@ component BoardMine inherits VerticalLayout {
 
 component PublishBtn inherits Btn {
     text: Marketplace.people ? @tr("Publish my contact") : @tr("New listing");
-    leading-icon: Icons.plus; kind: BtnKind.primary; size: S;
+    leading-icon: Icons.plus; kind: BtnKind.primary; size: S; cell: true;
     enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
     clicked => {
         Marketplace.publish-state = ""; Marketplace.publication-token = "";
@@ -1865,7 +1865,7 @@ component BoardIconPicker inherits VerticalLayout {
             width: 44px;
             height: 44px;
             says: BoardWords.icon-label(item);
-            cell: false;
+            framed: true;
             border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.frame;
             background: item == root.symbol ? Theme.soft : Theme.card;
             clicked => { root.symbol = item; root.expanded = false; }

@@ -16,13 +16,12 @@ type Key = (String, u32, u32, u32);
 thread_local! {
     // Every row of a list shows the same few icons.
     static KEPT: RefCell<HashMap<Key, Image>> = RefCell::default();
-    static CELLS: RefCell<HashMap<([u32; 4], bool), Image>> = RefCell::default();
+    static CELLS: RefCell<HashMap<[u32; 4], Image>> = RefCell::default();
 }
 
 pub(crate) fn wire(glyphs: &crate::ui::Glyphs) {
     glyphs.on_picture(|outline, view, side, line| picture(&outline, view, side, line));
-    glyphs.on_cell(|width, height, tip, line| cell(width, height, tip, line, false));
-    glyphs.on_cell_side(|width, height, tip, up| cell(width, height, tip, up, true));
+    glyphs.on_cell(|width, height, tip, line| cell(width, height, tip, line));
     glyphs.set_ready(true);
 }
 
@@ -45,12 +44,12 @@ fn picture(outline: &str, view: f32, side: f32, line: f32) -> Image {
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
-fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
+fn cell(width: f32, height: f32, tip: f32, line: f32) -> Image {
     if !(width >= 1. && height >= 1. && tip >= 0. && line >= 0. && line < height) {
         return Image::default();
     }
     let (wide, high) = ((width.round() as u32).min(MAX_WIDTH), (height.round() as u32).min(MAX_SIDE));
-    let key = ([wide, high, tip.to_bits(), line.to_bits()], side);
+    let key = [wide, high, tip.to_bits(), line.to_bits()];
     CELLS.with_borrow_mut(|kept| {
         if let Some(image) = kept.get(&key) {
             return image.clone();
@@ -62,7 +61,7 @@ fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
         if kept.len() >= MAX_CELLS || kept.values().map(bytes).fold(0, usize::saturating_add) >= MAX_CELL_BYTES {
             kept.clear();
         }
-        let image = Image::from_rgba8(if side { draw_side(wide, high, tip, line) } else { draw_cell(wide, high, tip, line) });
+        let image = Image::from_rgba8(draw_cell(wide, high, tip, line));
         kept.insert(key, image.clone());
         image
     })
@@ -70,12 +69,9 @@ fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
 
 /// How far from a corner its rounding begins, at most.
 const SOFT: f32 = 5.;
-/// How much of the line is left at the lower edge: the light falls from above.
-const LIT: f32 = 0.45;
 
 /// Six corners, a point at each side, each a little rounded. A line lies wholly
-/// inside the shape and fades downwards.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a share of a byte
+/// inside the shape.
 fn draw_cell(wide: u32, high: u32, tip: f32, line: f32) -> SharedPixelBuffer<Rgba8Pixel> {
     let (w, h) = (wide as f32, high as f32);
     let (tip, d) = (tip.min(w / 2.), line / 2.);
@@ -96,25 +92,7 @@ fn draw_cell(wide: u32, high: u32, tip: f32, line: f32) -> SharedPixelBuffer<Rgb
     }
     path.push('Z');
     let style: Style = if line > 0. { Stroke::new(line).into() } else { Fill::NonZero.into() };
-    let (mut alpha, _) = Mask::new(path.as_str()).style(style).size(wide, high).render();
-    if line > 0. {
-        for (row, y) in alpha.chunks_mut(wide as usize).zip(0u16..) {
-            let left = 1. - (1. - LIT) * f32::from(y) / h;
-            for a in row { *a = (f32::from(*a) * left) as u8; }
-        }
-    }
-    white(wide, high, alpha)
-}
-
-/// The cell drawn downwards by `up` pixels, without what the face covers.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
-fn draw_side(wide: u32, high: u32, tip: f32, up: f32) -> SharedPixelBuffer<Rgba8Pixel> {
-    let up = (up.round() as u32).min(high.saturating_sub(1));
-    let face = draw_cell(wide, high.saturating_sub(up), tip, 0.);
-    let covered = |x: u32, y: u32| face.as_slice().get(y.saturating_mul(wide).saturating_add(x) as usize).map_or(0, |pixel| pixel.a);
-    let alpha = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y)))
-        .map(|(x, y)| (y.saturating_sub(up)..y).map(|above| covered(x, above)).max().unwrap_or(0).saturating_sub(covered(x, y)))
-        .collect();
+    let (alpha, _) = Mask::new(path.as_str()).style(style).size(wide, high).render();
     white(wide, high, alpha)
 }
 
@@ -189,22 +167,13 @@ mod tests {
             for (x, y) in [(0, 0), (right, 0), (0, bottom), (right, bottom)] { assert_eq!(at(&full, x, y), 0); }
             for (x, y) in [(2, middle), (right - 2, middle), (wide as usize / 2, 0), (wide as usize / 2, bottom)] { assert!(at(&full, x, y) > 200, "{wide} {x} {y}"); }
             let edge = draw_cell(wide, high, high as f32 * 0.2887, 2.);
-            // the line is brightest above and still seen below
-            let (above, below) = (at(&edge, wide as usize / 2, 0), at(&edge, wide as usize / 2, bottom));
-            assert!(above > 200 && (90..160).contains(&below), "{above} {below}");
+            assert!(at(&edge, wide as usize / 2, 0) > 200 && at(&edge, wide as usize / 2, bottom) > 200);
             assert_eq!(at(&edge, wide as usize / 2, middle), 0);
             assert!(at(&edge, 2, middle) > 80 && at(&edge, right - 2, middle) > 80);
         }
         for (w, h, tip, line) in [(0., 44., 12., 0.), (44., 0., 12., 0.), (f32::NAN, 44., 12., 1.), (90., 44., f32::NAN, 1.), (90., 44., 12., 44.)] {
-            assert_eq!(cell(w, h, tip, line, false).size().width, 0);
-            assert_eq!(cell(w, h, tip, line, true).size().width, 0);
+            assert_eq!(cell(w, h, tip, line).size().width, 0);
         }
-        // the side is seen under the face only
-        let side = draw_side(200, 44, 12., 3.);
-        assert_eq!((side.width(), side.height()), (200, 44));
-        for y in 0..41 { assert_eq!(at(&side, 100, y), 0, "{y}"); }
-        for y in 41..44 { assert!(at(&side, 100, y) > 200, "{y}"); }
-        for x in [0, 199] { assert_eq!(at(&side, x, 0), 0); }
     }
 
     #[test]

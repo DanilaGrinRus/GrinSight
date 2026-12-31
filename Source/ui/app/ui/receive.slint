@@ -172,7 +172,6 @@ export component ReceiveSheet inherits Sheet {
     function anyone() { root.tab = 2; InvoiceFor.name = ""; root.standard = false; root.who = ""; }
     title-icon: Icons.incoming-payment;
     title: root.tab == 2 && InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
-    close-icon: true;
     row-spacing: 14px;
     function create() {
         if root.busy { return; }

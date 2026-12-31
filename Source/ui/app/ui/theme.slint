@@ -99,7 +99,8 @@ export global Theme {
     out property <color> chosen-edge: root.light ? transparent : root.accent.with-alpha(0.35);
     out property <color> button-edge: root.light ? transparent : root.line-strong;
     out property <color> button-fill: root.light ? root.warmth : transparent;
-    out property <color> button-raised: root.light ? root.warmth : root.card;
+    // a button that is not the main one: a shade off what it lies on, without a frame
+    out property <color> button-quiet: root.light ? root.warmth : root.card.mix(root.text, 0.88);
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
     out property <color> disabled-fg: root.palette.disabled;
@@ -107,7 +108,6 @@ export global Theme {
     // The main button has a fill, words and an edge of its own.
     out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
     out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
-    out property <color> fill-edge: transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
         : root.aurora
@@ -174,14 +174,6 @@ export global Theme {
     out property <color> swatch-edge: root.light ? #0b2f4040 : #ffffff36;
     out property <bool> has-header-shine: root.aurora;
     out property <brush> header-shine: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
-    out property <brush> press-depth: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f400d 14%, #0b2f4005 100%)
-        : @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%);
-    out property <brush> gloss-bright: root.light ? transparent
-        : @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 93%, #00000062 100%);
-    out property <brush> gloss: root.light ? transparent
-        : @linear-gradient(180deg, #ffffff36 0%, #ffffff16 5%, #ffffff08 87%, #00000042 100%);
-    out property <brush> gloss-hover: root.light ? #0b2f400d
-        : @linear-gradient(180deg, #ffffff4c 0%, #ffffff20 5%, #ffffff08 87%, #00000042 100%);
     out property <brush> switch-groove: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f4005 20%, #0b2f4000 100%)
         : @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
     out property <brush> knob: @linear-gradient(180deg, #ffffff, #d2d9e1);
@@ -558,7 +550,6 @@ export global Glyphs {
     pure callback cell(float, float, float, float) -> image;
     // the side of a cell that stands up: what is seen of it under the face. Width, height
     // of both together, depth of the points, how far the cell stands up
-    pure callback cell-side(float, float, float, float) -> image;
 }
 
 // O75: finding a contact by a part of its name, as the program compares

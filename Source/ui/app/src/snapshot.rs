@@ -1816,7 +1816,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
-        theme.set_tint(ui::Tint::Aurora);
+        theme.set_tint(if std::env::var_os("GRINSIGHT_REVIEW_DAY").is_some() { ui::Tint::Day } else { ui::Tint::Aurora });
         app.global::<ui::Welcome>().set_open(false);
         app.global::<ui::Settings>().set_first_steps_hidden(true);
         app.set_wallet_name(tr("Main", "Основной").into());

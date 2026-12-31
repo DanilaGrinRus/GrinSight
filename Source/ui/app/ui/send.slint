@@ -312,7 +312,6 @@ export component SendSheet inherits Sheet {
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
     title-icon: Icons.outgoing-payment;
-    close-icon: true;
     // "back" undoes the last thing on the screen: the open list, then a step
     back-navigates: !root.busy && !root.retrying && (root.picker-open || (root.stepped && root.step > 1));
     go-back => { if root.picker-open { root.close-picker(); } else { root.step -= 1; } }

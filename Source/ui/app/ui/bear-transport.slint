@@ -94,7 +94,6 @@ export component TorMenu inherits Sheet {
     private property <bool> confirm;
     title: root.on ? "Tor" : @tr("Turn Tor on");
     card-width: 412px;
-    close-icon: true;
     if !root.confirm: VerticalLayout {
         spacing: 9px;
         if ConnectionCheck.available: auto-connect := Btn {

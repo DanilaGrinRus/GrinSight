@@ -55,7 +55,6 @@ export component WordsFirstSheet inherits Sheet {
     title: WordsFirst.step == 2 ? @tr("Check your copy") : @tr("First write down your words");
     card-width: 560px;
     can-close: !WordsFirst.busy;
-    close-icon: true;
     footer-label: WordsFirst.step == 0 ? @tr("Show the words") : WordsFirst.step == 1 ? @tr("I wrote them down") : "";
     footer-enabled: !WordsFirst.busy && (WordsFirst.step != 0 || root.password != "");
     footer-busy: WordsFirst.busy && WordsFirst.step == 0;

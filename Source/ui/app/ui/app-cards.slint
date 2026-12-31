@@ -854,7 +854,6 @@ export component ContactsSheet inherits Sheet {
     property <string> addresses;
     property <string> search;
     title: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length);
-    close-icon: true;
     card-width: 620px;
     private property <bool> slim: Device.phone || root.width < 540px;
     private property <bool> working: root.busy || root.book-busy;

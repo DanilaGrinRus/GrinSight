@@ -258,7 +258,7 @@ export component AddressBookWindow inherits Window {
                         }
                         accepted => { if !root.goblin-busy && root.goblin-query != "" { root.goblin-find(root.goblin-query); } }
                     }
-                    VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
+                    VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; cell: false; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
                 }
                 if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; }
                 if root.goblin-note != "": Text { text: (root.goblin-note-warn ? Theme.caution : "") + root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }

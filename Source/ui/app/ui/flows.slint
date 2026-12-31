@@ -538,7 +538,6 @@ export component SheetHeader inherits Rectangle {
     in property <string> help-title;
     in property <string> help-text;
     in property <bool> can-close;
-    in property <bool> close-icon;
     callback go-back();
     callback close();
     height: heading-row.y + heading-row.height + 14px;
@@ -601,8 +600,6 @@ export component SheetHeader inherits Rectangle {
             clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
         }
         dismiss := SheetTool {
-            border-color: root.close-icon || self.highlighted ? Theme.frame-strong : transparent;
-            paint: self.highlighted ? Theme.soft : root.close-icon ? Theme.button-raised : transparent;
             sign: Icons.close;
             says: @tr("Close");
             enabled: root.can-close;
@@ -680,7 +677,6 @@ export component Sheet inherits Rectangle {
     in property <bool> full-page;
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
-    in property <bool> close-icon;
     // An explanation behind a «?» by the cross, in a window of its own
     in property <string> help-title;
     in property <string> help-text;
@@ -746,7 +742,6 @@ export component Sheet inherits Rectangle {
             help-title: root.help-title;
             help-text: root.help-text;
             can-close: root.can-close;
-            close-icon: root.close-icon;
             go-back => { root.go-back(); }
             close => { root.close(); }
         }

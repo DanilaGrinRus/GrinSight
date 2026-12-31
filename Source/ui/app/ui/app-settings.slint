@@ -392,7 +392,6 @@ export component SettingsSheet inherits Sheet {
     back-navigates: root.back-label != "";
     go-back => { root.page = SimplePage.list; }
     row-spacing: 10px;
-    close-icon: true;
 
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
     GridLayout {

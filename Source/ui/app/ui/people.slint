@@ -478,7 +478,7 @@ export component PeoplePage inherits Rectangle {
                 spacing: 6px;
                 Btn { text: @tr("New group"); elide-label: true; enabled: !root.creating;
                     clicked => { root.new-group(); } }
-                Btn { text: @tr("Add contact"); elide-label: true; kind: primary; clicked => { root.open(6); } }
+                Btn { text: @tr("Add contact"); elide-label: true; kind: primary; cell: false; clicked => { root.open(6); } }
             }
             if root.compact && Glaux.available: MailEntry {}
         }
@@ -679,7 +679,7 @@ export component PeoplePage inherits Rectangle {
                                 Muted { text: r.npub; wrap: char-wrap; }
                                 if r.address != "": Muted { text: r.address; wrap: char-wrap; }
                                 Text { text: r.message; color: Theme.text; wrap: word-wrap; }
-                                Btn { text: @tr("Accept"); kind: primary; enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("accept", r.token); } }
+                                Btn { text: @tr("Accept"); kind: primary; cell: false; enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("accept", r.token); } }
                                 Btn { text: @tr("Decline"); enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("decline", r.token); } }
                                 Btn { text: @tr("Block sender"); enabled: ChatRequests.ready && !ChatRequests.busy; clicked => { root.act("block", r.token); } }
                             }

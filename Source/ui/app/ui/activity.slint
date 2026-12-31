@@ -276,7 +276,6 @@ export component ActivityJournal inherits Sheet {
     title: Activity.open == 0 ? @tr("Address book") : Activity.open == 1 ? @tr("Contacts")
         : Activity.open == 2 ? @tr("Listings") : @tr("Events");
     card-width: 520px;
-    close-icon: true;
     close => { Activity.open = -1; }
     if Activity.open >= 3: HorizontalLayout {
         spacing: 8px;

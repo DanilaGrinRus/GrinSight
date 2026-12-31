@@ -542,7 +542,6 @@ component ExchangeExplanation inherits Card {
 export component ExchangeExplanationSheet inherits Sheet {
     title: @tr("How it works");
     card-width: 560px;
-    close-icon: true;
     close => { Marketplace.explain-open = false; }
     ExchangeExplanation {}
 }
@@ -561,7 +560,6 @@ component AccountLink inherits Btn {
 export component ExchangeRegisterSheet inherits Sheet {
     title: @tr("Make an OrkoSwap account");
     card-width: 460px;
-    close-icon: true;
     close => { Marketplace.register-open = false; }
     private property <bool> copied;
     private property <string> site: Marketplace.registration-direct ? Marketplace.exchange-web-site : Marketplace.exchange-site;
@@ -625,7 +623,6 @@ component NetworkOption inherits Btn {
 export component DepositAddressSheet inherits Sheet {
     title: @tr("Deposit address");
     card-width: 460px;
-    close-icon: true;
     close => { Marketplace.close-address(); }
     private property <string> asset: Marketplace.address-asset;
     private property <string> network: Marketplace.address-network;
@@ -1304,7 +1301,6 @@ export component ExchangeLoginSheet inherits Sheet {
 }
 
 component MarketTab inherits Segment {
-    raised: false;
     border-radius: 0px;
     border-width: 0px;
     background: root.hovered ? Theme.soft : transparent;
@@ -1489,7 +1485,8 @@ component ExchangeCalculator inherits Card {
                 : root.buying ? @tr("Order: buy {} GRIN at {} {}", root.sweep.order-qty, root.sweep.order-price, root.quote.asset)
                 : @tr("Order: sell {} GRIN at {} {}", root.sweep.order-qty, root.sweep.order-price, root.quote.asset);
             wrap-label: true;
-            kind: primary;
+            // the order beside it is the main thing of the page
+            kind: primary; cell: false;
             enabled: root.counted && root.sweep.order-price != "" && Marketplace.ask-waiting == "";
             clicked => { root.ordered(root.sweep.order-price, root.sweep.order-qty); }
         }
@@ -1736,17 +1733,17 @@ export component ExchangePanel inherits Card {
         if Marketplace.exchange-enabled && Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
             Btn {
-                text: @tr("Add funds");
+                text: @tr("Add funds"); inset: 6px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.funding-at(1); }
             }
             Btn {
-                text: @tr("Withdraw funds");
+                text: @tr("Withdraw funds"); inset: 6px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.funding-at(2); }
             }
             Btn {
-                text: @tr("Trade");
+                text: @tr("Trade"); inset: 6px;
                 kind: BtnKind.primary;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.exchange-at(0); }
@@ -1769,7 +1766,6 @@ export component ExchangeSheet inherits Sheet {
     title-picture: 32px / 1phx <= 40 ? @image-url("../images/orkoswap-32.png") : @image-url("../images/orkoswap-96.png");
     card-width: 1240px;
     full-page: true;
-    close-icon: true;
     close => { Marketplace.exchange-open = false; }
     private property <bool> wide: !Device.phone && root.width >= 840px;
     // On phones: 0 ticket, 1 market, 2 account activity.

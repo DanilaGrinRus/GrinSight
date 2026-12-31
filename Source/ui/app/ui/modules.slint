@@ -105,7 +105,6 @@ export component ModulesWindow inherits Rectangle {
             inset: Device.phone ? 14px : 18px;
             title: Marketplace.modules-shown == 2 ? @tr("Exchange service") : @tr("Board");
             can-close: true;
-            close-icon: true;
             close => { Marketplace.modules-open = false; }
         }
         VerticalLayout {
