@@ -78,6 +78,11 @@ pub(crate) struct OutputRec {
     /// Written only when it is so: earlier versions read all other journals.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returned: bool,
+    /// Read in a block before the chain was begun anew at a later starting
+    /// point: its height is the block it came in, and this the block it was
+    /// spent in, or 0. For the history; no evidence of where it is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recalled: Option<u64>,
 }
 
 /// The search for the wallet's outputs that are older than its blocks
@@ -225,6 +230,11 @@ pub(crate) struct SendRec {
     /// height is one by which the operation was in it.
     #[serde(default)]
     pub by_search: bool,
+    /// The block its kernel was read in, from before the chain was begun anew
+    /// at a later starting point. No evidence by itself: once the search has
+    /// shown that its inputs are gone, it says which payment took them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<u64>,
     /// Cancelled while locked after a detected rollback: the reserve was
     /// released at the user's word, but the journal that was lost may have
     /// held a signature of this payment. It is not called cancelled.
@@ -291,6 +301,11 @@ pub(crate) struct DraftRec {
     /// takes its commitment's place in the live index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound_spent: Option<u64>,
+    /// The block its money was read in, from before the chain was begun anew at
+    /// a later starting point. Money that is spent since is not found by the
+    /// search of unspent outputs, and it came all the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<u64>,
     /// For an invoice we issued: the I1 handed out.
     #[serde(default)]
     pub invoice: Option<Vec<u8>>,
@@ -494,6 +509,11 @@ pub(crate) enum Event {
         /// what lies `R_SETTLED` below stays, not `R_UNDO`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deep: bool,
+        /// With `settled` and without `deep`: payments that lay `R_SEEN` below
+        /// the position left behind are remembered as seen there. Absent in
+        /// journals written before that, which are read as they were written.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recall: bool,
     },
     ResetLegacyChainEvidence,
     /// Switch an existing journal to reversible archive conflict observations.

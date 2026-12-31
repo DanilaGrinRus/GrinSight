@@ -237,15 +237,6 @@ impl HistoryCache {
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
         }
-        // The cached position is useful, but an old block or expiry is not
-        // evidence after a failed read or a conflicting selection.
-        if !view.history_loaded || view.history_at_tip != Some(true)
-            || view.sync.state.as_deref() != Some("at_tip") || view.sync.selected_height != view.history_tip
-        {
-            for row in &mut view.received {
-                if row.receipt != Receipt::Manual { row.receipt = Receipt::Unknown; }
-            }
-        }
     }
 }
 

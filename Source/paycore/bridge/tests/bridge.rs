@@ -619,6 +619,11 @@ fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: Kerne
     *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
     assert_ne!(status.get("state").and_then(Value::as_str), Some("confirmed"));
+    let shown = rpc(&mut a, "paycore.history", json!({}))?.checked()?;
+    // a cancelled draft may be listed too, in the order of random ids
+    let shown = shown.get("sends").and_then(Value::as_array).checked()?.iter().find(|row| row.get("op") == Some(&json!(op_field))).checked()?;
+    assert_eq!((shown.get("proved_height"), shown.get("proved_bound")), (Some(&json!(17)), Some(&json!(false))),
+        "what was proved is still shown");
     assert!(next_payment(&mut a)?.is_err(), "without a current history it is contested again");
     if spare {
         // COIN-3: R_UNDO blocks later the core counts it as dead. Only the
@@ -652,6 +657,49 @@ fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: Kerne
         assert_eq!(state(&mut a)?, "contested", "not said to have failed");
         assert!(next_payment(&mut a)?.is_err(), "it may have been paid");
     }
+    Ok(())
+}
+
+/// A new block does not make a received payment uncertain, and nothing
+/// becomes received before the block is checked.
+#[test]
+fn a_new_block_keeps_what_was_received_and_grants_nothing_new() -> TestResult {
+    let (mut a, mut b, mut chain) = pair()?;
+    let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p.get("slate")}))?.checked()?;
+    let fin = rpc(&mut a, "paycore.send.finalize", json!({"op": p.get("op"), "slate": s2.get("slate")}))?.checked()?;
+    let tx = unhex(fin.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&tx, &mut [&mut a, &mut b])?;
+    // the status to act on, whether it is shown as received, and the block of the payment
+    let told = |w: &mut Wallet| -> TestResult<(Value, Value, Value)> {
+        let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+        let row = history.pointer("/incoming/0").checked()?;
+        Ok((row["status"].clone(), row["settled"].clone(), row["kernel_height"].clone()))
+    };
+    let at = json!(b.b.core().tip_height());
+    chain.empty(1, &mut [&mut a, &mut b])?;
+    assert_eq!(told(&mut b)?, (json!("preliminary"), json!(false), at.clone()), "two of three");
+    // the third block: read, but not yet known to be the tip the network has chosen
+    let (height, _) = b.b.core().tip().checked()?;
+    let next = height.saturating_add(1);
+    *b.selected.borrow_mut() = Some((next, [0x31; 32]));
+    b.b.core_mut().chain_advance(&Advance { height: next, hash: [0x32; 32], ..Advance::default() }).checked()?;
+    assert_eq!(told(&mut b)?, (json!("preliminary"), json!(false), at.clone()), "nothing is granted before the check");
+    *b.selected.borrow_mut() = Some((next, [0x32; 32]));
+    assert_eq!(told(&mut b)?, (json!("confirmed"), json!(true), at.clone()));
+    // the fourth is on its way, and the fifth, and then the tip is not known at all
+    for selected in [Some((next + 1, [0x33; 32])), Some((next + 2, [0x34; 32])), None] {
+        *b.selected.borrow_mut() = selected;
+        assert_eq!(told(&mut b)?, (json!("preliminary"), json!(true), at.clone()), "{selected:?}");
+    }
+    // another number of confirmations is judged by the same block
+    rpc(&mut b, "paycore.settings.confirmations", json!({"count": 4}))?.checked()?;
+    assert_eq!(told(&mut b)?.1, json!(false));
+    rpc(&mut b, "paycore.settings.confirmations", json!({"count": 3}))?.checked()?;
+    // the block of the payment itself is undone: that is no longer received
+    b.b.core_mut().chain_rollback(at.as_u64().checked()?.saturating_sub(1)).checked()?;
+    let (_, settled, kernel) = told(&mut b)?;
+    assert_eq!((settled, kernel), (json!(false), Value::Null));
     Ok(())
 }
 
@@ -852,6 +900,7 @@ fn payments_through_json_only() -> TestResult {
     let row = history.pointer("/incoming/0").checked()?;
     assert_eq!(row["status_rule"], "S2");
     assert_eq!(row["status"], "preliminary");
+    assert_eq!(row["settled"], true, "it was received at the last checked block, and is shown so");
     *b.selected.borrow_mut() = Some(applied);
     assert_eq!((*rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?.get("state").checked()?), "at_tip");
 

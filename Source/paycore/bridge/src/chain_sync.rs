@@ -81,9 +81,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         // query is answered from the feed's verified active archive.
                         // Keep the old state until that archive is actually available.
                         self.awaiting_chain_anchor = true;
+                        self.vouched = self.vouched.map(|by| by.min(to));
                     } else {
                         self.core.chain_rollback(to)?;
-                        self.kernel_history.clear();
+                        self.kernel_history.rolled_back(to);
+                        self.vouched = self.vouched.map(|by| by.min(to));
                         rolled_back = rolled_back.saturating_add(1);
                     }
                 }
@@ -95,6 +97,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(Step::Reanchor(tip) | Step::ReanchorForked(tip)) => {
                     if left_branch {
                         self.core.chain_reanchor_forked(tip.height, tip.hash)?;
+                        self.vouched = None;
                     } else {
                         self.core.chain_reanchor(tip.height, tip.hash)?;
                     }
@@ -207,6 +210,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         }
         self.at_tip = at_tip && self.chain_sync_tail.is_none();
+        let state = self.wallet_basis().state;
+        self.vouched_height(state);
         // At the top of the chain with the search over the wallet knows which
         // standard keys m/0/0/n its words were given: from here on new
         // outputs take them (a wallet of 0.5.2B, a restore, a rollback).

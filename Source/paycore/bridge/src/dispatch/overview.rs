@@ -114,6 +114,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_history(&mut self) -> Result<Value, Fail> {
         let basis = self.wallet_basis();
         let history_is_current = self.history_is_current(basis.state);
+        // `settled`, `proved_height` and `uncovered_before` are for showing:
+        // what was so when the wallet last stood at the tip. Whoever acts on a
+        // payment goes by `status` and `state`, which are of this moment.
+        let vouched = self.vouched_height(basis.state);
+        let settled_at = |height: u64| vouched.and_then(|by| by.checked_sub(height)).is_some_and(|above| above.saturating_add(1) >= basis.k_conf);
         let outgoing = self.core.sends_with_reservations();
         let replacements = self.core.active_replacements();
         let sends: Vec<Value> = outgoing
@@ -123,11 +128,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let excess = self.core.send_kernel_excess(&op);
                 let historical = (history_is_current && observed.is_none())
                     .then(|| self.kernel_history.evidence(&op)).flatten();
+                let proved = observed.is_none().then(|| self.kernel_history.evidence(&op)).flatten();
                 let (accepted, rejected, unknown) = if st == SendStatus::Finalized {
                     self.core.broadcast_attempts(&op).unwrap_or_default()
                 } else {
                     (0, 0, 0)
                 };
+                let seen = self.core.send_seen_at(&op).filter(|_| proved.is_none());
                 let mut row = json!({
                     "op": hex(&op),
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
@@ -152,6 +159,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "kernel_history_bytes": self.kernel_history.consent(&op),
                     "kernel_history_reading": self.kernel_history.working(&op),
                     "kernel_history_uncovered": history_is_current && observed.is_none() && self.kernel_history.uncovered(&op),
+                    "settled": observed.or(proved.map(|e| e.height)).or(seen).is_some_and(settled_at),
+                    "seen_height": seen,
+                    "proved_height": proved.map(|e| e.height),
+                    "proved_bound": proved.is_some_and(|e| !e.exact),
+                    "uncovered_before": observed.is_none() && self.kernel_history.uncovered(&op),
                     // the payment's own number: an incoming payment
                     // with the same one is this wallet paying itself (K196)
                     "slate_id": self.core.send_slate_id(&op).map(|id| hex(&id)),
@@ -187,6 +199,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 json!({
                     "status": evidence.as_ref().map(|o| o.status),
                     "status_rule": evidence.as_ref().and_then(|o| o.status_rule).map(|r| format!("{r:?}")),
+                    "settled": vouched.is_some_and(|by| self.core.incoming_settled_by(&id, by, basis.k_conf))
+                        || self.core.incoming_seen_at(&id).is_some_and(settled_at),
+                    "seen_height": self.core.incoming_seen_at(&id),
                     "slate_id": hex(&id),
                     "request_id": self.core.incoming_request_id(&id).map(|req| hex(&req)),
                     "amount": value.to_string(),
@@ -229,6 +244,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "amount": o.value.to_string(),
                     "height": o.height,
                     "by_search": o.old,
+                    "settled": settled_at(o.height),
                     "coinbase": o.coinbase,
                     "spent_height": o.spent,
                     "automatic": o.automatic,

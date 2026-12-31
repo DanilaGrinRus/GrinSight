@@ -106,7 +106,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
         let pending_post = matches!(action, OpRef::Signed { waiting: true, .. });
         // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
-        let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now, detailed) };
+        let way = if own_one || tor_failed || (history_catching_up && !row.settled) { None } else { payment_steps::outgoing(row, now, detailed) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested" | "stopped"));
         add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
@@ -376,6 +376,44 @@ fn reserve_stays_with_its_operation_and_disappears_on_release() -> Result<(), Bo
     view.sends = vec![other, SendRow { state: "cancelled".into(), reserved: Some(0), ..held }];
     show(&app, &mut flow, &view, 0, 0, false);
     assert_eq!(reserve("a"), Some(String::new()));
+    Ok(())
+}
+
+/// The owner's complaint of 31.12.2026: with every new block the payments of
+/// long ago turned "preliminary" and back.
+#[test]
+fn a_block_on_its_way_in_changes_no_line_of_a_settled_payment() -> Result<(), Box<dyn std::error::Error>> {
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    let mut flow = Flow::default();
+    // the same wallet at the tip, and a moment later with a block to check
+    let snapshot = |at_tip: bool| {
+        let (status, rule) = if at_tip { ("confirmed", "S8") } else { ("preliminary", "S2") };
+        let (state, proof) = if at_tip { ("confirmed", json!(17)) } else { ("finalized", Value::Null) };
+        View {
+            incoming: vec![
+                IncomingRow::read(&json!({"slate_id":"in", "amount":"4", "kernel_height":90, "status":status, "status_rule":rule, "settled":true, "reply_kept":true})),
+                // its own block passed while the wallet was away
+                IncomingRow::read(&json!({"slate_id":"late", "amount":"5", "found_by_height":80, "found_settled":at_tip, "status":"not_confirmed", "settled":true})),
+            ],
+            sends: vec![
+                SendRow::read(&json!({"op":"old", "slate_id":"1", "amount":"6", "fee":"1", "signed":true, "state":state, "kernel_height":proof,
+                    "kernel_from_history":at_tip, "proved_height":17, "settled":true})),
+                SendRow::read(&json!({"op":"new", "slate_id":"2", "amount":"7", "fee":"1", "signed":true, "state":"confirmed", "kernel_height":95, "settled":true})),
+            ],
+            found: vec![FoundRow::read(&json!({"commit":"c", "amount":"8", "height":70, "settled":true, "automatic":true}))],
+            history_tip: Some(120), k_conf: 10, ..View::default()
+        }
+    };
+    show(&app, &mut flow, &snapshot(true), 0, 1_700_000_000, false);
+    let (all, latest) = (app.get_all_ops(), app.get_ops());
+    assert_eq!(all.row_count(), 5);
+    assert!(all.iter().filter(|line| line.incoming).all(|line| line.tone == shade(fly_ui_rules::payment::Tone::Good)));
+    for catching_up in [false, true] {
+        show(&app, &mut flow, &snapshot(false), 0, 1_700_000_000, catching_up);
+        for (was, is) in all.iter().zip(app.get_all_ops().iter()) { assert_eq!(is, was, "catching up: {catching_up}"); }
+        assert!(all == app.get_all_ops() && latest == app.get_ops(), "nothing is drawn anew");
+    }
     Ok(())
 }
 

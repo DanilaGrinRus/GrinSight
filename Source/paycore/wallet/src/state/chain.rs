@@ -6,6 +6,18 @@ use super::*;
 /// Not a height: the record of a coin from before the chain was begun anew.
 pub(super) const GONE: u64 = 0;
 
+/// How deep a payment has to lie when the chain is begun anew to be
+/// remembered as seen. The last few blocks before a program was closed are the
+/// ones that another branch may have replaced since.
+const R_SEEN: u64 = 10;
+
+impl OutputRec {
+    /// The block it was spent in, as far as one is known.
+    pub(crate) fn spent_in(&self) -> Option<u64> {
+        if self.spent == Some(GONE) { self.recalled } else { self.spent }.filter(|height| *height != GONE)
+    }
+}
+
 impl SendRec {
     /// The evidence that it was dead is gone. That it was stays known.
     pub(super) fn revive(&mut self) {
@@ -34,7 +46,7 @@ impl State {
 
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
-    pub(super) fn discard_chain_evidence(&mut self, remember: bool, keep_settled: Option<u64>) {
+    pub(super) fn discard_chain_evidence(&mut self, remember: bool, keep_settled: Option<u64>, recall: bool) {
         // Where a coin stands on another chain is not known, only that it was
         // spent once. `GONE` keeps that and shows nothing: should the coin
         // appear at another place, it has come back. An event of an earlier
@@ -48,19 +60,33 @@ impl State {
         // deeper than a wallet can undo.
         let tip = self.tip.as_ref().map_or(0, |(height, _)| *height);
         let settled = |height: u64| keep_settled.is_some_and(|depth| tip.saturating_sub(height) >= depth);
+        // What lies less deep is asked for again. That it was seen in a block is
+        // kept beside it: what the search of unspent outputs cannot show, a
+        // payment whose money has moved on since, is known by that alone.
+        let seen = |kernel: Option<u64>, before: Option<u64>| if recall {
+            kernel.filter(|height| tip.saturating_sub(*height) >= R_SEEN).or(before)
+        } else { None };
         for o in self.outputs.values().filter(|o| o.bound && settled(o.height)) {
             Self::retain_bound_spend(&mut self.drafts, o, o.spent);
         }
-        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some() || settled(o.height)));
+        for o in self.outputs.values_mut() {
+            o.recalled = match o.spent {
+                _ if !recall => None,
+                Some(GONE) => o.recalled,
+                spent => (o.height != GONE && tip.saturating_sub(o.height) >= R_SEEN).then_some(spent.unwrap_or(GONE)),
+            };
+        }
+        self.outputs.retain(|_, o| remember && (o.returned || o.spent.is_some() || o.recalled.is_some() || settled(o.height)));
         for o in self.outputs.values_mut() {
             o.spent = Some(GONE);
             o.bound = false;
-            o.old = false;
+            o.old &= o.recalled.is_some();
         }
         for s in self.sends.values_mut() {
             if s.kernel_height.is_some_and(settled) {
                 continue;
             }
+            s.seen_at = seen(s.kernel_height.filter(|_| !s.by_search), s.seen_at);
             s.kernel_height = None;
             s.by_search = false;
             s.binding_interrupted = true;
@@ -69,6 +95,7 @@ impl State {
             s.revive();
         }
         for d in self.drafts.values_mut().filter(|d| !d.kernel_height.is_some_and(settled)) {
+            d.seen_at = seen(d.kernel_height.filter(|_| d.bound), d.seen_at);
             d.kernel_height = None;
             d.bound = false;
             d.bound_spent = None;
@@ -88,7 +115,7 @@ impl State {
     /// Such a coin from a copy. Nothing of it is shown.
     pub(crate) fn remember_spent(&mut self, commit: Vec<u8>, key_id: Vec<u8>, value: u64, pos: u64, returned: bool) {
         self.outputs.insert(hex(&commit), OutputRec {
-            commit, key_id, value, coinbase: false, height: GONE, pos, bound: false, spent: Some(GONE), old: false, returned,
+            commit, key_id, value, coinbase: false, height: GONE, pos, bound: false, spent: Some(GONE), old: false, returned, recalled: None,
         });
     }
 
@@ -171,7 +198,13 @@ impl State {
                 Self::retain_bound_spend(&mut self.drafts, previous, previous.spent.or(Some(at_height)));
             }
             // The archive attests this instance by `before`; its creation
-            // height and its association with a local draft are unknown.
+            // height and its association with a local draft are unknown, unless
+            // the wallet read this very one in a block before.
+            let came = self.outputs.get(&key).filter(|o| o.recalled.is_some() && !o.old && o.pos == f.pos
+                && o.key_id == f.key_id && o.value == f.value && o.height <= before).map(|o| o.height);
+            // a payment that stayed confirmed has its money back in its own block
+            let bound = came.is_some() && self.drafts.values().any(|d| d.bound && d.kernel_height == came
+                && d.commit == f.commit && d.key_id == f.key_id && d.value == f.value);
             self.outputs.insert(
                 key,
                 OutputRec {
@@ -179,12 +212,13 @@ impl State {
                     key_id: f.key_id.clone(),
                     value: f.value,
                     coinbase: f.coinbase,
-                    height: before,
+                    height: came.unwrap_or(before),
                     pos: f.pos,
-                    bound: false,
+                    bound,
                     spent: None,
-                    old: true,
+                    old: came.is_none(),
                     returned,
+                    recalled: None,
                 },
             );
             search.found = search.found.saturating_add(1);
@@ -236,8 +270,18 @@ impl State {
             }
         }
         // an operation in flight that counted on one of them is contested
+        // The coins of every payment that is known to have taken its own.
+        let taken: Vec<(OpId, Vec<Vec<u8>>)> = self.sends.values()
+            .filter(|s| !s.cancelled && s.fin.is_some() && s.seen_at.is_none()
+                && (s.kernel_height.is_some() || s.change.as_ref().is_some_and(|(_, _, c)| seen.contains(&hex(c)))))
+            .map(|s| (s.op, s.inputs.clone())).collect();
         let mut undo = self.undo.last_mut().filter(|u| self.archive_conflict_undo && u.height == at_height);
         for (id, s) in &mut self.sends {
+            // A coin of it is there, or another payment took one: it was on a branch that is gone.
+            if s.seen_at.is_some() && s.inputs.iter().any(|i| self.outputs.get(&hex(i)).is_some_and(|o| o.spent.is_none())
+                || taken.iter().any(|(op, coins)| *op != s.op && coins.contains(i))) {
+                s.seen_at = None;
+            }
             if self.archive_instances && s.fin.is_some()
                 && s.change.as_ref().is_some_and(|(_, _, c)| seen.contains(&hex(c)))
             {
@@ -255,8 +299,19 @@ impl State {
                     continue;
                 }
                 if Self::in_flight(s) && s.conflict_height.is_none() {
-                    s.kernel_height = Some(search.ceiling);
+                    s.kernel_height = Some(s.seen_at.unwrap_or(search.ceiling));
                     s.by_search = true;
+                }
+            }
+            // Its kernel was read in a block, and every coin it took is gone:
+            // it took them. Without change nothing else on the chain says so.
+            if let Some(seen) = s.seen_at.filter(|_| Self::in_flight(s) && s.fin.is_some() && (s.conflict_height.is_none() || s.conflict_from_archive)) {
+                if s.inputs.iter().all(|i| self.outputs.get(&hex(i)).is_none_or(|o| o.spent.is_some())) {
+                    s.conflict_height = None;
+                    s.conflict_from_archive = false;
+                    s.kernel_height = Some(seen);
+                    s.by_search = true;
+                    continue;
                 }
             }
             if !Self::in_flight(s) || s.conflict_height.is_some() {
@@ -274,6 +329,18 @@ impl State {
                     u.archive_conflicts.push(id.clone());
                 }
             }
+        }
+        // Money that was read in a block and is not unspent now has moved on. What
+        // is still where it was is the money of that payment.
+        for d in self.drafts.values_mut().filter(|d| d.kernel_height.is_none() && !d.abandoned && !d.key_reused) {
+            let Some(seen) = d.seen_at else { continue };
+            match self.outputs.get_mut(&hex(&d.commit)).filter(|o| o.spent.is_none()) {
+                None => d.bound_spent = Some(seen),
+                Some(o) if o.height == seen && o.key_id == d.key_id && o.value == d.value => o.bound = true,
+                Some(_) => continue,
+            }
+            d.kernel_height = Some(seen);
+            d.bound = true;
         }
         if let Some(search) = self.old.as_mut() {
             search.gone = search.gone.saturating_add(u64::try_from(gone.len()).unwrap_or(u64::MAX));
@@ -379,6 +446,7 @@ impl State {
                     old: false,
                     // a reorganisation takes the record back before this
                     returned: self.outputs.get(&key).is_some_and(|previous| previous.returned || previous.pos != f.pos),
+                    recalled: None,
                 },
             );
             u.created.push(key);
@@ -413,6 +481,7 @@ impl State {
                 {
                     s.conflict_height = Some(height);
                     s.conflict_from_archive = false;
+                    s.seen_at = None;
                     u.conflicts.push(skey.clone());
                 }
             }
@@ -464,6 +533,20 @@ impl State {
             if draft.bound_spent.is_some_and(|height| height > to) {
                 draft.bound_spent = None;
             }
+            if draft.seen_at.is_some_and(|height| height > to) {
+                if draft.kernel_height == draft.seen_at {
+                    draft.kernel_height = None;
+                    draft.bound = false;
+                }
+                draft.seen_at = None;
+            }
+        }
+        for send in self.sends.values_mut().filter(|send| send.seen_at.is_some_and(|height| height > to)) {
+            if send.by_search && send.kernel_height == send.seen_at {
+                send.kernel_height = None;
+                send.by_search = false;
+            }
+            send.seen_at = None;
         }
         self.v_deltas.retain(|(h, _)| *h <= to);
         let mut recheck_archive = false;

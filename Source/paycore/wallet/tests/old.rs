@@ -1772,6 +1772,150 @@ fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
     Ok(())
 }
 
+/// The same for payments of the last hours, which are looked at again. One came
+/// and was spent, by a payment that left no change: the search of unspent outputs
+/// can show neither. The wallet had read both in blocks, and says so again. A
+/// payment to the till must not turn unpaid, and nothing keeps the next one back.
+#[test]
+fn recent_payments_without_a_trace_stay_confirmed_over_a_new_starting_point() -> TestResult {
+    for (above, known) in [(12u64, true), (3, false)] {
+        let (mut world, _) = followed()?;
+        let (sim, sim_b) = (Sim::new(), Sim::new());
+        let mut a = create(&sim, 1)?;
+        let mut b = create(&sim_b, 2)?;
+        for c in [&mut a, &mut b] {
+            c.chain_reanchor(0, [0; 32]).checked()?;
+            world.feed(c)?;
+        }
+        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+        let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+        let fin = a.send_finalize(&p.op, &s2).checked()?;
+        world.mine_tx(&fin.tx)?;
+        world.empty(2)?;
+        for c in [&mut a, &mut b] { world.feed(c)?; }
+        // everything it has, with nothing left for a change
+        let (coins, amount, _) = b.collect_plan(None, 100).checked()?;
+        let next = b.send_prepare_chosen(amount, 0, coins, false, None, None).checked()?;
+        assert!(b.balance().spendable == 0, "all of it goes");
+        let reply = a.receive_draft(&next.s1, Some(1_000)).checked()?;
+        let done = b.send_finalize(&next.op, &reply).checked()?;
+        world.mine_tx(&done.tx)?;
+        world.empty(above)?;
+        for c in [&mut a, &mut b] { world.feed(c)?; }
+        let (sent, came) = (b.send_kernel_height(&next.op), b.incoming_kernel_height(&id));
+        assert!(sent.is_some() && came.is_some());
+        world.empty(5)?;
+        let tip = world.height;
+        b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+        // while the search runs the evidence is gone, and what was seen can be shown
+        assert_eq!((b.send_kernel_height(&next.op), b.incoming_kernel_height(&id)), (None, None));
+        assert_eq!(b.send_seen_at(&next.op), sent.filter(|_| known));
+        world.search(&mut b, tip)?;
+        assert_eq!((b.send_seen_at(&next.op), b.incoming_seen_at(&id)), (None, None));
+        if !known {
+            // the last few blocks may have been replaced since: its kernel is asked for, as before
+            assert_eq!(b.send_status(&next.op), Some(SendStatus::Contested));
+            continue;
+        }
+        assert_eq!((b.send_kernel_height(&next.op), b.incoming_kernel_height(&id)), (sent, came), "said as before");
+        assert!(!b.send_kernel_height_bound(&next.op), "the very block");
+        assert_eq!(b.send_status(&next.op), Some(SendStatus::Confirmed));
+        assert_eq!(b.incoming_row(&id, ChainState::AtTip, 10), Some(Row::S8));
+        // a search the owner asks for says the same
+        b.old_search_start().checked()?;
+        world.search(&mut b, tip)?;
+        assert_eq!((b.send_kernel_height(&next.op), b.incoming_kernel_height(&id)), (sent, came));
+        // and so does the journal
+        drop(b);
+        let b = open(&sim_b, 2)?;
+        assert_eq!((b.send_kernel_height(&next.op), b.incoming_kernel_height(&id)), (sent, came));
+        assert!(b.balance().reserved == 0, "nothing is held back");
+    }
+    Ok(())
+}
+
+/// Money that came hours ago and is still there: received in its own block, as
+/// before, not "found by a search" and not in doubt. And the money of an
+/// unattended receipt keeps its line, spent or not.
+#[test]
+fn a_recent_unspent_receipt_keeps_its_block_over_a_new_starting_point() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(12)?;
+    world.feed(&mut b)?;
+    let came = b.incoming_kernel_height(&id);
+    let lines = |c: &C| c.unrecorded_outputs().iter().map(|o| (o.commit.clone(), o.value, o.height, o.old)).collect::<Vec<_>>();
+    let found = lines(&b);
+    assert!(came.is_some());
+    world.empty(5)?;
+    let tip = world.height;
+    b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    let deep = |rows: &[(Vec<u8>, u64, u64, bool)]| rows.iter().filter(|row| row.2 <= tip.saturating_sub(17)).cloned().collect::<Vec<_>>();
+    assert_eq!((b.incoming_seen_at(&id), deep(&lines(&b))), (came, deep(&found)), "nothing leaves the history while the search runs");
+    assert_eq!(b.balance().spendable, 0, "and nothing of it can be spent on that word");
+    world.search(&mut b, tip)?;
+    assert_eq!((b.incoming_kernel_height(&id), b.incoming_found_by(&id)), (came, None));
+    assert_eq!(b.incoming_row(&id, ChainState::AtTip, 10), Some(Row::S8));
+    assert_eq!(deep(&lines(&b)), deep(&found));
+    assert_eq!(held(&b), world.holds(2)?);
+    Ok(())
+}
+
+/// A payment that was seen in a block, and whose coins are there after all, is not
+/// remembered any longer: were another payment to take them, both would be confirmed.
+#[test]
+fn a_payment_that_was_seen_is_forgotten_when_its_coins_are_there() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let (coins, amount, _) = a.collect_plan(None, 100).checked()?;
+    let first = a.send_prepare_chosen(amount, 0, coins.clone(), false, None, None).checked()?;
+    let reply = b.receive_draft(&first.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&first.op, &reply).checked()?;
+    // the wallet reads it on a branch the chain layer never tells it was left
+    let excess = fin.excess;
+    let at = a.tip_height().checked()?;
+    for height in at + 1..=at + 15 {
+        let mut block = fly_paycore_wallet::Advance { height, hash: [0x77; 32], ..Default::default() };
+        if height == at + 1 {
+            coins.iter().for_each(|c| block.push_input(c));
+            block.push_kernel(&excess);
+        }
+        a.chain_advance(&block).checked()?;
+    }
+    assert_eq!(a.send_status(&first.op), Some(SendStatus::Confirmed));
+    world.empty(20)?;
+    let tip = world.height;
+    a.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert_eq!(a.send_seen_at(&first.op), Some(at + 1));
+    world.search(&mut a, tip)?;
+    assert_ne!(a.send_status(&first.op), Some(SendStatus::Confirmed), "its coins are there");
+    // now it is mined for good elsewhere in the chain by nobody, and the next anchor says nothing of it
+    world.empty(5)?;
+    world.feed(&mut a)?;
+    let tip = world.height;
+    a.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert_eq!(a.send_seen_at(&first.op), None);
+    Ok(())
+}
+
 /// The chain layer follows a change of branch up to twice as deep as a wallet can
 /// undo. A payment mined only on the branch that was left is not confirmed by it,
 /// whichever way the wallet is told to begin anew.

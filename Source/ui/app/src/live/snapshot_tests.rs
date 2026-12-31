@@ -852,7 +852,7 @@ fn auto_reply_needs_current_output_evidence_and_keeps_its_time_across_reorg() {
         assert!(pending.warn && !pending.confirmed);
         assert_ne!(pending.text, confirmed.text);
     }
-    let restored = payment(Receipt::Observed { height: 91, by_search: true }, Some(100));
+    let restored = payment(Receipt::Observed { height: 91, by_search: true, settled: false, checked: true }, Some(100));
     assert!(restored.confirmed && !restored.warn);
     assert_ne!(restored.state, confirmed.state, "a recovery height is an upper bound");
     let mut cache = None;
@@ -864,7 +864,27 @@ fn auto_reply_needs_current_output_evidence_and_keeps_its_time_across_reorg() {
     assert_eq!(view.received.first().map(|r| r.receipt), Some(found));
     let mut stale = View::default();
     HistoryCache::update(&mut cache, &mut stale);
-    assert_eq!(stale.received.first().map(|r| r.receipt), Some(Receipt::Unknown));
+    assert_eq!(stale.received.first().map(|r| r.receipt), Some(found), "one reading that failed says nothing against it");
+}
+
+/// A block on its way in, or a chain to catch up with: what had come stays, and nothing new is said to have come.
+#[test]
+fn an_automatic_receipt_keeps_its_words_while_a_block_is_checked() {
+    let said = |state: &str, height: u64, settled: bool, catching_up: bool| {
+        let receipt = Receipt::read(&json!({"slate_id":"s", "auto":true, (state):"observed", "output_height":height, "by_search":false, "settled":settled}));
+        let row = ReceivedRow { from: "alice".into(), slate_id: "s".into(), value: 250_000_000, at: 88, receipt };
+        let mut rows = Default::default();
+        received_plaques(&mut rows, &[row], &[], Some(100), 10, catching_up, 200);
+        rows.get("alice").and_then(|list| list.first()).cloned().unwrap_or_default()
+    };
+    let at_tip = said("auto_state", 91, true, false);
+    assert!(at_tip.confirmed);
+    for catching_up in [false, true] {
+        assert_eq!(said("auto_last", 91, true, catching_up), at_tip);
+        assert!(!said("auto_last", 91, false, catching_up).confirmed, "deep enough, but nobody has checked it yet");
+    }
+    let waiting = |name: &str| Receipt::read(&json!({"slate_id":"s", "auto":true, (name):"waiting"}));
+    assert_eq!(waiting("auto_last"), waiting("auto_state"));
 }
 
 /// O75: a payment to the contact stands among the messages by its time,

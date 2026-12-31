@@ -47,6 +47,9 @@ pub struct SendRow {
     pub kernel_history_bytes: Option<u64>,
     /// That history is being read.
     pub kernel_history_reading: bool,
+    /// Deep enough in the chain when the wallet last stood at the tip: a block
+    /// on its way in, or a chain to catch up with, does not change that.
+    pub settled: bool,
     /// Part of that history cannot be had.
     pub kernel_history_uncovered: bool,
     /// The wallet signed it and keeps the final text.
@@ -81,7 +84,27 @@ pub struct SendRow {
 
 impl SendRow {
     /// Reads one entry of `sends`.
+    ///
+    /// The wallet judges a payment only at the tip. Between two blocks it gives
+    /// what it had found before under names of its own, and that is shown.
     pub fn read(send: &Value) -> Self {
+        let mut row = Self::told(send);
+        row.kernel_history_uncovered |= flag(send, "uncovered_before");
+        if let (None, Some(height)) = (row.kernel_height, number(send, "proved_height")) {
+            row.state = "confirmed".into();
+            row.kernel_height = Some(height);
+            row.kernel_from_history = true;
+            row.kernel_height_bound = flag(send, "proved_bound");
+        }
+        // read in a block before the chain was begun anew, and being looked at again
+        if let (None, Some(height)) = (row.kernel_height, number(send, "seen_height")) {
+            row.state = "confirmed".into();
+            row.kernel_height = Some(height);
+        }
+        row
+    }
+
+    fn told(send: &Value) -> Self {
         Self {
             op: text(send, "op").unwrap_or_default(),
             state: text(send, "state").unwrap_or_default(),
@@ -101,6 +124,7 @@ impl SendRow {
             can_close_signing: flag(send, "can_close_signing"),
             can_return_interrupted: flag(send, "can_return_interrupted"),
             kernel_history_bytes: number(send, "kernel_history_bytes"),
+            settled: flag(send, "settled"),
             kernel_history_uncovered: flag(send, "kernel_history_uncovered"),
             kernel_history_reading: flag(send, "kernel_history_reading"),
             signed: flag(send, "signed"),
@@ -175,6 +199,11 @@ pub struct IncomingRow {
     pub found_by: Option<u64>,
     /// That block is deep enough for "received", with the wallet at the tip.
     pub found_settled: bool,
+    /// Received when the wallet last stood at the tip: a block on its way in,
+    /// or a chain to catch up with, does not change that.
+    pub settled: bool,
+    /// The wallet does not judge it now: it is not at the tip.
+    pub unjudged: bool,
     /// The kernel's excess.
     pub kernel_excess: Option<String>,
     /// The reply made to it is kept by the wallet.
@@ -192,6 +221,17 @@ pub struct IncomingRow {
 impl IncomingRow {
     /// Reads one entry of `incoming`.
     pub fn read(inc: &Value) -> Self {
+        let mut row = Self::told(inc);
+        // read in a block before the chain was begun anew, and being looked at again
+        if let (false, Some(height)) = (row.in_chain(), number(inc, "seen_height")) {
+            row.kernel_height = Some(height);
+            row.status = "preliminary".into();
+            row.unjudged = true;
+        }
+        row
+    }
+
+    fn told(inc: &Value) -> Self {
         Self {
             value: nano(inc, "amount"),
             orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
@@ -206,7 +246,9 @@ impl IncomingRow {
             slate_id: text(inc, "slate_id").unwrap_or_default(),
             kernel_height: number(inc, "kernel_height"),
             found_by: number(inc, "found_by_height"),
-            found_settled: flag(inc, "found_settled"),
+            found_settled: flag(inc, "found_settled") || flag(inc, "settled"),
+            settled: flag(inc, "settled"),
+            unjudged: matches!(inc.get("status_rule").and_then(Value::as_str), Some("S1" | "S2")),
             kernel_excess: text(inc, "kernel_excess"),
             reply_kept: flag(inc, "reply_kept"),
             request_kept: flag(inc, "request_kept"),
@@ -239,6 +281,9 @@ pub struct FoundRow {
     pub coinbase: bool,
     /// Taken by itself from a sender who is no contact: a payout.
     pub payout: bool,
+    /// Whether it was deep enough when the wallet last stood at the tip. Older
+    /// hosts omit it: then the depth of now decides.
+    pub settled: Option<bool>,
 }
 
 impl FoundRow {
@@ -251,6 +296,7 @@ impl FoundRow {
             by_search: flag(found, "by_search"),
             coinbase: flag(found, "coinbase"),
             payout: flag(found, "automatic"),
+            settled: found.get("settled").and_then(Value::as_bool),
         }
     }
 }
@@ -499,6 +545,7 @@ impl IncomingState {
     ///
     /// While the wallet is catching up with the tip it vouches for no status,
     /// and a payment that is in a block is not said to be unconfirmed (O44).
+    /// One that was received by the last block it vouched for stays received.
     pub fn in_history(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (Self, Tone) {
         if row.signature_unknown && !row.in_chain() {
             return (if row.can_close_signing { Self::Interrupted } else { Self::SigningUnknown }, Tone::Open);
@@ -512,7 +559,7 @@ impl IncomingState {
         if row.session_expired && !row.in_chain() {
             return (Self::SessionEnded, Tone::Open);
         }
-        if catching_up && row.in_chain() {
+        if catching_up && row.in_chain() && !row.settled {
             return (Self::CatchingUp, Tone::Plain);
         }
         if let (None, Some(by)) = (row.kernel_height, row.found_by) {
@@ -525,6 +572,8 @@ impl IncomingState {
             (_, Some(_)) if row.found_settled => (Self::Settled(height), Tone::Good),
             ("confirmed", None) => (Self::Received, Tone::Good),
             ("preliminary", Some(have)) if have < k_conf => (Self::Gaining(have, k_conf), Tone::Open),
+            // the block that makes it enough is read and not yet checked
+            ("preliminary", Some(_)) if row.unjudged => (Self::Gaining(k_conf, k_conf), Tone::Open),
             ("preliminary", _) => (Self::Preliminary, Tone::Open),
             _ if row.rechecking => (Self::Rechecking, Tone::Open),
             _ => (Self::NotInBlock, Tone::Open),
@@ -573,12 +622,16 @@ impl FoundState {
         if row.by_search {
             return (Self::FoundBy(row.height), Tone::Good);
         }
+        if row.settled == Some(true) {
+            return (Self::Settled(row.height), Tone::Good);
+        }
         if catching_up {
             return (Self::CatchingUp, Tone::Plain);
         }
         match confirmations(Some(row.height), tip) {
-            Some(have) if have >= k_conf.max(1) => (Self::Settled(row.height), Tone::Good),
-            Some(have) => (Self::Gaining(have, k_conf.max(1)), Tone::Open),
+            Some(have) if have >= k_conf.max(1) && row.settled.is_none() => (Self::Settled(row.height), Tone::Good),
+            // deep enough, and not yet checked at the tip: one word less than received
+            Some(have) => (Self::Gaining(have.min(k_conf.max(1)), k_conf.max(1)), Tone::Open),
             None => (Self::InBlock, Tone::Open),
         }
     }
@@ -767,6 +820,40 @@ mod tests {
         let past = PastRow::read(&json!({"op":"p", "amount":"7", "fee":null, "height":4}));
         assert_eq!((past.value, past.fee, past.height), (7, None, Some(4)));
         assert_eq!(PastRow::read(&json!({"fee":"3"})).fee, Some(3));
+    }
+
+    #[test]
+    fn a_new_block_changes_no_word_of_a_payment_that_had_come() {
+        // the same payments, as the wallet gives them at the tip and with a block on its way in
+        let inc = |now: Value| {
+            let mut row = json!({"amount":"5", "slate_id":"b", "kernel_height":100, "settled":true});
+            if let (Some(row), Some(now)) = (row.as_object_mut(), now.as_object()) { row.extend(now.clone()); }
+            IncomingRow::read(&row)
+        };
+        let (at_tip, between) = (inc(json!({"status":"confirmed", "status_rule":"S8"})), inc(json!({"status":"preliminary", "status_rule":"S2"})));
+        let said = IncomingState::in_history(&at_tip, Some(120), 10, false);
+        assert_eq!(said, (IncomingState::Settled(100), Tone::Good));
+        for catching_up in [false, true] {
+            assert_eq!(IncomingState::in_history(&between, Some(120), 10, catching_up), said, "{catching_up}");
+            assert_eq!(IncomingState::in_history(&between, Some(121), 10, catching_up), said, "{catching_up}");
+        }
+        // the tenth block is read, and only its check is missing: not "preliminary", and not received either
+        let fresh = inc(json!({"status":"preliminary", "status_rule":"S2", "settled":false}));
+        assert_eq!(IncomingState::in_history(&fresh, Some(108), 10, false).0, IncomingState::Gaining(9, 10));
+        assert_eq!(IncomingState::in_history(&fresh, Some(109), 10, false), (IncomingState::Gaining(10, 10), Tone::Open));
+
+        // proved in the history of kernels: the proof is not judged between two blocks
+        let sent = SendRow::read(&json!({"op":"a", "state":"finalized", "amount":"5", "kernel_height":null, "proved_height":17, "proved_bound":true, "settled":true}));
+        assert_eq!(SendState::in_history(&sent, Some(40), 10).0, SendState::ProvedAtLeast(23));
+        let unproved = SendRow::read(&json!({"op":"a", "state":"finalized", "amount":"5", "proved_height":null, "uncovered_before":true}));
+        assert_eq!(SendState::in_history(&unproved, Some(40), 10).0, SendState::Uncovered);
+
+        let found = FoundRow::read(&json!({"amount":"5", "height":100, "settled":true}));
+        let unchecked = FoundRow { settled: Some(false), ..found.clone() };
+        assert_eq!(FoundState::in_history(&unchecked, Some(109), 10, false), (FoundState::Gaining(10, 10), Tone::Open));
+        for catching_up in [false, true] {
+            assert_eq!(FoundState::in_history(&found, Some(120), 10, catching_up), (FoundState::Settled(100), Tone::Good));
+        }
     }
 
     #[test]

@@ -61,6 +61,10 @@ pub(super) struct Service {
     waiting: BTreeMap<String, Got>,
     output_file: Option<ModuleFile>,
     outputs: Vec<AutoOutput>,
+    /// Replies whose money had not come when the wallet last had a time it
+    /// trusts, by payment, and whether they had waited too long. For showing
+    /// only, and of this run.
+    late: BTreeMap<String, bool>,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -173,7 +177,7 @@ impl Service {
             Some(Ok(outputs)) => (output_file, outputs),
             _ => (None, Vec::new()),
         };
-        Self { file, saved, waiting: BTreeMap::new(), output_file, outputs }
+        Self { file, saved, waiting: BTreeMap::new(), output_file, outputs, late: BTreeMap::new() }
     }
 
     /// A notification of the wallet's own round, before the interface sees it.
@@ -317,8 +321,8 @@ impl Service {
         }
         let mut notes = serde_json::to_value(&self.saved.got).ok()?;
         // The bridge supplies this clock only for current, fully searched history.
-        if let (Some(now), Some(tip), Some(found)) = (
-            result.get("receipt_time").and_then(Value::as_u64).filter(|&t| t != 0),
+        let now = result.get("receipt_time").and_then(Value::as_u64).filter(|&t| t != 0);
+        if let (Some(tip), Some(found)) = (
             result.get("tip_height").and_then(Value::as_u64),
             result.get("found").and_then(Value::as_array),
         ) {
@@ -349,10 +353,14 @@ impl Service {
 
     /// Recompute on every snapshot, before history pagination. An output already
     /// spent still proves receipt, and a rollback removes that evidence again.
-    fn match_outputs(&mut self, notes: &mut [Value], found: &[Value], tip: u64, now: u64) {
+    ///
+    /// Without a time to trust, which is so for a moment with every block, the
+    /// state goes under another name: `auto_last`, what may still be shown.
+    fn match_outputs(&mut self, notes: &mut [Value], found: &[Value], tip: u64, now: Option<u64>) {
+        let name = if now.is_some() { "auto_state" } else { "auto_last" };
         let mut started = false;
         for out in &mut self.outputs {
-            if !out.pending && out.since.is_none() {
+            if let (false, None, Some(now)) = (out.pending, out.since, now) {
                 // A reply without a trusted clock starts its wait conservatively.
                 out.since = Some(now);
                 started = true;
@@ -366,9 +374,18 @@ impl Service {
         let mut wanted = BTreeMap::new();
         for (note, row) in self.saved.got.iter().zip(notes) {
             let Some(out) = sent.get(note.slate_id.as_str()).filter(|out| &out.note == note) else { continue };
-            let late = out.since.is_some_and(|start| now.saturating_sub(start) >= fly_paycore_wallet::DRAFT_TTL_SECS);
+            let late = match now {
+                Some(now) => {
+                    let late = out.since.is_some_and(|start| now.saturating_sub(start) >= fly_paycore_wallet::DRAFT_TTL_SECS);
+                    self.late.insert(note.slate_id.clone(), late);
+                    late
+                }
+                None => self.late.get(&note.slate_id).copied().unwrap_or_default(),
+            };
+            // not said to be missing while nobody has looked: only what was found is told
+            let known = now.is_some() || self.late.contains_key(&note.slate_id);
             if let Some(fields) = row.as_object_mut() {
-                fields.insert("auto_state".into(), if late { "expired" } else { "waiting" }.into());
+                if known { fields.insert(name.into(), if late { "expired" } else { "waiting" }.into()); }
                 wanted.insert((out.commit.as_str(), note.amount.as_str()), fields);
             }
         }
@@ -383,7 +400,9 @@ impl Service {
             ) else { continue };
             if height == 0 || height > tip { continue; }
             if let Some(fields) = wanted.remove(&(commit, amount)) {
-                fields.insert("auto_state".into(), "observed".into());
+                if let Some(slate) = fields.get("slate_id").and_then(Value::as_str) { self.late.remove(slate); }
+                fields.insert(name.into(), "observed".into());
+                fields.insert("settled".into(), (coin.get("settled").and_then(Value::as_bool) == Some(true)).into());
                 fields.insert("output_height".into(), height.into());
                 fields.insert("by_search".into(), by_search.into());
             }
@@ -515,10 +534,15 @@ mod tests {
         assert_eq!(row.get("output_height"), Some(&json!(90)));
         assert_eq!(row.get("by_search"), Some(&json!(true)));
         assert!(row.get("commit").is_none());
-        assert!(auto_row(&mut service, None, found.clone())?.get("auto_state").is_none());
+        // a block on its way in: nothing new is judged, what was seen stays on the screen
+        let between = auto_row(&mut service, None, found.clone())?;
+        assert!(between.get("auto_state").is_none());
+        assert_eq!((between.get("auto_last"), between.get("output_height")), (Some(&json!("observed")), Some(&json!(90))));
+        assert!(auto_row(&mut service, None, json!([]))?.get("auto_last").is_none(), "it had come: a search under way does not make it missing");
         let end = 100_u64.saturating_add(fly_paycore_wallet::DRAFT_TTL_SECS);
         assert_eq!(auto_row(&mut service, Some(end.saturating_sub(1)), json!([]))?.get("auto_state"), Some(&json!("waiting")));
         assert_eq!(auto_row(&mut service, Some(end), json!([]))?.get("auto_state"), Some(&json!("expired")));
+        assert_eq!(auto_row(&mut service, None, json!([]))?.get("auto_last"), Some(&json!("expired")));
         assert_eq!(auto_row(&mut service, Some(end), found)?.get("auto_state"), Some(&json!("observed")));
         Ok(())
     }

@@ -1095,7 +1095,7 @@ mod invoice_replies {
     fn coin(keychain: &ExtKeychain, n: u32, value: u64) -> Result<OutputRec, String> {
         let commit = keychain.commit(value, &key(n), SwitchCommitmentType::Regular).map_err(told)?;
         Ok(OutputRec { commit: commit.0.to_vec(), key_id: key(n).to_bytes().to_vec(), value, coinbase: false,
-            height: 1, pos: u64::from(n), bound: false, spent: None, old: false, returned: false })
+            height: 1, pos: u64::from(n), bound: false, spent: None, old: false, returned: false, recalled: None })
     }
 
     /// Whoever writes a Slatepack also writes the length of its header. One

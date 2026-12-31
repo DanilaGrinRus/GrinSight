@@ -567,11 +567,11 @@ mod ask_tests {
         assert_eq!(status(std::slice::from_ref(&row), false), [(5, "Matching transfer confirmed".to_string(), false)]);
         // Even an identical draft cannot certify an unrelated automatic reply.
         for receipt in [Receipt::Unknown, Receipt::Waiting, Receipt::Expired,
-            Receipt::Observed { height: 99, by_search: false }]
+            Receipt::Observed { height: 99, by_search: false, settled: false, checked: true }]
         {
             assert_eq!(receipt_status(receipt, std::slice::from_ref(&row), false), review);
         }
-        let observed = Receipt::Observed { height: 90, by_search: false };
+        let observed = Receipt::Observed { height: 90, by_search: false, settled: false, checked: true };
         assert_eq!(receipt_status(observed, &[], true), review);
         assert_eq!(receipt_status(observed, &[], false), [(5, "Matching transfer confirmed".to_string(), false)]);
         row.kernel_height = None;

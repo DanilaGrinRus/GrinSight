@@ -5,7 +5,7 @@ use super::*;
 
 impl State {
     pub(super) fn apply_reset_legacy_chain_evidence(&mut self) -> Result<(), CoreError> {
-        self.discard_chain_evidence(false, None);
+        self.discard_chain_evidence(false, None, false);
         self.legacy_chain_evidence = false;
         self.tip = None;
         self.old = Some(OldSearch::start());
@@ -68,6 +68,7 @@ impl State {
         since: &Option<(u64, Vec<u8>)>,
         extends: &Option<bool>,
         settled: Option<u64>,
+        recall: bool,
     ) -> Result<(), CoreError> {
         // Blocks the wallet never saw lie between its position and
         // the new one: what it holds may have been spent there and
@@ -77,7 +78,7 @@ impl State {
         if self.tip.is_some() {
             match extends {
                 Some(false) => {
-                    self.discard_chain_evidence(since.is_some(), settled);
+                    self.discard_chain_evidence(since.is_some(), settled, recall);
                     self.legacy_chain_evidence = false;
                     self.old = Some(OldSearch::start_since(self.born.as_ref().map(Born::since)));
                 }

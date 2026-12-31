@@ -91,6 +91,11 @@ pub const CHAIN_SYNC_BUDGET: Duration = Duration::from_millis(300);
 /// this long without a piece the chain layer has nothing to give - no
 /// nodes, a new archive header - and is asked at the ordinary pace.
 pub const OLD_COMING_FOR: Duration = Duration::from_secs(5);
+
+/// How many blocks below the last one read a payment has to be received to
+/// be shown as received at once when the wallet is opened, before it has
+/// found the tip again: an hour of the chain.
+const VOUCHED_AT_START: u64 = 60;
 /// How often a finished transaction that is not in the chain yet is handed
 /// to the chain layer again by `paycore.send.pump`. Handing it over again
 /// is how the wallet learns that nodes have it, and how it gets sent after
@@ -521,6 +526,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// Whether the chain process has acknowledged cleanup after a completed search.
     old_cache_released: bool,
     kernel_history: historical_kernel::History,
+    /// The highest block at which the wallet stood at the selected tip, on
+    /// the branch it is on now ([`Bridge::vouched_height`]).
+    vouched: Option<u64>,
     /// When a piece of old outputs was last read, and for how long after
     /// that the next one is taken to be on its way.
     old_read_at: Option<Instant>,

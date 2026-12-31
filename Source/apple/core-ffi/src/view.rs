@@ -244,7 +244,7 @@ pub(crate) fn history(args: &Value) -> Answer {
             "reserved_text": row.reserved.filter(|n| *n > 0).map(amount),
             "block": row.exact_kernel_height(), "by_block": row.kernel_height.filter(|_| row.kernel_height_bound),
             "excess": row.kernel_excess, "direct": row.direct, "cancelled": row.state == "cancelled", "actions": actions,
-            "way": way(steps::outgoing(row, now).filter(|_| !failed && !mine && !catching_up)),
+            "way": way(steps::outgoing(row, now).filter(|_| !failed && !mine && (!catching_up || row.settled))),
         })));
     }
     for row in incoming.iter().filter(|row| !own.contains(&row.slate_id)) {

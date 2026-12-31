@@ -180,7 +180,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                     height: o.height,
                     by_search: o.old,
                     coinbase: o.coinbase,
-                    spent: o.spent,
+                    spent: o.spent_in(),
                 })
                 .collect(),
             kept: self.st.kept.iter().cloned().collect(),

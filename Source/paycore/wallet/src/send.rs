@@ -499,6 +499,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             fee: picked.fee,
             r_height: tip,
             binding_interrupted: false,
+            seen_at: None,
             replaces,
             invoice_return: how.invoice_return,
             branch,

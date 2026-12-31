@@ -112,13 +112,14 @@ fn deals(args: &Value) -> Answer {
     }).collect()))
 }
 
-/// `at_tip`: what the window knows when the history does not say it.
+/// `at_tip`: what the window knows. A block on its way in is no reason to
+/// take the totals away: the window says "at the tip" for that moment too.
 fn payouts(args: &Value) -> Answer {
     let nothing = Value::Null;
     let history = args.get("history").unwrap_or(&nothing);
     let now = args.get("now").and_then(Value::as_u64).ok_or("bad_call")?;
     let (tip, k_conf) = (history.get("tip_height").and_then(Value::as_u64), history.get("k_conf").and_then(Value::as_u64).unwrap_or(0));
-    let current = history.get("at_tip").and_then(Value::as_bool).unwrap_or_else(|| flag(args, "at_tip"));
+    let current = history.get("at_tip").and_then(Value::as_bool).unwrap_or(false) || flag(args, "at_tip");
     let mut rows: Vec<FoundRow> = list(history, "found").iter().map(FoundRow::read).filter(|row| row.payout && !row.coinbase).collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.height));
     let dated = tip.filter(|_| current);

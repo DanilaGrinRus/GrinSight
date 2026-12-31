@@ -450,7 +450,7 @@ impl State {
             .chain(self.drafts.values().map(|d| &d.commit))
             .collect();
         let mut found: Vec<&OutputRec> = self.outputs.values()
-            .filter(|o| !recorded.contains(&o.commit) && o.spent != Some(super::chain::GONE)).collect();
+            .filter(|o| !recorded.contains(&o.commit) && (o.spent != Some(super::chain::GONE) || o.recalled.is_some())).collect();
         drop(recorded);
         found.sort_by(|a, b| b.height.cmp(&a.height).then(a.commit.cmp(&b.commit)));
         found
@@ -474,7 +474,7 @@ impl State {
         let ours = self.input_index(spent_by);
         let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
         for o in self.outputs.values() {
-            if let Some(height) = o.spent.filter(|height| *height != super::chain::GONE) {
+            if let Some(height) = o.spent_in() {
                 if !ours.contains(&o.commit) {
                     let at = by_block.entry(height).or_insert((0, 0));
                     at.0 = at.0.saturating_add(o.value);

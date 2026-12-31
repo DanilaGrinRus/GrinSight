@@ -17,9 +17,13 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
     });
     let mut payments = plaques(&view.sends, view.history_tip, view.k_conf, now);
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
-    // A cached history keeps the row visible, but cannot certify an ask as paid.
-    if !view.history_loaded || history_catching_up {
-        for row in payments.values_mut().flatten() { row.confirmed = false; }
+    // While the chain is caught up with, only what was settled before answers an
+    // ask. One reading that failed, as with a busy wallet at each block, does not.
+    if history_catching_up {
+        let settled: std::collections::BTreeSet<&str> = view.sends.iter().filter(|row| row.settled).map(|row| row.op.as_str()).collect();
+        for row in payments.values_mut().flatten().filter(|row| !row.incoming) {
+            row.confirmed &= settled.contains(row.id.as_str());
+        }
     }
     with(|f| keep_chat_positions(&mut payments, &f.plaques));
     if let Some((key, lines)) = &view.chat {

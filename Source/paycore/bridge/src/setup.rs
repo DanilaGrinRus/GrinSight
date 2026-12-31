@@ -13,6 +13,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
     pub fn new(core: Core<D, G, K>, mut ports: Ports) -> Self {
         let mailboxes = mailbox_route::Mailboxes::new(ports.mailbox.take());
+        // What the wallet had read an hour before it was closed: a payment that
+        // was received by then does not become uncertain by opening the wallet.
+        let vouched = core.tip_height().map(|tip| tip.saturating_sub(VOUCHED_AT_START));
         Bridge {
             core,
             ports,
@@ -46,6 +49,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             asked: Asked::default(),
             old_cache_released: false,
             kernel_history: historical_kernel::History::default(),
+            vouched,
             old_read_at: None,
             old_coming_for: OLD_COMING_FOR,
             at_tip: false,

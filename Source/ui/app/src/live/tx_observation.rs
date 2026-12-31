@@ -144,7 +144,7 @@ pub(super) fn block_progress(
     catching_up: bool,
     ru: bool,
 ) -> String {
-    if catching_up || row.state != "confirmed" {
+    if (catching_up && !row.settled) || row.state != "confirmed" {
         return String::new();
     }
     let Some(height) = row.exact_kernel_height() else {

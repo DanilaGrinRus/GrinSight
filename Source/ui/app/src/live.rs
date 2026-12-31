@@ -302,7 +302,9 @@ enum Receipt {
     Unknown,
     Waiting,
     Expired,
-    Observed { height: u64, by_search: bool },
+    /// `settled`: received when the wallet last stood at the tip. `checked`:
+    /// it stands there now, and the depth of now may be gone by.
+    Observed { height: u64, by_search: bool, settled: bool, checked: bool },
 }
 
 impl Receipt {
@@ -313,14 +315,15 @@ impl Receipt {
             None => return Self::Unknown,
         }
         if row.get("slate_id").and_then(Value::as_str).is_none_or(str::is_empty) { return Self::Unknown; }
-        match row.get("auto_state").and_then(Value::as_str) {
+        match row.get("auto_state").or_else(|| row.get("auto_last")).and_then(Value::as_str) {
             Some("waiting") => Self::Waiting,
             Some("expired") => Self::Expired,
             Some("observed") => match (
                 row.get("output_height").and_then(Value::as_u64),
                 row.get("by_search").and_then(Value::as_bool),
             ) {
-                (Some(height), Some(by_search)) if height > 0 => Self::Observed { height, by_search },
+                (Some(height), Some(by_search)) if height > 0 => Self::Observed { height, by_search, settled: row.get("settled").and_then(Value::as_bool) == Some(true),
+                    checked: row.get("auto_state").is_some() },
                 _ => Self::Unknown,
             },
             _ => Self::Unknown,

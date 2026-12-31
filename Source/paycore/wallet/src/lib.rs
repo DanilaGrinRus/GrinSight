@@ -766,6 +766,7 @@ mod repeated_commitment {
             spent: None,
             old: false,
             returned: false,
+            recalled: None,
         };
         core.st.outputs.insert(state::hex(&commit.0), rec);
         Ok(())

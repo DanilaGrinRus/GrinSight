@@ -50,7 +50,7 @@ private struct ReceivedPayouts: View {
     @State private var password = ""
     @State private var error = ""
 
-    private var received: Payouts? { try? session.wallet.payouts(history: session.history, atTip: session.home.good, now: Date()) }
+    private var received: Payouts? { try? session.wallet.payouts(history: session.history, atTip: session.home.good || session.home.calm, now: Date()) }
 
     var body: some View {
         Text(L("GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."))
