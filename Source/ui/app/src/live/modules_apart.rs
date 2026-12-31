@@ -591,7 +591,8 @@ mod tests {
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
         main.set_size(slint::PhysicalSize::new(1280, 960));
         frames(3);
-        press(&app, "Запросы на общение · 1")?;
+        // the question itself stands at the top of the page; its window opens from "People"
+        ui.invoke_show(false);
         frames(2);
         assert!(ui.get_open() && !ui.get_composing());
         for (phone, file) in [(false, "requests.bmp"), (true, "requests-mobile.bmp")] {
@@ -1093,8 +1094,8 @@ mod tests {
             if let Some(app) = weak.upgrade() { app.global::<Activity>().set_open(4); }
         });
         feed.on_navigate(move |token| tracked.set(token));
-        feed.set_groups(crate::model(vec![crate::ui::NoticeGroup {
-            token: 42, label: "Алиса".into(), text: "Новое сообщение".into(), ..Default::default()
+        feed.set_lines(crate::model(vec![crate::ui::NoticeLine {
+            token: 42, sign: 1, who: "Алиса".into(), text: "Вы получили 2 GRIN".into(), when: "18:02".into(), leads: true,
         }]));
         let capture = |name: &str| -> Result<(), String> {
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
@@ -1109,14 +1110,11 @@ mod tests {
         // With problems listed the header says so instead of the time the check took
         assert!(has("Есть неполадки"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
-        assert!(!has("Переписка · 3"));
         capture("quiet.bmp")?;
-        activity.set_contacts(3);
         crate::live::show_money(&app, Some((7_500_000_000, 500_000_000, 250_000_000, 0, false)));
         main.set_size(slint::PhysicalSize::new(1060, 900));
         frames(3);
         assert!(has("в резерве 0.50") && has("созревает 0.25"));
-        assert!(has("Переписка · 3"));
         let book = ElementHandle::find_by_element_id(&app, "ConversationCard::people-start").next().ok_or("what to do with no people")?;
         let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-conversation").next().ok_or("chat panel")?;
         assert!(book.absolute_position().x >= chat.absolute_position().x);
@@ -1126,12 +1124,12 @@ mod tests {
         frames(2);
         assert_eq!(seen.get(), -1);
         assert_eq!(activity.get_open(), 4);
-        press(&app, "Алиса\nНовое сообщение")?;
+        press(&app, "Алиса · Вы получили 2 GRIN")?;
         assert_eq!(seen.get(), 42);
         activity.set_open(-1);
         app.global::<Settings>().set_notices_muted(true);
         frames(2);
-        assert!(!has("Переписка · 3") && has("Прошлые уведомления · 0"));
+        assert!(has("Прошлые уведомления · 0"));
         app.global::<Commands>().set_open(true);
         press(&app, "Что умеет строка")?;
         assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
@@ -1269,7 +1267,6 @@ mod tests {
         app.show()?;
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
         for width in [1060, 1280] {
-            app.global::<crate::ui::Activity>().set_contacts(if width < 1100 { 3 } else { 0 });
             main.set_size(slint::PhysicalSize::new(width, 960));
             frames(3);
             let board = ElementHandle::find_by_accessible_label(&app, "Доска · через Tor").next().ok_or("board tile")?;
@@ -1286,10 +1283,6 @@ mod tests {
         press(&app, "Прошлые уведомления · 0")?;
         frames(3);
         assert_eq!(journal.get_open(), 4);
-        press(&app, "Настройки активности")?;
-        frames(3);
-        assert!(ElementHandle::find_by_element_id(&app, "ActivityJournal::activity-options").next().is_some());
-        press(&app, "Настройки активности")?;
         journal.set_open(-1);
         frames(3);
         press(&app, "Доска · через Tor")?;

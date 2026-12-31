@@ -13194,3 +13194,48 @@ msgstr "El tablón aún no está conectado. Inténtelo de nuevo en un minuto."
 
 msgid "The person was not added. Try again in a minute."
 msgstr "La persona no se añadió. Inténtelo de nuevo en un minuto."
+
+msgid "To the newest"
+msgstr "A los últimos"
+
+msgid "Being sent"
+msgstr "Enviando"
+
+msgid "Waiting for a reply"
+msgstr "Esperando respuesta"
+
+msgid "No reply came"
+msgstr "No hubo respuesta"
+
+msgid "Waiting for the sender"
+msgstr "Esperando al remitente"
+
+msgid "Needs your decision"
+msgstr "Requiere tu decisión"
+
+msgid "On its way"
+msgstr "En camino"
+
+msgid "Sent"
+msgstr "Enviado"
+
+msgid "Cancelled"
+msgstr "Cancelado"
+
+msgid "Confirming"
+msgstr "Confirmando"
+
+msgid "Confirming: {} of {}"
+msgstr "Confirmando: {} de {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Confirmando · la cartera se está poniendo al día con la cadena"
+
+msgid "{} GRIN is being sent to you"
+msgstr "Te están enviando {} GRIN"
+
+msgid "You have two entries for this person"
+msgstr "Tienes dos entradas de esta persona"
+
+msgid "Join them"
+msgstr "Unirlas"

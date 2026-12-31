@@ -82,6 +82,8 @@ pub(super) struct View {
     pub(super) chat: Option<(String, Vec<Said>)>,
     /// Incoming watermark from the same RPC result as the conversation rows.
     pub(super) chat_received: Option<u64>,
+    /// The same of the person's other way, when the open conversation has one.
+    pub(super) chat_other: Option<(String, Vec<Said>, Option<u64>)>,
 }
 
 #[derive(Clone)]
@@ -560,6 +562,12 @@ pub(super) fn gather_from(
         }
     }
     contact_routes::arrange(&mut view);
+    let other = view.chat.as_ref().and_then(|(key, _)| view.links.get(key).cloned());
+    if let Some(key) = other {
+        if let Some(list) = call("paycore.messages.list", json!({ "key": key })).ok().and_then(|list| apart::MessageList::read(&list)) {
+            view.chat_other = Some((key, list.lines, list.received));
+        }
+    }
     if opening && view.balance.is_some() && view.history_loaded && view.sync.wallet_height.is_some() {
         view.local_read_at = Some(chat::unix_now()).filter(|&time| time != 0);
     }

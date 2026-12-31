@@ -24,6 +24,8 @@ export struct ChatLine {
     // cancelled (`text` says it, `state` where it is, `link` is the request)
     kind: int,
     link: string,
+    // the way of the owner's letter: 0 not said, 1 waits, 2 left for the person, 3 their wallet has it
+    mark: int,
 }
 
 // The answers to a request for GRIN in a conversation; the program
@@ -178,6 +180,18 @@ export global ChatRead {
     in-out property <string> moving-draft;
 }
 
+// How far the owner's letter has come: a clock while it waits, one tick when
+// it is left for the person, two when their wallet has it.
+component LetterMark inherits Rectangle {
+    in property <int> mark;
+    in property <string> says;
+    width: root.mark == 3 ? 19px : 13px; height: 14px;
+    accessible-role: text; accessible-label: root.says;
+    if root.mark == 1: Icon { x: 0px; y: 1px; size: 12px; tint: Theme.muted; sign: "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 12 7 V 12 L 15.5 14"; }
+    if root.mark >= 2: Icon { x: 0px; y: 1px; size: 12px; tint: root.mark == 3 ? Theme.state-ok : Theme.muted; sign: Icons.tick; }
+    if root.mark == 3: Icon { x: 6px; y: 1px; size: 12px; tint: Theme.state-ok; sign: Icons.tick; }
+}
+
 export component ChatBox inherits VerticalLayout {
     in property <int> channel-index: -1;
     callback channel(int);
@@ -211,6 +225,12 @@ export component ChatBox inherits VerticalLayout {
     private property <length> list-height: list.preferred-height;
     private property <length> shown-height;
     private property <bool> pin;
+    // the reader is at the newest line: it stays in view whatever changes the
+    // height, a new line, the state of a payment, a taller field or the window
+    private property <bool> at-end: true;
+    private property <int> below;
+    private property <length> shown-window: flick.height;
+    changed shown-window => { if root.at-end { root.to-end(); } }
     in property <length> clip-top: 0px;
     in property <length> clip-bottom: 1000000px;
     in property <bool> can-read: true;
@@ -237,19 +257,20 @@ export component ChatBox inherits VerticalLayout {
         flick.content-y = min(0px, flick.height - max(list.preferred-height, flick.height));
     }
     function follow() {
-        root.pin = true;
+        root.pin = true; root.at-end = true; root.below = 0;
         root.to-end();
     }
+    function look-where() {
+        root.at-end = flick.content-y <= min(0px, flick.height - max(list.preferred-height, flick.height)) + 48px;
+        if root.at-end { root.below = 0; }
+    }
+    private property <int> known-lines;
     changed line-count => {
-        if root.submitted != "" || flick.content-y <= min(0px, flick.height - max(root.shown-height, flick.height)) + 48px {
-            root.follow();
-        }
+        if root.submitted != "" || root.at-end { root.follow(); }
+        else if root.line-count > root.known-lines { root.below += root.line-count - root.known-lines; }
+        root.known-lines = root.line-count;
     }
-    changed list-height => {
-        if root.pin || flick.content-y <= min(0px, flick.height - max(root.shown-height, flick.height)) + 48px {
-            root.to-end();
-        }
-    }
+    changed list-height => { if root.pin || root.at-end { root.to-end(); } }
     pin-timer := Timer { interval: 600ms; running: root.pin; triggered => { root.pin = false; } }
     changed draft-key => {
         // A new window may receive its draft before the initial key change runs.
@@ -292,6 +313,7 @@ export component ChatBox inherits VerticalLayout {
             content-width: self.width;
             // the newest at the bottom, in view
             content-y: min(0px, self.height - max(list.preferred-height, self.height));
+            flicked => { root.look-where(); }
             list := VerticalLayout {
                 width: parent.width;
                 padding: 4px;
@@ -413,35 +435,26 @@ export component ChatBox inherits VerticalLayout {
                             padding-left: 12px;
                             padding-right: 12px;
                             spacing: 4px;
-                            if !l.mine: Text { text: root.name; color: Theme.accent; font-size: 12px; font-weight: 600; overflow: elide; }
                             Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                            GridLayout {
-                                private property <bool> stacked: list.width < 520px;
-                                spacing: self.stacked ? 2px : 8px;
-                                Text {
-                                    row: 0; col: 0;
-                                    text: l.when + (l.mine && ContactRoutes.chat(root.channel-index)
-                                        ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : "");
-                                    color: Theme.muted;
-                                    font-size: 12px;
-                                    horizontal-alignment: !parent.stacked || l.mine ? right : left;
-                                }
-                                if l.state != "": Text {
-                                    row: parent.stacked ? 1 : 0;
-                                    col: parent.stacked ? 0 : 1;
-                                    text: l.state;
-                                    color: l.warn ? Theme.warn : Theme.muted;
-                                    font-size: 12px;
-                                    wrap: word-wrap;
-                                    min-width: 0px;
-                                    horizontal-stretch: 0;
-                                    horizontal-alignment: l.mine ? right : left;
-                                }
+                            HorizontalLayout {
+                                spacing: 5px; alignment: end;
+                                // a trouble is said in words, the usual way of a letter by its mark
+                                if l.state != "" && (l.warn || l.mark == 0): Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; min-width: 0px; vertical-alignment: center; }
+                                Text { text: l.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                if l.mine && l.mark > 0: LetterMark { mark: l.mark; says: l.state; }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+    if !root.at-end: HorizontalLayout {
+        alignment: center;
+        chat-down := Btn {
+            size: S; kind: tonal; leading-icon: Icons.chevron-down;
+            text: root.below > 0 ? @tr("New messages: {}", root.below) : @tr("To the newest");
+            clicked => { root.follow(); }
         }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
@@ -659,6 +672,18 @@ export component ChatPage inherits Rectangle {
                 color: Theme.state-ok; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center;
             }
             Btn { size: S; kind: tonal; text: @tr("Compare six words"); wrap-label: true; clicked => { root.compare(); } }
+        }
+        // two entries of one person: one press makes one conversation of them
+        if ContactRoutes.joinable(root.channel-index): HorizontalLayout {
+            padding: 8px; padding-left: 14px; spacing: 8px;
+            Text {
+                text: ContactRoutes.join-error != "" ? ContactRoutes.join-error : @tr("You have two entries for this person");
+                color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                join-entries := Btn { size: S; kind: tonal; text: @tr("Join them"); enabled: !ContactRoutes.joining; clicked => { ContactRoutes.join(root.peer-key); } }
+            }
         }
         // O75: the head of the conversation on a ground of its own
         Rectangle {

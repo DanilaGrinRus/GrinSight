@@ -97,10 +97,8 @@ fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     window.global::<crate::ui::ContactRoutes>().set_rows(rows);
     window.set_channel_index(index);
     window.set_peer_key(c.key.clone().into());
-    let linked = with(|f| f.links.contains_key(&c.key));
-    window.set_name(if linked {
-        format!("{} · {}", c.shown, if c.glaux { "GlauxMail" } else { "Nostr" }).into()
-    } else { c.shown.clone().into() });
+    // one person, one conversation: its ways are not in the name
+    window.set_name(c.shown.clone().into());
     window.set_checked(c.checked);
     let (phase, hint) = with(|f| (super::contact_phrase::shown(app, c, &f.phrase_checks), f.phrase_checks.hint(c)));
     window.set_phrase(phase);
@@ -206,6 +204,10 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         let routes = app.global::<crate::ui::ContactRoutes>();
         routes.invoke_prefer(key, mode);
         window.global::<crate::ui::ContactRoutes>().set_rows(routes.get_rows());
+    });
+    let owner = app.as_weak();
+    window.global::<crate::ui::ContactRoutes>().on_join(move |key| {
+        if let Some(app) = owner.upgrade() { app.global::<crate::ui::ContactRoutes>().invoke_join(key); }
     });
     window.set_welcome(welcome);
     show_contact(app, &window, &c);
@@ -501,13 +503,22 @@ pub(crate) fn read(app: &App) {
         }
     }
     let reads = begin_reads();
+    // the other way of each person, and whether the window is of GlauxMail
+    let links: std::collections::BTreeMap<String, (String, bool)> = with(|f| reads.iter().filter_map(|(_, key, _)| {
+        let glaux = f.contacts.iter().any(|c| c.key == *key && c.glaux);
+        Some((key.clone(), (f.links.get(key)?.clone(), glaux)))
+    }).collect());
     spawn(
         app,
         move || {
             reads.into_iter()
                 .filter_map(|(id, key, sequence)| {
-                    let list = client.call("paycore.messages.list", json!({ "key": key }), QUICK).ok()?;
-                    Some((id, key, sequence, MessageList::read(&list)?))
+                    let read = |key: &str| MessageList::read(&client.call("paycore.messages.list", json!({ "key": key }), QUICK).ok()?);
+                    let mut list = read(&key)?;
+                    if let Some((other, glaux)) = links.get(&key) {
+                        if let Some(more) = read(other) { list.lines = super::chat::both_ways(&list.lines, *glaux, &more.lines); list.joined = true; }
+                    }
+                    Some((id, key, sequence, list))
                 })
                 .collect::<Vec<_>>()
         },
@@ -535,8 +546,8 @@ fn display(id: &Arc<()>, key: &str, sequence: u64, list: MessageList) -> bool {
         Some(w.window.clone_strong())
     });
     let Some(window) = window else { return false };
-    let pays = with(|f| f.plaques.get(key).cloned().unwrap_or_default());
-    let glaux = with(|f| f.contacts.iter().any(|c| c.key == key && c.glaux));
+    let pays = with(|f| super::chat::payments_of(f, &f.plaques, key));
+    let glaux = !list.joined && with(|f| f.contacts.iter().any(|c| c.key == key && c.glaux));
     window.set_lines(model(chat_view(&list.lines, &pays, unix_now(), glaux)));
     super::pending_read(&window.global::<crate::ui::ChatRead>(), key, list.received);
     true
@@ -545,6 +556,8 @@ fn display(id: &Arc<()>, key: &str, sequence: u64, list: MessageList) -> bool {
 pub(super) struct MessageList {
     pub(super) lines: Vec<Said>,
     pub(super) received: Option<u64>,
+    /// The lines of both ways of the person are here.
+    pub(super) joined: bool,
 }
 
 impl MessageList {
@@ -557,7 +570,7 @@ impl MessageList {
         }).collect::<Option<Vec<_>>>()?;
         let received = list.get("received_in_session").and_then(Value::as_u64)
             .filter(|_| lines.iter().any(|(out, _, words, _)| !*out && !super::groups::is_group(words)));
-        Some(Self { lines, received })
+        Some(Self { lines, received, joined: false })
     }
 }
 
@@ -798,7 +811,7 @@ mod tests {
             ..Default::default()
         };
         let list = |received| MessageList {
-            lines: vec![(false, 123, "displayed".into(), String::new())], received: Some(received),
+            lines: vec![(false, 123, "displayed".into(), String::new())], received: Some(received), joined: false,
         };
         apply(&app, view(0));
         apply(&app, view(2));
@@ -806,8 +819,6 @@ mod tests {
         assert_eq!(open(&app, 0), Opened::New);
         apply(&app, view(2));
         assert_eq!(app.get_unread_contacts(), 2, "no list arrived for the open window");
-        let activity = app.global::<crate::ui::Activity>();
-        assert_eq!(activity.get_contacts(), 1);
         let (id,key,first) = begin_reads().pop().ok_or("missing window")?;
         choose(&app, &id, "Bob");
         choose(&app, &id, "Alice");
@@ -830,7 +841,7 @@ mod tests {
         let (id,key,current) = begin_reads().pop().ok_or("missing reopened request")?;
         assert!(display(&id, &key, current, list(3)));
         report_visible(&key);
-        assert_eq!(activity.get_contacts(), 0, "reading in the detached window clears its notices");
+        assert_eq!(slint::Model::row_count(&app.global::<crate::ui::NoticeFeed>().get_floating()), 0, "reading in the detached window clears its notices");
         close_all();
         apply(&app, view(3));
         assert_eq!(app.get_unread_contacts(), 0);

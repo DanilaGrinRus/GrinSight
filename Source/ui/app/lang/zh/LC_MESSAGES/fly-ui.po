@@ -13194,3 +13194,48 @@ msgstr "公告板尚未连接。请一分钟后重试。"
 
 msgid "The person was not added. Try again in a minute."
 msgstr "未能添加对方。请一分钟后重试。"
+
+msgid "To the newest"
+msgstr "回到最新"
+
+msgid "Being sent"
+msgstr "正在发送"
+
+msgid "Waiting for a reply"
+msgstr "等待回复"
+
+msgid "No reply came"
+msgstr "未收到回复"
+
+msgid "Waiting for the sender"
+msgstr "等待付款方"
+
+msgid "Needs your decision"
+msgstr "需要您决定"
+
+msgid "On its way"
+msgstr "在途中"
+
+msgid "Sent"
+msgstr "已发送"
+
+msgid "Cancelled"
+msgstr "已取消"
+
+msgid "Confirming"
+msgstr "正在确认"
+
+msgid "Confirming: {} of {}"
+msgstr "正在确认：{} / {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "正在确认 · 钱包正在追赶链"
+
+msgid "{} GRIN is being sent to you"
+msgstr "正在向您转账 {} GRIN"
+
+msgid "You have two entries for this person"
+msgstr "此人有两条记录"
+
+msgid "Join them"
+msgstr "合并"

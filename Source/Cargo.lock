@@ -4044,6 +4044,7 @@ name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-lettermark",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4170,10 +4171,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-eventline"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-exchangeexplanationsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-eventline",
  "fly-ui-part-fundingsteps",
  "fly-ui-part-mailentry",
  "fly-ui-part-sheetheader",
@@ -4232,6 +4243,15 @@ dependencies = [
  "fly-ui-part-linkcard",
  "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-lettermark"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-sheetheader",
  "slint",
 ]

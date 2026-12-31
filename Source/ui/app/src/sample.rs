@@ -49,9 +49,9 @@ pub(super) fn fill_sample_sheets(app: &App) {
         when: when.into(),
         state: state.into(),
         warn,
-        kind: 0, link: Default::default(),
+        kind: 0, link: Default::default(), mark: 0,
     };
-    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default() };
+    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default(), mark: 0 };
     app.set_chat_lines(model(vec![
         mark(2, tr("Today", "Сегодня"), ""),
         line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),

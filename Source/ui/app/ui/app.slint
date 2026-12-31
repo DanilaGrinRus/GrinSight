@@ -65,8 +65,8 @@ export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
-export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
-export { Activity, NoticeRow, DecisionRow } from "activity.slint";
+export { NoticeFeed, NoticeGroup, NoticeItem, NoticeLine } from "notice-popups.slint";
+export { Activity } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
@@ -2646,8 +2646,6 @@ export component App inherits Window {
             }
         }
         if !root.alerts-paused && Activity.open >= 0: ActivityJournal {
-            auto-on: root.auto-on; auto-known: root.auto-known;
-            set-auto(v) => { root.set-auto(v); }
             waiting: root.waiting;
             act-waiting(i) => { root.act(i, true); }
             decline-waiting(i) => { root.act(i, false); }

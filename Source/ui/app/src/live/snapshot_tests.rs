@@ -108,7 +108,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
     assert_eq!(shown, vec![false, false, true, true, false, false, false, false]);
     assert_eq!(lines.get(4).map(|l| l.0.as_str()), Some("+0.000000005"));
     assert_eq!(lines.get(6).map(|l| l.0.as_str()), Some("+0.000000003"), "money that came with no record has its line");
-    assert_eq!(app.get_all_ops().iter().nth(6).map(|o| o.sub.to_string()).as_deref(), Some("in a block · the wallet is catching up with the tip · no payment record"), "this wallet is not at the tip");
+    assert_eq!(app.get_all_ops().iter().nth(6).map(|o| o.sub.to_string()).as_deref(), Some("Confirming · the wallet is catching up with the chain"), "this wallet is not at the tip");
     assert_eq!(with(|f| f.op_rows.get(3).cloned()), Some(OpRef::Send("a".into())));
     assert_eq!((app.get_ops_hidden(), app.get_op_contacts().iter().count()), (0, 0));
     // O50: hidden through block 7, the two that ended by then are left
@@ -366,16 +366,17 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     crate::keys_tests::window()?;
     let app = App::new()?;
     let activity = app.global::<crate::ui::Activity>();
-    activity.set_open(0);
+    let bell = app.global::<crate::ui::NoticeFeed>();
+    activity.set_open(4);
     notices::note(&app, notices::BOOK, "private", "");
-    assert_eq!(activity.get_journal().row_count(), 1);
+    assert_eq!((bell.get_lines().row_count(), bell.get_count()), (1, 1));
     let market = app.global::<crate::ui::Marketplace>();
     market.set_retry_text("draft".into());
     market.set_publication_token("old".into());
     market.set_publish_kind("withdraw".into());
     market.set_publish_state("accepted".into());
     notices::publication(&app);
-    assert_eq!(activity.get_board(), 1);
+    assert_eq!((bell.get_lines().row_count(), bell.get_count()), (2, 2));
     let commands = app.global::<crate::ui::Commands>();
     commands.set_text("pay Alice 1".into());
     commands.set_open(true);
@@ -405,8 +406,7 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     assert_eq!(app.get_op_detail(), -1);
     assert_eq!(app.get_all_ops().row_count(), 0);
     assert_eq!(activity.get_open(), -1);
-    assert_eq!(activity.get_journal().row_count(), 0);
-    assert_eq!((activity.get_book(), activity.get_contacts(), activity.get_board()), (0, 0, 0));
+    assert_eq!((bell.get_lines().row_count(), bell.get_count()), (0, 0));
     assert!(market.get_retry_text().is_empty());
     assert!(market.get_publication_token().is_empty());
     Ok(())
@@ -459,7 +459,6 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     let app = App::new()?;
     wire_chat_reader(&app);
     notices::wire(&app);
-    let activity = app.global::<crate::ui::Activity>();
     let viewport = app.global::<crate::ui::ChatRead>();
     let reported_visible = || viewport.invoke_displayed("Alice".into(), viewport.get_watermark());
     app.set_page(4);
@@ -514,39 +513,31 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     }
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 1, "the second incoming message was not in that snapshot");
-    assert_eq!(activity.get_contacts(), 1, "the journal still covers the second message");
     let mut displayed = view(None);
     displayed.chat = Some(("Alice".into(), vec![(false, 1, "first".into(), String::new()), (false, 2, "second".into(), String::new())]));
     displayed.chat_received = Some(2);
     apply(&app, displayed);
     reported_visible();
     assert_eq!(app.get_unread_contacts(), 0, "reading the conversation cleared its badge");
-    assert_eq!(activity.get_contacts(), 0, "no need to open the journal");
-    // No intervening refresh after reading. Both new notices must appear.
+    // No intervening refresh after reading. Both new messages must be counted.
     apply(&app, view(Some(vec![summary("Alice", 101, 5, 3), summary("Bob", 2, 6, 1)])));
-    assert_eq!(activity.get_contacts(), 2);
+    assert_eq!(app.get_unread_contacts(), 2);
     let mut next = view(None);
     next.chat_received = Some(3);
     next.chat = Some(("Alice".into(), vec![(false, 5, "third".into(), String::new())]));
     apply(&app, next);
     reported_visible();
-    assert_eq!(activity.get_contacts(), 1, "Bob remains unread");
-    assert_eq!(app.get_unread_contacts(), 1);
-    activity.invoke_seen(1);
-    assert_eq!(activity.get_contacts(), 0);
-    assert_eq!(activity.get_journal().row_count(), 3, "reading preserves the journal");
-    assert_eq!(app.get_unread_contacts(), 1, "opening the journal does not read Bob's chat");
+    assert_eq!(app.get_unread_contacts(), 1, "Bob remains unread");
+    app.global::<crate::ui::NoticeFeed>().invoke_history(0);
+    assert_eq!(app.get_unread_contacts(), 1, "opening the bell does not read Bob's chat");
+    assert_eq!(app.global::<crate::ui::NoticeFeed>().get_lines().row_count(), 0, "messages are counted at People, not told by the bell");
+    app.global::<crate::ui::Activity>().set_open(-1);
     apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", 3, 8, 2)])));
     for i in 3..=103 {
         apply(&app, view(Some(vec![summary("Alice", 1, 7, 4), summary("Bob", i, 8, i)])));
     }
-    notices::displayed(&app, "Bob", 103, 0);
-    assert_eq!(activity.get_contacts(), 1, "a full journal cannot read Alice's notice");
     book::cleared_conversation(&app, "Alice");
-    assert_eq!(activity.get_contacts(), 0);
     apply(&app, view(Some(vec![summary("Alice", 1, 9, 1)])));
-    assert_eq!(activity.get_contacts(), 1, "first arrival immediately after clearing");
-    assert_eq!(app.get_unread_contacts(), 1);
     app.hide()?;
     Ok(())
 }
@@ -826,7 +817,7 @@ fn auto_reply_without_a_block_does_not_claim_money_received() {
     let plaque = rows.first().cloned().unwrap_or_default();
     assert_ne!(plaque.text, sent_as_received, "an automatic reply is not proof of receipt");
     assert!(plaque.incoming && plaque.warn && !plaque.confirmed);
-    assert_eq!(plaque.state, tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили."));
+    assert_eq!(plaque.state, status::awaits_sender());
 }
 
 #[test]
@@ -899,7 +890,7 @@ fn payments_and_days_stand_among_the_messages() {
     let pays = all.get("k").cloned().unwrap_or_default();
     assert_eq!(pays.len(), 1, "a cancelled one and one to nobody are not shown");
     assert_eq!(pays.first().map(|p| p.at), Some(now - 10 * 60), "ten blocks back, a minute a block");
-    assert!(pays.first().is_some_and(|p| p.state.contains("990") && !p.warn), "a deep payment names its block");
+    assert!(pays.first().is_some_and(|p| p.state == status::sent() && !p.warn), "a deep payment is simply sent");
     assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.at == now && p.warn)), "under way: now, and not yet in a block");
     let view = chat_view(&lines, &pays, now, false);
     let kinds: Vec<i32> = view.iter().map(|l| l.kind).collect();
@@ -1398,7 +1389,7 @@ fn payment_lines_do_not_blink_with_a_new_block() -> Result<(), Box<dyn std::erro
         v
     };
     let line = |app: &App| app.get_all_ops().row_data(0).map(|o| o.sub.to_string()).unwrap_or_default();
-    let received = "received · in block 7";
+    let received = "Received";
     apply(&app, view("at_tip", 20, true, true));
     assert_eq!(line(&app), received);
     // a new block: one behind, just after the tip
@@ -1411,6 +1402,6 @@ fn payment_lines_do_not_blink_with_a_new_block() -> Result<(), Box<dyn std::erro
     assert_eq!(line(&app), received);
     // far behind: that is catching up, and it is said
     apply(&app, view("behind", 10, false, true));
-    assert!(line(&app).contains("catching up with the tip"), "{}", line(&app));
+    assert!(line(&app).contains("catching up with the chain"), "{}", line(&app));
     Ok(())
 }

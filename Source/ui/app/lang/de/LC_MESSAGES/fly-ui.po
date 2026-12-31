@@ -13194,3 +13194,48 @@ msgstr "Das Brett ist noch nicht verbunden. Versuchen Sie es in einer Minute ern
 
 msgid "The person was not added. Try again in a minute."
 msgstr "Die Person wurde nicht hinzugefügt. Versuchen Sie es in einer Minute erneut."
+
+msgid "To the newest"
+msgstr "Zu den neuesten"
+
+msgid "Being sent"
+msgstr "Wird gesendet"
+
+msgid "Waiting for a reply"
+msgstr "Warten auf Antwort"
+
+msgid "No reply came"
+msgstr "Keine Antwort erhalten"
+
+msgid "Waiting for the sender"
+msgstr "Warten auf den Absender"
+
+msgid "Needs your decision"
+msgstr "Ihre Entscheidung nötig"
+
+msgid "On its way"
+msgstr "Unterwegs"
+
+msgid "Sent"
+msgstr "Gesendet"
+
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+msgid "Confirming"
+msgstr "Wird bestätigt"
+
+msgid "Confirming: {} of {}"
+msgstr "Wird bestätigt: {} von {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Wird bestätigt · die Wallet holt die Chain auf"
+
+msgid "{} GRIN is being sent to you"
+msgstr "{} GRIN werden an Sie gesendet"
+
+msgid "You have two entries for this person"
+msgstr "Für diese Person gibt es zwei Einträge"
+
+msgid "Join them"
+msgstr "Zusammenführen"

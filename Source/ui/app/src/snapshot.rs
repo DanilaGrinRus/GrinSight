@@ -681,9 +681,9 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 glaux.set_offer_invite("".into());
                 let lines = app.get_chat_lines();
                 app.set_chat_lines(model(vec![
-                    ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default() },
-                    ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default() },
-                    ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default() },
+                    ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default(), mark: 0 },
+                    ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default(), mark: 0 },
+                    ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default(), mark: 0 },
                 ]));
                 app.set_page(4);
                 shot("direct-chat")?;
@@ -1125,7 +1125,7 @@ fn chat_examples(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, lang
         if long_message {
             let long = "242".repeat(100);
             let message = |text: String| ChatLine {
-                mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(),
+                mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(), mark: 0,
             };
             let mut example = contacts;
             if let Some(contact) = example.first_mut() { contact.name = long.clone().into(); }
@@ -3266,6 +3266,43 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         i_slint_backend_testing::ElementHandle::find_by_element_id(&app, more).next().ok_or("more")?.invoke_accessible_default_action();
         settle();
         draw(&window, &dir.join(format!("{look}-more.bmp")))?;
+    }
+    // the conversation with a payment in it, and the window of the bell
+    for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        let settle = || for _ in 0..8 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
+        let say = |mine: bool, text: &str, when: &str, mark: i32| ui::ChatLine { mine, text: text.into(), when: when.into(), mark, ..Default::default() };
+        let paid = |mine: bool, text: &str, state: &str| ui::ChatLine { mine, kind: 1, text: text.into(), state: state.into(), when: "14:21".into(), ..Default::default() };
+        app.set_chat_lines(model(vec![
+            ui::ChatLine { kind: 2, text: tr("Today", "Сегодня").into(), ..Default::default() },
+            say(false, "Привет! Скинешь за обед?", "14:18", 0),
+            say(true, "Да, сейчас", "14:19", 3),
+            paid(true, "Вы отправили 12.5 GRIN", "Отправлено"),
+            say(false, "Пришло, спасибо 🙂", "14:25", 0),
+            paid(false, "Вам переводят 3 GRIN", "Подтверждается: 4 из 10"),
+            say(true, "Вижу, жду подтверждений", "14:40", 2),
+            say(true, "Завтра в то же время?", "14:41", 1),
+        ]));
+        app.set_chat_name("Борис".into());
+        app.set_chat_can_write(true);
+        app.set_page(4);
+        settle();
+        draw(&window, &dir.join(format!("{look}-chat.bmp")))?;
+        app.set_page(1);
+        let line = |sign: i32, who: &str, text: &str, when: &str| ui::NoticeLine { token: sign, sign, who: who.into(), text: text.into(), when: when.into(), leads: sign < 5 };
+        app.global::<ui::NoticeFeed>().set_lines(model(vec![
+            line(1, "Борис", "Вам переводят 3 GRIN", "14:39"),
+            line(5, "Борис", "Принято · 3 GRIN", "14:39"),
+            line(0, "Вера", "Теперь вы в контактах", "13:02"),
+            line(2, "Объявления", "Новые ответы на доске: 2", "12:40"),
+            line(4, "Связь", "Связь с пирами восстановлена", "12:05"),
+        ]));
+        app.global::<ui::Activity>().set_open(4);
+        settle();
+        draw(&window, &dir.join(format!("{look}-events.bmp")))?;
+        app.global::<ui::Activity>().set_open(-1);
     }
     // the detailed page of a computer, and the line that "Find" opens
     app.global::<Device>().set_phone(false);

@@ -70,6 +70,8 @@ pub(super) fn clear(app: &App) {
     routes.set_editing_name(Default::default());
     routes.set_count(-1);
     routes.set_linked(false);
+    routes.set_joining(false);
+    routes.set_join_error(Default::default());
 }
 
 pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
@@ -199,6 +201,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             peer: other.and_then(|(j, ..)| i32::try_from(j).ok()).unwrap_or(-1),
             address: addr.unwrap_or_default().into(),
             unread,
+            joins: if row.mismatch { Default::default() } else {
+                joins(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.key.as_str()).unwrap_or_default().into()
+            },
         });
     }
     crate::people_filter::coverage(&mut endpoints);
@@ -231,6 +236,28 @@ pub(super) fn editor(app: &App, f: &Flow, c: &ContactRec) {
             })
             .collect(),
     ));
+}
+
+/// Another entry of the same person: the other kind of key, the same address,
+/// and both compared with the person. A name proves nothing, and an address
+/// alone is only what a card says: joined entries are paid as one.
+pub(super) fn joins<'a>(f: &'a Flow, c: &ContactRec) -> Option<&'a ContactRec> {
+    let fit = |c: &ContactRec| c.checked && c.channel_active && !c.needs_signed_invite && !f.links.contains_key(&c.key)
+        && !f.moved.contains(&c.key);
+    if !fit(c) || c.address.as_deref().is_none_or(str::is_empty) { return None; }
+    let mut others = f.contacts.iter().filter(|o| o.glaux != c.glaux && o.address == c.address && fit(o));
+    // more than one is a question for the owner, not for one press
+    others.next().filter(|_| others.next().is_none())
+}
+
+fn join_params(f: &Flow, key: &str) -> Option<Value> {
+    let a = f.contacts.iter().find(|c| c.key == key)?;
+    let b = joins(f, a)?;
+    // and the same from the other side
+    if joins(f, b)?.key != a.key { return None; }
+    let (n, g) = if a.glaux { (b, a) } else { (a, b) };
+    let address = payment_address_key(n.address.as_deref(), f.testnet?).ok()?.map(|k| hex(&k))?;
+    Some(json!({"nostr":n.key, "glaux":g.key, "linked":true, "nostr_address":address, "glaux_address":address}))
 }
 
 fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) -> Option<Value> {
@@ -331,6 +358,22 @@ pub(super) fn wire(app: &App) {
         row.mode = mode;
         peer.mode = mode;
         routes.set_rows(model(rows));
+    });
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_join(move |key| {
+        let Some(app) = weak.upgrade() else { return };
+        let routes = app.global::<ContactRoutes>();
+        if routes.get_joining() { return; }
+        let Some(params) = with(|f| join_params(f, &key)) else { return };
+        let Some(client) = client() else { return };
+        routes.set_joining(true);
+        routes.set_join_error(SharedString::new());
+        spawn(&app, move || client.call("paycore.contacts.link", params, QUICK), |app, out| {
+            let routes = app.global::<ContactRoutes>();
+            routes.set_joining(false);
+            if let Err(e) = out { routes.set_join_error(say(&e).into()); }
+            refresh(app);
+        });
     });
     let weak = app.as_weak();
     app.global::<ContactRoutes>()
@@ -441,6 +484,39 @@ mod tests {
         view.links.remove(&nostr.key);
         arrange(&mut view);
         assert!(view.links.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn two_entries_are_joined_in_one_press_only_when_both_were_compared() -> Result<(), Box<dyn std::error::Error>> {
+        let mut contacts = pair().contacts;
+        let address = address_of_key(&[7; 32], true);
+        for c in &mut contacts { c.address = Some(address.clone()); c.checked = true; }
+        let flow = |contacts: Vec<ContactRec>| Flow { contacts, testnet: Some(true), ..Flow::default() };
+        let (g, n) = (contacts[0].key.clone(), contacts[1].key.clone());
+        let f = flow(contacts.clone());
+        for key in [&g, &n] {
+            let params = join_params(&f, key).ok_or("the same person")?;
+            assert_eq!((params["nostr"].as_str(), params["glaux"].as_str()), (Some(n.as_str()), Some(g.as_str())));
+            assert_eq!(params["nostr_address"], "07".repeat(32));
+        }
+        // a name is never enough, and neither is a copied address
+        let other = address_of_key(&[8; 32], true);
+        let spoil: [&dyn Fn(&mut Vec<ContactRec>); 5] = [
+            &|c| c[0].checked = false,
+            &|c| c[1].checked = false,
+            &|c| c[0].address = Some(other.clone()),
+            &|c| c.iter_mut().for_each(|c| c.address = None),
+            &|c| { let mut third = c[0].clone(); third.key = "33".repeat(32); c.push(third); },
+        ];
+        for (i, spoil) in spoil.iter().enumerate() {
+            let mut rows = contacts.clone();
+            spoil(&mut rows);
+            assert!(join_params(&flow(rows), &n).is_none(), "{i}");
+        }
+        let mut linked = flow(contacts);
+        linked.links = Links::from([(n.clone(), g.clone()), (g, n.clone())]);
+        assert!(join_params(&linked, &n).is_none());
         Ok(())
     }
 

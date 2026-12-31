@@ -13194,3 +13194,48 @@ msgstr "掲示板はまだ接続されていません。1分後にもう一度�
 
 msgid "The person was not added. Try again in a minute."
 msgstr "追加できませんでした。1分後にもう一度お試しください。"
+
+msgid "To the newest"
+msgstr "最新へ"
+
+msgid "Being sent"
+msgstr "送信中"
+
+msgid "Waiting for a reply"
+msgstr "返信待ち"
+
+msgid "No reply came"
+msgstr "返信がありませんでした"
+
+msgid "Waiting for the sender"
+msgstr "送金者を待っています"
+
+msgid "Needs your decision"
+msgstr "あなたの判断が必要です"
+
+msgid "On its way"
+msgstr "送金中"
+
+msgid "Sent"
+msgstr "送金済み"
+
+msgid "Cancelled"
+msgstr "取り消し済み"
+
+msgid "Confirming"
+msgstr "承認中"
+
+msgid "Confirming: {} of {}"
+msgstr "承認中: {} / {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "承認中 · ウォレットがチェーンに追いついています"
+
+msgid "{} GRIN is being sent to you"
+msgstr "{} GRIN があなたに送金されています"
+
+msgid "You have two entries for this person"
+msgstr "この人の登録が2件あります"
+
+msgid "Join them"
+msgstr "まとめる"

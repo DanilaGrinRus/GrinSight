@@ -124,6 +124,26 @@ fn a_cancelled_payment_does_not_start_or_repeat_the_second_way() -> TestResult {
     Ok(())
 }
 
+/// Cancelled when the second way was already tried and the relays were down:
+/// nothing goes out when they are back.
+#[test]
+fn a_payment_cancelled_while_the_relays_are_down_never_leaves_by_them() -> TestResult {
+    for cancelled in [false, true] {
+        let mut pair = Pair::new(true)?;
+        pair.direct.borrow_mut().mode = Mode::Silent;
+        pair.world.relay.borrow_mut().mode = Mode::Down;
+        let sent = pair.pay()?;
+        pair.pump()?;
+        pair.wait();
+        pair.pump()?;
+        if cancelled { pair.world.a.rpc("paycore.send.cancel", json!({"op": sent.get("op")}))?.checked()?; }
+        pair.world.relay.borrow_mut().mode = Mode::Up;
+        for _ in 0..3 { pair.wait(); pair.pump()?; }
+        assert_eq!(pair.world.relay.borrow().held_for(contact(2)?), usize::from(!cancelled), "cancelled {cancelled}");
+    }
+    Ok(())
+}
+
 /// Both letters arrive, in either order: one answer, one signature, one output.
 #[test]
 fn a_request_that_came_both_ways_is_answered_and_signed_once() -> TestResult {

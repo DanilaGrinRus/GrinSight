@@ -102,6 +102,7 @@ mod find_people;
 mod meet;
 mod words_first;
 mod notices;
+mod status;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -380,17 +381,15 @@ fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>
 /// for an incoming payment; found by the search, by which block it was in the
 /// chain.
 fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else if row.from.is_some() { tr("accepted by itself", "принят автоматически") } else { tr("no payment record", "без записи о платеже") };
     let (state, tone) = FoundState::in_history(row, tip, k_conf, catching_up);
     let words = match state {
         FoundState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
-        FoundState::CatchingUp => fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]),
-        // Show the block height after the required confirmations.
-        FoundState::Settled(height) if row.coinbase => fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(height)]),
-        FoundState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
-        FoundState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need), kind]),
-        FoundState::InBlock => fill(tr("in a block · {}", "в блоке · {}"), &[kind]),
+        FoundState::CatchingUp => tr("Confirming · the wallet is catching up with the chain", "Подтверждается · кошелёк догоняет цепь").into(),
+        FoundState::Settled(_) => status::received().into(),
+        FoundState::Gaining(have, need) => status::confirming(have, need),
+        FoundState::InBlock => status::settling().into(),
     };
+    let words = if row.coinbase && !row.by_search { format!("{words} · {}", tr("a block reward", "награда за блок")) } else { words };
     (words, shade(tone))
 }
 
@@ -441,14 +440,13 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
         IncomingState::KeyReused => tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(),
         IncomingState::Abandoned => tr("abandoned", "брошен").into(),
         IncomingState::SessionEnded => tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(),
-        IncomingState::CatchingUp => tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(),
+        IncomingState::CatchingUp => tr("Confirming · the wallet is catching up with the chain", "Подтверждается · кошелёк догоняет цепь").into(),
         IncomingState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
-        IncomingState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
-        IncomingState::Received => tr("received", "получено").into(),
-        IncomingState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need)]),
-        IncomingState::Preliminary => tr("preliminary", "предварительно").into(),
+        IncomingState::Settled(_) | IncomingState::Received => status::received().into(),
+        IncomingState::Gaining(have, need) => status::confirming(have, need),
+        IncomingState::Preliminary => status::under_way().into(),
         IncomingState::Rechecking => tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(),
-        IncomingState::NotInBlock => tr("not in a block yet", "ещё не в блоке").into(),
+        IncomingState::NotInBlock => status::awaits_sender().into(),
     };
     (words, shade(tone))
 }
@@ -1110,21 +1108,20 @@ fn send_words(state: SendState) -> &'static str {
         SendState::BeforeRestore => tr("from before the restore — cannot be confirmed, the money is reserved", "до восстановления — подтвердить нельзя, деньги в резерве"),
         SendState::Released => tr("reserve released manually; the payment may still go through", "резерв снят вручную, платёж всё ещё мог уйти"),
         SendState::WithIssuer => tr("you confirmed — whoever issued the invoice sends it to the network", "вы подтвердили — в сеть платёж отправляет тот, кто выставил счёт"),
-        SendState::Prepared => tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
-        SendState::Cancelled => tr("cancelled", "отменён"),
+        SendState::Prepared => status::awaits_reply(),
+        SendState::Cancelled => status::cancelled(),
         SendState::OutcomeUnknown => tr("It is not known whether this payment went out. Check it before trying again.", "Неизвестно, ушёл ли платёж. Проверьте его, прежде чем платить снова."),
         SendState::AwaitsChain => tr("The wallet is checking the chain and will then finish. Funds are reserved.", "Кошелёк проверяет цепь, затем закончит платёж. Средства в резерве."),
-        SendState::Signed => tr("going to the network", "уходит в сеть"),
+        SendState::Signed | SendState::InNetwork => status::under_way(),
         SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
-            tr("in a block", "в блоке"),
+            status::settling(),
         SendState::Contested => tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно."),
         SendState::Stopped => tr("not sent by itself — decide what to do with it", "сам не отправится — решите, что с ним делать"),
         SendState::Failed => tr("failed", "не прошёл"),
         SendState::Interrupted => interrupted_signing(),
         SendState::SessionEnded => tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."),
-        SendState::AwaitsOwner => tr("waiting for you to confirm", "ждёт вашего подтверждения"),
-        SendState::AwaitsWallet => tr("The wallet will confirm it itself", "Кошелёк подтвердит сам"),
-        SendState::InNetwork => tr("On its way · in the network", "В пути · в сети"),
+        SendState::AwaitsOwner => status::yours(),
+        SendState::AwaitsWallet => status::sending(),
         SendState::Uncovered => tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна."),
         SendState::ReadingHistory => tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…"),
         SendState::Unrecognised => tr("state unknown", "состояние неизвестно"),
@@ -1153,8 +1150,14 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>, k_conf: u64) -> (String, i3
         SendState::ProvedAtLeast(have) => fill(tr("Kernel proved in history · at least {} confirmations", "Ядро доказано по истории · не менее {} подтверждений"), &[&crate::sync::spaced(have)]),
         SendState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
         SendState::Proved(have) => fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        SendState::Settled(height) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
-        SendState::Gaining(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        SendState::Settled(_) => status::sent().into(),
+        SendState::Gaining(have) => status::confirming(have, k_conf),
+        // the wallet's own mail says whether the request has left and whether it still waits
+        SendState::Prepared => match row.delivery.as_deref() {
+            Some("expired") => status::no_reply(),
+            Some("queued" | "waiting_relay" | "queue_busy" | "queue_full") => status::sending(),
+            _ => status::awaits_reply(),
+        }.into(),
         other => send_words(other).to_string(),
     };
     (sub, shade(tone))

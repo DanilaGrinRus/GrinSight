@@ -13194,3 +13194,48 @@ msgstr "Le tableau n’est pas encore connecté. Réessayez dans une minute."
 
 msgid "The person was not added. Try again in a minute."
 msgstr "La personne n’a pas été ajoutée. Réessayez dans une minute."
+
+msgid "To the newest"
+msgstr "Aux plus récents"
+
+msgid "Being sent"
+msgstr "En cours d'envoi"
+
+msgid "Waiting for a reply"
+msgstr "En attente de réponse"
+
+msgid "No reply came"
+msgstr "Aucune réponse reçue"
+
+msgid "Waiting for the sender"
+msgstr "En attente de l'expéditeur"
+
+msgid "Needs your decision"
+msgstr "Votre décision est requise"
+
+msgid "On its way"
+msgstr "En route"
+
+msgid "Sent"
+msgstr "Envoyé"
+
+msgid "Cancelled"
+msgstr "Annulé"
+
+msgid "Confirming"
+msgstr "En cours de confirmation"
+
+msgid "Confirming: {} of {}"
+msgstr "Confirmation : {} sur {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Confirmation · le portefeuille rattrape la chaîne"
+
+msgid "{} GRIN is being sent to you"
+msgstr "{} GRIN vous sont envoyés"
+
+msgid "You have two entries for this person"
+msgstr "Vous avez deux fiches pour cette personne"
+
+msgid "Join them"
+msgstr "Les réunir"

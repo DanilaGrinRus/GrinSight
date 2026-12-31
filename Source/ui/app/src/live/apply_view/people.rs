@@ -16,6 +16,13 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
         f.history_catching_up
     });
     let mut payments = plaques(&view.sends, view.history_tip, view.k_conf, now);
+    // A payment to the address of a contact belongs to the conversation with them
+    let by_address: Vec<SendRow> = with(|f| view.sends.iter().filter(|row| row.to.is_none()).filter_map(|row| {
+        let address = f.op_to.get(&row.op)?.1.as_deref()?;
+        let to = view.contacts.iter().find(|c| c.address.as_deref() == Some(address))?.key.clone();
+        Some(SendRow { to: Some(to), ..row.clone() })
+    }).collect());
+    for (key, rows) in plaques(&by_address, view.history_tip, view.k_conf, now) { payments.entry(key).or_default().extend(rows); }
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
     // While the chain is caught up with, only what was settled before answers an
     // ask. One reading that failed, as with a busy wallet at each block, does not.
@@ -29,10 +36,19 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
     if let Some((key, lines)) = &view.chat {
         let open = with(|f| f.chat.as_deref() == Some(key.as_str()));
         if open {
-            let pays = payments.get(key).map(Vec::as_slice).unwrap_or_default();
             let glaux = view.contacts.iter().any(|c| c.key == *key && c.glaux);
-            publish(app.get_chat_lines(), chat_view(lines, pays, now, glaux), |rows| app.set_chat_lines(rows));
-            pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
+            let mut pays = payments.get(key).cloned().unwrap_or_default();
+            if let Some(other) = view.links.get(key) { pays.extend(payments.get(other).into_iter().flatten().cloned()); }
+            let read = app.global::<crate::ui::ChatRead>();
+            pending_read(&read, key, view.chat_received);
+            let rows = match &view.chat_other {
+                Some((other, more, received)) => {
+                    pending_other(&read, other, *received);
+                    chat_view(&both_ways(lines, glaux, more), &pays, now, false)
+                }
+                None => chat_view(lines, &pays, now, glaux),
+            };
+            publish(app.get_chat_lines(), rows, |rows| app.set_chat_lines(rows));
         }
     }
     (history_catching_up, payments)

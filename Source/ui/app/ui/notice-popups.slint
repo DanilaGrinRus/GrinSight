@@ -2,6 +2,9 @@
 import { Theme } from "theme.slint";
 import { IconBtn, Btn, CountBadge, Icons } from "parts.slint";
 
+// One line of the bell. sign: 0 people, 1 a payment, 2 the board, 3 the
+// exchange, 4 the connection, 5 accepted, 6 declined.
+export struct NoticeLine { token: int, sign: int, who: string, text: string, when: string, leads: bool }
 export struct NoticeItem { token: int, text: string, when: string }
 export struct NoticeGroup {
     token: int, revision: int, label: string, text: string, decisions: int,
@@ -9,13 +12,12 @@ export struct NoticeGroup {
 }
 
 export global NoticeFeed {
-    in-out property <[NoticeGroup]> groups;
+    in-out property <[NoticeLine]> lines;
     in-out property <[NoticeGroup]> floating;
     in-out property <int> count;
     // decisions the owner put away from the top of the page, and the wish to see them
     in-out property <int> tucked;
     in-out property <int> ask;
-    in-out property <int> expanded;
     in-out property <string> new-contact;
     callback switch-draft(string, string, string) -> string;
     callback navigate(int);

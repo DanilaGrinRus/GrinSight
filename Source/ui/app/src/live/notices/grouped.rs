@@ -1,7 +1,7 @@
 //! A bounded, in-memory index. Keys and payment IDs stay on the Rust side.
 //! An action resolves its stable token again instead of trusting a stale list index.
 use super::*;
-use crate::ui::{NoticeFeed, NoticeGroup, NoticeItem};
+use crate::ui::{NoticeFeed, NoticeGroup, NoticeItem, NoticeLine};
 use std::collections::{BTreeSet, VecDeque};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -15,6 +15,23 @@ enum Destination {
     Board(String),
     Exchange,
     Network,
+    /// A decision of the owner; there is nothing more to open.
+    Past { accepted: bool },
+}
+
+impl Destination {
+    /// The sign of its line in the bell.
+    fn sign(&self) -> i32 {
+        match self {
+            Self::Book | Self::Accepted(_) | Self::Request(_) | Self::Group(_) => 0,
+            Self::Chat(_) | Self::Review { .. } => 1,
+            Self::Board(_) => 2,
+            Self::Exchange => 3,
+            Self::Network => 4,
+            Self::Past { accepted: true } => 5,
+            Self::Past { accepted: false } => 6,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -29,7 +46,13 @@ struct Entry {
     unread: bool,
     floating: bool,
     signature: bool,
+    /// Told by the bell. A message is counted at "People", and what waits for
+    /// a decision stands at the top of the page.
+    listed: bool,
 }
+
+/// The most lines the bell shows.
+const LINES: usize = 30;
 
 #[derive(Default)]
 struct Feed {
@@ -73,10 +96,12 @@ impl Feed {
 
     fn push(&mut self, peer: String, label: String, text: String, dest: Destination, rank: u8, pop: bool) {
         let signature = matches!(dest, Destination::Review { incoming: false, .. });
+        let message = rank == 1 && matches!(dest, Destination::Chat(_) | Destination::Group(_));
+        let listed = !message && !matches!(dest, Destination::Review { .. } | Destination::Request(_));
         self.serial = self.serial.checked_add(1).unwrap_or(1);
         self.entries.push_front(Entry {
             token: self.serial, at: unix_now(), peer, label, text, dest, rank,
-            unread: pop || signature, floating: pop || signature, signature,
+            unread: pop || signature, floating: pop || signature, signature, listed,
         });
         // Retire ordinary history first. A burst cannot evict a waiting signature.
         if self.entries.len() > MOST * 3 {
@@ -97,6 +122,19 @@ impl Feed {
         }
     }
 
+    /// The bell: one thing a line, the newest first. Of what the wallet itself
+    /// tells (the board, the exchange, the connection) only the last word counts.
+    fn lines(&self, now: u64) -> Vec<NoticeLine> {
+        let mut told = BTreeSet::new();
+        self.entries.iter().filter(|e| e.listed)
+            .filter(|e| !e.peer.starts_with("source:") || told.insert(e.peer.as_str()))
+            .take(LINES)
+            .map(|e| NoticeLine {
+                token: e.token, sign: e.dest.sign(), who: self.identity(e).1.into(), text: e.text.as_str().into(),
+                when: chat_time(e.at, now).into(), leads: !matches!(e.dest, Destination::Past { .. }),
+            }).collect()
+    }
+
     fn regroup(&self, muted: bool) -> (Vec<NoticeGroup>, Vec<NoticeGroup>, i32) {
         let mut rows: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
         for entry in &self.entries {
@@ -109,7 +147,7 @@ impl Feed {
             let decisions = events.iter().filter(|e| matches!(e.dest, Destination::Review { .. })).count();
             let sticky = events.iter().any(|e| e.signature && e.floating);
             let show = sticky || (!muted && events.iter().any(|e| e.floating));
-            let unread = events.iter().any(|e| e.unread && (!muted || e.signature));
+            let unread = !muted && events.iter().any(|e| e.unread && e.listed);
             let items = events.iter().map(|e| NoticeItem {
                 token: e.token, text: e.text.as_str().into(), when: chat_time(e.at, now).into(),
             }).collect();
@@ -130,9 +168,9 @@ fn muted(app: &App) -> bool { app.global::<crate::ui::Settings>().get_notices_mu
 
 fn render(app: &App) {
     let ui = app.global::<NoticeFeed>();
-    let (groups, floating, count) = FEED.with_borrow(|feed| feed.regroup(muted(app)));
+    let (_, floating, count) = FEED.with_borrow(|feed| feed.regroup(muted(app)));
     ui.set_count(count);
-    ui.set_groups(model(groups));
+    ui.set_lines(model(FEED.with_borrow(|feed| feed.lines(unix_now()))));
     ui.set_floating(model(floating));
     apart::mirror_notices(app);
 }
@@ -149,6 +187,17 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
         _ => ("source:board".into(), tr("Listings", "Объявления"), Destination::Board(String::new()), true),
     };
     FEED.with_borrow_mut(|feed| feed.push(peer, name.into(), text.into(), dest, 1, pop && !muted(app)));
+    render(app);
+}
+
+/// What the owner accepted or declined, as a line of the bell.
+pub(super) fn decided(app: &App, accepted: bool, who: &str, what: &str) {
+    let said = if accepted { tr("Accepted", "Принято") } else { tr("Declined", "Отклонено") };
+    let text = if what.is_empty() { said.to_owned() } else { format!("{said} · {what}") };
+    FEED.with_borrow_mut(|feed| {
+        let peer = format!("past:{}", feed.serial);
+        feed.push(peer, who.to_owned(), text, Destination::Past { accepted }, 0, false);
+    });
     render(app);
 }
 
@@ -380,6 +429,7 @@ fn open_accepted(app: &App, index: i32) -> bool {
 fn open(app: &App, token: i32) {
     if !available(app) { return; }
     let Some(e) = FEED.with_borrow(|feed| feed.entries.iter().find(|e| e.token == token).cloned()) else { return };
+    if matches!(e.dest, Destination::Past { .. }) { return; }
     let activity = app.global::<Activity>();
     let wait = if let Destination::Review { incoming, id } = &e.dest {
         with(|f| f.waits.iter().position(|w| review_id(w) == Some((*incoming, id.as_str()))))
@@ -420,6 +470,7 @@ fn open(app: &App, token: i32) {
             else { m.set_detail_id(id.into()); }
         }
         Destination::Exchange => app.global::<Marketplace>().invoke_open_service(2),
+        Destination::Past { .. } => {}
         Destination::Network => app.global::<crate::ui::ConnectionCheck>().set_center_open(true),
     }
 }
@@ -452,7 +503,6 @@ pub(super) fn wire(app: &App) {
             for e in &mut feed.entries { e.unread = false; }
             if token > 0 { feed.settle(token, true); }
         });
-        app.global::<NoticeFeed>().set_expanded(token);
         app.global::<Activity>().set_open(4);
         render(&app);
     });
@@ -475,7 +525,6 @@ pub(super) fn forget(app: &App) {
     FEED.with_borrow_mut(|feed| *feed = Feed::default());
     let ui = app.global::<NoticeFeed>();
     ui.set_new_contact(SharedString::new());
-    ui.set_expanded(0);
     render(app);
 }
 
@@ -484,7 +533,32 @@ mod tests {
     use super::*;
 
     fn line(feed: &mut Feed, key: &str) {
-        feed.push(key.into(), "Same".into(), "text".into(), Destination::Chat(key.into()), 1, true);
+        feed.push(key.into(), "Same".into(), "text".into(), Destination::Chat(key.into()), 2, true);
+    }
+
+    #[test]
+    fn the_bell_tells_each_thing_once_and_leaves_messages_and_decisions_to_their_places() {
+        let mut feed = Feed::default();
+        let mut put = |peer: &str, text: &str, dest: Destination, rank: u8| feed.push(peer.into(), "Who".into(), text.into(), dest, rank, true);
+        put("source:board", "one", Destination::Board(String::new()), 1);
+        put("a", "a message", Destination::Chat("a".into()), 1);
+        put("group:g", "a message", Destination::Group("g".into()), 1);
+        put("a", "a payment to look at", Destination::Review { incoming: true, id: "x".into() }, 3);
+        put("b", "wants to write", Destination::Request("r".into()), 3);
+        put("a", "2 GRIN", Destination::Chat("a".into()), 2);
+        put("past:1", "Accepted", Destination::Past { accepted: true }, 0);
+        put("past:2", "Declined", Destination::Past { accepted: false }, 0);
+        put("source:board", "two", Destination::Board(String::new()), 1);
+        let lines = feed.lines(unix_now());
+        assert_eq!(lines.iter().map(|l| (l.text.as_str(), l.sign, l.leads)).collect::<Vec<_>>(),
+            [("two", 2, true), ("Declined", 6, false), ("Accepted", 5, false), ("2 GRIN", 1, true)]);
+        // the number on the bell is of the same things; what waits is counted by the page
+        let mut quiet = Feed::default();
+        quiet.push("a".into(), "Who".into(), "a message".into(), Destination::Chat("a".into()), 1, true);
+        quiet.push("b".into(), "Who".into(), "sign".into(), Destination::Review { incoming: false, id: "s".into() }, 3, true);
+        assert_eq!(quiet.regroup(false).2, 0);
+        for i in 0..50 { quiet.push(i.to_string(), "Who".into(), "paid".into(), Destination::Chat(i.to_string()), 2, false); }
+        assert_eq!(quiet.lines(unix_now()).len(), LINES);
     }
 
     #[test]
@@ -526,7 +600,7 @@ mod tests {
         line(&mut feed, "a");
         assert_eq!(feed.regroup(false).1.len(), 3);
         let (_, visible, count) = feed.regroup(true);
-        assert_eq!((visible.len(), count), (1, 1));
+        assert_eq!((visible.len(), count), (1, 0), "a signature is shown even with the notices off; the page counts it");
         assert!(visible.iter().all(|g| g.decisions == 2 && g.sticky && g.token == signature));
         feed.settle(signature, true);
         let (journal, visible, count) = feed.regroup(true);

@@ -7084,3 +7084,48 @@ msgstr "Доска ещё не подключилась. Повторите че
 
 msgid "The person was not added. Try again in a minute."
 msgstr "Человек не добавлен. Повторите через минуту."
+
+msgid "To the newest"
+msgstr "К последним"
+
+msgid "Being sent"
+msgstr "Отправляется"
+
+msgid "Waiting for a reply"
+msgstr "Ждём ответа"
+
+msgid "No reply came"
+msgstr "Ответа не было"
+
+msgid "Waiting for the sender"
+msgstr "Ждём отправителя"
+
+msgid "Needs your decision"
+msgstr "Нужно ваше решение"
+
+msgid "On its way"
+msgstr "В пути"
+
+msgid "Sent"
+msgstr "Отправлено"
+
+msgid "Cancelled"
+msgstr "Отменён"
+
+msgid "Confirming"
+msgstr "Подтверждается"
+
+msgid "Confirming: {} of {}"
+msgstr "Подтверждается: {} из {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Подтверждается · кошелёк догоняет цепь"
+
+msgid "{} GRIN is being sent to you"
+msgstr "Вам переводят {} GRIN"
+
+msgid "You have two entries for this person"
+msgstr "У вас две записи этого человека"
+
+msgid "Join them"
+msgstr "Объединить"

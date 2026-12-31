@@ -1435,7 +1435,7 @@ fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std
     app.set_chat_name("Харли".into());
     app.set_chat_can_write(true);
     let message = |i: usize| crate::ui::ChatLine {
-        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
+        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(), mark: 0,
     };
     let mut lines: Vec<_> = (0..14).map(message).collect();
     app.set_chat_lines(crate::model(lines.clone()));
@@ -1468,7 +1468,7 @@ fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() ->
     app.set_page(1);
     assert!(app.get_chat_pane_visible());
     let activity = app.global::<crate::ui::Activity>();
-    activity.set_open(0);
+    activity.set_open(4);
     assert!(!app.get_chat_pane_visible());
     activity.set_open(-1);
     let connection = app.global::<crate::ui::ConnectionCheck>();
@@ -1564,7 +1564,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
         app.set_chat_name(long.clone().into());
         app.set_chat_can_write(true);
         let message = |text: &str| crate::ui::ChatLine {
-            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
+            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(), mark: 0,
         };
         app.set_chat_lines(crate::model(vec![message(&long), message("Still here")]));
         screen.paint(width);
@@ -1741,12 +1741,10 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     // the card of the page has the same words and asks before it refuses
     element(&app, "ActivityJournal::event-second")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, false)));
-    // what was decided stands in the journal beside it
-    events.set_decisions(crate::model(vec![crate::ui::DecisionRow { accepted: false, who: "Chris".into(), what: "2 GRIN".into(), when: "now".into() }]));
-    button(&app, "Decisions")?.invoke_accessible_default_action();
+    // what was decided stands in the list under it
+    app.global::<crate::ui::NoticeFeed>().set_lines(crate::model(vec![crate::ui::NoticeLine { sign: 6, who: "Chris".into(), text: "Declined · 2 GRIN".into(), when: "now".into(), ..Default::default() }]));
     screen.paint(width);
-    assert!(ElementHandle::find_by_accessible_label(&app, "Declined · Chris · 2 GRIN").next().is_some());
-    events.set_open(3);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Chris · Declined · 2 GRIN").next().is_some());
     screen.paint(width);
     element(&app, "ActivityJournal::event-act")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, true)));

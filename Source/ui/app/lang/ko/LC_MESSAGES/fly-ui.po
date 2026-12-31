@@ -13194,3 +13194,48 @@ msgstr "게시판이 아직 연결되지 않았습니다. 1분 뒤에 다시 시
 
 msgid "The person was not added. Try again in a minute."
 msgstr "추가되지 않았습니다. 1분 뒤에 다시 시도하세요."
+
+msgid "To the newest"
+msgstr "최신으로"
+
+msgid "Being sent"
+msgstr "보내는 중"
+
+msgid "Waiting for a reply"
+msgstr "답장 대기 중"
+
+msgid "No reply came"
+msgstr "답장이 없었습니다"
+
+msgid "Waiting for the sender"
+msgstr "보낸 사람 대기 중"
+
+msgid "Needs your decision"
+msgstr "결정이 필요합니다"
+
+msgid "On its way"
+msgstr "전송 중"
+
+msgid "Sent"
+msgstr "보냄"
+
+msgid "Cancelled"
+msgstr "취소됨"
+
+msgid "Confirming"
+msgstr "확인 중"
+
+msgid "Confirming: {} of {}"
+msgstr "확인 중: {} / {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "확인 중 · 지갑이 체인을 따라잡는 중"
+
+msgid "{} GRIN is being sent to you"
+msgstr "{} GRIN을 받는 중"
+
+msgid "You have two entries for this person"
+msgstr "이 사람의 항목이 두 개 있습니다"
+
+msgid "Join them"
+msgstr "합치기"

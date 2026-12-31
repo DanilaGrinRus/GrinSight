@@ -13194,3 +13194,48 @@ msgstr "Pano henüz bağlı değil. Bir dakika sonra yeniden deneyin."
 
 msgid "The person was not added. Try again in a minute."
 msgstr "Kişi eklenmedi. Bir dakika sonra yeniden deneyin."
+
+msgid "To the newest"
+msgstr "En yenilere"
+
+msgid "Being sent"
+msgstr "Gönderiliyor"
+
+msgid "Waiting for a reply"
+msgstr "Yanıt bekleniyor"
+
+msgid "No reply came"
+msgstr "Yanıt gelmedi"
+
+msgid "Waiting for the sender"
+msgstr "Gönderen bekleniyor"
+
+msgid "Needs your decision"
+msgstr "Kararınız gerekiyor"
+
+msgid "On its way"
+msgstr "Yolda"
+
+msgid "Sent"
+msgstr "Gönderildi"
+
+msgid "Cancelled"
+msgstr "İptal edildi"
+
+msgid "Confirming"
+msgstr "Onaylanıyor"
+
+msgid "Confirming: {} of {}"
+msgstr "Onaylanıyor: {} / {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Onaylanıyor · cüzdan zincire yetişiyor"
+
+msgid "{} GRIN is being sent to you"
+msgstr "Size {} GRIN gönderiliyor"
+
+msgid "You have two entries for this person"
+msgstr "Bu kişi için iki kaydınız var"
+
+msgid "Join them"
+msgstr "Birleştir"
