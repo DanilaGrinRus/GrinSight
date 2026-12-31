@@ -74,6 +74,7 @@ fn signs(args: &Value) -> Signs {
         steps: STEPS.map(|step| point.get("sync_phases")?.get(step)?.get("elapsed_ms")?.as_u64()),
         search: search.get("state").and_then(Value::as_str).map(|state| (state.to_owned(), count(search, "/next"), count(search, "/pieces").unwrap_or(0))),
         peers: point.get("peer_discovery").and_then(|peers| Some((peers.get("connected")?.as_u64()?, peers.get("tor")?.as_bool()?))),
+        clock_wrong: is(point, "/peer_discovery/clock_wrong"),
     }
 }
 

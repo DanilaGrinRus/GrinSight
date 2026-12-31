@@ -56,7 +56,7 @@ impl Node {
             Err(error) if error.kind() == std::io::ErrorKind::InvalidData => return Err("point_refused".into()),
             _ => return Err("point_unreadable".into()),
         };
-        let place = self.gpu_point.offer(&bytes, None, &self.chain, crate::node::clock_ms() / 1000)
+        let place = self.gpu_point.offer(&bytes, None, &self.chain, crate::node::network_unix())
             .map_err(|why| {
                 if let NotTaken::Storage(error) = &why {
                     fly_debug_log::dlog!(Chain, Info, "point not stored: {}", error.kind());
@@ -64,6 +64,6 @@ impl Node {
                 why.name().to_owned()
             })?;
         self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
-        Ok(json!({"state": place.name(), "point": self.gpu_point.report(&self.chain, crate::node::clock_ms() / 1000)}))
+        Ok(json!({"state": place.name(), "point": self.gpu_point.report(&self.chain, crate::node::network_unix())}))
     }
 }

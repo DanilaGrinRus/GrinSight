@@ -155,7 +155,7 @@ fn every_stage_has_its_scene() {
     for done in 0..6 { assert_eq!(scene_stage(&at(done), false), i32::try_from(done).unwrap_or(9) + 1); }
     assert_eq!(scene_stage(&at(6), false), 6);
     let mut alone = at(3);
-    alone.peer_discovery = Some(PeerDiscovery { connected: 0, known: 9, pending: 0, resolving: false, tor: false, last_failure: None, addresses: Vec::new() });
+    alone.peer_discovery = Some(PeerDiscovery { connected: 0, known: 9, pending: 0, resolving: false, tor: false, clock_wrong: false, last_failure: None, addresses: Vec::new() });
     assert_eq!(scene_stage(&alone, false), 1, "without nodes the torch comes out again");
     let mut found = at(3);
     found.search = Some(Search { state: "reading".into(), pieces: 4, ..Search::default() });

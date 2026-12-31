@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use fly_chain_tips::time::Time;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book;
@@ -346,6 +347,25 @@ pub(crate) fn clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The time independent operators confirmed last. It is kept whole: whoever
+/// reads it sees for itself whether it still holds.
+static NETWORK_TIME: Mutex<Option<Time>> = Mutex::new(None);
+
+pub(crate) fn set_network_time(time: Option<Time>) {
+    *NETWORK_TIME.lock().unwrap_or_else(|p| p.into_inner()) = time;
+}
+
+/// The time for the rule on headers from the future, in seconds: this
+/// computer's clock, put right by what independent operators say (ADR-093).
+pub(crate) fn network_unix() -> u64 {
+    let time = *NETWORK_TIME.lock().unwrap_or_else(|p| p.into_inner());
+    put_right(time, Instant::now(), clock_ms()) / 1000
+}
+
+fn put_right(time: Option<Time>, now: Instant, wall_ms: u64) -> u64 {
+    time.filter(|time| time.at(now, wall_ms).is_some()).map_or(wall_ms, |time| time.corrected(wall_ms))
 }
 
 pub(crate) fn unix_now() -> u64 {
@@ -1256,7 +1276,7 @@ fn run_generation(
     };
     // the starting point and its files are open: from here the node talks to the network
     node.stages.point_opened(Instant::now());
-    node.gpu_point.advance(&node.chain, clock_ms() / 1000);
+    node.gpu_point.advance(&node.chain, network_unix());
     node.refresh_waypoint();
     node.publish();
     // Only automatic direct wallets may reconnect while we replay. The
@@ -1604,6 +1624,26 @@ mod tests {
     }
 
     #[test]
+    fn a_fresh_header_is_not_from_the_future_when_it_is_the_clock_that_is_slow() {
+        use fly_chain_headers::rules::ahead_of;
+        const HOURS: u64 = 3 * 3600;
+        let at = Instant::now();
+        let real = 1_800_000_000_u64;
+        let mut header = grin_core::core::BlockHeader::default();
+        header.timestamp = chrono::DateTime::from_timestamp(real as i64, 0).unwrap();
+        let slow = (real - HOURS) * 1000;
+        let time = Time { low_ms: real * 1000, high_ms: real * 1000, at, skew_ms: -(HOURS as i64) * 1000 };
+        assert!(ahead_of(&header, put_right(None, at, slow) / 1000));
+        assert_eq!(put_right(Some(time), at, slow), real * 1000);
+        assert!(!ahead_of(&header, put_right(Some(time), at, slow) / 1000));
+        // The clock is set right, or the time has run out: the correction is gone at once.
+        assert_eq!(put_right(Some(time), at, real * 1000), real * 1000);
+        let late = fly_chain_tips::time::KEPT_FOR + Duration::from_secs(1);
+        let then = slow + late.as_millis() as u64;
+        assert_eq!(put_right(Some(time), at + late, then), then);
+    }
+
+    #[test]
     fn stalled_publisher_cannot_extend_peer_evidence_with_a_valid_clock() {
         use fly_chain_tips::time::Time;
         let at = Instant::now();
@@ -1611,7 +1651,7 @@ mod tests {
         let end = at + Duration::from_secs(90);
         let mut view = View {
             selected: true,
-            clock: Some(Time { low_ms: ms, high_ms: ms, at }),
+            clock: Some(Time { low_ms: ms, high_ms: ms, at, skew_ms: 0 }),
             peer_deadline: Some(end),
             ..View::default()
         };
@@ -1629,7 +1669,7 @@ mod tests {
         let ms = 1_000_000;
         let view = View {
             selected: true,
-            clock: Some(Time { low_ms: ms, high_ms: ms, at }),
+            clock: Some(Time { low_ms: ms, high_ms: ms, at, skew_ms: 0 }),
             ..View::default()
         };
         assert!(view.selection_at(at, ms).0);

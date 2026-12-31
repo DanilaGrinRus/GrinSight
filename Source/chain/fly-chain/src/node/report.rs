@@ -145,7 +145,7 @@ impl Node {
                 self.independent.reset();
             }
             if self.route.prepare_peers() {
-                if let Some(stamps) = self.independent.poll(&self.route, now) {
+                if let Some(stamps) = self.independent.poll(&self.route, now, wall) {
                     let source = match (self.independent.nts_count, self.independent.web_count) {
                         (0, _) => "https", (_, 0) => "nts", _ => "nts+https",
                     };
@@ -153,6 +153,10 @@ impl Node {
                         self.independent.confirmed(now);
                     }
                 }
+            }
+            let time = self.accept.clock_evidence();
+            if time.is_some() || self.accept.clock_conflict {
+                super::set_network_time(time);
             }
             self.accept.tried_clock = self.independent.tried;
             self.accept.witness = self.witness(now);
@@ -224,7 +228,7 @@ impl Node {
     }
 
     pub(super) fn problem(&self) -> Option<String> {
-        let now = clock_ms() / 1000;
+        let now = network_unix();
         if let Some(reason) = self.gpu_point.pending_reason(&self.chain, now) {
             // a point waits for headers, and headers wait for a node
             let why = self.gpu_point.waits_for_headers(&self.chain, now).then(|| self.no_nodes()).flatten();

@@ -159,7 +159,7 @@ impl Node {
                 // start is the point's. A block that fails later is not.
                 let wrong = follow.failed_sum_header().is_none()
                     && follow.sum_failure() == Some(fly_chain_state::tally::Failure::Mismatch);
-                if wrong && self.gpu_point.put_aside(&self.chain, super::clock_ms() / 1000) {
+                if wrong && self.gpu_point.put_aside(&self.chain, super::network_unix()) {
                     self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
                 }
                 return;

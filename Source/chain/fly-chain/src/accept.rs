@@ -380,7 +380,7 @@ pub struct Accept {
     pub(crate) tried_clock: bool,
     pub(crate) peer_selected: bool,
     pub(crate) independent_source: Option<&'static str>,
-    clock_conflict: bool,
+    pub(crate) clock_conflict: bool,
     waiting_since: Option<Instant>,
     memory: Result<Memory, Damaged>,
     pace: Pace,
@@ -507,6 +507,12 @@ impl Accept {
                 true
             }
             Err(Unconfirmed::TooFew) => false,
+            // Two that name the time held already say nothing against it,
+            // though they are too few to find it with this clock.
+            Err(Unconfirmed::Clock) if self.time.is_some_and(|held| {
+                held.at(now, wall).is_some()
+                    && time::confirm_operators(stamps, now, held.corrected(wall), memory.floor_ms()).is_ok()
+            }) => false,
             Err(trouble) => {
                 self.selected = None;
                 self.pending_time = None;

@@ -140,7 +140,7 @@ impl Overlap {
 
 impl Node {
     pub(in crate::node) fn tend_overlap(&mut self, now: Instant) {
-        let clock = super::super::clock_ms() / 1000;
+        let clock = super::super::network_unix();
         if self.chain.net() != Net::Main
             || self.chain.switch_pending()
             || !self.gpu_point.needs_bridge(&self.chain, clock)
@@ -174,7 +174,7 @@ impl Node {
             let Some((peer, headers)) = response else {
                 return;
             };
-            if !c.accept(headers, super::super::clock_ms() / 1000) {
+            if !c.accept(headers, super::super::network_unix()) {
                 job.discard = c.dead_end();
                 if job.discard {
                     job.candidate = None;

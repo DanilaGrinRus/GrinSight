@@ -260,6 +260,7 @@ impl Node {
         };
         let mut summary = json!({"connected":connected,"known":known,"pending":pending,
             "resolving":self.discovery.pending,"tor":self.route.is_tor(),"last_failure":last_failure,
+            "clock_wrong": self.accept.clock_evidence().is_some_and(|time| time.skew_ms != 0),
             "survey": self.peer_survey_status()});
         if reveal {
             let mut addresses: Vec<_> = self.links.iter().filter(|l| l.peer.is_connected())

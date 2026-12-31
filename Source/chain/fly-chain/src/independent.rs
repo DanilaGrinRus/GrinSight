@@ -1,8 +1,8 @@
 //! One bounded nonblocking time round per chain. Never select a chain here.
 use crate::net::Route;
-use fly_chain_tips::{ask::clock, nts, time::Stamp, Asker, Source};
+use fly_chain_tips::{ask::clock, nts, time::{confirm_operators, Stamp, Time, Unconfirmed}, Asker, Source};
 use std::{
-    sync::{mpsc, Arc},
+    sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc},
     thread,
     time::{Duration, Instant},
 };
@@ -28,6 +28,29 @@ struct Batch {
     // Speculative until the first ordinary poll after local replay.
     startup: bool,
     answers: mpsc::Receiver<Stamp>,
+}
+
+/// Whether the web has to be asked too: one answer proves nothing, and with a
+/// wrong clock two are not enough either (ADR-093).
+fn too_few(samples: &[Stamp], now: Instant, wall: u64) -> bool {
+    samples.len() < 2 || confirm_operators(samples, now, wall, 0) == Err(Unconfirmed::Clock)
+}
+
+/// The time asked once, for the first download, which has no tip to accept
+/// yet; nothing if it was stopped or could not ask.
+pub(crate) fn ask_once(route: &Route, stop: &AtomicBool) -> Option<Result<Time, Unconfirmed>> {
+    let mut clock = Clock::default();
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(60) && !stop.load(Ordering::Relaxed) {
+        if route.prepare_peers() {
+            let (now, wall) = (Instant::now(), crate::node::clock_ms());
+            if let Some(stamps) = clock.poll(route, now, wall) {
+                return Some(confirm_operators(&stamps, Instant::now(), crate::node::clock_ms(), 0));
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    None
 }
 
 #[derive(Default)]
@@ -157,7 +180,8 @@ impl Clock {
         }
     }
 
-    pub(crate) fn poll(&mut self, route: &Route, now: Instant) -> Option<Vec<Stamp>> {
+    /// `wall` is the computer's clock at `now`, in milliseconds.
+    pub(crate) fn poll(&mut self, route: &Route, now: Instant, wall: u64) -> Option<Vec<Stamp>> {
         self.resume_after_replay(now);
         if self.batch.is_none() {
             if self.next.is_some_and(|next| now < next) {
@@ -179,7 +203,7 @@ impl Clock {
         let batch = self.batch.take()?;
         if !batch.web {
             self.nts_count = self.samples.len();
-            if self.nts_count < 2 {
+            if too_few(&self.samples, now, wall) {
                 self.start(route, now, true);
                 return None;
             }
@@ -223,10 +247,10 @@ mod tests {
         assert!(clock.samples.is_empty() && !clock.tried);
         // A possible late disagreement still matters.
         let resumed = now + Duration::from_millis(5100);
-        assert!(clock.poll(&Route::Native, resumed).is_none());
+        assert!(clock.poll(&Route::Native, resumed, 105_100).is_none());
         send.try_send(Stamp { source: 2, date: 999, ..stamp })?;
         drop(send);
-        let answers = clock.poll(&Route::Native, resumed).ok_or("missing samples")?;
+        let answers = clock.poll(&Route::Native, resumed, 105_100).ok_or("missing samples")?;
         assert_eq!(answers.len(), 3);
         assert_eq!((clock.nts_count, clock.web_count), (3, 0));
         assert_eq!(
@@ -234,6 +258,17 @@ mod tests {
             Err(fly_chain_tips::time::Unconfirmed::Disagree),
         );
         Ok(())
+    }
+
+    #[test]
+    fn two_answers_are_enough_only_for_a_clock_that_is_right() {
+        let now = Instant::now();
+        let stamp = |source| Stamp { source, date: 100_000, sent: now, got: now };
+        let (right, wrong) = (100_000_000, 100_000_000 + 3 * 3_600_000);
+        assert!(too_few(&[stamp(0)], now, right));
+        assert!(!too_few(&[stamp(0), stamp(1)], now, right));
+        assert!(too_few(&[stamp(0), stamp(1)], now, wrong));
+        assert!(!too_few(&[stamp(0), stamp(1), stamp(2)], now, wrong));
     }
 
     #[test]
@@ -249,7 +284,7 @@ mod tests {
 
         // Once polling starts the regular interruption policy still applies.
         let (mut clock, _send) = staged(now);
-        assert!(clock.poll(&Route::Native, now).is_none());
+        assert!(clock.poll(&Route::Native, now, 100_000).is_none());
         clock.interrupt(now);
         clock.prefetch(&Route::Native, now);
         assert!(clock.batch.is_none());

@@ -28,7 +28,7 @@ mod tests {
     use crate::sync::{Part, PeerDiscovery};
 
     fn peers(connected: u64, tor: bool) -> Option<PeerDiscovery> {
-        Some(PeerDiscovery { connected, known: 40, pending: 2, resolving: false, tor, last_failure: None, addresses: Vec::new() })
+        Some(PeerDiscovery { connected, known: 40, pending: 2, resolving: false, tor, clock_wrong: false, last_failure: None, addresses: Vec::new() })
     }
 
     fn behind(height: u64) -> Facts {

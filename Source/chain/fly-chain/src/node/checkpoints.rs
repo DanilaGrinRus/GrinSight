@@ -350,7 +350,7 @@ impl Node {
                     if let Some(report) = header_recovery(self.opened_headers) {
                         obj.insert("header_recovery".into(), report);
                     }
-                    let mut gpu = self.gpu_point.report(&self.chain, super::clock_ms() / 1000);
+                    let mut gpu = self.gpu_point.report(&self.chain, super::network_unix());
                     if self.gpu_point.required() {
                         if let Some(details) = gpu.as_object_mut() {
                             details.insert("archive_bound".into(), json!(self.gpu_archive_bound()));
