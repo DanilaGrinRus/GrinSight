@@ -25,7 +25,7 @@ use fly_nostr::nostr::contact_session::{
 use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 pub use fly_nostr::nostr::contact_session::{Audience, RelayInbox};
-use ::nostr::prelude::{Event, EventId, Keys, PublicKey, Timestamp};
+use ::nostr::prelude::{Event, EventId, Keys, PublicKey};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;

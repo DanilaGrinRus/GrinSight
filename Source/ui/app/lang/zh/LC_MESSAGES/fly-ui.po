@@ -8977,17 +8977,9 @@ msgid "Checking UTXO and kernel sums"
 msgstr "正在核对 UTXO 和内核总和"
 
 #. runtime
-msgid "Checking kernel history"
-msgstr "正在验证内核历史记录"
-
-#. runtime
 #. runtime
 msgid "Global sums"
 msgstr "全局总和"
-
-#. runtime
-msgid "Incomplete"
-msgstr "未完成"
 
 #. runtime
 msgid "Kernel excess carried to"
@@ -8998,28 +8990,12 @@ msgid "Last recorded at block {} · reserved {} · maturing {}"
 msgstr "上次记录于区块 {} · 已预留 {} · 待成熟 {}"
 
 #. runtime
-msgid "Live proofs checked on device"
-msgstr "已在本机验证未花费输出的证明"
-
-#. runtime
 msgid "Local sharing stopped"
 msgstr "本地共享已停止"
 
 #. runtime
-msgid "Native kernel checks"
-msgstr "本机内核验证"
-
-#. runtime
 msgid "No private IPv4 address or free local port. Check your network."
 msgstr "没有可用的私有 IPv4 地址或本地端口。请检查网络。"
-
-#. runtime
-msgid "Not requested"
-msgstr "未请求"
-
-#. runtime
-msgid "Restore the range verification policy"
-msgstr "恢复范围验证设置"
 
 #. runtime
 msgid "Sharing verified checkpoints locally"
@@ -9032,10 +9008,6 @@ msgstr "总和核对已停止。状态与区块头不符"
 #. runtime
 msgid "Verified at block"
 msgstr "已验证至区块"
-
-#. runtime
-msgid "Waiting for range proofs"
-msgstr "正在等待范围证明"
 
 #. runtime
 msgid "Could not open the file picker."
@@ -9060,14 +9032,6 @@ msgstr "检查点后的区块"
 #. runtime
 msgid "Range proof at block"
 msgstr "范围证明所在区块"
-
-#. runtime
-msgid "The range proof does not match this chain"
-msgstr "范围证明与此链不匹配"
-
-#. runtime
-msgid "The range proof predates the archive. A continuous history is required."
-msgstr "范围证明早于归档。需要连续的历史记录。"
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "同步已暂停。如果现在恢复同步，Grin 节点将在检查 Tor 期间看到您的 IP 地址。"
@@ -13112,3 +13076,11 @@ msgstr "输出未归集，现已重新可用。"
 #. runtime
 msgid "accepted by itself"
 msgstr "已自动接收"
+
+#. runtime
+msgid "A stricter check of the chain has ended"
+msgstr "额外的链检查已停用"
+
+#. runtime
+msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
+msgstr "此钱包文件夹中的一个文件曾要求在每次付款前进行额外检查。钱包不再包含该检查：付款按常规检查进行，与所有 GrinSight 钱包相同。您无需操作。此消息将在一周后消失。"

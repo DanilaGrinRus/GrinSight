@@ -1,7 +1,7 @@
 // Desktop navigation, command search and wallet feed.
 import { NoticeBell } from "notice-popups.slint";
 import { Theme, Wallets } from "theme.slint";
-import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys } from "parts.slint";
+import { Btn, BtnKind, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -302,6 +302,9 @@ export component CommandLine inherits HorizontalLayout {
                 alignment: center;
                 flow-paste := Btn {
                     size: S;
+                    // as high as a finger needs: a frame of its own would touch that of the line
+                    kind: root.compact ? BtnKind.text : BtnKind.outline;
+                    link-arrow: false;
                     text: @tr("Paste");
                     clicked => {
                         Commands.picture-note = "";

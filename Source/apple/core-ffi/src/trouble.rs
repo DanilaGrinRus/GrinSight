@@ -75,6 +75,7 @@ fn signs(args: &Value) -> Signs {
         search: search.get("state").and_then(Value::as_str).map(|state| (state.to_owned(), count(search, "/next"), count(search, "/pieces").unwrap_or(0))),
         peers: point.get("peer_discovery").and_then(|peers| Some((peers.get("connected")?.as_u64()?, peers.get("tor")?.as_bool()?))),
         clock_wrong: is(point, "/peer_discovery/clock_wrong"),
+        stricter_ended: is(point, "/stricter_check_ended"),
     }
 }
 

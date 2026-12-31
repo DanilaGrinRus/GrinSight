@@ -39,17 +39,6 @@ struct Receiving {
 }
 
 impl TransferRun {
-    // Native history uses the ordinary quota and chunk accounting, but
-    // has no dependency on an autonomous checkpoint export being active.
-    pub(super) fn native(
-        locator: Hash, avoid: Vec<SocketAddr>, reply: SyncSender<Answer>, now: Instant,
-    ) -> Self {
-        Self {
-            locator, avoid, reply, bytes: Default::default(), rows: Default::default(),
-            queued: now, deadline: later(now, DEADLINE), receiving: None,
-        }
-    }
-
     pub(super) fn uses(&self, address: SocketAddr) -> bool {
         self.receiving
             .as_ref()

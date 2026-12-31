@@ -73,9 +73,6 @@ impl Node {
                     if fetch.local_archive {
                         return super::rolling::read_local(&dir, &header).map(|(state, _)| state).map_err(BlocksError::Io);
                     }
-                    if let Some(state) = super::compact_transfer::cached(&dir, &header) {
-                        return Ok(state);
-                    }
                     // A disk error after handing over the state consumed it.
                     // Re-verify the local archive only once the blocks file is locked.
                     let (store, _) = Store::open(&dir, header.clone()).map_err(|e| match e {

@@ -519,14 +519,6 @@ pub(super) struct Prefetch {
     max_peers: usize,
 }
 
-fn configured_peers() -> usize {
-    std::env::var("GRINSIGHT_GENESIS_PREFETCH_PEERS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(DEFAULT_PEERS)
-        .min(MAX_PEERS)
-}
-
 impl Prefetch {
     pub(super) fn mainnet(
         dir: &Path,
@@ -538,7 +530,7 @@ impl Prefetch {
         spool_bytes: Arc<AtomicU64>,
     ) -> Option<Self> {
         let pending = spans(cursor.into(), baked_hints(net)?);
-        let count = configured_peers();
+        let count = DEFAULT_PEERS;
         if pending.is_empty() || count == 0 {
             return None;
         }

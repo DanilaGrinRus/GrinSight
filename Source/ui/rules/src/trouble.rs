@@ -68,6 +68,8 @@ pub struct Signs {
     pub peers: Option<(u64, bool)>,
     /// This device's clock is wrong, and the chain goes by the time of others.
     pub clock_wrong: bool,
+    /// A file of the owner's had asked for a stricter check, which is gone.
+    pub stricter_ended: bool,
 }
 
 /// Something the signs can be read from.
@@ -149,6 +151,8 @@ pub enum Kind {
     DiskSpace,
     /// This device's clock is far from the time of public nodes.
     ClockFar,
+    /// A stricter check that a file had asked for is no longer there.
+    StricterEnded,
 }
 
 impl Kind {
@@ -227,6 +231,7 @@ impl Kind {
             Self::SyncStalled => "sync_stalled",
             Self::DiskSpace => "disk_space",
             Self::ClockFar => "clock_far",
+            Self::StricterEnded => "stricter_ended",
         }
     }
 }
@@ -328,6 +333,9 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     }
     if clock_far(f) || f.clock_wrong {
         out.push(one(Kind::ClockFar, ""));
+    }
+    if f.stricter_ended {
+        out.push(one(Kind::StricterEnded, ""));
     }
     if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
@@ -889,6 +897,8 @@ mod tests {
         let wrong = Signs { clock_wrong: true, ..up() };
         assert_eq!(troubles(&wrong), vec![Trouble { kind: Kind::ClockFar, detail: String::new() }]);
         assert!(!clock_far(&wrong) && troubles(&up()).is_empty());
+        let ended = Signs { stricter_ended: true, ..up() };
+        assert_eq!(troubles(&ended), vec![Trouble { kind: Kind::StricterEnded, detail: String::new() }]);
     }
 
     #[test]

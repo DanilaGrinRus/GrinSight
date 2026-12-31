@@ -73,30 +73,6 @@ impl Coverage {
     }
 
     fn state(&self) -> (&'static str, i32) {
-        if !self.ranges_ok {
-            let reason = match self.range_reason.as_str() {
-                "m6_before_archive" => tr(
-                    "The range proof predates the archive. A continuous history is required.",
-                    "Доказательство диапазонов старше архива. Нужна непрерывная история.",
-                ),
-                "m6_bitmap" | "m6_branch" => tr(
-                    "The range proof does not match this chain",
-                    "Доказательство диапазонов не соответствует выбранной цепи",
-                ),
-                "range_policy" => tr(
-                    "Restore the range verification policy",
-                    "Восстановите настройки проверки диапазонов",
-                ),
-                _ => tr(
-                    "Waiting for range proofs",
-                    "Ждём проверку доказательств диапазона",
-                ),
-            };
-            return (reason, 0);
-        }
-        if self.native_required && !self.native_ready {
-            return (tr("Checking kernel history", "Проверяем историю ядер"), 0);
-        }
         if self.paired() {
             return (tr("Verified", "Проверено"), 1);
         }
@@ -220,25 +196,6 @@ impl Coverage {
                 tone,
             );
         }
-        if self.native_required || self.pair.is_some() {
-            push(
-                tr("Native kernel checks", "Проверка ядер на устройстве"),
-                if self.native_required {
-                    format!(
-                        "{} · {}",
-                        if self.native_ready {
-                            tr("Verified", "Проверено")
-                        } else {
-                            tr("Incomplete", "Не завершено")
-                        },
-                        number(self.roots)
-                    )
-                } else {
-                    tr("Not requested", "Не запрошена").to_owned()
-                },
-                i32::from(self.native_ready),
-            );
-        }
         // the check of newer outputs starts from this point, itself verified
         let ranges = self.range_receipt.or(match self.newer {
             Some(Newer::Checked { from, .. }) => Some(from),
@@ -249,16 +206,6 @@ impl Coverage {
             ranges.map(spaced).unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
             i32::from(ranges.is_some()),
         );
-        if let Some(height) = self.range_native {
-            push(
-                tr(
-                    "Live proofs checked on device",
-                    "Живые выходы проверены на устройстве",
-                ),
-                spaced(height),
-                1,
-            );
-        }
         push(tr("Archive", "Архив"), number(self.archive), 0);
         push(tr("Network tip", "Вершина сети"), number(self.selected), 0);
         if let Some(newer) = self.newer {

@@ -61,8 +61,4 @@ impl Boundary {
     pub(in crate::node) fn digest(&self) -> [u8; 32] {
         self.0.point.digest()
     }
-    /// The same point, not only an equal one.
-    pub(in crate::node) fn is(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
 }

@@ -1,5 +1,7 @@
 # GrinSight 0.5.4A · проверка цепи и восстановление / Chain checks and recovery
 
+> С 0.6.8 файлы `range-policy-v1.*`, `native-policy-v1.txt`, `native-individual-v1.txt`, `native-required-v1` и `compact-v1.*` не читаются и удаляются при запуске (`node/strict.rs`). Кто включал более строгую проверку, неделю видит об этом сообщение. Переменных `GRINSIGHT_M6_CONTROL` и `GRINSIGHT_GENESIS_PREFETCH_PEERS` больше нет.
+>
 > С 0.6.7 файлы `range-pending-v1.*` и комплект `bundled-4149868` не читаются: выходы берутся из точки, см. [ADR-076](ADR-076-base-point.ru.md). Настройки `range-policy-v1.txt` и `native-policy-v1.txt` действуют.
 >
 > Since 0.6.7 `range-pending-v1.*` and `bundled-4149868` are not read. The range and native policies still apply.

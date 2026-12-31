@@ -446,17 +446,11 @@ mod tests {
             (json!({"stage":"inactive","reason":"m6_waiting_archive"}), "Not verified", None),
         ] {
             let mut status = status.clone();
-            status["ranges"] = json!({"required":false,"ready":true,"receipt_height":null,"local_m6":local});
+            status["ranges"] = json!({"receipt_height":null,"local_m6":local});
             let rows = Summary::read(&status).rows();
             let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.as_str());
             assert_eq!(value("Range proof at block"), Some(proof));
             assert_eq!(value("Outputs newer than the proof"), newer);
-        }
-        for (field, bad) in [("ranges", json!({"required":true,"ready":false,"receipt_height":null})),
-            ("native_history", json!({"required":true,"complete":false,"roots_height":1604}))] {
-            let mut pending = status.clone();
-            pending[field] = bad;
-            assert!(!Summary::read(&pending).kernels_cover(Some(4169710)), "{field}");
         }
         for (phase, reason, message) in [("checking", "m5_segments", "Checking archive segments"),
             ("waiting", "waiting_headers", "Waiting for headers"),

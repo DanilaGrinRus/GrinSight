@@ -328,6 +328,8 @@ impl MaturityDetails {
 pub(crate) struct GenesisDetails {
     progress: Option<GenesisProgress>,
     space: Option<(u64, u64)>,
+    /// A stricter check that a file had asked for is gone.
+    stricter_ended: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -357,7 +359,7 @@ impl GenesisDetails {
                 .filter(|m| *m > 0 && !migrating && space.is_none() && target.is_some_and(|h| h > verified));
             Some(GenesisProgress { migrating, verified, target, eta_minutes })
         });
-        Self { progress, space }
+        Self { progress, space, stricter_ended: status.get("stricter_check_ended").and_then(serde_json::Value::as_bool) == Some(true) }
     }
 
     fn progress_row(&self) -> Option<Row> {
@@ -1387,6 +1389,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("The clock of this device looks wrong", "Часы этого устройства показывают неверное время"),
             tr("Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip.", "Установите дату, время и часовой пояс или включите автоматическое время. Пока кошелёк берёт время у независимых серверов. Если ответит слишком мало, он не сможет подтвердить вершину цепи."),
         ),
+        Kind::StricterEnded => (
+            tr("A stricter check of the chain has ended", "Более строгая проверка цепи больше не действует"),
+            tr("A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week.", "Файл в папке этого кошелька требовал дополнительной проверки перед каждым платежом. Этой проверки в кошельке больше нет: платежи идут по обычным проверкам, как в любом кошельке GrinSight. От вас ничего не нужно. Сообщение исчезнет через неделю."),
+        ),
         Kind::TorSend => (
             tr("A payment did not reach the address over Tor", "Платёж не дошёл до адреса через Tor"),
             tr("The money stays reserved. Open “All payments”, show the payment's text and send it over Tor again or pass it by hand; or cancel the payment under “Waiting for you”.", "Деньги остаются в резерве. Откройте «Все операции», покажите текст платежа и отправьте его через Tor ещё раз или передайте вручную; либо отмените платёж в «Ждут вас»."),
@@ -1409,6 +1415,7 @@ impl Report for Facts {
             search: self.search.as_ref().map(|search| (search.state.clone(), search.next, search.pieces)),
             peers: self.peer_discovery.as_ref().map(|peers| (peers.connected, peers.tor)),
             clock_wrong: self.peer_discovery.as_ref().is_some_and(|peers| peers.clock_wrong),
+            stricter_ended: self.genesis.stricter_ended,
         }
     }
 }

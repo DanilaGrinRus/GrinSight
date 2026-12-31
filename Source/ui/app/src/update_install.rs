@@ -11,7 +11,7 @@ pub(crate) enum Target {
     #[cfg(windows)]
     WindowsSetup,
     #[cfg(windows)]
-    WindowsPortable { launcher: PathBuf },
+    WindowsPortable,
     #[cfg(target_os = "linux")]
     LinuxTar { program: PathBuf },
     #[cfg(target_os = "linux")]
@@ -85,7 +85,7 @@ pub(crate) fn target(args: &Args) -> Option<Target> {
         {
             return None;
         }
-        Some(Target::WindowsPortable { launcher })
+        Some(Target::WindowsPortable)
     }
     #[cfg(target_os = "linux")]
     {

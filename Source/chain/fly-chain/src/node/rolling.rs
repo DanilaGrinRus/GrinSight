@@ -153,7 +153,6 @@ impl Node {
     /// reads blocks below `base`.
     fn may_move_to(&self, base: u64) -> bool {
         self.wallet_at.is_none_or(|at| at >= base) && self.trail.at().is_none_or(|tip| tip.height >= base)
-            && self.ranges.may_roll(&self.chain, self.follow.as_ref(), base)
     }
 
     fn drop_rolling(&mut self, now: Instant) {
@@ -213,7 +212,7 @@ impl Node {
                 continue;
             }
             // the mark first: a directory half emptied is never taken for the one in use
-            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME, local::FILE, local::KERNELS] {
+            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME, local::FILE, local::KERNELS, "compact-v1.bin"] {
                 let _ = std::fs::remove_file(dir.join(name));
             }
         }

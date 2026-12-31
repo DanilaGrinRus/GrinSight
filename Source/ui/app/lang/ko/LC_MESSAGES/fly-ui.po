@@ -8977,17 +8977,9 @@ msgid "Checking UTXO and kernel sums"
 msgstr "UTXO 및 커널 합계 확인 중"
 
 #. runtime
-msgid "Checking kernel history"
-msgstr "커널 기록 확인 중"
-
-#. runtime
 #. runtime
 msgid "Global sums"
 msgstr "전체 합계"
-
-#. runtime
-msgid "Incomplete"
-msgstr "미완료"
 
 #. runtime
 msgid "Kernel excess carried to"
@@ -8998,28 +8990,12 @@ msgid "Last recorded at block {} · reserved {} · maturing {}"
 msgstr "마지막 기록 블록 {} · 예약 {} · 성숙 대기 {}"
 
 #. runtime
-msgid "Live proofs checked on device"
-msgstr "미사용 출력 증명을 기기에서 확인함"
-
-#. runtime
 msgid "Local sharing stopped"
 msgstr "로컬 공유 중지됨"
 
 #. runtime
-msgid "Native kernel checks"
-msgstr "기기에서 커널 검증"
-
-#. runtime
 msgid "No private IPv4 address or free local port. Check your network."
 msgstr "사설 IPv4 주소 또는 빈 로컬 포트가 없습니다. 네트워크를 확인하세요."
-
-#. runtime
-msgid "Not requested"
-msgstr "요청하지 않음"
-
-#. runtime
-msgid "Restore the range verification policy"
-msgstr "범위 검증 설정 복원"
 
 #. runtime
 msgid "Sharing verified checkpoints locally"
@@ -9032,10 +9008,6 @@ msgstr "합계 확인이 중단되었습니다. 상태가 헤더와 일치하지
 #. runtime
 msgid "Verified at block"
 msgstr "검증 완료 블록"
-
-#. runtime
-msgid "Waiting for range proofs"
-msgstr "범위 증명 대기 중"
 
 #. runtime
 msgid "Could not open the file picker."
@@ -9060,14 +9032,6 @@ msgstr "체크포인트 이후 블록"
 #. runtime
 msgid "Range proof at block"
 msgstr "범위 증명 블록"
-
-#. runtime
-msgid "The range proof does not match this chain"
-msgstr "범위 증명이 이 체인과 일치하지 않습니다"
-
-#. runtime
-msgid "The range proof predates the archive. A continuous history is required."
-msgstr "범위 증명이 보관본보다 오래되었습니다. 연속된 기록이 필요합니다."
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "동기화가 일시 중지되었습니다. 지금 재개하면 Tor 확인 중에 Grin 노드가 내 IP 주소를 볼 수 있습니다."
@@ -13112,3 +13076,11 @@ msgstr "출력이 합쳐지지 않았으며 다시 사용할 수 있습니다."
 #. runtime
 msgid "accepted by itself"
 msgstr "자동으로 수락됨"
+
+#. runtime
+msgid "A stricter check of the chain has ended"
+msgstr "추가 체인 검증이 종료되었습니다"
+
+#. runtime
+msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
+msgstr "이 지갑 폴더의 파일이 결제할 때마다 추가 검증을 요구했습니다. 이 검증은 더 이상 지갑에 없습니다. 결제는 모든 GrinSight 지갑과 같은 일반 검증을 따릅니다. 따로 하실 일은 없습니다. 이 메시지는 일주일 뒤에 사라집니다."

@@ -1,7 +1,7 @@
 //! Revocable check at the immutable PIBD snapshot. Never installs a receipt.
 use super::{
-    current, extend, full_header, matches_bitmap, native, selected, tip, Candidate, Follow,
-    HeaderChain, Net, Old, Policy, Ranges,
+    current, extend, full_header, matches_bitmap, selected, tip, Candidate, Follow,
+    HeaderChain, Net, Old, Ranges,
 };
 use crate::{old::cache::Cache, schedule::Schedule, state::Fetch};
 use fly_chain_state::{
@@ -27,7 +27,6 @@ use std::{
 };
 
 pub(super) mod blocks;
-mod control;
 pub(in crate::node::range_history) mod gap;
 #[cfg(test)]
 pub(super) mod replay;
@@ -73,7 +72,6 @@ struct Run {
     error: Option<&'static str>,
     started: Instant,
     reused: u64,
-    control: Option<control::Control>,
     gap: Option<gap::Gap>,
     suffix: Option<Arc<Vec<Proofs>>>,
     /// Nodes give out the segments of a later archive only: what is missing
@@ -153,7 +151,6 @@ impl Run {
             error: None,
             started: Instant::now(),
             reused: 0,
-            control: None,
             gap: None,
             suffix: None,
             passed: false,
@@ -239,31 +236,16 @@ impl Run {
                 self.gap = Some(gap::Gap::new(coords));
                 return Ok(());
             }
-            if let Some(control) = self.control.as_mut() {
-                control.commit(result, self.result.as_ref().ok_or("m6_control_target")?)?;
-            } else {
-                let fields = result.as_object_mut().ok_or("m6_report")?;
-                fields.insert(
-                    "elapsed_ms".into(),
-                    json!(self.started.elapsed().as_millis()),
-                );
-                fields.insert("reused_segments".into(), json!(self.reused));
-                if let Some(g) = self.gap.as_ref() {
-                    fields.insert("boundary".into(), g.report());
-                }
-                self.suffix = None;
-                self.result = Some(result);
-                // An independent second pass, only for an explicitly requested acceptance run.
-                if std::env::var_os("GRINSIGHT_M6_CONTROL").as_deref()
-                    == Some(std::ffi::OsStr::new("1"))
-                {
-                    self.control = Some(control::Control::start(&self.snapshot.0, &mut self.todo)?);
-                }
+            let fields = result.as_object_mut().ok_or("m6_report")?;
+            fields.insert("elapsed_ms".into(), json!(self.started.elapsed().as_millis()));
+            fields.insert("reused_segments".into(), json!(self.reused));
+            if let Some(g) = self.gap.as_ref() {
+                fields.insert("boundary".into(), g.report());
             }
+            self.suffix = None;
+            self.result = Some(result);
         }
-        if let Some(control) = self.control.as_mut() {
-            self.worker = control.dispatch(&self.snapshot, &self.bitmap, &mut self.received)?;
-        } else if self.result.is_none() && self.unread.is_empty() && self.todo.is_empty() {
+        if self.result.is_none() && self.unread.is_empty() && self.todo.is_empty() {
             let snapshot = self.snapshot.clone();
             let r = self.r.clone();
             let point = p.clone();
@@ -327,8 +309,7 @@ impl Ranges {
         let local = &mut self.local;
         let point = self.current.as_ref();
         let Some(p) = point.filter(|p| {
-            self.policy == Policy::Optional
-                && p.net == Net::Main
+            p.net == Net::Main
                 && current(chain, follow)
                 && p.tip.height < follow.base()
                 && self.bound.is_none()
@@ -380,8 +361,7 @@ impl Ranges {
                 .zip(point)
                 .zip(follow)
                 .filter(|((run, p), f)| {
-                    self.policy == Policy::Optional
-                        && self.bound.is_none()
+                    self.bound.is_none()
                         && run.recheck(p, chain, f)
                 })
         else {
@@ -414,14 +394,8 @@ impl Ranges {
         };
         fields.insert("stage".into(), json!(stage));
         fields.insert("reason".into(), json!(run.error));
-        fields.insert("policy".into(), json!("optional"));
         fields.insert("generation".into(), json!(run.generation));
         fields.insert("remaining".into(), json!(run.todo.len().saturating_add(run.unread.len())));
-        let control = run
-            .control
-            .as_ref()
-            .map_or(Value::Null, control::Control::report);
-        fields.insert("control".into(), control);
         report
     }
 }
@@ -482,25 +456,11 @@ impl Local {
             return vec![];
         };
         let hash = run.snapshot.0.header.hash();
-        let window = if run.control.is_some() {
-            16usize.saturating_sub(run.received.len())
-        } else {
-            16
-        };
-        let wanted: Vec<_> = run.todo.iter().take(window).copied().collect();
+        let wanted: Vec<_> = run.todo.iter().take(16).copied().collect();
         let plan = run.schedule.plan_with_backup(now, &wanted, peers);
         plan.into_iter()
             .map(|(peer, id)| {
-                self.traffic.sent(
-                    hash,
-                    if run.control.is_some() {
-                        "control"
-                    } else {
-                        "local"
-                    },
-                    id,
-                    peer,
-                );
+                self.traffic.sent(hash, "local", id, peer);
                 (peer, hash, id)
             })
             .collect()
@@ -530,17 +490,7 @@ impl Local {
         };
         let size = crate::schedule::payload_bytes(segment);
         let now = Instant::now();
-        self.traffic.received(
-            hash,
-            if run.control.is_some() {
-                "control"
-            } else {
-                "local"
-            },
-            id,
-            peer,
-            size,
-        );
+        self.traffic.received(hash, "local", id, peer, size);
         if run.error.is_some() || !run.todo.contains(&id) {
             return true;
         }
@@ -553,11 +503,9 @@ impl Local {
             return true;
         }
         run.schedule.verified(peer, id, sent, size, now);
-        if run.control.is_none() {
-            if let Ok(bytes) = ser_vec(segment, ProtocolVersion::local()) {
-                let _ = run.cache.save(hash, id, &bytes);
-                old.offer_proof(hash, id, &bytes);
-            }
+        if let Ok(bytes) = ser_vec(segment, ProtocolVersion::local()) {
+            let _ = run.cache.save(hash, id, &bytes);
+            old.offer_proof(hash, id, &bytes);
         }
         run.received.insert(id.idx, segment.clone());
         run.todo.retain(|k| *k != id);

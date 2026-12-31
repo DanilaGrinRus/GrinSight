@@ -357,19 +357,14 @@ impl Node {
                             details.insert("m5".into(), self.sum_report());
                         }
                     }
-                    if self.chain.net() == fly_chain_headers::Net::Main {
-                        obj.insert("native_history".into(), self.native_status().report());
-                    }
+                    obj.insert("stricter_check_ended".into(), json!(self.stricter_ended));
                     let ranges = self.ranges.status(&self.chain, self.follow.as_ref());
                     if data["acceptance"] == true {
                         obj.insert("segment_traffic".into(), self.ranges.local.traffic.report());
                     }
                     obj.insert("ranges".into(), json!({
-                        "required":ranges.required,
                         "receipt_height":ranges.receipt_height,
                         "local_m6":self.ranges.local_report(&self.chain,self.follow.as_ref()),
-                        "native_height":ranges.native_height,
-                        "ready":self.ranges.ready(&self.chain,self.follow.as_ref()),
                         "reason":ranges.reason,
                     }));
                     obj.insert("gpu_point".into(), gpu);

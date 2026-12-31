@@ -8977,17 +8977,9 @@ msgid "Checking UTXO and kernel sums"
 msgstr "UTXO とカーネルの合計を検証中"
 
 #. runtime
-msgid "Checking kernel history"
-msgstr "カーネル履歴を検証中"
-
-#. runtime
 #. runtime
 msgid "Global sums"
 msgstr "全体の合計"
-
-#. runtime
-msgid "Incomplete"
-msgstr "未完了"
 
 #. runtime
 msgid "Kernel excess carried to"
@@ -8998,28 +8990,12 @@ msgid "Last recorded at block {} · reserved {} · maturing {}"
 msgstr "最終記録ブロック {} · 予約済み {} · 成熟待ち {}"
 
 #. runtime
-msgid "Live proofs checked on device"
-msgstr "未使用出力の証明を端末で検証済み"
-
-#. runtime
 msgid "Local sharing stopped"
 msgstr "ローカル共有を停止しました"
 
 #. runtime
-msgid "Native kernel checks"
-msgstr "端末でのカーネル検証"
-
-#. runtime
 msgid "No private IPv4 address or free local port. Check your network."
 msgstr "プライベート IPv4 アドレスまたは空きローカルポートがありません。ネットワークを確認してください。"
-
-#. runtime
-msgid "Not requested"
-msgstr "未要求"
-
-#. runtime
-msgid "Restore the range verification policy"
-msgstr "範囲検証の設定を復元"
 
 #. runtime
 msgid "Sharing verified checkpoints locally"
@@ -9032,10 +9008,6 @@ msgstr "合計の検証を停止しました。状態がヘッダーと一致し
 #. runtime
 msgid "Verified at block"
 msgstr "検証済みブロック"
-
-#. runtime
-msgid "Waiting for range proofs"
-msgstr "範囲証明を待機中"
 
 #. runtime
 msgid "Could not open the file picker."
@@ -9060,14 +9032,6 @@ msgstr "ポイント以降のブロック"
 #. runtime
 msgid "Range proof at block"
 msgstr "範囲証明のブロック"
-
-#. runtime
-msgid "The range proof does not match this chain"
-msgstr "範囲証明がこのチェーンと一致しません"
-
-#. runtime
-msgid "The range proof predates the archive. A continuous history is required."
-msgstr "範囲証明がアーカイブより古いため、連続した履歴が必要です。"
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "同期は一時停止中です。今すぐ再開すると、Tor の確認中に Grin ノードに IP アドレスが表示されます。"
@@ -13112,3 +13076,11 @@ msgstr "出力はまとめられず、再び利用できます。"
 #. runtime
 msgid "accepted by itself"
 msgstr "自動で受け取り"
+
+#. runtime
+msgid "A stricter check of the chain has ended"
+msgstr "チェーンの追加検証は終了しました"
+
+#. runtime
+msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
+msgstr "このウォレットのフォルダーにあるファイルが、支払いのたびに追加の検証を求めていました。この検証はウォレットからなくなりました。支払いは、すべての GrinSight ウォレットと同じ通常の検証に従います。操作は必要ありません。このメッセージは 7 日後に消えます。"

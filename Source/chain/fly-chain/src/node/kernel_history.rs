@@ -3,7 +3,7 @@
 pub(super) mod gap;
 #[cfg(test)]
 pub(in crate::node) use gap::{verified_public_archive, verified_public_sums};
-use super::{archive_height, native_history, Node};
+use super::{archive_height, Node};
 use crate::{old::ASKED_WITHIN, schedule::Schedule};
 use fly_chain_headers::{chain::HeaderChain, hash_bytes};
 use fly_paycore_chain_port::{
@@ -215,8 +215,6 @@ pub(super) struct HistoryKernels {
     swept: Option<(u64, String)>,
     payments: Requests,
     gap: Option<Gap>,
-    pub(super) native: native_history::Native,
-    pub(super) native_requests: Requests,
 }
 
 impl HistoryKernels {
@@ -225,14 +223,11 @@ impl HistoryKernels {
             swept: None,
             payments: Requests::new(root.join("kernel-history-v1")),
             gap: None,
-            native: native_history::Native::new(root),
-            native_requests: Requests::new(native_history::cache(root).join("segments")),
         }
     }
 
     pub(super) fn active(&self, now: Instant) -> bool {
         self.payments.active(now)
-            || self.native_requests.active(now)
             || self
                 .gap
                 .as_ref()
@@ -240,14 +235,12 @@ impl HistoryKernels {
     }
 
     pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
-        self.native_requests.schedule.out_to(addr)
-            .saturating_add(self.payments.schedule.out_to(addr))
+        self.payments.schedule.out_to(addr)
             .saturating_add(self.gap.as_ref().map_or(0, |gap| gap.requests.schedule.out_to(addr)))
     }
 
     pub(super) fn renew_deadlines(&mut self, now: Instant) {
         self.payments.schedule.restart_waits(now);
-        self.native_requests.schedule.restart_waits(now);
         if let Some(gap) = &mut self.gap {
             gap.requests.schedule.restart_waits(now);
         }
@@ -255,7 +248,6 @@ impl HistoryKernels {
 
     pub(super) fn forget(&mut self, addr: SocketAddr) {
         self.payments.schedule.forget(addr);
-        self.native_requests.schedule.forget(addr);
         if let Some(gap) = &mut self.gap {
             gap.requests.schedule.forget(addr);
         }
@@ -590,9 +582,6 @@ impl Node {
             .history_kernels
             .payments
             .read_on_branch(&self.chain, &archive, index, follow.base(), interval.before)
-            .or_else(|| self.history_kernels.native_requests.read_on_branch(
-                &self.chain, &archive, index, follow.base(), interval.before,
-            ))
             .or_else(|| {
                 let gap = self.history_kernels.gap.as_ref()?;
                 // Reuse a bootstrap proof only under the exact checked
@@ -644,13 +633,11 @@ impl Node {
 
     pub(super) fn tend_kernel_history(&mut self, now: Instant) {
         self.tend_m5_gap(now);
-        self.tend_native_history(now);
         self.sweep_kernel_history();
         self.history_kernels
             .payments
             .invalidate_unverified(&self.chain);
         let mut expired = self.history_kernels.payments.schedule.expire(now);
-        expired.extend(self.history_kernels.native_requests.schedule.expire(now));
         if let Some(gap) = &mut self.history_kernels.gap {
             expired.extend(gap.requests.schedule.expire(now));
         }
@@ -661,8 +648,6 @@ impl Node {
         peers.retain(|addr| self.bulk_available(*addr, now));
         let plan = match &mut self.history_kernels.gap {
             Some(gap) if !gap.status().ready => gap.requests.plan(now, &peers),
-            _ if self.history_kernels.native_requests.active(now) =>
-                self.history_kernels.native_requests.plan(now, &peers),
             _ => self.history_kernels.payments.plan(now, &peers),
         };
         for (addr, block, id) in plan {
@@ -687,8 +672,7 @@ impl Node {
         let archive = self.history_kernels.gap.as_ref().map_or(u64::MAX, |gap| gap.place());
         // without a point in use, as on the test network, nothing is said of folders of points
         let pair = self.active_boundary().map(|pair| gap::folder(pair.header())).unwrap_or_default();
-        let native = self.native_inputs().map(|(_, archive, _)| archive.height);
-        let from = base.min(archive_height(self.chain.tip().height)).min(archive).min(native.unwrap_or(u64::MAX));
+        let from = base.min(archive_height(self.chain.tip().height)).min(archive);
         if self.history_kernels.swept.as_ref().is_some_and(|(at, of)| *at == from && *of == pair) { return; }
         let kernels = &self.history_kernels;
         sweep(&kernels.payments.root, from, (!pair.is_empty()).then_some(pair.as_str()));
@@ -716,20 +700,10 @@ impl Node {
                 gap.pause_for_disk(Instant::now());
             }
             outcome
-        } else if self.history_kernels.native_requests.awaits(from, hash, segment.id().idx) {
-            let bytes = crate::schedule::payload_bytes(&segment);
-            let outcome = self.history_kernels.native_requests.arrived(from, hash, segment);
-            let failed = matches!(outcome, Arrival::Storage);
-            self.history_kernels.native.received(bytes, failed);
-            if failed {
-                self.history_kernels.native_requests.cancel();
-            }
-            outcome
         } else {
             self.history_kernels.payments.arrived(from, hash, segment)
         };
         let rescued = self.history_kernels.payments.schedule.take_recovery()
-            .or_else(|| self.history_kernels.native_requests.schedule.take_recovery())
             .or_else(|| self.history_kernels.gap.as_mut()?.requests.schedule.take_recovery());
         if let Some(reason) = rescued {
             self.peer_swap.recovered("m5", reason);

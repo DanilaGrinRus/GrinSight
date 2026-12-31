@@ -5,6 +5,7 @@
     clippy::arithmetic_side_effects
 )]
 use super::*;
+use super::super::native;
 use fly_chain_state::advance::Live;
 use grin_core::core::OutputIdentifier;
 
@@ -44,7 +45,6 @@ pub(in crate::node::range_history) fn check(
         error: None,
         started: Instant::now(),
         reused: 0,
-        control: None,
         gap: None,
         suffix: None,
         passed: false,
@@ -94,10 +94,6 @@ pub(in crate::node::range_history) fn check(
     let mut damaged = make();
     damaged.reuse(&mut old);
     assert_eq!(damaged.todo, [id]);
-    assert_eq!(
-        control::verify_segment(state, &bitmap, early.clone()),
-        Ok(50)
-    );
     // The local result never replaces the proofs handed to old-coin recovery.
     let live = Live::new(state.clone()).unwrap();
     old.serve_at(&state.header, &live);
@@ -134,7 +130,6 @@ fn a_passed_archive_is_not_asked_for_and_nobody_is_blamed() {
         error: None,
         started: Instant::now(),
         reused: 0,
-        control: None,
         gap: None,
         suffix: None,
         passed: false,

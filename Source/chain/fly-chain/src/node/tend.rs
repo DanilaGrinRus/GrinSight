@@ -59,7 +59,7 @@ impl Node {
                 self.old.serve_at(&header, follow.live());
             }
         }
-        self.ranges.tick(&self.chain, follow, &mut self.old, now);
+        self.ranges.tick(&self.chain, follow);
         self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
         self.ranges.local.serve_at(archive_height(self.chain.tip().height));
         if self.ranges.local.needs_gap() {
@@ -269,7 +269,6 @@ impl Node {
         if !self.tend_cached_archive(now) {
             return;
         }
-        self.maintain_compact_share();
         self.leave_out_of_reach(now);
         if let Some(fetch) = self.fetch.as_mut() {
             fetch.retry_write(now);
@@ -305,7 +304,6 @@ impl Node {
         }
         // whoever has left too much unanswered is left before anything
         // more is asked
-        if self.tend_compact() { return; }
         let Some(fetch) = self.fetch.as_mut().filter(|fetch| !fetch.complete()) else {
             return;
         };

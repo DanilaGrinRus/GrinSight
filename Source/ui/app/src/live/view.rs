@@ -628,30 +628,27 @@ fn opening_without_legacy_cursors_displays_history_but_cannot_authorize_a_signat
 #[test]
 fn checkpoint_same_height_reorg_does_not_authorize_a_deferred_signature() {
     let wallet = json!((42, [7u8; 32]));
-    let read = |opening, other: Value, pending: bool| {
+    let read = |opening, other: Value| {
         gather_from(None, Some(false), opening, |method, _| Ok(match method {
             "paycore.wallet.chain_status" => json!({
                 "state":"at_tip", "tip_height":42, "selected_height":42, "confirmed_time":1,
                 "signing_wait":null, "verified_cursor":wallet,
                 "balance":{"spendable":"7","reserved":"5","immature":"0","incomplete":false}
             }),
-            "paycore.chain.checkpoint_control" => json!({
-                "verified_cursor":other, "ranges":{"required":pending,"ready":false}
-            }),
+            "paycore.chain.checkpoint_control" => json!({"verified_cursor":other}),
             _ => Value::Null,
         }))
     };
     for view in [
-        read(true, wallet.clone(), false),
-        read(false, json!((42, [8u8; 32])), false),
-        read(false, Value::Null, false),
-        read(false, wallet.clone(), true),
+        read(true, wallet.clone()),
+        read(false, json!((42, [8u8; 32]))),
+        read(false, Value::Null),
     ] {
         assert_eq!(view.sync.state.as_deref(), Some("behind"));
         assert!(view.signing_wait == SigningWait::CatchUp);
         assert_eq!(view.balance, Some((7, 5, 0, false)));
     }
-    let valid = read(false, wallet.clone(), false);
+    let valid = read(false, wallet.clone());
     assert!(valid.signing_wait == SigningWait::Ready);
     assert_eq!(valid.sync.state.as_deref(), Some("at_tip"));
 }

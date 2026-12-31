@@ -8977,17 +8977,9 @@ msgid "Checking UTXO and kernel sums"
 msgstr "UTXO ve çekirdek toplamları denetleniyor"
 
 #. runtime
-msgid "Checking kernel history"
-msgstr "Çekirdek geçmişi denetleniyor"
-
-#. runtime
 #. runtime
 msgid "Global sums"
 msgstr "Genel toplamlar"
-
-#. runtime
-msgid "Incomplete"
-msgstr "Tamamlanmadı"
 
 #. runtime
 msgid "Kernel excess carried to"
@@ -8998,28 +8990,12 @@ msgid "Last recorded at block {} · reserved {} · maturing {}"
 msgstr "Son kayıt, blok: {} · ayrılmış {} · olgunlaşıyor {}"
 
 #. runtime
-msgid "Live proofs checked on device"
-msgstr "Cihazda denetlenen geçerli çıktı kanıtları"
-
-#. runtime
 msgid "Local sharing stopped"
 msgstr "Yerel paylaşım durdu"
 
 #. runtime
-msgid "Native kernel checks"
-msgstr "Cihazdaki çekirdek denetimleri"
-
-#. runtime
 msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Özel IPv4 adresi veya boş yerel port yok. Ağınızı kontrol edin."
-
-#. runtime
-msgid "Not requested"
-msgstr "İstenmedi"
-
-#. runtime
-msgid "Restore the range verification policy"
-msgstr "Aralık doğrulama ayarlarını geri yükleyin"
 
 #. runtime
 msgid "Sharing verified checkpoints locally"
@@ -9032,10 +9008,6 @@ msgstr "Toplam denetimi durdu. Durum, blok başlığıyla eşleşmiyor"
 #. runtime
 msgid "Verified at block"
 msgstr "Doğrulandığı blok"
-
-#. runtime
-msgid "Waiting for range proofs"
-msgstr "Aralık kanıtları bekleniyor"
 
 #. runtime
 msgid "Could not open the file picker."
@@ -9060,14 +9032,6 @@ msgstr "Denetim noktasından sonraki bloklar"
 #. runtime
 msgid "Range proof at block"
 msgstr "Aralık kanıtının bloğu"
-
-#. runtime
-msgid "The range proof does not match this chain"
-msgstr "Aralık kanıtı bu zincirle eşleşmiyor"
-
-#. runtime
-msgid "The range proof predates the archive. A continuous history is required."
-msgstr "Aralık kanıtı arşivden eski. Kesintisiz bir geçmiş gerekiyor."
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "Eşitleme duraklatıldı. Şimdi sürdürürseniz Tor denetimi sırasında Grin düğümleri IP adresinizi görür."
@@ -13112,3 +13076,11 @@ msgstr "Çıktılar toplanmadı ve yeniden kullanılabilir."
 #. runtime
 msgid "accepted by itself"
 msgstr "otomatik kabul edildi"
+
+#. runtime
+msgid "A stricter check of the chain has ended"
+msgstr "Zincirin daha sıkı denetimi sona erdi"
+
+#. runtime
+msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
+msgstr "Bu cüzdanın klasöründeki bir dosya, her ödemeden önce ek bir denetim istiyordu. Bu denetim artık cüzdanda yok: ödemeler, her GrinSight cüzdanındaki olağan denetimlere göre yapılır. Bir şey yapmanız gerekmez. Bu ileti bir hafta sonra kaybolur."

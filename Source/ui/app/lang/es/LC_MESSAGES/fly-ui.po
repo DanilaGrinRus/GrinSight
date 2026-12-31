@@ -8977,17 +8977,9 @@ msgid "Checking UTXO and kernel sums"
 msgstr "Comprobando sumas de UTXO y núcleos"
 
 #. runtime
-msgid "Checking kernel history"
-msgstr "Comprobando el historial de núcleos"
-
-#. runtime
 #. runtime
 msgid "Global sums"
 msgstr "Sumas globales"
-
-#. runtime
-msgid "Incomplete"
-msgstr "Incompleto"
 
 #. runtime
 msgid "Kernel excess carried to"
@@ -8998,28 +8990,12 @@ msgid "Last recorded at block {} · reserved {} · maturing {}"
 msgstr "Último registro en el bloque {} · reservado {} · madurando {}"
 
 #. runtime
-msgid "Live proofs checked on device"
-msgstr "Pruebas vigentes comprobadas en el dispositivo"
-
-#. runtime
 msgid "Local sharing stopped"
 msgstr "Se dejó de compartir en la red local"
 
 #. runtime
-msgid "Native kernel checks"
-msgstr "Núcleos comprobados en el dispositivo"
-
-#. runtime
 msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Falta una dirección IPv4 privada o un puerto local libre. Comprueba tu red."
-
-#. runtime
-msgid "Not requested"
-msgstr "Sin solicitar"
-
-#. runtime
-msgid "Restore the range verification policy"
-msgstr "Restaura la política de verificación de rangos"
 
 #. runtime
 msgid "Sharing verified checkpoints locally"
@@ -9032,10 +9008,6 @@ msgstr "Comprobación de sumas detenida. El estado no coincide con la cabecera"
 #. runtime
 msgid "Verified at block"
 msgstr "Verificado en el bloque"
-
-#. runtime
-msgid "Waiting for range proofs"
-msgstr "Esperando pruebas de rango"
 
 #. runtime
 msgid "Could not open the file picker."
@@ -9060,14 +9032,6 @@ msgstr "Bloques tras el punto de control"
 #. runtime
 msgid "Range proof at block"
 msgstr "Prueba de rango en el bloque"
-
-#. runtime
-msgid "The range proof does not match this chain"
-msgstr "La prueba de rango no corresponde a esta cadena"
-
-#. runtime
-msgid "The range proof predates the archive. A continuous history is required."
-msgstr "La prueba de rango es anterior al archivo de la cadena. Se requiere un historial continuo."
 
 msgid "Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."
 msgstr "La sincronización está en pausa. Si la reanudas ahora, los nodos Grin verán tu IP durante la comprobación de Tor."
@@ -13112,3 +13076,11 @@ msgstr "Las salidas no se han reunido y vuelven a estar disponibles."
 #. runtime
 msgid "accepted by itself"
 msgstr "aceptado automáticamente"
+
+#. runtime
+msgid "A stricter check of the chain has ended"
+msgstr "Una comprobación más estricta de la cadena ha terminado"
+
+#. runtime
+msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
+msgstr "Un archivo en la carpeta de este monedero pedía una comprobación adicional antes de cada pago. Esa comprobación ya no forma parte del monedero: los pagos siguen las comprobaciones habituales, como en cualquier monedero GrinSight. No tienes que hacer nada. Este mensaje desaparecerá en una semana."

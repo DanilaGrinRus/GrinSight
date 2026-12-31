@@ -243,16 +243,6 @@ impl Node {
         let missing_segments = self.segment_work(Instant::now())
             && !self.links.iter().any(|link| donors::Request::Segments.eligible(link));
         let donor_note = if missing_segments { "; waiting for a PIBD_HIST_1 segment donor" } else { "" };
-        if self.chain.net() == Net::Main {
-            let history = self.native_status();
-            if !history.ready {
-                return Some(format!("ZeroRisk: historical kernel check pending ({}){donor_note}", history.reason));
-            }
-        }
-        if !self.ranges.ready(&self.chain, self.follow.as_ref()) {
-            let progress = self.ranges.status(&self.chain, self.follow.as_ref());
-            return Some(format!("ZeroRisk: waiting for range proofs ({}){donor_note}", progress.reason));
-        }
         if self.gpu_point.required() {
             let m5 = self.kernel_status();
             if m5.reason == "sum_failed" {

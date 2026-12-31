@@ -42,9 +42,8 @@ mod network_return;
 mod base;
 mod historical_runs;
 mod kernel_history;
-mod native_history;
 mod range_history;
-mod compact_transfer;
+mod strict;
 mod kernel_basis;
 mod checkpoints;
 mod gpu_archive;
@@ -742,7 +741,8 @@ struct Node {
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
     ranges: range_history::Ranges,
-    compact: compact_transfer::Session,
+    /// The stricter check this wallet had has ended, and its owner is told.
+    stricter_ended: bool,
     history_kernels: kernel_history::HistoryKernels,
     /// The block a wallet last named as the one it knew its outputs up
     /// to, with the number of leaves of the output MMR after it.
@@ -1243,7 +1243,7 @@ fn run_generation(
         rotation_note: None,
         old: Old::for_profile(&cache),
         ranges: range_history::Ranges::open(&cache),
-        compact: compact_transfer::Session::new(&cache),
+        stricter_ended: strict::retire(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
         // with Tor switched off the direct way is the only one, and the user chose it

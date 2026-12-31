@@ -38,6 +38,7 @@ mod contact_card;
 #[allow(dead_code)]
 #[path = "../../../ui/app/src/book_text.rs"]
 mod book_text;
+#[allow(dead_code)]
 #[path = "../../../ui/app/src/bridge_search.rs"]
 mod bridge_search;
 #[allow(dead_code)]

@@ -163,10 +163,6 @@ impl Follow {
 
     pub(crate) fn generation(&self) -> u64 { self.generation }
 
-    pub(crate) fn native_block(&mut self, height: u64) -> std::io::Result<Option<Block>> {
-        self.blocks.read(height)
-    }
-
     pub(crate) fn durable(&self) -> bool { self.blocks.durable() && !self.file_trouble() }
 
     pub(crate) fn sum_failure(&self) -> Option<Failure> {
