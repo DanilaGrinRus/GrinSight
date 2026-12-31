@@ -67,6 +67,10 @@ fn the_wallet_names_the_way_and_asks_only_when_there_is_none() -> Result<(), Box
     ]);
     routes.set_rows(linked(true, 0));
     screen.draw(360,800);
+    // GlauxMail first; without I2P the relays, then Tor
+    assert!(button("Auto · GlauxMail").is_some());
+    g.set_i2p_state("starting".into());
+    screen.draw(360,800);
     assert!(button("Auto · Nostr").is_some());
     lamps.set_nostr_tone(2);
     lamps.set_nostr_configured("tor".into());
@@ -78,14 +82,13 @@ fn the_wallet_names_the_way_and_asks_only_when_there_is_none() -> Result<(), Box
     assert!(button("Auto · Nostr").is_some());
     lamps.set_nostr_fault("".into());
     lamps.set_nostr_tone(1);
+    g.set_i2p_state("ready".into());
     routes.set_rows(linked(true, 1));
     screen.draw(360,800);
-    assert!(button("Auto · Nostr").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Recommended")));
+    assert!(button("Auto · GlauxMail").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Recommended")));
     // the owner's choice for this person is the one marked, and the one paid by
     assert!(app.invoke_way_to_pay(0) == "GlauxMail");
     lamps.set_nostr_tone(3);
-    screen.draw(360,800);
-    assert!(button("Auto · Tor").is_some());
     lamps.set_tor_tone(3);
     screen.draw(360,800);
     assert!(button("Auto · GlauxMail").is_some());
@@ -93,7 +96,7 @@ fn the_wallet_names_the_way_and_asks_only_when_there_is_none() -> Result<(), Box
     g.set_problem("GlauxMail: no authenticated receipt from the contact".into());
     screen.draw(360,800);
     assert!(button("GlauxMail · Check status").is_some());
-    assert!(button("Auto · Nostr · Service not confirmed").is_some());
+    assert!(button("Auto · GlauxMail · Service not confirmed").is_some());
     g.set_problem("".into());
     screen.draw(360,800);
     assert!(button("Auto · GlauxMail").is_some());

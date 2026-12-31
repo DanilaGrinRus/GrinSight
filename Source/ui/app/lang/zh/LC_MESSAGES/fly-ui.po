@@ -13251,3 +13251,6 @@ msgstr "按 Goblin 名称查找"
 
 msgid "You can do it later too: People, Add, “People can find me by name”."
 msgstr "以后也可以设置：联系人 → 添加 → “别人可以按名字找到我”。"
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "网络服务商能看到您在使用 I2P，但联系人看不到您的 IP。在手机上会更耗电。"

@@ -514,7 +514,10 @@ mod tests {
             ContactEndpoint { key: "n".into(), peer: 1, mode, nostr: true, available: true, chat_down: n_down, route: via.into(), ..Default::default() },
             ContactEndpoint { key: "g".into(), peer: 0, mode, glaux: true, available: true, chat_down: g_down, i2p: true, ..Default::default() },
         ]));
+        // both work: GlauxMail; it is down or would show the IP: Nostr
         update(false, false, 0, "tor");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        update(false, true, 0, "tor");
         assert_eq!(routes.invoke_preferred(1), 0);
         assert!(!routes.invoke_direct_risk(0));
         update(true, false, 0, "");
@@ -541,8 +544,14 @@ mod tests {
         assert_eq!(routes.invoke_preferred(0), 1);
         assert!(routes.invoke_direct_risk(0));
         assert!(!routes.invoke_direct_risk(1));
-        update(false, false, 0, "socks5");
+        update(false, true, 0, "socks5");
         assert_eq!(routes.invoke_preferred(1), 0);
+        routes.set_rows(crate::model(vec![
+            ContactEndpoint { peer: 1, nostr: true, available: true, route: "tor".into(), ..Default::default() },
+            ContactEndpoint { peer: 0, glaux: true, available: true, i2p: false, ..Default::default() },
+        ]));
+        assert_eq!(routes.invoke_preferred(1), 0);
+        update(false, false, 0, "socks5");
         assert!(!routes.invoke_direct_risk(0));
         Ok(())
     }
@@ -605,25 +614,29 @@ mod tests {
                 tor_cooling: t, ..ContactEndpoint::default() };
             routes.set_rows(crate::model(vec![
                 ContactEndpoint { peer: 1, nostr: true, pay_cooling: n, chat_cooling: n, ..common.clone() },
-                ContactEndpoint { peer: 0, glaux: true, pay_cooling: g, chat_cooling: g, ..common },
+                ContactEndpoint { peer: 0, glaux: true, i2p: true, pay_cooling: g, chat_cooling: g, ..common },
             ]));
         };
         for entry in [0, 1] {
             let choose = |n, t, g| routes.invoke_payment_choice(entry, n, t, g).to_string();
             set(false, false, false, 0);
-            assert_eq!(choose(true, true, true), "Nostr");
-            set(true, false, false, 0);
-            assert_eq!(choose(true, true, true), "Tor");
+            assert_eq!(choose(true, true, true), "GlauxMail");
             assert_eq!(routes.invoke_preferred(entry), 1);
+            assert_eq!(choose(true, true, false), "Nostr");
+            set(false, false, true, 0);
+            assert_eq!(choose(true, true, true), "Nostr");
+            assert_eq!(routes.invoke_preferred(entry), 0);
+            set(true, false, true, 0);
+            assert_eq!(choose(true, true, true), "Tor");
             assert_eq!(choose(true, false, false), "Nostr");
             assert_eq!(choose(false, false, false), "");
             set(true, true, false, 2);
             assert_eq!(choose(true, true, true), "GlauxMail");
             assert_eq!(routes.invoke_preferred(entry), 0);
             set(true, true, true, 0);
-            assert_eq!(choose(true, true, true), "Nostr");
-            assert_eq!(choose(false, true, true), "Tor");
-            assert_eq!(choose(false, false, true), "GlauxMail");
+            assert_eq!(choose(true, true, true), "GlauxMail");
+            assert_eq!(choose(true, true, false), "Nostr");
+            assert_eq!(choose(false, true, false), "Tor");
             assert_eq!(routes.invoke_preferred(entry), 0);
         }
         Ok(())

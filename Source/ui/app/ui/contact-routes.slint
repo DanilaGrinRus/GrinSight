@@ -56,6 +56,9 @@ export global ContactRoutes {
     public pure function automatic(i: int) -> int {
         let g = self.endpoint(i, true);
         let n = self.endpoint(i, false);
+        // GlauxMail first, except where it would show the IP: that is only the
+        // owner's choice. What is not received there goes over Nostr as well.
+        if self.chat-ready(g) && self.rows[g].i2p && !self.rows[g].chat-cooling { return g; }
         // A pending probe alone is not a reason to change transports.
         if self.chat-ready(n) && !self.rows[n].chat-cooling { return n; }
         if self.chat-ready(g) && !self.rows[g].chat-cooling { return g; }
@@ -72,10 +75,10 @@ export global ContactRoutes {
         let has-n = nostr && n >= 0;
         let has-t = tor && self.address(i) != "";
         let has-g = glaux && g >= 0;
+        if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
         if has-n && !self.rows[n].pay-cooling { return "Nostr"; }
         if has-t && !self.rows[i].tor-cooling { return "Tor"; }
-        if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
-        return has-n ? "Nostr" : has-t ? "Tor" : has-g ? "GlauxMail" : "";
+        return has-g ? "GlauxMail" : has-n ? "Nostr" : has-t ? "Tor" : "";
     }
     // Another conversation of the same person that works while this one does not.
     public pure function better(i: int) -> int {

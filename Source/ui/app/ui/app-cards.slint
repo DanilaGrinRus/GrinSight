@@ -608,7 +608,7 @@ export component GlauxSheet inherits Sheet {
             }
             }
             if root.route != "direct": Muted {
-                text: Glaux.i2p-help;
+                text: root.route == "i2p" ? Glaux.i2p-help + " " + Glaux.i2p-cost : Glaux.i2p-help;
                 accessible-role: text; accessible-label: self.text;
                 wrap: word-wrap;
             }

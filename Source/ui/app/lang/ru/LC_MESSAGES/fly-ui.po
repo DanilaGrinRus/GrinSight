@@ -7141,3 +7141,6 @@ msgstr "Найти по имени Goblin"
 
 msgid "You can do it later too: People, Add, “People can find me by name”."
 msgstr "Это можно сделать и позже: «Люди», «Добавить», «Меня можно найти по имени»."
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "Провайдер видит, что вы пользуетесь I2P, а контакты ваш IP не видят. На телефоне больше расход батареи."

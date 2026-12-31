@@ -12,9 +12,6 @@ const ALONE: Duration = Duration::from_secs(60);
 /// Answered requests that are remembered, for the same one coming the other way.
 const REMEMBERED: usize = 64;
 
-/// How long a letter may take to come the other way as well.
-const HEARD_FOR: Duration = Duration::from_secs(60 * 60);
-
 pub(super) struct Reserve {
     since: Instant,
     envelope: Option<Envelope>,
@@ -41,12 +38,12 @@ impl Reserve {
     }
 }
 
-/// Words that came, to know them again when they come the other way.
-pub(super) struct Heard {
-    from: [u8; 32],
+/// An answer on its second way.
+pub(super) struct Answer {
+    fingerprint: [u8; 32],
+    to: [u8; 32],
     text: String,
-    glaux: bool,
-    at: Instant,
+    way: Reserve,
 }
 
 /// What this wallet already said to a request.
@@ -58,9 +55,24 @@ pub(super) struct Given {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// The other key of the same person: named by one signed card, or joined by
+    /// the owner. Two cards or two addresses that differ are two people.
+    pub(super) fn other_way(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
+        let people = &self.mailboxes.people;
+        people.other_way(key).or_else(|| {
+            let other = self.core.contact_linked_key(key)?;
+            let glaux = self.mailboxes.glaux_keys.contains(key);
+            let apart = matches!((people.get(key), people.get(&other)), (Some(a), Some(b)) if a.id != b.id || a.moved || b.moved);
+            let address = |of: &[u8; 32]| self.core.contacts().into_iter().find(|c| c.key == *of).and_then(|c| c.address);
+            let differ = matches!((address(key), address(&other)), (Some(a), Some(b)) if a != b);
+            (!apart && !differ && glaux != self.mailboxes.glaux_keys.contains(&other)
+                && people.permits(key, glaux) && people.permits(&other, !glaux)).then_some(other)
+        }).filter(|other| self.core.has_contact(other))
+    }
+
     /// Whether the relay is busy with the reserve letter of a payment that still waits.
     pub(super) fn is_reserve(&self, id: &[u8; 32]) -> bool {
-        self.reserves.values().chain(self.letter_reserves.values()).any(|r| r.envelope.as_ref().is_some_and(|e| e.event_id == *id) && !r.over)
+        self.reserves.values().chain(self.letter_reserves.values()).chain(self.answer_reserves.values().map(|a| &a.way)).any(|r| r.envelope.as_ref().is_some_and(|e| e.event_id == *id) && !r.over)
     }
 
     /// Until when the relays keep the request, once one of them took it.
@@ -69,13 +81,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn reserve_pump(&mut self, at: Instant) -> Result<(), Fail> {
+        self.answers_pump(at);
         let open = self.core.undelivered();
         self.reserves.retain(|op, _| open.contains(op));
         for op in open {
             let Some(to) = self.core.delivery_contact(&op) else { continue };
             // the relays are the reserve of GlauxMail, never the other way round
             if !self.mailboxes.glaux_keys.contains(&to) { continue; }
-            let Some(other) = self.mailboxes.people.other_way(&to).filter(|key| self.core.has_contact(key)) else { continue };
+            let Some(other) = self.other_way(&to) else { continue };
             let entry = self.reserves.entry(op).or_insert_with(|| Reserve::new(at));
             if entry.rests(at) { continue; }
             if entry.envelope.is_none() {
@@ -98,13 +111,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn letter_reserve(&mut self, id: &[u8; 32], at: Instant) -> bool {
         let Some((to, text)) = self.core.message_undelivered(id) else { return false };
         if !self.mailboxes.glaux_keys.contains(&to) { return false; }
-        let Some(other) = self.mailboxes.people.other_way(&to).filter(|key| self.core.has_contact(key)) else { return false };
+        let Some(other) = self.other_way(&to) else { return false };
         let entry = self.letter_reserves.entry(*id).or_insert_with(|| Reserve::new(at));
         if entry.accepted || entry.over { return false; }
         if entry.rests(at) { return true; }
         if entry.envelope.is_none() {
             if self.mailboxes.nostr.is_none() || self.mailboxes.nostr_waiting(&other) { return self.mailboxes.nostr.is_some(); }
-            let Ok(envelope) = self.mailboxes.seal(&other, &format!("{MESSAGE_PREFIX}{text}")) else { return false };
+            let Ok(envelope) = self.mailboxes.seal(&other, &fly_paycore_mailbox::letter_copy(id, &text)) else { return false };
             if let Some(entry) = self.letter_reserves.get_mut(id) { entry.envelope = Some(envelope); }
         }
         let confirmed = self.ports.clock.confirmed_time();
@@ -124,29 +137,63 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// The conversation words belong to: one for a person, whichever way they came.
     pub(super) fn conversation_of(&self, from: &[u8; 32]) -> [u8; 32] {
         if self.mailboxes.glaux_keys.contains(from) { return *from; }
-        self.mailboxes.people.other_way(from).filter(|key| self.core.has_contact(key)).unwrap_or(*from)
+        self.other_way(from).unwrap_or(*from)
     }
 
-    /// The same words of the same person that already came the other way. Each
-    /// is matched once: a person who says "yes" twice is heard twice.
-    pub(super) fn heard_already(&mut self, from: &[u8; 32], text: &str) -> bool {
-        let (whose, glaux, at) = (self.conversation_of(from), self.mailboxes.glaux_keys.contains(from), self.ports.local.now());
-        self.heard.retain(|h| at.saturating_duration_since(h.at) < HEARD_FOR);
-        if let Some(i) = self.heard.iter().position(|h| h.from == whose && h.glaux != glaux && h.text == text) {
-            self.heard.remove(i);
-            return true;
+    /// What became of an answer over GlauxMail, its second way counted in. The
+    /// one who asked may be away by now, and only the relays wait for them.
+    pub(super) fn answer_second_way(&mut self, id: &[u8; 32], from: &[u8; 32], fingerprint: &[u8; 32], outcome: Published, at: Instant) -> Published {
+        if outcome == Published::Accepted {
+            self.answer_reserves.remove(id);
+            return outcome;
         }
-        if self.mailboxes.people.other_way(from).is_some() {
-            if self.heard.len() >= REMEMBERED { self.heard.pop_front(); }
-            self.heard.push_back(Heard { from: whose, text: text.to_owned(), glaux, at });
+        if let Some(answer) = self.answer_reserves.get(id) {
+            let (accepted, over) = (answer.way.accepted, answer.way.over);
+            if accepted || over { self.answer_reserves.remove(id); }
+            // its first way is over, the second is not
+            return if accepted { Published::Accepted }
+                else if outcome == Published::Expired && !over && self.mailboxes.nostr.is_some() { Published::Busy }
+                else { outcome };
         }
-        false
+        let said = self.given.iter().find(|g| g.fingerprint == *fingerprint && g.to == *from).and_then(|g| g.reply.clone());
+        let other = self.other_way(from);
+        if let (Some(text), Some(to)) = (said, other) {
+            if self.answer_reserves.len() >= REMEMBERED { self.answer_reserves.pop_first(); }
+            self.answer_reserves.insert(*id, Answer { fingerprint: *fingerprint, to, text, way: Reserve::new(at) });
+        }
+        outcome
+    }
+
+    fn answers_pump(&mut self, at: Instant) {
+        let core = &self.core;
+        self.answer_reserves.retain(|_, a| !core.reply_withdrawn(&a.fingerprint));
+        let confirmed = self.ports.clock.confirmed_time();
+        for id in self.answer_reserves.keys().copied().collect::<Vec<_>>() {
+            let Some(answer) = self.answer_reserves.get(&id).filter(|a| !a.way.rests(at)) else { continue };
+            if answer.way.envelope.is_none() {
+                let (to, text) = (answer.to, answer.text.clone());
+                if self.mailboxes.nostr.is_none() || self.mailboxes.nostr_waiting(&to) || !self.core.has_contact(&to) { continue; }
+                let Ok(envelope) = self.mailboxes.seal(&to, &text) else { continue };
+                if let Some(answer) = self.answer_reserves.get_mut(&id) { answer.way.envelope = Some(envelope); }
+            }
+            if let Some(answer) = self.answer_reserves.get_mut(&id) {
+                answer.way.offer(&mut self.mailboxes, false, confirmed, at, self.publish_retry);
+            }
+        }
+    }
+
+    /// A cancelled payment leaves by neither way, not even one pump later.
+    pub(super) fn drop_reserve(&mut self, op: &[u8; 16]) {
+        let Some(id) = self.reserves.remove(op).and_then(|r| r.envelope).map(|e| e.event_id) else { return };
+        if let Some(mailbox) = self.mailboxes.nostr.as_mut() {
+            if mailbox.publishing_payment() == Some(id) { mailbox.stop_payment(&id); }
+        }
     }
 
     /// The key a reply counts for: the person paid through GlauxMail may
     /// answer at the relays, with the other key of the same signed card.
     pub(super) fn reply_counts_for(&self, from: &[u8; 32]) -> Option<[u8; 32]> {
-        self.mailboxes.people.other_way(from)
+        self.other_way(from)
     }
 
     pub(super) fn remember_given(&mut self, fingerprint: [u8; 32], to: [u8; 32], reply: Option<String>) {
@@ -157,13 +204,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     /// What the same person was told to the same request on the other way.
     pub(super) fn given_the_other_way(&self, fingerprint: &[u8; 32], from: &[u8; 32]) -> Option<&Option<String>> {
-        let other = self.mailboxes.people.other_way(from)?;
+        let other = self.other_way(from)?;
         self.given.iter().find(|g| g.fingerprint == *fingerprint && g.to == other).map(|g| &g.reply)
     }
 
-    /// The same request of the same person already waits for the owner.
-    pub(super) fn asked_the_other_way(&self, fingerprint: &[u8; 32], from: &[u8; 32]) -> bool {
-        self.mailboxes.people.other_way(from)
-            .is_some_and(|other| self.approvals.iter().any(|a| a.fingerprint == *fingerprint && a.from == other))
+    /// The same request of the same person already waits for the owner. When
+    /// the way it came is switched off, the owner is asked about this one.
+    pub(super) fn asked_the_other_way(&mut self, fingerprint: &[u8; 32], from: &[u8; 32]) -> bool {
+        let Some(other) = self.other_way(from) else { return false };
+        let Some(id) = self.approvals.iter().find(|a| a.fingerprint == *fingerprint && a.from == other).map(|a| a.id) else { return false };
+        if self.mailboxes.for_reply(&id).is_ok() { return true; }
+        self.approvals.retain(|a| a.id != id);
+        false
     }
 }

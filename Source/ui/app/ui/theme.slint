@@ -720,6 +720,7 @@ export global Glaux {
         : root.i2p-state == "off" ? @tr("Off") : @tr("Unavailable");
     out property <string> route-label: root.route == "i2p" ? @tr("I2P only")
         : root.route == "auto" ? @tr("I2P, then direct") : @tr("Direct only");
+    out property <string> i2p-cost: @tr("Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery.");
     out property <string> i2p-help: @tr("When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.");
     out property <bool> i2p-failed: root.i2p-state == "unavailable" || root.i2p-state == "error" || root.i2p-state == "key_error";
     out property <string> i2p-note: root.i2p-state == "key_error"

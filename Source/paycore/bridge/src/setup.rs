@@ -36,7 +36,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             reserves: BTreeMap::new(),
             given: VecDeque::new(),
             letter_reserves: BTreeMap::new(),
-            heard: VecDeque::new(),
+            answer_reserves: BTreeMap::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
             reply_wait: BTreeMap::new(),

@@ -53,7 +53,7 @@ mod reserve;
 use fly_paycore_store::{Dir, Guard};
 use fly_paycore_wallet::{
     slate_stage, Broadcast, Core, CoreError, DeliveryNote, DeliveryStatus, Envelope, Finalized,
-    MessageState, SendPricing, SendStatus, SendTerms, SlateStage, MESSAGE_PREFIX,
+    MessageState, SendPricing, SendStatus, SendTerms, SlateStage,
 };
 use grin_keychain::Keychain;
 use fly_paycore_chain_port::{ChainFeed, Step, Tip};
@@ -483,9 +483,10 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     reserves: BTreeMap<[u8; 16], reserve::Reserve>,
     /// The last answers, for the same request coming the other way.
     given: VecDeque<reserve::Given>,
-    /// The same for letters: the second way of each, and the last that came.
+    /// The same for letters: the second way of each.
     letter_reserves: BTreeMap<[u8; 32], reserve::Reserve>,
-    heard: VecDeque<reserve::Heard>,
+    /// The same for answers GlauxMail has not delivered, by the request's number.
+    answer_reserves: BTreeMap<[u8; 32], reserve::Answer>,
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], delivery::PublishWait>,

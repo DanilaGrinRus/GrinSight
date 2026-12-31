@@ -85,6 +85,8 @@ pub const MAX_ENVELOPE_LEN: usize = 128 * 1024;
 /// The first line of a text message in the mailbox: what follows is words
 /// for a person, never a slate (K120).
 pub use fly_paycore_mailbox::MESSAGE_PREFIX;
+/// Whether these are words said in a group.
+pub fn is_group(text: &str) -> bool { state::groups::is_group(text) }
 /// Longest text message, in bytes of UTF-8 (K122).
 pub use fly_paycore_mailbox::MAX_MESSAGE_LEN;
 /// Messages kept per contact; the oldest goes first (K122).

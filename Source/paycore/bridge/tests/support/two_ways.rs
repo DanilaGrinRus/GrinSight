@@ -49,7 +49,7 @@ impl Pair {
         let mut world = world(auto_receive)?;
         let direct = Relay::new();
         direct.borrow_mut().next_id = 1_000;
-        let mut pair = { join(&mut world.a, 2, &direct)?; join(&mut world.b, 1, &direct)?; Pair { world, direct } };
+        let pair = { join(&mut world.a, 2, &direct)?; join(&mut world.b, 1, &direct)?; Pair { world, direct } };
         pair.direct.borrow_mut().mode = Mode::Down;
         pair.world.a.hands.show(Instant::now());
         pair.world.b.hands.show(Instant::now());
@@ -269,6 +269,14 @@ fn a_letter_that_came_both_ways_is_shown_once() -> TestResult {
     pair.pump()?;
     pair.world.b.kinds()?;
     assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["yes", "yes"]);
+    // and once more, now only over the relays: it is another letter
+    pair.direct.borrow_mut().mode = Mode::Down;
+    say(&mut pair.world.a, 2, "yes")?;
+    pair.pump()?;
+    pair.wait();
+    pair.pump()?;
+    pair.world.b.kinds()?;
+    assert_eq!(read(&mut pair.world.b, direct_key(1))?.len(), 3);
     Ok(())
 }
 
@@ -286,5 +294,174 @@ fn a_letter_outlives_its_first_way() -> TestResult {
     pair.pump()?;
     pair.world.b.kinds()?;
     assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["later"]);
+    Ok(())
+}
+
+/// GlauxMail that remembers whether somebody has chosen and what it was told.
+struct Choice(Rc<RefCell<(bool, Vec<bool>)>>);
+impl Mailbox for Choice {
+    fn seal(&mut self, _: &[u8; 32], _: &str) -> Result<Envelope, String> { Err("unused".into()) }
+    fn publish(&mut self, _: &Envelope) -> Published { Published::Busy }
+    fn next_incoming(&mut self) -> Option<Incoming> { None }
+    fn resend_reply(&mut self, _: &[u8; 32]) -> Option<Published> { None }
+    fn reply(&mut self, _: &[u8; 32], _: &str) -> Published { Published::Busy }
+    fn done(&mut self, _: &[u8; 32]) {}
+}
+impl GlauxControl for Choice {
+    fn active(&self) -> bool { true }
+    fn status(&self) -> Value { json!({"chosen": self.0.borrow().0}) }
+    fn configure(&mut self, enabled: bool, _: &str, _: &str) -> Result<(), String> {
+        let mut state = self.0.borrow_mut();
+        state.0 = true;
+        state.1.push(enabled);
+        Ok(())
+    }
+    fn inspect_invite(&self, _: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> { Err("unused".into()) }
+    fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
+}
+
+#[test]
+fn the_wallet_switches_glauxmail_on_once_and_never_against_the_owner() -> TestResult {
+    let mut world = world(false)?;
+    let state = Rc::new(RefCell::new((false, Vec::new())));
+    world.a.b()?.set_glaux_mailbox(Box::new(Choice(state.clone())));
+    let ask = |w: &mut Wallet, on: bool, first: Option<bool>| -> TestResult {
+        let mut params = json!({"enabled": on, "listen": "", "advertise": ""});
+        if let Some(first) = first { params["first"] = first.into(); }
+        w.rpc("host.glaux.configure", params)?.checked()?;
+        Ok(())
+    };
+    ask(&mut world.a, true, Some(true))?;
+    ask(&mut world.a, true, Some(true))?;
+    assert_eq!(state.borrow().1, [true]);
+    // the owner switches it off; a late answer to an old look changes nothing
+    ask(&mut world.a, false, None)?;
+    ask(&mut world.a, true, Some(true))?;
+    assert_eq!(state.borrow().1, [true, false]);
+    ask(&mut world.a, true, None)?;
+    assert_eq!(state.borrow().1, [true, false, true]);
+    Ok(())
+}
+
+/// Its number is kept with the letter: a restart between the two copies does not show it twice.
+#[test]
+fn a_letter_that_came_both_ways_is_shown_once_after_a_restart() -> TestResult {
+    for relays_first in [false, true] {
+        let mut pair = Pair::new(true)?;
+        pair.direct.borrow_mut().mode = Mode::Silent;
+        say(&mut pair.world.a, 2, "once")?;
+        pair.pump()?;
+        pair.wait();
+        pair.pump()?;
+        let first = if relays_first { &pair.direct } else { &pair.world.relay };
+        let held = std::mem::take(&mut first.borrow_mut().stored);
+        assert_eq!(held.len(), 1);
+        pair.world.b.kinds()?;
+        pair.world.b.restart()?;
+        join(&mut pair.world.b, 1, &pair.direct.clone())?;
+        first.borrow_mut().stored.extend(held);
+        for _ in 0..3 { pair.world.b.kinds()?; }
+        assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["once"], "relays first {relays_first}");
+    }
+    Ok(())
+}
+
+/// Who asked went away before the answer: after a minute it waits at the relays, the same one.
+#[test]
+fn an_answer_goes_the_second_way_too() -> TestResult {
+    for auto in [true, false] {
+        let mut pair = Pair::new(auto)?;
+        pair.direct.borrow_mut().mode = Mode::Up;
+        let sent = pair.pay()?;
+        pair.pump()?;
+        pair.direct.borrow_mut().mode = Mode::Down;
+        let answer = |pair: &mut Pair| -> TestResult {
+            let events = pair.world.b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+            for event in events.get("events").and_then(Value::as_array).checked()? {
+                if event["kind"] != "needs_approval" { continue; }
+                let drafted = pair.world.b.rpc("paycore.receive.draft", json!({"slate": event["slate"]}))?.checked()?;
+                pair.world.b.rpc("paycore.delivery.reply", json!({"id": event["id"], "slate": drafted.get("slate")}))?.checked()?;
+            }
+            pair.world.b.rpc("paycore.delivery.pump", json!({"now": true}))?.checked()?;
+            Ok(())
+        };
+        for _ in 0..2 { answer(&mut pair)?; }
+        assert_eq!(pair.world.relay.borrow().held_for(contact(1)?), 0, "GlauxMail is tried alone first");
+        let at = pair.world.b.hands.clock().now();
+        pair.world.b.hands.show(at + Duration::from_secs(61));
+        for _ in 0..3 { answer(&mut pair)?; }
+        assert_eq!(pair.world.relay.borrow().held_for(contact(1)?), 1, "auto {auto}");
+        pair.world.a.kinds()?;
+        let op = sent.get("op").checked()?.clone();
+        assert_eq!(status(&mut pair.world.a, &op)?.get("reply_held"), Some(&json!(true)), "auto {auto}");
+        pair.world.a.rpc("paycore.send.finalize_held", json!({"op": op}))?.checked()?;
+        pair.direct.borrow_mut().mode = Mode::Up;
+        for _ in 0..3 { answer(&mut pair)?; pair.world.a.kinds()?; }
+        assert_eq!(pair.world.a.signatures()?, 1, "auto {auto}");
+    }
+    Ok(())
+}
+
+/// GlauxMail was switched off while the owner was being asked: the copy from the relays is asked about.
+#[test]
+fn switching_glauxmail_off_does_not_hide_a_payment() -> TestResult {
+    let mut pair = Pair::new(false)?;
+    pair.direct.borrow_mut().mode = Mode::Silent;
+    pair.pay()?;
+    pair.pump()?;
+    pair.wait();
+    pair.pump()?;
+    let asked = |w: &mut Wallet| -> TestResult<Vec<Value>> {
+        let events = w.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+        Ok(events.get("events").and_then(Value::as_array).checked()?.iter().filter(|e| e["kind"] == "needs_approval").cloned().collect())
+    };
+    let relays = std::mem::take(&mut pair.world.relay.borrow_mut().stored);
+    assert_eq!(asked(&mut pair.world.b)?.len(), 1);
+    pair.world.b.b()?.set_glaux_mailbox(Box::new(Choice(Rc::new(RefCell::new((true, Vec::new()))))));
+    pair.world.relay.borrow_mut().stored.extend(relays);
+    let mut again = Vec::new();
+    for _ in 0..3 { again.extend(asked(&mut pair.world.b)?); }
+    let event = again.first().checked()?;
+    let drafted = pair.world.b.rpc("paycore.receive.draft", json!({"slate": event["slate"]}))?.checked()?;
+    let sent = pair.world.b.rpc("paycore.delivery.reply", json!({"id": event["id"], "slate": drafted.get("slate")}))?.checked()?;
+    assert_eq!(sent.get("sent"), Some(&json!(true)));
+    Ok(())
+}
+
+/// Words of a group stay with the key the group knows, also from a person with two.
+#[test]
+fn words_of_a_group_stay_with_the_key_the_group_knows() -> TestResult {
+    let mut pair = Pair::new(true)?;
+    let text = |id: &str| format!("grinsight-group 1 {}", json!({"g": "1".repeat(32), "i": id.repeat(32),
+        "m": [hex(&contact(1).unwrap_or_default()), hex(&contact(2).unwrap_or_default())], "n": "Two", "t": "same words"}));
+    for id in ["2", "3"] {
+        pair.world.relay.borrow_mut().inject(contact(1)?, contact(2)?, &format!("GSTEXT1\n{}", text(id)))?;
+    }
+    for _ in 0..2 { pair.world.b.kinds()?; }
+    assert_eq!(read(&mut pair.world.b, contact(1)?)?.len(), 2);
+    assert!(read(&mut pair.world.b, direct_key(1))?.is_empty());
+    Ok(())
+}
+
+/// Two entries the owner joined are one person too. Entries with two addresses cannot be joined.
+#[test]
+fn entries_joined_by_the_owner_have_two_ways_as_well() -> TestResult {
+    for joined in [true, false] {
+        for same in [true, false] {
+            let mut pair = Pair::new(true)?;
+            pair.world.a.b()?.set_person_routes(PersonRoutes::default());
+            let core = pair.world.a.b()?.core_mut();
+            let (n, g) = (contact(2)?, direct_key(2));
+            core.contact_edit_glaux(g, "The same person", Some(direct_key(7))).checked()?;
+            let other = direct_key(if same { 7 } else { 8 });
+            core.contact_set(n, "The same person", Some(other)).checked()?;
+            if joined { assert_eq!(core.contact_link(n, g, Some(other), Some(direct_key(7)), true).is_ok(), same); }
+            say(&mut pair.world.a, 2, "hello")?;
+            pair.pump()?;
+            pair.wait();
+            pair.pump()?;
+            assert_eq!(pair.world.relay.borrow().held_for(n), usize::from(joined && same), "joined {joined}, one address {same}");
+        }
+    }
     Ok(())
 }

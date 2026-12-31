@@ -100,6 +100,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         words_first::apply(app, due);
     }
     glaux::show(app, view.glaux.as_ref());
+    if view.connection.is_some() { glaux::start_once(app, view.glaux.as_ref()); }
     tor_step(app, &view);
     app.set_network(match view.testnet { Some(true) => "TESTNET", Some(false) => "MAINNET", None => tr("NETWORK UNKNOWN", "СЕТЬ НЕ ОПРЕДЕЛЕНА") }.into());
     let (current_balance, searching) = standing::show_balance(app, &view, steady);

@@ -13251,3 +13251,6 @@ msgstr "Goblin 이름으로 찾기"
 
 msgid "You can do it later too: People, Add, “People can find me by name”."
 msgstr "나중에도 할 수 있습니다: 사람들, 추가, “이름으로 나를 찾을 수 있게 하기”."
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "인터넷 제공업체는 I2P 사용을 알 수 있지만 연락처에는 내 IP가 보이지 않습니다. 휴대폰에서는 배터리를 더 씁니다."

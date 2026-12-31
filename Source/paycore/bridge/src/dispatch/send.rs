@@ -147,6 +147,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         } else {
             self.core.send_cancel(&op)?;
         }
+        self.drop_reserve(&op);
         self.forget_onion_send(&op);
         Ok(json!({}))
     }

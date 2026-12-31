@@ -742,7 +742,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(true));
     let built_in = "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.";
-    assert!(exists(built_in));
+    assert!(exists(&format!("{built_in} {}", g.get_i2p_cost())));
     g.set_i2p_state("starting".into());
     assert_eq!(g.get_i2p_note().as_str(), built_in);
     g.set_i2p_state("unavailable".into());

@@ -441,6 +441,33 @@ fn chat_text_is_private_and_slatepack_quoted_in_chat_stays_text() -> TestResult 
     Ok(())
 }
 
+/// A letter on its second way names the first one in a tag; the words stay the
+/// same, so a wallet that does not know the tag shows them as they are.
+#[test]
+fn a_repeated_letter_carries_the_number_of_the_first() -> TestResult {
+    use fly_paycore_mailbox::{letter_copy, read_letter, MESSAGE_PREFIX};
+    let relay = Relay::start()?;
+    let (a, b) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("copy-a")?, Temp::new("copy-b")?);
+    let mut sender = mailbox(&a, &[&b], &relay.url, &da, timing())?;
+    let mut recipient = mailbox(&b, &[&a], &relay.url, &db, timing())?;
+    let to = b.public_key().to_bytes();
+    assert!(sender.seal(&to, &letter_copy(&[7; 32], "")).is_err());
+    assert!(sender.seal(&to, &letter_copy(&[7; 32], "gs-invite-v1:{}")).is_err());
+    let longest = "x".repeat(fly_paycore_mailbox::MAX_MESSAGE_LEN);
+    let envelope = sender.seal(&to, &letter_copy(&[7; 32], &longest)).checked()?;
+    assert_eq!(sender.publish_chat(&envelope), Published::Accepted);
+    let received = wait_incoming(&mut recipient);
+    assert_eq!(received.id, envelope.event_id);
+    assert_eq!(read_letter(&received.text), Some((Some([7; 32]), longest.as_str())));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    assert!(envelope.expires_at >= now.saturating_add(timing().delivery_window.as_secs()).saturating_sub(2), "it waits as long as a payment");
+    // a broken number is no number, and the words are not lost
+    let odd = format!("{MESSAGE_PREFIX}\u{2}7\u{3}hello");
+    assert_eq!(read_letter(&odd), Some((None, "\u{2}7\u{3}hello")));
+    Ok(())
+}
+
 #[test]
 fn relay_trouble_is_reported_as_it_is() -> TestResult {
     let relay = Relay::start()?;

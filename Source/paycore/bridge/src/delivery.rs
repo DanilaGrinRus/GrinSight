@@ -589,7 +589,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             return dropped("conversation request on wrong channel");
         }
         // words for a person: kept, never parsed as a slate (K120)
-        if let Some(body) = msg.text.strip_prefix(MESSAGE_PREFIX) {
+        if let Some((copy, body)) = fly_paycore_mailbox::read_letter(&msg.text) {
+            if fly_paycore_mailbox::reserved_invitation(body) { return dropped("conversation request on wrong channel"); }
             if body.starts_with(contact_phrase::PREFIX) {
                 return match self.read_contact_phrase(msg, body) {
                     Some(contact_phrase::IncomingPhrase::Check(check)) => Ok(("contact_phrase", true, vec![("check", check.into())])),
@@ -604,10 +605,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if self.blocked_chat.contains(&msg.from) {
                 return dropped("blocked chat");
             }
-            let conversation = self.conversation_of(&msg.from);
+            // The members of a group are named by their relay keys.
+            let conversation = if fly_paycore_wallet::is_group(body) { msg.from } else { self.conversation_of(&msg.from) };
             if self.blocked_chat.contains(&conversation) { return dropped("blocked chat"); }
-            if self.heard_already(&msg.from, body) { return dropped("came the other way"); }
-            return match self.core.message_received(conversation, msg.id, body, self.ports.local.unix()) {
+            // Both copies of a letter have one number, so it is kept and shown once.
+            return match self.core.message_received(conversation, copy.unwrap_or(msg.id), body, self.ports.local.unix()) {
+                Ok(false) if self.other_way(&msg.from).is_some() => dropped("came the other way"),
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),
                 Err(CoreError::Refused(r)) => {
@@ -799,6 +802,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         self.mailboxes.reply(&msg.id, &text)
                     }
                 };
+                let outcome = if glaux { self.answer_second_way(&msg.id, &msg.from, &fingerprint, outcome, at) } else { outcome };
                 match outcome {
                     Published::Unknown if !glaux => {
                         let pause = self.reply_wait.get(&msg.id).map_or(self.publish_retry.0, |(_, last)| last.saturating_mul(2).min(self.publish_retry.1));

@@ -20,6 +20,17 @@ final class MailTests: XCTestCase {
         XCTAssertFalse(mail.canInvite)
     }
 
+    func testItStartsByItselfOnlyWhereNobodyHasChosen() async throws {
+        let fresh = FakeHost { _, _ in .result(["enabled": false, "chosen": false]) }
+        let started = await Wallet(host: await connected(fresh)).startMailOnce()
+        XCTAssertTrue(started)
+        XCTAssertEqual(fresh.params("host.glaux.configure"), [["enabled": true, "route": "i2p", "listen": "", "advertise": "", "first": true]])
+        let off = FakeHost { _, _ in .result(["enabled": false, "chosen": true]) }
+        let left = await Wallet(host: await connected(off)).startMailOnce()
+        XCTAssertTrue(left)
+        XCTAssertEqual(off.params("host.glaux.configure"), [])
+    }
+
     func testAnInvitationForAnotherRouteIsNotGivenOut() async throws {
         let mixed = "glaux5:{\"invite\":{\"contact\":{\"i2p\":\"" + Self.b32 + "\",\"endpoint\":\"127.0.0.1:2000\"}}}"
         let host = FakeHost { _, _ in .result(["invite": .string(mixed), "expires": 1_900_000_000]) }

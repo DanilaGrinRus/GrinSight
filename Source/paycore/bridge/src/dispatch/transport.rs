@@ -46,6 +46,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
         let route = p.0.contains_key("route").then(|| p.text("route")).transpose()?;
         let previous = mailbox.status();
+        // The wallet switches it on by itself only where the owner has not chosen yet.
+        if p.0.contains_key("first") && p.flag("first")? && previous.get("chosen") != Some(&Value::Bool(false)) {
+            return Ok(previous);
+        }
         mailbox.configure_route(p.flag("enabled")?, p.text("listen")?, advertise, beside, route)
             .map_err(|why| fail(-32035, "glaux_refused", &why))?;
         let status = mailbox.status();

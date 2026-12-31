@@ -13251,3 +13251,6 @@ msgstr "Buscar por nombre Goblin"
 
 msgid "You can do it later too: People, Add, “People can find me by name”."
 msgstr "También puedes hacerlo después: Personas, Añadir, «Me pueden encontrar por el nombre»."
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "Su proveedor de internet puede ver que usa I2P; sus contactos no ven su IP. Un teléfono gasta más batería."
