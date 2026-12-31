@@ -163,7 +163,7 @@ export component TillSheet inherits Sheet {
             }
             HorizontalLayout {
                 spacing: 10px;
-                Btn { kind: primary; busy: Till.busy; enabled: Till.password != ""; horizontal-stretch: 1; text: @tr("Turn on"); clicked => { Till.auto-on(Till.password); } }
+                Btn { kind: primary; cell: false; busy: Till.busy; enabled: Till.password != ""; horizontal-stretch: 1; text: @tr("Turn on"); clicked => { Till.auto-on(Till.password); } }
                 Btn { enabled: !Till.busy; horizontal-stretch: 1; text: @tr("Cancel"); clicked => { Till.password = ""; Till.asking = false; } }
             }
         }
@@ -190,7 +190,7 @@ export component TillSheet inherits Sheet {
     }
     if Till.view == 1 && Till.current.state == 0 && Till.arrived: Btn {
         kind: primary; size: L; busy: Till.busy; busy-text: @tr("Accepting…");
-        text: @tr("Payment arrived: accept {} GRIN", Till.current.amount);
+        text: @tr("Payment arrived: accept {} GRIN", Till.current.amount); wrap-label: true;
         clicked => { Till.accept(); }
     }
     if Till.view == 1 && Till.current.state == 0 && !Till.arrived: HorizontalLayout {

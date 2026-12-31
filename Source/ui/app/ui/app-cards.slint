@@ -1373,7 +1373,7 @@ export component CopyReminder inherits Card {
         spacing: 8px; padding: 12px;
         Heading { text: @tr("Keep your contacts safe"); font-size: 16px; wrap: word-wrap; }
         Muted { text: @tr("The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."); wrap: word-wrap; }
-        copy-now := Btn { kind: primary; text: @tr("Choose a folder"); clicked => { CopyItself.reminded(); root.choose(); } }
+        copy-now := Btn { kind: primary; cell: false; text: @tr("Choose a folder"); clicked => { CopyItself.reminded(); root.choose(); } }
         copy-never := Btn { text: @tr("Not needed"); clicked => { CopyItself.reminded(); } }
     }
 }

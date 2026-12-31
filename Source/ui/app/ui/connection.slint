@@ -165,7 +165,7 @@ export component ConnectionSetupCard inherits Card {
                 wrap: word-wrap;
             }
             Btn {
-                kind: primary;
+                kind: primary; cell: false;
                 enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
                 wrap-label: true;
                 text: @tr("Sync directly and check Tor");
@@ -218,7 +218,7 @@ export component TorQuestion inherits Card {
             spacing: 8px;
             Heading { text: @tr("Tor did not open here"); font-size: 16px; wrap: word-wrap; }
             Muted { text: @tr("The wallet keeps trying by itself. Payments to an address wait for Tor."); wrap: word-wrap; }
-            tor-keep := Btn { kind: primary; text: @tr("Keep looking"); clicked => { ConnectionCheck.keep-looking(); } }
+            tor-keep := Btn { kind: primary; cell: false; text: @tr("Keep looking"); clicked => { ConnectionCheck.keep-looking(); } }
             tor-bridge := Btn { text: @tr("Paste your own bridge"); clicked => { ConnectionCheck.open-bridges(); } }
             tor-without := Btn { text: @tr("Work without Tor"); clicked => { ConnectionCheck.ask-direct(); } }
             Muted { text: @tr("Without Tor, nodes and relays see your IP, and payments to an address do not arrive."); font-size: 13px; wrap: word-wrap; }
