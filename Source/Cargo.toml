@@ -25,6 +25,7 @@ exclude = [
     "paycore/bridge",
     "paycore/chain-pipe",
     "paycore/chain-port",
+    "paycore/clock",
     "paycore/exchange-pipe",
     "paycore/guard-os",
     "paycore/i2p",
