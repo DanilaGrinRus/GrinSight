@@ -262,12 +262,6 @@ impl Node {
                     let _ = reply.try_send(Err("invalid checkpoint request".into()));
                     return;
                 };
-                if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
-                    if let Err(error) = self.start_waypoint_preview(&data, &reply) {
-                        let _ = reply.try_send(Err(error));
-                    }
-                    return;
-                }
                 // No payment-basis reader can observe the former policy between
                 // a durable waypoint change and publication of its selection.
                 let shared = Arc::clone(&self.published);

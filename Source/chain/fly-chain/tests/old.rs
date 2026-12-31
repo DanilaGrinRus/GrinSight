@@ -18,9 +18,10 @@ use fly_chain_state::archive::rangeproof_segments;
 use fly_chain_state::testkit::Source;
 use fly_paycore_chain_pipe::{Config, PipeChain};
 use fly_paycore_chain_port::{ChainFeed, Level, OldOutputs, OutputFact, Step, Tip, Unknown};
-use grin_core::core::hash::Hashed;
+use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{Block, Segment, SegmentIdentifier};
 use grin_core::global::{self, ChainTypes};
+use grin_p2p::msg::Type;
 use grin_p2p::Capabilities;
 use kit::{read_old, wait_for, Node, Temp, FLY};
 use std::net::SocketAddr;
@@ -577,13 +578,22 @@ fn a_historical_kernel_in_a_wrong_root_is_rejected() -> TestResult {
     Ok(())
 }
 
+/// Messages of a type this program does not know are read past, and the
+/// same connection carries the whole sync.
 #[test]
-fn standard_wallet_sync_ignores_unsolicited_header_proofs() -> TestResult {
+fn wallet_sync_reads_past_messages_of_an_unknown_type() -> TestResult {
     let source = chain_of_40();
     let node = Node::with_state(&source)?;
-    let (peer, traffic) = node.with_unsolicited_header_proofs(14, 13)?;
-    let (_t, mut chain) = program_at("ordinary-wallet-with-header-proof-messages", &source, &[peer])?;
-    wait_for("the blocks after both unsolicited messages", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
+    let mut unknown = Vec::new();
+    for kind in [31u8, 32] {
+        let mut frame = kit::frame(Type::GetBlock, &Hash::from_vec(&[7; 32]))?;
+        // the type follows the two magic bytes
+        *frame.get_mut(2).checked()? = kind;
+        unknown.extend(frame);
+    }
+    let front = node.in_front(unknown)?;
+    let (_t, mut chain) = program_at("wallet-with-unknown-messages", &source, &[front.addr])?;
+    wait_for("the blocks after both unknown messages", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
     let tip = chain.status().checked()?.tip.checked()?;
     assert_eq!(tip.height, 40);
     let before = node.served.proofs_asked.load(Ordering::Relaxed);
@@ -592,15 +602,14 @@ fn standard_wallet_sync_ignores_unsolicited_header_proofs() -> TestResult {
     assert!(!old.bare && !old.outputs.is_empty());
     assert!(node.served.proofs_asked.load(Ordering::Relaxed) > before);
 
-    assert!(traffic.pair_sent.load(Ordering::Relaxed));
     assert!(node.requests() > 0);
     assert!(node.served.answered.load(Ordering::Relaxed) > 0);
     assert!(node.served.blocks_asked.load(Ordering::Relaxed) > 0);
+    // a reconnect cannot hide a dropped session
+    assert_eq!((front.accepted.load(Ordering::Relaxed), front.closed.load(Ordering::Relaxed)), (1, 0));
     let peers = node.peers.lock().checked()?;
     assert_eq!(peers.len(), 1);
     assert_eq!(peers.first().checked()?.info.capabilities, Capabilities::UNKNOWN);
-    assert_eq!(traffic.requests.load(Ordering::Relaxed), 0, "wallet requested HeaderProofs");
-    assert_eq!(traffic.responses.load(Ordering::Relaxed), 0, "wallet served HeaderProofs");
     assert!(chain.alive());
     Ok(())
 }

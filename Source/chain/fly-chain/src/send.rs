@@ -112,9 +112,6 @@ impl Failed {
         Failed { cause: Cause::Held, why: why.into() }
     }
 
-    /// One more try of the same sending ended so. A try this program held
-    /// back outweighs a node's refusal, and that a failure of Tor: the
-    /// direct way is for a sending in which nothing but Tor failed.
     /// The end of a sending in which nothing was tried: there was no node
     /// to try. Tor did not fail, so this does not open the direct way.
     fn untried(self) -> Failed {
@@ -124,6 +121,9 @@ impl Failed {
         self
     }
 
+    /// One more try of the same sending ended so. A try this program held
+    /// back outweighs a node's refusal, and that a failure of Tor: the
+    /// direct way is for a sending in which nothing but Tor failed.
     fn and(mut self, next: Failed) -> Failed {
         if next.cause >= self.cause {
             self = next;

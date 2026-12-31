@@ -30,10 +30,8 @@ use prefix::PREFIX;
 pub use transfer::{decline_genesis_transfer, genesis_transfer_status};
 pub use export::check as check_exported_pair;
 pub use export::{CheckpointInfo, CheckpointKind};
-pub use package::{apply_checkpoint, preview_checkpoint};
-pub use waypoint::{archive_waypoint, checkpoint_from_other_start};
-pub(crate) use package::{apply_waypoint, extension_proof_available, pack_extension, pack_genesis_on, preview_waypoint};
-pub(crate) use waypoint::{mark_waypoint_matched, startup_waypoint};
+pub(crate) use package::pack_genesis_on;
+pub(crate) use waypoint::{archive_waypoint, mark_waypoint_matched, startup_waypoint};
 pub use package::{pack_checkpoint, pack_profile_checkpoint};
 use crate::node::unix_now as now;
 use crate::node::{archive_height, SharedView, View};
@@ -296,8 +294,6 @@ fn replay_at(file: &mut File, net: Net, view: &SharedView, stop: &AtomicBool, cl
     }
     Ok(data)
 }
-
-// A previous build stored a disposable checkpoint hint at an archive slot.
 
 // The active pointer is only local routing metadata. Each chosen generation
 // is independently re-verified; the pointer cannot invent chainwork.
@@ -1151,8 +1147,7 @@ pub(crate) fn prepare(
 }
 
 #[cfg(test)]
-#[cfg_attr(feature = "test-net", path = "../../../test-support/checked_with_errors.rs")]
-#[cfg_attr(not(feature = "test-net"), path = "../../../test-support/checked.rs")]
+#[path = "../../../test-support/checked.rs"]
 mod checked;
 
 #[cfg(test)]

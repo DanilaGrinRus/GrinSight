@@ -307,13 +307,12 @@ mod tests {
         let plain = View { ready: true, height: 9, start: 4, ..View::default() };
         let said = describe(&plain);
         assert!(!said.contains("history:"), "{said}");
-        for words in [crate::node::HISTORY_SAMPLED, crate::node::HISTORY_EXTENDED, crate::node::HISTORY_OTHER_POINT, crate::node::HISTORY_REFUSED, crate::node::HISTORY_RECEIPT_GATED] {
-            let with = describe(&View { history: Some(words), ..plain.clone() });
-            assert_eq!(with, format!("{said}; {words}"));
-            assert!(words.starts_with("history: ") && words.len() <= 40);
-        }
+        let words = crate::node::HISTORY_RECEIPT_GATED;
+        let with = describe(&View { history: Some(words), ..plain.clone() });
+        assert_eq!(with, format!("{said}; {words}"));
+        assert!(words.starts_with("history: ") && words.len() <= 40);
         // while the stored headers are still verified, nothing is said of it yet
-        assert_eq!(describe(&View { history: Some(crate::node::HISTORY_SAMPLED), ..View::default() }), "verifying the stored headers");
+        assert_eq!(describe(&View { history: Some(words), ..View::default() }), "verifying the stored headers");
     }
     #[test]
     fn autonomous_status_names_the_checked_work_and_working_point() {

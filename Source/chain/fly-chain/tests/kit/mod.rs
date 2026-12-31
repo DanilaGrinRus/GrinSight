@@ -18,7 +18,7 @@ use grin_core::global::{self, ChainTypes};
 use grin_core::pow::Difficulty;
 use grin_core::ser::{self, ProtocolVersion, Writeable};
 use grin_p2p::handshake::Handshake;
-use grin_p2p::msg::{self, GetHeaderProofs, HeaderProofs, MsgHeader, MsgHeaderWrapper, Type};
+use grin_p2p::msg::{self, MsgHeader, MsgHeaderWrapper, Type};
 use grin_p2p::types::NetAdapter;
 use grin_p2p::types::{HeaderSegmentAcceptance, TxHashSetRead};
 use grin_p2p::{Capabilities, ChainAdapter, P2PConfig, Peer, PeerAddr, PeerInfo};
@@ -90,12 +90,6 @@ pub struct Served {
     pub bend_kernels: AtomicBool,
     /// Send segments of the rangeproof MMR with a proof changed.
     pub bend_proofs: AtomicBool,
-    /// Header proofs: 1 - a field of the first header changed (its place
-    /// in the header MMR is not affected by that), 2 - a hash of the first
-    /// path changed.
-    pub bend_header_proofs: AtomicUsize,
-    /// Requests for header proofs received.
-    pub header_proofs_asked: AtomicUsize,
     /// Stem transactions received: somebody's, on their way.
     pub stems: Mutex<Vec<core::Transaction>>,
     /// The transactions the node holds, as a node holds what it was sent
@@ -121,30 +115,6 @@ impl Served {
         }
         self.answered.fetch_add(1, Ordering::Relaxed);
         Ok(segmenter)
-    }
-    fn header_proofs(&self, anchor: Hash, heights: &[u64]) -> Result<Option<HeaderProofs>, chain::Error> {
-        if self.source.is_none() {
-            return Ok(None);
-        }
-        let headers = self.headers.lock().map_err(|_| fixture_failure("headers lock"))?;
-        let Some(anchor) = headers.iter().find(|h| h.hash() == anchor) else {
-            return Ok(None);
-        };
-        let mut backend = core::pmmr::VecBackend::<BlockHeader>::new();
-        {
-            let mut mmr = core::pmmr::PMMR::new(&mut backend);
-            let before_anchor = usize::try_from(anchor.height).map_err(|_| fixture_failure("anchor height"))?;
-            for header in headers.iter().take(before_anchor) {
-                mmr.push(header).map_err(|_| fixture_failure("header range"))?;
-            }
-        }
-        let wanted: Vec<BlockHeader> = heights.iter()
-            .filter_map(|height| headers.get(usize::try_from(*height).ok()?).cloned())
-            .collect();
-        if wanted.len() != heights.len() {
-            return Ok(None);
-        }
-        Ok(grin_p2p::header_proof::build_header_proofs(&backend, anchor, &wanted).ok())
     }
 }
 
@@ -227,25 +197,6 @@ impl ChainAdapter for Served {
             block.body.outputs.first_mut()?.proof.proof[30] ^= 1;
         }
         Some(block)
-    }
-    fn get_header_proofs(&self, anchor: Hash, heights: &[u64], _: &PeerInfo) -> Result<Option<HeaderProofs>, chain::Error> {
-        self.header_proofs_asked.fetch_add(1, Ordering::Relaxed);
-        let Some(mut proofs) = self.header_proofs(anchor, heights)? else {
-            return Ok(None);
-        };
-        match self.bend_header_proofs.load(Ordering::Relaxed) {
-            1 => {
-                let item = proofs.items.first_mut().ok_or_else(|| fixture_failure("empty proof list"))?;
-                item.header.output_mmr_size = item.header.output_mmr_size.checked_add(1)
-                    .ok_or_else(|| fixture_failure("output size overflow"))?;
-            }
-            2 => {
-                let item = proofs.items.first_mut().ok_or_else(|| fixture_failure("empty proof list"))?;
-                *item.path.first_mut().ok_or_else(|| fixture_failure("missing proof sibling"))? = Hash::from_vec(&[7; 32]);
-            }
-            _ => {}
-        }
-        Ok(Some(proofs))
     }
     fn txhashset_read(&self, _: Hash) -> Option<TxHashSetRead> {
         None
@@ -356,13 +307,6 @@ pub struct Node {
     pub peers: Arc<Mutex<Vec<Peer>>>,
 }
 
-#[derive(Default)]
-pub struct HeaderProofTraffic {
-    pub pair_sent: AtomicBool,
-    pub requests: AtomicUsize,
-    pub responses: AtomicUsize,
-}
-
 fn encode_frame(
     out: &mut Vec<u8>,
     kind: Type,
@@ -439,42 +383,6 @@ fn in_front_of(mut wallet: TcpStream, node: SocketAddr, inject: &[u8], mute: Arc
     Ok(())
 }
 
-fn relay_header_proof_pair(
-    listener: TcpListener,
-    address: SocketAddr,
-    frames: &[u8],
-    traffic: Arc<HeaderProofTraffic>,
-    version: ProtocolVersion,
-) -> TestResult {
-    global::set_local_chain_type(ChainTypes::AutomatedTesting);
-    let (mut wallet, _) = listener.accept().checked()?;
-    // The test must complete on this connection, including the old-output
-    // request after sync. A reconnect cannot hide a dropped session.
-    drop(listener);
-    let mut node = TcpStream::connect(address).checked()?;
-    assert_eq!(forward_frame(&mut wallet, &mut node, version)?, Type::Hand);
-    assert_eq!(forward_frame(&mut node, &mut wallet, version)?, Type::Shake);
-    wallet.write_all(frames).checked()?;
-    traffic.pair_sent.store(true, Ordering::Relaxed);
-
-    let mut from_wallet = wallet.try_clone().checked()?;
-    let mut to_node = node.try_clone().checked()?;
-    std::thread::spawn(move || {
-        global::set_local_chain_type(ChainTypes::AutomatedTesting);
-        while let Ok(kind) = forward_frame(&mut from_wallet, &mut to_node, version) {
-            match kind {
-                Type::GetHeaderProofs => { traffic.requests.fetch_add(1, Ordering::Relaxed); }
-                Type::HeaderProofs => { traffic.responses.fetch_add(1, Ordering::Relaxed); }
-                _ => {}
-            }
-        }
-        let _ = to_node.shutdown(Shutdown::Write);
-    });
-    let _ = io::copy(&mut node, &mut wallet);
-    let _ = wallet.shutdown(Shutdown::Both);
-    Ok(())
-}
-
 impl Node {
     pub fn start(headers: &[BlockHeader]) -> TestResult<Node> {
         Node::start_as(headers, Net::Automated.genesis_hash(), None)
@@ -491,31 +399,6 @@ impl Node {
         let headers = source.read().checked()?.headers();
         Node::start_with(&headers, Net::Automated.genesis_hash(), Some(work), Some(source.clone()))
     }
-    /// Send both header-proof messages before handing the wallet normal peer
-    /// traffic. Keep the connection and the rest of the protocol on `Node`.
-    pub fn with_unsolicited_header_proofs(&self, anchor_height: usize, prior_height: u64) -> TestResult<(SocketAddr, Arc<HeaderProofTraffic>)> {
-        global::set_local_chain_type(ChainTypes::AutomatedTesting);
-        let anchor = self.served.headers.lock().checked()?.get(anchor_height).checked()?.hash();
-        let heights = [prior_height];
-        let proofs = self.served.header_proofs(anchor, &heights).checked()?.checked()?;
-        let request = GetHeaderProofs { anchor, heights: heights.to_vec() };
-        let version = ProtocolVersion::local();
-        let mut frames = Vec::new();
-        encode_frame(&mut frames, Type::GetHeaderProofs, &request, version)?;
-        encode_frame(&mut frames, Type::HeaderProofs, &proofs, version)?;
-
-        let listener = TcpListener::bind("127.0.0.1:0").checked()?;
-        let address = listener.local_addr().checked()?;
-        let traffic = Arc::new(HeaderProofTraffic::default());
-        let observed = traffic.clone();
-        let node = self.addr;
-        std::thread::spawn(move || {
-            if let Err(err) = relay_header_proof_pair(listener, node, &frames, observed, version) {
-                eprintln!("header-proof loopback relay: {err}");
-            }
-        });
-        Ok((address, traffic))
-    }
     pub fn with_services(source: &Arc<RwLock<Source>>, caps: Capabilities) -> TestResult<Node> {
         let headers = source.read().checked()?.headers();
         Node::listen(&headers, Net::Automated.genesis_hash(), None, Some(source.clone()), caps)
@@ -524,7 +407,7 @@ impl Node {
     fn start_with(headers: &[BlockHeader], genesis: [u8; 32], boast: Option<u64>, source: Option<Arc<RwLock<Source>>>) -> TestResult<Node> {
         let capabilities = if source.is_some() {
             Capabilities::TXHASHSET_HIST | Capabilities::PIBD_HIST | Capabilities::PIBD_HIST_1
-                | Capabilities::BLOCK_HIST | Capabilities::HEADER_PROOF_HIST | Capabilities::TX_KERNEL_HASH
+                | Capabilities::BLOCK_HIST | Capabilities::TX_KERNEL_HASH
         } else {
             Capabilities::TXHASHSET_HIST
         };
@@ -560,8 +443,6 @@ impl Node {
             kernels_asked: AtomicUsize::new(0),
             bend_kernels: AtomicBool::new(false),
             bend_proofs: AtomicBool::new(false),
-            bend_header_proofs: AtomicUsize::new(0),
-            header_proofs_asked: AtomicUsize::new(0),
             stems: Mutex::new(Vec::new()),
             pool: Mutex::new(Vec::new()),
             told: Mutex::new(Vec::new()),
@@ -689,15 +570,6 @@ pub fn select(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run
 #[allow(dead_code)]
 pub fn point(data: &Temp, peers: &[SocketAddr], extra: &[&str]) -> TestResult<Run> {
     trial_with("point", data, peers, 60, extra)
-}
-/// `fly-chain proofs ...`: follow the headers, then ask the nodes for
-/// header proofs, each request twice.
-pub fn proofs(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run> {
-    trial_with("proofs", data, peers, seconds, &["--rounds", "2"])
-}
-/// `fly-chain proofs ... --sample N`: proofs for heights drawn over the history.
-pub fn proofs_sample(data: &Temp, peers: &[SocketAddr], seconds: u64, sample: usize) -> TestResult<Run> {
-    trial_with("proofs", data, peers, seconds, &["--sample", &sample.to_string()])
 }
 /// `fly-chain old ...`: go on to read the outputs older than the blocks.
 pub fn read_old(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run> {

@@ -1,8 +1,5 @@
 # Build and check the complete Windows release from the selected checkout.
-# -BaselinePortable is no longer read: the Tor bridge program and its license now come from the
-# pinned Tor Expert Bundle. The parameter stays so that existing command lines keep working.
 param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
-      [string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [string]$BuildCache = (Join-Path (Split-Path -Parent $PSScriptRoot) '.build'),
       [string]$SmokeRoot = [IO.Path]::GetTempPath(),

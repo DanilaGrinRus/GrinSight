@@ -81,16 +81,7 @@ foreach ($crate in 'gpu-point', 'range-verify', 'base-point', 'tips', 'tor') {
 Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net'
 # The default feature set compiles an empty checkpoint_package test binary.
 Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net,history-proof --test checkpoint_package'
-Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net,header-proofs-probe'
 Invoke-GrinSightSuite 'chain/fly-chain'
-Say "=== fly-chain release without header-proofs-probe ==="
-Push-Location (Join-Path $root 'chain\fly-chain') -ErrorAction Stop
-$probeOutput = @(cmd /c "cargo run --release --locked --offline --quiet --bin fly-chain -- proofs 2>&1")
-$probeCode = $LASTEXITCODE
-Pop-Location
-$probeOutput | Out-File -FilePath $log -Append -Encoding utf8
-$probeOff = $probeCode -eq 2 -and ($probeOutput -match '--features header-proofs-probe').Count -eq 1
-$summary += "chain/fly-chain proofs exit=$probeCode expected=2 deferred=$probeOff"
 foreach ($crate in 'onion', 'tor-bridges', 'ui/safe-display', 'ui/host-link') {
     Invoke-GrinSightSuite $crate
 }

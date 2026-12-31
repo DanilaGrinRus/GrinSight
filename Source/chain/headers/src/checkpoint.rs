@@ -90,9 +90,6 @@ pub struct Start {
     /// range that ends with S: the point itself when the record names none.
     /// That the followed leaf is really that point is not checked here.
     pub(crate) track: Track,
-    /// Membership of this exact anchor for another device that uses it as
-    /// its sampled starting point, even when the record also tracks an ancestor.
-    pub(crate) anchor_track: Track,
 }
 
 impl Start {
@@ -192,7 +189,7 @@ fn read_record(bytes: &[u8], net: Net, verify_pow: bool) -> Result<Start, CheckE
             track.append(&anchor).map_err(|_| CheckError::Peaks)?;
             track
         }
-        None => anchor_track.clone(),
+        None => anchor_track,
     };
     // ... and S on top of them
     let mut peaks = before;
@@ -214,7 +211,6 @@ fn read_record(bytes: &[u8], net: Net, verify_pow: bool) -> Result<Start, CheckE
         peaks,
         release_time: record.release_time,
         track,
-        anchor_track,
     })
 }
 

@@ -11,7 +11,6 @@
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
 # The window code is generated first and built with a memory-based job limit.
-# -StagedLayout changes nothing and stays for old callers.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; .build\android by default.
 # The Android SDK and Skia come from GRINSIGHT_TOOLS, see tools-release\tools-root.ps1.
@@ -20,10 +19,7 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { Join-Path (Split-Path -Parent $PSScriptRoot) '.build\android' }),
-      [switch]$LocalXT, [switch]$StagedLayout)
-if ($StagedLayout -and ($NoBuild -or $CoreOnly)) {
-    throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
-}
+      [switch]$LocalXT)
 if ($LocalXT -and (!$PackageOnly -or $CoreOnly -or $NoBuild -or $SigningPasswordFile -or $UnsignedCandidate -or
     $env:GRINSIGHT_RELEASE_SOURCE_TREE -or $env:GRINSIGHT_ANDROID_STORE_PASS -or $env:GRINSIGHT_ANDROID_KEY_PASS)) {
     throw 'Use -LocalXT -PackageOnly for a complete local build without release settings or credentials.'
@@ -103,7 +99,7 @@ $api = 26
 # Pin the ABI and filename spelling for each build.
 $targets = @(@{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' })
 if ($WithX86_64) { $targets += @{ triple = 'x86_64-linux-android'; abi = 'x86_64'; label = 'x86_64' } }
-# See android-core-build.ps1: lmdb-master-sys asks for advapi32 when built on Windows.
+# lmdb-master-sys asks for advapi32 when built on Windows.
 $stub = Join-Path $root 'android-link-stub'
 New-Item -ItemType Directory -Force -Path $stub | Out-Null
 if (-not (Test-Path "$stub\libadvapi32.a")) { & (Join-Path $llvm 'llvm-ar.exe') rc "$stub\libadvapi32.a" | Out-Null }
@@ -247,13 +243,13 @@ Copy-Item -Path "$core\android\res\*" -Destination $res -Recurse
 # The window's 1254 px picture scaled to 768 px: the largest the launcher and the splash screen
 # draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when dist-files\grinsight-icon-source.png changes.
 Copy-Item "$core\dist-files\grinsight-icon-768.png" "$res\drawable-nodpi\grinsight_mark.png"
-# ---- Java: the window's activity and the core service (core-v0.2\android\java)
+# ---- Java: the window's activity and the core service (android\java)
 $obj = Join-Path $out 'obj'; $dex = Join-Path $out 'dex'
 foreach ($d in $obj, $dex) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 $java = Get-ChildItem "$core\android\java" -Recurse -Filter *.java | ForEach-Object FullName
 $c = Tool 'javac' (@('-source', '11', '-target', '11', '-encoding', 'UTF-8', '-nowarn', '-classpath', $jar, '-d', $obj) + $java)
 if ($c -ne 0) { Say "javac failed"; exit 1 }
-# the plain-Java checks of the service's parts (core-v0.2\android\tests), on this computer
+# the plain-Java checks of the service's parts (android\tests), on this computer
 $tobj = Join-Path $out 'test-obj'
 New-Item -ItemType Directory -Force -Path $tobj | Out-Null
 $tests = Get-ChildItem "$core\android\tests" -Recurse -Filter *.java

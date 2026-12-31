@@ -59,8 +59,8 @@ impl CheckpointKind {
     }
 }
 
-/// Information about the exported or installed record. For a waypoint its
-/// height and hash are the later block, not the sampled starting block.
+/// Information about the exported record. For an extended pair its height
+/// and hash are the later block, not the sampled starting block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckpointInfo {
     /// How this file can be used.
@@ -71,12 +71,12 @@ pub struct CheckpointInfo {
     pub hash: [u8; 32],
     /// Number of verified samples in the accompanying GSHP1.
     pub points: u32,
-    /// Digest of both exact files, with length framing, for confirming a preview.
+    /// Digest of both exact files, with length framing.
     pub id: [u8; 32],
 }
 
 impl CheckpointInfo {
-    /// Printable identifier understood by the checked apply command.
+    /// Printable identifier.
     pub fn identifier(&self) -> String {
         self.id.to_hex()
     }
