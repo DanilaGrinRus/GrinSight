@@ -506,12 +506,8 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     if !f.answered || f.chain.phase != "ready" {
         return None;
     }
-    // Prefer the verified checkpoint over the historical work sample.
     if let Some((words, tone)) = f.checkpoint.proof_words() {
         return Some(row(tr("History before the starting point", "История до стартовой точки"), words, tone));
-    }
-    if let Some(words) = f.checkpoint.sampled_history_words() {
-        return Some(row(tr("History before the starting point", "История до стартовой точки"), words, 1));
     }
     let detail = &f.chain.problem;
     let history = detail.split("; ").find_map(|part| part.trim().strip_prefix("history:"));

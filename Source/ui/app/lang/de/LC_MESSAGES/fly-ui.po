@@ -1114,10 +1114,6 @@ msgstr "Adresse des Empfängers (optional)"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "Startpunkt der Version. Die Vorgeschichte wurde anhand von Stichproben der Arbeitsnachweise geprüft."
 
-#. runtime
-msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "Die Vorgeschichte wurde an {} Stichprobenpunkten geprüft. Unter den Annahmen der Stichprobe sind mindestens {},{} % der angegebenen Arbeit durch gültige Arbeitsnachweise (PoW) belegt."
-
 msgid "Release the reserve"
 msgstr "Reserve freigeben"
 
@@ -1752,14 +1748,6 @@ msgstr "Es gibt keinen Text zum Speichern"
 #. runtime
 msgid "There is no wallet in this folder"
 msgstr "Es gibt keine Wallet in diesem Ordner"
-
-#. runtime
-msgid "There is no wallet on this computer yet."
-msgstr "Es gibt noch keine Wallet auf diesem Computer."
-
-#. runtime
-msgid "There is no wallet on this phone yet."
-msgstr "Es gibt noch keine Wallet auf diesem Telefon."
 
 #. runtime
 msgid "There is nothing to check yet: save the contact's wallet address first"
@@ -3247,10 +3235,6 @@ msgstr "Die Datei konnte nicht gespeichert werden. Nach dem Neustart versucht es
 #. runtime
 msgid "The history proof could not be created. The wallet will retry after restart."
 msgstr "Der Verlaufsnachweis konnte nicht erstellt werden. Nach dem Neustart versucht es die Wallet erneut."
-
-#. runtime
-msgid "The archive has not advanced beyond this profile’s starting point."
-msgstr "Das Archiv reicht noch nicht über den Startpunkt dieses Profils hinaus."
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -5525,14 +5509,6 @@ msgstr "Die alte Brückendatei konnte nicht gelesen werden. Wählen Sie eine Ver
 msgid "Automatic receive could not be enabled"
 msgstr "Der automatische Empfang konnte nicht aktiviert werden"
 
-#. runtime
-msgid "Checking the saved ZeroRisk anchor at block {}."
-msgstr "Der gespeicherte ZeroRisk-Anker wird bei Block {} geprüft."
-
-#. runtime
-msgid "Waiting to open the verified ZeroRisk point."
-msgstr "Warten auf das Öffnen des geprüften ZeroRisk-Punkts."
-
 msgid "Error report"
 msgstr "Fehlerbericht"
 
@@ -5741,20 +5717,8 @@ msgid "No Tor route passed both Grin checks."
 msgstr "Kein Tor-Verbindungsweg hat beide Grin-Prüfungen bestanden."
 
 #. runtime
-msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
-msgstr "Der ZeroRisk-Anker liegt bei Block {}. Die gespeicherten Header beginnen bei Block {}. Laden Sie einen neueren verifizierten Punkt mit überlappender Header-Historie."
-
-#. runtime
 msgid "The Tor bridge program could not start on this device."
 msgstr "Das Tor-Brückenprogramm konnte auf diesem Gerät nicht gestartet werden."
-
-#. runtime
-msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
-msgstr "Die Header bis zum gespeicherten ZeroRisk-Anker werden geprüft. Block {} von {}."
-
-#. runtime
-msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
-msgstr "Der verifizierte ZeroRisk-Punkt konnte nicht geöffnet werden. Prüfen Sie den Dateizugriff oder stellen Sie die Punktdatei wieder her."
 
 msgid "Sync details"
 msgstr "Synchronisierungsdetails"
@@ -5924,10 +5888,6 @@ msgstr " · Peers {}"
 #. runtime
 msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
 msgstr "Die Header vom ersten Block bis Block {} sind durch einen Zero-Knowledge-Beweis (RISC Zero) abgedeckt. Die Wallet hat den Beweis auf diesem Gerät geprüft, und ihre Kette läuft durch diesen Block."
-
-#. runtime
-msgid "Matching the chain with the zero-knowledge proof up to block {}."
-msgstr "Die Kette wird mit dem Zero-Knowledge-Beweis bis Block {} abgeglichen."
 
 #. runtime
 msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
@@ -8798,10 +8758,6 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "Zustellung und Einreihung unbestätigt. Versuche, dieselbe gespeicherte Antwort erneut zu senden."
 
 #. runtime
-msgid "The collection was cancelled before you confirmed it. The outputs are available again."
-msgstr "Das Zusammenlegen wurde vor der Genehmigung abgebrochen. Die Ausgaben sind wieder verfügbar."
-
-#. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
 msgstr "Antwort gespeichert. Zustellung unbestätigt. Die Wallet kann es erneut versuchen oder du kannst dieselbe Antwort selbst übermitteln."
 
@@ -8932,20 +8888,8 @@ msgid "Network tip"
 msgstr "Netzwerkspitze"
 
 #. runtime
-msgid "Proof through block"
-msgstr "Nachweis bis Block"
-
-#. runtime
-msgid "Restore the proof pair"
-msgstr "Nachweispaar wiederherstellen"
-
-#. runtime
 msgid "The proof is for another chain"
 msgstr "Der Nachweis gehört zu einer anderen Kette"
-
-#. runtime
-msgid "The proof pair is unverified"
-msgstr "Nachweispaar nicht geprüft"
 
 #. runtime
 msgid "Waiting for blocks"
@@ -8968,20 +8912,8 @@ msgid "B"
 msgstr "B"
 
 #. runtime
-msgid "Candidate height"
-msgstr "Höhe des Kandidaten"
-
-#. runtime
-msgid "Check the device clock before continuing."
-msgstr "Vor dem Fortfahren die Gerätezeit prüfen."
-
-#. runtime
 msgid "Check the route, addresses and ports."
 msgstr "Route, Adressen und Ports prüfen."
-
-#. runtime
-msgid "Checkpoint pair applied"
-msgstr "Prüfpunktpaar angewendet"
 
 #. runtime
 msgid "Checkpoint service unavailable. Ordinary sync can continue."
@@ -8992,65 +8924,12 @@ msgid "Could not confirm that transfers stopped. Try again."
 msgstr "Übertragungsstopp nicht bestätigt. Erneut versuchen."
 
 #. runtime
-msgid "Could not save the pair. Check available storage."
-msgstr "Paar konnte nicht gespeichert werden. Freien Speicher prüfen."
-
-#. runtime
-#. runtime
-msgid "File checksum mismatch."
-msgstr "Prüfsumme der Datei stimmt nicht überein."
-
-#. runtime
-msgid "Header proof failed verification."
-msgstr "Header-Nachweis ungültig."
-
-#. runtime
-msgid "Keeping the checkpoint you imported."
-msgstr "Der importierte Prüfpunkt bleibt erhalten."
-
-#. runtime
-msgid "Kernel proof failed verification."
-msgstr "Kernel-Nachweis ungültig."
-
-#. runtime
-msgid "Link to the selected chain verified"
-msgstr "Verbindung zur gewählten Kette bestätigt"
-
-#. runtime
 msgid "Local"
 msgstr "Lokal"
 
 #. runtime
-msgid "Looking for checkpoints"
-msgstr "Prüfpunkte werden gesucht"
-
-#. runtime
-msgid "Header and kernel proofs refer to different blocks."
-msgstr "Header und Kernel beziehen sich auf unterschiedliche Blöcke."
-
-#. runtime
-msgid "Malformed or unsupported service response."
-msgstr "Ungültige oder nicht unterstützte Antwort des Dienstes."
-
-#. runtime
 msgid "No active transfer"
 msgstr "Keine laufende Übertragung"
-
-#. runtime
-msgid "No compatible sources available."
-msgstr "Keine kompatiblen Quellen verfügbar."
-
-#. runtime
-msgid "Pair received. Checking proofs…"
-msgstr "Paar empfangen. Nachweise werden geprüft…"
-
-#. runtime
-msgid "Proofs verified. Checking the selected chain…"
-msgstr "Nachweise geprüft. Gewählte Kette wird geprüft…"
-
-#. runtime
-msgid "Received from a peer"
-msgstr "Von einem Peer empfangen"
 
 #. runtime
 msgid "Select a specific local IP and a port from 1024 to 65535."
@@ -9061,40 +8940,8 @@ msgid "Status unavailable"
 msgstr "Status nicht verfügbar"
 
 #. runtime
-msgid "The candidate does not improve the current checkpoint."
-msgstr "Der Vorschlag verbessert den aktuellen Prüfpunkt nicht."
-
-#. runtime
-msgid "The pair conflicts with the selected chain."
-msgstr "Das Paar widerspricht der gewählten Kette."
-
-#. runtime
-msgid "The pair failed verification."
-msgstr "Das Paar konnte nicht verifiziert werden."
-
-#. runtime
-msgid "The proofs contradict the catalogue."
-msgstr "Die Nachweise stimmen nicht mit dem Katalog überein."
-
-#. runtime
-msgid "The service is busy. Try again in a few seconds."
-msgstr "Dienst ausgelastet. In einigen Sekunden erneut versuchen."
-
-#. runtime
-msgid "The source serves a different network."
-msgstr "Die Quelle gehört zu einem anderen Netzwerk."
-
-#. runtime
 msgid "Transfer interrupted. Check the connection."
 msgstr "Übertragung unterbrochen. Verbindung prüfen."
-
-#. runtime
-msgid "Unsupported proof program."
-msgstr "Nicht unterstütztes Nachweisprogramm."
-
-#. runtime
-msgid "Wallet ready for payments"
-msgstr "Wallet für Zahlungen bereit"
 
 msgid "Paused by profile"
 msgstr "Durch Profil pausiert"
@@ -9129,24 +8976,12 @@ msgid "\nSharing headers, kernels and range proofs"
 msgstr "\nBlockköpfe, Kernel und Bereichsnachweis werden geteilt"
 
 #. runtime
-msgid "Active range proof"
-msgstr "Aktiver Bereichsnachweis"
-
-#. runtime
 msgid "Checking UTXO and kernel sums"
 msgstr "UTXO- und Kernelsummen werden geprüft"
 
 #. runtime
 msgid "Checking kernel history"
 msgstr "Kernelverlauf wird geprüft"
-
-#. runtime
-msgid "Could not download the range proof. Check the connection."
-msgstr "Bereichsnachweis konnte nicht heruntergeladen werden. Verbindung prüfen."
-
-#. runtime
-msgid "Could not save the range proof. Check available storage."
-msgstr "Bereichsnachweis konnte nicht gespeichert werden. Freien Speicherplatz prüfen."
 
 #. runtime
 #. runtime
@@ -9174,38 +9009,6 @@ msgid "Local sharing stopped"
 msgstr "Lokale Freigabe beendet"
 
 #. runtime
-msgid "The range proof could not be applied"
-msgstr "Bereichsnachweis konnte nicht angewendet werden"
-
-#. runtime
-msgid "The range proof could not be applied. Retry after sync."
-msgstr "Bereichsnachweis konnte nicht angewendet werden. Nach der Synchronisierung erneut versuchen."
-
-#. runtime
-msgid "The range proof does not match the selected chain."
-msgstr "Bereichsnachweis passt nicht zur gewählten Kette."
-
-#. runtime
-msgid "Range proof failed verification."
-msgstr "Bereichsnachweis-Prüfung fehlgeschlagen."
-
-#. runtime
-msgid "The range proof predates the archive. Later changes require local verification."
-msgstr "Der Bereichsnachweis ist älter als das Archiv. Spätere Änderungen müssen lokal geprüft werden."
-
-#. runtime
-msgid "Range proof request timed out."
-msgstr "Zeitlimit für Bereichsnachweis-Anfrage überschritten."
-
-#. runtime
-msgid "Range proof status unavailable."
-msgstr "Bereichsnachweis-Status nicht verfügbar."
-
-#. runtime
-msgid "Range proof verified and saved"
-msgstr "Bereichsnachweis geprüft und gespeichert"
-
-#. runtime
 msgid "Native kernel checks"
 msgstr "Kernelprüfung auf dem Gerät"
 
@@ -9214,16 +9017,8 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Keine private IPv4-Adresse oder kein freier lokaler Port. Netzwerk prüfen."
 
 #. runtime
-msgid "No source supplied a range proof for this pair."
-msgstr "Keine Quelle hat Bereichsnachweis für dieses Paar geliefert."
-
-#. runtime
 msgid "Not requested"
 msgstr "Nicht angefordert"
-
-#. runtime
-msgid "Rechecking sums before applying the range proof…"
-msgstr "Summen werden vor Anwendung von Bereichsnachweis erneut geprüft…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9236,14 +9031,6 @@ msgstr "Geprüfte Checkpoints werden lokal geteilt"
 #. runtime
 msgid "Sum check stopped. State does not match the header"
 msgstr "Summenprüfung gestoppt. Zustand passt nicht zum Blockkopf"
-
-#. runtime
-msgid "The output bitmap at the range proof height is unavailable."
-msgstr "Ausgabe-Bitmap auf Bereichsnachweis-Höhe nicht verfügbar."
-
-#. runtime
-msgid "This checkpoint predates the available sums. Local verification is required."
-msgstr "Dieser Prüfpunkt ist älter als die verfügbaren Summen. Eine lokale Prüfung ist nötig."
 
 #. runtime
 msgid "Verified at block"
@@ -9262,22 +9049,6 @@ msgid "Import cancelled."
 msgstr "Import abgebrochen."
 
 #. runtime
-msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
-msgstr "Verlauf der Kernel-Wurzeln nicht verifiziert. Zusammengehörige .gsz- und .gsk51-Dateien erneut importieren."
-
-#. runtime
-msgid "Kernel root history verified through block {}"
-msgstr "Verlauf der Kernel-Wurzeln bis Block {} verifiziert"
-
-#. runtime
-msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
-msgstr "Je eine lesbare .gsz- und .gsk51-Datei desselben Prüfpunkts auswählen."
-
-#. runtime
-msgid "Select one .gsz and one .gsk51 file"
-msgstr "Je eine .gsz- und .gsk51-Datei auswählen"
-
-#. runtime
 msgid "Transaction kernels"
 msgstr "Transaktionskerne"
 
@@ -9288,22 +9059,6 @@ msgstr "Bereichsnachweise"
 #. runtime
 msgid "Blocks after checkpoint"
 msgstr "Blöcke nach dem Prüfpunkt"
-
-#. runtime
-msgid "Kernel history"
-msgstr "Kernverlauf"
-
-#. runtime
-msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "Import des Kernverlaufs nicht bestätigt. Aktiven Prüfpunkt und freien Speicherplatz prüfen und erneut versuchen."
-
-#. runtime
-msgid "Kernel history imported at block {}. Check synchronisation separately."
-msgstr "Kernverlauf bei Block {} importiert. Synchronisierung getrennt prüfen."
-
-#. runtime
-msgid "Only {} of {} files were saved."
-msgstr "Nur {} von {} Dateien gespeichert."
 
 #. runtime
 msgid "Range proof at block"
@@ -9638,50 +9393,6 @@ msgstr "Kontakte verknüpfen"
 msgid "Reopen the contact and check both addresses."
 msgstr "Öffnen Sie den Kontakt erneut und prüfen Sie beide Adressen."
 
-#. runtime
-msgid "Select one file from the complete set"
-msgstr "Eine Datei aus dem vollständigen Satz auswählen"
-
-#. runtime
-msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
-msgstr "Wählen Sie vier lesbare Dateien mit gleichem Namen und unterschiedlichen Endungen. Für zwei Dateien wählen Sie Blockheader und Kernel-Verlauf."
-
-#. runtime
-msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
-msgstr "Prüfpunkt abgelehnt. Verwenden Sie exakte Kopien der integrierten Dateien für Mainnet-Block 4 149 868."
-
-#. runtime
-msgid "Four proofs verified at block {}. Check local state and sync progress separately."
-msgstr "Vier Nachweise bei Block {} geprüft. Prüfen Sie den lokalen Zustand und den Synchronisationsfortschritt separat."
-
-#. runtime
-msgid "Import exact copies of the built-in .gsz and .gsk51 files."
-msgstr "Importieren Sie exakte Kopien der integrierten .gsz- und .gsk51-Dateien."
-
-#. runtime
-msgid "Files received. Checking four proofs."
-msgstr "Dateien empfangen. Vier Nachweise werden geprüft."
-
-#. runtime
-msgid "Proofs verified. Waiting for local state."
-msgstr "Nachweise geprüft. Warten auf lokale Daten."
-
-#. runtime
-msgid "Checkpoint applied"
-msgstr "Prüfpunkt angewendet"
-
-#. runtime
-msgid "Checkpoint rejected"
-msgstr "Prüfpunkt abgelehnt"
-
-#. runtime
-msgid "Active set"
-msgstr "Aktiver Dateisatz"
-
-#. runtime
-msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
-msgstr "Verwenden Sie zur Wiederherstellung von Block {} exakte Kopien der integrierten .gsz- und .gsk51-Dateien."
-
 msgid "Profile transfer file"
 msgstr "Profildatei für den Umzug"
 
@@ -9724,10 +9435,6 @@ msgstr "Schließen Sie vor dem Speichern des Profils den ausstehenden Vorgang ab
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "Die Datei wurde gespeichert. Bewahren Sie das Passwort getrennt auf."
-
-#. runtime
-msgid "Checkpoint proofs verified."
-msgstr "Nachweise des Prüfpunkts bestätigt."
 
 msgid "Phone"
 msgstr "Telefon"
@@ -9968,14 +9675,6 @@ msgstr "Aktion nicht bestätigt. Prüfen Sie vor einem neuen Versuch die Anfrage
 msgid "Request declined."
 msgstr "Anfrage abgelehnt."
 
-#. runtime
-msgid "Request queued. The contact has not been added yet."
-msgstr "Anfrage vorgemerkt. Kontakt noch nicht hinzugefügt."
-
-#. runtime
-msgid "Contact saved. Compare the six words separately."
-msgstr "Kontakt gespeichert. Vergleichen Sie die sechs Wörter separat."
-
 msgid "Please wait…"
 msgstr "Bitte warten…"
 
@@ -9994,10 +9693,6 @@ msgstr "Signierte Nostr-Anfragen"
 #. runtime
 msgid "Choose a shorter name without control characters."
 msgstr "Kürzeren Namen ohne Steuerzeichen wählen."
-
-#. runtime
-msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
-msgstr "Karte konnte nicht erstellt werden. Passwort, geprüfte Zeit und Kanäle prüfen. Namen kürzen oder weniger Relays wählen."
 
 msgid "Create my signed v2 card"
 msgstr "Meine signierte v2-Karte erstellen"
@@ -11438,10 +11133,6 @@ msgstr "Kein Kontakt dieser Wallet hat die alte ID, oder er ist bereits umgezoge
 msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
 msgstr "Für diese Rechnung wären zu viele kleine Outputs auf einmal nötig. Fassen Sie sie zuerst zu einem zusammen und zahlen Sie dann."
 
-#. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
-msgstr "Diese Zahlung wird bereits durch eine andere ersetzt. Warten Sie das Ergebnis ab oder brechen Sie sie ab, solange die Wallet es noch zulässt."
-
 msgid "I understand and want to open this copy"
 msgstr "Ich verstehe das und möchte diese Kopie öffnen"
 
@@ -12035,16 +11726,8 @@ msgid "Contact added, but your card was not sent. Check Nostr and open the card 
 msgstr "Kontakt hinzugefügt, aber Ihre Karte wurde nicht gesendet. Prüfen Sie Nostr und öffnen Sie die Karte erneut."
 
 #. runtime
-msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
-msgstr "Kontakt hinzugefügt, Ihre Karte ist unterwegs. Die Antwort erscheint unter „Wartet auf Sie“."
-
-#. runtime
 msgid "Contact added. This person does not know about you until you send your card."
 msgstr "Kontakt hinzugefügt. Diese Person weiß nichts von Ihnen, bis Sie Ihre Karte senden."
-
-#. runtime
-msgid "Done: you can write and pay each other. Compare the six words before a large payment."
-msgstr "Fertig: Sie können einander schreiben und bezahlen. Vergleichen Sie vor einer größeren Zahlung die sechs Wörter."
 
 #. runtime
 msgid "The contact was not added. Check the card and try again."

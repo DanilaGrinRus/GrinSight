@@ -406,7 +406,8 @@ fn connected_peer_panel_masks_endpoints_and_enforces_route() -> TestResult {
         assert_eq!(summary["tor"], false);
         assert!(summary["known"].as_u64().unwrap_or_default() >= 1);
         assert!(summary["last_failure"].is_null());
-        assert_eq!(summary.as_object().map(|fields| fields.len()), Some(7));
+        assert_eq!(summary["clock_wrong"], false);
+        assert_eq!(summary.as_object().map(|fields| fields.len()), Some(8));
         let survey = summary["survey"].as_object().checked()?;
         assert!(survey.contains_key("phase") && survey.contains_key("api_exact"));
         assert!(survey.values().all(|v| v.is_null() || v.is_number() || v.is_boolean()

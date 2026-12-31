@@ -1114,10 +1114,6 @@ msgstr "Alıcının adresi (isteğe bağlı)"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "Sürümün başlangıç noktası. Ona kadarki geçmiş, yapılan işin örneklenmesiyle denetlendi."
 
-#. runtime
-msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "Geçmiş {} örnek noktada denetlendi. Örnekleme varsayımlarına göre, beyan edilen işin geçerli PoW ile desteklenen payı en az %{},{}."
-
 msgid "Release the reserve"
 msgstr "Ayrılan tutarı serbest bırak"
 
@@ -1752,14 +1748,6 @@ msgstr "Kaydedilecek metin yok"
 #. runtime
 msgid "There is no wallet in this folder"
 msgstr "Bu klasörde cüzdan yok"
-
-#. runtime
-msgid "There is no wallet on this computer yet."
-msgstr "Bu bilgisayarda henüz cüzdan yok."
-
-#. runtime
-msgid "There is no wallet on this phone yet."
-msgstr "Bu telefonda henüz cüzdan yok."
 
 #. runtime
 msgid "There is nothing to check yet: save the contact's wallet address first"
@@ -3247,10 +3235,6 @@ msgstr "Aktarım dosyası saklanamadı. Cüzdan yeniden başlatıldıktan sonra 
 #. runtime
 msgid "The history proof could not be created. The wallet will retry after restart."
 msgstr "Geçmiş kanıtı oluşturulamadı. Cüzdan yeniden başlatıldıktan sonra tekrar dener."
-
-#. runtime
-msgid "The archive has not advanced beyond this profile’s starting point."
-msgstr "Arşiv, bu profilin başlangıç noktasının ötesine geçmedi."
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -5525,14 +5509,6 @@ msgstr "Eski köprü dosyası okunamadı. Devam etmek için bir bağlantı yönt
 msgid "Automatic receive could not be enabled"
 msgstr "Otomatik alma açılamadı"
 
-#. runtime
-msgid "Checking the saved ZeroRisk anchor at block {}."
-msgstr "Kayıtlı ZeroRisk çapası denetleniyor. Blok: {}."
-
-#. runtime
-msgid "Waiting to open the verified ZeroRisk point."
-msgstr "Doğrulanmış ZeroRisk noktasının açılması bekleniyor."
-
 msgid "Error report"
 msgstr "Hata raporu"
 
@@ -5741,20 +5717,8 @@ msgid "No Tor route passed both Grin checks."
 msgstr "Hiçbir Tor yolu iki Grin denetimini de geçemedi."
 
 #. runtime
-msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
-msgstr "ZeroRisk çapasının bloğu: {}. Kayıtlı başlıkların ilk bloğu: {}. Bu başlıklarla örtüşen daha yeni bir doğrulanmış nokta yükleyin."
-
-#. runtime
 msgid "The Tor bridge program could not start on this device."
 msgstr "Tor köprü programı bu cihazda başlatılamadı."
-
-#. runtime
-msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
-msgstr "Kayıtlı ZeroRisk çapasına kadar olan başlıklar denetleniyor. Blok: {} / {}."
-
-#. runtime
-msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
-msgstr "Doğrulanmış ZeroRisk noktası açılamadı. Dosyalara erişimi kontrol edin veya nokta dosyasını geri yükleyin."
 
 msgid "Sync details"
 msgstr "Eşitleme ayrıntıları"
@@ -5924,10 +5888,6 @@ msgstr " · eş {}"
 #. runtime
 msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
 msgstr "İlk bloktan {} numaralı bloğa kadar olan başlıklar bir sıfır bilgi kanıtıyla (RISC Zero) kapsanıyor. Cüzdan kanıtı bu cihazda denetledi ve zinciri bu bloktan geçiyor."
-
-#. runtime
-msgid "Matching the chain with the zero-knowledge proof up to block {}."
-msgstr "Zincir, sıfır bilgi kanıtıyla karşılaştırılıyor. Son blok: {}."
 
 #. runtime
 msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
@@ -8798,10 +8758,6 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "Yanıtın teslim edildiği ve sıraya alındığı doğrulanmadı. Kaydedilmiş aynı yanıtı göndermek için yeniden deneyin."
 
 #. runtime
-msgid "The collection was cancelled before you confirmed it. The outputs are available again."
-msgstr "Birleştirme, izin verilmeden önce iptal edildi. Çıktılar yeniden kullanılabilir."
-
-#. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
 msgstr "Yanıt kaydedildi. Teslim edildiği doğrulanmadı. Cüzdan yeniden deneyebilir veya bu aynı yanıtı gönderene siz iletebilirsiniz."
 
@@ -8932,20 +8888,8 @@ msgid "Network tip"
 msgstr "Ağdaki zincir ucu"
 
 #. runtime
-msgid "Proof through block"
-msgstr "Kanıtın son bloğu"
-
-#. runtime
-msgid "Restore the proof pair"
-msgstr "Kanıt çiftini geri yükleyin"
-
-#. runtime
 msgid "The proof is for another chain"
 msgstr "Kanıt başka bir zincire ait"
-
-#. runtime
-msgid "The proof pair is unverified"
-msgstr "Kanıt çifti doğrulanmadı"
 
 #. runtime
 msgid "Waiting for blocks"
@@ -8968,20 +8912,8 @@ msgid "B"
 msgstr "B"
 
 #. runtime
-msgid "Candidate height"
-msgstr "Aday yüksekliği"
-
-#. runtime
-msgid "Check the device clock before continuing."
-msgstr "Devam etmeden önce cihazın saatini kontrol edin."
-
-#. runtime
 msgid "Check the route, addresses and ports."
 msgstr "Yolu, adresleri ve portları kontrol edin."
-
-#. runtime
-msgid "Checkpoint pair applied"
-msgstr "Denetim noktası çifti uygulandı"
 
 #. runtime
 msgid "Checkpoint service unavailable. Ordinary sync can continue."
@@ -8992,65 +8924,12 @@ msgid "Could not confirm that transfers stopped. Try again."
 msgstr "Aktarımların durduğu doğrulanamadı. Yeniden deneyin."
 
 #. runtime
-msgid "Could not save the pair. Check available storage."
-msgstr "Çift kaydedilemedi. Boş depolama alanını kontrol edin."
-
-#. runtime
-#. runtime
-msgid "File checksum mismatch."
-msgstr "Dosyanın sağlama toplamı uyuşmuyor."
-
-#. runtime
-msgid "Header proof failed verification."
-msgstr "Blok başlığı kanıtı doğrulanamadı."
-
-#. runtime
-msgid "Keeping the checkpoint you imported."
-msgstr "İçe aktardığınız denetim noktası korunuyor."
-
-#. runtime
-msgid "Kernel proof failed verification."
-msgstr "Çekirdek kanıtı doğrulanamadı."
-
-#. runtime
-msgid "Link to the selected chain verified"
-msgstr "Seçilen zincirle bağlantı doğrulandı"
-
-#. runtime
 msgid "Local"
 msgstr "Yerel"
 
 #. runtime
-msgid "Looking for checkpoints"
-msgstr "Denetim noktaları aranıyor"
-
-#. runtime
-msgid "Header and kernel proofs refer to different blocks."
-msgstr "Blok başlığı ve çekirdek kanıtları farklı bloklara ait."
-
-#. runtime
-msgid "Malformed or unsupported service response."
-msgstr "Hizmetin yanıtı bozuk veya desteklenmiyor."
-
-#. runtime
 msgid "No active transfer"
 msgstr "Etkin aktarım yok"
-
-#. runtime
-msgid "No compatible sources available."
-msgstr "Uyumlu kaynak yok."
-
-#. runtime
-msgid "Pair received. Checking proofs…"
-msgstr "Çift alındı. Kanıtlar denetleniyor…"
-
-#. runtime
-msgid "Proofs verified. Checking the selected chain…"
-msgstr "Kanıtlar doğrulandı. Seçilen zincir denetleniyor…"
-
-#. runtime
-msgid "Received from a peer"
-msgstr "Bir eşten alındı"
 
 #. runtime
 msgid "Select a specific local IP and a port from 1024 to 65535."
@@ -9061,40 +8940,8 @@ msgid "Status unavailable"
 msgstr "Durum bilinmiyor"
 
 #. runtime
-msgid "The candidate does not improve the current checkpoint."
-msgstr "Aday, mevcut denetim noktasından daha iyi değil."
-
-#. runtime
-msgid "The pair conflicts with the selected chain."
-msgstr "Çift, seçilen zincirle çelişiyor."
-
-#. runtime
-msgid "The pair failed verification."
-msgstr "Çift doğrulanamadı."
-
-#. runtime
-msgid "The proofs contradict the catalogue."
-msgstr "Kanıtlar katalogla çelişiyor."
-
-#. runtime
-msgid "The service is busy. Try again in a few seconds."
-msgstr "Hizmet meşgul. Birkaç saniye sonra yeniden deneyin."
-
-#. runtime
-msgid "The source serves a different network."
-msgstr "Kaynak farklı bir ağa hizmet veriyor."
-
-#. runtime
 msgid "Transfer interrupted. Check the connection."
 msgstr "Aktarım kesildi. Bağlantıyı kontrol edin."
-
-#. runtime
-msgid "Unsupported proof program."
-msgstr "Desteklenmeyen kanıt programı."
-
-#. runtime
-msgid "Wallet ready for payments"
-msgstr "Cüzdan ödemelere hazır"
 
 msgid "Paused by profile"
 msgstr "Profil tarafından duraklatıldı"
@@ -9129,24 +8976,12 @@ msgid "\nSharing headers, kernels and range proofs"
 msgstr "\nBlok başlıkları, çekirdekler ve aralık kanıtları paylaşılıyor"
 
 #. runtime
-msgid "Active range proof"
-msgstr "Etkin aralık kanıtı"
-
-#. runtime
 msgid "Checking UTXO and kernel sums"
 msgstr "UTXO ve çekirdek toplamları denetleniyor"
 
 #. runtime
 msgid "Checking kernel history"
 msgstr "Çekirdek geçmişi denetleniyor"
-
-#. runtime
-msgid "Could not download the range proof. Check the connection."
-msgstr "Aralık kanıtı indirilemedi. Bağlantıyı kontrol edin."
-
-#. runtime
-msgid "Could not save the range proof. Check available storage."
-msgstr "Aralık kanıtı kaydedilemedi. Boş depolama alanını kontrol edin."
 
 #. runtime
 #. runtime
@@ -9174,38 +9009,6 @@ msgid "Local sharing stopped"
 msgstr "Yerel paylaşım durdu"
 
 #. runtime
-msgid "The range proof could not be applied"
-msgstr "Aralık kanıtı uygulanamadı"
-
-#. runtime
-msgid "The range proof could not be applied. Retry after sync."
-msgstr "Aralık kanıtı uygulanamadı. Eşitlemeden sonra yeniden deneyin."
-
-#. runtime
-msgid "The range proof does not match the selected chain."
-msgstr "Aralık kanıtı seçilen zincirle eşleşmiyor."
-
-#. runtime
-msgid "Range proof failed verification."
-msgstr "Aralık kanıtı doğrulanamadı."
-
-#. runtime
-msgid "The range proof predates the archive. Later changes require local verification."
-msgstr "Aralık kanıtı arşivden eski. Sonraki değişikliklerin bu cihazda doğrulanması gerekir."
-
-#. runtime
-msgid "Range proof request timed out."
-msgstr "Aralık kanıtı isteği zaman aşımına uğradı."
-
-#. runtime
-msgid "Range proof status unavailable."
-msgstr "Aralık kanıtının durumu bilinmiyor."
-
-#. runtime
-msgid "Range proof verified and saved"
-msgstr "Aralık kanıtı doğrulandı ve kaydedildi"
-
-#. runtime
 msgid "Native kernel checks"
 msgstr "Cihazdaki çekirdek denetimleri"
 
@@ -9214,16 +9017,8 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "Özel IPv4 adresi veya boş yerel port yok. Ağınızı kontrol edin."
 
 #. runtime
-msgid "No source supplied a range proof for this pair."
-msgstr "Hiçbir kaynak bu çift için aralık kanıtı sağlamadı."
-
-#. runtime
 msgid "Not requested"
 msgstr "İstenmedi"
-
-#. runtime
-msgid "Rechecking sums before applying the range proof…"
-msgstr "Aralık kanıtı uygulanmadan önce toplamlar yeniden denetleniyor…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9236,14 +9031,6 @@ msgstr "Doğrulanmış denetim noktaları yerel ağda paylaşılıyor"
 #. runtime
 msgid "Sum check stopped. State does not match the header"
 msgstr "Toplam denetimi durdu. Durum, blok başlığıyla eşleşmiyor"
-
-#. runtime
-msgid "The output bitmap at the range proof height is unavailable."
-msgstr "Aralık kanıtının yüksekliğindeki çıktı haritası yok."
-
-#. runtime
-msgid "This checkpoint predates the available sums. Local verification is required."
-msgstr "Bu denetim noktası eldeki toplamlardan eski. Bu cihazda doğrulama gerekiyor."
 
 #. runtime
 msgid "Verified at block"
@@ -9262,22 +9049,6 @@ msgid "Import cancelled."
 msgstr "İçe aktarma iptal edildi."
 
 #. runtime
-msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
-msgstr "Çekirdek köklerinin geçmişi doğrulanmadı. Eşleşen .gsz ve .gsk51 dosyalarını yeniden içe aktarın."
-
-#. runtime
-msgid "Kernel root history verified through block {}"
-msgstr "Çekirdek köklerinin geçmişi doğrulandı, son blok: {}"
-
-#. runtime
-msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
-msgstr "Aynı denetim noktasına ait, okunabilir bir .gsz ve bir .gsk51 dosyası seçin."
-
-#. runtime
-msgid "Select one .gsz and one .gsk51 file"
-msgstr "Bir .gsz ve bir .gsk51 dosyası seçin"
-
-#. runtime
 msgid "Transaction kernels"
 msgstr "İşlem çekirdekleri"
 
@@ -9288,22 +9059,6 @@ msgstr "Aralık kanıtları"
 #. runtime
 msgid "Blocks after checkpoint"
 msgstr "Denetim noktasından sonraki bloklar"
-
-#. runtime
-msgid "Kernel history"
-msgstr "Çekirdek geçmişi"
-
-#. runtime
-msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "Çekirdek geçmişinin içe aktarıldığı doğrulanmadı. Yeniden denemeden önce etkin denetim noktasını ve boş alanı kontrol edin."
-
-#. runtime
-msgid "Kernel history imported at block {}. Check synchronisation separately."
-msgstr "Çekirdek geçmişi içe aktarıldı, blok: {}. Eşitlemeyi ayrıca kontrol edin."
-
-#. runtime
-msgid "Only {} of {} files were saved."
-msgstr "Yalnızca {} / {} dosya kaydedildi."
 
 #. runtime
 msgid "Range proof at block"
@@ -9638,50 +9393,6 @@ msgstr "Kişileri bağla"
 msgid "Reopen the contact and check both addresses."
 msgstr "Kişiyi yeniden açıp iki adresi de kontrol edin."
 
-#. runtime
-msgid "Select one file from the complete set"
-msgstr "Eksiksiz setten bir dosya seçin"
-
-#. runtime
-msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
-msgstr "Adı aynı, uzantısı farklı, okunabilir dört dosya kullanın. Yalnızca ikisini içe aktarmak için blok başlıklarını ve çekirdek geçmişini seçin."
-
-#. runtime
-msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
-msgstr "Denetim noktası reddedildi. 4 149 868 numaralı Mainnet bloğuna ait yerleşik dosyaların birebir kopyalarını kullanın."
-
-#. runtime
-msgid "Four proofs verified at block {}. Check local state and sync progress separately."
-msgstr "Dört kanıt doğrulandı, blok: {}. Bu cihazdaki durumu ve eşitlemenin ilerleyişini ayrıca kontrol edin."
-
-#. runtime
-msgid "Import exact copies of the built-in .gsz and .gsk51 files."
-msgstr "Yerleşik .gsz ve .gsk51 dosyalarının birebir kopyalarını içe aktarın."
-
-#. runtime
-msgid "Files received. Checking four proofs."
-msgstr "Dosyalar alındı. Dört kanıt denetleniyor."
-
-#. runtime
-msgid "Proofs verified. Waiting for local state."
-msgstr "Kanıtlar doğrulandı. Bu cihazdaki durum bekleniyor."
-
-#. runtime
-msgid "Checkpoint applied"
-msgstr "Denetim noktası uygulandı"
-
-#. runtime
-msgid "Checkpoint rejected"
-msgstr "Denetim noktası reddedildi"
-
-#. runtime
-msgid "Active set"
-msgstr "Etkin set"
-
-#. runtime
-msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
-msgstr "{} numaralı bloğu geri yüklemek için yerleşik .gsz ve .gsk51 dosyalarının birebir kopyalarını kullanın."
-
 msgid "Profile transfer file"
 msgstr "Profil aktarım dosyası"
 
@@ -9724,10 +9435,6 @@ msgstr "Profili kaydetmeden önce bekleyen işlemi sonuçlandırın."
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "Aktarım dosyası kaydedildi. Parolasını ayrı bir yerde saklayın."
-
-#. runtime
-msgid "Checkpoint proofs verified."
-msgstr "Denetim noktasının kanıtları doğrulandı."
 
 msgid "Phone"
 msgstr "Telefon"
@@ -9968,14 +9675,6 @@ msgstr "İşlem doğrulanmadı. Yeniden denemeden önce isteklerinizi kontrol ed
 msgid "Request declined."
 msgstr "İstek reddedildi."
 
-#. runtime
-msgid "Request queued. The contact has not been added yet."
-msgstr "İstek sıraya alındı. Kişi henüz eklenmedi."
-
-#. runtime
-msgid "Contact saved. Compare the six words separately."
-msgstr "Kişi kaydedildi. Altı kelimeyi ayrıca karşılaştırın."
-
 msgid "Please wait…"
 msgstr "Lütfen bekleyin…"
 
@@ -9994,10 +9693,6 @@ msgstr "Nostr ile gelen imzalı istekler"
 #. runtime
 msgid "Choose a shorter name without control characters."
 msgstr "Denetim karakteri içermeyen daha kısa bir ad seçin."
-
-#. runtime
-msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
-msgstr "Kartvizit oluşturulamadı. Parolayı, doğrulanmış saati ve seçilen kanalları kontrol edin. Daha kısa bir ad veya daha az röle deneyin."
 
 msgid "Create my signed v2 card"
 msgstr "İmzalı v2 kartvizitimi oluştur"
@@ -11438,10 +11133,6 @@ msgstr "Bu cüzdanda eski ID’ye sahip bir kişi yok veya bu kişi zaten taşı
 msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
 msgstr "Bu fatura bir seferde çok fazla küçük çıktı gerektirir. Önce bunları tek çıktıda birleştirin (“Coinleri yönet”), sonra ödeyin."
 
-#. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
-msgstr "Bu ödeme zaten başka bir ödemeyle değiştiriliyor. Sonucunu bekleyin veya cüzdan hâlâ izin verirken iptal edin."
-
 msgid "I understand and want to open this copy"
 msgstr "Anlıyorum ve bu kopyayı açmak istiyorum"
 
@@ -12035,16 +11726,8 @@ msgid "Contact added, but your card was not sent. Check Nostr and open the card 
 msgstr "Kişi eklendi ama kartınız gönderilmedi. Nostr’u denetleyin ve kartı yeniden açın."
 
 #. runtime
-msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
-msgstr "Kişi eklendi, kartınız yolda. Yanıt “Sizi bekleyenler” bölümünde görünecek."
-
-#. runtime
 msgid "Contact added. This person does not know about you until you send your card."
 msgstr "Kişi eklendi. Kartınızı gönderene kadar bu kişi sizden haberdar olmaz."
-
-#. runtime
-msgid "Done: you can write and pay each other. Compare the six words before a large payment."
-msgstr "Tamam: birbirinize yazabilir ve ödeme yapabilirsiniz. Büyük bir ödemeden önce altı kelimeyi karşılaştırın."
 
 #. runtime
 msgid "The contact was not added. Check the card and try again."

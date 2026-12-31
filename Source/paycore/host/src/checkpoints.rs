@@ -267,10 +267,6 @@ impl Host {
                 fail(-32033, kind, "")
             } else if detail.contains("a starting point from a file is not accepted") {
                 file_start_disabled()
-            } else if message.contains("different starting point")
-                || detail.contains("different starting point")
-            {
-                fail(-32033, "checkpoint_different_start", "")
             } else {
                 fail(-32033, "checkpoint_control_refused", "")
             }

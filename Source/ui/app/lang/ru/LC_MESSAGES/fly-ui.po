@@ -6116,9 +6116,6 @@ msgstr "Просьба добавить в контакты"
 msgid "Your card was answered"
 msgstr "Ответ на вашу визитку"
 
-msgid "Contact saved. Compare the six words separately."
-msgstr "Контакт сохранён. Сверьте шесть слов отдельно."
-
 msgid "Accepted"
 msgstr "Принято"
 

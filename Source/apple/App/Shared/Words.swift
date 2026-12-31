@@ -254,8 +254,6 @@ enum Say {
             return L("An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours.")
         case "the invoice needs too many small outputs":
             return L("This invoice would take too many small outputs at once.")
-        case "this payment is already being replaced":
-            return L("This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it.")
         case "this payment is being taken back already", "this payment is being taken back":
             return L("This payment is being taken back already: the wallet does not send it again")
         case "the chosen outputs do not cover the amount and its fee":

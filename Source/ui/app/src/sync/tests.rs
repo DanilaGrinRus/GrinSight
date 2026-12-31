@@ -202,7 +202,6 @@ fn maturity_details_say_how_long_to_wait_and_show_a_wallet_error() {
 /// The line about the history before the starting point.
 #[test]
 fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() -> crate::checked::TestResult {
-    use crate::checked::Checked;
     let says = |text: &str| Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: text.into(), ..Part::default() }, ..Facts::default() };
     let plain = "headers verified to 4121046 from a release starting point (4115520); blocks applied to the tip, 4121046; the tip is confirmed by public nodes";
     assert_eq!(history_row(&says(plain)), None, "a build without the proof has no such line");
@@ -235,49 +234,6 @@ fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() ->
     Ok(())
 }
 
-
-#[cfg(feature = "layout-audit")]
-#[test]
-fn sampled_history_wording_uses_the_reported_count_and_bound_in_each_language() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::checked::Checked;
-    if !crate::package01_tests::in_layout_test_process(
-        "sync::tests::sampled_history_wording_uses_the_reported_count_and_bound_in_each_language",
-    )? {
-        return Ok(());
-    }
-    let ready = |sample: serde_json::Value| Facts {
-        answered: true,
-        chain: part("ready"),
-        checkpoint: crate::live::checkpoint::Summary::read(&serde_json::json!({"sampled_history": sample})),
-        ..Facts::default()
-    };
-    for invalid in [
-        serde_json::Value::Null,
-        serde_json::json!({"points": 420}),
-        serde_json::json!({"points": 0, "minimum_work_basis_points": 8_095}),
-        serde_json::json!({"points": 420, "minimum_work_basis_points": 10_000}),
-    ] {
-        assert_eq!(history_row(&ready(invalid)), None);
-    }
-    let sample = ready(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
-    let mut words = std::collections::BTreeSet::new();
-    for (locale, bound) in [
-        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"), ("tr", "80,95"), ("es", "80,95"),
-        ("ja", "80.95"), ("ko", "80.95"), ("zh", "80.95"),
-    ] {
-        crate::language::set(locale);
-        let entry = history_row(&sample).checked()?;
-        assert_eq!(entry.tone, 1);
-        assert!(entry.value.contains("420") && entry.value.contains(bound), "{locale}: {}", entry.value);
-        assert!(words.insert(entry.value), "{locale}: duplicate wording");
-    }
-    crate::language::set("en");
-    let changed = ready(serde_json::json!({"points": 422, "minimum_work_basis_points": 8_103}));
-    let updated = history_row(&changed).checked()?;
-    assert!(updated.value.contains("422") && updated.value.contains("81.03%"));
-    assert_eq!(history_row(&Facts { answered: false, ..changed }), None);
-    Ok(())
-}
 
 #[test]
 fn autonomous_history_details_do_not_grant_freshness_or_read_a_truncated_number() {

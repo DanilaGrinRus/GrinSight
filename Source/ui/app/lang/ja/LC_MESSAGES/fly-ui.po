@@ -1114,10 +1114,6 @@ msgstr "受取人のアドレス（任意）"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "リリースの開始点。ここまでの履歴は作業量のサンプリングで検証されています。"
 
-#. runtime
-msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "{} か所のサンプルで履歴を検証しました。サンプリングの前提の下で、申告された作業量の少なくとも {}.{}% は有効な PoW で裏付けられています。"
-
 msgid "Release the reserve"
 msgstr "予約を解除"
 
@@ -1752,14 +1748,6 @@ msgstr "保存するテキストがありません"
 #. runtime
 msgid "There is no wallet in this folder"
 msgstr "このフォルダにはウォレットがありません"
-
-#. runtime
-msgid "There is no wallet on this computer yet."
-msgstr "このコンピュータにはまだウォレットがありません。"
-
-#. runtime
-msgid "There is no wallet on this phone yet."
-msgstr "このスマートフォンにはまだウォレットがありません。"
 
 #. runtime
 msgid "There is nothing to check yet: save the contact's wallet address first"
@@ -3247,10 +3235,6 @@ msgstr "移行用ファイルを保存できませんでした。次回起動時
 #. runtime
 msgid "The history proof could not be created. The wallet will retry after restart."
 msgstr "履歴証明を作成できませんでした。次回起動時に再試行します。"
-
-#. runtime
-msgid "The archive has not advanced beyond this profile’s starting point."
-msgstr "アーカイブはまだこのプロファイルの開始点を越えていません。"
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -5525,14 +5509,6 @@ msgstr "以前のブリッジファイルを読み取れませんでした。接
 msgid "Automatic receive could not be enabled"
 msgstr "自動受け取りを有効にできませんでした"
 
-#. runtime
-msgid "Checking the saved ZeroRisk anchor at block {}."
-msgstr "保存した ZeroRisk アンカーのブロック {} を検証しています。"
-
-#. runtime
-msgid "Waiting to open the verified ZeroRisk point."
-msgstr "検証済みの ZeroRisk ポイントが開くのを待っています。"
-
 msgid "Error report"
 msgstr "エラーレポート"
 
@@ -5741,20 +5717,8 @@ msgid "No Tor route passed both Grin checks."
 msgstr "両方の Grin 確認に成功した Tor 経路はありません。"
 
 #. runtime
-msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
-msgstr "ZeroRisk アンカーはブロック {} にあります。保存されたヘッダーはブロック {} から始まります。これらのヘッダーと範囲が重なる、より新しい検証済みのポイントを読み込んでください。"
-
-#. runtime
 msgid "The Tor bridge program could not start on this device."
 msgstr "この端末では Tor ブリッジ用プログラムを起動できませんでした。"
-
-#. runtime
-msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
-msgstr "保存済みの ZeroRisk アンカーまでヘッダーを検証しています。現在のブロック {}、目標ブロック {}。"
-
-#. runtime
-msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
-msgstr "検証済みの ZeroRisk ポイントを開けませんでした。ファイルへのアクセス権を確認するか、ポイントファイルを復元してください。"
 
 msgid "Sync details"
 msgstr "同期の詳細"
@@ -5924,10 +5888,6 @@ msgstr " · ピア {}"
 #. runtime
 msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
 msgstr "最初のブロックからブロック {} までのヘッダーはゼロ知識証明 (RISC Zero) で裏付けられています。ウォレットはこの端末で証明を検証し、そのチェーンはこのブロックを通っています。"
-
-#. runtime
-msgid "Matching the chain with the zero-knowledge proof up to block {}."
-msgstr "ブロック {} までチェーンをゼロ知識証明と照合しています。"
 
 #. runtime
 msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
@@ -8798,10 +8758,6 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "配信とキューへの登録は未確認です。保存済みの同じ返信を再送してください。"
 
 #. runtime
-msgid "The collection was cancelled before you confirmed it. The outputs are available again."
-msgstr "確定する前にまとめる操作が取り消されました。アウトプットは再び使えます。"
-
-#. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
 msgstr "返信は保存済みです。配信は未確認です。ウォレットで再試行するか、同じ返信を送信者に渡してください。"
 
@@ -8932,20 +8888,8 @@ msgid "Network tip"
 msgstr "ネットワークの最新ブロック"
 
 #. runtime
-msgid "Proof through block"
-msgstr "証明対象の最終ブロック"
-
-#. runtime
-msgid "Restore the proof pair"
-msgstr "証明のペアを復元してください"
-
-#. runtime
 msgid "The proof is for another chain"
 msgstr "別のチェーンの証明です"
-
-#. runtime
-msgid "The proof pair is unverified"
-msgstr "証明のペアは未検証です"
 
 #. runtime
 msgid "Waiting for blocks"
@@ -8968,20 +8912,8 @@ msgid "B"
 msgstr "B"
 
 #. runtime
-msgid "Candidate height"
-msgstr "候補の高さ"
-
-#. runtime
-msgid "Check the device clock before continuing."
-msgstr "続行する前に端末の時刻を確認してください。"
-
-#. runtime
 msgid "Check the route, addresses and ports."
 msgstr "経路、アドレス、ポートを確認してください。"
-
-#. runtime
-msgid "Checkpoint pair applied"
-msgstr "チェックポイントのペアを適用済み"
 
 #. runtime
 msgid "Checkpoint service unavailable. Ordinary sync can continue."
@@ -8992,65 +8924,12 @@ msgid "Could not confirm that transfers stopped. Try again."
 msgstr "転送の停止を確認できません。もう一度お試しください。"
 
 #. runtime
-msgid "Could not save the pair. Check available storage."
-msgstr "ペアを保存できません。空き容量を確認してください。"
-
-#. runtime
-#. runtime
-msgid "File checksum mismatch."
-msgstr "ファイルのチェックサムが一致しません。"
-
-#. runtime
-msgid "Header proof failed verification."
-msgstr "ヘッダー証明の検証に失敗しました。"
-
-#. runtime
-msgid "Keeping the checkpoint you imported."
-msgstr "インポートしたチェックポイントを保持します。"
-
-#. runtime
-msgid "Kernel proof failed verification."
-msgstr "カーネル証明の検証に失敗しました。"
-
-#. runtime
-msgid "Link to the selected chain verified"
-msgstr "選択したチェーンとの対応を確認済み"
-
-#. runtime
 msgid "Local"
 msgstr "ローカル"
 
 #. runtime
-msgid "Looking for checkpoints"
-msgstr "チェックポイントを検索中"
-
-#. runtime
-msgid "Header and kernel proofs refer to different blocks."
-msgstr "ヘッダーとカーネル が異なるブロックを参照しています。"
-
-#. runtime
-msgid "Malformed or unsupported service response."
-msgstr "サービスの応答が不正または未対応です。"
-
-#. runtime
 msgid "No active transfer"
 msgstr "転送なし"
-
-#. runtime
-msgid "No compatible sources available."
-msgstr "互換性のある取得先がありません。"
-
-#. runtime
-msgid "Pair received. Checking proofs…"
-msgstr "ペアを受信しました。証明を検証中…"
-
-#. runtime
-msgid "Proofs verified. Checking the selected chain…"
-msgstr "証明を検証しました。選択したチェーンを確認中…"
-
-#. runtime
-msgid "Received from a peer"
-msgstr "ピアから受信"
 
 #. runtime
 msgid "Select a specific local IP and a port from 1024 to 65535."
@@ -9061,40 +8940,8 @@ msgid "Status unavailable"
 msgstr "状態を取得できません"
 
 #. runtime
-msgid "The candidate does not improve the current checkpoint."
-msgstr "候補は現在のチェックポイントより優れていません。"
-
-#. runtime
-msgid "The pair conflicts with the selected chain."
-msgstr "証明のペアが選択したチェーンと矛盾します。"
-
-#. runtime
-msgid "The pair failed verification."
-msgstr "証明のペアを検証できませんでした。"
-
-#. runtime
-msgid "The proofs contradict the catalogue."
-msgstr "証明がカタログと一致しません。"
-
-#. runtime
-msgid "The service is busy. Try again in a few seconds."
-msgstr "サービスが混み合っています。数秒後にお試しください。"
-
-#. runtime
-msgid "The source serves a different network."
-msgstr "取得先のネットワークが異なります。"
-
-#. runtime
 msgid "Transfer interrupted. Check the connection."
 msgstr "転送が中断されました。接続を確認してください。"
-
-#. runtime
-msgid "Unsupported proof program."
-msgstr "未対応の証明プログラムです。"
-
-#. runtime
-msgid "Wallet ready for payments"
-msgstr "ウォレットで支払い可能"
 
 msgid "Paused by profile"
 msgstr "プロファイルにより一時停止中"
@@ -9129,24 +8976,12 @@ msgid "\nSharing headers, kernels and range proofs"
 msgstr "\nヘッダー、カーネル、範囲証明を共有中"
 
 #. runtime
-msgid "Active range proof"
-msgstr "使用中の範囲証明"
-
-#. runtime
 msgid "Checking UTXO and kernel sums"
 msgstr "UTXO とカーネルの合計を検証中"
 
 #. runtime
 msgid "Checking kernel history"
 msgstr "カーネル履歴を検証中"
-
-#. runtime
-msgid "Could not download the range proof. Check the connection."
-msgstr "範囲証明をダウンロードできません。接続を確認してください。"
-
-#. runtime
-msgid "Could not save the range proof. Check available storage."
-msgstr "範囲証明を保存できません。空き容量を確認してください。"
 
 #. runtime
 #. runtime
@@ -9174,38 +9009,6 @@ msgid "Local sharing stopped"
 msgstr "ローカル共有を停止しました"
 
 #. runtime
-msgid "The range proof could not be applied"
-msgstr "範囲証明を適用できません"
-
-#. runtime
-msgid "The range proof could not be applied. Retry after sync."
-msgstr "範囲証明を適用できません。同期後に再試行してください。"
-
-#. runtime
-msgid "The range proof does not match the selected chain."
-msgstr "範囲証明は選択したチェーンと一致しません。"
-
-#. runtime
-msgid "Range proof failed verification."
-msgstr "範囲証明の検証に失敗しました。"
-
-#. runtime
-msgid "The range proof predates the archive. Later changes require local verification."
-msgstr "範囲証明はアーカイブより古いため、その後の変更をローカルで検証する必要があります。"
-
-#. runtime
-msgid "Range proof request timed out."
-msgstr "範囲証明の要求がタイムアウトしました。"
-
-#. runtime
-msgid "Range proof status unavailable."
-msgstr "範囲証明の状態を取得できません。"
-
-#. runtime
-msgid "Range proof verified and saved"
-msgstr "範囲証明を検証して保存しました"
-
-#. runtime
 msgid "Native kernel checks"
 msgstr "端末でのカーネル検証"
 
@@ -9214,16 +9017,8 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "プライベート IPv4 アドレスまたは空きローカルポートがありません。ネットワークを確認してください。"
 
 #. runtime
-msgid "No source supplied a range proof for this pair."
-msgstr "このペアの 範囲証明を提供する取得先がありません。"
-
-#. runtime
 msgid "Not requested"
 msgstr "未要求"
-
-#. runtime
-msgid "Rechecking sums before applying the range proof…"
-msgstr "範囲証明の適用前に合計を再検証中…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9236,14 +9031,6 @@ msgstr "検証済みのチェックポイントをローカル共有中"
 #. runtime
 msgid "Sum check stopped. State does not match the header"
 msgstr "合計の検証を停止しました。状態がヘッダーと一致しません"
-
-#. runtime
-msgid "The output bitmap at the range proof height is unavailable."
-msgstr "範囲証明の高さの出力ビットマップを取得できません。"
-
-#. runtime
-msgid "This checkpoint predates the available sums. Local verification is required."
-msgstr "このチェックポイントは利用可能な合計値より古いため、ローカル検証が必要です。"
 
 #. runtime
 msgid "Verified at block"
@@ -9262,22 +9049,6 @@ msgid "Import cancelled."
 msgstr "インポートをキャンセルしました。"
 
 #. runtime
-msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
-msgstr "カーネルルートの履歴が未検証です。対応する .gsz と .gsk51 を再度インポートしてください。"
-
-#. runtime
-msgid "Kernel root history verified through block {}"
-msgstr "ブロック {} までのカーネルルートの履歴を検証済み"
-
-#. runtime
-msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
-msgstr "同じチェックポイントの読み取り可能な .gsz と .gsk51 を 1 つずつ選択してください。"
-
-#. runtime
-msgid "Select one .gsz and one .gsk51 file"
-msgstr ".gsz と .gsk51 を 1 つずつ選択"
-
-#. runtime
 msgid "Transaction kernels"
 msgstr "取引カーネル"
 
@@ -9288,22 +9059,6 @@ msgstr "範囲証明"
 #. runtime
 msgid "Blocks after checkpoint"
 msgstr "ポイント以降のブロック"
-
-#. runtime
-msgid "Kernel history"
-msgstr "カーネル履歴"
-
-#. runtime
-msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "カーネル履歴の読み込みを確認できません。使用中のポイントと空き容量を確認して再試行してください。"
-
-#. runtime
-msgid "Kernel history imported at block {}. Check synchronisation separately."
-msgstr "ブロック {} のカーネル履歴を読み込みました。同期状態は別途確認してください。"
-
-#. runtime
-msgid "Only {} of {} files were saved."
-msgstr "保存したファイル数は {} 件、合計 {} 件です。"
 
 #. runtime
 msgid "Range proof at block"
@@ -9638,50 +9393,6 @@ msgstr "連絡先をリンク"
 msgid "Reopen the contact and check both addresses."
 msgstr "連絡先を開き直し、両方のアドレスを確認してください。"
 
-#. runtime
-msgid "Select one file from the complete set"
-msgstr "一式の中から1ファイルを選択してください"
-
-#. runtime
-msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
-msgstr "同じ名前で拡張子が異なる、読み取り可能な4ファイルを使用してください。2ファイルだけを取り込むには、ブロックヘッダーとカーネル履歴を選びます。"
-
-#. runtime
-msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
-msgstr "チェックポイントが拒否されました。Mainnet ブロック 4 149 868 の内蔵ファイルと完全に一致するコピーを使用してください。"
-
-#. runtime
-msgid "Four proofs verified at block {}. Check local state and sync progress separately."
-msgstr "ブロック {} の4つの証明を検証しました。ローカル状態と同期の進捗は別途確認してください。"
-
-#. runtime
-msgid "Import exact copies of the built-in .gsz and .gsk51 files."
-msgstr "内蔵の .gsz ファイルと .gsk51 ファイルに完全に一致するコピーをインポートしてください。"
-
-#. runtime
-msgid "Files received. Checking four proofs."
-msgstr "ファイルを受信しました。4つの証明を検証しています。"
-
-#. runtime
-msgid "Proofs verified. Waiting for local state."
-msgstr "証明を検証しました。ローカルデータを待っています。"
-
-#. runtime
-msgid "Checkpoint applied"
-msgstr "チェックポイントを適用しました"
-
-#. runtime
-msgid "Checkpoint rejected"
-msgstr "チェックポイントが拒否されました"
-
-#. runtime
-msgid "Active set"
-msgstr "使用中のセット"
-
-#. runtime
-msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
-msgstr "ブロック {} を復元するには、内蔵の .gsz ファイルと .gsk51 ファイルに完全に一致するコピーを使用してください。"
-
 msgid "Profile transfer file"
 msgstr "プロフィール移行ファイル"
 
@@ -9724,10 +9435,6 @@ msgstr "プロフィールを保存する前に保留中の操作を完了して
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "移行ファイルを保存しました。パスワードは別に保管してください。"
-
-#. runtime
-msgid "Checkpoint proofs verified."
-msgstr "チェックポイントの証明を検証しました。"
 
 msgid "Phone"
 msgstr "電話"
@@ -9968,14 +9675,6 @@ msgstr "操作を確認できません。再試行の前にリクエストを確
 msgid "Request declined."
 msgstr "リクエストを拒否しました。"
 
-#. runtime
-msgid "Request queued. The contact has not been added yet."
-msgstr "リクエストは送信待ちです。連絡先はまだ追加されていません。"
-
-#. runtime
-msgid "Contact saved. Compare the six words separately."
-msgstr "連絡先を保存しました。6つの単語を別途照合してください。"
-
 msgid "Please wait…"
 msgstr "お待ちください…"
 
@@ -9994,10 +9693,6 @@ msgstr "Nostr の署名済みリクエスト"
 #. runtime
 msgid "Choose a shorter name without control characters."
 msgstr "制御文字を含まない短い名前を選んでください。"
-
-#. runtime
-msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
-msgstr "名刺を作成できません。パスワード、検証済みの時刻、選択した経路を確認し、名前を短くするかリレーを減らしてください。"
 
 msgid "Create my signed v2 card"
 msgstr "自分の署名済み v2 名刺を作成"
@@ -11438,10 +11133,6 @@ msgstr "古いIDを持つ連絡先がこのウォレットにないか、すで�
 msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
 msgstr "この請求書の支払いには小さなアウトプットが一度に多く必要です。先に一つにまとめてから支払ってください。"
 
-#. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
-msgstr "この支払いはすでに別の支払いに置き換え中です。結果を待つか、ウォレットがまだ許すうちに取り消してください。"
-
 msgid "I understand and want to open this copy"
 msgstr "理解したうえで、このコピーを開きます"
 
@@ -12035,16 +11726,8 @@ msgid "Contact added, but your card was not sent. Check Nostr and open the card 
 msgstr "連絡先を追加しましたが、名刺は送信されていません。Nostr を確認して、名刺をもう一度開いてください。"
 
 #. runtime
-msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
-msgstr "連絡先を追加し、名刺を送信中です。返信は「あなたの対応待ち」に表示されます。"
-
-#. runtime
 msgid "Contact added. This person does not know about you until you send your card."
 msgstr "連絡先を追加しました。名刺を送るまで、相手はあなたのことを知りません。"
-
-#. runtime
-msgid "Done: you can write and pay each other. Compare the six words before a large payment."
-msgstr "完了しました。お互いにメッセージと支払いができます。大きな支払いの前に 6 つの単語を照合してください。"
 
 #. runtime
 msgid "The contact was not added. Check the card and try again."

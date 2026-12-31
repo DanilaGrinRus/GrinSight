@@ -1114,10 +1114,6 @@ msgstr "收款人地址（可选）"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "版本起点。在此之前的历史已通过工作量抽样验证。"
 
-#. runtime
-msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "已在 {} 个抽样点验证历史。在抽样假设成立的条件下，所声明工作量中至少有 {}.{}% 由有效的 PoW 支持。"
-
 msgid "Release the reserve"
 msgstr "解除预留"
 
@@ -1752,14 +1748,6 @@ msgstr "没有文本可保存"
 #. runtime
 msgid "There is no wallet in this folder"
 msgstr "此文件夹中没有钱包"
-
-#. runtime
-msgid "There is no wallet on this computer yet."
-msgstr "这台电脑上还没有钱包。"
-
-#. runtime
-msgid "There is no wallet on this phone yet."
-msgstr "这部手机上还没有钱包。"
 
 #. runtime
 msgid "There is nothing to check yet: save the contact's wallet address first"
@@ -3247,10 +3235,6 @@ msgstr "无法保存转移文件。钱包将在重启后重试。"
 #. runtime
 msgid "The history proof could not be created. The wallet will retry after restart."
 msgstr "无法生成历史证明。钱包将在重启后重试。"
-
-#. runtime
-msgid "The archive has not advanced beyond this profile’s starting point."
-msgstr "归档高度尚未超过此配置的起点。"
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -5525,14 +5509,6 @@ msgstr "无法读取旧网桥文件。请选择连接方式以继续。"
 msgid "Automatic receive could not be enabled"
 msgstr "无法启用自动收款"
 
-#. runtime
-msgid "Checking the saved ZeroRisk anchor at block {}."
-msgstr "正在第 {} 个区块验证已保存的 ZeroRisk 锚点。"
-
-#. runtime
-msgid "Waiting to open the verified ZeroRisk point."
-msgstr "正在等待打开已验证的 ZeroRisk 检查点。"
-
 msgid "Error report"
 msgstr "错误报告"
 
@@ -5741,20 +5717,8 @@ msgid "No Tor route passed both Grin checks."
 msgstr "没有 Tor 路径通过两次 Grin 检查。"
 
 #. runtime
-msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
-msgstr "ZeroRisk 锚点位于区块 {}。已保存的区块头从区块 {} 开始。请加载与这些区块头有重叠的较新已验证检查点。"
-
-#. runtime
 msgid "The Tor bridge program could not start on this device."
 msgstr "无法在此设备上启动 Tor 网桥程序。"
-
-#. runtime
-msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
-msgstr "正在验证区块头，直到已保存的 ZeroRisk 锚点。当前区块 {}，目标区块 {}。"
-
-#. runtime
-msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
-msgstr "无法打开已验证的 ZeroRisk 检查点。请检查文件访问权限或恢复检查点文件。"
 
 msgid "Sync details"
 msgstr "同步详情"
@@ -5924,10 +5888,6 @@ msgstr " · 节点 {}"
 #. runtime
 msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
 msgstr "从第一个区块到区块 {} 的区块头由零知识证明（RISC Zero）覆盖。钱包已在本设备上验证该证明，其链经过该区块。"
-
-#. runtime
-msgid "Matching the chain with the zero-knowledge proof up to block {}."
-msgstr "正在将链与零知识证明比对，直到区块 {}。"
 
 #. runtime
 msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
@@ -8798,10 +8758,6 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "送达和加入队列均未确认。请重新发送已保存的同一回复。"
 
 #. runtime
-msgid "The collection was cancelled before you confirmed it. The outputs are available again."
-msgstr "归集在批准前已取消，这些输出可以再次使用。"
-
-#. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
 msgstr "回复已保存，送达未确认。钱包可以重试，您也可以将同一回复转交给发送方。"
 
@@ -8932,20 +8888,8 @@ msgid "Network tip"
 msgstr "网络最新区块"
 
 #. runtime
-msgid "Proof through block"
-msgstr "证明覆盖至区块"
-
-#. runtime
-msgid "Restore the proof pair"
-msgstr "请恢复配对的证明"
-
-#. runtime
 msgid "The proof is for another chain"
 msgstr "证明属于另一条链"
-
-#. runtime
-msgid "The proof pair is unverified"
-msgstr "证明对尚未验证"
 
 #. runtime
 msgid "Waiting for blocks"
@@ -8968,20 +8912,8 @@ msgid "B"
 msgstr "字节"
 
 #. runtime
-msgid "Candidate height"
-msgstr "候选高度"
-
-#. runtime
-msgid "Check the device clock before continuing."
-msgstr "继续前请检查设备时间。"
-
-#. runtime
 msgid "Check the route, addresses and ports."
 msgstr "请检查路由、地址和端口。"
-
-#. runtime
-msgid "Checkpoint pair applied"
-msgstr "已应用检查点对"
 
 #. runtime
 msgid "Checkpoint service unavailable. Ordinary sync can continue."
@@ -8992,65 +8924,12 @@ msgid "Could not confirm that transfers stopped. Try again."
 msgstr "无法确认传输已停止。请重试。"
 
 #. runtime
-msgid "Could not save the pair. Check available storage."
-msgstr "无法保存证明对。请检查可用空间。"
-
-#. runtime
-#. runtime
-msgid "File checksum mismatch."
-msgstr "文件校验和不匹配。"
-
-#. runtime
-msgid "Header proof failed verification."
-msgstr "区块头证明验证失败。"
-
-#. runtime
-msgid "Keeping the checkpoint you imported."
-msgstr "保留您导入的检查点。"
-
-#. runtime
-msgid "Kernel proof failed verification."
-msgstr "内核证明验证失败。"
-
-#. runtime
-msgid "Link to the selected chain verified"
-msgstr "已验证与所选链的关联"
-
-#. runtime
 msgid "Local"
 msgstr "本地"
 
 #. runtime
-msgid "Looking for checkpoints"
-msgstr "正在查找检查点"
-
-#. runtime
-msgid "Header and kernel proofs refer to different blocks."
-msgstr "区块头和内核指向不同的区块。"
-
-#. runtime
-msgid "Malformed or unsupported service response."
-msgstr "服务响应格式错误或不受支持。"
-
-#. runtime
 msgid "No active transfer"
 msgstr "当前无传输"
-
-#. runtime
-msgid "No compatible sources available."
-msgstr "没有可用的兼容来源。"
-
-#. runtime
-msgid "Pair received. Checking proofs…"
-msgstr "已收到证明对。正在验证…"
-
-#. runtime
-msgid "Proofs verified. Checking the selected chain…"
-msgstr "证明已验证。正在检查所选链…"
-
-#. runtime
-msgid "Received from a peer"
-msgstr "从节点接收"
 
 #. runtime
 msgid "Select a specific local IP and a port from 1024 to 65535."
@@ -9061,40 +8940,8 @@ msgid "Status unavailable"
 msgstr "状态不可用"
 
 #. runtime
-msgid "The candidate does not improve the current checkpoint."
-msgstr "候选检查点不优于当前检查点。"
-
-#. runtime
-msgid "The pair conflicts with the selected chain."
-msgstr "该证明对与所选链冲突。"
-
-#. runtime
-msgid "The pair failed verification."
-msgstr "证明对验证失败。"
-
-#. runtime
-msgid "The proofs contradict the catalogue."
-msgstr "证明与目录不符。"
-
-#. runtime
-msgid "The service is busy. Try again in a few seconds."
-msgstr "服务繁忙。请稍后重试。"
-
-#. runtime
-msgid "The source serves a different network."
-msgstr "来源属于其他网络。"
-
-#. runtime
 msgid "Transfer interrupted. Check the connection."
 msgstr "传输中断。请检查连接。"
-
-#. runtime
-msgid "Unsupported proof program."
-msgstr "不支持此证明程序。"
-
-#. runtime
-msgid "Wallet ready for payments"
-msgstr "钱包可用于支付"
 
 msgid "Paused by profile"
 msgstr "已由配置暂停"
@@ -9129,24 +8976,12 @@ msgid "\nSharing headers, kernels and range proofs"
 msgstr "\n正在共享区块头、内核和范围证明"
 
 #. runtime
-msgid "Active range proof"
-msgstr "当前使用的范围证明"
-
-#. runtime
 msgid "Checking UTXO and kernel sums"
 msgstr "正在核对 UTXO 和内核总和"
 
 #. runtime
 msgid "Checking kernel history"
 msgstr "正在验证内核历史记录"
-
-#. runtime
-msgid "Could not download the range proof. Check the connection."
-msgstr "无法下载范围证明。请检查网络连接。"
-
-#. runtime
-msgid "Could not save the range proof. Check available storage."
-msgstr "无法保存范围证明。请检查剩余存储空间。"
 
 #. runtime
 #. runtime
@@ -9174,38 +9009,6 @@ msgid "Local sharing stopped"
 msgstr "本地共享已停止"
 
 #. runtime
-msgid "The range proof could not be applied"
-msgstr "无法应用范围证明"
-
-#. runtime
-msgid "The range proof could not be applied. Retry after sync."
-msgstr "无法应用范围证明。请在同步完成后重试。"
-
-#. runtime
-msgid "The range proof does not match the selected chain."
-msgstr "范围证明与所选链不匹配。"
-
-#. runtime
-msgid "Range proof failed verification."
-msgstr "范围证明验证失败。"
-
-#. runtime
-msgid "The range proof predates the archive. Later changes require local verification."
-msgstr "范围证明早于归档，需要在本地验证之后的变更。"
-
-#. runtime
-msgid "Range proof request timed out."
-msgstr "范围证明请求超时。"
-
-#. runtime
-msgid "Range proof status unavailable."
-msgstr "无法获取范围证明 状态。"
-
-#. runtime
-msgid "Range proof verified and saved"
-msgstr "范围证明已验证并保存"
-
-#. runtime
 msgid "Native kernel checks"
 msgstr "本机内核验证"
 
@@ -9214,16 +9017,8 @@ msgid "No private IPv4 address or free local port. Check your network."
 msgstr "没有可用的私有 IPv4 地址或本地端口。请检查网络。"
 
 #. runtime
-msgid "No source supplied a range proof for this pair."
-msgstr "没有来源为该组合提供范围证明。"
-
-#. runtime
 msgid "Not requested"
 msgstr "未请求"
-
-#. runtime
-msgid "Rechecking sums before applying the range proof…"
-msgstr "正在应用范围证明 前重新核对总和…"
 
 #. runtime
 msgid "Restore the range verification policy"
@@ -9236,14 +9031,6 @@ msgstr "正在本地共享已验证的检查点"
 #. runtime
 msgid "Sum check stopped. State does not match the header"
 msgstr "总和核对已停止。状态与区块头不符"
-
-#. runtime
-msgid "The output bitmap at the range proof height is unavailable."
-msgstr "无法获取范围证明 高度的输出位图。"
-
-#. runtime
-msgid "This checkpoint predates the available sums. Local verification is required."
-msgstr "此检查点早于可用的总和数据。需要在本地验证。"
 
 #. runtime
 msgid "Verified at block"
@@ -9262,22 +9049,6 @@ msgid "Import cancelled."
 msgstr "已取消导入。"
 
 #. runtime
-msgid "Kernel root history not verified. Import the matching .gsz and .gsk51 files again."
-msgstr "未验证内核根历史。请重新导入相匹配的 .gsz 和 .gsk51 文件。"
-
-#. runtime
-msgid "Kernel root history verified through block {}"
-msgstr "内核根历史已验证至区块 {}"
-
-#. runtime
-msgid "Select one readable .gsz and one .gsk51 file from the same checkpoint."
-msgstr "请选择同一检查点中可读取的 .gsz 和 .gsk51 文件各一个。"
-
-#. runtime
-msgid "Select one .gsz and one .gsk51 file"
-msgstr "请选择 .gsz 和 .gsk51 文件各一个"
-
-#. runtime
 msgid "Transaction kernels"
 msgstr "交易内核"
 
@@ -9288,22 +9059,6 @@ msgstr "范围证明"
 #. runtime
 msgid "Blocks after checkpoint"
 msgstr "检查点后的区块"
-
-#. runtime
-msgid "Kernel history"
-msgstr "内核历史"
-
-#. runtime
-msgid "Kernel history import not confirmed. Check the active checkpoint and free space before trying again."
-msgstr "内核历史导入未确认。请检查当前检查点和可用空间后重试。"
-
-#. runtime
-msgid "Kernel history imported at block {}. Check synchronisation separately."
-msgstr "已在区块 {} 导入内核历史。请另行检查同步状态。"
-
-#. runtime
-msgid "Only {} of {} files were saved."
-msgstr "已保存 {} 个文件，共 {} 个。"
 
 #. runtime
 msgid "Range proof at block"
@@ -9638,50 +9393,6 @@ msgstr "关联联系人"
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
 
-#. runtime
-msgid "Select one file from the complete set"
-msgstr "从完整文件集中选择一个文件"
-
-#. runtime
-msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
-msgstr "请选择四个名称相同、扩展名不同且可读取的文件。如只导入两个文件，请选区块头和内核历史。"
-
-#. runtime
-msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
-msgstr "检查点被拒绝。请使用与内置 Mainnet 第 4 149 868 区块文件完全一致的副本。"
-
-#. runtime
-msgid "Four proofs verified at block {}. Check local state and sync progress separately."
-msgstr "已验证区块 {} 的四项证明。请另行检查本地状态和同步进度。"
-
-#. runtime
-msgid "Import exact copies of the built-in .gsz and .gsk51 files."
-msgstr "请导入与内置 .gsz 和 .gsk51 文件完全一致的副本。"
-
-#. runtime
-msgid "Files received. Checking four proofs."
-msgstr "已收到文件。正在验证四项证明。"
-
-#. runtime
-msgid "Proofs verified. Waiting for local state."
-msgstr "证明已验证。正在等待本地状态。"
-
-#. runtime
-msgid "Checkpoint applied"
-msgstr "已应用检查点"
-
-#. runtime
-msgid "Checkpoint rejected"
-msgstr "检查点已被拒绝"
-
-#. runtime
-msgid "Active set"
-msgstr "当前文件集"
-
-#. runtime
-msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
-msgstr "要恢复第 {} 区块，请使用与内置 .gsz 和 .gsk51 文件完全一致的副本。"
-
 msgid "Profile transfer file"
 msgstr "个人资料迁移文件"
 
@@ -9724,10 +9435,6 @@ msgstr "保存个人资料前，请先处理待完成的操作。"
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "迁移文件已保存。请单独保管密码。"
-
-#. runtime
-msgid "Checkpoint proofs verified."
-msgstr "检查点证明已验证。"
 
 msgid "Phone"
 msgstr "手机"
@@ -9968,14 +9675,6 @@ msgstr "操作尚未确认。请先查看请求，再重试。"
 msgid "Request declined."
 msgstr "已拒绝请求。"
 
-#. runtime
-msgid "Request queued. The contact has not been added yet."
-msgstr "请求已排队，尚未添加联系人。"
-
-#. runtime
-msgid "Contact saved. Compare the six words separately."
-msgstr "联系人已保存。请另行核对六个词。"
-
 msgid "Please wait…"
 msgstr "请稍候…"
 
@@ -9994,10 +9693,6 @@ msgstr "通过 Nostr 收到的签名请求"
 #. runtime
 msgid "Choose a shorter name without control characters."
 msgstr "请使用不含控制字符的较短名称。"
-
-#. runtime
-msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
-msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道。请缩短名称或减少中继数量。"
 
 msgid "Create my signed v2 card"
 msgstr "创建我的 v2 签名名片"
@@ -11438,10 +11133,6 @@ msgstr "此钱包中没有使用旧 ID 的联系人，或该联系人已经迁�
 msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
 msgstr "支付此发票需要一次使用过多的小额输出。请先将它们合并为一个，再付款。"
 
-#. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
-msgstr "这笔付款正在被另一笔替换。请等待其结果，或在钱包仍允许时取消。"
-
 msgid "I understand and want to open this copy"
 msgstr "我已了解，仍要打开此副本"
 
@@ -12035,16 +11726,8 @@ msgid "Contact added, but your card was not sent. Check Nostr and open the card 
 msgstr "联系人已添加，但你的名片未发送。请检查 Nostr，然后重新打开名片。"
 
 #. runtime
-msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
-msgstr "联系人已添加，你的名片正在发送。回复会出现在“待您处理”中。"
-
-#. runtime
 msgid "Contact added. This person does not know about you until you send your card."
 msgstr "联系人已添加。在你发送名片之前，对方并不知道你。"
-
-#. runtime
-msgid "Done: you can write and pay each other. Compare the six words before a large payment."
-msgstr "完成：你们可以互相发消息和付款。大额付款前请核对六个单词。"
 
 #. runtime
 msgid "The contact was not added. Check the card and try again."
