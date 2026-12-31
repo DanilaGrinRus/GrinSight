@@ -81,13 +81,19 @@ struct LoginView: View {
                 ErrorLine(text: model.loginError)
                 if model.guardRefused { guardQuestion }
             } else {
-                Text(L("There is no wallet on this computer yet."))
                 ErrorLine(text: model.loginError)
                 HStack {
                     Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
                     Button(L("I have the words")) { model.startRestore() }
                 }
                 .disabled(model.busy)
+                DisclosureGroup(L("More")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(L("Do not use Tor"), isOn: Binding(get: { model.withoutTor }, set: { model.withoutTor = $0 }))
+                        Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."))
+                    }
+                    .padding(.top, 8)
+                }
             }
             Picker(L("Language"), selection: Binding(get: { model.language }, set: { model.save(language: $0) })) {
                 ForEach(Language.allCases) { Text($0.title).tag($0) }
@@ -306,11 +312,7 @@ struct NetworkPicker: View {
     @Binding var network: Network
 
     var body: some View {
-        Picker(L("Network"), selection: $network) {
-            Text(verbatim: "Mainnet").tag(Network.main)
-            Text(verbatim: "Testnet").tag(Network.test)
-        }
-        .pickerStyle(.segmented)
+        Toggle(isOn: Binding(get: { network == .test }, set: { network = $0 ? .test : .main })) { Text(verbatim: "Testnet") }
         if network == .test { Hint(L("Testnet coins have no value: this network is for trying things out.")) }
     }
 }

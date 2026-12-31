@@ -11159,8 +11159,8 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "주문을 저장할 수 없습니다. 아무것도 받지 않았습니다."
 
 #. runtime
-msgid "The point of sale holds 5,000 orders and takes no more."
-msgstr "계산대에 주문이 5,000개 있어 더 받을 수 없습니다."
+msgid "The point of sale holds 5,000 orders that may still be paid. Cancel some of them to take a new one."
+msgstr "아직 결제될 수 있는 주문이 5,000건 있습니다. 새 주문을 받으려면 일부를 취소하세요."
 
 #. runtime
 msgid "Too many open orders of this sum. Close some of them."

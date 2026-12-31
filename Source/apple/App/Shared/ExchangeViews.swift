@@ -57,7 +57,7 @@ final class ExchangeModel {
         let wallet = session.wallet
         // The owner's own request waits for a free moment: nothing is read before
         // it but whether the exchange takes it now.
-        if waiting == .deposit || waiting == .withdrawal {
+        if waiting == .deposit || waiting == .withdrawal || holding {
             if status.can("snapshot"), due("snapshot", every: 60) { try? await wallet.readMarkets() }
             return
         }
@@ -79,6 +79,21 @@ final class ExchangeModel {
     }
 
     func refresh() { manual = true }
+
+    /// The owner pressed something: the public readings give way to it.
+    @ObservationIgnored private var holding = false
+
+    /// Waits until the exchange takes `action`, no longer than a 2FA code lives.
+    func free(_ session: Session, for action: String) async -> Bool {
+        holding = true
+        defer { holding = false }
+        for _ in 0..<25 {
+            if let status, !stale, status.phase == "ready", !status.busy, status.can(action) { return true }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return false }
+            await read(session)
+        }
+        return false
+    }
 
     // ----- a request for a transfer that the exchange cannot take yet
 
@@ -110,7 +125,8 @@ final class ExchangeModel {
 
     private func sendKept(_ session: Session) async {
         guard let kept else { return }
-        guard let status, status.signedIn else { return drop() }
+        // one status that could not be read says nothing of the account
+        guard let status, status.signedIn || (status.enabled && status.phase != "ready") else { return drop() }
         if kept.code != nil, ContinuousClock.now - kept.at > .seconds(25) {
             drop()
             waiting = .expired
@@ -173,9 +189,40 @@ extension Say {
         case "exchange_deposit_unavailable", "exchange_withdraw_unavailable", "exchange_transport": return L("The exchange is not connected right now.")
         case "exchange_offer_expired": return L("The offer of the exchange has run out. Nothing was signed.")
         case "exchange_review_required": return L("What you were looking at has changed. Read it again.")
+        case "exchange_address": return L("This is not a whole grin1 address. Check it.")
+        case "exchange_not_listening": return L("This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way.")
+        case "exchange_words_first": return L("Write the words down first: until then the wallet takes no money.")
+        case "exchange_chain_behind": return L("The wallet has not checked the chain to its end yet, or it is locked. Wait and try again.")
+        case "exchange_tor_minimum": return L("This is less than the exchange lets out.")
+        case "exchange_tor_same": return L("The same withdrawal is already on its way.")
+        case "exchange_tor_many": return L("Four withdrawals are already on their way. Wait for one to end.")
         case "exchange_storage": return L("The module could not read its saved data.")
         case "invalid_params", "bad_params", "exchange_withdraw_minimum": return L("Check the amount and required details.")
         default: return Say.error(error)
+        }
+    }
+
+    /// Why a withdrawal over Tor was not ordered.
+    static func torSaid(_ code: String) -> String {
+        switch code {
+        case "code": return L("The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered.")
+        case "refused": return L("The exchange refused. Nothing was ordered: check your balance there, or prepare it again.")
+        case "session": return L("The exchange session expired. Sign in again.")
+        case "not_sent": return L("The request was not sent. Nothing was ordered.")
+        case "no_terms": return L("The exchange did not say its terms. Nothing was ordered.")
+        default: return ""
+        }
+    }
+
+    static func torStand(_ stand: String) -> String {
+        switch stand {
+        case "requested": return L("The exchange accepted it and will send it, a large sum after its operator agrees.")
+        case "sending": return L("The exchange is sending it.")
+        case "sent": return L("The exchange sent it.")
+        case "failed": return L("It was not sent. The money is back at the exchange.")
+        case "needs_review": return L("The exchange is checking it by hand.")
+        case "absent": return L("The exchange has no such withdrawal: it was not ordered.")
+        default: return L("No answer from the exchange yet. The wallet is looking for it and will not order it again.")
         }
     }
 
@@ -523,6 +570,14 @@ private struct TradePart: View {
                         }
                         .pickerStyle(.segmented).labelsHidden()
                         if tape { trades } else { book }
+                        Divider()
+                        Calculator(model: model, status: status) { side, atPrice, amount in
+                            buy = side
+                            price = atPrice
+                            qty = amount
+                        }
+                        // numbers typed for one pair say nothing of another
+                        .id(status.market)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -606,6 +661,94 @@ private struct TradePart: View {
     @ViewBuilder private var trades: some View {
         if status.tape.isEmpty { Hint(L("No trades listed.")) }
         ForEach(Array(status.tape.enumerated()), id: \.offset) { _, trade in TradeRow(trade: trade, withMarket: false) }
+    }
+}
+
+/// What so many GRIN come to by the order book, or at a price of one's own.
+private struct Calculator: View {
+    @Environment(Session.self) private var session
+    let model: ExchangeModel
+    let status: Exchange
+    /// Buy or sell, the price and the quantity, for the form beside.
+    let fill: (Bool, String, String) -> Void
+    @State private var buy = true
+    @State private var own = false
+    @State private var price = ""
+    /// Of the amount and the money the one typed last is kept; the other follows it.
+    @State private var typed = "100"
+    @State private var money = false
+
+    private var sweep: Exchange.Sweep {
+        Rules.sweep(status, buy: buy, typed: typed, money: money, price: own ? (price.isEmpty ? last : price) : nil, now: Date())
+    }
+    private var last: String { status.markets.first { $0.name == status.market }?.last ?? "" }
+
+    var body: some View {
+        let found = sweep
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Calculator")).font(.headline)
+            HStack {
+                Picker(L("Calculator"), selection: $own) {
+                    Text(L("By the order book")).tag(false)
+                    Text(L("At my price")).tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                Picker(L("Side"), selection: $buy) {
+                    Text(L("Buy")).tag(true)
+                    Text(L("Sell")).tag(false)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+            if own { TextField(L("Price per 1 GRIN") + ", " + status.asset, text: $price, prompt: Text(verbatim: last)).textFieldStyle(.roundedBorder) }
+            HStack {
+                TextField(L("Amount in GRIN"), text: side(isMoney: false, other: found.counted ? found.qty : "")).textFieldStyle(.roundedBorder)
+                Text(verbatim: "⇄").foregroundStyle(Paint.muted).accessibilityHidden(true)
+                TextField((buy ? L("Cost") : L("Proceeds")) + ", " + status.asset, text: side(isMoney: true, other: found.counted ? found.total : "")).textFieldStyle(.roundedBorder)
+            }
+            if found.state == "stale" { Hint(L("There is no fresh order book. Refresh the exchange data.")) }
+            if found.state == "thin" {
+                Hint(L("The order book has only {} GRIN. The numbers below are for all of them.", found.held))
+                Line(buy ? L("Cost") : L("Proceeds"), found.total + " " + status.asset)
+            }
+            if !own, found.counted {
+                Line(L("Average price"), found.average + " " + status.asset)
+                Line(buy ? L("The price will rise to") : L("The price will fall to"), found.last + " " + status.asset + (found.shift.isEmpty ? "" : " (" + found.shift + ")"))
+            }
+            if found.steep { Hint(L("The last coins trade at a much worse price than the first ones.")) }
+            if !found.needs.isEmpty { Hint(L("The order itself needs {}: all of it is counted at the highest of these prices.", found.needs + " " + status.asset)) }
+            if status.signedIn {
+                WorkButton(order(found)) { await place(found) }.disabled(!found.counted || found.price.isEmpty || !status.can("trade"))
+            } else { Hint(L("Sign in to the exchange to turn this into an order.")) }
+            Hint(own ? L("If fully filled, before exchange fees.") : L("By the order book as it stands now, before exchange fees."))
+        }
+    }
+
+    /// The field being typed in shows what was typed, the other one what it comes to.
+    private func side(isMoney: Bool, other: String) -> Binding<String> {
+        Binding(get: { money == isMoney ? typed : other }, set: { text in
+            // the counted text put into the other field is not typing
+            if money != isMoney && text == other { return }
+            money = isMoney
+            typed = text
+        })
+    }
+
+    /// The button says the very order it makes.
+    private func order(_ found: Exchange.Sweep) -> String {
+        guard found.counted, !found.price.isEmpty else { return L("Check the order") }
+        return buy ? L("Order: buy {} GRIN at {} {}", found.qty, found.price, status.asset) : L("Order: sell {} GRIN at {} {}", found.qty, found.price, status.asset)
+    }
+
+    private func place(_ found: Exchange.Sweep) async {
+        let (market, isBuy) = (status.market, buy)
+        fill(isBuy, found.price, found.qty)
+        guard await model.free(session, for: "order") else {
+            await model.act(session) { throw HostError.refused(name: "exchange_busy", code: 0, reason: "") }
+            return
+        }
+        // it is only shown for a decision: nothing goes to the exchange yet
+        guard model.market == market else { return }
+        await model.act(session) { try await session.wallet.prepareOrder(market: market, buy: isBuy, price: found.price, qty: found.qty) }
     }
 }
 
@@ -723,6 +866,7 @@ private struct FundsPart: View {
                     Button(L("Cancel the request")) { model.drop() }
                 }
                 if model.waiting == .expired { Hint(L("The 2FA code grew too old while waiting. Enter a fresh one.")) }
+                TorWithdrawalPart(model: model, status: status)
                 Divider()
                 OtherCoins(model: model, status: status)
             }
@@ -745,6 +889,129 @@ private struct FundsPart: View {
         }
         defer { secret.wipe() }
         if await model.act(session, sends: true, { try await session.wallet.prepareWithdrawal(try Rules.exchangeGrin(typed: out), code: secret) }) { out = "" }
+    }
+}
+
+/// GRIN to an address, paid by the exchange over Tor (ADR-090): for a sum the
+/// usual way does not pay by itself, or for another wallet.
+private struct TorWithdrawalPart: View {
+    @Environment(Session.self) private var session
+    let model: ExchangeModel
+    let status: Exchange
+    @State private var open = false
+    @State private var away = false
+    @State private var amount = ""
+    @State private var address = ""
+    @State private var code = ""
+    @State private var closing: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !status.torSaid.isEmpty { Hint(Say.torSaid(status.torSaid)) }
+            if let draft = status.torDraft {
+                if draft.ready { review(draft) } else {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(L("Loading…"))
+                        WorkButton(L("Cancel"), prominent: false) { await model.act(session) { try await session.wallet.discardTorWithdrawal() } }
+                    }
+                }
+            } else {
+                DisclosureGroup(L("Large sum or another address"), isExpanded: $open) { form.padding(.top, 8) }
+            }
+            ForEach(status.torWithdrawals) { one in line(one) }
+        }
+        // the code belongs to the terms it was typed for
+        .onChange(of: status.torDraft?.address) { code = "" }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Withdrawal over Tor")).font(.headline)
+            Picker(L("Withdrawal over Tor"), selection: $away) {
+                Text(L("To this wallet")).tag(false)
+                Text(L("To another address")).tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            if away { TextField(L("Address of the other wallet"), text: $address, prompt: Text(verbatim: "grin1…")).textFieldStyle(.roundedBorder).autocorrectionDisabled() }
+            TextField(L("Amount in GRIN"), text: $amount).textFieldStyle(.roundedBorder)
+            Hint(away ? L("The other wallet must be online when the exchange sends.")
+                : L("Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."))
+            WorkButton(L("Check the terms")) {
+                let to = away ? address.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+                guard await free("withdraw") else { return }
+                await model.act(session) { try await session.wallet.prepareTorWithdrawal(try Rules.exchangeGrin(typed: amount), address: to) }
+            }
+            .disabled(amount.isEmpty || (away && address.isEmpty) || status.funding == "test_network")
+        }
+    }
+
+    private func review(_ draft: Exchange.TorDraft) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Check the withdrawal")).font(.headline)
+            Line(L("Amount"), draft.amount + " GRIN")
+            Line(L("Withdrawal fee"), draft.fee + " GRIN")
+            Line(L("Will arrive"), draft.receive + " GRIN", strong: true)
+            Hint(draft.own ? L("To this wallet") : L("To another address"))
+            Text(draft.address).font(.system(.callout, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Hint(draft.own ? L("The wallet will take exactly this sum by itself. A withdrawal cannot be taken back.")
+                : L("A withdrawal cannot be taken back. Compare the address with the one you were given."))
+            PasswordField(L("Fresh 2FA code"), text: $code)
+            HStack {
+                WorkButton(L("Confirm withdrawal")) { await confirm(draft) }.disabled(code.isEmpty)
+                WorkButton(L("Cancel"), prominent: false) { await model.act(session) { try await session.wallet.discardTorWithdrawal() } }
+            }
+        }
+        .panelled()
+    }
+
+    private func confirm(_ draft: Exchange.TorDraft) async {
+        guard Rules.isCode(code) else {
+            await model.act(session) { throw RuleError("characters") }
+            return
+        }
+        let secret = taken($code)
+        defer { secret.wipe() }
+        guard await free("withdraw") else { return }
+        // other terms since: they were not read
+        guard model.status?.torDraft == draft else { return }
+        if await model.act(session, sends: true, { try await session.wallet.confirmTorWithdrawal(draft, code: secret) }) {
+            amount = ""
+            open = false
+        }
+    }
+
+    private func free(_ action: String) async -> Bool {
+        if await model.free(session, for: action) { return true }
+        await model.act(session) { throw HostError.refused(name: "exchange_busy", code: 0, reason: "") }
+        return false
+    }
+
+    @ViewBuilder private func line(_ one: Exchange.TorWithdrawal) -> some View {
+        Divider()
+        Line(L("Withdrawal over Tor"), one.receive + " GRIN")
+        Hint(Say.torStand(one.stand))
+        if one.awaited { Hint(one.answered ? L("This wallet has answered the payment.") : L("Do not close or lock this wallet.")) }
+        if !one.own { Text(one.address).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
+        if one.other { Hint(L("Ordered from another account of the exchange.")) }
+        if one.over {
+            WorkButton(L("Remove from the list"), prominent: false) { await close(one) }
+        } else if one.closable {
+            if closing == one.id {
+                Text(L("Stop following this withdrawal?")).font(.callout.bold())
+                Hint(L("First open OrkoSwap and look at your withdrawals there."))
+                Hint(L("Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."))
+                HStack {
+                    WorkButton(L("I have checked, stop following"), prominent: false) { await close(one) }
+                    Button(L("Back")) { closing = nil }
+                }
+            } else { Button(L("Stop following…")) { closing = one.id } }
+        }
+    }
+
+    private func close(_ one: Exchange.TorWithdrawal) async {
+        closing = nil
+        await model.act(session) { try await session.wallet.closeTorWithdrawal(one) }
     }
 }
 

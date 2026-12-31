@@ -108,6 +108,53 @@ public struct Exchange: Sendable, Equatable {
         public let unsignedLeft: UInt64?
     }
 
+    /// A withdrawal over Tor to agree to. Without `ready` its terms are not known yet.
+    public struct TorDraft: Sendable, Equatable {
+        let id: String
+        public let amount: String
+        public let address: String
+        public let own: Bool
+        public let ready: Bool
+        public let fee: String
+        public let receive: String
+    }
+
+    /// One that was ordered.
+    public struct TorWithdrawal: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let receive: String
+        public let address: String
+        public let own: Bool
+        /// `requested`, `sending`, `needs_review`, `sent`, `failed`, `absent`, `unknown`.
+        public let stand: String
+        /// This wallet has answered the payment, or still waits for it.
+        public let answered: Bool
+        public let awaited: Bool
+        /// Ordered from another account of the exchange.
+        public let other: Bool
+        public let over: Bool
+        public let closable: Bool
+    }
+
+    /// What so many GRIN come to.
+    public struct Sweep: Sendable, Equatable {
+        /// `all`, `thin`: the book has less, `stale`: no fresh book, empty: no number.
+        public let state: String
+        public let held: String
+        public let total: String
+        public let average: String
+        public let last: String
+        public let shift: String
+        /// The order that takes these levels.
+        public let qty: String
+        public let price: String
+        /// What such an order takes from the free funds when that is noticeably more.
+        public let needs: String
+        public let steep: Bool
+
+        public var counted: Bool { state == "all" || state == "thin" }
+    }
+
     public struct Asset: Sendable, Equatable, Identifiable {
         public let id: String
         /// `open`, `closed`, `unknown`.
@@ -171,6 +218,10 @@ public struct Exchange: Sendable, Equatable {
     public let orders: [OpenOrder]?
     public let trades: [Trade]?
     public let operation: Operation?
+    public let torDraft: TorDraft?
+    public let torWithdrawals: [TorWithdrawal]
+    /// Why the last withdrawal over Tor was not ordered: `code`, `refused`, `session`, `not_sent`, `no_terms`.
+    public let torSaid: String
     public let minimumDeposit: String?
     /// Why neither a deposit nor a withdrawal opens now.
     public let funding: String
@@ -182,9 +233,12 @@ public struct Exchange: Sendable, Equatable {
 
     public static func == (one: Exchange, other: Exchange) -> Bool { one.raw == other.raw }
     private let raw: JSONValue
+    /// The market as the module read it, with the whole of its order book.
+    let detail: JSONValue
 
-    init(_ read: JSONValue) {
+    init(_ read: JSONValue, detail: JSONValue = .null) {
         raw = read
+        self.detail = detail
         available = read["available"].isTrue
         enabled = read["enabled"].isTrue
         phase = read["phase"].string ?? "off"
@@ -250,6 +304,18 @@ public struct Exchange: Sendable, Equatable {
                                   amount: moving["amount"].filled, review: review, closeWait: moving["close_wait"].uint, closeHeld: moving["close_held"].isTrue,
                                   unsignedLeft: moving["unsigned_left"].uint)
         } else { operation = nil }
+        let tor = read["by_tor"]
+        let agreed = tor["draft"]
+        if let id = agreed["id"].filled, let amount = agreed["amount"].filled, let address = agreed["address"].filled {
+            torDraft = TorDraft(id: id, amount: amount, address: address, own: agreed["own"].isTrue, ready: agreed["ready"].isTrue,
+                                fee: agreed["fee"].string ?? "", receive: agreed["receive"].string ?? "")
+        } else { torDraft = nil }
+        torWithdrawals = tor["list"].array.compactMap { one in
+            guard let key = one["key"].filled, let receive = one["receive"].filled, let address = one["address"].filled else { return nil }
+            return TorWithdrawal(id: key, receive: receive, address: address, own: one["own"].isTrue, stand: one["stand"].string ?? "unknown", answered: one["answered"].isTrue,
+                                 awaited: one["awaited"].isTrue, other: one["other"].isTrue, over: one["over"].isTrue, closable: one["closable"].isTrue)
+        }
+        torSaid = tor["said"].string ?? ""
         minimumDeposit = read["minimum_deposit"].filled
         funding = read["funding"].string ?? ""
         let fee = read["fee_change"]
@@ -290,6 +356,17 @@ extension Rules {
         (try? call("exchange.share", ["available": .string(available), "percent": .string(percent)]))?.string ?? ""
     }
 
+    /// What an amount of GRIN, or of money, comes to: by the order book, or at `price`.
+    public static func sweep(_ status: Exchange, buy: Bool, typed: String, money: Bool, price: String?, now: Date) -> Exchange.Sweep {
+        var asked: [String: JSONValue] = ["detail": status.detail, "market": .string(status.market), "asset": .string(status.asset), "buy": .bool(buy), "typed": .string(typed),
+                                          "money": .bool(money), "now": .unsigned(Wallet.seconds(now))]
+        if let price { asked["price"] = .string(price) }
+        let read = (try? call("exchange.sweep", .object(asked))) ?? .null
+        let word = { (key: String) in read[key].string ?? "" }
+        return Exchange.Sweep(state: word("state"), held: word("held"), total: word("total"), average: word("average"), last: word("last"), shift: word("shift"),
+                              qty: word("qty"), price: word("price"), needs: word("needs"), steep: read["steep"].isTrue)
+    }
+
     public static func isCode(_ typed: String) -> Bool { (try? call("exchange.code", ["text": .string(typed)]))?.isTrue ?? false }
 }
 
@@ -301,7 +378,7 @@ extension Wallet {
         var params: [String: JSONValue] = [:]
         if let query { params["deposit_query"] = .unsigned(query) }
         let status = try await host.call("host.exchange.status", .object(params))
-        return Exchange(try Rules.call("exchange.view", ["status": status, "now": .unsigned(Self.seconds(now)), "market": .string(market)]))
+        return Exchange(try Rules.call("exchange.view", ["status": status, "now": .unsigned(Self.seconds(now)), "market": .string(market)]), detail: status["market"])
     }
 
     /// `direct`: the owner read that the exchange sees this computer's address.
@@ -358,6 +435,22 @@ extension Wallet {
     }
 
     public func cancelWithdrawal(_ review: Exchange.Review) async throws { _ = try await host.call("host.exchange.withdraw_cancel", ["draft_id": .string(review.id)]) }
+    /// Asks for the terms of a withdrawal over Tor. `address` nil: to this wallet. Nothing is ordered.
+    public func prepareTorWithdrawal(_ amount: String, address: String?) async throws {
+        _ = try await host.call("host.exchange.tor_withdraw_prepare", ["amount": .string(amount), "address": .string(address ?? "own")])
+    }
+
+    /// The owner read these very terms. It is ordered once.
+    public func confirmTorWithdrawal(_ draft: Exchange.TorDraft, code: SecretBytes) async throws {
+        _ = try await host.call("host.exchange.tor_withdraw_confirm", ["draft_id": .string(draft.id)], secrets: [Secret("totp", code)])
+    }
+
+    public func discardTorWithdrawal() async throws { _ = try await host.call("host.exchange.tor_withdraw_discard") }
+    /// Takes one off the list; nothing is cancelled at the exchange.
+    public func closeTorWithdrawal(_ one: Exchange.TorWithdrawal) async throws {
+        _ = try await host.call("host.exchange.tor_withdraw_close", ["key": .string(one.id), "confirmed": true])
+    }
+
     public func checkTransfer() async throws { _ = try await host.call("host.exchange.funding_reconcile") }
     public func closeLostWithdrawal() async throws { _ = try await host.call("host.exchange.funding_close", ["confirmed": true]) }
 

@@ -217,7 +217,7 @@ enum Say {
         case "transfer_exchange_unreadable": return L("The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it.")
         case "transfer_limit": return L("The profile exceeds the 64 MiB limit. No file was saved.")
         case "transfer_pending": return L("Resolve the pending operation before saving the profile.") + pending(reason)
-        case "till_full": return L("The point of sale holds 5,000 orders and takes no more.")
+        case "till_full": return L("The point of sale holds 5,000 orders that may still be paid. Cancel some of them to take a new one.")
         case "till_wallet_silent", "deal_wallet_silent": return L("The wallet did not answer. Try again.")
         case "deal_unavailable": return L("The deals could not be read. The wallet and the board work.")
         case "deal_not_saved": return L("The deal could not be saved.")

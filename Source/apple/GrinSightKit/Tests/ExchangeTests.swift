@@ -41,6 +41,21 @@ final class ExchangeTests: XCTestCase {
         XCTAssertEqual(host.params("host.exchange.order_confirm"), [["draft_id": "draft"]], "neither changed nor repeated")
     }
 
+    func testAWithdrawalOverTorIsOrderedOnceWithItsCode() async throws {
+        let address = "grin1" + String(repeating: "q", count: 58)
+        let draft: [String: JSONValue] = ["draft_id": .string(String(repeating: "ab", count: 16)), "amount": "5000", "address": .string(address), "own": true, "ready": true, "fee": "15.02", "receive": "4984.98"]
+        let status = JSONValue.object(Self.status.merging(["by_tor": ["draft": .object(draft), "list": []]]) { _, new in new })
+        let host = FakeHost { method, _ in method == "host.exchange.tor_withdraw_confirm" ? .end : .result(status) }
+        let wallet = Wallet(host: await connected(host))
+        let seen = try await wallet.exchange(market: "", query: nil, now: Self.now)
+        let agreed = try XCTUnwrap(seen.torDraft)
+        XCTAssertTrue(agreed.ready)
+        XCTAssertEqual([agreed.receive, agreed.fee], ["4984.98", "15.02"])
+        let lost = await failure { try await wallet.confirmTorWithdrawal(agreed, code: SecretBytes("123456")) }
+        XCTAssertEqual(lost, .gone)
+        XCTAssertEqual(host.params("host.exchange.tor_withdraw_confirm").count, 1, "a lost answer is not a reason to order again")
+    }
+
     func testADepositWithoutItsFeeCannotBeAgreedTo() async throws {
         let review: [String: JSONValue] = ["kind": "deposit", "stage": "review", "draft_id": "d", "amount": "5", "fee": "0.02", "debit": "5.02"]
         let good = try await read(["operation": .object(review)])

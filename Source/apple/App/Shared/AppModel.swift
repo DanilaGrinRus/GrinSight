@@ -250,6 +250,9 @@ final class AppModel {
             self.session = session
             phase = .opening
             if await session.open() {
+                // said on the first page, before there was a wallet to ask about it
+                if withoutTor, session.connection?.isPending == true { _ = await session.choose(.direct) }
+                withoutTor = false
                 if self.session === session { phase = .open }
             } else if self.session === session {
                 await lock()
@@ -388,6 +391,9 @@ final class AppModel {
     }
 
     // ----- a new wallet
+
+    /// The first wallet is to work without Tor: it is not asked how to connect.
+    var withoutTor = false
 
     func startCreate() { if phase == .locked, !hasProfile { loginError = ""; phase = .create } }
     func startRestore() { if phase == .locked, !hasProfile { loginError = ""; phase = .restore } }

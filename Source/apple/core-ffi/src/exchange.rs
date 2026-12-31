@@ -23,7 +23,7 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             Ok(json!(market::order_part(said("funds"), percent, said("price"), flag(args, "buy"))))
         }
         "rate" => rate(args),
-        "worth" => Ok(json!(market::worth(&said("price").replace('\u{202f}', ""), said("rate")))),
+        "sweep" => sweep(args),
         "number" => number(text(args, "text")?),
         "grin" => grin(text(args, "text")?),
         "share" => share(said("available"), said("percent")),
@@ -41,6 +41,52 @@ fn rate(args: &Value) -> Answer {
     if field(detail, "market") != text(args, "market")? || field(detail, "status") != "recent" { return Err("no_rate"); }
     let price = safe_decimal(field(detail, "price")).filter(|n| n.bytes().any(|b| matches!(b, b'1'..=b'9'))).ok_or("no_rate")?;
     Ok(json!({ "rate": price, "at": at }))
+}
+
+/// What so much GRIN, or so much money, comes to: by the whole order book that
+/// was read, or at one price of the person's own. `state` is `all`, `thin` when
+/// the book has less, `stale` without a fresh book, or null without a number.
+fn sweep(args: &Value) -> Answer {
+    let said = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
+    let asset = safe_asset(said("asset")).ok_or("bad_call")?;
+    let (buy, money, typed) = (flag(args, "buy"), flag(args, "money"), said("typed"));
+    let found = if let Some(price) = args.get("price").and_then(Value::as_str) {
+        market::at_price(asset, buy, typed, money, price)
+    } else {
+        let now = seconds(args, "now").ok_or("bad_call")?;
+        let Some(detail) = args.get("detail").filter(|detail| field(detail, "market") == said("market") && market::fresh_book(detail, now)) else {
+            return Ok(json!({ "state": "stale" }));
+        };
+        if money { market::sweep_money(detail, asset, buy, typed) } else { market::sweep(detail, asset, buy, typed) }
+    };
+    let Some(it) = found else { return Ok(json!({ "state": null })) };
+    Ok(json!({ "state": if it.enough { "all" } else { "thin" }, "held": it.held, "total": it.total, "average": it.average, "last": it.last, "shift": it.shift,
+        "qty": it.order_qty, "price": it.order_price, "needs": it.order_needs, "steep": it.steep }))
+}
+
+/// A `grin1` address as the module gives it; anything else is not shown.
+fn grin_address(text: &str) -> Option<&str> {
+    (text.len() == 63 && text.starts_with("grin1") && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())).then_some(text)
+}
+
+/// Withdrawals over Tor (ADR-090): what is being agreed to, and how the
+/// ordered ones stand. One without a readable sum or address is not shown.
+fn by_tor(value: &Value) -> Value {
+    if !value.is_object() { return Value::Null; }
+    let sum = |row: &Value, key: &str| safe_decimal(field(row, key)).map(str::to_owned);
+    let draft = value.get("draft").and_then(|draft| {
+        let id = Some(field(draft, "draft_id")).filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))?;
+        let (fee, receive) = (sum(draft, "fee"), sum(draft, "receive"));
+        Some(json!({ "id": id, "amount": sum(draft, "amount")?, "address": grin_address(field(draft, "address"))?, "own": flag(draft, "own"),
+            "ready": flag(draft, "ready") && fee.is_some() && receive.is_some(), "fee": fee, "receive": receive }))
+    });
+    let list: Vec<Value> = value.get("list").and_then(Value::as_array).into_iter().flatten().take(12).filter_map(|one| {
+        let key = Some(field(one, "key")).filter(|key| (1..=64).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+        Some(json!({ "key": key, "receive": sum(one, "receive")?, "address": grin_address(field(one, "address"))?, "own": flag(one, "own"),
+            "stand": known(field(one, "stand"), &["requested", "sending", "needs_review", "sent", "failed", "absent"], "unknown"),
+            "answered": flag(one, "answered"), "awaited": flag(one, "awaited"), "other": flag(one, "other"), "over": flag(one, "over"), "closable": flag(one, "closable") }))
+    }).collect();
+    json!({ "draft": draft, "list": list, "said": known(field(value, "said"), &["code", "refused", "session", "not_sent", "no_terms"], "") })
 }
 
 /// A price or a quantity as typed: a comma is a point, spaces are nothing.
@@ -154,7 +200,7 @@ fn view(args: &Value) -> Answer {
         "balances": balances(of("balances", signed_in)), "free_grin": free("GRIN"), "free_quote": free(asset),
         "order": order, "placed": placement(placed), "close": close(of("order_close", signed_in)),
         "orders": rows(of("orders", signed_in).get("list"), open_order), "trades": rows(status.get("own_trades").filter(|_| signed_in), own_trade),
-        "operation": operation, "minimum_deposit": safe_decimal(field(status, "minimum_deposit")),
+        "by_tor": by_tor(of("by_tor", signed_in)), "operation": operation, "minimum_deposit": safe_decimal(field(status, "minimum_deposit")),
         "funding": known(field(of("funding", signed_in), "reason"), &["operation", "other_account", "offline", "test_network", "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"], ""),
         "fee_change": safe_decimal(field(fee, "expected")).zip(safe_decimal(field(fee, "offered")))
             .map(|(expected, offered)| json!({ "expected": expected, "offered": offered, "cancelled": flag(fee, "cancelled") })),
@@ -324,6 +370,46 @@ mod tests {
         off["enabled"] = json!(false);
         let off = see(off);
         assert_eq!((off["phase"].as_str(), off["signed_in"].as_bool(), off["markets"].as_array().map(Vec::len)), (Some("off"), Some(false), Some(0)));
+    }
+
+    #[test]
+    fn a_withdrawal_over_tor_is_agreed_to_only_with_its_terms_and_a_whole_address() {
+        let address = format!("grin1{}", "q".repeat(58));
+        let draft = json!({ "draft_id": "ab".repeat(16), "amount": "5000", "address": address, "own": true, "ready": true, "fee": "15.02", "receive": "4984.98" });
+        let with = |draft: &Value| { let mut s = status(); s["by_tor"] = json!({ "draft": draft, "list": [
+            { "key": "k1", "receive": "7", "address": address, "stand": "a_state_of_tomorrow", "closable": true }, { "key": "k2", "receive": "7", "address": "grin1short", "stand": "sent" }], "said": "code" }); see(s)["by_tor"].clone() };
+        let seen = with(&draft);
+        assert_eq!((seen["draft"]["ready"].as_bool(), seen["draft"]["receive"].as_str(), seen["said"].as_str()), (Some(true), Some("4984.98"), Some("code")));
+        assert_eq!((seen["list"].as_array().map(Vec::len), seen["list"][0]["stand"].as_str()), (Some(1), Some("unknown")), "no answer is neither sent nor failed");
+        for (key, bad) in [("fee", Value::Null), ("receive", json!("1e3"))] {
+            let mut odd = draft.clone();
+            odd[key] = bad;
+            assert_eq!(with(&odd)["draft"]["ready"], false, "{key}");
+        }
+        for (key, bad) in [("address", json!("grin1short")), ("amount", json!("x")), ("draft_id", json!("d"))] {
+            let mut odd = draft.clone();
+            odd[key] = bad;
+            assert_eq!(with(&odd)["draft"], Value::Null, "{key}");
+        }
+        let mut out = status();
+        out["signed_in"] = json!(false);
+        out["by_tor"] = json!({ "draft": draft, "list": [] });
+        assert_eq!(see(out)["by_tor"], Value::Null);
+    }
+
+    #[test]
+    fn the_calculator_counts_by_a_fresh_book_or_at_the_owners_price() {
+        let count = |more: Value| {
+            let mut args = json!({ "detail": status()["market"], "market": "GRIN-BTC", "asset": "BTC", "buy": true, "typed": "0.5", "now": NOW });
+            if let (Some(args), Some(more)) = (args.as_object_mut(), more.as_object()) { args.extend(more.clone()); }
+            ask("exchange.sweep", args).unwrap_or(Value::Null)
+        };
+        assert_eq!(count(json!({}))["state"], "all");
+        assert_eq!((count(json!({ "typed": "5" }))["state"].as_str(), count(json!({ "typed": "5" }))["held"].as_str()), (Some("thin"), Some("1.000")));
+        assert_eq!(count(json!({ "now": NOW + 86_400 }))["state"], "stale");
+        assert_eq!(count(json!({ "market": "GRIN-USDT" }))["state"], "stale", "the book of another pair");
+        assert_eq!(count(json!({ "typed": "x" }))["state"], Value::Null);
+        assert_eq!(count(json!({ "price": "0.000001", "typed": "5" }))["total"], "0.00000500");
     }
 
     #[test]

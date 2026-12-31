@@ -1,11 +1,11 @@
 import AppKit
+import GrinSightKit
 
 /// Locks the window when nobody has used it for a while (ADR-083).
 @MainActor
 final class IdleLock {
     private let model: AppModel
-    /// Goes on while the computer sleeps: a sleep counts.
-    private var last = ContinuousClock.now
+    private var idle = IdleTime(now: .now)
     private var pointer = NSEvent.mouseLocation
     private var monitor: Any?
     private var clock: Task<Void, Never>?
@@ -38,26 +38,17 @@ final class IdleLock {
         return minutes
     }
 
-    private var isOver: Bool {
-        guard let limit else { return false }
-        return ContinuousClock.now - last >= .seconds(limit * 60)
-    }
-
-    private func used() -> Bool {
-        if isOver { return false }
-        last = .now
-        return true
-    }
+    private func used() -> Bool { idle.used(limit, now: .now) }
 
     private func look() async {
-        guard let limit else { return last = .now }
-        if isOver {
-            last = .now
+        guard let limit else { return idle.restart(now: .now) }
+        if idle.isOver(limit, now: .now) {
+            idle.restart(now: .now)
             return await model.lock(unused: limit)
         }
         // the pointer moved over this program, with no button pressed
         let place = NSEvent.mouseLocation
-        if NSApplication.shared.isActive, place != pointer { last = .now }
+        if NSApplication.shared.isActive, place != pointer { idle.restart(now: .now) }
         pointer = place
     }
 }

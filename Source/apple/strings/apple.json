@@ -1469,16 +1469,6 @@
     "tr": "Cüzdanda yeni bir şey var",
     "zh": "钱包中有新消息"
   },
-  "There is no wallet on this computer yet.": {
-    "de": "Es gibt noch keine Wallet auf diesem Computer.",
-    "es": "Aún no hay ningún monedero en este equipo.",
-    "fr": "Il n'y a pas encore de portefeuille sur cet ordinateur.",
-    "ja": "このコンピュータにはまだウォレットがありません。",
-    "ko": "이 컴퓨터에는 아직 지갑이 없습니다.",
-    "ru": "На этом компьютере ещё нет кошелька.",
-    "tr": "Bu bilgisayarda henüz cüzdan yok.",
-    "zh": "这台电脑上还没有钱包。"
-  },
   "These words are the wallet. Whoever has them has the money. Write them on paper, in this order, and keep it away from other people. They are not copied to the clipboard.": {
     "de": "Diese Wörter sind die Wallet. Wer sie hat, hat das Geld. Schreiben Sie sie in dieser Reihenfolge auf Papier und bewahren Sie es vor anderen geschützt auf. In die Zwischenablage werden sie nicht kopiert.",
     "es": "Estas palabras son el monedero. Quien las tiene, tiene el dinero. Escríbelas en papel, en este orden, y guárdalo lejos de otras personas. No se copian al portapapeles.",

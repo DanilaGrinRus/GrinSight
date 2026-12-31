@@ -11159,8 +11159,8 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "无法保存订单。未接受任何付款。"
 
 #. runtime
-msgid "The point of sale holds 5,000 orders and takes no more."
-msgstr "收银台已有 5,000 个订单，无法再添加。"
+msgid "The point of sale holds 5,000 orders that may still be paid. Cancel some of them to take a new one."
+msgstr "收银台有 5,000 个仍可能付款的订单。请取消部分订单后再接受新订单。"
 
 #. runtime
 msgid "Too many open orders of this sum. Close some of them."

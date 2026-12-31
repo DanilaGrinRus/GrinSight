@@ -11159,8 +11159,8 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "Sipariş kaydedilemedi. Hiçbir şey kabul edilmedi."
 
 #. runtime
-msgid "The point of sale holds 5,000 orders and takes no more."
-msgstr "Kasada 5000 sipariş var, daha fazlası alınmaz."
+msgid "The point of sale holds 5,000 orders that may still be paid. Cancel some of them to take a new one."
+msgstr "Kasada hâlâ ödenebilecek 5.000 sipariş var. Yenisini almak için bazılarını iptal edin."
 
 #. runtime
 msgid "Too many open orders of this sum. Close some of them."

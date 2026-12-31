@@ -483,8 +483,11 @@ impl Service {
         if asked.worth.chars().count() > MAX_COMMENT || asked.worth.chars().any(char::is_control) {
             return Err(bad_params("worth"));
         }
-        if self.saved.orders.len() >= MAX_ORDERS {
-            return Err(fail(-32070, "till_full", ""));
+        let mut next = self.saved.clone();
+        if next.orders.len() >= MAX_ORDERS {
+            // the oldest one that is over makes room; one a buyer may still pay does not
+            let over = next.orders.iter().position(|o| !may_be_paid(o, wallet)).ok_or_else(|| fail(-32070, "till_full", ""))?;
+            next.orders.remove(over);
         }
         // The sum of a payment that may stay away is not given to another order.
         let taken = self.saved.orders.iter().filter(|o| may_be_paid(o, wallet)).map(|o| o.amount).collect();
@@ -493,7 +496,6 @@ impl Service {
         let order = Order { id: hex::encode(*crate::random::<16>()?), number, amount, asked: sum, comment: comment.to_owned(),
             at: now, worth: asked.worth, slate_id: None, cancelled: false, unsure: false, earlier: Vec::new() };
         let told = order.told();
-        let mut next = self.saved.clone();
         next.last = number;
         next.orders.push(order);
         self.keep(next)?;
@@ -957,6 +959,17 @@ mod tests {
             if before.is_null() { break; }
         }
         assert_eq!(seen, (1..=5000).rev().collect::<Vec<_>>());
+        // any of them may still be paid: none makes room for one more
+        till.saved.last = 5000;
+        for order in &mut till.saved.orders { order.comment.clear(); order.worth.clear(); }
+        let more = || Open { amount: (2 * GRIN).to_string(), comment: String::new(), worth: String::new() };
+        assert_eq!(till.open(&wallet, more(), 2).err().map(|e| e.kind), Some("till_full"));
+        // two are over: the older one goes, and nothing else
+        wallet.in_chain = vec![format!("{:032}", 9), format!("{:032}", 7)];
+        assert!(till.open(&wallet, more(), 3).is_ok());
+        assert_eq!((till.saved.orders.len(), till.saved.last), (5000, 5001));
+        let kept = |number| till.saved.orders.iter().any(|o| o.number == number);
+        assert!(!kept(7) && kept(9) && kept(1) && kept(5001));
         Ok(())
     }
 

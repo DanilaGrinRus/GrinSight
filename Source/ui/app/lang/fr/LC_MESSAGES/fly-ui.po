@@ -11159,8 +11159,8 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "La commande n’a pas pu être enregistrée. Rien n’a été accepté."
 
 #. runtime
-msgid "The point of sale holds 5,000 orders and takes no more."
-msgstr "La caisse contient 5 000 commandes et n’en accepte plus."
+msgid "The point of sale holds 5,000 orders that may still be paid. Cancel some of them to take a new one."
+msgstr "La caisse contient 5 000 commandes qui peuvent encore être payées. Annulez-en quelques-unes pour en accepter une nouvelle."
 
 #. runtime
 msgid "Too many open orders of this sum. Close some of them."
