@@ -12729,18 +12729,6 @@ msgstr "まだ何もコピーされていません。先に支払いテキスト
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "コピーした内容はGrinのアドレス、カード、支払いのいずれでもありません。"
 
-msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
-msgstr "年が違うと、それより古いコインが見つからないことがあります。足りない場合は「詳細」を開いて「コインを探す」を押してください。"
-
-msgid "When was the wallet made?"
-msgstr "ウォレットの作成時期は？"
-
-msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
-msgstr "年を選ぶとダウンロードが減り、数百MB少なくなることもあります。不確かな場合は、もっと前の年を選んでください。"
-
-msgid "I do not remember: search everything"
-msgstr "わからない：すべて検索"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "{} 以降のコインはありません。最初から検索"
 
@@ -12750,22 +12738,6 @@ msgstr "コインは {} 以降を検索しました。それより古い部分�
 #. runtime
 msgid "from {} on · found {} · spent {}"
 msgstr "{} 以降 · 検出 {} · 使用済み {}"
-
-#. runtime
-msgid "Write a year or a month with a year, for example 2025 or 03.2025."
-msgstr "年、または年を含む日付を入力してください。例：2025 または 03.2025。"
-
-#. runtime
-msgid "Grin did not exist yet then: it began in January 2019."
-msgstr "そのときGrinはまだありませんでした。01.2019 に始まりました。"
-
-#. runtime
-msgid "This month has not come yet."
-msgstr "この日付はまだ来ていません。"
-
-#. runtime
-msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
-msgstr "ウォレットは {} 以降のコインを検索します。確実にするため、少し前から始めます。"
 
 msgid "Do you want to write down the words?"
 msgstr "単語を書き留めますか？"

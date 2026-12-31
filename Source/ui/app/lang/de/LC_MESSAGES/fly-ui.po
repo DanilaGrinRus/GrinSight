@@ -12729,18 +12729,6 @@ msgstr "Noch nichts kopiert. Kopieren Sie zuerst einen Zahlungstext oder eine Ad
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "Das Kopierte ist keine Adresse, Karte oder Zahlung von Grin."
 
-msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
-msgstr "Ist das Jahr falsch, werden ältere Münzen eventuell nicht gefunden. Fehlt etwas, öffnen Sie „Details“ und drücken Sie „Münzen finden“."
-
-msgid "When was the wallet made?"
-msgstr "Wann wurde die Wallet erstellt?"
-
-msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
-msgstr "Mit einem Jahr lädt die Wallet weniger herunter, manchmal mehrere Hundert Megabyte. Wenn Sie unsicher sind, wählen Sie ein früheres."
-
-msgid "I do not remember: search everything"
-msgstr "Weiß ich nicht: alles durchsuchen"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "Seit {} keine Münzen. Von Anfang an suchen"
 
@@ -12750,22 +12738,6 @@ msgstr "Münzen wurden ab {} gesucht. Älteres wurde nicht geprüft."
 #. runtime
 msgid "from {} on · found {} · spent {}"
 msgstr "ab {} · gefunden {} · ausgegeben {}"
-
-#. runtime
-msgid "Write a year or a month with a year, for example 2025 or 03.2025."
-msgstr "Schreiben Sie ein Jahr oder einen Monat mit Jahr, zum Beispiel 2025 oder 03.2025."
-
-#. runtime
-msgid "Grin did not exist yet then: it began in January 2019."
-msgstr "Damals gab es Grin noch nicht: Es begann im Januar 2019."
-
-#. runtime
-msgid "This month has not come yet."
-msgstr "Dieser Monat ist noch nicht gekommen."
-
-#. runtime
-msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
-msgstr "Die Wallet sucht ihre Münzen ab {} und sicherheitshalber einen Monat früher."
 
 msgid "Do you want to write down the words?"
 msgstr "Möchten Sie die Wörter aufschreiben?"

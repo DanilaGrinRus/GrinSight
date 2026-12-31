@@ -117,6 +117,11 @@ pub(crate) struct OldSearch {
     /// there the search has nothing to find, only to learn what is still
     /// unspent. `None`: the search is for everything.
     pub since: Option<(u64, Vec<u8>)>,
+    /// Asked for by the owner: it reads whole range proofs, as a look that
+    /// does not lean on the file of the first one (ADR-094). Not kept once
+    /// the search is over: 0.6.8 does not know this word in a snapshot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

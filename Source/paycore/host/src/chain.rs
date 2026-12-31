@@ -541,6 +541,14 @@ impl ChainFeed for HostChain {
         let began = clock.now();
         self.live().ok_or(Unknown)?.old_outputs_in_slice(piece, since, budget.saturating_sub(clock.since(began)))
     }
+    fn old_outputs_quick_in_slice(&mut self, piece: u64, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        let clock = self.clock.clone();
+        let began = clock.now();
+        self.live().ok_or(Unknown)?.old_outputs_quick_in_slice(piece, budget.saturating_sub(clock.since(began)))
+    }
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.live().ok_or(Unknown)?.old_outputs_quick(piece)
+    }
     fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
         if !self.launcher.tor_off.payments_allowed() { return Err(Unknown); }
         self.live().ok_or(Unknown)?.historical_kernel(query)
@@ -647,6 +655,12 @@ impl ChainFeed for Link {
     }
     fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
         self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_in_slice(piece, since, budget)
+    }
+    fn old_outputs_quick_in_slice(&mut self, piece: u64, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_quick_in_slice(piece, budget)
+    }
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_quick(piece)
     }
     fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
         self.0.try_borrow_mut().map_err(|_| Unknown)?.historical_kernel(query)

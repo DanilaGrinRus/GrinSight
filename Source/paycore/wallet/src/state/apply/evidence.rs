@@ -78,16 +78,17 @@ impl State {
         if self.tip.is_some() {
             match extends {
                 Some(false) => {
+                    let anew = self.search_anew(self.born.as_ref().map(Born::since));
                     self.discard_chain_evidence(since.is_some(), settled, recall);
                     self.legacy_chain_evidence = false;
-                    self.old = Some(OldSearch::start_since(self.born.as_ref().map(Born::since)));
+                    self.old = Some(anew);
                 }
                 Some(true) => {
                     self.begin_archive_search(since.clone());
                 }
                 None => {
                     // Replay the original transition before migrating at open.
-                    self.old = Some(OldSearch::start_since(since.clone()));
+                    self.old = Some(self.search_anew(since.clone()));
                     self.legacy_chain_evidence = true;
                 }
             }
@@ -117,7 +118,10 @@ impl State {
 
     pub(super) fn apply_old_search(&mut self) -> Result<(), CoreError> {
         self.born = None;
+        // a restored wallet begins its first search before it stands anywhere
+        let whole = self.tip.is_some() || self.old.is_some();
         self.begin_archive_search(None);
+        if let Some(search) = &mut self.old { search.whole = whole; }
         Ok(())
     }
 }

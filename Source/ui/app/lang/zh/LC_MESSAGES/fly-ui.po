@@ -12729,18 +12729,6 @@ msgstr "还没有复制任何内容。请先复制付款文本或地址。"
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "您复制的内容不是 Grin 的地址、名片或付款。"
 
-msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
-msgstr "如果年份选错，更早的币可能找不到。如有缺少，请打开“详情”并点击“查找币”。"
-
-msgid "When was the wallet made?"
-msgstr "钱包是什么时候创建的？"
-
-msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
-msgstr "选择年份后，钱包会少下载一些内容，有时可少数百 MB。如果不确定，请选择更早的年份。"
-
-msgid "I do not remember: search everything"
-msgstr "不记得：全部搜索"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "自 {} 起没有找到资金。从头搜索"
 
@@ -12750,22 +12738,6 @@ msgstr "资金从 {} 开始搜索。更早的内容没有检查。"
 #. runtime
 msgid "from {} on · found {} · spent {}"
 msgstr "自 {} 起 · 找到 {} · 已花费 {}"
-
-#. runtime
-msgid "Write a year or a month with a year, for example 2025 or 03.2025."
-msgstr "请填写年份，或带年份的日期，例如 2025 或 03.2025。"
-
-#. runtime
-msgid "Grin did not exist yet then: it began in January 2019."
-msgstr "那时 Grin 还不存在：它始于 01.2019。"
-
-#. runtime
-msgid "This month has not come yet."
-msgstr "这个日期还没有到来。"
-
-#. runtime
-msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
-msgstr "钱包将从 {} 开始查找资金，为保险起见还会再提前一些。"
 
 msgid "Do you want to write down the words?"
 msgstr "要抄写助记词吗？"

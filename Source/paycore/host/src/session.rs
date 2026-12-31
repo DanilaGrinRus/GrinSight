@@ -502,14 +502,13 @@ fn keychain(secrets: &Secrets) -> Result<ExtKeychain, Fail> {
 /// Make the journal and guard of a new profile under the profile lease.
 /// The returned files are kept only after the caller publishes the vault.
 /// `restored` says that the seed is not new: what it was paid before is
-/// searched for (specification 7.19), all of it or from the block `from`.
+/// searched for (specification 7.19).
 pub(crate) fn create(
     secrets: &Secrets,
     places: &Places,
     setup: &Setup,
     extra: &Value,
     restored: bool,
-    from: Option<&fly_paycore_bridge::chain_port::Mark>,
     copy: Option<&WalletSnapshot>,
     mut unpublished: creation::UnpublishedProfile,
 ) -> Result<(creation::UnpublishedProfile, Option<Restored>), Fail> {
@@ -535,10 +534,7 @@ pub(crate) fn create(
     }).transpose()?;
     creation::checkpoint(extra, "after_transfer");
     if restored {
-        match from {
-            Some(mark) => core.old_search_start_from(mark.month, mark.height, mark.hash),
-            None => core.old_search_start(),
-        }.map_err(|_| other("the journal could not be written"))?;
+        core.old_search_start().map_err(|_| other("the journal could not be written"))?;
     } else {
         // New words: nothing was ever handed out under them, so the
         // standard keys m/0/0/n start at 0. Restored words get their

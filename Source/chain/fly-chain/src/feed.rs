@@ -139,9 +139,9 @@ impl Feed {
         Err(reason)
     }
 
-    fn ask_old(&mut self, piece: u64, since: Option<Tip>) -> Result<OldOutputs, Unknown> {
+    fn ask_old(&mut self, piece: u64, since: Option<Tip>, quick: bool) -> Result<OldOutputs, Unknown> {
         let (reply, answer) = sync_channel(1);
-        self.events.try_send(Event::AskOld { piece, since, reply }).map_err(|_| Unknown)?;
+        self.events.try_send(Event::AskOld { piece, since, quick, reply }).map_err(|_| Unknown)?;
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
     }
 }
@@ -252,10 +252,13 @@ impl ChainFeed for Feed {
         Some(plain_problem(&describe(&self.view())))
     }
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
-        self.ask_old(piece, None)
+        self.ask_old(piece, None, false)
+    }
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.ask_old(piece, None, true)
     }
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
-        self.ask_old(piece, Some(since))
+        self.ask_old(piece, Some(since), false)
     }
     fn historical_kernel(&mut self, query: fly_paycore_chain_port::kernel::Query) -> Result<fly_paycore_chain_port::kernel::Answer, Unknown> {
         let (reply, answer) = sync_channel(1);

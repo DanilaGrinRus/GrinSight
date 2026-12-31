@@ -1,6 +1,6 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself, WordsMade } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -982,52 +982,6 @@ export component WordCountChoice inherits VerticalLayout {
     }
 }
 
-// The year the wallet was made in: one press, or none for the whole search.
-component MadeChoice inherits Card {
-    in property <bool> testnet;
-    in property <bool> enabled: true;
-    VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
-        Text { text: @tr("When was the wallet made?"); color: Theme.text; font-size: 16px; font-weight: 700; wrap: word-wrap; }
-        Segmented {
-            for year[i] in WordsMade.years(root.testnet): made-year := Segment {
-                row: floor(i / 4);
-                col: mod(i, 4);
-                text: year;
-                selected: WordsMade.month == year;
-                enabled: root.enabled;
-                clicked => { WordsMade.month = year; }
-            }
-        }
-        Segmented {
-            made-unknown := Segment {
-                row: 0;
-                col: 0;
-                text: @tr("I do not remember: search everything");
-                wrap-label: true;
-                selected: WordsMade.month == "";
-                enabled: root.enabled;
-                clicked => { WordsMade.month = ""; }
-            }
-        }
-        made-note := Muted {
-            property <bool> wrong: WordsMade.month != "" && WordsMade.wrong(WordsMade.month, root.testnet);
-            text: WordsMade.month == "" ? @tr("With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one.")
-                : (self.wrong ? Theme.caution : "") + WordsMade.says(WordsMade.month, root.testnet);
-            color: self.wrong ? Theme.warn : Theme.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-        if WordsMade.month != "": made-warning := Muted {
-            text: Theme.caution + @tr("If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\".");
-            color: Theme.warn;
-            font-size: 13px;
-            wrap: word-wrap;
-        }
-    }
-}
-
 // Create a wallet: its password alone. It opens at once, and its words are
 // asked for at the first "Receive" (words-first.slint).
 export component CreatePage inherits Rectangle {
@@ -1267,7 +1221,6 @@ export component RestorePage inherits Rectangle {
                 text: @tr("The file is chosen. Now type the words and the passwords.");
                 color: Theme.state-ok; horizontal-alignment: center; wrap: word-wrap;
             }
-            words-made := MadeChoice { testnet: root.testnet; enabled: !root.busy; }
             WordCountChoice { count <=> root.count; enabled: !root.busy; }
             if !root.own-keys && !Device.phone: restore-grid := WordGrid {
                 enabled: !root.busy;

@@ -327,19 +327,10 @@ struct RestoreView: View {
     @State private var withCopy = false
     @State private var copyPath = ""
     @State private var copyPassword = ""
-    @State private var made = ""
     @State private var error = ""
 
     var body: some View {
         Front(title: L("Restore from words")) {
-            Text(L("When was the wallet made?")).font(.headline)
-            Picker(L("When was the wallet made?"), selection: $made) {
-                Text(L("I do not remember: search everything")).tag("")
-                ForEach(years, id: \.self) { year in Text(verbatim: year).tag(year) }
-            }
-            .labelsHidden()
-            Hint(made.isEmpty ? L("With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one.") : madeNote)
-            if !made.isEmpty { Text(L("If the year is wrong, older coins may not be found. If something is missing, open \"Connection\" and repeat the search for old money.")).font(.callout).foregroundStyle(Paint.warn) }
             Hint(L("Type 12, 18 or 24 words separated by spaces. Capital letters and extra spaces do not matter."))
             TextField(L("Your recovery words"), text: $words, axis: .vertical)
                 .lineLimit(3...6)
@@ -376,32 +367,6 @@ struct RestoreView: View {
         }
     }
 
-    /// The years to choose from, oldest first.
-    private var years: [String] {
-        let now = UInt64(Date().timeIntervalSince1970)
-        return (try? Rules.call("words.years", ["network": .string(network.rawValue), "now": .unsigned(now)]))?.array.compactMap(\.string) ?? []
-    }
-
-    /// The year chosen, or why it cannot be taken.
-    private func readMade() throws -> JSONValue {
-        try Rules.call("words.made", ["text": .string(made), "network": .string(network.rawValue), "now": .unsigned(UInt64(Date().timeIntervalSince1970))])
-    }
-
-    private var madeNote: String {
-        do {
-            guard let shown = try readMade()["shown"].string else { return "" }
-            return L("The wallet looks for its coins from {} on, and a month earlier to be sure.", shown)
-        } catch { return refusal(error) }
-    }
-
-    private func refusal(_ error: Error) -> String {
-        switch (error as? RuleError)?.code {
-        case "month_early": return L("Grin did not exist yet then: it began in January 2019.")
-        case "month_late": return L("This month has not come yet.")
-        default: return L("Write a year or a month with a year, for example 2025 or 03.2025.")
-        }
-    }
-
     private func restore() async {
         let (password, again, filePassword) = (taken($first), taken($second), taken($copyPassword))
         let list = words.split(whereSeparator: \.isWhitespace)
@@ -419,15 +384,10 @@ struct RestoreView: View {
             error = L("Choose a local .gst file.")
             return
         }
-        let born: UInt64?
-        do { born = try readMade()["month"].uint } catch {
-            self.error = refusal(error)
-            return
-        }
         error = ""
         do {
             let copy = withCopy ? Wallet.TransferFile(path: copyPath, password: filePassword) : nil
-            try await model.restore(words: secret, password: password, network: network, allowShort: allowShort, copy: copy, born: born)
+            try await model.restore(words: secret, password: password, network: network, allowShort: allowShort, copy: copy)
             words = ""
         } catch {
             self.error = Say.error(error)

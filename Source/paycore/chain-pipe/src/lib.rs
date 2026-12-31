@@ -242,12 +242,24 @@ impl ChainFeed for PipeChain {
 
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
         let answer = self.ask(wire::OLD, &piece.to_le_bytes());
-        self.old_answer(answer, piece, false)
+        self.old_answer(answer, piece, wire::OldAsk::Whole)
     }
 
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         let answer = self.ask(wire::OLD_SINCE, &wire::encode_old_since(piece, since));
-        self.old_answer(answer, piece, true)
+        self.old_answer(answer, piece, wire::OldAsk::Since)
+    }
+
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        let answer = self.ask(wire::OLD_QUICK, &piece.to_le_bytes());
+        self.old_answer(answer, piece, wire::OldAsk::Quick)
+    }
+
+    fn old_outputs_quick_in_slice(&mut self, piece: u64, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        match self.ask_in_slice(wire::OLD_QUICK, piece.to_le_bytes().to_vec(), budget, self.timeout) {
+            Exchange::Pending => Ok(None),
+            Exchange::Complete(answer) => self.old_answer(answer, piece, wire::OldAsk::Quick).map(Some),
+        }
     }
 
     fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
@@ -257,7 +269,7 @@ impl ChainFeed for PipeChain {
         };
         match self.ask_in_slice(tag, payload, budget, self.timeout) {
             Exchange::Pending => Ok(None),
-            Exchange::Complete(answer) => self.old_answer(answer, piece, since.is_some()).map(Some),
+            Exchange::Complete(answer) => self.old_answer(answer, piece, if since.is_some() { wire::OldAsk::Since } else { wire::OldAsk::Whole }).map(Some),
         }
     }
 
@@ -366,9 +378,9 @@ pub const POINT_UNFIT: &str = "the starting point made cannot be handed over";
 
 impl PipeChain {
     /// The answer to a request for a piece of the old outputs.
-    fn old_answer(&mut self, answer: Option<(u8, Vec<u8>)>, piece: u64, since: bool) -> Result<OldOutputs, Unknown> {
+    fn old_answer(&mut self, answer: Option<(u8, Vec<u8>)>, piece: u64, how: wire::OldAsk) -> Result<OldOutputs, Unknown> {
         match answer {
-            Some((wire::OLD_ARE, body)) => match wire::decode_old(&body, piece, since) {
+            Some((wire::OLD_ARE, body)) => match wire::read_old(&body, piece, how) {
                 Some(old) => Ok(old),
                 None => self.confused(Err(Unknown)),
             },
@@ -443,6 +455,13 @@ where
                 let piece = <[u8; 8]>::try_from(body.as_slice()).map(u64::from_le_bytes).map_err(|_| bad())?;
                 // a piece that cannot be handed over is not "no outputs"
                 match feed.old_outputs(piece).ok().and_then(|old| wire::encode_old(&old, piece, false)) {
+                    Some(bytes) => write_frame(writer, wire::OLD_ARE, &bytes, MAX_FRAME)?,
+                    None => write_frame(writer, wire::UNKNOWN, &[], MAX_FRAME)?,
+                }
+            }
+            wire::OLD_QUICK => {
+                let piece = <[u8; 8]>::try_from(body.as_slice()).map(u64::from_le_bytes).map_err(|_| bad())?;
+                match feed.old_outputs_quick(piece).ok().and_then(|old| wire::encode_old_quick(&old, piece)) {
                     Some(bytes) => write_frame(writer, wire::OLD_ARE, &bytes, MAX_FRAME)?,
                     None => write_frame(writer, wire::UNKNOWN, &[], MAX_FRAME)?,
                 }

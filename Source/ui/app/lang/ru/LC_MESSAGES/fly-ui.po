@@ -6782,18 +6782,6 @@ msgstr "Сохранённые объявления, {}. Релеи пока н�
 msgid "Copy the Slatepack"
 msgstr "Скопировать Slatepack"
 
-msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
-msgstr "Если год указан неверно, более старые монеты могут не найтись. Чего-то не хватает — откройте «Подробнее» и нажмите «Найти монеты»."
-
-msgid "When was the wallet made?"
-msgstr "Когда создан кошелёк?"
-
-msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
-msgstr "Если назвать год, кошелёк скачает меньше, иногда на несколько сотен мегабайт. Не уверены — выберите год пораньше."
-
-msgid "I do not remember: search everything"
-msgstr "Не помню: искать с начала"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "Монет с {} не нашлось. Искать с начала"
 

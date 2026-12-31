@@ -2,6 +2,7 @@
 //! Methods of `Core`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
+use fly_paycore_keys::quick::QUICK_LEN;
 use std::collections::HashSet;
 
 fn check_archive_rows(rows: impl IntoIterator<Item = ([u8; 33], u64)>) -> Result<(), CoreError> {
@@ -64,7 +65,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let scan_slice = |slice: &[(Commitment, RangeProof, u64, bool)]| -> Result<Vec<FoundOut>, CoreError> {
             let mut found = Vec::new();
             for (commit, proof, pos, coinbase) in slice {
-                let owned = scanner.rewind(*commit, *proof)
+                // no block has less than a whole proof
+                let quick = proof.proof.get(..proof.plen).and_then(|bytes| <&[u8; QUICK_LEN]>::try_from(bytes).ok()).filter(|_| birth.is_none());
+                let owned = quick.map_or_else(|| scanner.rewind(*commit, *proof), |quick| scanner.rewind_quick(*commit, quick))
                     .map_err(|_| CoreError::Refused("unsupported or invalid output proof"))?;
                 if let Some(f) = owned {
                     found.push(FoundOut {
@@ -307,6 +310,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             pieces: s.pieces,
             found: s.found,
             gone: s.gone,
+            whole: s.whole,
             since: s.since.as_ref().and_then(|(height, hash)| Some((*height, <[u8; 32]>::try_from(hash.as_slice()).ok()?))),
         })
     }
@@ -350,6 +354,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
             }
         } else {
+            if self.st.old.as_ref().is_some_and(|search| search.whole) && p.outputs.iter().any(|(_, proof, _, _)| proof.plen == QUICK_LEN) {
+                return Err(CoreError::Refused("a quick piece in a search by whole range proofs"));
+            }
             check_archive_rows(p.outputs.iter().map(|(commit, _, pos, _)| (commit.0, *pos)))?;
             // The anchor height is not the creation height of its individual live outputs.
             found = self.rewind_outputs(&p.outputs, None)?;

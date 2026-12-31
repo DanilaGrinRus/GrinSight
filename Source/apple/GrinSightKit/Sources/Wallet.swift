@@ -75,10 +75,8 @@ public struct Wallet: Sendable {
         }
     }
 
-    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?, born: UInt64? = nil) async throws -> JSONValue {
+    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?) async throws -> JSONValue {
         var params: [String: JSONValue] = ["network": .string(network.rawValue), "allow_short_password": .bool(allowShort)]
-        // what is older than the words is not searched
-        if let born { params["born"] = .unsigned(born) }
         guard let copy else {
             return try await host.call("host.profile.restore", .object(params),
                                        secrets: [Secret("password", password), Secret("mnemonic", words)], wait: .slow)

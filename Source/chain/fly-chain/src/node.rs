@@ -740,6 +740,8 @@ struct Node {
     rotation_note: Option<String>,
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
+    /// The file by which a first search is quick (ADR-094).
+    quick: Option<crate::old::heads::Heads<'static>>,
     ranges: range_history::Ranges,
     /// The stricter check this wallet had has ended, and its owner is told.
     stricter_ended: bool,
@@ -1242,6 +1244,7 @@ fn run_generation(
         blocks_retry: None,
         rotation_note: None,
         old: Old::for_profile(&cache),
+        quick: crate::old::heads::built_in(&cache, net == Net::Main),
         ranges: range_history::Ranges::open(&cache),
         stricter_ended: strict::retire(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),

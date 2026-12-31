@@ -91,8 +91,6 @@ pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
-#[cfg(test)]
-pub(crate) use wallet_open::wire_words_made;
 mod network;
 mod wallet_open;
 mod host;

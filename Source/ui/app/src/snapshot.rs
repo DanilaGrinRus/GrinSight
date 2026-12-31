@@ -3144,8 +3144,6 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
             draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
         }
     }
-    crate::live::wire_words_made(&app);
-    app.global::<ui::WordsMade>().set_month("2025".into());
     for (phone, lang, name) in [(false, "ru", "restore"), (true, "ru", "phone-restore")] {
         set_language(&app, lang);
         app.global::<Device>().set_phone(phone);

@@ -2108,15 +2108,5 @@
     "ja": "メイン画面上部の表示でわかります。「確認済み」は、ウォレットが最新ブロックまでチェーンを検証したことを示します。チェーンの検証中は待ってください。残高はまだ変わることがあり、送金は最新ブロックに達すると可能になります。「同期の詳細」では各段階とウォレットが何を待っているかが分かります。",
     "tr": "Bunu ana ekranın üstündeki sözcük gösterir. “Doğrulandı”: cüzdan zinciri en yeni bloğa kadar denetledi. Zincir hâlâ denetlenirken bekleyin: bakiye değişebilir, gönderme en yeni bloğa ulaşınca açılır. “Eşitleme ayrıntıları” her aşamayı ve cüzdanın neyi beklediğini gösterir.",
     "es": "Lo dice la palabra en la parte superior de la pantalla principal. “Verificado”: el monedero ha comprobado la cadena hasta el bloque más reciente. Mientras la cadena aún se comprueba, espera: el saldo todavía puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
-  },
-  "If the year is wrong, older coins may not be found. If something is missing, open \"Connection\" and repeat the search for old money.": {
-    "de": "Ist das Jahr falsch, werden ältere Münzen eventuell nicht gefunden. Fehlt etwas, öffnen Sie „Verbindung“ und wiederholen Sie die Suche nach altem Geld.",
-    "es": "Si el año es incorrecto, puede que no se encuentren monedas más antiguas. Si falta algo, abra «Conexión» y repita la búsqueda de dinero antiguo.",
-    "fr": "Si l’année est fausse, des pièces plus anciennes peuvent rester introuvables. S’il manque quelque chose, ouvrez « Connexion » et relancez la recherche de l’argent ancien.",
-    "ja": "年が違うと、それより古いコインが見つからないことがあります。足りない場合は「接続」を開いて古い資金の検索をやり直してください。",
-    "ko": "연도가 틀리면 그 이전 코인을 찾지 못할 수 있습니다. 빠진 것이 있으면 \"연결\"을 열고 이전 자금 검색을 다시 하세요.",
-    "ru": "Если год указан неверно, более старые монеты могут не найтись. Чего-то не хватает — откройте «Связь» и повторите поиск старых монет.",
-    "tr": "Yıl yanlışsa daha eski coinler bulunamayabilir. Eksik bir şey varsa \"Bağlantı\"yı açıp eski para aramasını yineleyin.",
-    "zh": "如果年份选错，更早的币可能找不到。如有缺少，请打开“连接”并重新搜索旧资金。"
   }
 }

@@ -112,6 +112,10 @@ struct Trial {
     roll_after: Option<u64>,
     /// Reading the old outputs: the month the wallet says its words were made in.
     born: Option<u32>,
+    /// By the file inside the program (ADR-094).
+    quick: bool,
+    /// Write that file here once everything is read.
+    make_quick: Option<PathBuf>,
 }
 
 #[cfg(feature = "qa-tools")]
@@ -120,6 +124,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
     let mut traffic = false;
     let (mut wallet, mut tor) = (false, false);
     let (mut roll_after, mut born) = (None, None);
+    let (mut quick, mut make_quick) = (false, None);
     let mut it = args.iter();
     while let Some(name) = it.next() {
         let value = it.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -135,6 +140,8 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
             "--sync" if value == "direct" => tor = false,
             "--roll-after" => roll_after = Some(value.parse().ok().filter(|n| *n > 0).ok_or("--roll-after is a number of blocks")?),
             "--born" => born = Some(value.parse().map_err(|_| "--born is a month, as 202503".to_string())?),
+            "--quick" if value == "on" => quick = true,
+            "--make-quick" => make_quick = Some(PathBuf::from(value)),
             "--steady" => steady = value.parse().map_err(|_| "--steady is a number".to_string())?,
             "--nodes" => nodes = value.parse().ok().filter(|n| (1..=8).contains(n)).ok_or("--nodes is a number from 1 to 8")?,
             _ => return Err(format!("unknown argument {name}")),
@@ -152,6 +159,8 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
         tor,
         roll_after,
         born,
+        quick,
+        make_quick,
     })
 }
 
@@ -182,6 +191,10 @@ struct OldRead {
     proof_bytes: u64,
     since: Option<Instant>,
     shown: Option<Instant>,
+    /// Pieces that came with 64 bytes for an output.
+    quick: u64,
+    /// For the file: every piece read, at one archive header.
+    heads: Vec<Vec<fly_chain::old::heads::Head>>,
 }
 
 /// Follow the headers and say how it goes; go on to the state and to the
@@ -356,12 +369,21 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
                 let from = trial.born.and_then(|month| fly_paycore_chain_port::Mark::for_words_of(trial.net == Net::Test, month));
                 let answer = match from {
                     Some(mark) => feed.old_outputs_since(old.next, fly_paycore_chain_port::Tip { height: mark.height, hash: mark.hash }),
+                    None if trial.quick => feed.old_outputs_quick(old.next),
                     None => feed.old_outputs(old.next),
                 };
                 let Ok(piece) = answer else {
                     break;
                 };
                 old.pieces = piece.pieces;
+                if piece.outputs.first().is_some_and(|o| o.proof.len() == fly_paycore_chain_port::QUICK_LEN) { old.quick = old.quick.saturating_add(1); }
+                if trial.make_quick.is_some() {
+                    let Some(heads) = fly_chain::old::heads::of_piece(old.next, &piece) else {
+                        eprintln!("fly-chain: piece {} cannot be shortened", old.next);
+                        std::process::exit(4);
+                    };
+                    old.heads.push(heads);
+                }
                 old.outputs = old.outputs.saturating_add(u64::try_from(piece.outputs.len()).unwrap_or(u64::MAX));
                 let bytes: usize = piece.outputs.iter().map(|o| o.proof.len()).sum();
                 old.proof_bytes = old.proof_bytes.saturating_add(u64::try_from(bytes).unwrap_or(u64::MAX));
@@ -383,6 +405,18 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
                     last.before,
                     since.elapsed().as_secs_f32()
                 );
+                println!("old: quick_pieces={}", old.quick);
+                if let Some(path) = &trial.make_quick {
+                    // the pieces are complete up to the archive header
+                    let hash = now.state.as_ref().filter(|state| state.height == last.before).map(|state| state.hash);
+                    let made = hash.and_then(|hash| fly_chain::old::heads::write(last.before, hash, &old.heads))
+                        .filter(|file| std::fs::write(path, file).is_ok());
+                    let Some(file) = made else {
+                        eprintln!("fly-chain: the file was not made: the archive header has moved");
+                        break 4;
+                    };
+                    println!("old: file={} bytes={}", path.display(), file.len());
+                }
                 // the search is over for the measured stages as well: its last line
                 let _ = feed.checkpoint_control(r#"{"action":"old_search_committed"}"#);
                 std::thread::sleep(Duration::from_millis(600));

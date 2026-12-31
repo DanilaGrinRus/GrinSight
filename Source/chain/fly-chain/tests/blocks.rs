@@ -168,7 +168,8 @@ fn a_node_that_sends_another_block_is_left() -> TestResult {
 
     let run = apply(&t, &[liar.addr], 12)?;
     assert_eq!(run.code, 1, "{}", run.out);
-    assert!(run.out.contains("for the verified header at 21"), "{}", run.out);
+    // two blocks are asked for at once, both come bent, and either may be looked at first
+    assert!(["at 21,", "at 22,"].iter().any(|at| run.out.contains(&format!("for the verified header {at}"))), "{}", run.out);
     assert!(run.out.contains("it was left"), "{}", run.out);
     assert!(run.out.contains("no block has been applied yet"), "the invalid body was rejected while the archive was being built:\n{}", run.out);
     assert!(!run.out.contains(" blocks=21/40"), "{}", run.out);

@@ -11,6 +11,9 @@ grin_core = { path = "../../vendor/grin/core" }
 grin_util = { path = "../../vendor/grin/util" }
 getrandom = { version = "0.2", default-features = false }
 
+[dev-dependencies]
+sha2 = "0.10"
+
 [profile.release]
 overflow-checks = true
 

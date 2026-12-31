@@ -221,6 +221,10 @@ impl Mark {
     }
 }
 
+/// Length of what a quick piece has in place of a range proof (ADR-094): the
+/// challenge `x` and `mu`. No range proof is so short.
+pub const QUICK_LEN: usize = 64;
+
 /// Most outputs in one piece of the old outputs.
 pub const MAX_OLD_OUTPUTS: usize = 2_048;
 
@@ -273,8 +277,18 @@ impl OldOutputs {
     /// knew its outputs: the piece may be bare, and then no output has a
     /// range proof.
     pub fn answers_since(&self, asked: u64) -> bool {
+        self.fits(asked) && self.outputs.iter().all(|o| if self.bare { o.proof.is_empty() } else { whole_proof(&o.proof) })
+    }
+
+    /// The same for a request that takes a quick piece: every output with 64
+    /// bytes, or every output with its range proof, never a mixture.
+    pub fn answers_quick(&self, asked: u64) -> bool {
+        self.fits(asked) && !self.bare
+            && (self.outputs.iter().all(|o| o.proof.len() == QUICK_LEN) || self.outputs.iter().all(|o| whole_proof(&o.proof)))
+    }
+
+    fn fits(&self, asked: u64) -> bool {
         self.outputs.len() <= MAX_OLD_OUTPUTS
-            && self.outputs.iter().all(|o| if self.bare { o.proof.is_empty() } else { !o.proof.is_empty() && o.proof.len() <= MAX_PROOF_LEN })
             && self.before <= self.at.height
             && match self.next {
                 Some(next) => asked.checked_add(1) == Some(next) && next < self.pieces,
@@ -282,6 +296,8 @@ impl OldOutputs {
             }
     }
 }
+
+fn whole_proof(proof: &[u8]) -> bool { !proof.is_empty() && proof.len() != QUICK_LEN && proof.len() <= MAX_PROOF_LEN }
 
 /// The chain layer as the wallet sees it.
 pub trait ChainFeed {
@@ -338,6 +354,14 @@ pub trait ChainFeed {
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         let _ = since;
         self.old_outputs(piece)
+    }
+    /// The same piece for a first search, which may be quick (ADR-094): with
+    /// [`QUICK_LEN`] bytes for every output. A layer that has none gives the
+    /// range proofs.
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> { self.old_outputs(piece) }
+    /// As `old_outputs_quick`, yielding `Ok(None)` while waiting.
+    fn old_outputs_quick_in_slice(&mut self, piece: u64, _budget: std::time::Duration) -> Result<Option<OldOutputs>, Unknown> {
+        self.old_outputs_quick(piece).map(Some)
     }
     /// Read an old-output piece, yielding `Ok(None)` while waiting.
     fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, _budget: std::time::Duration) -> Result<Option<OldOutputs>, Unknown> {

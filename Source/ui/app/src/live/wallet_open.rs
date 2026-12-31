@@ -388,35 +388,6 @@ pub(super) fn three_of(count: usize) -> [usize; 3] {
     [picked.first().copied().unwrap_or(1), picked.get(1).copied().unwrap_or(2), picked.get(2).copied().unwrap_or(3)]
 }
 
-fn now_seconds() -> u64 {
-    crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_secs())
-}
-
-fn born_refusal(wrong: fly_ui_rules::born::Wrong) -> &'static str {
-    use fly_ui_rules::born::Wrong;
-    match wrong {
-        Wrong::Unread => tr("Write a year or a month with a year, for example 2025 or 03.2025.", "Напишите год или месяц с годом, например 2025 или 03.2025."),
-        Wrong::Early => tr("Grin did not exist yet then: it began in January 2019.", "Grin тогда ещё не было: он начался в январе 2019."),
-        Wrong::Late => tr("This month has not come yet.", "Этот месяц ещё не наступил."),
-    }
-}
-
-/// What the page of the words says about the month typed.
-pub(crate) fn wire_words_made(app: &App) {
-    use fly_ui_rules::born;
-    let made = app.global::<crate::ui::WordsMade>();
-    made.on_years(|testnet| {
-        let years: Vec<SharedString> = born::years(testnet, now_seconds()).iter().map(|year| year.to_string().into()).collect();
-        slint::ModelRc::new(slint::VecModel::from(years))
-    });
-    made.on_wrong(|typed, testnet| born::month(&typed, testnet, now_seconds()).is_err());
-    made.on_says(|typed, testnet| match born::month(&typed, testnet, now_seconds()) {
-        Ok(None) => SharedString::new(),
-        Ok(Some(month)) => fill(tr("The wallet looks for its coins from {} on, and a month earlier to be sure.", "Кошелёк будет искать монеты с {} и ещё на месяц раньше, для надёжности."), &[&born::shown(month)]).into(),
-        Err(wrong) => born_refusal(wrong).into(),
-    });
-}
-
 pub(super) fn password_problem(first: &str, second: &str, allow_short: bool) -> Option<&'static str> {
     if first != second {
         return Some(tr("The passwords differ", "Пароли не совпали"));
@@ -538,7 +509,6 @@ pub(super) fn wire_create(app: &App) {
     let weak = app.as_weak();
     app.on_go_restore(move || {
         if let Some(app) = weak.upgrade() {
-            app.global::<crate::ui::WordsMade>().set_month(SharedString::new());
             app.set_flow_error(SharedString::new());
             transfer_file::forget_copy(&app);
             app.set_page(3);
@@ -630,16 +600,6 @@ pub(super) fn wire_create(app: &App) {
             app.set_flow_error(problem.into());
             return;
         }
-        let made = app.global::<crate::ui::WordsMade>();
-        let born = match fly_ui_rules::born::month(&made.get_month(), app.get_testnet(), now_seconds()) {
-            Ok(born) => born,
-            Err(wrong) => {
-                first.zeroize();
-                words.zeroize();
-                app.set_flow_error(born_refusal(wrong).into());
-                return;
-            }
-        };
         // A transfer file goes in together with the words
         let with_settings = app.global::<crate::ui::CopyIn>().get_settings();
         let copy = {
@@ -658,7 +618,6 @@ pub(super) fn wire_create(app: &App) {
             &app,
             move || {
                 let mut params = json!({ "network": network, "allow_short_password": allow_short });
-                if let (Some(born), Some(fields)) = (born, params.as_object_mut()) { fields.insert("born".into(), json!(born)); }
                 let done = match &copy {
                     None => client.call_secrets("host.profile.restore", params,
                         &[("password", &first), ("mnemonic", &words)], SLOW),
@@ -681,7 +640,6 @@ pub(super) fn wire_create(app: &App) {
                         forget_queued();
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
-                        app.global::<crate::ui::WordsMade>().set_month(SharedString::new());
                         transfer_file::forget_copy(app);
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
                         if let Some(mut line) = transfer_file::restored_line(&reply) {

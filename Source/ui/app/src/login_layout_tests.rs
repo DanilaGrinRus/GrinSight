@@ -275,56 +275,19 @@ fn a_new_wallet_asks_whether_to_write_the_words_down() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// The year of the words is one press near the top; what it leads to is said at
-/// once, and a search by it that found nothing is not called the whole search.
+/// A wallet restored in 0.6.8 may have been searched from a date: one that found
+/// nothing that way says so, and is not called searched whole.
 #[test]
-fn a_restore_asks_for_the_month_and_says_where_the_search_began() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("login_layout_tests::a_restore_asks_for_the_month_and_says_where_the_search_began");
-    use crate::ui::WordsMade;
+fn a_search_from_a_date_that_found_nothing_offers_the_whole_one() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::a_search_from_a_date_that_found_nothing_offers_the_whole_one");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
-    crate::live::wire_words_made(&app);
     app.show()?;
-    let made = app.global::<WordsMade>();
     let element = |app: &App, id: &str| ElementHandle::find_by_element_id(app, id).next().ok_or_else(|| TestFailure::new(format_args!("no {id}")));
     let paint = || { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
     for (width, phone) in [(320u32, true), (900, false)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 2400));
-        app.set_page(3);
-        for lang in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", "en"] {
-            crate::set_language(&app, lang);
-            made.set_month("".into());
-            paint();
-            let years: Vec<_> = ElementHandle::find_by_element_id(&app, "MadeChoice::made-year").collect();
-            assert!(years.len() >= 8, "{lang}: every year since the launch");
-            let unknown = element(&app, "MadeChoice::made-unknown")?;
-            assert_eq!(unknown.accessible_checked(), Some(true), "{lang}: nothing chosen, everything is searched");
-            let whole = element(&app, "MadeChoice::made-note")?.accessible_label();
-            for (at, year) in years.iter().enumerate() {
-                let (place, size) = (year.absolute_position(), year.size());
-                assert!(place.x >= 0. && place.x + size.width <= width as f32 && place.y < unknown.absolute_position().y, "{lang} {width} {at}");
-                year.invoke_accessible_default_action();
-                paint();
-                let chosen = (2019 + at).to_string();
-                assert_eq!(made.get_month(), chosen.as_str());
-                assert_eq!((year.accessible_checked(), unknown.accessible_checked()), (Some(true), Some(false)));
-                assert!(!made.invoke_wrong(chosen.as_str().into(), false), "{chosen}");
-                assert!(made.invoke_says(chosen.as_str().into(), false).contains(&chosen));
-                assert_ne!(element(&app, "MadeChoice::made-note")?.accessible_label(), whole);
-                let warning = element(&app, "MadeChoice::made-warning")?;
-                assert!(warning.absolute_position().x >= 0. && warning.absolute_position().x + warning.size().width <= width as f32, "{lang} {width}");
-            }
-            unknown.invoke_accessible_default_action();
-            paint();
-            assert_eq!(made.get_month(), "");
-            assert!(element(&app, "MadeChoice::made-warning").is_err(), "{lang}: nothing chosen, nothing to be warned of");
-        }
-        for (typed, wrong) in [("03.2025", false), ("march", true), ("2018", true), ("2999", true)] {
-            assert_eq!(made.invoke_wrong(typed.into(), false), wrong, "{typed}");
-        }
-        assert!(made.invoke_says("03.2025".into(), false).contains("03.2025"));
-        assert!(made.invoke_wrong("2018".into(), false) && !made.invoke_wrong("2018".into(), true), "Testnet is older");
         // the main screen: only a search that began at a date and found nothing speaks up
         app.set_page(1);
         let money = app.global::<crate::ui::Money>();

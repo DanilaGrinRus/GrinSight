@@ -494,6 +494,84 @@ fn a_restored_wallet_finds_what_the_seed_holds() -> TestResult {
     Ok(())
 }
 
+/// `x` and `mu` of a range proof: all a quick search has of it (ADR-094).
+fn short(commit: &Commitment, proof: &RangeProof) -> TestResult<RangeProof> {
+    use grin_util::secp::constants::{GENERATOR_H, MAX_PROOF_SIZE};
+    use sha2::{Digest, Sha256};
+    let link = |before: [u8; 32], signs: u8, points: &[&[u8]]| -> [u8; 32] {
+        points.iter().fold(Sha256::new().chain_update(before).chain_update([signs]), |hash, point| hash.chain_update(point)).finalize().into()
+    };
+    let part = |from: usize, to: usize| proof.proof.get(from..to).checked();
+    let signs = *proof.proof.get(64).checked()?;
+    let pair = |one: u8, two: u8| (u8::from(signs & one != 0) << 1) | u8::from(signs & two != 0);
+    let (prefix, point) = commit.0.split_first().checked()?;
+    let first = link([0; 32], ((prefix & 1) << 1) | 1, &[point, GENERATOR_H.get(..32).checked()?]);
+    let y = link(first, pair(1, 2), &[part(65, 129)?]);
+    let z = link(y, pair(1, 2), &[part(65, 129)?]);
+    let x = link(z, pair(4, 8), &[part(129, 193)?]);
+    let mut bytes = [0; MAX_PROOF_SIZE];
+    bytes.get_mut(..32).checked()?.copy_from_slice(&x);
+    bytes.get_mut(32..64).checked()?.copy_from_slice(part(32, 64)?);
+    Ok(RangeProof { proof: bytes, plen: 64 })
+}
+
+/// The quick search and the one by range proofs leave the same wallet behind.
+/// A search asked for later is by range proofs, and says no to a quick piece.
+#[test]
+fn a_quick_search_finds_what_the_whole_one_finds() -> TestResult {
+    let (world, _) = history()?;
+    let quick = |i: u64| -> TestResult<OldPiece> {
+        let mut piece = world.piece(i, 8)?;
+        for (commit, proof, _, _) in &mut piece.outputs { *proof = short(commit, proof)?; }
+        Ok(piece)
+    };
+    let (one, two) = (Sim::new(), Sim::new());
+    let (mut by_proofs, mut by_file) = (create(&one, 1)?, create(&two, 1)?);
+    for w in [&mut by_proofs, &mut by_file] {
+        w.old_search_start().checked()?;
+        w.chain_reanchor(8, world.hash(8)?).checked()?;
+        world.feed(w)?;
+        assert!(!w.old_search().checked()?.whole);
+    }
+    for i in 0..world.pieces(8) {
+        assert_eq!(by_proofs.old_apply(&world.piece(i, 8)?).checked()?, by_file.old_apply(&quick(i)?).checked()?, "piece {i}");
+    }
+    assert_eq!(held(&by_file), world.holds(1)?);
+    assert_eq!((held(&by_file), by_file.balance(), by_file.old_search()), (held(&by_proofs), by_proofs.balance(), by_proofs.old_search()));
+    // another seed finds its own and nothing of this one
+    let three = Sim::new();
+    let mut other = create(&three, 2)?;
+    other.old_search_start().checked()?;
+    other.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut other)?;
+    for i in 0..world.pieces(8) { other.old_apply(&quick(i)?).checked()?; }
+    assert_eq!(held(&other), world.holds(2)?);
+    // on the owner's word: by range proofs only, also after a restart
+    by_file.old_search_start().checked()?;
+    drop(by_file);
+    let mut by_file = open(&two, 1)?;
+    assert!(by_file.old_search().checked()?.whole);
+    refused(by_file.old_apply(&quick(0)?), "a quick piece in a search by whole range proofs")?;
+    by_file.old_apply(&world.piece(0, 8)?).checked()?;
+    // blocks taken back or a new starting point begin it anew, and it is still that search
+    by_file.chain_rollback(world.height - 1).checked()?;
+    world.feed(&mut by_file)?;
+    assert!(by_file.old_search().checked()?.whole);
+    let (height, hash) = (world.height, world.hash(world.height)?);
+    by_file.chain_reanchor(height, hash).checked()?;
+    assert_eq!(by_file.old_search().map(|s| (s.next, s.whole)), Some((Some(0), true)));
+    for i in 0..world.pieces(height) { by_file.old_apply(&world.piece(i, height)?).checked()?; }
+    let done = by_file.old_search().checked()?;
+    assert_eq!((done.next, done.whole), (None, false), "over: nothing of it is left for a snapshot");
+    assert_eq!(held(&by_file).iter().map(|(commit, _)| *commit).collect::<Vec<_>>(), held(&by_proofs).iter().map(|(commit, _)| *commit).collect::<Vec<_>>());
+    // a block never comes so short
+    let mut block = Advance { height: world.height + 1, hash: [3; 32], ..Advance::default() };
+    let made = world.blocks.iter().flat_map(|b| &b.outputs).next().checked()?;
+    block.outputs.push((made.0, short(&made.0, &made.1)?, 1_000, false));
+    assert!(by_proofs.chain_advance(&block).is_err());
+    Ok(())
+}
+
 /// 0.5.2 drew the full 32 bits for a branch. A wallet listing accounts
 /// shows m/0/0/3801014264 as the parent, not the complete output path.
 #[test]

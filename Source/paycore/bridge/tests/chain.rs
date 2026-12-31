@@ -79,6 +79,8 @@ struct Mem {
     old_asked: Vec<u64>,
     /// Change a piece on its way out.
     old_bend: Option<fn(&mut OldOutputs)>,
+    /// Pieces asked for as quick ones.
+    quick_asked: Vec<u64>,
     /// Asked by a wallet that names a block of this chain, pieces below
     /// this one come without range proofs.
     old_bare_below: u64,
@@ -167,6 +169,10 @@ impl ChainFeed for Shared {
             bend(&mut old);
         }
         Ok(old)
+    }
+    fn old_outputs_quick(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.0.borrow_mut().quick_asked.push(piece);
+        self.old_outputs(piece)
     }
     fn point(&mut self) -> Result<Vec<u8>, String> {
         self.0.borrow_mut().point.clone().unwrap_or_else(|| Err("no point here".to_string()))
@@ -566,15 +572,17 @@ fn the_old_outputs_are_read_at_the_tip() -> TestResult {
     rpc(&mut w, "paycore.search.start", json!({}))?.checked()?;
     sync(&mut w)?;
     assert_eq!(w.chain.borrow().old_asked, [0, 1, 2, 0, 1, 2]);
+    assert!(w.chain.borrow().quick_asked.is_empty(), "what the owner asks for is read by range proofs");
     assert_eq!(search(&mut w)?, json!({"state": "done", "next": null, "pieces": 3, "found": 0, "gone": 0}));
     assert_eq!(spendable(&mut w)?, 12 * GRIN);
 
-    // a wallet made for the search, before it has any position
+    // a wallet made for the search, before it has any position: it may be quick
     let mut w = wallet(true)?;
     with_old_outputs(&mut w)?;
     rpc(&mut w, "paycore.search.start", json!({}))?.checked()?;
     assert_eq!(w.b.core().tip(), None);
     let r = sync(&mut w)?;
+    assert_eq!(w.chain.borrow().quick_asked, [0, 1, 2]);
     assert_eq!(w.b.core().tip().map(|(height, hash)| Tip { height, hash }), Some(w.chain.borrow().tip()?));
     assert_eq!((*(*(*(*r.get("chain").checked()?).get(1).checked()?).get("search").checked()?).get("state").checked()?), "done");
     assert_eq!(spendable(&mut w)?, 12 * GRIN);

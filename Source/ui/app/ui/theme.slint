@@ -473,17 +473,6 @@ export global Words {
 
 // A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
-// When the words of a wallet being restored were made: what is older is not
-// searched. Empty: everything is.
-export global WordsMade {
-    in-out property <string> month;
-    // the years to choose from, oldest first
-    pure callback years(bool) -> [string];
-    // what the month typed leads to, or why it cannot be taken; the network is said
-    pure callback says(string, bool) -> string;
-    pure callback wrong(string, bool) -> bool;
-}
-
 export global CopyIn {
     in property <bool> available: true;
     // the system's window copies the chosen file for the wallet: no path to type

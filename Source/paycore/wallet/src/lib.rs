@@ -254,6 +254,9 @@ pub struct OldProgress {
     /// layer is asked with it, and may then give pieces without range
     /// proofs for what was there by that block.
     pub since: Option<(u64, [u8; 32])>,
+    /// Whether it reads whole range proofs only: every search the owner asks
+    /// for after the first one.
+    pub whole: bool,
 }
 
 /// An own output that no record of a payment stands for (K194).
