@@ -66,6 +66,8 @@ pub struct Signs {
     pub search: Option<(String, Option<u64>, u64)>,
     /// Connected nodes, and whether they are reached over Tor.
     pub peers: Option<(u64, bool)>,
+    /// This device's clock is wrong, and the chain goes by the time of others.
+    pub clock_wrong: bool,
 }
 
 /// Something the signs can be read from.
@@ -324,7 +326,7 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     if f.no_space {
         out.push(one(Kind::DiskSpace, ""));
     }
-    if clock_far(f) {
+    if clock_far(f) || f.clock_wrong {
         out.push(one(Kind::ClockFar, ""));
     }
     if f.transport.configured && !f.nostr_off {
@@ -880,6 +882,13 @@ mod tests {
         }
         journal.note_observed(800, &troubles(&signs), &signs);
         assert_eq!(journal.active_count(), 1);
+    }
+
+    #[test]
+    fn a_wrong_clock_the_wallet_gets_by_with_is_named_but_excuses_no_stall() {
+        let wrong = Signs { clock_wrong: true, ..up() };
+        assert_eq!(troubles(&wrong), vec![Trouble { kind: Kind::ClockFar, detail: String::new() }]);
+        assert!(!clock_far(&wrong) && troubles(&up()).is_empty());
     }
 
     #[test]

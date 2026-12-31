@@ -380,7 +380,7 @@ mod tests {
         let current = Tip { height: 40, hash: [4; 32] };
         let mut view = View {
             selected: true, height: current.height, hash: current.hash,
-            clock: Some(fly_chain_tips::time::Time { at: std::time::Instant::now(), low_ms: clock, high_ms: clock }),
+            clock: Some(fly_chain_tips::time::Time { at: std::time::Instant::now(), low_ms: clock, high_ms: clock, skew_ms: 0 }),
             blocks: Some(BlocksView { at_tip: true, height: current.height, hash: current.hash, ..BlocksView::default() }),
             waypoint: crate::node::WaypointState::Matched(pin),
             ..View::default()
@@ -413,7 +413,7 @@ mod tests {
         let now_ms = crate::node::clock_ms();
         let view = View {
             clock: Some(fly_chain_tips::time::Time {
-                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms,
+                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms, skew_ms: 0,
             }),
             ready: true,
             height: header.0,
@@ -528,7 +528,7 @@ mod tests {
         let now_ms = crate::node::clock_ms();
         let good = View {
             clock: Some(fly_chain_tips::time::Time {
-                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms,
+                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms, skew_ms: 0,
             }),
             ready: true,
             height: 101,

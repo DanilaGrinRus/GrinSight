@@ -1,7 +1,7 @@
 //! Candidate chunks survive interruptions, but only digests made during a
 //! fresh GenesisVerifier pass are accepted by the subsequent kernel pass.
 use super::{kernels::leaves, Failure, Result, Work};
-use crate::node::{clock_ms, MAX_BATCH};
+use crate::node::{network_unix, MAX_BATCH};
 use fly_chain_headers::{genesis::GenesisVerifier, read_header, write_header, Net, MAX_HEADER_LEN};
 use grin_core::core::{hash::Hashed, BlockHeader};
 use sha2::{Digest, Sha256};
@@ -142,7 +142,7 @@ pub(super) fn load(
             .min(MAX_BATCH);
         let cached = if fresh { None } else { Chunk::open(&path).ok() };
         let accepted = if let Some((chunk, rows)) = cached.filter(|(_, rows)| rows.len() == take) {
-            match checked(&verified, &rows, clock_ms() / 1000, h, a) {
+            match checked(&verified, &rows, network_unix(), h, a) {
                 Ok(next) => Some((chunk, next, rows)),
                 Err(Failure("native_fork")) => return Err(Failure("native_fork")),
                 Err(_) => None,
@@ -166,7 +166,7 @@ pub(super) fn load(
                     continue;
                 };
                 received.truncate(take.saturating_sub(rows.len()));
-                match checked(&next, &received, clock_ms() / 1000, h, a) {
+                match checked(&next, &received, network_unix(), h, a) {
                     Ok(candidate) => {
                         next = candidate;
                         rows.extend(received);

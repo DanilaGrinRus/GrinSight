@@ -10437,8 +10437,8 @@ msgid "The clock of this device looks wrong"
 msgstr "El reloj de este dispositivo parece incorrecto"
 
 #. runtime
-msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
-msgstr "Ajusta la fecha, la hora y la zona horaria, o activa la hora automática. Hasta entonces, el monedero no puede confirmar la punta de la cadena."
+msgid "Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."
+msgstr "Ajusta la fecha, la hora y la zona horaria, o activa la hora automática. Mientras tanto, el monedero toma la hora de servidores independientes. Si responden muy pocos, no puede confirmar la punta de la cadena."
 
 #. runtime
 msgid "The network check does not start"

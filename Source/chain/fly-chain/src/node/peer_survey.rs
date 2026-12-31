@@ -127,7 +127,7 @@ impl Request {
                 None => return Answer::Unavailable,
             },
         };
-        match base.verified_work(headers, super::clock_ms() / 1000) {
+        match base.verified_work(headers, super::network_unix()) {
             Some(found) if found == total && headers.last() == Some(tip) => Answer::Unavailable,
             Some(found) if found > total => Answer::Ahead,
             Some(found) if found == total => Answer::Conflict,

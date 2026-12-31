@@ -10437,8 +10437,8 @@ msgid "The clock of this device looks wrong"
 msgstr "이 기기의 시계가 맞지 않는 것 같습니다"
 
 #. runtime
-msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
-msgstr "날짜, 시간, 시간대를 설정하거나 자동 시간을 켜세요. 그때까지 지갑은 체인의 최신 지점을 확인할 수 없습니다."
+msgid "Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."
+msgstr "날짜, 시간, 시간대를 설정하거나 자동 시간을 켜세요. 그동안 지갑은 독립된 서버의 시간을 사용합니다. 응답이 너무 적으면 체인의 최신 지점을 확인할 수 없습니다."
 
 #. runtime
 msgid "The network check does not start"

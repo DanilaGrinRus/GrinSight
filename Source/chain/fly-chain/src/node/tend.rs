@@ -347,7 +347,7 @@ impl Node {
     }
 
     pub(super) fn keep_house(&mut self, now: Instant) {
-        self.gpu_point.advance(&self.chain, clock_ms() / 1000);
+        self.gpu_point.advance(&self.chain, network_unix());
         self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
         self.tend_exchange(now);
         // A local queue overflow cancels the affected request without

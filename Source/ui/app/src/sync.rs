@@ -151,6 +151,8 @@ pub(crate) struct PeerDiscovery {
     pub resolving: bool,
     pub tor: bool,
     pub last_failure: Option<PeerFailure>,
+    /// The chain goes by the time of others: this device's clock is wrong.
+    pub clock_wrong: bool,
     pub addresses: Vec<String>,
 }
 
@@ -210,6 +212,7 @@ impl PeerDiscovery {
             connected, known, pending, addresses,
             resolving: resolving.as_bool().or_else(|| resolving.as_u64().map(|n| n > 0))?,
             tor: data.get("tor")?.as_bool()?,
+            clock_wrong: data.get("clock_wrong").and_then(serde_json::Value::as_bool).unwrap_or(false),
             last_failure: match data.get("last_failure").and_then(serde_json::Value::as_str) {
                 Some("dns") => Some(PeerFailure::Dns),
                 Some("timeout") => Some(PeerFailure::Timeout),
@@ -1386,7 +1389,7 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::ClockFar => (
             tr("The clock of this device looks wrong", "Часы этого устройства показывают неверное время"),
-            tr("Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip.", "Установите дату, время и часовой пояс или включите автоматическое время. До этого кошелёк не может подтвердить вершину цепи."),
+            tr("Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip.", "Установите дату, время и часовой пояс или включите автоматическое время. Пока кошелёк берёт время у независимых серверов. Если ответит слишком мало, он не сможет подтвердить вершину цепи."),
         ),
         Kind::TorSend => (
             tr("A payment did not reach the address over Tor", "Платёж не дошёл до адреса через Tor"),
@@ -1409,6 +1412,7 @@ impl Report for Facts {
             steps: self.sync_steps.as_ref().map(|steps| steps.marks).unwrap_or_default(),
             search: self.search.as_ref().map(|search| (search.state.clone(), search.next, search.pieces)),
             peers: self.peer_discovery.as_ref().map(|peers| (peers.connected, peers.tor)),
+            clock_wrong: self.peer_discovery.as_ref().is_some_and(|peers| peers.clock_wrong),
         }
     }
 }

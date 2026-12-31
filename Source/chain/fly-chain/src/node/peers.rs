@@ -326,7 +326,7 @@ impl Node {
             self.fork_probe = Some((from, probe));
         }
         let Some((_, probe)) = self.fork_probe.as_mut() else { return Ok(false) };
-        if !probe.extend(&self.chain, batch, unix_now()) {
+        if !probe.extend(&self.chain, batch, network_unix()) {
             self.fork_probe = None;
             return Ok(false);
         }
@@ -359,7 +359,7 @@ impl Node {
         let follow = self.follow.as_ref();
         let cursors = &mut self.cursor_history;
         let dir = &self.data_dir;
-        let offered = match self.chain.offer_before_switch(headers, unix_now(), |chain, shared, height| {
+        let offered = match self.chain.offer_before_switch(headers, network_unix(), |chain, shared, height| {
             cursors.before_switch(dir, chain, follow, shared, height)
         }) {
             Ok(offered) => offered,

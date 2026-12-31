@@ -10437,8 +10437,8 @@ msgid "The clock of this device looks wrong"
 msgstr "このデバイスの時計が正しくないようです"
 
 #. runtime
-msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
-msgstr "日付、時刻、タイムゾーンを設定するか、自動時刻をオンにしてください。それまでウォレットはチェーンの先端を確認できません。"
+msgid "Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."
+msgstr "日付、時刻、タイムゾーンを設定するか、自動時刻をオンにしてください。それまでウォレットは独立したサーバーの時刻を使います。応答が少なすぎると、チェーンの先端を確認できません。"
 
 #. runtime
 msgid "The network check does not start"

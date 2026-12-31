@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     files::{read_whole, store},
-    node::{clock_ms, Node},
+    node::{network_unix, Node},
 };
 use fly_chain_headers::{hash_bytes, Net};
 use grin_util::ToHex;
@@ -132,7 +132,7 @@ impl Node {
         let held = self.gpu_point.digests();
         if let News::File(offer, file) = self.exchange.client.tick(&self.route, now, force, held) {
             let described = Some((offer.height, offer.hash, offer.work));
-            let result = self.gpu_point.offer(&file, described, &self.chain, clock_ms() / 1000);
+            let result = self.gpu_point.offer(&file, described, &self.chain, network_unix());
             if let Err(NotTaken::Storage(error)) = &result {
                 fly_debug_log::dlog!(Chain, Info, "point from the source not stored: {}", error.kind());
             }
@@ -261,7 +261,7 @@ impl Node {
             "can_receive": self.chain.net() == Net::Main,
             "receive_from": sharing.client.source().map(Source::text),
             "receive_phase": sharing.client.phase,
-            "point": self.gpu_point.report(&self.chain, clock_ms() / 1000),
+            "point": self.gpu_point.report(&self.chain, network_unix()),
             "archive": self.kernel_status().archive_height,
             "tip": self.chain.tip().height,
             "ready": self.may_share(),

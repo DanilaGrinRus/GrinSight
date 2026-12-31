@@ -68,7 +68,7 @@ extension Say {
         case "disk_space":
             return (L("Not enough free disk space"), L("The chain check is paused and goes on by itself once space is freed. The wallet deletes nothing."))
         case "clock_far":
-            return (L("The clock of this device looks wrong"), L("Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."))
+            return (L("The clock of this device looks wrong"), L("Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."))
         case "tor_send":
             return (L("A payment did not reach the address over Tor"), L("The money stays reserved. Open “All payments”, show the payment's text and send it over Tor again or pass it by hand; or cancel the payment under “Waiting for you”."))
         default: return (L("A trouble this version does not know"), "")

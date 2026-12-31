@@ -33,7 +33,7 @@ pub use export::{CheckpointInfo, CheckpointKind};
 pub(crate) use package::pack_genesis_on;
 pub(crate) use waypoint::{archive_waypoint, mark_waypoint_matched, startup_waypoint};
 pub use package::{pack_checkpoint, pack_profile_checkpoint};
-use crate::node::unix_now as now;
+use crate::node::network_unix as now;
 use crate::node::{archive_height, SharedView, View};
 use crate::probe::Session;
 use fly_chain_headers::chain::{HeaderChain, Outcome, MAX_BATCH};
@@ -468,7 +468,8 @@ fn open_error(e: fly_chain_headers::chain::OpenError) -> io::Error {
 }
 
 fn offer_tail(chain: &mut HeaderChain, batch: &[BlockHeader]) -> io::Result<()> {
-    let result = chain.offer(batch, now())?;
+    // Verified before: this device's clock has no say in them any more.
+    let result = chain.offer(batch, u64::MAX)?;
     if result.bad.is_some()
         || result.held
         || !matches!(result.outcome, Outcome::Nothing | Outcome::Extended { .. })
@@ -1112,7 +1113,24 @@ pub(crate) fn prepare(
         }
         if ready.is_none() && !retry_immediately {
             pass.active(false);
-            pass.checking(&data, None, "waiting for a Grin peer with the next headers");
+            let mut note = "waiting for a Grin peer with the next headers";
+            // Headers from the future are more often a clock that is wrong.
+            if std::mem::take(&mut pass.future) && net != Net::Automated {
+                pass.checking(&data, None, "comparing this computer's clock with time servers");
+                match crate::independent::ask_once(route, stop) {
+                    Some(Ok(time)) => {
+                        crate::node::set_network_time(Some(time));
+                        if time.skew_ms != 0 {
+                            continue;
+                        }
+                    }
+                    Some(Err(fly_chain_tips::time::Unconfirmed::Clock)) => {
+                        note = "this computer's clock is far from the time of public nodes: check the clock";
+                    }
+                    _ => {}
+                }
+            }
+            pass.checking(&data, None, note);
             for _ in 0..retry.as_secs() {
                 if stop.load(Ordering::Relaxed) {
                     return Err(io::ErrorKind::Interrupted.into());

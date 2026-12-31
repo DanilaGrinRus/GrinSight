@@ -10437,8 +10437,8 @@ msgid "The clock of this device looks wrong"
 msgstr "Bu cihazın saati yanlış görünüyor"
 
 #. runtime
-msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
-msgstr "Tarihi, saati ve saat dilimini ayarlayın veya otomatik saati açın. O zamana kadar cüzdan zincir ucunu doğrulayamaz."
+msgid "Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."
+msgstr "Tarihi, saati ve saat dilimini ayarlayın veya otomatik saati açın. Bu sırada cüzdan saati bağımsız sunuculardan alır. Çok azı yanıt verirse zincir ucunu doğrulayamaz."
 
 #. runtime
 msgid "The network check does not start"

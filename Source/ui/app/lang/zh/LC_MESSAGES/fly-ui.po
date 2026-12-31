@@ -10437,8 +10437,8 @@ msgid "The clock of this device looks wrong"
 msgstr "此设备的时钟似乎不正确"
 
 #. runtime
-msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
-msgstr "请设置日期、时间和时区，或开启自动时间。在此之前，钱包无法确认链的顶端。"
+msgid "Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."
+msgstr "请设置日期、时间和时区，或开启自动时间。在此期间，钱包使用独立服务器的时间。如果响应的服务器太少，钱包无法确认链的顶端。"
 
 #. runtime
 msgid "The network check does not start"
