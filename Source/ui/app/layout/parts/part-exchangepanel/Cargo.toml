@@ -19,3 +19,4 @@ fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }
+fly-ui-part-trustchip = { path = "../part-trustchip" }

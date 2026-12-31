@@ -1,17 +1,16 @@
-//! The proofs the wallet's chain rests on: what can be saved of them, a set of
-//! public files brought back, and giving them out. Only the wallet checks a
-//! proof; here are the names of files, their sizes and what an answer says.
+//! The point the wallet's chain is compared with: saving it, bringing one, and
+//! giving it out. Only the wallet checks a proof; here are the name of the
+//! file, its size and what an answer says.
 
 use crate::calls::{flag, text, Answer};
 use crate::place::path;
-use fly_ui_rules::coverage::{Bundle, Coverage, Stage};
-use serde_json::{json, Map, Value};
+use fly_ui_rules::{coverage::Coverage, point::source};
+use serde_json::{json, Value};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
 
-const HEADERS: u64 = 1;
-const KERNELS: u64 = 2;
-const RANGES: u64 = 4;
+/// What the `.gszkr` format allows.
+const MAX_POINT: u64 = 3 * (3 << 20) + (128 << 10);
 /// A starting point this far below the checked chain slows every opening.
 const POINT_OLD: u64 = 30_000;
 
@@ -25,6 +24,7 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         "share" => share(args.get("answer").ok_or("bad_call")?).ok_or("unavailable"),
         // one address of this device and a port of its own, never "anywhere"
         "listen" => Ok(json!(endpoint(text(args, "text")?.trim()))),
+        "source" => Ok(json!(source(text(args, "text")?.trim()))),
         _ => Err("unknown_call"),
     }
 }
@@ -38,24 +38,34 @@ fn view(args: &Value) -> Value {
     let point = args.get("checkpoint").unwrap_or(&nothing);
     let coverage = Coverage::read(point);
     let height = number(point, "/height").filter(|height| {
-        *height > 0 && field(point, "/export_reason").is_empty() && field(point, "/export_kind") == "gspoint"
+        *height > 0 && field(point, "/export_reason").is_empty() && field(point, "/export_kind") == "gszkr"
             && field(point, "/gpu_point/state") == "current" && number(point, "/gpu_point/proof_height") == Some(*height)
     });
     let state = field(point, "/gpu_point/state");
-    let proof = number(point, "/gpu_point/proof_height").filter(|_| matches!(state, "current" | "advancing" | "rebasing" | "checking"));
+    let proof = number(point, "/gpu_point/proof_height").filter(|_| state == "current");
     let transfer = field(point, "/transfer/state");
     let own = matches!(field(point, "/origin"), "release" | "own");
     let waypoint = Some(field(point, "/waypoint")).filter(|word| matches!(*word, "waiting" | "matched" | "conflict"));
     json!({
-        "height": height,
-        "pair": height.zip(coverage.as_ref()).is_some_and(|(height, proofs)| proofs.legacy_export(height)),
-        "history": height.and(coverage.as_ref()).and_then(Coverage::history_export),
-        "ranges": height.is_some() && coverage.as_ref().is_some_and(Coverage::range_export),
-        "proof": proof, "matched": proof.is_some() && state != "checking",
+        "height": height.filter(|height| coverage.as_ref().and_then(Coverage::point_export) == Some(*height)),
+        "proof": proof, "waits": waits(state), "waits_height": number(point, "/gpu_point/waiting_height"),
         "waypoint": waypoint, "waypoint_height": waypoint.and_then(|_| number(point, "/waypoint_height")),
         "can_decline": matches!(transfer, "preparing" | "retry"), "can_retry": transfer == "retry",
         "retired": Some(field(point, "/retired_points")).filter(|path| !path.is_empty()),
         "old": gap(args.get("status").unwrap_or(&nothing)).filter(|gap| own && *gap > POINT_OLD),
+    })
+}
+
+/// What keeps the point from being in use, by the codes a chosen file has too.
+fn waits(state: &str) -> Option<&'static str> {
+    Some(match state {
+        "missing" => "missing",
+        "catching_up" => "waiting_headers",
+        "awaiting_overlap" => "below_start",
+        "ahead_of_clock" => "ahead_of_clock",
+        "other_branch" => "other_branch",
+        "error" => "error",
+        _ => return None,
     })
 }
 
@@ -69,111 +79,55 @@ fn gap(status: &Value) -> Option<u64> {
     after("headers verified to ")?.checked_sub(after("starting point (")?)
 }
 
-struct Selection { height: u64, testnet: bool, history: bool, files: u64 }
-
-impl Selection {
-    fn read(args: &Value) -> Result<Self, &'static str> {
-        let files = args.get("files").and_then(Value::as_u64).filter(|files| (1..=7).contains(files)).ok_or("bad_call")?;
-        let height = args.get("height").and_then(Value::as_u64).filter(|height| *height > 0).ok_or("bad_call")?;
-        let testnet = match text(args, "network")? { "main" => false, "test" => true, _ => return Err("bad_call") };
-        let history = flag(args, "history") && files != HEADERS;
-        if testnet && history { return Err("bad_call"); }
-        Ok(Self { height, testnet, history, files })
-    }
-    fn kind(&self) -> &'static str { if self.files == HEADERS { "gspoint" } else if self.history { "gspair51" } else { "gspair" } }
-    fn both(&self) -> bool { self.history && self.files & KERNELS != 0 }
-    fn stem(&self) -> String { format!("GrinSight-{}-{}", if self.testnet { "Testnet" } else { "Mainnet" }, self.height) }
-
-    /// The files of one verified snapshot, and which of them were asked for.
-    fn parts(&self) -> Vec<(&'static str, &'static str, bool)> {
-        let kernels = self.files & KERNELS != 0;
-        let mut parts = vec![("file_path", "gsz", self.files & HEADERS != 0)];
-        match self.kind() {
-            "gspair" => parts.push(("kernel_path", "gskpoint", kernels)),
-            "gspair51" => parts.push(("kernel_path", "gsk51", kernels)),
-            _ => {}
-        }
-        if self.both() { parts.push(("m5_path", "gskpoint", true)); }
-        if self.files & RANGES != 0 { parts.push(("range_path", "gsrpoint", true)); }
-        parts
-    }
+fn height(args: &Value) -> Result<u64, &'static str> {
+    args.get("height").and_then(Value::as_u64).filter(|height| *height > 0).ok_or("bad_call")
 }
+fn stem(height: u64) -> String { format!("GrinSight-Mainnet-{height}") }
 
 /// A new folder inside `folder`, and what to ask the wallet to write into it.
 fn export(args: &Value) -> Answer {
-    let selection = Selection::read(args)?;
-    let folder = tempfile::Builder::new().prefix(&format!("{}-", selection.stem())).tempdir_in(path(args, "folder")?).map_err(|_| "folder")?;
-    let mut request = Map::from_iter([("expected_height".into(), json!(selection.height)), ("expected_kind".into(), json!(selection.kind()))]);
-    for (key, ending, _) in selection.parts() {
-        let file = folder.path().join(format!("{}.{ending}", selection.stem()));
-        request.insert(key.into(), json!(file.to_str().ok_or("folder")?));
-    }
+    let height = height(args)?;
+    let folder = tempfile::Builder::new().prefix(&format!("{}-", stem(height))).tempdir_in(path(args, "folder")?).map_err(|_| "folder")?;
+    let file = folder.path().join(format!("{}.gszkr", stem(height)));
+    let request = json!({ "file_path": file.to_str().ok_or("folder")?, "expected_height": height });
     Ok(json!({ "folder": folder.keep(), "request": request }))
 }
 
-/// `answer`: what the wallet said, null for a refusal. A partial or a wrong
-/// export leaves nothing behind.
+/// `answer`: what the wallet said, null for a refusal. A wrong export leaves
+/// nothing behind.
 fn exported(args: &Value) -> Answer {
-    let selection = Selection::read(args)?;
+    let height = height(args)?;
     let folder = path(args, "folder")?;
-    let named = folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(&format!("{}-", selection.stem())));
+    let named = folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(&format!("{}-", stem(height))));
     if !named { return Err("bad_call"); }
-    let files: Vec<(PathBuf, &str, bool)> = selection.parts().into_iter()
-        .map(|(_, ending, wanted)| (folder.join(format!("{}.{ending}", selection.stem())), ending, wanted)).collect();
+    let file = folder.join(format!("{}.gszkr", stem(height)));
     let said = args.get("answer").unwrap_or(&Value::Null);
-    let whole = flag(said, "exported") && field(said, "/kind") == selection.kind() && number(said, "/height") == Some(selection.height)
-        && (!selection.both() || flag(said, "m5_exported")) && (selection.files & RANGES == 0 || flag(said, "range_exported"))
-        && files.iter().all(|(file, ending, _)| fits(file, ending));
-    let kept = whole && files.iter().filter(|(_, _, wanted)| !wanted).all(|(file, ..)| std::fs::remove_file(file).is_ok());
-    if kept { return Ok(json!(folder)); }
-    for (file, ..) in &files { let _ = std::fs::remove_file(file); }
+    if flag(said, "exported") && field(said, "/kind") == "gszkr" && number(said, "/height") == Some(height) && fits(&file) {
+        return Ok(json!(folder));
+    }
+    let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_dir(&folder);
     Err("not_exported")
 }
 
-/// The most a public file of a proof may hold.
-fn max_bytes(ending: &str) -> Option<u64> {
-    match ending {
-        "gsz" => Some(2_163_106),
-        "gskpoint" => Some(2_099_471),
-        "gsk51" => Some(20 + 488 + 2 * 2_097_152),
-        "gsrpoint" => Some(16 + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20)),
-        _ => None,
-    }
+fn fits(file: &Path) -> bool {
+    file.is_absolute() && !file.components().any(|part| part == Component::ParentDir)
+        && file.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("gszkr"))
+        && file.symlink_metadata().is_ok_and(|meta| meta.is_file() && (1..=MAX_POINT).contains(&meta.len()))
 }
 
-fn is(file: &Path, ending: &str) -> bool { file.extension().is_some_and(|actual| actual.eq_ignore_ascii_case(ending)) }
-
-fn fits(file: &Path, ending: &str) -> bool {
-    file.is_absolute() && !file.components().any(|part| part == Component::ParentDir) && is(file, ending)
-        && max_bytes(ending).is_some_and(|max| file.symlink_metadata().is_ok_and(|meta| meta.is_file() && (1..=max).contains(&meta.len())))
-}
-
-/// `files`: one file of a complete set, whose others lie beside it, or the two
-/// of a pair. Gives the request for the wallet, which alone checks them.
+/// The request for the wallet, which alone checks the file.
 fn candidate(args: &Value) -> Answer {
-    let files: Vec<PathBuf> = args.get("files").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect();
-    if flag(args, "bundle") {
-        let [one] = files.as_slice() else { return Err("incomplete") };
-        let part = |ending: &str| Some(one.with_extension(ending)).filter(|file| fits(file, ending));
-        if !["gsz", "gsk51", "gskpoint", "gsrpoint"].iter().any(|ending| is(one, ending)) { return Err("incomplete"); }
-        let (Some(headers), Some(history), Some(kernels), Some(ranges)) = (part("gsz"), part("gsk51"), part("gskpoint"), part("gsrpoint")) else { return Err("incomplete") };
-        return Ok(json!({ "file_path": headers, "kernel_path": history, "expected_kind": "gspair51", "m5_path": kernels, "range_path": ranges }));
-    }
-    let find = |ending: &str| files.iter().find(|file| fits(file, ending));
-    match (files.len(), find("gsz"), find("gsk51")) {
-        (2, Some(headers), Some(history)) => Ok(json!({ "file_path": headers, "kernel_path": history, "expected_kind": "gspair51" })),
-        _ => Err("pair"),
-    }
+    let file = PathBuf::from(text(args, "file")?);
+    if fits(&file) { Ok(json!({ "file_path": file })) } else { Err("file") }
 }
 
-/// The block of the set the wallet took. Anything less than the whole answer
-/// is not a yes.
+/// What became of the file the wallet took. Anything else is not a yes.
 fn imported(args: &Value) -> Answer {
     let said = args.get("answer").ok_or("bad_call")?;
-    let whole = flag(said, "imported") && field(said, "/kind") == "gspair51" && flag(said, "bundle_imported") == flag(args, "bundle")
-        && field(said, "/hash").len() == 64 && field(said, "/hash").bytes().all(|b| b.is_ascii_hexdigit());
-    number(said, "/height").filter(|height| whole && *height > 0).map(|height| json!(height)).ok_or("unconfirmed")
+    let state = field(said, "/state");
+    if !flag(said, "imported") || !matches!(state, "in_force" | "waiting_headers" | "ahead_of_clock" | "below_start") { return Err("unconfirmed"); }
+    Ok(json!({ "state": state, "height": number(said, "/height") }))
 }
 
 fn endpoint(raw: &str) -> bool {
@@ -182,61 +136,32 @@ fn endpoint(raw: &str) -> bool {
     addr.port() >= 1024 && !raw.contains('%') && !ip.is_unspecified() && !ip.is_multicast() && !matches!(ip, IpAddr::V4(v) if v.is_broadcast())
 }
 
-/// Why the range proof is not in use, by a code of this window. Nothing the
-/// worker or a source wrote is shown.
-fn range_issue(reason: &str, detail: &str) -> Option<&'static str> {
-    Some(match reason {
-        "" => return None,
-        "m6_missing" => "missing", "m6_network" => "network", "m6_timeout" => "timeout", "m6_storage" => "storage",
-        "m6_rejected" => match detail {
-            "m6_branch" | "m6_header_roots" | "m6_bitmap" => "chain",
-            "m6_before_archive" => "before_archive",
-            "m6_bitmap_unavailable" => "bitmap",
-            "m6_waiting_blocks" | "m6_headers" | "m6_unavailable" => "retry",
-            _ => "failed",
-        },
-        _ => "unknown",
-    })
-}
+const PHASES: &[&str] = &["idle", "sharing", "sharing_waits", "lan_live", "lan_expired", "lan_failed", "network", "configuration", "point_source", "storage"];
+const CALM: &[&str] = &["idle", "sharing", "sharing_waits", "lan_live", "lan_expired"];
+const NEWS: &[&str] = &["asking", "checking", "broken", "home_over_tor", "held", "nothing_new", "refused", "taken", "in_force", "waiting_headers", "ahead_of_clock", "below_start",
+    "point_retired", "point_unbalanced", "point_refused", "point_described", "point_other_branch", "point_not_better", "point_storage"];
 
-const PHASES: &[&str] = &["lan_failed", "lan_expired", "lan_live", "history_unavailable", "m6_waiting", "m6_applied", "m6_rejected", "idle", "search", "received", "verified",
-    "linked", "applied", "clock", "storage", "wrong_network", "program", "framing", "digest", "metadata", "boundary", "proof_m3", "proof_m5", "proof_m51", "history_required",
-    "proof_m6", "m6_invalid", "verification", "incomplete", "proof", "invalid", "no_source", "old", "conflict", "import", "network", "configuration", "busy"];
-const CALM: &[&str] = &["lan_expired", "lan_live", "m6_waiting", "m6_applied", "idle", "search", "received", "verified", "linked", "applied", "old", "import"];
+fn known(code: &str, all: &'static [&'static str]) -> &'static str { all.iter().copied().find(|one| *one == code).unwrap_or("unknown") }
 
-fn known(code: &str) -> &str { if PHASES.contains(&code) { code } else { "unknown" } }
-
-/// The state of giving the public proofs out.
+/// The state of giving the point out and of asking a source for newer ones.
+/// Nothing the worker or a source wrote is shown, only known codes.
 fn share(data: &Value) -> Option<Value> {
     let (main, tor, serving) = (data.get("main")?.as_bool()?, data.get("tor")?.as_bool()?, data.get("serving")?.as_bool()?);
-    let phase = known(data.get("phase")?.as_str()?);
+    let phase = known(data.get("phase")?.as_str()?, PHASES);
     let mode = match data.get("mode")?.as_str()? { "local" => "local", "share" => "share", "lan" => "lan", _ => return None };
     let count = |key: &str| data.get(key).and_then(Value::as_u64);
-    let issue = range_issue(field(data, "/m6_reason"), field(data, "/m6_detail"));
-    let bundle = Bundle::read(data);
-    let stage = bundle.as_ref().map(|set| match set.stage {
-        Stage::Received => "received", Stage::Verified => "verified", Stage::Waiting => "waiting", Stage::Applied => "applied", Stage::Rejected => "rejected",
-    });
-    let why = bundle.as_ref().map(|set| match set.reason.as_str() {
-        "" => "",
-        known @ ("m6_before_archive" | "m6_bitmap_unavailable" | "m6_bitmap" | "m6_branch" | "m6_header_roots" | "m6_headers" | "m6_waiting_blocks" | "m6_unavailable"
-            | "m6_storage" | "conflict" | "history_unavailable" | "storage" | "history_required" | "metadata" | "proof_m3" | "proof_m5" | "proof_m51" | "proof_m6") => known,
-        "m6_invalid" | "m6_rejected" => "proof_m6",
-        _ => "other",
-    }.to_owned());
     // the address of this device on its own network, and nothing else
     let lan = field(data, "/lan_address").parse::<SocketAddr>().ok()
         .filter(|addr| matches!(addr.ip(), IpAddr::V4(ip) if ip.is_private()) && addr.port() >= 1024).map(|addr| addr.to_string());
-    let needed = count("kernel_history_needed").filter(|height| *height > 0);
+    let from = Some(field(data, "/receive_from")).filter(|from| source(from));
     Some(json!({
-        "main": main, "tor": tor, "serving": serving, "mode": mode, "phase": phase, "issue": issue,
-        "bundle": stage, "bundle_why": why, "bundle_height": bundle.as_ref().and_then(Bundle::active_height), "needed": needed,
-        "warns": issue.is_some() || needed.is_some() || stage == Some("rejected") || !CALM.contains(&phase),
-        "can_lan": !tor && main && flag(data, "can_lan"), "can_share": !tor && flag(data, "can_share"), "lan": lan, "shares_ranges": serving && flag(data, "sharing_m6"),
-        "candidate": count("candidate"), "source": match field(data, "/source") { "local" => "local", "peer" => "peer", _ => "" },
-        "height": count("height"), "history": count("kernel_history_height"), "ranges": count("m6_height"), "archive": count("archive"), "tip": count("tip"),
+        "main": main, "tor": tor, "serving": serving, "mode": mode, "phase": phase, "warns": !CALM.contains(&phase),
+        "can_lan": !tor && main && flag(data, "can_lan"), "can_share": !tor && flag(data, "can_share"), "lan": lan,
+        "can_receive": main && flag(data, "can_receive"), "from": from, "news": from.map(|_| known(field(data, "/receive_phase"), NEWS)),
+        "height": count("height"), "waits": waits(field(data, "/point/state")), "waits_height": number(data, "/point/waiting_height"),
+        "archive": count("archive"), "tip": count("tip"),
         "hash": Some(field(data, "/hash")).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())),
-        "checked": count("checked").filter(|at| *at > 0), "received": count("received"), "sent": count("sent"),
+        "received": count("received"), "sent": count("sent"),
     }))
 }
 
@@ -249,59 +174,80 @@ mod tests {
     #[test]
     fn an_export_is_whole_or_gone() -> Res {
         let root = tempfile::tempdir()?;
-        let asked = json!({ "height": 7, "network": "main", "history": true, "files": 3, "folder": root.path() });
+        let asked = json!({ "height": 7, "folder": root.path() });
         let run = |answer: Value, write: bool| -> Result<(PathBuf, Answer), Box<dyn std::error::Error>> {
             let plan = ask("point.export", asked.clone())?;
-            assert_eq!((&plan["request"]["expected_kind"], plan["request"].get("range_path")), (&json!("gspair51"), None));
-            for key in ["file_path", "kernel_path", "m5_path"] {
-                if write { std::fs::write(plan["request"][key].as_str().ok_or("path")?, b"x")?; }
-            }
+            assert_eq!(plan["request"]["expected_height"], json!(7));
+            if write { std::fs::write(plan["request"]["file_path"].as_str().ok_or("path")?, b"x")?; }
             let folder = PathBuf::from(plan["folder"].as_str().ok_or("folder")?);
             let mut done = asked.clone();
             done["folder"] = plan["folder"].clone();
             done["answer"] = answer;
             Ok((folder, ask("point.exported", done)))
         };
-        let whole = json!({ "exported": true, "kind": "gspair51", "height": 7, "m5_exported": true });
+        let whole = json!({ "exported": true, "kind": "gszkr", "height": 7 });
         let (folder, kept) = run(whole.clone(), true)?;
-        assert!(kept.is_ok() && folder.join("GrinSight-Mainnet-7.gskpoint").is_file());
+        assert!(kept.is_ok() && folder.join("GrinSight-Mainnet-7.gszkr").is_file());
         for (answer, write) in [(Value::Null, true), (whole.clone(), false), (json!({ "exported": true, "kind": "gspoint", "height": 7 }), true)] {
             let (folder, kept) = run(answer, write)?;
             assert!(kept == Err("not_exported") && !folder.exists(), "nothing half done stays");
         }
-        assert_eq!(ask("point.exported", json!({ "height": 7, "network": "main", "files": 1, "folder": root.path(), "answer": whole })), Err("bad_call"), "only its own folder");
+        assert_eq!(ask("point.exported", json!({ "height": 7, "folder": root.path(), "answer": whole })), Err("bad_call"), "only its own folder");
         Ok(())
     }
 
     #[test]
-    fn a_set_is_four_files_of_one_name() -> Res {
+    fn a_point_is_one_file_and_only_a_known_answer_takes_it() -> Res {
         let root = tempfile::tempdir()?;
-        let file = |ending: &str| root.path().join(format!("a.{ending}"));
-        for ending in ["gsz", "gsk51", "gskpoint"] { std::fs::write(file(ending), b"x")?; }
-        assert_eq!(ask("point.candidate", json!({ "bundle": true, "files": [file("gsz")] })), Err("incomplete"));
-        std::fs::write(file("gsrpoint"), b"x")?;
-        assert_eq!(ask("point.candidate", json!({ "bundle": true, "files": [file("gskpoint")] }))?["range_path"], json!(file("gsrpoint")));
-        assert_eq!(ask("point.candidate", json!({ "files": [file("gsk51"), file("gsz")] }))?["file_path"], json!(file("gsz")));
-        assert_eq!(ask("point.candidate", json!({ "files": [file("gsz"), file("gsz")] })), Err("pair"));
-        let said = json!({ "imported": true, "kind": "gspair51", "bundle_imported": true, "height": 7, "hash": "ab".repeat(32) });
-        assert_eq!(ask("point.imported", json!({ "bundle": true, "answer": said })), Ok(json!(7)));
-        assert_eq!(ask("point.imported", json!({ "bundle": false, "answer": said })), Err("unconfirmed"));
+        let file = root.path().join("base.gszkr");
+        let choose = |file: &Path| ask("point.candidate", json!({ "file": file }));
+        assert_eq!(choose(&file), Err("file"));
+        std::fs::write(&file, b"x")?;
+        assert_eq!(choose(&file), Ok(json!({ "file_path": file })));
+        let old = root.path().join("a.gsz");
+        std::fs::write(&old, b"x")?;
+        assert_eq!(choose(&old), Err("file"));
+        let take = |answer: Value| ask("point.imported", json!({ "answer": answer }));
+        assert_eq!(take(json!({ "imported": true, "state": "in_force", "height": 7 })), Ok(json!({ "state": "in_force", "height": 7 })));
+        for bad in [json!({ "imported": true }), json!({ "imported": false, "state": "in_force" }), json!({ "imported": true, "state": "/home/me" })] {
+            assert_eq!(take(bad), Err("unconfirmed"));
+        }
         Ok(())
     }
 
     #[test]
     fn a_worker_word_never_reaches_the_window() {
         let state = |more: Value| {
-            let mut data = json!({ "main": true, "tor": false, "serving": true, "mode": "lan", "phase": "/home/me/secret", "can_share": true, "can_lan": true });
+            let mut data = json!({ "main": true, "tor": false, "serving": true, "mode": "lan", "phase": "/home/me/secret", "can_share": true, "can_lan": true, "can_receive": true });
             if let (Some(data), Some(more)) = (data.as_object_mut(), more.as_object()) { data.extend(more.clone()); }
             ask("point.share", json!({ "answer": data })).unwrap_or(Value::Null)
         };
-        let odd = state(json!({ "m6_reason": "private.example", "lan_address": "8.8.8.8:3000", "bundle_status": "waiting", "bundle_reason": "private.example" }));
-        assert_eq!((&odd["phase"], &odd["issue"], &odd["lan"], &odd["bundle_why"]), (&json!("unknown"), &json!("unknown"), &Value::Null, &json!("other")));
-        assert_eq!(state(json!({ "tor": true, "lan_address": "192.168.1.5:3000" }))["can_share"], json!(false));
+        let odd = state(json!({ "receive_from": "127.0.0.1:3000", "receive_phase": "private.example", "lan_address": "8.8.8.8:3000", "point": { "state": "private.example" } }));
+        assert_eq!((&odd["phase"], &odd["news"], &odd["lan"], &odd["waits"]), (&json!("unknown"), &json!("unknown"), &Value::Null, &Value::Null));
+        let outside = state(json!({ "receive_from": "points.example.org:3000", "receive_phase": "asking" }));
+        assert_eq!((&outside["from"], &outside["news"]), (&json!("points.example.org:3000"), &json!("asking")));
+        assert_eq!(state(json!({ "receive_from": "/home/me", "receive_phase": "asking" }))["news"], Value::Null);
+        let tor = state(json!({ "tor": true, "lan_address": "192.168.1.5:3000" }));
+        assert_eq!((&tor["can_share"], &tor["can_receive"]), (&json!(false), &json!(true)));
         assert_eq!(ask("point.share", json!({ "answer": { "main": true } })), Err("unavailable"));
         let open = |text: &str| ask("point.listen", json!({ "text": text }));
         assert_eq!((open("192.168.1.5:30444"), open("0.0.0.0:30444"), open("192.168.1.5:80")), (Ok(json!(true)), Ok(json!(false)), Ok(json!(false))));
+        let from = |text: &str| ask("point.source", json!({ "text": text }));
+        assert_eq!((from("192.168.1.5:30444"), from(" 8.8.8.8:30444 "), from("127.0.0.1:80")), (Ok(json!(true)), Ok(json!(true)), Ok(json!(false))));
+    }
+
+    #[test]
+    fn a_point_can_be_saved_only_in_use_and_in_balance() {
+        let hash = "ab".repeat(32);
+        let mut point = json!({ "height": 90, "export_kind": "gszkr", "gpu_point": { "state": "current", "proof_height": 90, "pair_height": 90, "pair_required": true,
+            "selected_height": 100, "m5": { "phase": "ready", "required": true, "height": 90, "verified_height": 100, "kernels": 5, "sum_height": 100,
+            "carried_excess_height": 100, "sum_status": "verified", "sum_hash": hash, "selected_hash": hash } } });
+        let see = |point: &Value| ask("point.view", json!({ "checkpoint": point })).unwrap_or(Value::Null);
+        assert_eq!((&see(&point)["height"], &see(&point)["waits"]), (&json!(90), &Value::Null));
+        point["gpu_point"]["m5"]["sum_status"] = json!("waiting");
+        assert_eq!((&see(&point)["height"], &see(&point)["proof"]), (&Value::Null, &json!(90)));
+        point["gpu_point"] = json!({ "state": "catching_up", "waiting_height": 90 });
+        assert_eq!((&see(&point)["proof"], &see(&point)["waits"], &see(&point)["waits_height"]), (&Value::Null, &json!("waiting_headers"), &json!(90)));
     }
 
     #[test]

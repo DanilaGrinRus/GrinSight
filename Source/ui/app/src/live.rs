@@ -20,7 +20,7 @@ use fly_ui_rules::payment::{confirmations, hidden, op_time, to_self, FoundRow, F
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +33,8 @@ pub(crate) mod address_book;
 mod connection;
 
 pub(crate) use connection::release_recipe;
+#[cfg(not(target_os = "android"))]
+pub(crate) fn show_file(file: &std::path::Path) -> bool { checkpoint::show_file(file) }
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
@@ -50,6 +52,8 @@ mod tor_status;
 use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 #[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
+#[cfg(any(test, feature = "qa-tools"))]
+pub(crate) use marketplace::sweep_shown;
 mod other_coins;
 mod table;
 pub(crate) mod miner;
@@ -82,6 +86,8 @@ mod chat;
 mod sheets;
 mod more;
 mod password_change;
+mod copies;
+pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
@@ -92,6 +98,8 @@ mod command_bar;
 mod new_wallet;
 mod groups;
 mod chat_requests;
+mod meet;
+mod words_first;
 mod notices;
 pub(crate) use self::messages::*;
 use self::view::*;
@@ -167,7 +175,7 @@ enum OpRef {
     Reply(String),
     /// A payment this wallet signed: its final text is kept (K191).
     /// `waiting`: signed and not in a block yet.
-    Signed { op: String, waiting: bool },
+    Signed { op: String, waiting: bool, stopped: bool },
     /// An unconfirmed incoming payment or request. A saved reply or local
     /// invoice can be displayed again.
     Waiting { slate: String, reply: bool, invoice: bool },
@@ -251,6 +259,8 @@ enum Wait {
     Unsent(String),
     /// Somebody's signed card, or the answer to the owner's own.
     Card { id: String, reply: bool, name: String },
+    /// Several people came by a link made for one.
+    Doubt { id: String, names: String },
     /// Blocks since the active starting point.
     Point(u64),
     /// User confirmation for a larger historical kernel download (O90).
@@ -328,6 +338,8 @@ struct OutRow {
     main_account: Option<bool>,
     /// Index n of the standard path m/0/0/n.
     key_index: Option<u32>,
+    /// It was spent before and is on the chain again.
+    returned: bool,
 }
 
 /// What holds an output back from being spent, in words (O51); nothing
@@ -465,6 +477,15 @@ fn resend_params(op: &str, direct: bool) -> Value {
     }
 }
 
+/// The same for a payment the wallet had stopped, after the owner was warned.
+fn send_again_params(op: &str, direct: bool) -> Value {
+    let mut params = resend_params(op, direct);
+    if let Some(params) = params.as_object_mut() {
+        params.insert("again".into(), json!(true));
+    }
+    params
+}
+
 /// What the wallet is asked to let a payment go: an ordinary cancel, or -
 /// for a payment locked after a rollback, and only after the user was told
 /// what that means - the release of its reserve.
@@ -524,17 +545,21 @@ struct Flow {
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
     retired_point_ack: Option<String>,
-    /// The words of a wallet just made, until the user typed three back.
-    phrase: Zeroizing<String>,
-    backup_password: Zeroizing<String>,
-    ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
     moved: std::collections::BTreeSet<String>,
     reach: HashMap<String, channel_health::Reach>,
+    /// How far the wallet knows each contact; none is said where it does not.
+    levels: HashMap<String, i32>,
+    /// The contacts whose payments are answered without the owner.
+    automatic: HashSet<String>,
+    /// When the code on the screen ends.
+    meet_until: Option<std::time::SystemTime>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
+    /// The payment whose cancelling or declining was asked for once.
+    wait_asked: Option<(String, Instant)>,
     incoming: Vec<Incoming>,
     my_address: String,
     send: Option<SendFlow>,
@@ -558,8 +583,11 @@ struct Flow {
     card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
     /// Signed cards and replies that wait for the owner: id, a reply, the name on the card.
     introductions: Vec<(String, bool, String)>,
+    /// Which of the asked links the window waits for.
+    meet: u32,
+    /// Links made for one that several people came by.
+    doubts: Vec<meet::Doubt>,
     card_v2_selected: Option<(String, bool)>,
-    card_v2_own: Option<Zeroizing<String>>,
     card_v2_merge: Option<Zeroizing<String>>,
     card_v2_relays: Vec<String>,
     card_v2_tool: Option<Arc<()>>,
@@ -657,6 +685,8 @@ struct Flow {
     sheet_turn: u64,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
+    /// The wallet stopped that payment: whether the owner was warned yet.
+    resend_again: Option<bool>,
     contact_payments: contact_payment::Attempts,
     contact_cards: Vec<crate::ui::ContactPayment>,
     expired_contacts: std::collections::BTreeMap<String, (String, u64)>,
@@ -687,7 +717,7 @@ thread_local! {
     static SESSION: RefCell<Arc<()>> = RefCell::new(Arc::new(()));
     #[cfg(target_os = "android")]
     static ANDROID_WINDOW: RefCell<Option<slint::Weak<App>>> = const { RefCell::new(None) };
-    #[cfg(target_os = "android")]
+    /// The window is left and the wallet stays open behind it.
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -750,31 +780,33 @@ pub(super) fn suspend_android_window() {
         // Do not let an unlock already queued on a worker open in the background.
         Suspend::CancelOpening => app.invoke_cancel_opening(),
         Suspend::CloseSetup => close_setup(&app),
-        Suspend::Leave => SUSPENDING.with(|flag| {
-            flag.set(true);
-            app.invoke_leave();
-            flag.set(false);
-        }),
+        Suspend::Leave => leave_suspended(&app),
     }
 }
 
-/// What the loss of the screen does to the window (Android).
-#[cfg(any(target_os = "android", test))]
+/// Leaves the window as "Lock" does, but the wallet goes on working.
+fn leave_suspended(app: &App) {
+    SUSPENDING.with(|flag| flag.set(true));
+    app.invoke_leave();
+    SUSPENDING.with(|flag| flag.set(false));
+}
+
+/// What the loss of the screen does to the window (Android). Elsewhere it tells
+/// whether there is an open wallet to lock (`idle_lock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Suspend {
     /// The page of the password with nothing under way.
     Nothing,
     /// An unlock is queued: it must not open the wallet unseen.
     CancelOpening,
-    /// Making or restoring a wallet: the page is closed, its words and
-    /// passwords are wiped.
+    /// Making or restoring a wallet: the page is closed, and what was typed
+    /// on it goes with it.
     CloseSetup,
     /// Everything else: the whole session is let go and the wallet locked.
     Leave,
 }
 
 /// Decides by the page alone, so that it can be checked off a device.
-#[cfg(any(target_os = "android", test))]
 fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_empty: bool) -> Suspend {
     if opening_loading {
         return Suspend::Leave;
@@ -788,16 +820,13 @@ fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_
 }
 
 /// The pages of a new wallet and of restoring one, closed as «Back» closes
-/// them: the words, the password kept for them and what was typed are gone.
-/// A wallet already made keeps waiting for its words to be confirmed: its
-/// password shows them again (`host.profile.resume_backup`).
+/// them: what was typed is gone. A wallet already made opens with its password,
+/// and its words are asked for at the first "Receive".
 #[cfg(any(target_os = "android", all(test, feature = "layout-audit")))]
 fn close_setup(app: &App) {
-    wallet_open::wipe_words(app);
     // a restore under way still reads its file and lets it go at its end
     if !app.get_busy() { transfer_file::forget_copy(app); }
     app.set_flow_error(SharedString::new());
-    app.set_create_step(0);
     app.set_page(0);
 }
 
@@ -884,6 +913,8 @@ fn end_session(app: Option<&App>) {
         app.global::<crate::ui::Settings>().set_place_error(SharedString::new());
         groups::forget(app);
         chat_requests::forget(app);
+        meet::forget(app);
+        words_first::locked(app);
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
@@ -1068,7 +1099,8 @@ fn send_words(state: SendState) -> &'static str {
         SendState::Signed => tr("going to the network", "уходит в сеть"),
         SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
             tr("in a block", "в блоке"),
-        SendState::Contested => tr("contested — check it", "спорный — проверьте"),
+        SendState::Contested => tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно."),
+        SendState::Stopped => tr("not sent by itself — decide what to do with it", "сам не отправится — решите, что с ним делать"),
         SendState::Failed => tr("failed", "не прошёл"),
         SendState::Interrupted => interrupted_signing(),
         SendState::SessionEnded => tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."),
@@ -1298,6 +1330,7 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
     apart::close_keys(&keys);
     if with(|f| f.chat.as_ref().is_some_and(|open| keys.contains(open))) {
         with(|f| f.chat = None);
+        glaux::conversation_changed(app);
         app.set_chat_key(SharedString::new());
         app.set_chat_index(-1);
         app.set_chat_lines(model(Vec::new()));
@@ -1377,7 +1410,7 @@ fn outgoing_action(row: &SendRow) -> OpRef {
     }
     if row.signed {
         let waiting = row.state == "finalized" && row.kernel_height.is_none() && row.replaced_by.is_none();
-        return OpRef::Signed { op: row.op.clone(), waiting };
+        return OpRef::Signed { op: row.op.clone(), waiting, stopped: row.state == "stopped" };
     }
     OpRef::None
 }
@@ -1494,7 +1527,11 @@ fn show_outputs(app: &App) {
             .map(|o| crate::ui::OutLine {
                 amount: amount(o.value).into(),
                 block: crate::sync::spaced(o.height).into(),
-                state: out_state(&o.state).into(),
+                state: match (o.returned, o.state.as_str()) {
+                    (false, state) => out_state(state).into(),
+                    (true, "spendable") => tr("came back after it was spent", "вернулась после траты").into(),
+                    (true, state) => format!("{} · {}", out_state(state), tr("came back after it was spent", "вернулась после траты")).into(),
+                },
                 free: o.state == "spendable",
                 held: o.state == "reserved",
                 kept: o.kept,
@@ -1790,9 +1827,24 @@ fn install_rest(app: &App) {
         let Some(wait) = usize::try_from(index).ok().and_then(|i| with(|f| f.waits.get(i).cloned())) else { return };
         app.set_sheet_error(SharedString::new());
         app.set_wait_note(SharedString::new());
+        // What cannot be taken back is asked for twice, and both times for the
+        // same payment: the list can move between two looks at it.
+        let final_step = match (&wait, yes) {
+            (Wait::Reply(op), false) | (Wait::Sent(op), _) => Some(op.clone()),
+            (Wait::Incoming(inc), false) => Some(inc.id.clone()),
+            _ => None,
+        };
+        // a press of long ago is no first press
+        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(id, _)| id);
+        if final_step.is_some() && asked != final_step {
+            with(|f| f.wait_asked = final_step.map(|id| (id, Instant::now())));
+            app.set_wait_note(tr("Press the same button once more to do it.", "Нажмите ту же кнопку ещё раз, чтобы это сделать.").into());
+            return;
+        }
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
             (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
+            (Wait::Doubt { id, .. }, _) => meet::ask(&app, &id),
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
                 let Some(client) = client() else { return };
@@ -1804,7 +1856,7 @@ fn install_rest(app: &App) {
                 });
             }
             (Wait::KernelHistory { .. }, false) => {}
-            (Wait::Unsent(op), _) => show_signed(&app, op, true),
+            (Wait::Unsent(op), _) => show_signed(&app, op, true, false),
             (Wait::Reply(op), true) => reopen_by_hand(&app, op),
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => cancel_op(&app, op, false, true),
             (Wait::Locked { op, amount: value, session_expired }, _) => {
@@ -1950,6 +2002,7 @@ fn say_cancel(err: &CallError) -> String {
 /// in an earlier run of the window too.
 fn reopen_by_hand(app: &App, op: String) {
     let Some(client) = client() else { return };
+    let asker = Asker::now(app);
     spawn(
         app,
         move || client.call("paycore.send.review", json!({ "op": op }), QUICK).map(|review| (op, review)),
@@ -1958,6 +2011,8 @@ fn reopen_by_hand(app: &App, op: String) {
                 Ok(found) => found,
                 Err(e) => return app.set_wait_note(say_cancel(&e).into()),
             };
+            // another window was opened meanwhile: it is not replaced
+            if !asker.is_open(app) { return; }
             if review.get("request_id").is_some_and(Value::is_string) {
                 return payment_request::show_payment_text(app, op, &review);
             }
@@ -1991,11 +2046,20 @@ fn waiting_signed_note() -> &'static str {
     )
 }
 
+fn stopped_note() -> &'static str {
+    tr(
+        "The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details.",
+        "Сам кошелёк этот платёж не отправит. Его деньги в цепи снова свободны, хотя раньше он не прошёл или уже был оплачен. Сначала спросите получателя: если деньги у него есть, он получил бы их дважды. Потом отправьте платёж или верните деньги себе в его подробностях.",
+    )
+}
+
 /// The final text of a payment this wallet signed (K191), and - while it
 /// waits for a block - what can be done about it.
-fn show_signed(app: &App, op: String, waiting: bool) {
+/// `stopped`: the wallet does not send it by itself, only the owner does.
+fn show_signed(app: &App, op: String, waiting: bool, stopped: bool) {
     let Some(client) = client() else { return };
     let asked = op.clone();
+    let asker = Asker::now(app);
     spawn(app, move || client.call("paycore.send.result", json!({ "op": asked }), QUICK), move |app, out| {
         let Some(result) = out.ok() else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
@@ -2003,7 +2067,8 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
+        if !asker.is_open(app) { return; }
+        let note = if stopped { stopped_note() } else if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
@@ -2012,8 +2077,11 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         show_out(app, tr("Final text of the payment", "Итоговый текст платежа"), &note, &slate, false);
         // K198: an agreement given once is kept with the payment and is not asked for again
         let agreed = with(|f| f.direct_ops.contains(&op));
-        with(|f| f.resend = waiting.then_some(op));
-        app.set_out_can_resend(waiting);
+        with(|f| {
+            f.resend = (waiting || stopped).then_some(op);
+            f.resend_again = stopped.then_some(false);
+        });
+        app.set_out_can_resend(waiting || stopped);
         // the direct way is a choice only while Tor is in use
         let legacy = !connection::managed();
         app.set_out_can_direct(waiting && legacy && !crate::tor_off() && !agreed);
@@ -2067,6 +2135,8 @@ fn open_after_refresh(app: &App, receipt: Option<Value>) {
     if let Some(receipt) = receipt.as_ref() {
         let profile = with(|f| f.profile.clone());
         crate::profile_settings::open(app, profile.as_deref(), receipt);
+        copies::forget(app);
+        copies::refresh(app);
     }
     app.set_busy(true);
     with(|f| {
@@ -2200,6 +2270,8 @@ pub(crate) fn wire_test_send_amounts(app: &App) {
 pub(crate) fn wire_test_contact_cards(app: &App) {
     with(|f| f.testnet = Some(false));
     chat_requests::wire(app);
+    meet::wire(app);
+    words_first::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2293,11 +2365,6 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
-            if crate::wallets::first().is_none_or(|first| crate::wallets::list(&first).is_empty()) {
-                let onboarding = app.global::<crate::ui::Onboarding>();
-                onboarding.set_step(if app.global::<crate::ui::Settings>().get_choose_language() { 0 } else { 1 });
-                onboarding.set_open(true);
-            }
             if cfg!(target_os = "android") {
                 note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
             } else {
@@ -2323,6 +2390,8 @@ impl Live {
         new_wallet::wire(app);
         groups::wire(app);
         chat_requests::wire(app);
+        meet::wire(app);
+        words_first::wire(app);
         notices::wire(app);
         wire_commands(app);
         own_notes(app);
@@ -2337,13 +2406,13 @@ impl Live {
             let started = Instant::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
-            // An unapplied write or a failing settings read blocks the normal
-            // unlock. A local backup can still be resumed with its password.
+            // An unapplied write or a failing settings read blocks the unlock:
+            // the wallet would open with options the owner has not chosen.
             let latest = settings.read().ok();
             let unreadable = if latest.is_none() { settings.unreadable() } else { None };
-            let backup_only = latest.is_none() || matches!(retry, Some(NetworkRetry::Save(_))) || sync_own_files().is_err();
+            let blocked = latest.is_none() || matches!(retry, Some(NetworkRetry::Save(_))) || sync_own_files().is_err();
             let previous = client();
-            let restart = latest.as_ref().filter(|latest| !backup_only && (applied.as_ref() != Some(&latest.configuration) || previous.is_none()))
+            let restart = latest.as_ref().filter(|latest| !blocked && (applied.as_ref() != Some(&latest.configuration) || previous.is_none()))
                 .map(|latest| {
                     with(|f| f.network_retry = Some(NetworkRetry::Apply));
                     HostLaunch::prepare(&app, latest.configuration.policy, enter_notes.clone())
@@ -2364,8 +2433,8 @@ impl Live {
                     }).transpose()?;
                     let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
-                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, redo, password, &login_notes),
-                        None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
+                        _ if blocked => Ok(LoginOutcome::ChainOptionsBlocked),
+                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), redo, password, &login_notes),
                         None => Err(CallError::Gone),
                     };
                     Ok::<_, String>((restarted, opened))
@@ -2399,13 +2468,9 @@ impl Live {
                         Ok(LoginOutcome::Unlocked(status)) => {
                             password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
+                            crate::forget_note();
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
-                        }
-                        Ok(LoginOutcome::ShowBackup(words, password)) => {
-                            with(|f| f.lock_unconfirmed = false);
-                            app.set_busy(false);
-                            show_backup(app, words, password);
                         }
                         Ok(LoginOutcome::ChainOptionsBlocked) => {
                             app.set_busy(false);
@@ -2440,6 +2505,7 @@ impl Live {
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
+                idle_lock::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
                 let now = Instant::now();
@@ -2454,6 +2520,7 @@ impl Live {
                 }
                 if app.get_page() != 0 || !app.get_busy() {
                     connection::tick(&app);
+                    copies::tick(&app);
                 }
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);
@@ -2545,11 +2612,12 @@ impl Live {
                 };
                 app.set_busy(true);
                 app.global::<crate::ui::Session>().set_locking(true);
-                #[cfg(target_os = "android")]
                 let suspend = SUSPENDING.with(|flag| flag.get()) && switch.is_none() && !with(|f| f.restart_after_lock);
                 spawn(&app, move || {
                     #[cfg(target_os = "android")]
                     if suspend { return client.suspend_window(QUICK); }
+                    #[cfg(not(target_os = "android"))]
+                    if suspend { return idle_lock::suspend(&client); }
                     client.call("host.lock", json!({}), SLOW)
                 }, move |app, receipt| {
                     app.set_busy(false);
@@ -2559,8 +2627,10 @@ impl Live {
                         app.set_switching(SharedString::new());
                         return;
                     }
-                    if receipt.is_ok() {
+                    if let Ok(_answer) = &receipt {
                         with(|f| f.lock_unconfirmed = false);
+                        #[cfg(not(target_os = "android"))]
+                        if suspend { idle_lock::note(app, _answer); }
                         password_change::remind(app);
                         if let Some((number, mode)) = switch {
                             switch_after_lock(app, number, mode);

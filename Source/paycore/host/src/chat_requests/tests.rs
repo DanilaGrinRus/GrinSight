@@ -95,7 +95,7 @@ fn card_limits_decisions_and_replays() -> TestResult {
     bad.work = (0..256)
         .find(|n| {
             bad.work = *n;
-            bad.admits(&s, net, a).is_none()
+            bad.admits(&s, net, a, 100).is_none()
         })
         .checked()?;
     assert!(s
@@ -112,9 +112,12 @@ fn card_limits_decisions_and_replays() -> TestResult {
         .receive(net, (a, another.encode().ok().checked()?), 100)
         .is_none());
     s.change_mode(Mode::Any, 100).ok().checked()?;
-    assert!(s
-        .receive(net, (a, another.encode().ok().checked()?), 100)
-        .is_none());
+    // Anyone may ask now: a code that was revoked is no worse than none, and gives nothing.
+    s.receive(net, (a, another.encode().ok().checked()?), 100)
+        .checked()?;
+    let revoked = s.items.last().checked()?.clone();
+    assert!(revoked.proof.is_none() && revoked.packet.tag.is_empty());
+    s.decide(&revoked.handle, "decline").ok().checked()?;
     let plain = request("", a, b)?;
     s.receive(net, (a, plain.encode().ok().checked()?), 100)
         .checked()?;
@@ -150,6 +153,8 @@ fn only_the_recipient_can_complete_the_exact_request() -> TestResult {
         name: "Bob".into(),
         address: String::new(),
         phase: Phase::Sent,
+        proof: None,
+        friend: false,
     });
     let net = Network::Test;
     assert!(s.receive(net, ([3; 32], receipt.clone()), 100).is_none());
@@ -519,6 +524,82 @@ fn a_new_request_from_anyone_displaces_the_longest_waiting_one() -> TestResult {
     assert!(ask(&mut s, stranger(1000), 100 + 3 * DISPLACE_EVERY)?.is_none());
     assert!(waiting(&s, stranger(386)));
     assert_eq!((s.items.len(), count(&s, Phase::Closed), count(&s, Phase::Incoming)), (448, 384, 64));
+    Ok(())
+}
+
+// By invitation only: a request that finds the list full waits for the owner's
+// decisions; one refused for another reason does not.
+#[test]
+fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
+    let (owner, net) = ([2; 32], Network::Test);
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    for n in 0..64u16 { ask(&mut s, stranger(n), 100)?.checked()?; }
+    s.mode = Mode::Card;
+    s.epoch = random_id().ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let packet = |from: Key| -> TestResult<Invitation> { Ok((from, request(&code, from, owner)?.encode().ok().checked()?)) };
+    let late = packet([9; 32])?;
+    s.mode = Mode::Any;
+    let uninvited = ([9; 32], request("", [9; 32], owner)?.encode().ok().checked()?);
+    assert!(!s.waits_for_room(net, &uninvited, 100), "'from anyone' makes room by itself");
+    assert!(s.waits_for_room(net, &late, 100), "one with a code takes nobody's place, and is not lost");
+    s.mode = Mode::Card;
+    assert!(!s.waits_for_room(net, &uninvited, 100), "nobody without a card takes a place");
+    assert!(s.receive(net, late.clone(), 100).is_none());
+    assert!(s.waits_for_room(net, &late, 100));
+    assert!(!s.waits_for_room(net, &packet(stranger(3))?, 100), "its sender is on the list already");
+    assert!(!s.waits_for_room(net, &packet(owner)?, 100));
+    assert!(!s.waits_for_room(net, &([9; 32], "gs-invite-v1:{}".into()), 100));
+    s.blocked.insert([9; 32]);
+    assert!(!s.waits_for_room(net, &late, 100));
+    s.blocked.remove(&[9; 32]);
+    let shown = s.items.iter().find(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).checked()?;
+    s.decide(&shown, "decline").ok().checked()?;
+    assert!(!s.waits_for_room(net, &late, 100), "there is room now");
+    Ok(())
+}
+
+// What did not fit even among the postponed is asked of the relay again, once
+// there is room and not at every step.
+#[test]
+fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
+    let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    assert!(!service.asks_again());
+    service.left_at_relay = true;
+    service.put_off = (0..MAX_PUT_OFF as u16).map(|n| (stranger(n), String::new())).collect();
+    assert!(!service.asks_again(), "no room yet");
+    service.put_off.pop();
+    assert!(service.asks_again() && service.asks_again(), "until the listener was closed");
+    service.asked_again = Some(Instant::now());
+    assert!(!service.asks_again(), "not at once");
+    Ok(())
+}
+
+// The 65th waits, and comes in as soon as the owner has decided on one.
+#[test]
+fn a_request_put_off_comes_in_when_there_is_room() -> TestResult {
+    let (owner, net) = ([2; 32], Network::Test);
+    let mut s = Saved { owner, mode: Mode::Any, ..Saved::default() };
+    for n in 0..64u16 { ask(&mut s, stranger(n), 100)?.checked()?; }
+    s.mode = Mode::Card;
+    s.epoch = random_id().ok().checked()?;
+    let code = issue_one(&mut s)?;
+    let late = ([9; 32], request(&code, [9; 32], owner)?.encode().ok().checked()?);
+    let mut put_off = vec![];
+    assert!(!s.receive_all(net, vec![late.clone(), late.clone()], &mut put_off, 100));
+    assert_eq!(put_off.len(), 1, "one place for a sender");
+    // the owner gives out another code: the request with it takes the place
+    s.separate.clear();
+    let code = issue_one(&mut s)?;
+    let newer = ([9; 32], request(&code, [9; 32], owner)?.encode().ok().checked()?);
+    assert!(!s.receive_all(net, vec![newer.clone(), late], &mut put_off, 100));
+    assert!(put_off == [newer]);
+    let shown = s.items.iter().find(|i| i.phase == Phase::Incoming).map(|i| i.handle.clone()).checked()?;
+    s.decide(&shown, "decline").ok().checked()?;
+    let again = std::mem::take(&mut put_off);
+    assert!(s.receive_all(net, again, &mut put_off, 100));
+    assert!(put_off.is_empty() && waiting(&s, [9; 32]));
     Ok(())
 }
 

@@ -429,6 +429,18 @@ fn feed<T: PMMRIndexHashable>(
         taken.hashes.push(covering_hash(segment, within).ok_or(MmrError::Order)?);
         return Ok(taken);
     }
+    // The same hash can come after a node that has not pruned sent the segment
+    // before this one whole: then the subtree begins left of here, and takes
+    // the place of what is there. Both answers are right, and which nodes give
+    // them is chance or somebody's choice; refusing the second stopped the
+    // archive for good.
+    if let Some(index) = covering_hash(segment, within) {
+        if let Some((pos, hash)) = segment.hash_iter().nth(index).filter(|(pos, _)| pmmr::bintree_leftmost(*pos) < builder.size()) {
+            builder.push_covering(pos, hash)?;
+            taken.hashes.push(index);
+            return Ok(taken);
+        }
+    }
     loop {
         let at = builder.size();
         if at > segment_last || at >= mmr_size {

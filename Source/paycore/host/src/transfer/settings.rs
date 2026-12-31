@@ -117,16 +117,8 @@ impl Settings {
     }
 
     pub(super) fn validate(&self) -> Result<(), String> {
-        let mut seen = HashSet::new();
         let invalid = "invalid:settings";
-        if self.window.len() > UI.len()
-            || self.window.iter().any(|line| {
-                line.len() > 8192
-                    || line.chars().any(char::is_control)
-                    || !line
-                        .split_once('=')
-                        .is_some_and(|(name, _)| UI.contains(&name) && seen.insert(name))
-            })
+        if !window_valid(&self.window)
             || self.nodes.len() > 4
             || self.nodes.iter().any(|node| {
                 node.len() > 200
@@ -153,6 +145,30 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+/// The lines of the window: each known, none twice.
+pub(super) fn window_valid(window: &[String]) -> bool {
+    let mut seen = HashSet::new();
+    window.len() <= UI.len()
+        && window.iter().all(|line| {
+            line.len() <= 8192
+                && !line.chars().any(char::is_control)
+                && line.split_once('=').is_some_and(|(name, _)| UI.contains(&name) && seen.insert(name))
+        })
+}
+
+/// The lines of the window a copy takes along. `own`: the open wallet's own file.
+pub(super) fn window(profile: &Path, own: Option<&Path>) -> Result<Vec<String>, HostFail> {
+    let path = connection::path(profile).ok_or_else(super::invalid)?;
+    let dir = path.parent().ok_or_else(super::invalid)?;
+    let mut window = lines(read_text(&dir.join("ui.txt"), 65536)?, |name| UI.contains(&name) && !OWN.contains(&name));
+    // Up to 0.6.5 a file with a line it does not know is refused whole: the view stays on the device.
+    window.retain(|line| !line.starts_with("view="));
+    if let Some(own) = own {
+        window.extend(lines(read_text(own, 65536)?, |name| OWN.contains(&name)));
+    }
+    Ok(window)
 }
 
 fn read_text(path: &Path, limit: u64) -> Result<Option<String>, HostFail> {
@@ -208,12 +224,7 @@ pub(super) fn read(profile: &Path, own: Option<&Path>, point: Option<&OwnPoint>)
             })
         })
         .transpose()?;
-    let mut window = lines(read_text(&dir.join("ui.txt"), 65536)?, |name| UI.contains(&name) && !OWN.contains(&name));
-    // Up to 0.6.5 a file with a line it does not know is refused whole: the view stays on the device.
-    window.retain(|line| !line.starts_with("view="));
-    if let Some(own) = own {
-        window.extend(lines(read_text(own, 65536)?, |name| OWN.contains(&name)));
-    }
+    let window = window(profile, own)?;
     let nodes = read_text(&dir.join("own-nodes.txt"), 4096)?
         .unwrap_or_default()
         .lines()

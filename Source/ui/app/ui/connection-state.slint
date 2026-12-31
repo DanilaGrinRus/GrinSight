@@ -67,11 +67,6 @@ export global ConnectionCheck {
     public function choose-glaux() {
         if root.can-resume-glaux { root.review(RouteChange.glaux-resume); }
     }
-    public function choose-module(id: int, direct: bool) {
-        if !direct { root.set-module-route(id, false, false); }
-        else if id == 5 { root.review(RouteChange.board-route); }
-        else if id == 2 { root.review(RouteChange.exchange-route); }
-    }
     in property <SetupStage> setup-stage;
     in-out property <bool> setup-help;
     // Pending profiles have no active route. Keep this selection separate
@@ -84,6 +79,12 @@ export global ConnectionCheck {
             + @tr("Tor") + " · " + @tr("Address payments only") + "\n" + root.ip-notice + "\n" + root.services-notice;
     }
     in property <bool> setup-interrupted;
+    // The wallet is looking for a way to Tor by itself; nothing waits for the owner
+    in property <bool> searching;
+    // Every way failed: 1 there is no internet, 2 the clock is wrong, 3 Tor does
+    // not open here, and the owner may choose. 0: nothing to say
+    in property <int> tor-word;
+    callback keep-looking();
     in property <string> setup-way;
     in property <int> relay-answered;
     in property <int> relay-total;
@@ -118,6 +119,10 @@ export global ConnectionCheck {
         return root.error != "" && root.error-target == target;
     }
     in property <string> attempt;
+    // what the picture beside the check shows (tor-scene.slint), 0 for none, and the relays of Nostr
+    in property <int> scene;
+    in property <int> relays-asked;
+    in property <int> relays-answered;
     in property <string> elapsed;
     in property <string> result;
     in property <string> status;
@@ -152,7 +157,11 @@ export global ConnectionCheck {
     callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool, bool);
-    in-out property <bool> allow-bridge-download;
+    // WebTunnel bridges may be asked for without Tor when Tor does not open:
+    // on until the owner takes it away, and that choice is kept
+    in-out property <bool> allow-bridge-download: true;
+    out property <string> bridge-notice: allow-bridge-download && try-webtunnel
+        ? @tr("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.") : "";
     // The ways to check; all unless the owner takes some away
     in-out property <bool> try-direct: true;
     in-out property <bool> try-obfs4: true;

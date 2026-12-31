@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Device, Theme, Glaux, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
-import { Btn, IconBtn, Icon, Icons, Heading, Muted } from "parts.slint";
+import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys } from "parts.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
@@ -8,6 +8,8 @@ import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups, GroupRow } from "groups.slint";
 import { Marketplace, BoardStart } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
+import { Meet, NewcomerCard, Trust, TrustChip } from "meet.slint";
+import { NoticeFeed } from "notice-popups.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export struct PeopleFilter { counts: [int], contacts: [bool], groups: [bool] }
@@ -17,8 +19,11 @@ export global People {
     in-out property <int> tab;
     in-out property <bool> creating;
     in-out property <bool> reading;
+    // something of the page stands over its list: Back closes that first
+    in-out property <bool> inside;
+    in-out property <int> back-ask;
     changed open => {
-        if !root.open { root.reading = false; root.creating = false; }
+        if !root.open { root.reading = false; root.creating = false; root.inside = false; }
     }
 }
 
@@ -78,6 +83,7 @@ component PersonRow inherits Rectangle {
         }
     }
     hit := TouchArea { enabled: root.usable; mouse-cursor: pointer; clicked => { root.pick(); } }
+    if root.show: RowKeys { enabled: root.usable; pressed => { root.pick(); } }
 }
 
 // The way a payment to a person takes. One rule for the conversation, Send and
@@ -241,6 +247,7 @@ export component PeoplePage inherits Rectangle {
     in property <bool> sent;
     in property <string> error;
     in property <bool> can-write;
+    in property <bool> auto-on;
     in property <[ContactPayment]> payments;
     callback payment-action(string, int);
     callback open(int);
@@ -270,9 +277,7 @@ export component PeoplePage inherits Rectangle {
     }
     private property <bool> adding;
     private property <bool> menu-open;
-    private property <bool> verified: root.valid && ContactRoutes.rows[root.selected].fully-verified;
-    private property <string> verification: root.verified ? "✓ " + @tr("Contact verified")
-        : @tr("Contact not verified");
+    private property <int> level: root.valid ? ContactRoutes.rows[root.selected].level : 0;
     private property <bool> blocked: root.valid && ContactRoutes.rows[root.selected].blocked;
     function close-popover() { root.filters = false; root.adding = false; root.picking = false; root.menu-open = false; }
     private property <bool> picking;
@@ -291,7 +296,7 @@ export component PeoplePage inherits Rectangle {
     pure function route-info(i: int) -> string {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
         let r = ContactRoutes.rows[i];
-        let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + (r.verified ? @tr("Contact verified") : @tr("Contact not verified"));
+        let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + Trust.name(r.level);
         let stats = r.chat-stats == "" ? "" : "\n" + r.chat-stats;
         if !r.available || r.chat-down || (!r.glaux && r.route == "") {
             let status = r.reason != "" ? r.reason : (!r.available || r.chat-down) ? @tr("Unavailable") : @tr("Service not confirmed");
@@ -316,7 +321,23 @@ export component PeoplePage inherits Rectangle {
     private property <bool> talking: root.tab == 0 && !root.creating && (root.detail || !root.compact)
         && root.current >= 0 && root.current < ContactRoutes.rows.length && root.chat-key == ContactRoutes.rows[root.current].key;
     changed talking => { People.reading = root.talking; }
-    init => { People.reading = root.talking; }
+    init => { People.reading = root.talking; People.inside = root.inside; }
+    private property <bool> popover: root.filters || root.adding || root.picking || root.menu-open;
+    private property <bool> inside: root.popover || root.creating || (root.compact && root.detail);
+    changed inside => { People.inside = root.inside; }
+    private property <int> back-ask: People.back-ask;
+    changed back-ask => { if root.popover { root.close-popover(); } else { root.back(); } }
+    // what is being written stays while the list is looked at
+    private property <string> kept-draft;
+    private property <string> kept-key;
+    // given to be sent: a draft again only if it did not go
+    private property <string> given;
+    private property <string> given-key;
+    changed sent => { root.given = ""; }
+    changed error => {
+        if root.error != "" && root.given != "" && root.kept-draft == "" && root.kept-key == root.given-key { root.kept-draft = root.given; }
+        if root.error != "" { root.given = ""; }
+    }
     changed tab => { root.filters = false; root.query = ""; root.filter = 0; }
     function back() {
         root.detail = false; root.selected = -1; root.token = ""; root.adding = false;
@@ -360,7 +381,7 @@ export component PeoplePage inherits Rectangle {
             HorizontalLayout {
                 spacing: 4px;
                 for title[i] in [@tr("Conversations"), root.compact ? @tr("Contact list") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
-                    text: title; size: S; kind: root.tab == i ? primary : outline; elide-label: true; inset: 4px;
+                    text: title; size: S; kind: root.tab == i ? primary : outline; cell: false; elide-label: true; inset: 4px;
                     enabled: !root.creating;
                     clicked => { root.back(); People.tab = i; }
                 }
@@ -378,7 +399,7 @@ export component PeoplePage inherits Rectangle {
                     }
                     Field { seamless: true; input-fill: transparent; hint: @tr("Name, key or address"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; }
                     people-filters := IconBtn {
-                        border-width: 0px; background: self.highlighted ? Theme.soft : transparent; sign: Icons.sliders; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
+                        border-color: transparent; paint: self.highlighted ? Theme.soft : transparent; sign: Icons.sliders; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
                         clicked => { root.filters = !root.filters; }
                     }
                 }
@@ -386,7 +407,7 @@ export component PeoplePage inherits Rectangle {
             if root.filter != 0 && root.tab != 2: HorizontalLayout {
                 spacing: 6px;
                 clear-filter := Btn {
-                    size: S; kind: outline; border-radius: 18px; elide-label: true; text: root.filter-title(root.filter) + "  ×";
+                    size: S; kind: outline; cell: false; border-radius: 18px; elide-label: true; text: root.filter-title(root.filter) + "  ×";
                     clicked => { root.filter = 0; }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -405,6 +426,10 @@ export component PeoplePage inherits Rectangle {
                         Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; }
                         if Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
                     }
+                    if root.tab != 2 && Meet.newcomers.length > 0: VerticalLayout {
+                        padding-bottom: 8px; spacing: 6px;
+                        for person in Meet.newcomers: NewcomerCard { who: person; write(i) => { root.write(ContactRoutes.preferred(i)); } }
+                    }
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
                         for g[i] in Groups.list: PersonRow {
@@ -418,9 +443,10 @@ export component PeoplePage inherits Rectangle {
                         for c[i] in root.contacts: contact-entry := PersonRow {
                             visible: self.show;
                             show: i < root.shown.contacts.length && root.shown.contacts[i];
-                            label: c.name; badge: i < ContactRoutes.rows.length && ContactRoutes.rows[i].fully-verified; initial: c.initial;
+                            label: c.name; badge: i < ContactRoutes.rows.length && ContactRoutes.rows[i].level >= 2; initial: c.initial;
                             detail: root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
-                                ? Money.display(ContactRoutes.rows[i].preview) : root.tab == 0 && c.attention ? Money.display(c.last) : ContactRoutes.channels(i);
+                                ? Money.display(ContactRoutes.rows[i].preview) : root.tab == 0 && c.attention ? Money.display(c.last)
+                                : root.tab == 1 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].level > 0 ? Trust.name(ContactRoutes.rows[i].level) : ContactRoutes.channels(i);
                             suffix: root.tab == 0 ? c.time : ""; unread: c.unread;
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
@@ -480,12 +506,24 @@ export component PeoplePage inherits Rectangle {
                     }
                 }
                 ChatBox {
+                    init => {
+                        if root.kept-key != root.chat-key {
+                            root.kept-draft = Device.phone ? NoticeFeed.switch-draft(root.kept-key, root.kept-draft, root.chat-key) : "";
+                        }
+                        root.kept-key = root.chat-key;
+                        self.take-draft(root.kept-draft);
+                    }
+                    changed draft => { root.kept-draft = self.draft; root.kept-key = root.chat-key; }
                     name: root.chat-name; lines: root.lines; busy: root.busy; sent: root.sent; error: root.error;
                     can-write: root.can-write; draft-key: root.chat-key; flat: true; vertical-stretch: 1;
                     channel-index: root.current;
                     channel(i) => { root.write(i); }
                     edit-route => { root.edit(root.current); }
-                    send(t) => { root.chat-send(t); }
+                    send(t) => {
+                        root.given = t; root.given-key = root.chat-key;
+                        root.kept-draft = "";
+                        root.chat-send(t);
+                    }
                 }
             }
             if !root.talking: ScrollView {
@@ -520,6 +558,7 @@ export component PeoplePage inherits Rectangle {
                         }
                         BookGroup {
                             BookRow { sign: Icons.plus; label: @tr("Add contact"); detail: @tr("Contact card, key or address"); pick => { root.open(6); } }
+                            BookRow { sign: Icons.send; label: @tr("Share your contact"); detail: @tr("A link, a QR code or a card for everyone"); pick => { Meet.show(); } }
                             BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
                             BookRow { sign: Icons.announce; label: @tr("See all published contacts"); detail: @tr("Classifieds"); pick => { root.board(); } }
                         }
@@ -560,7 +599,7 @@ export component PeoplePage inherits Rectangle {
                                 if !root.compact: VerticalLayout {
                                     alignment: center; spacing: 4px;
                                     Heading { text: root.contacts[root.selected].name; wrap: char-wrap; }
-                                    Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; font-size: 13px; }
+                                    HorizontalLayout { alignment: start; TrustChip { level: root.level; } }
                                 }
                             }
                             contact-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.menu-open = true; } }
@@ -568,7 +607,12 @@ export component PeoplePage inherits Rectangle {
                         if root.compact: VerticalLayout {
                             spacing: 4px;
                             Heading { text: root.contacts[root.selected].name; horizontal-alignment: center; wrap: char-wrap; }
-                            Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; horizontal-alignment: center; font-size: 13px; }
+                            HorizontalLayout { alignment: center; TrustChip { level: root.level; } }
+                        }
+                        VerticalLayout {
+                            spacing: 4px;
+                            trust-meaning := Muted { text: Trust.meaning(root.level, root.contacts[root.selected].name); wrap: word-wrap; }
+                            if ContactRoutes.rows[root.selected].automatic && root.auto-on: Muted { text: @tr("Payments from them are accepted without a question."); wrap: word-wrap; }
                         }
                         HorizontalLayout {
                             spacing: 6px;
@@ -593,11 +637,6 @@ export component PeoplePage inherits Rectangle {
                                 + (!Settings.by-hand ? "" : "  " + @tr("Send") + " — " + (Settings.by-hand ? @tr("By hand") : @tr("Unavailable")));
                             wrap: word-wrap;
                         }
-                        if !root.verified: PersonRow {
-                            sign: Icons.shield; label: @tr("Compare six words"); detail: @tr("By phone or in person"); suffix: "›";
-                            chosen: true; pick => { let peer = ContactRoutes.peer(root.selected);
-                                root.compare(peer >= 0 && !ContactRoutes.rows[peer].verified ? peer : root.selected); }
-                        }
                         BookGroup {
                             channel-choice := PersonRow {
                                 multiline: true; warning: root.route-warning(root.target);
@@ -620,6 +659,11 @@ export component PeoplePage inherits Rectangle {
                             address := TextInput {
                                 visible: root.full-address; height: root.full-address ? self.preferred-height : 0px;
                                 text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text;
+                            }
+                            if root.level != 4: compare-words := PersonRow {
+                                sign: Icons.shield; label: @tr("Compare six words"); detail: @tr("If you want to be sure: by phone or in person"); suffix: "›"; multiline: true;
+                                pick => { let peer = ContactRoutes.peer(root.selected);
+                                    root.compare(peer >= 0 && !ContactRoutes.rows[peer].verified ? peer : root.selected); }
                             }
                         }
                     }
@@ -666,13 +710,14 @@ export component PeoplePage inherits Rectangle {
                     if root.filters: VerticalLayout {
                         for glyph[i] in [Icons.address-book, Icons.shield, Icons.relay, Icons.eye-off]: filter-option := PersonRow {
                             sign: glyph; label: root.filter-title(i);
-                            detail: i == 0 ? @tr("Except hidden") : i == 1 ? @tr("Six words match") : i == 2 ? @tr("Group conversations") : @tr("Hidden from the main list");
+                            detail: i == 0 ? @tr("Except hidden") : i == 1 ? @tr("By a link, in person or by six words") : i == 2 ? @tr("Group conversations") : @tr("Hidden from the main list");
                             suffix: root.count(i) + (root.filter == i ? "  ✓" : "");
                             pick => { root.filter = i; root.close-popover(); }
                         }
                     }
                     if root.adding: VerticalLayout {
                         PersonRow { sign: Icons.person; label: @tr("Add contact"); pick => { root.close-popover(); root.open(6); } }
+                        PersonRow { sign: Icons.send; label: @tr("Share your contact"); pick => { root.close-popover(); Meet.show(); } }
                         if !Device.phone: PersonRow { sign: Icons.address-book; label: @tr("Address book"); detail: @tr("Open in a separate window"); pick => { root.close-popover(); root.open(914); } }
                 PersonRow { sign: Icons.plus; label: @tr("New group"); pick => { root.new-group(); } }
                         PersonRow { sign: Icons.address-book; label: @tr("Add a list"); pick => { root.close-popover(); root.book(3); } }

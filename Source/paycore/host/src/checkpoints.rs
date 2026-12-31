@@ -12,118 +12,30 @@ struct Preview {
     _id: String,
 }
 
-// Transport limits only. The chain worker parses and checks the actual
-// receipts and is the only authority on which pair can be installed.
-// grin_rangeproof_verify::MAX_POINT_BYTES (container + body + bitmap)
-const MAX_RANGE: u64 = 16 + 8 + 328 + (2 << 20) + 160 + 3 * 64 * 32 + (16 << 20);
-const MAX_M3: u64 = 2_163_106; // gpu_point::resume::MAX_POINT_BYTES
-const MAX_M5: u64 = 8 + 250 + (2 << 20) + 13 + 64 * 32; // grin_kernel_verify::MAX_POINT_BYTES
-const MAX_M51: u64 = 20 + 488 + 2 * (2 << 20);
+/// What the `.gszkr` format allows. The chain worker alone decides whether a
+/// file is a point; here only its place and size are looked at.
+const MAX_POINT: u64 = 3 * (3 << 20) + (128 << 10);
+
+/// Why the worker did not take a file, word for word for the window.
+const NOT_TAKEN: [&str; 8] = ["point_retired", "point_unbalanced", "point_refused", "point_other_branch",
+    "point_not_better", "point_storage", "point_unreadable", "point_path"];
 
 fn extension(file: &Path, suffix: &str) -> bool {
     file.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(suffix))
 }
 
-fn companion(headers: &Path, file: &Path, suffix: &str) -> bool {
-    local_import_path(file)
-        && extension(file, suffix)
-        && file.parent() == headers.parent()
-        && file.file_stem() == headers.file_stem()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Receipt {
-    Headers,
-    Pair,
-    HistoryPair,
-}
-
-impl Receipt {
-    fn kind(self) -> &'static str {
-        match self {
-            Self::Headers => "gspoint",
-            Self::Pair => "gspair",
-            Self::HistoryPair => "gspair51",
-        }
-    }
-
-    fn requested(p: &HostParams, file: &Path) -> Result<Option<Self>, HostFail> {
-        let invalid = || bad_params("select a matching receipt type, height and file extensions");
-        if let Some(m5) = p.m5_path.as_deref() {
-            if p.expected_kind.as_deref() != Some("gspair51")
-                || !companion(file, m5, "gskpoint")
-                || !p.kernel_path.as_deref().is_some_and(|k| companion(file, k, "gsk51"))
-                || p.range_path.as_deref().is_some_and(|r| !companion(file, r, "gsrpoint"))
-            {
-                return Err(invalid());
-            }
-        }
-        if let Some(path) = p.range_path.as_deref() {
-            if !extension(path, "gsrpoint") || !local_import_path(path) || path.parent() != file.parent()
-                || p.kernel_path.is_none() || p.expected_height.is_none()
-            {
-                return Err(invalid());
-            }
-        }
-        if extension(file, "gsrpoint") || extension(file, "gsk51") || extension(file, "gskpoint") {
-            return Err(invalid());
-        }
-        match (p.expected_height, p.expected_kind.as_deref(), p.kernel_path.as_deref()) {
-            (None, None, None) => Ok(None),
-            (Some(_), None | Some("gspoint"), None) => Ok(Some(Self::Headers)),
-            (Some(_), None | Some("gspair"), Some(k)) if extension(k, "gskpoint")
-                && extension(file, "gsz") => Ok(Some(Self::Pair)),
-            (Some(_), Some("gspair51"), Some(k)) if extension(k, "gsk51")
-                && extension(file, "gsz") => Ok(Some(Self::HistoryPair)),
-            _ => Err(invalid()),
-        }
-    }
-
-    // Bind the operation to the offer the owner saw. The active pair may be
-    // newer than the local M3. Never infer M5.1 from the M5 tail or vice versa.
-    fn offered(self, status: &Value, height: u64) -> bool {
-        if height == 0 || status.get("export_kind").and_then(Value::as_str) != Some("gspoint")
-            || status.pointer("/gpu_point/state").and_then(Value::as_str) != Some("current")
-        {
-            return false;
-        }
-        let at = |field| status.pointer(field).and_then(Value::as_u64) == Some(height);
-        let local = at("/height") && at("/gpu_point/proof_height");
-        let boundary = at("/gpu_point/pair_height");
-        let matches = match self {
-            Self::Headers => return local,
-            Self::Pair => local && (boundary || status.pointer("/gpu_point/pair_height").is_none()),
-            Self::HistoryPair => boundary && at("/gpu_point/kernel_history_height")
-                && status.pointer("/gpu_point/kernel_history_error") == Some(&Value::Null),
-        };
-        matches && at("/gpu_point/m5/height")
-            && status.pointer("/gpu_point/m5/phase").and_then(Value::as_str) == Some("ready")
-            && status.pointer("/gpu_point/m5/verified_height").and_then(Value::as_u64)
-                .is_some_and(|v| v >= height
-                    && Some(v) == status.pointer("/gpu_point/selected_height").and_then(Value::as_u64))
-    }
-
-    fn range_offered(self, status: &Value, height: u64) -> bool {
-        // A verified four-file set may predate the local archive. Export
-        // eligibility does not imply that M6 was applied to the current state.
-        status.pointer("/ranges/receipt_height").and_then(Value::as_u64) == Some(height)
-            || self == Self::HistoryPair
-                && status.pointer("/gpu_point/bundle_height").and_then(Value::as_u64) == Some(height)
-    }
-}
-
-// Bind both directions to the actual bytes. Hashing is streamed and bounded
-// even when a selected source grows after the metadata check.
-struct PairFiles {
-    m3: (u64, String),
-    m51: (u64, String),
-    // Import is either the existing two-file operation or all four files.
-    bundle: Option<Companions>,
-}
-
-struct Companions {
-    m5: (u64, String),
-    m6: (u64, String),
+/// Bind the operation to the offer the owner saw: the point in force, and the
+/// coins of the wallet in balance with it.
+fn point_offered(status: &Value, height: u64) -> bool {
+    let at = |field| status.pointer(field).and_then(Value::as_u64) == Some(height);
+    height != 0
+        && status.get("export_kind").and_then(Value::as_str) == Some("gszkr")
+        && status.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")
+        && at("/height") && at("/gpu_point/proof_height") && at("/gpu_point/m5/height")
+        && status.pointer("/gpu_point/m5/phase").and_then(Value::as_str) == Some("ready")
+        && status.pointer("/gpu_point/m5/verified_height").and_then(Value::as_u64)
+            .is_some_and(|v| v >= height
+                && Some(v) == status.pointer("/gpu_point/selected_height").and_then(Value::as_u64))
 }
 
 fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
@@ -156,40 +68,6 @@ fn digest(path: &Path, limit: u64) -> Option<(u64, String)> {
     (len == meta.len()).then(|| (len, hex::encode(hash.finalize())))
 }
 
-fn confirmed_file(file: &(u64, String), reply: &Value, size: &str, hash: &str) -> bool {
-    reply[size].as_u64() == Some(file.0) && reply[hash].as_str() == Some(file.1.as_str())
-}
-
-fn companions_exported(p: &HostParams, reply: &Value) -> bool {
-    let check = |path: &Path, limit, size: &str, hash: &str| {
-        digest(path, limit).is_some_and(|file| confirmed_file(&file, reply, size, hash))
-    };
-    p.m5_path.as_deref().is_none_or(|path| check(path, MAX_M5, "m5_bytes", "m5_sha256"))
-        && p.range_path.as_deref().is_none_or(|path| check(path, MAX_RANGE, "range_bytes", "range_sha256"))
-}
-
-impl PairFiles {
-    fn read(headers: &Path, kernels: &Path) -> Option<Self> {
-        Some(Self {
-            m3: digest(headers, MAX_M3)?,
-            m51: digest(kernels, MAX_M51)?,
-            bundle: None,
-        })
-    }
-
-    fn confirmed(&self, reply: &Value) -> bool {
-        reply.get("kind").and_then(Value::as_str) == Some("gspair51")
-            && confirmed_file(&self.m3, reply, "bytes", "m3_sha256")
-            && confirmed_file(&self.m51, reply, "kernel_bytes", "m51_sha256")
-            && match &self.bundle {
-                Some(files) => reply["bundle_imported"] == true
-                    && confirmed_file(&files.m5, reply, "m5_bytes", "m5_sha256")
-                    && confirmed_file(&files.m6, reply, "range_bytes", "m6_sha256"),
-                None => reply["bundle_imported"] != true,
-            }
-    }
-}
-
 // Validate every path that comes from the window lexically, before even
 // querying its metadata: a local disk only, no share, no device and no `..`.
 // The chain checks the same boundary again when installing the pair.
@@ -211,56 +89,24 @@ pub(super) fn local_import_path(path: &Path) -> bool {
     true
 }
 
-fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
-    let invalid = || bad_params("select .gsz and .gsk51 or a complete four-file set");
-    if p.expected_kind.as_deref() != Some("gspair51") || p.expected_height.is_some()
-        || p.checkpoint_path.is_some() || p.proof_path.is_some()
-    {
+fn import_request(p: &HostParams) -> Result<Value, HostFail> {
+    let invalid = || bad_params("select a .gszkr file");
+    if p.expected_height.is_some() || p.checkpoint_path.is_some() || p.proof_path.is_some() {
         return Err(invalid());
     }
-    let headers = p.file_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsz")).ok_or_else(invalid)?;
-    let kernels = p.kernel_path.as_deref().filter(|p| local_import_path(p) && extension(p, "gsk51")).ok_or_else(invalid)?;
-    let extra = match (p.m5_path.as_deref(), p.range_path.as_deref()) {
-        (None, None) => None,
-        (Some(m5), Some(m6)) if companion(headers, kernels, "gsk51")
-            && companion(headers, m5, "gskpoint")
-            && companion(headers, m6, "gsrpoint") => Some((m5, m6)),
-        _ => return Err(invalid()),
-    };
-    // All paths, including both companions, have been checked before any I/O.
-    let mut files = PairFiles::read(headers, kernels).ok_or_else(invalid)?;
-    let mut request = json!({"action":"import_zerorisk","expected_kind":"gspair51",
-        "file_path":headers,"kernel_path":kernels,"m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
-    if let Some((m5, m6)) = extra {
-        let bundle = Companions {
-            m5: digest(m5, MAX_M5).ok_or_else(invalid)?,
-            m6: digest(m6, MAX_RANGE).ok_or_else(invalid)?,
-        };
-        let fields = request.as_object_mut().ok_or_else(invalid)?;
-        fields.insert("m5_path".into(), json!(m5));
-        fields.insert("range_path".into(), json!(m6));
-        fields.insert("m5_sha256".into(), json!(bundle.m5.1));
-        fields.insert("m6_sha256".into(), json!(bundle.m6.1));
-        files.bundle = Some(bundle);
-    }
-    Ok((request, files))
+    let file = p.file_path.as_deref().filter(|p| extension(p, "gszkr")).ok_or_else(invalid)?;
+    // refuses a share, a link and a file of an impossible size before the worker opens it
+    digest(file, MAX_POINT).ok_or_else(invalid)?;
+    Ok(json!({"action":"import_point","file_path":file}))
 }
 
-fn import_reply(reply: &Value, files: &PairFiles) -> Result<Value, HostFail> {
-    let refused = || fail(-32033, "checkpoint_import_refused", "");
-    if !files.confirmed(reply) {
-        return Err(refused());
-    }
-    let height = reply.get("height").and_then(Value::as_u64).filter(|h| *h > 0).ok_or_else(refused)?;
-    let hash = reply.get("hash").and_then(Value::as_str).filter(|h| hex_digest(h)).ok_or_else(refused)?;
-    let mut result = json!({"imported":true,"kind":"gspair51","height":height,"hash":hash});
-    if let Some(bundle) = &files.bundle {
-        let fields = result.as_object_mut().ok_or_else(refused)?;
-        fields.insert("bundle_imported".into(), json!(true));
-        fields.insert("m5_bytes".into(), json!(bundle.m5.0));
-        fields.insert("range_bytes".into(), json!(bundle.m6.0));
-    }
-    Ok(result)
+fn import_reply(reply: &Value) -> Result<Value, HostFail> {
+    let state = reply.get("state").and_then(Value::as_str)
+        .filter(|state| matches!(*state, "in_force" | "waiting_headers" | "ahead_of_clock" | "below_start"))
+        .ok_or_else(|| fail(-32033, "checkpoint_import_refused", ""))?;
+    // An older point may be in force while this one waits.
+    let field = if state == "in_force" { "/point/proof_height" } else { "/point/waiting_height" };
+    Ok(json!({"imported":true,"state":state,"height":reply.pointer(field).and_then(Value::as_u64)}))
 }
 
 fn hex_digest(text: &str) -> bool {
@@ -278,7 +124,7 @@ fn preserved_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
     }).ok_or_else(|| bad_params("select a .gshp destination"))
 }
 
-fn export_destination(p: &HostParams) -> Result<(&PathBuf, Option<Receipt>), HostFail> {
+fn export_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
     let file = p
         .file_path
         .as_ref()
@@ -290,15 +136,47 @@ fn export_destination(p: &HostParams) -> Result<(&PathBuf, Option<Receipt>), Hos
     {
         return Err(bad_params("select a destination"));
     }
-    let receipt = Receipt::requested(p, file)?;
-    if let Some(path) = &p.kernel_path {
-        if p.expected_height.is_none() || !local_import_path(path) || path == file
-            || path.file_name().is_none() || path.parent() != file.parent()
-        {
-            return Err(bad_params("choose two different files in the same directory"));
+    // a height goes with the point in force and only with it
+    if p.expected_height.is_some() != extension(file, "gszkr") || p.expected_height == Some(0) {
+        return Err(bad_params("select a .gszkr file for the point in force"));
+    }
+    Ok(file)
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata()) {
+            return (a.dev(), a.ino()) == (b.dev(), b.ino());
         }
     }
-    Ok((file, receipt))
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Whether a new file at `destination` stays out of every folder with the data of the wallet,
+/// its chain and its guard. A file there with the name of a journal would be taken for the
+/// newest one, and the wallet would never open again. The file does not exist yet, so its
+/// folder is what gets resolved.
+fn outside_wallet(places: &Places, instance: &[u8; 16], destination: &Path) -> std::io::Result<bool> {
+    let parent = destination.parent().ok_or(std::io::ErrorKind::InvalidInput)?.canonicalize()?;
+    // the wallet's own folders by name as well: each of them can be a link out of the profile
+    let mut kept = vec![places.profile.clone(), places.guard_root.clone(),
+        session::journal_dir(&places.profile, instance), session::chain_dir(&places.profile, instance)];
+    kept.extend(places.previous_guard_root.clone());
+    kept.extend(session::guard_path(places, instance).ok());
+    for folder in kept {
+        match folder.canonicalize() {
+            Ok(folder) => {
+                if parent.ancestors().any(|above| same_folder(above, &folder)) {
+                    return Ok(false);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
 }
 
 impl Host {
@@ -328,9 +206,7 @@ impl Host {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let destination = preserved_destination(p)?;
         let refused = || fail(-32033, "checkpoint_export_refused", "");
-        let parent = destination.parent().ok_or_else(refused)?.canonicalize()
-            .map_err(|_| refused())?;
-        if parent.starts_with(self.places.profile.canonicalize().map_err(|_| refused())?)
+        if !outside_wallet(&self.places, &wallet.instance, destination).unwrap_or(false)
             || destination.symlink_metadata().is_ok()
         {
             return Err(refused());
@@ -353,20 +229,19 @@ impl Host {
         Err(refused())
     }
 
-    pub(super) fn import_zerorisk(&self, p: &HostParams) -> Result<Value, HostFail> {
+    pub(super) fn import_point(&self, p: &HostParams) -> Result<Value, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        let (request, files) = import_request(p)?;
+        let request = import_request(p)?;
         if wallet.network != Network::Main {
             return Err(fail(-32033, "checkpoint_import_refused", ""));
         }
-        // A repair must be possible even when no current pair can be exported.
-        // This call never invokes an external checkpoint utility or resets the profile.
+        // Without a verdict of the worker nothing is known about the file.
         let reply = self.checkpoint_live(request).map_err(|err| {
             if err.kind == "checkpoint_control_refused" {
-                fail(-32033, "checkpoint_import_refused", "")
+                fail(-32033, "chain_busy", "")
             } else { err }
         })?;
-        import_reply(&reply, &files)
+        import_reply(&reply)
     }
 
     pub(super) fn checkpoint_live(&self, request: Value) -> Result<Value, HostFail> {
@@ -392,7 +267,9 @@ impl Host {
                 .pointer("/error/data/reason")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            if detail.contains("a starting point from a file is not accepted") {
+            if let Some(kind) = NOT_TAKEN.iter().copied().find(|kind| detail == *kind || message == *kind) {
+                fail(-32033, kind, "")
+            } else if detail.contains("a starting point from a file is not accepted") {
                 file_start_disabled()
             } else if message.contains("different starting point")
                 || detail.contains("different starting point")
@@ -423,40 +300,28 @@ impl Host {
     }
 
     pub(super) fn export_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        if self.runner.is_none() {
-            return Err(fail(-32040, "locked", ""));
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        let file = export_destination(p)?;
+        let refused = || fail(-32033, "checkpoint_export_refused", "");
+        if !outside_wallet(&self.places, &wallet.instance, file).unwrap_or(false) {
+            return Err(refused());
         }
-        let (file, receipt) = export_destination(p)?;
         let offered = self
             .checkpoint_live(json!({"action":"status"}))
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
         if !matches!(
             offered.get("export_kind").and_then(Value::as_str),
-            Some("sampled" | "extended" | "gspoint")
+            Some("sampled" | "extended" | "gszkr")
         ) {
             return Err(fail(-32033, "checkpoint_export_unavailable", ""));
         }
-        let refused = || fail(-32033, "checkpoint_export_refused", "");
         let mut request = json!({"action":"export","file_path":file});
-        if let (Some(height), Some(receipt)) = (p.expected_height, receipt) {
-            if !receipt.offered(&offered, height) {
+        if let Some(height) = p.expected_height {
+            if !point_offered(&offered, height) {
                 return Err(fail(-32033, "checkpoint_export_unavailable", ""));
             }
             let fields = request.as_object_mut().ok_or_else(refused)?;
             fields.insert("expected_height".into(), json!(height));
-            fields.insert("expected_kind".into(), json!(receipt.kind()));
-            if let Some(kernel) = &p.kernel_path {
-                fields.insert("kernel_path".into(), json!(kernel));
-            }
-            if let Some(m5) = &p.m5_path {
-                fields.insert("m5_path".into(), json!(m5));
-            }
-            if let Some(range) = &p.range_path {
-                if !receipt.range_offered(&offered, height) {
-                    return Err(fail(-32033, "checkpoint_export_unavailable", ""));
-                }
-                fields.insert("range_path".into(), json!(range));
-            }
         }
         let out = self
             .checkpoint_live(request)
@@ -464,9 +329,9 @@ impl Host {
         let kind = out
             .get("kind")
             .and_then(Value::as_str)
-            .filter(|k| match receipt {
-                Some(expected) => *k == expected.kind(),
-                None => matches!(*k, "sampled" | "extended" | "gspoint"),
+            .filter(|k| match p.expected_height {
+                Some(_) => *k == "gszkr",
+                None => matches!(*k, "sampled" | "extended"),
             })
             .ok_or_else(refused)?;
         let height = out
@@ -478,42 +343,18 @@ impl Host {
             .and_then(Value::as_str)
             .filter(|hash| hex_digest(hash))
             .ok_or_else(refused)?;
-        if let Some(expected) = p.expected_height {
-            let published = |field: &str, path: &Path| {
-                out.get(field).and_then(Value::as_u64).is_some_and(|bytes| bytes != 0
-                    && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == bytes))
-            };
-            let confirmed = if receipt == Some(Receipt::HistoryPair) {
-                p.kernel_path.as_ref().and_then(|k| PairFiles::read(file, k))
-                    .is_some_and(|files| files.confirmed(&out))
-            } else {
-                published("bytes", file) && p.kernel_path.as_ref().is_none_or(|p| published("kernel_bytes", p))
-            };
-            if height != expected || !confirmed || !companions_exported(p, &out) {
+        // The point has no samples: the whole history is in its proof.
+        let samples = if let Some(expected) = p.expected_height {
+            let confirmed = digest(file, MAX_POINT).is_some_and(|(bytes, sha256)|
+                out.get("bytes").and_then(Value::as_u64) == Some(bytes) && out.get("sha256").and_then(Value::as_str) == Some(sha256.as_str()));
+            if height != expected || !confirmed {
                 return Err(refused());
             }
-        }
-        // ZeroRisk receipts have no sample count.
-        let samples = match kind {
-            "gspoint" | "gspair" | "gspair51" => 0,
-            _ => out
-                .get("samples")
-                .and_then(Value::as_u64)
-                .filter(|n| *n > 0)
-                .ok_or_else(refused)?,
+            0
+        } else {
+            out.get("samples").and_then(Value::as_u64).filter(|n| *n > 0).ok_or_else(refused)?
         };
-        let mut result = json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind});
-        if matches!(kind, "gspoint" | "gspair" | "gspair51") {
-            let fields = result.as_object_mut().ok_or_else(refused)?;
-            fields.insert("m3_only".into(), json!(kind == "gspoint"));
-            if p.m5_path.is_some() {
-                fields.insert("m5_exported".into(), json!(true));
-            }
-            if p.range_path.is_some() {
-                fields.insert("range_exported".into(), json!(true));
-            }
-        }
-        Ok(result)
+        Ok(json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind}))
     }
 
     pub(super) fn decline_genesis_transfer(&self) -> Result<Value, HostFail> {
@@ -537,89 +378,72 @@ impl Host {
 mod receipt_tests {
     use super::*;
 
-    #[test]
-    fn stale_or_legacy_offers_do_not_authorize_a_pair() {
-        let offer = json!({"export_kind":"gspoint", "height":100, "gpu_point":{
-            "state":"current", "proof_height":100, "selected_height":104, "m5":{"phase":"ready","height":100,"verified_height":104}}});
-        assert!(Receipt::Pair.offered(&offer, 100));
-        assert!(!Receipt::HistoryPair.offered(&offer, 100));
-        assert!(!Receipt::Pair.offered(&offer, 99));
-        let mut changed = offer.clone();
-        changed["gpu_point"]["m5"]["height"] = json!(101);
-        assert!(!Receipt::Pair.offered(&changed, 100));
-        changed["gpu_point"]["m5"] = Value::Null;
-        assert!(Receipt::Headers.offered(&changed, 100));
-        assert!(!Receipt::Pair.offered(&changed, 100));
-        changed["gpu_point"]["state"] = json!("checking");
-        assert!(!Receipt::Headers.offered(&changed, 100));
+    fn offer() -> Value {
+        json!({"export_kind":"gszkr","height":100,"gpu_point":{
+            "state":"current","proof_height":100,"selected_height":112,
+            "m5":{"phase":"ready","height":100,"verified_height":112}}})
     }
 
     #[test]
-    fn m51_offer_follows_the_active_pair_and_checked_tail() {
-        let offer = json!({"export_kind":"gspoint","height":100,"gpu_point":{
-            "state":"current","proof_height":100,"selected_height":112,"pair_height":108,
-            "kernel_history_height":108,"kernel_history_error":null,
-            "m5":{"phase":"ready","height":108,"verified_height":112}}});
-        assert!(Receipt::Headers.offered(&offer, 100));
-        assert!(Receipt::HistoryPair.offered(&offer, 108));
-        assert!(!Receipt::HistoryPair.offered(&offer, 100));
-        assert!(!Receipt::HistoryPair.offered(&offer, 112));
-        assert!(!Receipt::Pair.offered(&offer, 108));
-        for (field, replacement) in [
-            ("pair_height", json!(100)),
-            ("kernel_history_height", json!(112)),
-            ("kernel_history_error", json!("history_required")),
-            ("selected_height", json!(113)),
-            ("state", json!("checking")),
+    fn only_the_point_in_force_and_in_balance_is_offered() {
+        assert!(point_offered(&offer(), 100));
+        assert!(!point_offered(&offer(), 99) && !point_offered(&offer(), 0));
+        for (field, value) in [
+            ("/export_kind", json!("gspoint")), ("/height", json!(101)), ("/gpu_point/state", json!("catching_up")),
+            ("/gpu_point/proof_height", Value::Null), ("/gpu_point/selected_height", json!(113)),
+            ("/gpu_point/m5", Value::Null), ("/gpu_point/m5/phase", json!("checking")),
+            ("/gpu_point/m5/height", json!(101)), ("/gpu_point/m5/verified_height", json!(99)),
         ] {
-            let mut changed = offer.clone();
-            changed["gpu_point"][field] = replacement;
-            assert!(!Receipt::HistoryPair.offered(&changed, 108), "{field}");
+            let mut changed = offer();
+            if let Some(old) = changed.pointer_mut(field) { *old = value; }
+            assert!(!point_offered(&changed, 100), "{field}");
         }
-        let mut changed = offer;
-        changed["gpu_point"]["m5"]["phase"] = json!("checking");
-        assert!(!Receipt::HistoryPair.offered(&changed, 108));
     }
 
     #[test]
-    fn range_output_requires_a_sibling_of_the_requested_pair() {
+    fn a_height_goes_only_with_a_gszkr_file() {
         let dir = std::env::temp_dir();
-        let file = dir.join("proof.gsz");
-        let mut p = HostParams {
-            expected_height: Some(101), expected_kind: Some("gspair51".into()),
-            kernel_path: Some(dir.join("proof.gsk51")),
-            range_path: Some(dir.join("proof.gsrpoint")), ..Default::default()
-        };
-        assert!(matches!(Receipt::requested(&p, &file), Ok(Some(Receipt::HistoryPair))));
-        p.range_path = Some(dir.join("other/proof.gsrpoint"));
-        assert!(Receipt::requested(&p, &file).is_err());
-        p.range_path = p.kernel_path.clone();
-        assert!(Receipt::requested(&p, &file).is_err());
-        p.range_path = Some(dir.join("proof.gsrpoint"));
-        p.kernel_path = None;
-        p.expected_kind = Some("gspoint".into());
-        assert!(Receipt::requested(&p, &file).is_err());
+        let ask = |name: &str, height| export_destination(&HostParams {
+            file_path: Some(dir.join(name)), expected_height: height, ..Default::default() }).is_ok();
+        assert!(ask("base.gszkr", Some(100)) && ask("BASE.GSZKR", Some(100)) && ask("point.gshp", None));
+        assert!(!ask("base.gszkr", None) && !ask("point.gshp", Some(100)) && !ask("base.gszkr", Some(0)));
+        assert!(!ask("old.gsz", Some(100)));
     }
 
     #[test]
-    fn m51_export_requires_explicit_matching_type_and_two_paths() {
-        let file = Path::new("point.gsz");
-        let mut p = HostParams {
-            expected_height: Some(100), expected_kind: Some("gspair51".into()),
-            kernel_path: Some("point.gsk51".into()), ..Default::default()
-        };
-        assert!(matches!(Receipt::requested(&p, file), Ok(Some(Receipt::HistoryPair))));
-        assert!(Receipt::requested(&p, Path::new("point.gsk51")).is_err());
-        p.expected_kind = None;
-        assert!(Receipt::requested(&p, file).is_err());
-        p.kernel_path = Some("point.gskpoint".into());
-        assert!(matches!(Receipt::requested(&p, file), Ok(Some(Receipt::Pair))));
-        p.expected_kind = Some("gspair51".into());
-        assert!(Receipt::requested(&p, file).is_err());
-        p.kernel_path = None;
-        assert!(Receipt::requested(&p, file).is_err());
-        p.expected_height = None;
-        assert!(Receipt::requested(&p, file).is_err());
+    fn an_import_takes_one_plain_file_of_a_possible_size() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("base.gszkr");
+        let ask = |p: &HostParams| import_request(p).map_err(|e| e.kind);
+        let mut p = HostParams { file_path: Some(file.clone()), ..Default::default() };
+        assert!(ask(&p).is_err(), "missing");
+        std::fs::write(&file, b"")?;
+        assert!(ask(&p).is_err(), "empty");
+        std::fs::write(&file, b"point")?;
+        assert_eq!(ask(&p), Ok(json!({"action":"import_point","file_path":file})));
+        std::fs::File::create(&file)?.set_len(MAX_POINT + 1)?;
+        assert!(ask(&p).is_err(), "too long");
+        std::fs::write(&file, b"point")?;
+        p.expected_height = Some(1);
+        assert!(ask(&p).is_err());
+        let old = dir.path().join("point.gsz");
+        std::fs::write(&old, b"GRINPT1")?;
+        assert!(ask(&HostParams { file_path: Some(old), ..Default::default() }).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn an_import_is_confirmed_only_by_a_known_answer() {
+        let taken = json!({"state":"in_force","point":{"proof_height":100}});
+        assert!(import_reply(&taken).is_ok_and(|v| v == json!({"imported":true,"state":"in_force","height":100})));
+        let waits = json!({"state":"waiting_headers","point":{"proof_height":null,"waiting_height":200}});
+        assert!(import_reply(&waits).is_ok_and(|v| v["height"] == 200));
+        // an older point is in force: the height told is of the new one
+        let newer = json!({"state":"waiting_headers","point":{"proof_height":100,"waiting_height":200}});
+        assert!(import_reply(&newer).is_ok_and(|v| v["height"] == 200));
+        for bad in [json!({}), json!({"state":"other_branch"}), json!({"state":7})] {
+            assert!(import_reply(&bad).is_err());
+        }
     }
 
     #[test]
@@ -646,157 +470,44 @@ mod receipt_tests {
         }
     }
 
+    /// A file named like a journal in the wallet's folder would keep the wallet from opening.
     #[test]
-    fn m51_import_rejects_incomplete_oversized_or_ambiguous_inputs() -> std::io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let m3 = dir.path().join("point.gsz");
-        let m51 = dir.path().join("history.GSK51");
-        let mut p = HostParams {
-            file_path: Some(m3.clone()), kernel_path: Some(m51.clone()),
-            expected_kind: Some("gspair51".into()), ..Default::default()
-        };
-        std::fs::write(&m3, b"abc")?;
-        assert!(import_request(&p).is_err());
-        std::fs::write(&m51, b"")?;
-        assert!(import_request(&p).is_err());
-        std::fs::write(&m51, b"defg")?;
-        let (request, files) = import_request(&p).map_err(|e| std::io::Error::other(e.kind))?;
-        assert_eq!((files.m3.0, files.m51.0), (3, 4));
-        assert_eq!(request, json!({"action":"import_zerorisk","expected_kind":"gspair51",
-            "file_path":m3,"kernel_path":m51,
-            "m3_sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            "m51_sha256":files.m51.1}));
-        let reply = json!({"kind":"gspair51","bytes":3,"kernel_bytes":4,
-            "m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
-        assert!(files.confirmed(&reply));
-        std::fs::write(&m51, b"abcd")?;
-        assert!(PairFiles::read(&m3, &m51).is_some_and(|f| !f.confirmed(&reply)));
-        p.proof_path = Some(m3.clone());
-        assert!(import_request(&p).is_err());
-        p.proof_path = None;
-        p.expected_kind = Some("gspair".into());
-        assert!(import_request(&p).is_err());
-        p.expected_kind = Some("gspair51".into());
-        std::fs::File::create(&m51)?.set_len(MAX_M51 + 1)?;
-        assert!(import_request(&p).is_err());
-        std::fs::write(&m51, b"defg")?;
-        std::fs::File::create(&m3)?.set_len(MAX_M3 + 1)?;
-        assert!(import_request(&p).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn full_import_requires_four_matching_files_and_acknowledgements() -> std::io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let m3 = dir.path().join("point.gsz");
-        let m5 = m3.with_extension("gskpoint");
-        let m51 = m3.with_extension("gsk51");
-        let m6 = m3.with_extension("gsrpoint");
-        let mut p: HostParams = serde_json::from_value(json!({
-            "file_path":m3,"kernel_path":m51,"m5_path":m5,
-            "range_path":m6,"expected_kind":"gspair51"
-        }))?;
-        std::fs::write(&m3, b"headers")?;
-        std::fs::write(&m5, b"abc")?;
-        std::fs::write(&m51, b"history")?;
-        assert!(import_request(&p).is_err());
-        std::fs::write(&m6, b"test")?;
-        let (request, files) = import_request(&p).map_err(|e| std::io::Error::other(e.kind))?;
-        assert_eq!(request["m5_path"], json!(m5));
-        assert_eq!(request["range_path"], json!(m6));
-        assert_eq!(request["m5_sha256"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        assert_eq!(request["m6_sha256"], "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
-        let reply = json!({"kind":"gspair51","height":4149868,"hash":"a".repeat(64),
-            "bytes":7,"kernel_bytes":7,"m5_bytes":3,"range_bytes":4,"bundle_imported":true,
-            "m3_sha256":request["m3_sha256"],"m51_sha256":request["m51_sha256"],
-            "m5_sha256":request["m5_sha256"],"m6_sha256":request["m6_sha256"]});
-        let confirmed = import_reply(&reply, &files).map_err(|e| std::io::Error::other(e.kind))?;
-        assert_eq!(confirmed["bundle_imported"], true);
-        assert_eq!(confirmed["m5_bytes"], 3);
-        assert_eq!(confirmed["range_bytes"], 4);
-        for field in ["bundle_imported", "m5_bytes", "range_bytes", "m5_sha256", "m6_sha256"] {
-            let mut missing = reply.clone();
-            missing[field] = Value::Null;
-            assert!(import_reply(&missing, &files).is_err(), "{field}");
+    fn an_export_never_lands_among_the_data_of_the_wallet() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        let (home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let id = secrets.instance;
+        let previous = home.path().join("older-guard");
+        places.previous_guard_root = Some(previous.clone());
+        let journal = session::journal_dir(&places.profile, &id);
+        let chain = session::chain_dir(&places.profile, &id);
+        let guard = places.guard_root.join("one-wallet");
+        let out = home.path().join("profile-exports");
+        for folder in [&journal, &chain, &guard, &previous, &out] {
+            std::fs::create_dir_all(folder).checked()?;
         }
-        std::fs::write(&m6, b"size")?;
-        let (_, changed) = import_request(&p).map_err(|e| std::io::Error::other(e.kind))?;
-        assert!(import_reply(&reply, &changed).is_err());
-        p.range_path = None;
-        assert!(import_request(&p).is_err());
-        p.range_path = Some(m6.clone());
-        p.m5_path = None;
-        assert!(import_request(&p).is_err());
-        let alternate = dir.path().join("other.gskpoint");
-        std::fs::write(&alternate, b"abc")?;
-        p.m5_path = Some(alternate);
-        assert!(import_request(&p).is_err());
-        p.m5_path = Some(m5.clone());
-        std::fs::File::create(&m5)?.set_len(MAX_M5 + 1)?;
-        assert!(import_request(&p).is_err());
-        std::fs::write(&m5, b"abc")?;
-        std::fs::File::create(&m6)?.set_len(MAX_RANGE + 1)?;
-        assert!(import_request(&p).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn m51_export_confirms_m5_and_m6_independently() -> std::io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let file = dir.path().join("point.gsz");
-        let m5 = file.with_extension("gskpoint");
-        let m6 = file.with_extension("gsrpoint");
-        std::fs::write(&m5, b"abc")?;
-        std::fs::write(&m6, b"test")?;
-        let reply = json!({"m5_bytes":3,"range_bytes":4,
-            "m5_sha256":digest(&m5, MAX_M5).unwrap().1,
-            "range_sha256":digest(&m6, MAX_RANGE).unwrap().1});
-        let mut p = HostParams {
-            file_path: Some(file.clone()),
-            expected_height: Some(101), expected_kind: Some("gspair51".into()),
-            kernel_path: Some(file.with_extension("gsk51")),
-            ..Default::default()
-        };
-        let offer = json!({"gpu_point":{"bundle_height":101},"ranges":{"receipt_height":102}});
-        assert!(Receipt::HistoryPair.range_offered(&offer, 101));
-        assert!(!Receipt::Pair.range_offered(&offer, 101));
-        assert!(Receipt::Pair.range_offered(&offer, 102));
-        assert!(!Receipt::HistoryPair.range_offered(&offer, 103));
-        for (include_m5, include_range) in [(false,false), (false,true), (true,false), (true,true)] {
-            p.m5_path = include_m5.then(|| m5.clone());
-            p.range_path = include_range.then(|| m6.clone());
-            assert!(export_destination(&p).is_ok());
-            assert!(companions_exported(&p, &reply));
-            for (field, required) in [("m5_sha256",include_m5), ("range_sha256",include_range)] {
-                let mut wrong = reply.clone();
-                wrong[field] = json!("a".repeat(64));
-                assert_eq!(companions_exported(&p, &wrong), !required, "{field}");
-            }
+        let name = "journal-ffffffffffffffff.fly";
+        let allowed = |folder: &Path| outside_wallet(&places, &id, &folder.join(name)).unwrap_or(false);
+        assert!(allowed(&out), "a neighbour with a similar name is not the profile");
+        assert!(allowed(home.path()));
+        for folder in [&places.profile, &journal, &chain, &places.guard_root, &guard, &previous] {
+            assert!(!allowed(folder), "{}", folder.display());
         }
-        p.m5_path = Some(dir.path().join("wrong.gskpoint"));
-        assert!(export_destination(&p).is_err());
-        p.m5_path = Some(m5.clone());
-        p.expected_kind = Some("gspair".into());
-        p.kernel_path = Some(m5);
-        assert!(export_destination(&p).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn m51_import_requires_an_exact_worker_acknowledgement() {
-        let files = PairFiles { m3: (12, "b".repeat(64)), m51: (45, "c".repeat(64)), bundle: None };
-        let reply = json!({"kind":"gspair51","height":100,"hash":"a".repeat(64),
-            "bytes":12,"kernel_bytes":45,"m3_sha256":files.m3.1,"m51_sha256":files.m51.1});
-        assert!(import_reply(&reply, &files).is_ok_and(|v| v["imported"] == true));
-        for (field, replacement) in [
-            ("kind", json!("gspair")), ("height", json!(0)), ("hash", json!("missing")),
-            ("bytes", json!(13)), ("kernel_bytes", Value::Null),
-            ("m3_sha256", Value::Null), ("m51_sha256", json!("f".repeat(64))),
-        ] {
-            let mut changed = reply.clone();
-            changed[field] = replacement;
-            assert!(import_reply(&changed, &files).is_err(), "{field}");
+        assert!(!allowed(&out.join("..").join("profile")));
+        assert!(!allowed(&home.path().join("missing")), "a folder that cannot be resolved");
+        #[cfg(windows)]
+        assert!(!allowed(Path::new(&journal.to_string_lossy().to_uppercase())));
+        #[cfg(unix)]
+        {
+            let link = out.join("link");
+            std::os::unix::fs::symlink(&journal, &link).checked()?;
+            assert!(!allowed(&link), "a link into the wallet");
+            // the wallet's folder is itself a link to another place
+            let moved = home.path().join("moved");
+            std::fs::rename(&journal, &moved).checked()?;
+            std::os::unix::fs::symlink(&moved, &journal).checked()?;
+            assert!(!allowed(&moved), "the place the wallet's folder leads to");
         }
+        Ok(())
     }
 
     // Every checkpoint input that takes a path from the window refuses a share, a device
@@ -807,40 +518,28 @@ mod receipt_tests {
     fn checkpoint_inputs_refuse_shares_and_parent_dirs_without_opening_them() -> std::io::Result<()> {
         let dir = tempfile::tempdir()?;
         std::fs::create_dir(dir.path().join("sub"))?;
-        let local = dir.path().join("point.gsz");
+        let local = dir.path().join("point.gszkr");
         std::fs::write(&local, b"abc")?;
-        let export = |gsz: &Path| export_destination(&HostParams {
-            file_path: Some(gsz.into()), expected_height: Some(100), expected_kind: Some("gspair51".into()),
-            kernel_path: Some(gsz.with_extension("gsk51")), range_path: Some(gsz.with_extension("gsrpoint")),
-            ..Default::default() }).is_ok();
+        let export = |file: &Path| export_destination(&HostParams {
+            file_path: Some(file.into()), expected_height: Some(100), ..Default::default() }).is_ok();
+        let import = |file: &Path| import_request(&HostParams { file_path: Some(file.into()), ..Default::default() }).is_ok();
+        assert!(import(&local));
         assert!(export(&local));
         assert!(preserved_destination(&HostParams { file_path: Some(local.with_extension("gshp")), ..Default::default() }).is_ok());
         for path in [
-            dir.path().join("sub").join("..").join("point.gsz"),
+            dir.path().join("sub").join("..").join("point.gszkr"),
             PathBuf::from(r"\\127.0.0.1\C$\Windows\win.ini"),
             PathBuf::from("//127.0.0.1/C$/Windows/win.ini"),
             PathBuf::from(r"\\?\UNC\127.0.0.1\C$\Windows\win.ini"),
             PathBuf::from(r"\\.\C:\Windows\win.ini"),
-            PathBuf::from(r"\\server\share\point.gsz"),
+            PathBuf::from(r"\\server\share\point.gszkr"),
         ] {
             let name = path.display().to_string();
-            let gsz = path.with_extension("gsz");
-            assert!(!export(&gsz), "export took {name}");
+            let file = path.with_extension("gszkr");
+            assert!(!export(&file), "export took {name}");
+            assert!(!import(&file), "import took {name}");
             assert!(preserved_destination(&HostParams { file_path: Some(path.with_extension("gshp")), ..Default::default() }).is_err(),
                 "the export of a kept point took {name}");
-            // Each of the four export paths is checked on its own.
-            for field in 0..3 {
-                let mut p = HostParams { file_path: Some(local.clone()), expected_height: Some(100),
-                    expected_kind: Some("gspair51".into()), kernel_path: Some(local.with_extension("gsk51")),
-                    m5_path: Some(local.with_extension("gskpoint")),
-                    range_path: Some(local.with_extension("gsrpoint")), ..Default::default() };
-                match field {
-                    0 => p.kernel_path = Some(gsz.with_extension("gsk51")),
-                    1 => p.range_path = Some(gsz.with_extension("gsrpoint")),
-                    _ => p.m5_path = Some(gsz.with_extension("gskpoint")),
-                }
-                assert!(export_destination(&p).is_err(), "export took {name} as its path {field}");
-            }
         }
         Ok(())
     }

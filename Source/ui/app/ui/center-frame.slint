@@ -7,7 +7,6 @@ import { CenterHeader } from "center-header.slint";
 // Only the body scrolls. Keep navigation and the latest check result reachable.
 export component CenterFrame inherits Rectangle {
     in property <int> tab;
-    in property <bool> quiet;
     in property <bool> masked;
     in property <bool> checks;
     in property <string> help-title;
@@ -37,7 +36,6 @@ export component CenterFrame inherits Rectangle {
         width: root.width;
         height: self.preferred-height;
         tab: root.tab;
-        quiet: root.quiet;
         masked: root.masked;
         navigate(i) => { root.navigate(i); }
         toggle-mask => { root.toggle-mask(); }
@@ -66,8 +64,8 @@ export component CenterFrame inherits Rectangle {
         }
     }
     strip := Rectangle {
-        height: root.tab != 0 || root.quiet ? 0px : root.width < 820px ? 54px : 70px;
-        visible: root.tab == 0 && !root.quiet;
+        height: root.tab != 0 ? 0px : root.width < 820px ? 54px : 70px;
+        visible: root.tab == 0;
         y: root.height - self.height;
         width: root.width;
         background: Theme.glass;

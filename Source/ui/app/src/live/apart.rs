@@ -195,6 +195,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         Opened::New | Opened::No => {}
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
+    super::idle_lock::watch(window.window());
     crate::glyphs::wire(&window.global());
     sync_theme(app, &window);
     connect_notices(app, &window);

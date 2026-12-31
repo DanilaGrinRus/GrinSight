@@ -2,13 +2,33 @@
 
 use super::*;
 
+/// Whether no claim, each with whether its peer is doubted, stands above our
+/// work. A doubted peer's word holds nothing up, but one that claims no more
+/// than we have is as good a witness as any.
+fn nothing_ahead<W: Ord + Copy>(claims: impl Iterator<Item = (W, bool)>, ours: W) -> bool {
+    claims.filter(|(work, doubted)| !doubted || *work <= ours)
+        .map(|(work, _)| work).max().is_some_and(|best| best <= ours)
+}
+
+#[test]
+fn a_doubted_node_at_our_tip_is_still_a_witness() {
+    let stands = |claims: &[(u32, bool)]| nothing_ahead(claims.iter().copied(), 10);
+    assert!(stands(&[(10, true)]), "the only node, once slow");
+    assert!(stands(&[(10, false), (99, true)]), "an empty claim holds nothing up");
+    assert!(!stands(&[(99, true)]), "nobody has confirmed our tip");
+    assert!(!stands(&[(11, false), (10, true)]));
+    assert!(!stands(&[]));
+}
+
 impl Node {
     /// No connected control peer claims more work than is verified here.
     /// The address budget retires a stalled link, never a check. The gate
-    /// remains strict through the first rest and requires a live control peer.
+    /// remains strict through the first rest and requires a live control peer
+    /// that is not just now claiming work it could not show.
     pub(super) fn caught_up(&self) -> bool {
-        let ours = self.our_work();
-        self.control_links().map(|l| l.work).max().is_some_and(|best| best <= ours)
+        let claims = self.control_links()
+            .map(|l| (l.work, self.candidates.iter().any(|c| c.addr == l.addr && c.doubted)));
+        nothing_ahead(claims, self.our_work())
     }
 
     pub(super) fn wait_for_maturity_context(&mut self, archive: u64) -> bool {
@@ -222,7 +242,7 @@ impl Node {
             // a completed archive. With a GPU point that archive would block
             // both wallet readiness and normal rolling indefinitely. Release
             // its handles and let ordinary state acquisition choose another.
-            if self.gpu_point.configured() && maturity_floor(header.height) < self.chain.start().height() {
+            if self.gpu_point.required() && maturity_floor(header.height) < self.chain.start().height() {
                 return false;
             }
             // A running follower can still build on a valid archive below a
@@ -232,6 +252,12 @@ impl Node {
         }) {
             return;
         }
+        self.release_archive();
+        self.cached_archive = CachedArchive::Unchecked;
+    }
+
+    /// Let go of the state in use and of all that was worked out from it. Its files stay.
+    pub(super) fn release_archive(&mut self) {
         self.again_from = self.fetch.as_ref().map(|archive| archive.header().height);
         self.follow = None;
         self.prefetched = None;
@@ -242,13 +268,12 @@ impl Node {
         self.old.taken_back();
         self.old_since = None;
         self.history_kernels = kernel_history::HistoryKernels::new(&self.data_dir);
-        self.cached_archive = CachedArchive::Unchecked;
     }
 
     /// Wallet data must come from the selected headers and the independently
     /// checked archive. The proof journal never supplies wallet outputs.
     pub(super) fn gpu_archive_bound(&self) -> bool {
-        !self.gpu_point.configured() || self.fetch.as_ref()
+        !self.gpu_point.required() || self.fetch.as_ref()
             .is_some_and(|fetch| gpu_archive::binds_archive(&self.chain, fetch.header()))
     }
 
@@ -258,9 +283,9 @@ impl Node {
 
     /// Only used for binding a verified M6 and composing the full gate.
     pub(super) fn basis_before_range(&self) -> bool {
-        self.history_gate() && self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+        self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
             && (self.chain.net() != Net::Main || self.native_status().ready)
-            && (!self.gpu_point.pair_required() || self.kernel_status().covers(self.chain.tip().height))
+            && (!self.gpu_point.required() || self.kernel_status().covers(self.chain.tip().height))
     }
 
     pub(super) fn refresh_post_gate(&mut self) -> bool {

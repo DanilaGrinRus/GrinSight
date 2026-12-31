@@ -211,6 +211,7 @@ pub(crate) fn history(args: &Value) -> Answer {
         if failed { actions.push("tor_retry"); }
         if row.signed && !row.invoice { actions.push("show_signed"); }
         if waiting { actions.push("resend"); }
+        if row.state == "stopped" { actions.push("send_again"); }
         if need == Some(Need::Locked) { actions.push("release"); }
         // cut short by a lock before its reply: the same sum to the same contact anew
         if row.state == "prepared" && row.session_expired && row.to.is_some() { actions.push("retry"); }
@@ -224,6 +225,7 @@ pub(crate) fn history(args: &Value) -> Answer {
                 "code": need.code(), "op": row.op, "amount_text": amount(row.amount), "contact": row.to,
                 "name": row.to.as_deref().and_then(|key| names.get(key)), "until": row.delivery_until,
                 "late": row.delivery_until.is_some_and(|until| until <= now), "session_ended": row.session_expired,
+                "contested": row.state == "contested",
             }));
         }
         if let Some(bytes) = row.kernel_history_bytes {
@@ -423,6 +425,20 @@ pub(crate) fn request(args: &Value, testnet: bool) -> Answer {
     read().ok_or("review_mismatch")
 }
 
+/// How far the wallet knows the person: 4 the owner compared the six words, 3
+/// and 2 the wallet proved it by a one-time code, 1 the card names this key and
+/// address. The wallet says it; a word this program does not know is nothing.
+fn level(contact: &Value) -> u64 {
+    contact.get("level").and_then(Value::as_u64).filter(|level| *level <= 4).unwrap_or(0)
+}
+
+#[test]
+fn the_level_is_the_one_the_wallet_says() {
+    for (said, shown) in [(json!(0), 0), (json!(4), 4), (json!(5), 0), (json!("4"), 0), (json!(-1), 0), (Value::Null, 0)] {
+        assert_eq!(level(&json!({ "level": said, "checked": true, "proof": "link" })), shown);
+    }
+}
+
 /// `contacts`: `paycore.contacts.list`; `now`: seconds.
 pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
     let now = number(args, "now").unwrap_or(0);
@@ -442,7 +458,7 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
             "key": key, "name": shown(foreign_line(name, NAME_CHARS)), "raw_name": name,
             "npub": contact.get("npub").and_then(Value::as_str).map(|npub| foreign_line(npub, 80).text),
             "address": address.map(|key| address_view(&address_of_key(&key, testnet))), "address_key": address.map(|key| hex(&key)),
-            "glaux": glaux, "checked": flag(contact, "checked"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"),
+            "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "automatic": flag(contact, "automatic"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"),
             // Legacy records predate v2 permissions. A v2 endpoint needs an
             // explicit positive decision from the current profile.
             "active": match contact.get("channel_active") {
@@ -475,7 +491,7 @@ pub(crate) fn outputs(args: &Value) -> Answer {
             Some(state @ ("spendable" | "reserved" | "immature")) => state,
             _ => "held",
         },
-        "kept": flag(out, "kept"),
+        "kept": flag(out, "kept"), "returned": flag(out, "returned"),
     })).collect()))
 }
 

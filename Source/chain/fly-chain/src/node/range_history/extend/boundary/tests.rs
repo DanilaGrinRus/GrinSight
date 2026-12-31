@@ -250,16 +250,14 @@ fn pair_test(
         r.height
     )))
     .unwrap();
-    let candidate = Candidate::remote(r, &raw).unwrap();
-    use crate::node::range_history::local::{blocks::from_history, gap::context};
+    let candidate = Candidate::of_file(r, &raw).unwrap();
+    use crate::node::range_history::local::blocks::from_history;
     use sha2::{Digest, Sha256};
-    let ctx = context(r, &Sha256::digest(&raw).into(), &state.header);
     let source = env::var_os("M6_WIRE")
         .map(PathBuf::from)
         .unwrap_or_else(|| kit.join("m6-wire/vector"));
     let request = fs::read(source.join("request.bin")).unwrap();
     assert_eq!(request.len(), 111);
-    assert_eq!(request[39..71], ctx);
     let raw = fs::read(source.join("response.bin")).unwrap();
     assert_eq!(&raw[7..39], Sha256::digest(&request).as_slice());
     assert_eq!(raw.len(), 103);

@@ -1,4 +1,4 @@
-import { Divider, Heading, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
+import { Divider, Heading, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge, RowKeys } from "parts.slint";
 // What goes on around the conversations, in a block of its own under
 // them: the board and a publication, the notices of the address book, of the
 // contacts and of the listings, what waits for the owner, and three switches.
@@ -186,6 +186,7 @@ component SwitchCell inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    RowKeys { enabled: root.enabled; pressed => { root.toggled(!root.on); } }
     private property <bool> small: root.width < 155px;
     HorizontalLayout {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -361,6 +362,7 @@ export component ActivityJournal inherits Sheet {
             accessible-label: n.text;
             accessible-action-default => { Activity.act(i); }
             row := TouchArea { mouse-cursor: pointer; clicked => { Activity.act(i); } }
+            RowKeys { pressed => { Activity.act(i); } }
             HorizontalLayout {
                 padding: 10px;
                 spacing: 12px;
@@ -385,7 +387,11 @@ export component ActivityJournal inherits Sheet {
             Text { text: w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px; alignment: start;
-                if w.action != "": event-act := Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => { Activity.open = -1; root.act-waiting(i); } }
+                if w.action != "": event-act := Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => {
+                    root.act-waiting(i);
+                    // asked to press once more: the button stays where it is
+                    if root.note == "" { Activity.open = -1; }
+                } }
                 if w.second != "": event-second := Btn { size: BtnSize.S; text: w.second; clicked => { root.decline-waiting(i); } }
             }
             Divider {}

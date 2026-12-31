@@ -23,6 +23,10 @@ final class Session {
         case card(String, Requests.Introduction?)
         case plainCard(PlainCard)
         case myCard
+        /// Giving oneself to a person.
+        case meet
+        /// Several people came by one link.
+        case doubt(Requests.Doubt)
         case requests
         /// People saved by a signed card.
         case people
@@ -55,6 +59,8 @@ final class Session {
             case .card(let link, let introduction): return "card:" + (introduction?.id ?? link)
             case .plainCard(let card): return "plain:" + card.key
             case .myCard: return "my card"
+            case .meet: return "meet"
+            case .doubt(let doubt): return "doubt:" + doubt.id
             case .requests: return "requests"
             case .people: return "people"
             case .move: return "move"
@@ -158,6 +164,10 @@ final class Session {
     private(set) var onion = Part.absent
     private(set) var torOff = false
     private(set) var shortPassword = false
+    /// The recovery words are not written down yet: nothing is received.
+    private(set) var wordsDue = false
+    /// A reading begun before they were says "due" once more.
+    @ObservationIgnored private var wordsDone = false
     private(set) var storageShared = false
     private(set) var settings: [String: String] = [:]
 
@@ -167,7 +177,7 @@ final class Session {
     var note = ""
 
     @ObservationIgnored private let scope: String?
-    private var personal: [String: String] = [:]
+    private(set) var personal: [String: String] = [:]
     @ObservationIgnored private var delivered: JSONValue = []
     @ObservationIgnored private var seen: [String: UInt64] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -178,7 +188,7 @@ final class Session {
     @ObservationIgnored private var reading = false
     @ObservationIgnored private(set) var ended = false
 
-    /// Its words were written down since this window started.
+    /// It was made or restored since this window started.
     @ObservationIgnored let isNew: Bool
 
     init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates, isNew: Bool) {
@@ -191,6 +201,7 @@ final class Session {
         connection = status.connection
         scope = status.scope
         shortPassword = status.shortPassword
+        wordsDue = status.wordsDue
         storageShared = status.storageShared
         settings = (try? place.settings()) ?? [:]
         if let scope { personal = (try? Place.personal(profile: profile, scope: scope, network: network)) ?? [:] }
@@ -209,6 +220,13 @@ final class Session {
             await read(first: true)
             if ended { return false }
             if home.balance != nil {
+                // Nobody is asked how to connect: the usual way is taken, and
+                // it can be changed at any time.
+                // A wallet made beside one that works all through Tor does the same.
+                if isNew, connection?.isPending == true, connection?.asked == false {
+                    if settings["tor_everything"] == "on" { _ = await prove(everything: true) } else { _ = await choose(.torForPayments) }
+                }
+                if ended { return false }
                 loop = Task { [weak self] in await self?.follow() }
                 return true
             }
@@ -221,13 +239,24 @@ final class Session {
         while !ended {
             poked = false
             await read(first: false)
-            if !ended { updates.look(connection: connection, verified: home.good) }
+            if !ended {
+                updates.look(connection: connection, verified: home.good)
+                tor.look()
+                rememberEverything()
+            }
             // three seconds, or at once after something the owner did
             for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
         }
     }
 
     func refresh() { poked = true }
+
+    /// Three words came back: from now on money is received.
+    func wordsWritten() {
+        wordsDone = true
+        wordsDue = false
+        refresh()
+    }
 
     private func read(first: Bool) async {
         guard !reading, !ended else { return }
@@ -242,6 +271,7 @@ final class Session {
             transport = status.transport
             torOff = status.torOff
             shortPassword = status.shortPassword
+            wordsDue = status.wordsDue && !wordsDone
             storageShared = status.storageShared
         }
         onion = look.onion
@@ -601,6 +631,30 @@ final class Session {
     /// The name of the owner's own card, as it was given last.
     var cardName: String { personal["card-name"] ?? "" }
 
+    /// Minutes without use after which the window locks; 0 is "never". A value
+    /// that is none of the choices is taken for the usual one.
+    static let idleChoices = [5, 15, 30, 60, 0]
+    var idleLock: Int {
+        guard let word = settings["idle-lock"] else { return 15 }
+        if word == "off" { return 0 }
+        return Int(word).flatMap { $0 != 0 && Self.idleChoices.contains($0) ? $0 : nil } ?? 15
+    }
+
+    static func idleWord(_ minutes: Int) -> String {
+        if minutes == 0 { return L("Never") }
+        return L("{} min", String(minutes))
+    }
+
+    func save(idleLock minutes: Int) {
+        let word: String?
+        switch minutes {
+        case 0: word = "off"
+        case 15: word = nil
+        default: word = String(minutes)
+        }
+        save("idle-lock", word)
+    }
+
     var confirmsItself: Bool { settings["auto-finalize-contacts"] != "off" }
 
     func save(_ key: String, _ value: String?) {
@@ -630,6 +684,21 @@ final class Session {
         let left = await wallet.allowServicesDirectly(wishes) { [weak self] in self?.servicesWished?.exchange == true }
         // another choice made meanwhile has its own wish
         if servicesWished == wishes { servicesWished = left.isEmpty ? nil : left }
+    }
+
+    /// Whether this wallet goes through Tor with everything, for the next one made.
+    private func rememberEverything() {
+        guard let connection, !connection.isPending else { return }
+        let word = connection.profile == 1 ? "on" : "off"
+        if (settings["tor_everything"] ?? "off") != word { save("tor_everything", word) }
+    }
+
+    /// The first search for Tor goes on after a restart.
+    func remember(torLooking on: Bool) {
+        guard let scope else { return }
+        do {
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["tor-looking": on ? "on" : nil])
+        } catch { note = Say.error(error) }
     }
 
     func changed(_ connection: Connection) {

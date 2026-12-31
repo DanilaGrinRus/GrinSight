@@ -68,7 +68,6 @@ shared_fields!(Board {
     last_btc: SharedString => get_last_btc, set_last_btc;
     last_at: SharedString => get_last_at, set_last_at;
     others: bool => get_others, set_others;
-    external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
     way: SharedString => get_way, set_way;
     board_search: SharedString => get_board_search, set_board_search;
@@ -97,6 +96,15 @@ shared_fields!(Board {
     waiting_count: i32 => get_waiting_count, set_waiting_count;
     waiting_full: bool => get_waiting_full, set_waiting_full;
     next_request: SharedString => get_next_request, set_next_request;
+    thread_own: bool => get_thread_own, set_thread_own;
+    thread_excess: i32 => get_thread_excess, set_thread_excess;
+    next_waiting: SharedString => get_next_waiting, set_next_waiting;
+    next_text: SharedString => get_next_text, set_next_text;
+    next_kind: SharedString => get_next_kind, set_next_kind;
+    next_count: i32 => get_next_count, set_next_count;
+    blocked_count: i32 => get_blocked_count, set_blocked_count;
+    request_declining: SharedString => get_request_declining, set_request_declining;
+    thread_removing: bool => get_thread_removing, set_thread_removing;
     glaux_ready: bool => get_glaux_ready, set_glaux_ready;
     glaux_route: SharedString => get_glaux_route, set_glaux_route;
     glaux_format: SharedString => get_glaux_format, set_glaux_format;
@@ -346,6 +354,7 @@ fn open(app: &App) {
         m.set_modules_open(true);
         return;
     };
+    super::idle_lock::watch(window.window());
     crate::glyphs::wire(&window.global());
     let a = window.global::<Marketplace>();
     // Each window needs its own feed filter callback.
@@ -447,7 +456,7 @@ fn forward(window: &ModulesApart) {
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
     view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
     view.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
-    view.on_book_sweep(|market, asset, buy, amount, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, amount, turn)));
+    view.on_book_sweep(|market, asset, buy, typed, money, own, price, turn| with_main(|m| m.invoke_book_sweep(market, asset, buy, typed, money, own, price, turn)));
     view.on_order_total(|price, quantity, asset| {
         with_main(|m| m.invoke_order_total(price, quantity, asset))
     });
@@ -700,8 +709,8 @@ mod tests {
             // re-read the latest fixture, not restore the initial route.
             let report = Rc::new(RefCell::new((json!({
                 "mode":"local","tor":false,"main":true,"serving":false,"can_share":true,
-                "height":4149868,"hash":"b17e".repeat(16),"source":"peer","phase":"linked",
-                "candidate":4150200,"archive":4149000,"tip":4155123,"ready":false,
+                "height":4149868,"hash":"b17e".repeat(16),"source":"local","phase":"idle","can_receive":true,
+               "archive":4149000,"tip":4155123,"ready":false,
                 "sent":512,"received":1115244,"checked":1797201600
             }), 0)));
             let current = report.clone();
@@ -721,7 +730,7 @@ mod tests {
             assert_eq!(changes.get(), None, "opening a tab only reads the worker");
             assert_eq!(ui.get_can_share(), !phone);
             let ru = lang == "ru";
-            let words = if ru { "Связь с выбранной цепью подтверждена" } else { "Link to the selected chain verified" };
+            let words = if ru { "Действует точка на блоке 4 149 868" } else { "Point in use: block 4 149 868" };
             assert!(ElementHandle::find_by_accessible_label(&app, words).next().is_some());
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 let main = MADE.with_borrow(|made| made.last().cloned()).ok_or("main window")?;
@@ -729,6 +738,33 @@ mod tests {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-{width}-{lang}.bmp")))?;
             }
             assert!(press(&app, if ru { "Получать" } else { "Receive only" }).is_err());
+            // a source can be named on any device; it is shown until taken away
+            assert!(ui.get_can_receive());
+            let asked = Rc::new(RefCell::new(None));
+            let ask = asked.clone();
+            ui.on_receive(move |from| { *ask.borrow_mut() = Some(from.to_string()); });
+            for tor in [false, true] {
+                {
+                    let mut state = report.borrow_mut();
+                    state.0["receive_from"] = json!("points.example.org:19451");
+                    state.0["receive_phase"] = json!("broken");
+                    state.0["tor"] = json!(tor);
+                }
+                ui.invoke_refresh();
+                frames(2);
+                let from = if ru { "Источник точек: points.example.org:19451" } else { "Source of points: points.example.org:19451" };
+                assert!(ElementHandle::find_by_accessible_label(&app, from).next().is_some());
+                press(&app, if ru { "Не спрашивать" } else { "Do not ask" })?;
+                assert_eq!(asked.take().as_deref(), Some(""));
+                if let Some(fields) = report.borrow_mut().0.as_object_mut() { fields.remove("receive_from"); }
+                ui.invoke_refresh();
+                frames(2);
+                let ask = if ru { "Спрашивать этот источник" } else { "Ask this source" };
+                assert!(ElementHandle::find_by_accessible_label(&app, ask).next().is_some(), "Tor: {tor}");
+            }
+            report.borrow_mut().0["tor"] = json!(false);
+            ui.invoke_refresh();
+            frames(2);
             let share = if ru { "Раздавать точки" } else { "Share checkpoints" };
             if phone {
                 assert!(press(&app, share).is_err());
@@ -1420,8 +1456,9 @@ mod tests {
         let count = |labels: &[&str]| labels.iter().map(|label| ElementHandle::find_by_accessible_label(&window, label)
             .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::Tab | i_slint_backend_testing::AccessibleRole::RadioButton)))
             .count()).sum::<usize>();
+        let cards = || ElementHandle::find_by_element_type_name(&window, "ListingCard").count();
         // every listing of the feed, and only the board: no exchange tab here
-        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(cards(), 3);
         assert_eq!(count(&["Exchange service", "Биржа"]), 0);
         let shoot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
             if let Some(dir) = std::env::var_os("GRINSIGHT_APART_SHOT") {
@@ -1434,11 +1471,11 @@ mod tests {
         shoot("board-window-feed")?;
         frames(6);
         shoot("board-window-columns")?;
-        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(cards(), 3);
         // a search narrows it in the window too
         m.set_category("sell".into());
         frames(6);
-        assert_eq!(count(&["Reply", "Откликнуться"]), 1);
+        assert_eq!(cards(), 1);
         shoot("board-window-sell")?;
         Ok(())
     }
@@ -1533,7 +1570,9 @@ mod tests {
         m.set_waiting_count(3);
         m.set_waiting_full(true);
         m.set_next_request("next-reply".into());
+        m.set_blocked_count(2);
         sync();
+        assert_eq!(a.get_blocked_count(), 2);
         assert_eq!((a.get_waiting_count(), a.get_waiting_full(), a.get_next_request().as_str()), (3, true, "next-reply"));
         // «Open next conversation» in the window reaches the main window's handler with the same reply
         let asked = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
@@ -1551,6 +1590,7 @@ mod tests {
         a.invoke_close_thread();
         sync();
         assert_eq!((m.get_waiting_count(), m.get_waiting_full(), m.get_next_request().as_str()), (0, false, ""));
+        assert_eq!(m.get_blocked_count(), 0);
         close_all();
         Ok(())
     }

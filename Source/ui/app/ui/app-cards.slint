@@ -6,7 +6,7 @@ import { ContactRoutes } from "contact-routes.slint";
 import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Glaux, Files, Find, InvoiceFor, Lamps, Pasted } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
 import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
@@ -15,6 +15,8 @@ import { Marketplace, BackupStatus, ModuleSettings, BoardStart } from "marketpla
 import { Waiting, Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
 import { StatusCell } from "app-status.slint";
+import { Trust } from "meet.slint";
+import { WordsFirst } from "words-first.slint";
 
 component SectionGlyph inherits Rectangle {
     in property <string> sign;
@@ -354,11 +356,14 @@ export component ContactState inherits Text {
     in property <string> note;
     in property <bool> show-tick;
     private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
+    // met by a one-time code: said by its name, never as a comparison
+    private property <int> level: root.index >= 0 && root.index < ContactRoutes.rows.length ? ContactRoutes.rows[root.index].level : 0;
+    private property <bool> met: !root.c.checked && (root.level == 2 || root.level == 3);
     text: root.note != "" ? root.note
         : root.inconsistent ? Theme.caution + @tr("check code does not match — check the address")
         : root.c.checked && !root.partial ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
-        : @tr("Contact not verified");
-    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked ? Theme.state-ok : Theme.muted;
+        : root.met ? Trust.name(root.level) : @tr("Contact not verified");
+    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked || root.met ? Theme.state-ok : Theme.muted;
     font-size: 13px;
     overflow: elide;
     accessible-role: text;
@@ -838,6 +843,7 @@ export component GlauxSheet inherits Sheet {
             Muted { text: Theme.caution + @tr("Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."); color: Theme.warn; wrap: word-wrap; }
             Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
         }
+        if Glaux.enabled && Glaux.shared-key: Muted { text: Theme.caution + @tr("Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card."); color: Theme.warn; wrap: word-wrap; }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Theme.caution + Glaux.problem-note; color: Theme.warn; wrap: word-wrap; }
         // Optional in Direct. Required beside Tor for any mode that can use IP.
         if Glaux.known && !root.paused && root.direct && !Glaux.beside-tor: VerticalLayout {
@@ -1209,7 +1215,7 @@ export component ContactsSheet inherits Sheet {
         }
         if root.asking-all: HorizontalLayout {
             spacing: 8px;
-            Btn { min-width: 0px; danger-filled: true; kind: danger; enabled: !root.working; text: @tr("Delete every contact and conversation"); clicked => { root.asking-all = false; root.remove-all(); } }
+            Btn { min-width: 0px; wrap-label: true; horizontal-stretch: 1; danger-filled: true; kind: danger; enabled: !root.working; text: @tr("Delete every contact and conversation"); clicked => { root.asking-all = false; root.remove-all(); } }
             Btn { text: @tr("No"); clicked => { root.asking-all = false; } }
         }
     }
@@ -1581,6 +1587,19 @@ export component FirstStepLine inherits HorizontalLayout {
     if !root.done && root.action != "": Btn { size: S; kind: text; text: root.action; clicked => { root.act(); } }
 }
 
+// Contacts and messages are not in the 24 words. Said once, to those who
+// have some and chose no folder for the copy.
+export component CopyReminder inherits Card {
+    callback choose();
+    VerticalLayout {
+        spacing: 8px; padding: 12px;
+        Heading { text: @tr("Keep your contacts safe"); font-size: 16px; wrap: word-wrap; }
+        Muted { text: @tr("The recovery words bring back the money, but not contacts and messages. Choose a folder once, and the wallet keeps a copy there by itself."); wrap: word-wrap; }
+        copy-now := Btn { kind: primary; text: @tr("Choose a folder"); clicked => { CopyItself.reminded(); root.choose(); } }
+        copy-never := Btn { text: @tr("Not needed"); clicked => { CopyItself.reminded(); } }
+    }
+}
+
 export component FirstSteps inherits Card {
     in property <bool> key-made;
     in property <bool> has-contact;
@@ -1588,6 +1607,7 @@ export component FirstSteps inherits Card {
     callback make-key();
     callback add-contact();
     callback receive();
+    callback connection();
     VerticalLayout {
         padding: 16px;
         spacing: 10px;
@@ -1596,9 +1616,15 @@ export component FirstSteps inherits Card {
             Heading { text: @tr("First steps"); font-size: 16px; horizontal-stretch: 1; }
             first-steps-hide := Btn { size: S; kind: text; text: @tr("Hide"); clicked => { Settings.first-steps-hidden = true; Settings.save(); } }
         }
-        FirstStepLine { done: true; label: @tr("Write down the recovery words"); }
+        FirstStepLine { done: !WordsFirst.due; label: @tr("Write down the recovery words"); action: @tr("Write down"); act => { root.receive(); } }
         FirstStepLine { done: root.key-made; label: @tr("Create a message key"); action: @tr("Create"); act => { root.make-key(); } }
         FirstStepLine { done: root.has-contact; label: @tr("Add a contact"); action: @tr("Add"); act => { root.add-contact(); } }
         FirstStepLine { done: root.has-payment; label: @tr("Receive your first payment"); action: @tr("Receive"); act => { root.receive(); } }
+        // Said once, here: nobody was asked about it when the wallet was made
+        if ConnectionCheck.managed && !ConnectionCheck.sync-over-tor: HorizontalLayout {
+            spacing: 8px;
+            Muted { text: @tr("Blocks load directly: Grin nodes see your IP."); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            VerticalLayout { alignment: center; first-steps-route := Btn { size: S; kind: text; text: @tr("Change"); clicked => { root.connection(); } } }
+        }
     }
 }

@@ -19,6 +19,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "branches": self.core.branches().branches().len(),
             "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
+            "coin_returned": self.core.coin_returned(),
+            "words_due": self.core.may_receive().is_err(),
         }))
     }
 
@@ -43,12 +45,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "kept": o.kept,
                     "main_account": o.main_account,
                     "key_index": o.key_index,
+                    "returned": o.returned,
                 })
             })
             .collect();
         // 0.5.2B-ref step 4: new outputs (and a move) take m/0/0/n only once
         // the wallet knows which of those keys its words were given
-        Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.core.standard_keys_ready() }))
+        Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.at_tip && self.core.standard_keys_ready() }))
     }
 
     pub(super) fn rpc_outputs_keep(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
@@ -161,6 +164,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),
                     "signed": excess.is_some(),
+                    // no reply to it was chosen for signing here
+                    "unsigned": self.core.send_unsigned(&op),
                 });
                 if let Some(value) = reserved {
                     row["reserved"] = Value::String(value.to_string());

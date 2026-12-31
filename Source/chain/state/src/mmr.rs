@@ -112,6 +112,27 @@ impl Builder {
         self.push_node(pos, hash)
     }
 
+    /// Add the root of a pruned subtree that begins left of the next free
+    /// position, in place of the peaks inside it.
+    pub fn push_covering(&mut self, pos: u64, hash: Hash) -> Result<(), MmrError> {
+        if pos >= MAX_SIZE {
+            return Err(MmrError::Position);
+        }
+        let first = pmmr::bintree_leftmost(pos);
+        if pos < self.size || first > self.size {
+            return Err(MmrError::Order);
+        }
+        let kept = self.peaks.iter().take_while(|(peak, _)| *peak < first).count();
+        // the peaks that stay must reach just up to the subtree
+        let end = kept.checked_sub(1).and_then(|last| self.peaks.get(last)).map_or(0, |(peak, _)| peak.saturating_add(1));
+        if end != first {
+            return Err(MmrError::Order);
+        }
+        self.peaks.truncate(kept);
+        self.size = first;
+        self.push_node(pos, hash)
+    }
+
     fn push_node(&mut self, mut pos: u64, mut hash: Hash) -> Result<(), MmrError> {
         if pos >= MAX_SIZE {
             return Err(MmrError::Position);

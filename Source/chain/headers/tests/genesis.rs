@@ -370,6 +370,77 @@ mod fork {
         Ok(())
     }
 
+    /// A sample whose fifth header was changed by `spoil` and mined again. All
+    /// the later headers follow it by the rules, so nothing but the check of
+    /// that one early header can refuse the sample.
+    fn sample_over(spoil: impl Fn(&BlockHeader, &mut BlockHeader) -> TestResult) -> TestResult<Vec<BlockHeader>> {
+        let origin = GenesisVerifier::new(Net::Automated).checked()?;
+        let (mut run, mut peaks) = (vec![origin.tip().clone()], origin.peaks().clone());
+        for height in 1..=7 {
+            let mut header = next(&run, &peaks, 0);
+            if height == 5 {
+                spoil(run.last().checked()?, &mut header)?;
+            }
+            pow::verify_size(&header).checked()?;
+            peaks.append(&header).checked()?;
+            run.push(header);
+        }
+        Ok(run)
+    }
+
+    #[test]
+    fn a_sample_with_an_early_header_outside_the_rules_of_its_era_is_refused() -> TestResult {
+        use fly_chain_headers::proof::{verify_sample_run, Why};
+        use grin_core::pow::PoWContext;
+        assert_eq!(verify_sample_run(&sample_over(|_, _| Ok(()))?), Ok(()));
+
+        // the header version of the era before
+        let old = sample_over(|_, header| {
+            header.version = consensus::header_version(1);
+            pow::pow_size(header, Difficulty::from_num(100), global::proofsize(), global::min_edge_bits()).checked()
+        })?;
+        assert_eq!(verify_sample_run(&old), Err(Why::Header(Reject::Version)));
+
+        // a real cycle, but in a graph smaller than the network allows
+        let small = sample_over(|_, header| {
+            let edge_bits = global::min_edge_bits().checked_sub(1).checked()?;
+            for nonce in 0..10_000 {
+                header.pow.nonce = nonce;
+                let mut graph = global::create_pow_context::<u64>(header.height, edge_bits, global::proofsize(), 10).checked()?;
+                graph.set_header_nonce(header.pre_pow(), None, true).checked()?;
+                if let Some(cycle) = graph.find_cycles().ok().and_then(|found| found.into_iter().next()) {
+                    header.pow.proof = cycle;
+                    header.pow.proof.edge_bits = edge_bits;
+                    return Ok(());
+                }
+            }
+            Err("no cycle was found in the small graph".into())
+        })?;
+        assert_eq!(verify_sample_run(&small), Err(Why::Header(Reject::EdgeBits)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_sample_with_an_early_header_that_claims_unpaid_work_is_refused() -> TestResult {
+        use fly_chain_headers::proof::{verify_sample_run, Why};
+        // More than the proof of work pays for. The headers after it take the
+        // claim as given: without this check it would count as work done.
+        const CLAIMED: u64 = 100;
+        let run = sample_over(|prev, header| {
+            header.pow.total_difficulty = prev.total_difficulty() + Difficulty::from_num(CLAIMED);
+            for nonce in (0..1_000_000).step_by(1_000) {
+                header.pow.nonce = nonce;
+                pow::pow_size(header, Difficulty::from_num(1), global::proofsize(), global::min_edge_bits()).checked()?;
+                if header.pow.to_difficulty(header.height).to_num() < CLAIMED {
+                    return Ok(());
+                }
+            }
+            Err("every proof of work paid for the claim".into())
+        })?;
+        assert_eq!(verify_sample_run(&run), Err(Why::Header(Reject::Work)));
+        Ok(())
+    }
+
     #[test]
     fn batch_never_bypasses_the_daa_arithmetic_guard() -> TestResult {
         const CLOCK: u64 = 2_000_000_000;

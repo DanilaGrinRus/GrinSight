@@ -28,6 +28,9 @@
     missing_docs
 )]
 
+#[cfg(all(feature = "release-package", feature = "test-chain"))]
+compile_error!("a release is not built with the test chain");
+
 #[cfg(test)]
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
@@ -200,7 +203,7 @@ struct HostParams {
     /// Explicit approval for this creation or restore request only.
     #[serde(default)]
     allow_short_password: bool,
-    /// The interactive creation flow checks three words before its first unlock.
+    /// Nothing is received until three of the words have been given back.
     #[serde(default)]
     require_backup_confirmation: bool,
     #[serde(default)]
@@ -232,11 +235,7 @@ struct HostParams {
     checkpoint_path: Option<PathBuf>,
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
-    kernel_path: Option<PathBuf>,
-    m5_path: Option<PathBuf>,
-    range_path: Option<PathBuf>,
     expected_height: Option<u64>,
-    expected_kind: Option<String>,
     confirmed: Option<bool>,
     action: Option<String>,
     way: Option<connection::Way>,
@@ -259,6 +258,10 @@ struct HostParams {
     /// `host.profile.restore_transfer`: the copy and the password of that file.
     transfer_password: Option<Secret>,
     transfer_path: Option<PathBuf>,
+    /// `host.window.suspend`: the window was only not used for a while. What the
+    /// owner switched on with the password to be taken with nobody there stays on.
+    #[serde(default)]
+    keep_payouts: bool,
     /// `host.miner.payouts`: take payouts by themselves, from this sum in nanogrin.
     on: Option<bool>,
     min_amount: Option<String>,
@@ -748,6 +751,8 @@ struct OpenWallet {
     contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
+    /// Opens a copy the wallet made by itself, to check it.
+    copy_key: Option<transfer::copies::Key>,
     lease: Arc<profile::Lease>,
     network: Network,
     instance: [u8; 16],
@@ -756,6 +761,26 @@ struct OpenWallet {
     other_addresses: Option<other_coins::Addresses>,
     /// Raised while the window is locked: nothing is accepted by itself.
     held: Arc<AtomicBool>,
+    /// The words are not written down yet: nothing is received (ADR-079). It
+    /// is lowered only after the profile on the disk says that they are.
+    words_due: Arc<AtomicBool>,
+    /// The copy of the contacts has not been renewed for a day or longer.
+    copy_stopped: Arc<AtomicBool>,
+}
+
+/// The network of automated tests gets a book only where a test asks for it.
+fn tested_book() -> bool {
+    cfg!(feature = "test-chain") && std::env::var_os("GRINSIGHT_TEST_BOOK").is_some()
+}
+
+impl OpenWallet {
+    fn contact_access(&self) -> contact_v2::Access {
+        contact_v2::Access {
+            lease: Arc::clone(&self.lease),
+            display: Arc::clone(&self.contact_display),
+            session: (self.network, self.instance),
+        }
+    }
 }
 
 struct Host {
@@ -941,13 +966,6 @@ fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &H
     Ok(())
 }
 
-fn ready_for_unlock(secrets: &Secrets) -> Result<(), HostFail> {
-    if secrets.backup_pending {
-        return Err(fail(-32055, "backup_pending", ""));
-    }
-    Ok(())
-}
-
 fn resume_backup(id: &Value, places: &Places, setup: &Setup, p: &HostParams) -> Result<Zeroizing<String>, HostFail> {
     let pass = password(&p.password, "password")?;
     let secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
@@ -963,6 +981,10 @@ impl Host {
             Some(wallet) => Ok(Arc::clone(&wallet.lease)),
             None => Ok(Arc::new(profile::Lease::acquire(&self.places.profile)?)),
         }
+    }
+
+    fn words_due(&self) -> bool {
+        self.runner.as_ref().is_some_and(|wallet| wallet.words_due.load(Ordering::SeqCst))
     }
 
     fn status(&self) -> Value {
@@ -992,6 +1014,9 @@ impl Host {
             // with to pass for the original
             "guard_binding": session::guard_binding(&self.places),
             "profile_storage_shared": session::profile_storage_shared(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)),
+            // nothing is received until the owner has written the words down
+            "words_due": self.words_due(),
+            "copy_stopped": self.runner.as_ref().is_some_and(|wallet| wallet.copy_stopped.load(Ordering::SeqCst)),
             "short_password": self.runner.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
@@ -1636,26 +1661,36 @@ impl Host {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
             }
+            // The window was left: payouts are not on again by themselves.
+            // A window locked for want of use did not hold them.
+            if self.runner.as_ref().is_some_and(|wallet| wallet.held.load(Ordering::SeqCst)) { self.end_payouts()?; }
+            // only now the window is open: an earlier return leaves the contacts closed
             if let Some(wallet) = &self.runner {
                 *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
-            // The window was locked: payouts are not on again by themselves.
-            self.end_payouts()?;
             if let Some(wallet) = &self.runner { wallet.held.store(false, Ordering::SeqCst); }
             self.window_suspended = false;
-            return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
+            return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed), "words_due": self.words_due()}));
         }
         if self.runner.is_some() {
             return Err(fail(-32045, "already_unlocked", ""));
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
-        let (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
+        let (mut secrets, mut routes, mut display) = self.unlock_secrets(&lease, &pass)?;
+        if display.is_none() && (secrets.network != Network::Automated || tested_book()) {
+            // Once in the life of a profile. A failure leaves it as it was, or
+            // already changed: it is read again to know which. The wallet opens
+            // all the same, only the contacts go on asking for the password.
+            if contact_v2::prepare(&lease, &pass, self.setup.kdf_min_log_n, (secrets.network, secrets.instance)).is_err() {
+                eprintln!("fly-paycore-host: the contact book was not prepared");
+            }
+            (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
+        }
         self.reload_locked_connection(Some(&lease));
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
-        ready_for_unlock(&secrets)?;
         if p.setup_pending == Some(true) {
             let current = self.places.tor.route().ok_or_else(|| bad_params("unmanaged connection"))?;
             let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("missing connection path"))?;
@@ -1674,6 +1709,7 @@ impl Host {
         let network = secrets.network;
         let instance = secrets.instance;
         let words = word_count(&secrets.seed);
+        let copy_key = transfer::copies::Key::derive(&secrets.seed, network);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
@@ -1684,8 +1720,16 @@ impl Host {
         let worker_slot = transfer.clone();
         let contact_slot = contact_v2::Slot::default();
         let contact_worker = contact_slot.clone();
+        let contact_display = Arc::new(Mutex::new(display));
+        let contacts = contact_v2::Access {
+            lease: Arc::clone(&lease), display: Arc::clone(&contact_display), session: (network, instance),
+        };
         let held = Arc::new(AtomicBool::new(false));
         let worker_held = held.clone();
+        let words_due = Arc::new(AtomicBool::new(secrets.backup_pending));
+        let worker_due = Arc::clone(&words_due);
+        let copy_stopped = Arc::new(AtomicBool::new(false));
+        let worker_copy = Arc::clone(&copy_stopped);
         let started = Runner::start_with_services(
             move || {
                 let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
@@ -1694,8 +1738,9 @@ impl Host {
                 let (bridge, outcome) = match session {
                     Ok((mut bridge, opened)) => {
                         bridge.set_payouts_hold(worker_held);
+                        bridge.close_receiving_while(worker_due);
                         (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                            contact_worker))), Ok((opened, addresses)))
+                            contact_worker, contacts, worker_copy))), Ok((opened, addresses)))
                     }
                     Err(why) => (Err(String::new()), Err(why)),
                 };
@@ -1716,20 +1761,24 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
-                    contact_display: Arc::new(Mutex::new(display)),
+                    contact_display,
                     contact_slot,
                     transfer,
+                    copy_key,
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
                     held,
+                    words_due,
+                    copy_stopped,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
                     "guard_key": origin_name(opened.guard_key),
                     "recovered": opened.recovered,
                     "word_count": words,
+                    "words_due": self.words_due(),
                 }))
             }
             (_, Some(Err(why))) => Err(why.into()),
@@ -1789,16 +1838,15 @@ impl Host {
         };
         let p = request.params.unwrap_or_default();
         let result = match method {
-            #[cfg(any(target_os = "android", feature = "test-chain"))]
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
                 if let Some(wallet) = &self.runner {
                     // before the call below: a busy wallet may not hear that one
-                    wallet.held.store(true, Ordering::SeqCst);
+                    if !p.keep_payouts { wallet.held.store(true, Ordering::SeqCst); }
                     wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
                 }
                 // A busy wallet keeps the mark, and the next unlock tries again.
-                let _ = self.end_payouts();
+                if !p.keep_payouts { let _ = self.end_payouts(); }
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {
@@ -1823,7 +1871,11 @@ impl Host {
             "host.profile.restore_transfer" => transfer::restore(self, &p),
             "host.profile.complete_backup" => self.lease()
                 .and_then(|lease| complete_backup(&self.places, &self.setup, &lease, &p))
-                .map(|()| json!({})),
+                .map(|()| {
+                    // The profile says it now, so the open wallet may hear it.
+                    if let Some(wallet) = &self.runner { wallet.words_due.store(false, Ordering::SeqCst); }
+                    json!({})
+                }),
             "host.profile.resume_backup" => match self.lease()
                 .and_then(|_lease| resume_backup(id, &self.places, &self.setup, &p)) {
                 Ok(line) => return line,
@@ -1867,7 +1919,7 @@ impl Host {
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
             "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
-            "host.import_zerorisk" => self.import_zerorisk(&p),
+            "host.import_point" => self.import_point(&p),
             "host.make_own_point" => self.make_own_point(),
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
             "host.decline_genesis_transfer" => self.decline_genesis_transfer(),
@@ -1907,17 +1959,7 @@ impl Host {
     }
 
     fn restore(&mut self, p: &HostParams, copy: Option<WalletSnapshot>) -> Result<Option<Restored>, HostFail> {
-        let Some(Secret(phrase)) = &p.mnemonic else {
-            return Err(bad_params("mnemonic: missing"));
-        };
-        if phrase.len() > 1024 {
-            return Err(fail(-32046, "bad_mnemonic", ""));
-        }
-        let words = Zeroizing::new(phrase.to_lowercase());
-        let seed = Zeroizing::new(
-            grin_keychain::mnemonic::to_entropy(&words).map_err(|_| fail(-32046, "bad_mnemonic", ""))?,
-        );
-        self.make_profile(p, seed, true, copy)
+        self.make_profile(p, seed_of(p)?, true, copy)
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {
@@ -2017,6 +2059,8 @@ impl Host {
 
     /// One request line in, one answer line out (empty for a notification).
     fn handle(&mut self, line: &str) -> Zeroizing<String> {
+        // a wallet whose worker has ended answers nothing: it is closed, and can be opened again
+        if self.runner.as_ref().is_some_and(|wallet| wallet.runner.finished()) { self.lock(); }
         let head: Head = match serde_json::from_str(line) {
             Ok(h) => h,
             Err(e) if e.is_data() => return answer(&Value::Null, Err(fail(-32600, "invalid_request", ""))),
@@ -2031,6 +2075,10 @@ impl Host {
         // processing previously approved operations independently of window RPC.
         if self.window_suspended && !background_request(method, &id, line) {
             return answer(&id, Err(fail(-32040, "locked", "")));
+        }
+        // The keys of these addresses are made of the same words (ADR-079).
+        if method == "other_coins.addresses" && self.words_due() {
+            return answer(&id, Err(fail(-32026, "words_first", "")));
         }
         if method.starts_with("other_coins.") {
             return other_coins::call(method, &id, line,
@@ -2048,6 +2096,9 @@ impl Host {
         }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
+            Some(_) if method == CHECKPOINTS && !window_checkpoint_action(line) => {
+                answer(&id, Err(bad_params("this checkpoint action is asked through host.*")))
+            }
             Some(wallet) => match wallet.runner.call(line) {
                 Ok(text) => Zeroizing::new(text),
                 Err(RunnerError::Busy) => answer(&id, Err(fail(-32050, "busy", ""))),
@@ -2065,8 +2116,31 @@ fn wallet_module(method: &str) -> bool {
     // asks for the password, which only the outer host can check
     if method == "host.till.auto" { return false; }
     method == "host.chat_requests"
-        || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals."]
+        || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals.", "host.copies."]
             .iter().any(|prefix| method.starts_with(prefix))
+}
+
+/// What the words of a restore stand for.
+fn seed_of(p: &HostParams) -> Result<Zeroizing<Vec<u8>>, HostFail> {
+    let Some(Secret(phrase)) = &p.mnemonic else {
+        return Err(bad_params("mnemonic: missing"));
+    };
+    if phrase.len() > 1024 {
+        return Err(fail(-32046, "bad_mnemonic", ""));
+    }
+    let words = Zeroizing::new(phrase.to_lowercase());
+    grin_keychain::mnemonic::to_entropy(&words).map(Zeroizing::new).map_err(|_| fail(-32046, "bad_mnemonic", ""))
+}
+
+const CHECKPOINTS: &str = "paycore.chain.checkpoint_control";
+
+/// The checkpoint actions the window may ask of the chain directly: the ones that name no file.
+/// Those that take or make a file go through `host.*`, which checks every path first.
+fn window_checkpoint_action(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).ok().is_some_and(|asked| {
+        matches!(asked.pointer("/params/request/action").and_then(Value::as_str), Some("status" | "tx_observation"
+            | "peers" | "gszkr" | "retry_genesis_transfer" | "ack_retired_points"))
+    })
 }
 
 /// Numeric IDs belong to the UI. The foreground service has three read-only
@@ -2077,7 +2151,7 @@ fn background_request(method: &str, id: &Value, line: &str) -> bool {
         "host.status" | "host.window.suspend" | "host.unlock" | "host.lock" => true,
         "paycore.send.status" => marker.starts_with("core-payment-notice-"),
         "host.glaux.discovery_active" => marker.starts_with("core-lan-discovery-"),
-        "paycore.chain.checkpoint_control" if marker.starts_with("core-genesis-power-") => {
+        CHECKPOINTS if marker.starts_with("core-genesis-power-") => {
             serde_json::from_str::<Value>(line).ok().and_then(|v| v.get("params").cloned())
                 == Some(json!({"request":{"action":"status"}}))
         }
@@ -2245,6 +2319,25 @@ mod note_tests {
         assert!(background_request("paycore.send.status", &json!("core-payment-notice-test"), ""));
         assert!(background_request("host.glaux.discovery_active", &json!("core-lan-discovery-test"), ""));
         assert!(!background_request("paycore.send.prepare", &json!("core-payment-notice-test"), ""));
+    }
+
+    /// An action with a file reaches the chain only from the host's own methods. The last
+    /// request names the action twice: what counts is the one the chain would read.
+    #[test]
+    fn the_window_asks_the_chain_directly_only_for_actions_without_files() {
+        use super::window_checkpoint_action;
+        let asked = |action: &str| window_checkpoint_action(
+            &json!({"jsonrpc":"2.0","id":1,"method":super::CHECKPOINTS,
+                "params":{"request":{"action":action,"file_path":"x"}}}).to_string());
+        for action in ["status", "tx_observation", "peers", "gszkr", "retry_genesis_transfer", "ack_retired_points"] {
+            assert!(asked(action), "{action}");
+        }
+        for action in ["export", "import_point", "preview_waypoint", "install_waypoint", "remove_waypoint",
+            "old_search_committed", "", "Status"] {
+            assert!(!asked(action), "{action}");
+        }
+        assert!(!window_checkpoint_action(r#"{"params":{}}"#));
+        assert!(!window_checkpoint_action(r#"{"params":{"request":{"action":"status","action":"export"}}}"#));
     }
 
     /// The debug log reads the code of a refusal from the answer as the host

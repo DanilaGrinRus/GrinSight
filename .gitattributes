@@ -5,3 +5,5 @@ Source/ui/app/ui/*.slint text eol=lf
 Source/build-linux.sh text eol=lf
 Source/dist-files/grinsight-wallet.sh text eol=lf
 Source/build-macos-swiftui.sh text eol=lf
+Source/chain/fly-chain/point/base.gszkr binary
+Source/chain/fly-chain/point/base.gszkr.sha256 text eol=lf

@@ -1,22 +1,30 @@
 //! Host-only profile transfer. This is deliberately not a JSON-RPC method.
 use super::{Bridge, Dir, Guard, Keychain};
-use fly_paycore_wallet::transfer::WalletSnapshot;
+use fly_paycore_wallet::{transfer::WalletSnapshot, OpId};
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Read a consistent archive from an already unlocked core, without network I/O.
     pub fn transfer_snapshot(&self) -> Result<WalletSnapshot, String> {
         let current = self.history_is_current(self.wallet_basis().state);
         self.core.transfer_snapshot(
-            |op| {
-                if !current {
-                    return None;
-                }
-                self.kernel_history
-                    .evidence(op)
-                    .map(|e| (e.height, e.exact))
-            },
+            |op| self.mined(current, op),
             self.approvals.iter().map(|approval| approval.id),
         )
+    }
+
+    /// The same for the copy the wallet renews by itself, and how many
+    /// payments are not finished and so not in it.
+    pub fn copy_snapshot(&self) -> Result<(WalletSnapshot, usize), String> {
+        let current = self.history_is_current(self.wallet_basis().state);
+        let (snapshot, unfinished) = self.core.copy_snapshot(|op| self.mined(current, op))?;
+        Ok((snapshot, unfinished.saturating_add(self.approvals.len())))
+    }
+
+    fn mined(&self, current: bool, op: &OpId) -> Option<(u64, bool)> {
+        if !current {
+            return None;
+        }
+        self.kernel_history.evidence(op).map(|e| (e.height, e.exact))
     }
 
     /// Tell the core which payments the verified history shows as mined. Only

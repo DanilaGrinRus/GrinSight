@@ -171,6 +171,24 @@ impl State {
             .max()
     }
 
+    /// Whether a new block holds an output on a drawn key with a record, which
+    /// no record of this wallet explains: another wallet of the same words made
+    /// it. A wallet that was restored, or went back to an older copy, may have
+    /// lost the record itself, so it does not say so.
+    pub(crate) fn given_out_elsewhere(&self, found: &[FoundOut]) -> bool {
+        self.old.is_none() && self.branch.branches().len() == 1
+            && found.iter().any(|o| {
+                own_path(&o.key_id).is_some_and(|path| path.is_drawn()) && !self.commitment_known(&o.commit)
+            })
+    }
+
+    /// Whether an output seen on the chain or a record of the wallet has this key.
+    pub(crate) fn key_known(&self, key_id: &[u8]) -> bool {
+        self.outputs.values().any(|o| o.key_id == key_id)
+            || self.drafts.values().any(|d| d.key_id == key_id)
+            || self.sends.values().any(|s| s.change.as_ref().is_some_and(|(key, _, _)| key == key_id))
+    }
+
     /// Whether an output with this commitment was seen on the chain, or was
     /// already promised in one of the wallet's own records.
     pub(crate) fn commitment_known(&self, commit: &[u8]) -> bool {
@@ -221,6 +239,25 @@ impl State {
         self.sends
             .values()
             .find(|s| expired != Some(&s.op) && Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
+    }
+
+    /// Whether the wallet must not hand this payment over by itself: it was
+    /// dead once, or a coin of it was made anew after it was signed. Then it
+    /// may have been paid already, by itself or by a second payment.
+    pub(crate) fn needs_the_owners_word(&self, s: &SendRec) -> bool {
+        // The height by which these coins were chosen, or agreed to anew.
+        let known = s.r_height.max(s.armed_sel.as_ref().map_or(0, |(height, _)| *height)).max(s.again.unwrap_or(0));
+        s.stopped || s.inputs.iter().any(|input| self.outputs.get(&hex(input))
+            .is_some_and(|o| o.returned && o.height > known))
+    }
+
+    /// A signed payment in no block that waits for the owner's word.
+    pub(crate) fn stopped_send(&self, op: &OpId) -> Option<&SendRec> {
+        self.sends.get(&hex(op)).filter(|s| {
+            !s.invoice && s.fin.as_ref().is_some_and(|fin| !fin.tx.is_empty())
+                && self.effective_status(s) == SendStatus::Finalized
+                && self.needs_the_owners_word(s) && self.replaced_by(op).is_none()
+        })
     }
 
     pub(crate) fn expired_contact(&self, op: &OpId) -> bool {
@@ -385,18 +422,20 @@ impl State {
             // answer. Keep the record for replay, publication and tracking.
             // One that is in a block takes no place either.
             .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none() && d.fin.is_none())
-            .filter(|d| self.receipt_found_by(d).is_none())
+            .filter(|d| self.receipt_found_by(d).is_none() && self.known_output(&d.commit).is_none())
             .count()
     }
 
     pub(crate) fn expired_drafts(&self, now: u64, ttl: u64) -> Vec<SlateId> {
+        // After a new anchor nothing says yet which drafts were paid.
+        if self.old_search_running() { return Vec::new(); }
         self.drafts
             .values()
             // A chosen invoice response survives until settlement or review.
             // It cannot be abandoned and must not interrupt other expirations.
             .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none())
-            // Its money is here: there is nothing left to give up.
-            .filter(|d| self.receipt_found_by(d).is_none())
+            // Its money is here, or was and is spent: there is nothing left to give up.
+            .filter(|d| self.receipt_found_by(d).is_none() && self.known_output(&d.commit).is_none())
             .filter(|d| {
                 d.created
                     .map(|c| now.saturating_sub(c) >= ttl)

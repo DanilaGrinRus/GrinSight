@@ -1,4 +1,4 @@
-//! The first-start window, before any wallet exists on the device.
+//! The first start, before any wallet exists on the device, and the windows it leads to.
 
 use crate::checked::TestFailure;
 use crate::ui::{App, Onboarding};
@@ -93,37 +93,42 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// The first start asks for the language and nothing else: then the page of
+/// the password stands with its three ways on, none of them in the way.
 #[test]
-fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet");
+fn the_first_start_asks_for_the_language_alone() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("onboarding_tests::the_first_start_asks_for_the_language_alone");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let created = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = created.clone();
     app.on_go_create(move || counted.set(counted.get() + 1));
+    app.set_live(true);
+    app.set_has_profile(false);
+    app.set_page(0);
     app.show()?;
     let onboarding = app.global::<Onboarding>();
-    // a narrow window tall enough that the lowest switch is laid out: what is
-    // scrolled away keeps its old state until it is drawn
-    for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
+    let settings = app.global::<crate::ui::Settings>();
+    for (phone, width, height) in [(false, 1100u32, 1000u32), (true, 360, 800)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, height));
         let paint = || { crate::keys_tests::draw(&window); };
-        onboarding.set_open(true);
-        onboarding.set_pending(false);
-        onboarding.set_step(0);
-        onboarding.set_mode(0);
+        // no language is saved yet
+        settings.set_choose_language(true);
         paint();
+        for name in ["English", "Русский", "Deutsch", "Français", "简体中文", "한국어", "日本語", "Türkçe", "Español"] {
+            assert!(shown(&app, name), "{name} at {width}");
+        }
         press(&app, "Русский")?;
-        assert_eq!(app.global::<crate::ui::Settings>().get_language().as_str(), "ru");
-        app.global::<crate::ui::Settings>().set_language("en".into());
-        press(&app, "Continue")?;
-        assert_eq!(onboarding.get_step(), 1);
+        assert!(!settings.get_choose_language());
+        assert_eq!(settings.get_language().as_str(), "ru");
+        crate::set_language(&app, "en");
         paint();
+        assert!(!shown(&app, "Русский") && !onboarding.get_open());
 
-        // one who does not know Grin reads the three cards
-        press(&app, "No, tell me")?;
-        assert_eq!((onboarding.get_step(), onboarding.get_card()), (2, 0));
+        // one who does not know Grin reads the three cards, and is back
+        press(&app, "What is Grin?")?;
         paint();
         assert!(shown(&app, "Grin has no addresses"));
         press(&app, "Next")?;
@@ -132,11 +137,70 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Next")?;
         paint();
         assert!(shown(&app, "Three ways to pay"));
-        press(&app, "To the setup")?;
-        assert_eq!(onboarding.get_step(), 3);
+        press(&app, "Done")?;
         paint();
+        assert!(!onboarding.get_open() && !onboarding.get_tour() && !shown(&app, "Three ways to pay"));
+        assert_eq!(app.get_page(), 0);
 
-        assert!(onboarding.get_chain() && !onboarding.get_sync_now() && onboarding.get_nostr_tor());
+        // the usual connection is taken, and waits for the first unlock
+        onboarding.set_pending(false);
+        press(&app, "Create a wallet")?;
+        assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
+        assert_eq!(onboarding.get_mode(), onboarding.get_default_mode());
+        onboarding.set_key_due(false);
+    }
+    assert_eq!(created.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+/// The cards opened over a wallet close at their end: no other window follows.
+#[test]
+fn the_cards_over_an_open_wallet_lead_nowhere() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("onboarding_tests::the_cards_over_an_open_wallet_lead_nowhere");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 900));
+    app.set_page(1);
+    let onboarding = app.global::<Onboarding>();
+    for way in ["Done", "Skip the cards", "Close", "Back"] {
+        onboarding.set_step(2);
+        onboarding.set_card(if way == "Done" { 2 } else { 0 });
+        onboarding.set_tour(true);
+        onboarding.set_open(true);
+        crate::keys_tests::draw(&window);
+        press(&app, way)?;
+        crate::keys_tests::draw(&window);
+        assert!(!onboarding.get_open() && !onboarding.get_tour(), "{way}");
+        assert!(!app.global::<crate::ui::Welcome>().get_open(), "{way}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The window of choices behind "Connection" on the page of the password.
+#[test]
+fn the_connection_is_chosen_before_the_first_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("onboarding_tests::the_connection_is_chosen_before_the_first_wallet");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_has_profile(false);
+    app.show()?;
+    let onboarding = app.global::<Onboarding>();
+    // a narrow window tall enough that the lowest switch is laid out: what is
+    // scrolled away keeps its old state until it is drawn
+    for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || { crate::keys_tests::draw(&window); };
+        onboarding.set_pending(false);
+        onboarding.set_mode(0);
+        onboarding.invoke_repeat_setup(false);
+        paint();
+        assert!(onboarding.get_chain() && onboarding.get_nostr_tor());
         assert!(!shown(&app, "Start loading blocks right away"));
         // Address payments still use Tor, with independent direct sync.
         press(&app, "Address payments only")?;
@@ -162,16 +226,13 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         paint();
         assert!(!onboarding.get_direct() && onboarding.get_chain());
         assert!(!shown(&app, "Start loading blocks right away"));
-
-        // the contact is published only with a key
-        press(&app, "Create a Nostr key: one click")?;
-        assert!(!onboarding.get_nostr());
-        press(&app, "Create a Nostr key: one click")?;
+        press(&app, "Done")?;
+        paint();
+        assert!(!onboarding.get_open() && onboarding.get_pending() && !onboarding.get_redo());
+        // creating the wallet keeps what was chosen
         press(&app, "Create a wallet")?;
-        assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
-        assert!(onboarding.get_answered() && !onboarding.get_ways_open());
+        assert!(onboarding.get_pending() && onboarding.get_mode() == 0);
     }
-    assert_eq!(created.get(), 2);
     app.hide()?;
     Ok(())
 }
@@ -220,7 +281,6 @@ fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::
     app.global::<crate::ui::Device>().set_phone(true);
     app.show()?;
     let onboarding = app.global::<Onboarding>();
-    onboarding.set_answered(true);
     onboarding.set_ways_open(true);
     app.set_page(1);
     app.set_sheet(0);
@@ -304,21 +364,10 @@ fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
+/// The network center of an open wallet opens the setup step by step again.
 #[test]
-fn the_window_says_its_words_in_every_language() {
-    let text = include_str!("../ui/onboarding.slint");
-    // the language step speaks every language before one is chosen
-    for word in ["Продолжить", "Weiter", "Continuer", "继续", "계속", "続ける"] {
-        assert!(text.contains(word), "{word}");
-    }
-    assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow"));
-}
-
-/// The header of an open wallet shows the cards and the setup step by
-/// step again, in Прибор and in Лента; the cards end in the setup.
-#[test]
-fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("onboarding_tests::the_header_leads_to_the_cards_and_the_setup_again");
+fn the_network_center_leads_to_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("onboarding_tests::the_network_center_leads_to_the_setup_again");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
@@ -390,7 +439,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
 }
 
 /// The small window of a new wallet stands over the open one:
-/// its form, its words and the question at the end, in a wide window and on
+/// its form and then at once the question at the end, in a wide window and on
 /// a narrow one.
 #[test]
 fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<dyn std::error::Error>> {
@@ -407,25 +456,23 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
     for (width, height) in [(1100u32, 760u32), (360, 900)] {
         window.set_size(PhysicalSize::new(width, height));
         let paint = || { crate::keys_tests::draw(&window); };
-        new.set_step(0);
+        new.set_made(false);
         new.set_open(true);
         paint();
         assert!(app.get_secret_on_screen(), "the form of a password is never captured");
         assert!(shown(&app, "Make the wallet"));
         assert!(shown(&app, "I have the words of a wallet"));
+        assert!(!shown(&app, "24 words"), "how many words is asked of one who looks for it");
+        // the main screen underneath has a "More" of its own
+        ElementHandle::find_by_element_id(&app, "NewWalletSheet::new-wallet-more").next()
+            .ok_or("no way to the number of words")?.invoke_accessible_default_action();
+        paint();
         assert!(shown(&app, "12 words") && shown(&app, "18 words") && shown(&app, "24 words"));
         assert!(shown(&app, "Allow a short password"), "0.5.3B: as on the page of a new wallet");
-        new.set_words(std::rc::Rc::new(slint::VecModel::from((1..=24).map(|n| slint::SharedString::from(format!("word{n}"))).collect::<Vec<_>>())).into());
-        new.set_step(1);
-        paint();
-        assert!(shown(&app, "I wrote them down"));
-        new.set_ask(std::rc::Rc::new(slint::VecModel::from(vec![3, 11, 20])).into());
-        new.set_step(2);
-        paint();
-        assert!(shown(&app, "Word No. 3"));
         new.set_title("Wallet 2".into());
-        new.set_step(3);
+        new.set_made(true);
         paint();
+        assert!(!shown(&app, "Make the wallet"));
         assert!(shown(&app, "Go to it now") && shown(&app, "Stay here"));
         new.set_open(false);
         paint();

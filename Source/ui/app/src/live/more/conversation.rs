@@ -14,7 +14,7 @@ pub(super) fn wire(app: &App) {
         let note = name_note(&c, ready, app.get_nostr_on());
         app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         app.set_chat_key(c.key.clone().into());
-        with(|f| f.chat = Some(c.key));
+        if with(|f| f.chat.replace(c.key.clone())).as_deref() != Some(c.key.as_str()) { glaux::conversation_changed(&app); }
         app.set_chat_index(index);
         app.set_chat_name(c.shown.into());
         app.set_chat_note(note.into());
@@ -36,6 +36,7 @@ pub(super) fn wire(app: &App) {
     app.on_chat_closed(move || {
         with(|f| f.chat = None);
         if let Some(app) = weak.upgrade() {
+            glaux::conversation_changed(&app);
             app.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
             app.set_chat_key(SharedString::new());
             app.set_chat_index(-1);

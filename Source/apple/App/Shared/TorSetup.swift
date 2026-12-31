@@ -12,16 +12,121 @@ final class TorSetup {
     private(set) var applying = false
     /// The first setup is being checked, or a route chosen a moment ago.
     private(set) var isSetup = false
+    /// The owner has answered that no way through Tor was found. Asked anew
+    /// only after Tor has worked.
+    private(set) var asked = false
     /// What happened with the route found; empty for nothing.
     private(set) var error = ""
     var options = TorCheck.Options()
 
+    /// The wallet without a route looks for one by itself, until the owner
+    /// stops it or chooses to stay offline. It outlives the program.
+    private(set) var looking = false
+
     @ObservationIgnored private weak var session: Session?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var lookedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var lostSince: ContinuousClock.Instant?
+    @ObservationIgnored private var notBefore: ContinuousClock.Instant?
+    @ObservationIgnored private var failures = 0
 
     init(_ session: Session) {
         self.session = session
         options.blocked = session.settings["tor_blocked"] == "on"
+        options.download = session.settings["bridge_download"] != "off"
+        looking = session.personal["tor-looking"] == "on"
+    }
+
+    /// This device has no network at all, or its clock is wrong: Tor is not to blame.
+    var offline: Bool { state == .failed("offline") }
+    var wrongClock: Bool { state == .failed("clock") }
+
+    /// No way opened and the owner was not asked yet.
+    var asks: Bool {
+        if case .failed("no_reply") = state { return !asked && !isRunning }
+        return false
+    }
+
+    /// Every round of an open wallet. A wallet without a route tries again,
+    /// and one whose Tor has been silent for minutes tries the other ways.
+    /// Only through Tor: a direct connection is the owner's own choice.
+    func look() {
+        guard let session, !session.ended, let connection = session.connection else { return }
+        let now = ContinuousClock.now
+        // a computer that slept saw nothing: the time is counted anew
+        if let lookedAt, now - lookedAt > .seconds(60) { lostSince = nil }
+        lookedAt = now
+        guard !isRunning else { return }
+        let rested = notBefore.map { now >= $0 } ?? true
+        if connection.isPending {
+            guard looking, rested, !options.ways.isEmpty else { return }
+            notBefore = now + .seconds(60)
+            Task { await again() }
+            return
+        }
+        keep(looking: false)
+        // bridges of the owner's own stay
+        guard !connection.isDirect, connection.way != TorWay.own.rawValue else { return worked() }
+        switch session.receiving.address {
+        case .ready: return worked()
+        case .connecting, .failed: break
+        // one answer that did not come says nothing about Tor
+        default: return
+        }
+        let since = lostSince ?? now
+        lostSince = since
+        guard now - since >= .seconds(5 * 60), rested, !options.ways.isEmpty else { return }
+        notBefore = now + .seconds(60)
+        check(setup: false)
+    }
+
+    /// Tor answers, or is not asked: what was said of it before is over.
+    private func worked() {
+        lostSince = nil
+        notBefore = nil
+        failures = 0
+        asked = false
+        if case .failed = state { state = .none }
+    }
+
+    /// The next search waits longer each time. No network and a wrong clock
+    /// are over at any moment, and to look costs nothing then.
+    private func rest() {
+        if offline || wrongClock {
+            notBefore = .now + .seconds(60)
+        } else {
+            let pause = 900 << min(failures, 3)
+            notBefore = ContinuousClock.now + .seconds(pause)
+            failures += 1
+        }
+    }
+
+    private func keep(looking on: Bool) {
+        guard looking != on else { return }
+        looking = on
+        session?.remember(torLooking: on)
+    }
+
+    /// Something to say on the main page of a wallet that has a route.
+    var speaks: Bool { offline || wrongClock || asks }
+
+    func keepLooking() async {
+        asked = true
+        await again()
+    }
+
+    func again() async {
+        guard let session, let connection = session.connection else { return }
+        guard connection.isPending else { return check(setup: false) }
+        keep(looking: true)
+        do {
+            session.changed(try await session.wallet.repeatCheck(from: connection))
+            error = ""
+            check(setup: true)
+        } catch {
+            self.error = Say.error(error)
+            rest()
+        }
     }
 
     var isRunning: Bool {
@@ -37,11 +142,13 @@ final class TorSetup {
         loop?.cancel()
         error = ""
         isSetup = setup
+        if connection.isPending { keep(looking: true) }
         do {
             try TorCheck.start(session.place, profile: session.profile, connection: connection, network: session.network, options: options,
                                choice: choice, torUp: session.receiving.address == .ready)
         } catch {
             state = .failed((error as? RuleError)?.code ?? "internal")
+            rest()
             Task { await self.revokeTemporarySync() }
             return
         }
@@ -63,6 +170,7 @@ final class TorSetup {
                 if found.apply == .now { await apply(found) }
                 return
             case .failed:
+                rest()
                 await revokeTemporarySync()
                 return
             case .none: return
@@ -77,6 +185,7 @@ final class TorSetup {
         defer { applying = false }
         do {
             session.changed(try await session.wallet.apply(found, profile: session.profile))
+            worked()
             error = ""
         } catch {
             self.error = L("Could not confirm the saved route. Check the active settings.")
@@ -97,7 +206,11 @@ final class TorSetup {
         loop?.cancel()
         TorCheck.stop()
         state = .none
-        if revoking { Task { await self.revokeTemporarySync() } }
+        guard revoking else { return }
+        // the owner's own word: nothing goes on behind it
+        keep(looking: false)
+        notBefore = .now + .seconds(15 * 60)
+        Task { await self.revokeTemporarySync() }
     }
 
     /// With the session: nothing of it goes on.
@@ -112,6 +225,16 @@ final class TorSetup {
         options.blocked = blocked
         session?.save("tor_blocked", blocked ? "on" : "off")
     }
+
+    /// Whether bridges may be asked for without Tor. A search already under way
+    /// took the old answer with it, so a refusal starts it anew.
+    func remember(download: Bool) {
+        options.download = download
+        session?.save("bridge_download", download ? "on" : "off")
+        if !download, case .running = state { check(setup: isSetup) }
+    }
+
+    var asksForBridges: Bool { options.download && options.ways.contains(.webtunnel) }
 }
 
 extension Say {
@@ -141,6 +264,8 @@ extension Say {
         case "no_reply": return L("No Tor route passed both Grin checks.")
         case "bridge_program": return L("The Tor bridge program could not start on this device.")
         case "download": return L("No WebTunnel bridges. Paste a bridge or allow a download.")
+        case "offline": return L("There is no internet on this device right now. The wallet waits for it.")
+        case "clock": return L("The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone.")
         case "no_ways": return L("Tick at least one way.")
         case "no_lines", "too_many_lines", "line_too_long", "not_a_bridge", "not_webtunnel": return bridgeLines(code, line: nil)
         default: return L("The connection check could not start.")
@@ -205,7 +330,7 @@ struct WaysView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        @Bindable var tor = session.tor
+        let tor = session.tor
         VStack(alignment: .leading, spacing: 6) {
             Toggle(L("Start with bridges where Tor is blocked"), isOn: Binding(get: { tor.options.blocked }, set: { tor.remember(blocked: $0) }))
             ForEach([TorWay.tor, .webtunnel, .obfs4, .snowflake, .meek]) { way in
@@ -214,11 +339,22 @@ struct WaysView: View {
                     set: { if $0 { tor.options.ways.insert(way) } else { tor.options.ways.remove(way) } }))
             }
             if tor.options.ways.contains(.webtunnel) {
-                Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: $tor.options.download)
+                BridgeDownload()
             }
             if tor.options.ways.isEmpty { Hint(L("Tick at least one way.")) }
         }
         .disabled(tor.isRunning)
+    }
+}
+
+/// The one request that goes without Tor before Tor works.
+struct BridgeDownload: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let tor = session.tor
+        Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
+        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
     }
 }
 
@@ -321,24 +457,31 @@ struct BridgesView: View {
     }
 }
 
-/// A wallet whose route is not proved yet: how the check goes, and what can be
-/// done when it found nothing.
+/// A wallet whose route is not proved yet. The search goes on by itself: one
+/// line says so, and a press shows how it goes. One question when no way opened.
 struct SetupCard: View {
     @Environment(Session.self) private var session
+    @State private var open = false
     @State private var error = ""
 
     var body: some View {
         let tor = session.tor
         VStack(alignment: .leading, spacing: 10) {
-            Text(tor.isRunning ? L("Checking the connection…") : L("No connection")).font(.headline)
-            TorCheckView()
-            if !tor.isRunning {
+            if tor.offline {
+                Text(L("There is no internet on this device right now. The wallet waits for it.")).fixedSize(horizontal: false, vertical: true)
+            } else if tor.wrongClock {
+                Text(L("The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone.")).fixedSize(horizontal: false, vertical: true)
+            } else if tor.asks {
+                question(tor)
+            } else if tor.isRunning || tor.looking {
+                search(tor)
+            } else {
+                // stopped, or offline by the owner's choice
                 HStack {
-                    WorkButton(L("Check again")) { await again() }.disabled(tor.options.ways.isEmpty)
-                    Button(L("Enter a new bridge…")) { session.page = .connection }
-                    WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
+                    Text(L("No connection")).font(.headline)
+                    Spacer()
+                    WorkButton(L("Try again"), prominent: false) { await tor.again() }.disabled(tor.options.ways.isEmpty)
                 }
-                Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.") + " " + Say.servicesToo)
             }
             ErrorLine(text: error)
         }
@@ -347,12 +490,33 @@ struct SetupCard: View {
         .carded(radius: 12)
     }
 
-    private func again() async {
-        guard let connection = session.connection else { return }
-        do {
-            session.changed(try await session.wallet.repeatCheck(from: connection))
-            error = ""
-            session.tor.check(setup: true)
-        } catch { self.error = Say.error(error) }
+    @ViewBuilder private func search(_ tor: TorSetup) -> some View {
+        Button { open.toggle() } label: {
+            HStack {
+                Text(L("Looking for Tor")).font(.headline)
+                if tor.isRunning { ProgressView().controlSize(.small) }
+                Spacer()
+                Image(systemName: open ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
+        if open {
+            TorCheckView()
+            if tor.options.ways.contains(.webtunnel) { BridgeDownload() }
+            if !tor.isRunning { WorkButton(L("Check again"), prominent: false) { await tor.again() }.disabled(tor.options.ways.isEmpty) }
+        }
+    }
+
+    @ViewBuilder private func question(_ tor: TorSetup) -> some View {
+        Text(L("Tor did not open here")).font(.headline)
+        Hint(L("The wallet keeps trying by itself. Payments to an address wait for Tor."))
+        HStack {
+            WorkButton(L("Keep looking")) { await tor.keepLooking() }
+            Button(L("Paste your own bridge")) { session.page = .connection }
+            WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
+        }
+        Hint(L("Without Tor, nodes and relays see your IP, and payments to an address do not arrive.") + " " + Say.servicesToo)
     }
 }

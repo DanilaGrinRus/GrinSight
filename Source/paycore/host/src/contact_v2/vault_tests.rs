@@ -83,6 +83,46 @@ fn apply<T>(
     )
 }
 
+/// The profile gets its book at the door. Cut off after the book was written
+/// and before the profile names it, the next unlock does all of it again.
+#[test]
+fn a_book_is_prepared_once_over_whatever_was_left_and_holds_nothing_to_show() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temporary profile")?;
+    let dir = tmp.path();
+    install(dir, 7)?;
+    fs::write(dir.join(ACTIVE), b"left by an unlock that was cut off").map_err(|_| "orphan")?;
+    let lease = profile::Lease::acquire(dir).map_err(|_| "lease")?;
+    let open = || profile::open_profile(dir, b"test", 10).map_err(|_| "open");
+    let before = open()?;
+    let session = (before.secrets.network, before.secrets.instance);
+    assert!(check_active(&lease, &before)?.1.is_none());
+    prepare(&lease, b"test", 10, session)?;
+    let after = open()?;
+    assert!(after.contact_generation().is_some());
+    assert_eq!(*after.secrets.seed, *before.secrets.seed);
+    let (routes, display) = check_active(&lease, &after)?;
+    assert!(routes == Default::default());
+    let display = display.ok_or("no book")?;
+    let mut draft = display.read(&lease)?;
+    assert!(draft.book.rows.is_empty() && !draft.cards.empty());
+    for personal in [true, false] {
+        assert!(draft.cards.get(personal, session.0, draft.book.owner, draft.last_issue)?.is_none());
+    }
+    // the first real card is newer than the one that held the place
+    let owner = Identity::from_profile(&after.secrets)?;
+    let real = draft.issue(&owner, channels()?, Audience::Public, 1_700_000_000_000)?;
+    assert!(real.serial() == 1_700_000_000_000);
+    draft.cards.put(&real, Audience::Public);
+    display.persist(&lease, draft)?;
+    // a second time changes nothing that is there
+    let stored = display.read(&lease)?;
+    prepare(&lease, b"test", 10, session)?;
+    let again = check_active(&lease, &open()?)?.1.ok_or("no book")?.read(&lease)?;
+    assert_eq!(again.last_issue, stored.last_issue);
+    assert!(again.cards.get(false, session.0, owner.id(), again.last_issue)?.as_ref() == Some(&real));
+    Ok(())
+}
+
 #[test]
 fn two_saved_cards_share_one_counter_and_reopen_without_a_private_identity() -> Result<()> {
     let tmp = tempfile::tempdir().map_err(|_| "temporary profile")?;
@@ -241,6 +281,8 @@ fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()
     );
     let body = fs::read(a.join(ACTIVE)).map_err(|_| "book")?;
     assert!(!body.windows(16).any(|w| w == b"wss://relay.test"));
+    // the second copy of its own would take the place of a stranger's file
+    for dir in [a, b] { fs::remove_file(dir.join(crate::contact_v2::SECOND)).map_err(|_| "second")?; }
     fs::write(b.join(ACTIVE), &body).map_err(|_| "copy")?;
     assert!(apply(b, false, |_, _| Ok(())).is_err());
     fs::write(a.join(ACTIVE), b"broken").map_err(|_| "damage")?;

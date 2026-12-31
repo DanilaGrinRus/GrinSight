@@ -2,19 +2,18 @@
 
 [Первая установка](HOW_IT_WORKS_RU.md) · [Как работает проверка](PROOFS_RU.md) · [English](VERIFY_EN.md)
 
-**Для GrinSight 0.6.6.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории заголовков Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
+**Для GrinSight 0.6.7.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории цепи Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
 
 ## 1. Совпадает ли скачанный файл с выпущенным?
 
-На [странице 0.6.6](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
+На [странице 0.6.7](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
 
 | Система | Пример для одного файла |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.6-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.6.6-macos-arm64.dmg` |
-| macOS, Intel | `shasum -a 256 GrinSight-0.6.6-macos-x64.dmg` |
-| Linux | `sha256sum GrinSight-0.6.6-linux-amd64.deb` |
-| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.6-android-arm64.apk` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.7-windows-x64-setup.exe` |
+| macOS | `shasum -a 256 GrinSight-0.6.7-macos-universal.dmg` |
+| Linux | `sha256sum GrinSight-0.6.7-linux-amd64.deb` |
+| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.7-android-arm64.apk` |
 
 Если скачали другой пакет, подставьте его имя. Сравните все 64 знака результата со строкой **именно этого файла** в `SHA256SUMS.txt`. Регистр букв не важен. При несовпадении остановитесь и проверьте, что список и файл относятся к одному выпуску.
 
@@ -22,7 +21,7 @@
 
 Совпадение с подменённым списком не защищает от подмены файла. Подпись проверяется открытым ключом издателя. Сверьте ключ с ранее полученной доверенной копией. Если и ключ, и список впервые получены из одного места, остаётся доверие к этому источнику.
 
-Ниже открытый ключ Ed25519 из [исходников v0.6.6](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.6/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
+Ниже открытый ключ Ed25519 из [исходников v0.6.7](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.7/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -41,23 +40,23 @@ openssl pkeyutl -verify -pubin -inkey grinsight-release-ed25519.pem -rawin -in S
 <a id="point"></a>
 ## 3. Можно ли проверить ZeroRisk отдельно?
 
-Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.6.6](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.6.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
+Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.6.7](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
 
 ```sh
-cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz
+cargo run --release --locked --manifest-path Source/chain/base-point/Cargo.toml -- Source/chain/fly-chain/point/base.gszkr
 ```
 
-Проверяйте этой программой только файл из выпуска. Из-за ошибки в RISC Zero 3.1.0 ответ VALID для чужого файла ничего не доказывает. [Подробнее](RELEASE-0.6.2.md#ru).
-
-Начало ожидаемого ответа
+Программе не нужны ни сеть, ни кошелёк. Начало ожидаемого ответа
 
 ```text
-VALID point (receipt + context)
-image_id            1c99e2d29577e11b24d5b95379068a39bbbeed7d6b5c0c9fb9013e3d54cd1da7
-height              4149868
-header_hash         0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f
+VALID point
+program          2cc64eeb287228bee319b6cdc2176ebd2e6c80fbe7cd1d10f2ed0aa277217947
 ```
 
-Программа проверяет квитанцию и данные, необходимые для продолжения проверки заголовков. Высота 4 149 868 остаётся прежней и сегодня. Это граница конкретного файла. Актуальную вершину, состояние сети и свои монеты проверяет уже кошелёк.
+Дальше идут SHA-256 файла, высота и хеш блока, накопленная работа, число ядер и непотраченных выходов. Строка `program` должна совпасть полностью. Файл от другого человека проверяется так же: квитанцию для этой программы нельзя заменить чужой.
 
-[Исходники проверяющей программы](../Source/chain/history-verify/) · [Подробные условия и ограничения](MATHEMATICS_RU.md)
+**Что это значит.** История до этого блока прошла правила программы, а монеты в ней сходятся. **Чего это не значит.** Квитанция не говорит, что блок лежит на лучшей цепи. Сравните его хеш с узлом, которому доверяете. Кошелёк делает это сам: ищет блок в цепи, которую проверил от своей начальной записи. Старые траты и созревание наград квитанция тоже не доказывает, их проверяет кошелёк.
+
+Точки прежних версий сделаны для RISC Zero 3.1.0, где квитанцию можно подделать. Программа отвечает на них `REJECTED`, кошелёк их не принимает. [Подробнее](RELEASE-0.6.2.md#ru).
+
+[Исходники проверяющей программы](../Source/chain/base-point/) · [Подробные условия и ограничения](MATHEMATICS_RU.md)

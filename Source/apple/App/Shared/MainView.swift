@@ -137,14 +137,26 @@ private struct SwitchView: View {
     }
 }
 
+/// Nothing is received before the words are written down, whichever way led here.
+private struct ReceiveOrWords: View {
+    @Environment(Session.self) private var session
+    var payer: String?
+    var amount = ""
+
+    var body: some View {
+        if session.wordsDue { WordsFirstView() } else { ReceiveView(payer: payer, amount: amount) }
+    }
+}
+
 /// The window over the page, by what it is about.
 struct SheetView: View {
+    @Environment(Session.self) private var session
     let sheet: Session.Sheet
 
     var body: some View {
         switch sheet {
         case .send(let start): SendView(start: start)
-        case .receive: ReceiveView()
+        case .receive: ReceiveOrWords()
         case .confirm(let op, let reply): ConfirmView(op: op, reply: reply)
         case .passOn(let text): PassOnView(text: text)
         case .incoming(let incoming, let approval): IncomingView(incoming: incoming, approval: approval)
@@ -155,6 +167,8 @@ struct SheetView: View {
         case .card(let link, let introduction): CardReview(link: link, introduction: introduction)
         case .plainCard(let card): PlainCardView(card: card)
         case .myCard: MyCardView()
+        case .meet: MeetView()
+        case .doubt(let doubt): DoubtView(asked: doubt)
         case .requests: RequestsView()
         case .people: SavedPeopleView()
         case .groups: GroupsView()
@@ -163,12 +177,12 @@ struct SheetView: View {
         case .mail(let contact): MailView(contact: contact)
         case .mailOffer(let contact, let card): MailOffer(from: contact, invitation: card)
         case .move: MoveView()
-        case .otherCoins: OtherCoinsView()
+        case .otherCoins: if session.wordsDue { WordsFirstView() } else { OtherCoinsView() }
         case .points: PointsView()
         case .notices: NoticesView()
         case .help: HelpView()
         case .commands: CommandView()
-        case .ask(let contact, let amount): ReceiveView(payer: contact, amount: amount)
+        case .ask(let contact, let amount): ReceiveOrWords(payer: contact, amount: amount)
         }
     }
 }
@@ -183,7 +197,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 UpdateLine()
-                if session.connection?.isPending == true { SetupCard() }
+                if session.connection?.isPending == true || (session.connection?.isDirect == false && session.tor.speaks) { SetupCard() }
                 if session.viewIsNew { viewNews }
                 if session.showsFirstSteps { firstSteps }
                 Button { session.sheet = .commands } label: {
@@ -217,10 +231,18 @@ struct HomeView: View {
                     Spacer()
                     Button(L("Hide")) { session.save("first-steps", "hidden") }
                 }
-                step(L("Write down the recovery words"), done: true)
+                step(L("Write down the recovery words"), done: !session.wordsDue, L("Write down")) { session.sheet = .receive }
                 step(L("Create a message key"), done: session.npub != nil, L("Create")) { session.setting(.key) }
                 step(L("Add a contact"), done: !session.contacts.isEmpty, L("Add")) { session.show(.people) }
                 step(L("Receive your first payment"), done: !session.history.payments.isEmpty, L("Receive")) { session.sheet = .receive }
+                // Said once, here: nobody was asked about it when the wallet was made
+                if let connection = session.connection, !connection.isPending, !connection.isDirect, !connection.syncOverTor {
+                    HStack {
+                        Hint(L("Blocks load directly: Grin nodes see your IP."))
+                        Spacer()
+                        Button(L("Change")) { session.page = .connection }
+                    }
+                }
             }
         }
     }
@@ -316,6 +338,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Waiting for you")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             ForEach(session.approvals) { ApprovalRow(approval: $0) }
+            ForEach(session.requests.doubts) { DoubtRow(doubt: $0) }
             ForEach(session.requests.introductions) { IntroductionRow(introduction: $0) }
             if !session.requests.incoming.isEmpty { RequestsRow(count: session.requests.incoming.count) }
             ForEach(session.history.needs) { NeedRow(need: $0) }
@@ -338,7 +361,7 @@ struct HomeView: View {
 }
 
 extension Session {
-    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty && requests.introductions.isEmpty && requests.incoming.isEmpty }
+    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty && requests.introductions.isEmpty && requests.incoming.isEmpty && requests.doubts.isEmpty }
 }
 
 /// A payment somebody sent: look, then yes or no.
@@ -389,6 +412,7 @@ struct NeedRow: View {
         case "confirm": return L("replied to the payment of {} GRIN — you need to confirm", need.amountText)
         case "reply": return L("{} GRIN waits for the recipient's reply", need.amountText)
         case "contact":
+            if need.contested { return L("The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again.", need.amountText) }
             guard let until = need.until else { return L("has not replied to the payment of {} GRIN yet — the money is reserved", need.amountText) }
             let time = Words.date(until, time: true)
             return need.late

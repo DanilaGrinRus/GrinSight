@@ -15,9 +15,8 @@ export component PayoutsOn inherits VerticalLayout {
     callback till-clicked();
     if Miner.on || Till.auto: line := HorizontalLayout {
         private property <bool> ready: Miner.on ? Miner.ready : Till.auto-ready;
-        alignment: start;
         Btn {
-            size: S; kind: text; ink: root.reachable && line.ready ? Theme.state-ok : Theme.warn;
+            size: S; kind: text; wrap-label: true; ink: root.reachable && line.ready ? Theme.state-ok : Theme.warn;
             text: !root.reachable ? (Miner.on ? @tr("Payouts cannot arrive") : @tr("Payments cannot arrive"))
                 : Miner.on ? (Miner.ready ? @tr("Payouts are accepted by themselves") : @tr("Payouts will be accepted after the chain check"))
                 : Till.auto-ready ? @tr("The point of sale accepts payments by itself") : @tr("The point of sale will accept payments after the chain check");

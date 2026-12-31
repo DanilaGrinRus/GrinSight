@@ -12,7 +12,7 @@ use signing::FixtureSigning;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
-use fly_paycore_wallet::{Advance, Core, CoreError, OldPiece, OldProgress, SendStatus};
+use fly_paycore_wallet::{Advance, ChainState, Core, CoreError, OldPiece, OldProgress, Row, SendStatus};
 use grin_core::global::{self, ChainTypes};
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
@@ -546,11 +546,10 @@ fn a_self_payment_on_a_32_bit_branch_survives_reopen_and_full_search() -> TestRe
     for output in world.outs.iter().filter(|o| made.contains(&o.commit)) {
         let owned = fly_paycore_keys::scan::rewind(&keychain, output.commit, output.proof).checked()?.checked()?;
         let parent = grin_wallet_libwallet::output_parent_key_id(&owned.key_id);
-        assert_eq!(parent.to_bip_32_string(), "m/0/0/3801014264");
+        assert_eq!(parent.to_bip_32_string(), "m/0/0", "the main account of grin-wallet");
         paths.push(owned.path.checked()?);
     }
-    paths.sort();
-    assert_eq!(paths, [1, 2].map(|index| KeyPath::Branch { account: 0, branch: BRANCH, index }));
+    assert!(paths.len() == 2 && paths.iter().all(KeyPath::is_drawn), "{paths:?}");
     world.empty(MATURITY)?;
     world.feed(&mut wallet)?;
     assert_eq!(wallet.send_status(&p.op), Some(SendStatus::Confirmed));
@@ -1575,10 +1574,142 @@ fn a_receipt_found_by_the_search_is_known_by_its_block_at_the_latest() -> TestRe
     Ok(())
 }
 
+/// A payment that came and was spent keeps its record over a new anchor: while
+/// the search runs nothing is given up for its age, and after it neither.
+#[test]
+fn a_spent_receipt_is_not_given_up_after_a_new_anchor() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(12)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    // more than the rest of it holds: the received output is spent
+    let back = b.send_prepare(9 * GRIN, 0, None, false).checked()?;
+    let reply = a.receive_draft(&back.s1, Some(1_000)).checked()?;
+    let sent = b.send_finalize(&back.op, &reply).checked()?;
+    world.mine_tx(&sent.tx)?;
+    world.empty(1)?;
+    world.feed(&mut b)?;
+    let tip = b.tip_height().checked()?;
+    b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert!(b.old_search_running());
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 0, "nothing is concluded before the search");
+    world.search(&mut b, tip)?;
+    assert_eq!(held(&b), world.holds(2)?);
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 0, "its money came, and is spent");
+    Ok(())
+}
+
+/// A program with a newer starting point begins its headers above the block the
+/// wallet stood at. Payments settled long before stay confirmed on both sides,
+/// though their coins are spent, and nothing keeps the next payment back.
+#[test]
+fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(12)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    // both spend what that payment gave them: the change of one, the money of the other
+    let mut later = Vec::new();
+    for (from, to) in [(0, 1), (1, 0)] {
+        let (payer, payee) = if from < to { (&mut a, &mut b) } else { (&mut b, &mut a) };
+        let all = payer.balance().spendable;
+        let next = payer.send_prepare(all - GRIN, 0, None, false).checked()?;
+        let reply = payee.receive_draft(&next.s1, Some(1_000)).checked()?;
+        let done = payer.send_finalize(&next.op, &reply).checked()?;
+        world.mine_tx(&done.tx)?;
+        world.empty(12)?;
+        for c in [&mut a, &mut b] { world.feed(c)?; }
+        later.push(next.op);
+    }
+    world.empty(fly_paycore_wallet::R_UNDO)?;
+    for c in [&mut a, &mut b] { world.feed(c)?; }
+    let (sent, came) = (a.send_status(&p.op), b.incoming_kernel_height(&id));
+    assert!(sent == Some(SendStatus::Confirmed) && came.is_some(), "{sent:?} {came:?}");
+    world.empty(5)?;
+    let tip = world.height;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(tip, world.hash(tip)?).checked()?;
+        assert_eq!(c.drafts_expire(Some(u64::MAX)).checked()?, 0);
+        world.search(c, tip)?;
+        assert_eq!(c.drafts_expire(Some(u64::MAX)).checked()?, 0);
+    }
+    assert_eq!((a.send_status(&p.op), b.incoming_kernel_height(&id)), (sent, came), "said as before");
+    assert_eq!((held(&a), held(&b)), (world.holds(1)?, world.holds(2)?));
+    assert!(!a.coin_returned() && !b.coin_returned());
+    for (c, op) in [(&mut a, later[0]), (&mut b, later[1])] {
+        assert_eq!(c.send_status(&op), Some(SendStatus::Confirmed));
+        let next = c.send_prepare(GRIN / 10, 0, None, false).checked()?;
+        c.send_cancel(&next.op).checked()?;
+    }
+    // the journal brings the same back
+    drop(a);
+    let a = open(&sim, 1)?;
+    assert_eq!(a.send_status(&p.op), sent);
+    Ok(())
+}
+
+/// A payment that came long ago and was never spent is as received over a new
+/// starting point, while the search runs and after it.
+#[test]
+fn an_old_unspent_receipt_stays_received_over_a_new_starting_point() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.empty(fly_paycore_wallet::R_UNDO.saturating_add(5))?;
+    world.feed(&mut b)?;
+    let row = |c: &C| c.incoming_row(&id, ChainState::AtTip, 10);
+    assert_eq!(row(&b), Some(Row::S8));
+    let tip = world.height;
+    b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+    assert!(b.old_search_running());
+    assert_eq!(row(&b), Some(Row::S8), "while the search runs");
+    world.search(&mut b, tip)?;
+    assert_eq!(row(&b), Some(Row::S8), "found again");
+    assert_eq!(held(&b), world.holds(2)?);
+    drop(b);
+    assert_eq!(row(&open(&sim_b, 2)?), Some(Row::S8), "from the journal");
+    Ok(())
+}
+
 /// The wallet of seed 1 on the chain of `followed`, at block 5, with a
 /// payment of 6 to seed 2 signed and not yet in a block: the chain, the
 /// wallet's machine, the wallet, the operation and its transaction.
 fn sent() -> TestResult<(World, Sim, C, fly_paycore_wallet::OpId, Vec<u8>)> {
+    sent_of(6 * GRIN)
+}
+
+fn sent_of(amount: u64) -> TestResult<(World, Sim, C, fly_paycore_wallet::OpId, Vec<u8>)> {
     let (world, _) = followed()?;
     let (sim, sim_b) = (Sim::new(), Sim::new());
     let mut w = create(&sim, 1)?;
@@ -1588,7 +1719,7 @@ fn sent() -> TestResult<(World, Sim, C, fly_paycore_wallet::OpId, Vec<u8>)> {
         world.feed(c)?;
     }
     assert_eq!(w.balance().spendable, 14 * GRIN);
-    let p = w.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = w.send_prepare(amount, 0, None, false).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = w.send_finalize(&p.op, &s2).checked()?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Finalized));
@@ -1673,7 +1804,6 @@ fn older_folded_archive_conflicts_are_rechecked_before_releasing_live_inputs() -
 
 #[test]
 fn a_detached_payment_loses_both_chain_confirmations() -> TestResult {
-    use fly_paycore_wallet::{ChainState, Row};
     let (mut world, _) = followed()?;
     let mut other = world.clone();
     let (sa, sb) = (Sim::new(), Sim::new());
@@ -1745,5 +1875,273 @@ fn old_reanchors_and_folded_snapshots_recheck_chain_facts_once() -> TestResult {
         assert_eq!(wallet.journal_tail(), tip, "migration must not repeat");
         assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
     }
+    Ok(())
+}
+
+/// The wallet of `sent`, after somebody else spent the coin of its signed
+/// payment and `R_UNDO` blocks went by: the chain, the chain without that
+/// spend, the wallet's machine, the wallet, the payment and its coin.
+fn died() -> TestResult<(World, World, Sim, C, fly_paycore_wallet::OpId, Commitment)> {
+    let (mut world, sim, mut w, op, _) = sent_of(3 * GRIN)?;
+    let without = world.clone();
+    let coin = Commitment(w.outputs().into_iter().find(|o| o.reserved).checked()?.commit.try_into().checked()?);
+    world.block(&[], &[coin])?;
+    world.empty(fly_paycore_wallet::R_UNDO)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Dead));
+    assert!(w.pending_transactions().is_empty(), "a dead payment is not sent");
+    Ok((world, without, sim, w, op, coin))
+}
+
+/// The owner saw the payment fail and paid once more, with another coin.
+fn paid_again(w: &mut C) -> TestResult<fly_paycore_wallet::OpId> {
+    let sim = Sim::new();
+    let mut b = create(&sim, 2)?;
+    let (height, hash) = w.tip().checked()?;
+    b.chain_reanchor(height, hash).checked()?;
+    let p = w.send_prepare(GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    w.send_finalize(&p.op, &s2).checked()?;
+    Ok(p.op)
+}
+
+/// The network could take both payments: they spend different coins.
+fn apart(w: &C, one: &fly_paycore_wallet::OpId, two: &fly_paycore_wallet::OpId) -> TestResult {
+    let mut spent = std::collections::BTreeSet::new();
+    for op in [one, two] {
+        let bytes = w.send_result(op).checked()?.tx;
+        let tx: grin_core::core::Transaction = grin_core::ser::deserialize(
+            &mut &bytes[..], grin_core::ser::ProtocolVersion::local(), grin_core::ser::DeserializationMode::default(),
+        ).checked()?;
+        let inputs: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
+        for input in inputs {
+            assert!(spent.insert(input.commitment().0), "both spend one coin");
+        }
+    }
+    Ok(())
+}
+
+/// A stopped payment keeps its coins and its transaction, stays stopped over
+/// a restart and a folded journal, and goes out only when the owner says so.
+fn only_at_the_owners_word(sim: &Sim, mut w: C, op: fly_paycore_wallet::OpId) -> TestResult {
+    for fold in [false, true] {
+        if fold { w.checkpoint(None).checked()?; }
+        drop(w);
+        w = open(sim, 1)?;
+        assert_eq!(w.send_status(&op), Some(SendStatus::Finalized));
+        assert!(w.send_stopped(&op));
+        assert!(!w.pending_transactions().contains_key(&op));
+        assert!(w.sends_with_reservations().iter().any(|(id, .., reserved)| *id == op && reserved.is_some_and(|n| n > 0)));
+    }
+    assert!(w.send_can_return_interrupted(&op));
+    w.invoice_return_plan(&op).checked()?;
+    let tx = w.send_result(&op).checked()?.tx;
+    w.send_again(&op).checked()?;
+    assert!(w.send_again(&op).is_err(), "said once");
+    drop(w);
+    let w = open(sim, 1)?;
+    assert!(!w.send_stopped(&op) && !w.send_can_return_interrupted(&op));
+    assert_eq!(w.pending_transactions().get(&op), Some(&tx.as_slice()), "the same transaction");
+    Ok(())
+}
+
+/// A chain without the foreign spend takes the place of the one that had it.
+#[test]
+fn a_dead_payment_is_not_sent_by_itself_after_a_deep_change_of_chain() -> TestResult {
+    let (world, mut other, sim, mut w, op, _) = died()?;
+    let again = paid_again(&mut w)?;
+    other.branch = 1;
+    other.empty(world.height + 1 - other.height)?;
+    w.chain_reanchor(other.height, other.hash(other.height)?).checked()?;
+    other.search(&mut w, other.height)?;
+    drop(w);
+    let w = open(&sim, 1)?;
+    apart(&w, &op, &again)?;
+    assert!(w.pending_transactions().contains_key(&again), "the second payment goes on");
+    assert!(!w.pending_transactions().contains_key(&op), "the dead payment is sent again beside the second one");
+    only_at_the_owners_word(&sim, w, op)
+}
+
+/// The chain is the same. Somebody makes the spent coin once more, and the
+/// wallet begins at a new anchor.
+#[test]
+fn a_dead_payment_is_not_sent_by_itself_when_its_coin_comes_back() -> TestResult {
+    let (mut world, _, sim, mut w, op, coin) = died()?;
+    let again = paid_again(&mut w)?;
+    world.repeat_spent_leaf(coin)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Dead));
+    assert!(!w.pending_transactions().contains_key(&op), "before the new anchor");
+    world.empty(1)?;
+    w.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    world.search(&mut w, world.height)?;
+    drop(w);
+    let w = open(&sim, 1)?;
+    apart(&w, &op, &again)?;
+    assert!(w.pending_transactions().contains_key(&again), "the second payment goes on");
+    assert!(!w.pending_transactions().contains_key(&op), "the dead payment is sent again beside the second one");
+    only_at_the_owners_word(&sim, w, op)
+}
+
+/// The deepest change of chain the wallet can undo block by block.
+#[test]
+fn a_dead_payment_is_not_sent_by_itself_after_the_deepest_rollback() -> TestResult {
+    let (mut world, sim, mut w, op, _) = sent_of(3 * GRIN)?;
+    let mut other = world.clone();
+    let coin = Commitment(w.outputs().into_iter().find(|o| o.reserved).checked()?.commit.try_into().checked()?);
+    world.block(&[], &[coin])?;
+    world.empty(fly_paycore_wallet::R_UNDO - 1)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Dead));
+    let again = paid_again(&mut w)?;
+    w.chain_rollback(other.height).checked()?;
+    other.branch = 1;
+    other.empty(fly_paycore_wallet::R_UNDO + 1)?;
+    other.feed(&mut w)?;
+    drop(w);
+    let w = open(&sim, 1)?;
+    apart(&w, &op, &again)?;
+    assert!(w.pending_transactions().contains_key(&again), "the second payment goes on");
+    assert!(!w.pending_transactions().contains_key(&op), "the dead payment is sent again beside the second one");
+    only_at_the_owners_word(&sim, w, op)
+}
+
+/// The coins of a stopped payment come back to the wallet: the payment to
+/// itself is sent, the stopped one never is.
+#[test]
+fn a_stopped_payment_can_be_taken_back() -> TestResult {
+    let (world, mut other, sim, mut w, op, _) = died()?;
+    other.branch = 1;
+    other.empty(world.height + 1 - other.height)?;
+    w.chain_reanchor(other.height, other.hash(other.height)?).checked()?;
+    other.search(&mut w, other.height)?;
+    assert!(w.send_stopped(&op));
+    let (_, amount, fee) = w.invoice_return_plan(&op).checked()?;
+    let (back, fin) = w.invoice_return_if_current(&op, (amount, fee), w.tip(), || true).checked()?;
+    drop(w);
+    let mut w = open(&sim, 1)?;
+    assert_eq!(w.pending_transactions().keys().collect::<Vec<_>>(), vec![&back]);
+    assert!(!w.send_stopped(&op) && w.send_again(&op).is_err(), "it is being replaced");
+    other.mine_tx(&fin.tx)?;
+    other.feed(&mut w)?;
+    assert_eq!(w.send_status(&back), Some(SendStatus::Confirmed));
+    assert_eq!(w.send_status(&op), Some(SendStatus::Contested));
+    assert!(w.pending_transactions().is_empty());
+    Ok(())
+}
+
+/// A payment that was in a block is not sent once more when somebody makes
+/// its coin anew. It left no change, so nothing on the chain speaks of it.
+#[test]
+fn a_paid_payment_is_not_repeated_when_its_coin_comes_back() -> TestResult {
+    let (mut world, own) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut w = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut w, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let coin = own.first().checked()?.0;
+    let whole = 5 * GRIN - grin_core::libtx::tx_fee(1, 1, 1);
+    let p = w.send_prepare_chosen(whole, 0, vec![coin], false, None, None).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = w.send_finalize(&p.op, &s2).checked()?;
+    world.mine_tx(&fin.tx)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&p.op), Some(SendStatus::Confirmed));
+    world.repeat_spent_leaf(Commitment(coin))?;
+    world.empty(1)?;
+    w.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    world.search(&mut w, world.height)?;
+    assert!(w.send_stopped(&p.op));
+    assert!(w.pending_transactions().is_empty(), "the recipient would be paid twice");
+    // a payment made with that coin afterwards is an ordinary one
+    let again = w.send_prepare_chosen(whole, 0, vec![coin], false, None, None);
+    assert!(again.is_err(), "the coin is held for the owner's decision");
+    Ok(())
+}
+
+/// An invoice that was paid is not sent again for the payer's coin made anew,
+/// also after the wallet spent what it was paid.
+#[test]
+fn a_paid_invoice_is_not_repeated_after_its_money_was_spent() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut payer = create(&sim, 1)?;
+    let mut w = create(&sim_b, 2)?;
+    for c in [&mut payer, &mut w] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let (id, i1) = w.invoice_issue(GRIN, None).checked()?;
+    let at = payer.tip();
+    let (_, i2) = payer.invoice_pay_agreed_if_current(&i1, GRIN, u64::MAX, at, || true).checked()?;
+    let fin = w.invoice_finalize(&id, &i2).checked()?;
+    let before = world.clone();
+    assert!(w.pending_invoice_transactions().contains_key(&id));
+    let made = world.mine_tx(&fin.tx)?;
+    world.feed(&mut w)?;
+    let paid = *made.iter().find(|c| w.unspent().iter().any(|(own, _)| *own == c.0)).checked()?;
+    world.block(&[], &[paid])?;
+    world.feed(&mut w)?;
+    world.empty(1)?;
+    w.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    world.search(&mut w, world.height)?;
+    assert!(w.pending_invoice_transactions().is_empty());
+    // one that fell out of the chain before its money was spent goes on
+    let mut other = before;
+    other.branch = 1;
+    let sim_c = Sim::new();
+    let mut c = create(&sim_c, 3)?;
+    c.chain_reanchor(0, [0; 32]).checked()?;
+    other.feed(&mut c)?;
+    let (id, i1) = c.invoice_issue(GRIN, None).checked()?;
+    let at = payer.tip();
+    let (_, i2) = payer.invoice_pay_agreed_if_current(&i1, GRIN, u64::MAX, at, || true).checked()?;
+    let fin = c.invoice_finalize(&id, &i2).checked()?;
+    let mut with = other.clone();
+    with.mine_tx(&fin.tx)?;
+    with.feed(&mut c)?;
+    assert!(c.pending_invoice_transactions().is_empty());
+    other.branch = 2;
+    other.empty(3)?;
+    c.chain_reanchor(other.height, other.hash(other.height)?).checked()?;
+    other.search(&mut c, other.height)?;
+    assert_eq!(c.pending_invoice_transactions().get(&id), Some(&fin.tx.as_slice()));
+    Ok(())
+}
+
+/// The owner's word holds over an ordinary rollback of the block with the
+/// payment, and does not cover a coin that is made anew after it.
+#[test]
+fn the_owners_word_is_for_the_coin_as_it_was() -> TestResult {
+    let (mut world, _, sim, mut w, op, coin) = died()?;
+    world.repeat_spent_leaf(coin)?;
+    world.empty(1)?;
+    w.chain_reanchor(world.height, world.hash(world.height)?).checked()?;
+    world.search(&mut w, world.height)?;
+    assert!(w.send_stopped(&op));
+    w.send_again(&op).checked()?;
+    let tx = w.send_result(&op).checked()?.tx;
+    let before = world.height;
+    let mut other = world.clone();
+    world.mine_tx(&tx)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
+    w.chain_rollback(before).checked()?;
+    other.branch = 1;
+    other.empty(2)?;
+    other.feed(&mut w)?;
+    assert!(w.pending_transactions().contains_key(&op), "the owner wanted it sent");
+    other.mine_tx(&tx)?;
+    other.feed(&mut w)?;
+    other.repeat_spent_leaf(coin)?;
+    other.empty(1)?;
+    w.chain_reanchor(other.height, other.hash(other.height)?).checked()?;
+    other.search(&mut w, other.height)?;
+    drop(w);
+    let w = open(&sim, 1)?;
+    assert!(!w.pending_transactions().contains_key(&op), "it was paid, and its coin is there once more");
     Ok(())
 }

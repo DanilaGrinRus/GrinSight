@@ -173,8 +173,8 @@ fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
 }
 
 /// The first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
-/// the language, the greeting, the three cards and the choices, wide and on
-/// a phone. Russian unless another language is asked for.
+/// the page of the password, the three cards and the choices, wide and on a
+/// phone. Russian unless another language is asked for.
 fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
     let language = std::env::var("GRINSIGHT_SNAPSHOT_LANG").unwrap_or_else(|_| "ru".into());
     set_language(app, &language);
@@ -183,14 +183,18 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     app.set_has_profile(false);
     app.show().map_err(|e| e.to_string())?;
     let onboarding = app.global::<ui::Onboarding>();
-    onboarding.set_open(true);
     for (width, height) in [(WIDTH, HEIGHT), (390, 844)] {
         app.global::<Device>().set_phone(width < WIDTH);
         window.set_size(PhysicalSize::new(width.saturating_mul(scale()), height.saturating_mul(scale())));
-        let screens: [(i32, i32, i32, &str); 7] = [(0, 0, 0, "language"), (1, 0, 0, "hello"), (2, 0, 0, "card-addresses"),
+        onboarding.set_open(false);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("first-{width}-login.bmp")))?;
+        onboarding.set_open(true);
+        let screens: [(i32, i32, i32, &str); 5] = [(2, 0, 0, "card-addresses"),
             (2, 1, 0, "card-privacy"), (2, 2, 0, "card-ways"), (3, 0, 0, "setup"), (3, 0, 2, "setup-by-service")];
         for (step, card, mode, name) in screens {
             onboarding.set_step(step);
+            onboarding.set_tour(step == 2);
             onboarding.set_card(card);
             onboarding.set_mode(mode);
             slint::platform::update_timers_and_animations();
@@ -209,6 +213,38 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
         slint::platform::update_timers_and_animations();
         draw(window, &dir.join(format!("first-{width}-ways.bmp")))?;
     }
+    Ok(())
+}
+
+/// The sheet at the first "Receive": the password, the words, one of them
+/// touched. The words are made up.
+fn words_first_screens(app: &App, shot: impl Fn(&str) -> Result<(), String>) -> Result<(), String> {
+    let asked = app.global::<ui::WordsFirst>();
+    asked.set_due(true);
+    asked.set_step(0);
+    app.set_page(1);
+    app.set_sheet(4);
+    // the sheet starts its scrolled part anew at each step, on the next turn
+    let turn = || for _ in 0..3 { slint::platform::update_timers_and_animations(); };
+    turn();
+    shot("0-password")?;
+    asked.set_words(model(super::sample::SAMPLE_WORDS.iter().map(|w| SharedString::from(*w)).collect()));
+    asked.set_step(1);
+    turn();
+    shot("1-words")?;
+    asked.set_words(model(Vec::new()));
+    asked.set_number(11);
+    asked.set_found(1);
+    asked.set_choice(model(["eleven", "five", "nine", "seventeen", "twenty", "wallet"].into_iter().map(SharedString::from).collect()));
+    asked.set_step(2);
+    turn();
+    shot("2-touch")?;
+    app.set_sheet(0);
+    turn();
+    asked.set_due(false);
+    asked.set_step(0);
+    asked.set_found(0);
+    asked.set_choice(model(Vec::new()));
     Ok(())
 }
 
@@ -281,11 +317,6 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     // wallet words on the phone: the wallet's own keys, not the phone's keyboard
     crate::words::wire(app);
     wallets.set_open(false);
-    app.set_ask(model(vec![3, 11, 20]));
-    app.set_create_step(2);
-    app.set_page(2);
-    slint::platform::update_timers_and_animations();
-    draw(window, &dir.join("phone-words-check.bmp"))?;
     app.set_page(3);
     slint::platform::update_timers_and_animations();
     draw(window, &dir.join("phone-words-restore.bmp"))?;
@@ -444,7 +475,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed(model(vec![listing.clone()]));
             market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
             market.set_unseen(2);
-            market.set_external_count(4);
             // the main screen as it opens, nothing on top of it
             market.set_tab(0);
             shot("home")?;
@@ -740,6 +770,7 @@ fn sample_market(market: &ui::Marketplace<'_>) {
         qty: qty.into(),
         sum: sum.into(),
         share,
+        ..Default::default()
     };
     let trade = |time: &str, buy: bool, price: &str, qty: &str| ui::MarketTrade {
         time: time.into(),
@@ -849,24 +880,24 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample_sheets(&app);
         app.global::<Theme>().set_name(ThemeName::Instrument);
         draw_connection_check(&app, &window, dir, "")?;
-        let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
+        let mut shots: Vec<(i32, i32, &str)> = vec![(2, 0, "create"), (3, 0, "restore")];
         for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
-            shots.push((1, 0, sheet, what));
+            shots.push((1, sheet, what));
         }
-        shots.push((4, 0, 0, "chat"));
+        shots.push((4, 0, "chat"));
         // the window for Tor bridges, as it stands on the login screen
         app.set_tor_mode(1);
         app.set_tor_program(true);
-        shots.push((0, 0, 12, "tor"));
-        shots.push((5, 0, 0, "ops"));
-        for (page, step, sheet, what) in shots {
+        shots.push((0, 12, "tor"));
+        shots.push((5, 0, "ops"));
+        for (page, sheet, what) in shots {
             app.set_page(page);
-            app.set_create_step(step);
             app.set_sheet(sheet);
             std::thread::sleep(std::time::Duration::from_millis(50));
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join(format!("{what}.bmp")))?;
         }
+        words_first_screens(&app, |name| draw(&window, &dir.join(format!("words-first-{name}.bmp"))))?;
         contact_payments(&app, &window, dir, "")?;
         // a contact being changed, with its check code shown (O64, O65)
         app.set_page(1);
@@ -883,7 +914,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         app.set_contact_edit_address(SharedString::new());
         app.set_contact_code(SharedString::new());
         app.set_sheet(0);
-        app.set_create_step(0);
         contact_cards(&window, &app, dir, "")?;
         // a phone-sized window: the same screens must fit 430 px
         // `GRINSIGHT_SNAPSHOT_PHONE`: another width, for a narrower phone
@@ -897,41 +927,39 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample_sheets(&app);
         draw_connection_check(&app, &window, dir, "phone-")?;
         let phone_shots = [
-            (0, 0, 0, "phone-login"),
-            (1, 0, 0, "phone-main"),
-            (1, 0, 1, "phone-send"),
-            (1, 0, 2, "phone-slatepack"),
-            (1, 0, 3, "phone-sign"),
-            (1, 0, 4, "phone-receive"),
-            (1, 0, 5, "phone-incoming"),
-            (1, 0, 6, "phone-contact"),
-            (1, 0, 7, "phone-security"),
-            (1, 0, 8, "phone-show-words"),
-            (1, 0, 10, "phone-invoice"),
-            (1, 0, 11, "phone-release"),
-            (1, 0, 12, "phone-tor"),
-            (1, 0, 13, "phone-outputs"),
-            (1, 0, 14, "phone-contacts"),
-            (1, 0, 16, "phone-settings"),
-            (1, 0, 19, "phone-problems"),
-            (1, 0, 20, "phone-nostr"),
-            (1, 0, 21, "phone-ops-dialog"),
-            (1, 0, 22, "phone-output-scan"),
-            (2, 0, 0, "phone-create"),
-            (2, 1, 0, "phone-words"),
-            (2, 2, 0, "phone-verify-words"),
-            (3, 0, 0, "phone-restore"),
-            (4, 0, 0, "phone-chat"),
-            (5, 0, 0, "phone-ops"),
+            (0, 0, "phone-login"),
+            (1, 0, "phone-main"),
+            (1, 1, "phone-send"),
+            (1, 2, "phone-slatepack"),
+            (1, 3, "phone-sign"),
+            (1, 4, "phone-receive"),
+            (1, 5, "phone-incoming"),
+            (1, 6, "phone-contact"),
+            (1, 7, "phone-security"),
+            (1, 8, "phone-show-words"),
+            (1, 10, "phone-invoice"),
+            (1, 11, "phone-release"),
+            (1, 12, "phone-tor"),
+            (1, 13, "phone-outputs"),
+            (1, 14, "phone-contacts"),
+            (1, 16, "phone-settings"),
+            (1, 19, "phone-problems"),
+            (1, 20, "phone-nostr"),
+            (1, 21, "phone-ops-dialog"),
+            (1, 22, "phone-output-scan"),
+            (2, 0, "phone-create"),
+            (3, 0, "phone-restore"),
+            (4, 0, "phone-chat"),
+            (5, 0, "phone-ops"),
         ];
-        for (page, step, sheet, what) in phone_shots {
+        for (page, sheet, what) in phone_shots {
             app.set_page(page);
-            app.set_create_step(step);
             app.set_sheet(sheet);
             std::thread::sleep(std::time::Duration::from_millis(50));
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join(format!("{what}.bmp")))?;
         }
+        words_first_screens(&app, |name| draw(&window, &dir.join(format!("phone-words-first-{name}.bmp"))))?;
         contact_cards(&window, &app, dir, "phone-")?;
         contact_payments(&app, &window, dir, "phone-")?;
         app.set_page(0);
@@ -958,7 +986,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_version(SharedString::new());
         news.set_available(available);
         app.set_sheet(0);
-        app.set_create_step(0);
         app.set_page(0);
         app.set_has_profile(true);
         app.global::<Device>().set_phone(false);
@@ -1439,6 +1466,8 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    // icons and buttons as the wallet shows them, from ready pictures
+    crate::glyphs::wire(&app.global());
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
     set_language(&app, "ru");
@@ -1501,14 +1530,13 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     market.set_last_at("05:16 UTC".into());
     market.on_worth_words(|amount, rate, asset| fly_ui_rules::market::worth_words(&amount, &rate, &asset).into());
     crate::live::show_money(&app, Some((24_137_000_000, 0, 0, 0, false)));
-    market.on_book_sweep(|_, asset, buy, amount, _| {
+    market.on_book_sweep(|_, asset, buy, amount, money, own, price, _| {
+        if own { return fly_ui_rules::market::at_price(&asset, buy, &amount, money, &price).map(crate::live::sweep_shown).unwrap_or_default(); }
         let level = |price: &str, qty: &str| serde_json::json!({"price": price, "qty": qty});
         let book = serde_json::json!({"asks": [level("0.00000040", "4039.079"), level("0.00000047", "9000")],
             "bids": [level("0.00000018", "32942.555"), level("0.00000015", "14349.666")]});
-        fly_ui_rules::market::sweep(&book, &asset, buy, &amount).map(|it| ui::BookSweep {
-            state: if it.enough { 1 } else { 2 }, held: it.held.into(), total: it.total.into(),
-            average: it.average.into(), last: it.last.into(), shift: it.shift.into(),
-        }).unwrap_or_default()
+        let count = if money { fly_ui_rules::market::sweep_money } else { fly_ui_rules::market::sweep };
+        count(&book, &asset, buy, &amount).map(crate::live::sweep_shown).unwrap_or_default()
     });
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
@@ -1582,6 +1610,37 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 scene.set_frozen(pose);
                 shot(&format!("idle-{pose:03}"))?;
             }
+            // a long amount leaves no room beside it
+            let zero = app.get_balance();
+            app.set_balance("123 456.123456789".into());
+            for (act, step) in [(5, 0), (1, 31), (3, 8)] {
+                scene.set_frozen_act(act);
+                scene.set_frozen(step);
+                shot(&format!("long-{act}-{step:02}"))?;
+            }
+            app.set_balance(zero);
+            let check = app.global::<ui::ConnectionCheck>();
+            let (stage, attempt, time) = (check.get_stage(), check.get_attempt(), check.get_elapsed());
+            check.set_stage(ui::ConnectionStage::Running);
+            check.set_attempt(format!("{} · Tor 45 %", fill(tr("Trying: {}", "Пробуем: {}"), &["WebTunnel"])).into());
+            check.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &["37", "180"]).into());
+            check.set_progress(0.36);
+            check.set_relays_asked(5);
+            check.set_relays_answered(3);
+            check.set_open(true);
+            for (picture, steps) in [(1, [10, 30, 58]), (2, [16, 44, 80]), (3, [8, 28, 64]), (4, [12, 34, 60]),
+                (5, [20, 60, 90]), (6, [20, 56, 78]), (7, [4, 40, 70]), (8, [6, 27, 70])] {
+                check.set_scene(picture);
+                for step in steps {
+                    scene.set_frozen(step);
+                    shot(&format!("tor-{picture}-{step:02}"))?;
+                }
+            }
+            check.set_open(false);
+            check.set_scene(0);
+            check.set_stage(stage);
+            check.set_attempt(attempt);
+            check.set_elapsed(time);
             scene.set_frozen_act(0);
             scene.set_frozen(-1);
             app.global::<ui::Money>().set_looking(false);
@@ -1799,19 +1858,23 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    // icons and buttons as the wallet shows them, from ready pictures
+    crate::glyphs::wire(&app.global());
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.global::<ui::Find>().on_matches(|name, part| name.to_lowercase().contains(&part.to_lowercase()));
     app.show()?;
     set_language(&app, "en");
-    app.global::<Device>().set_phone(true);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
-    window.set_size(PhysicalSize::new(824, 1824));
     let market = app.global::<ui::Marketplace>();
     let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
         id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
         price: price.into(), place: place.into(), search: title.into(), ..Default::default()
     };
-    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey)] {
+    let tints = [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)];
+    for (phone, (name, tint)) in [true, false].into_iter().flat_map(|phone| tints.map(|tint| (phone, tint))) {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(824, 1824) } else { PhysicalSize::new(1920, 1290) });
         fill_sample(&app);
         fill_sample_sheets(&app);
         app.global::<Theme>().set_tint(tint);
@@ -1848,15 +1911,29 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         market.set_can_deposit(true);
         market.set_can_withdraw(true);
         sample_market(&market);
+        market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
         let shot = |what: &str| {
             for _ in 0..6 {
                 slint::platform::update_timers_and_animations();
                 std::thread::sleep(std::time::Duration::from_millis(40));
             }
-            draw(&window, &dir.join(format!("post-{name}-{what}.bmp")))
+            draw(&window, &dir.join(format!("post-{}{name}-{what}.bmp", if phone { "" } else { "wide-" })))
         };
         app.set_page(1);
         shot("1-main")?;
+        let check = app.global::<ui::ConnectionCheck>();
+        check.set_stage(ui::ConnectionStage::Running);
+        check.set_attempt("Trying: meek · Tor 45 %".into());
+        check.set_elapsed("37 s of 180 s".into());
+        check.set_progress(0.36);
+        check.set_scene(5);
+        app.global::<ui::Scene>().set_frozen(20);
+        check.set_open(true);
+        shot("7-tor")?;
+        check.set_open(false);
+        check.set_scene(0);
+        check.set_stage(ui::ConnectionStage::Idle);
+        app.global::<ui::Scene>().set_frozen(-1);
         for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
             app.set_sheet(sheet);
             shot(what)?;
@@ -1914,7 +1991,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
         app.set_network("Mainnet".into());
         app.set_live(true);
         app.set_testnet(false);
-        app.set_zerorisk_import(true);
+        app.set_point_import(true);
         app.set_previous_chain("".into());
         let row = |label: &str, value: &str, tone| Row { label: label.into(), value: value.into(), tone };
         let rows = vec![
@@ -1954,15 +2031,15 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(15);
             shot("details")?;
             let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
-            assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            assert!(!has("M5 · kernels") && !has(tr("Choose a point file", "Выбрать файл точки")), "{lang} {width}");
             press(tr("For experts", "Для опытных"))?;
             press(tr("What the program reports", "Что сообщает программа"))?;
             shot("details-technical")?;
             assert!(has("M5 · kernels"), "{lang} {width}");
             press(tr("Hide what the program reports", "Скрыть, что сообщает программа"))?;
-            press(tr("Proof checkpoints", "Точки доказательств"))?;
+            press(tr("Point of the chain", "Точка цепи"))?;
             shot("details-files")?;
-            assert!(has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            assert!(has(tr("Choose a point file", "Выбрать файл точки")), "{lang} {width}");
             app.set_sheet(0);
             shot("closed")?;
             app.set_verified_good(false);
@@ -2015,7 +2092,23 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet_error("".into());
             app.set_security_note("".into());
             app.set_transfer_last(crate::copy_note(0, 1_798_000_000).into());
+            // the copy the wallet renews by itself: asked once, no folder yet, a folder, and a problem with it
+            let copy = app.global::<ui::CopyItself>();
+            copy.set_available(true);
+            copy.set_remind(true);
+            shot("copy-reminder")?;
+            copy.set_remind(false);
+            copy.set_folder("".into());
+            copy.set_problem("".into());
             app.set_sheet(28);
+            shot("copy-itself-none")?;
+            copy.set_folder(r"D:\OneDrive\GrinSight".into());
+            copy.set_last(crate::fill(tr("Last renewed: {}", "Обновлена: {}"), &[tr("today", "сегодня")]).into());
+            shot("copy-itself")?;
+            copy.set_problem(tr("The folder cannot be reached now. The copy goes on when it is back, or choose another folder.",
+                "Папка сейчас недоступна. Когда она появится, копия продолжится. Или выберите другую.").into());
+            shot("copy-itself-problem")?;
+            app.set_transfer_mode(0);
             shot("copy-save")?;
             app.set_transfer_last(crate::copy_note(1_797_950_000, 1_798_986_800).into());
             app.set_transfer_mode(1);
@@ -2081,6 +2174,250 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_page(1);
         }
     }
+    Ok(())
+}
+
+/// How two people meet: giving oneself, opening a link, being added, the one
+/// question. Made-up people and keys.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use i_slint_backend_testing::ElementHandle;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let meet = app.global::<ui::Meet>();
+    app.global::<ui::ChatRequests>().on_valid_sender(|name| !name.trim().is_empty());
+    crate::people_filter::wire(&app);
+    let link = format!("grinsight:contact?v=2&d={}&i={}", "Ab3".repeat(110), "x".repeat(22));
+    for lang in ["ru", "en", "de", "ja"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        let (boris, clara) = (tr("Boris", "Борис"), tr("Clara", "Клара"));
+        app.global::<ui::Settings>().set_card_name(boris.into());
+        for (width, height, phone) in [(360, 800, true), (1440, 900, false)] {
+            theme.set_name(ThemeName::Instrument);
+            theme.set_tint(if phone { ui::Tint::Aurora } else { ui::Tint::Forest });
+            app.global::<Device>().set_phone(phone);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            app.set_nostr_on(true);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-meet-{name}.bmp")))
+            };
+            let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+            meet.set_newcomers(model(Vec::new()));
+            meet.set_link("".into());
+            meet.set_error("".into());
+            meet.set_view(0);
+            meet.set_open(true);
+            shot("1-share")?;
+            assert!(seen(tr("A link for one person", "Ссылка для одного человека")) || lang != "en");
+            meet.set_view(1);
+            shot("2-name")?;
+            meet.set_link(link.as_str().into());
+            meet.set_view(2);
+            shot("2b-link")?;
+            meet.set_left(581);
+            meet.set_view(3);
+            shot("6-screen")?;
+            meet.set_claimants(model(vec![ui::Newcomer { key: "a".into(), name: boris.into(), held: true }, ui::Newcomer { key: "b".into(), name: clara.into(), held: false }]));
+            meet.set_held(boris.into());
+            meet.set_view(4);
+            shot("7-doubt")?;
+            meet.set_open(false);
+            // a card opened from a link, then a request of a stranger
+            app.set_contact_v2_id("a".repeat(64).into());
+            app.set_contact_v2_name(tr("Anna", "Анна").into());
+            app.set_contact_v2_details("Nostr".into());
+            app.set_contact_v2_invite(true);
+            app.set_contact_v2_open(true);
+            app.set_sheet(6);
+            shot("3-add")?;
+            app.set_contact_v2_ask_name(true);
+            shot("3b-add-name")?;
+            app.set_contact_v2_ask_name(false);
+            app.set_contact_v2_incoming(1);
+            shot("8-stranger")?;
+            app.set_contact_v2_incoming(0);
+            app.set_contact_v2_open(false);
+            app.set_sheet(0);
+            // the people: one who has just come, and what is known of each
+            let routes = app.global::<ui::ContactRoutes>();
+            let rows: Vec<_> = app.get_contacts().iter().enumerate().map(|(i, c)| ui::ContactEndpoint {
+                key: format!("{i:064}").into(), nostr: true, available: true, peer: -1, route: "tor".into(),
+                level: [2, 1, 4, 3, 0][i % 5], address: "grin1sample".into(), preview: c.last, ..Default::default()
+            }).collect();
+            routes.set_rows(model(rows));
+            routes.set_count(-1);
+            app.set_auto_on(true);
+            meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into(), held: false }]));
+            app.global::<ui::People>().set_tab(1);
+            app.global::<ui::People>().set_open(true);
+            shot("4-people")?;
+            let first = app.get_contacts().row_data(0).ok_or("a contact")?.name;
+            i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants()
+                .match_predicate(move |e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)
+                    && e.accessible_label().is_some_and(|label| label.starts_with(&format!("{first} · "))))
+                .find_first().ok_or("the row")?.invoke_accessible_default_action();
+            shot("5-person")?;
+            app.global::<ui::People>().set_open(false);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The first run: the page of the password without a wallet, the password of
+/// a new one, its main screen, and its words at the first "Receive".
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
+    let label = |app: &App, text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(app, text).next().is_some();
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let settings = app.global::<Settings>();
+    let connection = app.global::<ui::ConnectionCheck>();
+    for lang in ["ru", "de", "ja", "en"] {
+        set_language(&app, lang);
+        for (width, height, phone) in [(360, 800, true), (1440, 900, false)] {
+            theme.set_name(ThemeName::Instrument);
+            theme.set_tint(if phone { ui::Tint::Aurora } else { ui::Tint::Forest });
+            app.global::<Device>().set_phone(phone);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| -> Result<(), String> {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-first-{name}.bmp")))
+            };
+            app.set_sheet(0);
+            // the lines the page of the password shares with the wallet are said in this language too
+            fill_sample(&app);
+            app.set_tor_way(tr("Tor without bridges", "Tor без мостов").into());
+            app.set_has_profile(false);
+            app.set_login_note(SharedString::new());
+            app.set_page(0);
+            shot("1-login")?;
+            app.set_options_open(true);
+            shot("2-login-more")?;
+            app.set_options_open(false);
+            app.set_page(2);
+            shot("3-password")?;
+            // the wallet as it opens: nothing in it, and nothing asked yet
+            app.set_has_profile(true);
+            app.set_contacts(model(Vec::new()));
+            app.set_ops(model(Vec::new()));
+            app.set_all_ops(model(Vec::new()));
+            app.set_waiting(model(Vec::new()));
+            app.set_identity_made(false);
+            app.set_balance(amount(0).into());
+            app.set_balance_note(SharedString::new());
+            app.set_incoming(SharedString::new());
+            connection.set_managed(true);
+            connection.set_uses_tor(true);
+            connection.set_sync_over_tor(false);
+            settings.set_first_steps_hidden(false);
+            settings.set_first_steps_due(true);
+            app.global::<ui::WordsFirst>().set_due(true);
+            app.set_page(1);
+            shot("4-main")?;
+            words_first_screens(&app, |name| shot(&format!("5-words-{name}")))?;
+            // the search for Tor: on the main screen, looked at, and what it can come to
+            settings.set_first_steps_hidden(true);
+            connection.set_searching(true);
+            connection.set_stage(ui::ConnectionStage::Running);
+            connection.set_scene(4);
+            connection.set_attempt(format!("{} · Tor 45 %", tr("Trying: {}", "Пробуем: {}").replace("{}", "Snowflake")).into());
+            connection.set_progress(0.45);
+            shot("6-tor-search")?;
+            // the other languages of a text of the window are not in this list
+            let known = matches!(lang, "ru" | "en");
+            assert!(!known || label(&app, tr("Looking for Tor", "Ищу Tor")), "{lang} {width}");
+            connection.set_open(true);
+            shot("7-tor-scene")?;
+            connection.set_open(false);
+            connection.set_searching(false);
+            connection.set_stage(ui::ConnectionStage::Idle);
+            for (word, name) in [(3, "8-tor-blocked"), (1, "9-no-internet"), (2, "9-wrong-clock")] {
+                connection.set_tor_word(word);
+                shot(name)?;
+                assert!(!known || label(&app, tr("Keep looking", "Продолжать искать")) == (word == 3), "{lang} {width} {name}");
+            }
+            connection.set_tor_word(0);
+            settings.set_first_steps_due(false);
+            connection.set_managed(false);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// "Download the update": before, on the way, checked, and refused.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_update() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let news = app.global::<ui::ReleaseNews>();
+    for lang in ["ru", "de", "ja", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            news.set_available(true);
+            news.set_enabled(true);
+            news.set_version("0.6.8".into());
+            news.set_can_download(true);
+            news.set_route_known(true);
+            news.set_direct(true);
+            news.set_menu_open(true);
+            for (stage, name, note) in [
+                (ui::DownloadStage::Idle, "1-offer", String::new()),
+                (ui::DownloadStage::Running, "2-running", crate::fill(tr("{} of {} MB", "{} из {} МБ"), &["41", "93"])),
+                (ui::DownloadStage::Ready, "3-ready", String::new()),
+                (ui::DownloadStage::Failed, "4-untrusted", tr("The signature or the sum of the package does not fit. The file is deleted. Do not install this release and tell the authors.",
+                    "Подпись или контрольная сумма пакета не сошлась. Файл удалён. Не ставьте этот выпуск и сообщите авторам.").to_string()),
+            ] {
+                news.set_untrusted(stage == ui::DownloadStage::Failed);
+                news.set_stage(stage);
+                news.set_share(0.44);
+                news.set_download_note(note.into());
+                news.set_file(r"C:\Users\anna\Downloads\GrinSight-0.6.8-windows-x64-setup.exe".into());
+                news.set_download_how(tr("Close GrinSight, open this file and install it over this version. The wallet data stays.",
+                    "Закройте GrinSight, откройте этот файл и установите поверх этой версии. Данные кошелька останутся.").into());
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-update-{name}.bmp")))?;
+            }
+            news.set_menu_open(false);
+        }
+    }
+    app.hide()?;
     Ok(())
 }
 
@@ -2204,7 +2541,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             app.set_phone_tab(0);
             market.set_modules_open(true);
             shot("searches")?;
-            for name in [tr("All", "Все"), tr("Newest first", "Сначала новые")] {
+            for name in [tr("Filters", "Фильтры"), tr("Feed", "Лента")] {
                 let tall = ElementHandle::find_by_accessible_label(&app, name).map(|e| e.size().height).fold(0., f32::max);
                 assert!(tall > 0. && tall <= 48., "{lang} {width}: {name} is {tall} high");
             }
@@ -2535,14 +2872,16 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
                     commands.set_text("".into());
                     commands.set_open(false);
                     settle();
+                    let guide = || i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next()
+                        .map(|button| button.absolute_position().x + button.size().width).ok_or("the line's button");
+                    let before = guide()?;
                     commands.invoke_picture();
                     assert!(!commands.get_picture_busy());
                     assert_eq!(commands.get_text().as_str(), if taken { held.unwrap_or_default() } else { "" }, "{lang} {width} {name}");
                     assert_eq!((commands.get_picture_note().is_empty(), app.get_sheet(), commands.get_open()), (taken, 0, true), "{lang} {width} {name}");
                     shot(name)?;
-                    let button = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next().ok_or("the line's button")?;
-                    let right = button.absolute_position().x + button.size().width;
-                    assert!(right <= width as f32 && (width == 360 || right <= 920.), "{lang} {width} {name}: the text pushed the buttons to {right}");
+                    let right = guide()?;
+                    assert!(right <= width as f32 && (right - before).abs() < 1., "{lang} {width} {name}: the text pushed the buttons from {before} to {right}");
                 }
             }
             // an address: "Send" opens with it, the line is emptied, and the hand-over is used once
@@ -2590,7 +2929,12 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
     let people = app.global::<ui::People>();
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
+    // the longest of these tests: the languages can be drawn by several processes at once
+    let only = std::env::var("GRINSIGHT_REVIEW_LANGS").ok();
+    let langs: Vec<_> = ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"].into_iter()
+        .filter(|lang| only.as_ref().is_none_or(|only| only.split(',').any(|one| one == *lang))).collect();
+    assert!(!langs.is_empty(), "no such language");
+    for lang in langs {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);

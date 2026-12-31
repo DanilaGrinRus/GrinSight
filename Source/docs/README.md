@@ -36,7 +36,7 @@
 - [Проверка цепи и восстановление](adr/GS-054A-history.md) · [Проверка сумм и границ истории](adr/ADR-054A-history-sums.ru.md) · [История ядер M5.1](adr/ADR-M51.ru.md) · [Границы поиска старого ядра](adr/ADR-054A-kernel-coverage.ru.md)
 - [Начальный заголовок](adr/ADR-header-startup.ru.md) · [Загрузка состояния и поиск старых монет](adr/ADR-056-pibd-streams.ru.md) · [Список доказательств](adr/ADR-056-pinned-points.ru.md) · [Повторная проверка журнала блоков](adr/block-journal-replay.ru.md)
 - [Независимое время и выбор вершины](adr/Independent-clock.ru.md) · [Наблюдение вершины через P2P](adr/P2P-tip-observation.ru.md) · [Источник снимает заявление о блоке](adr/ADR-054A-claim-withdrawal.ru.md)
-- [Обмен GSZKR через P2P](adr/GSZKR-P2P.ru.md) · [GPU-точка и якорь](adr/ADR-GPU-point.ru.md) · [Локальный API GPU-Point](adr/API-0.5.1-GPU-Point.ru.md) · [Опыт GS-11: локальный перенос архива](adr/ADR-GS11.ru.md)
+- [Единая точка цепи](adr/ADR-076-base-point.ru.md) · [Запасные узлы](adr/ADR-077-spare-nodes.ru.md) · [Обмен GSZKR через P2P](adr/GSZKR-P2P.ru.md) · [GPU-точка и якорь](adr/ADR-GPU-point.ru.md) · [Локальный API GPU-Point](adr/API-0.5.1-GPU-Point.ru.md) · [Опыт GS-11: локальный перенос архива](adr/ADR-GS11.ru.md)
 - Независимая проверка заголовков в примерах на Rust: [связанные точки](../tools-audit/linked-oracle.md), [пакетные точки](../tools-audit/batch-oracle.md)
 - [Поиск пиров и хранение адресов](../chain/fly-chain/PEER-BOOK-XT.ru.md) · [Узлы Grin в Tor](../chain/fly-chain/ONION-PEERS.ru.md)
 

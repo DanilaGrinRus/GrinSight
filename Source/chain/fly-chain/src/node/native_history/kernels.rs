@@ -2,7 +2,7 @@
 //! Header hashes in Grin commit to the PoW solution; always compare the
 //! complete header at branch boundaries.
 use super::{Failure, Result};
-use crate::node::zerorisk::VerifiedPair;
+use crate::node::base;
 use fly_chain_state::mmr::{Builder, MAX_SIZE};
 use grin_core::{
     core::{
@@ -34,12 +34,12 @@ pub(super) struct Boundary {
 }
 
 impl Boundary {
-    pub(super) fn from_pair(pair: &VerifiedPair) -> Result<Self> {
+    pub(super) fn from_pair(pair: &base::Boundary) -> Result<Self> {
         Ok(Self {
             header: pair.header().clone(),
             count: pair.kernels(),
             peaks: pair.peaks().to_vec(),
-            excess: pair.raw_excess().ok_or(Failure("native_sum"))?,
+            excess: pair.excess(),
         })
     }
 }

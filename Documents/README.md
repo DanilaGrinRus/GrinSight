@@ -1,8 +1,8 @@
 # GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.6 / Download 0.6.6](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.7 / Download 0.6.7](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7)
 
-## Кошелёк 0.6.6 / Using 0.6.6
+## Кошелёк 0.6.7 / Using 0.6.7
 
 | Русский | English |
 | --- | --- |
@@ -18,6 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
+| 0.6.7 · Выпущена / Released | [Безопасность, поиск Tor и соты](RELEASE-0.6.7.md#ru) | [Security, finding Tor and honeycomb buttons](RELEASE-0.6.7.md#en) |
 | 0.6.6 · Выпущена / Released | [Спокойная главная и калькулятор](RELEASE-0.6.6.md#ru) | [A calmer main screen and a calculator](RELEASE-0.6.6.md#en) |
 | 0.6.5T · Выпущена / Released | [Простой вид и связь на Android](RELEASE-0.6.5T.md#ru) | [Simple view and a steady connection on Android](RELEASE-0.6.5T.md#en) |
 | 0.6.5 · Выпущена / Released | [Безопасность и простой интерфейс](RELEASE-0.6.5.md#ru) | [Security and a simpler interface](RELEASE-0.6.5.md#en) |
@@ -34,7 +35,7 @@
 
 | Этап / Step | Реализация / Implementation |
 | --- | --- |
-| Встроенная точка / Bundled checkpoint | [Загрузка / Startup](../Source/chain/fly-chain/src/node/zerorisk.rs) · [Квитанция / Receipt](../Source/chain/gpu-point/src/receipt.rs) · [Якорь / Anchor](../Source/chain/gpu-point/src/anchor.rs) |
+| Встроенная точка / Bundled checkpoint | [Файл и квитанция / File and receipt](../Source/chain/base-point/src/lib.rs) · [Своя цепь / Own chain](../Source/chain/fly-chain/src/node/base.rs) |
 | Цепь / Chain | [Заголовки / Headers](../Source/chain/headers/src/chain.rs) · [Архив / Archive](../Source/chain/state/src/archive.rs) · [Блоки / Blocks](../Source/chain/state/src/advance.rs) · [Вершина / Tip](../Source/chain/tips/src/lib.rs) |
 | Баланс / Balance | [Поиск старых монет / Discovery](../Source/chain/fly-chain/src/old.rs) · [Проверка ключами / Recognition](../Source/paycore/keys/src/scan.rs) |
 | Платёж / Payment | [Кошелёк / Wallet](../Source/paycore/wallet/README.md) · [Журнал / Journal](../Source/paycore/store/README.md) · [Доставка / Delivery](../Source/transport/README.md) |

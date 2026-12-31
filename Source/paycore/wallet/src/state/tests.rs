@@ -165,6 +165,7 @@ fn the_known_block_is_written_with_the_gap() {
         hash: vec![1],
         since: Some((5, vec![9; 32])),
         extends: Some(true),
+        settled: false,
     };
     let back = Event::decode(&ev.encode().unwrap()).unwrap();
     assert!(matches!(back, Event::Reanchor { height: 7, since: Some((5, hash)), .. } if hash == vec![9; 32]));
@@ -176,6 +177,84 @@ fn the_known_block_is_written_with_the_gap() {
     st.apply(&ev).unwrap();
     assert_eq!(st.old.as_ref().unwrap().since, Some((5, vec![9; 32])));
     assert_eq!(st.old.as_ref().unwrap().next, Some(0));
+}
+
+/// A journal of an earlier version forgets every output at a new anchor, as it
+/// did when its later events were written: replayed otherwise, they would be
+/// refused and the wallet would not open.
+#[test]
+fn only_a_new_anchor_event_remembers_what_was_spent() -> Result<(), CoreError> {
+    let anchor = |since| Event::Reanchor { height: 20, hash: vec![20; 32], since, extends: Some(false), settled: false };
+    let mut start = State::new(0);
+    start.apply(&Event::Init { account: 0, branch: 7, archive_conflict_undo: true, archive_instances: true })?;
+    start.advance(1, &[1; 32], &[], &[], &[], &[])?;
+    let mut spent = out(1, 60);
+    spent.spent = Some(1);
+    start.outputs.insert(hex(&spent.commit), spent);
+    start.outputs.insert(hex(&[2; 33]), out(2, 50));
+    let found = |pos| vec![FoundOut { commit: vec![1; 33], key_id: vec![1; 17], value: 60, coinbase: false, pos }];
+    let piece = |piece, last, found| Event::Old { piece, last, pieces: 3, before: 20, at_height: 21, at_hash: vec![21; 32], found };
+
+    let mut old = start.clone();
+    old.apply(&anchor(None))?;
+    assert!(old.outputs.is_empty());
+    let mut reset = start.clone();
+    reset.apply(&Event::ResetLegacyChainEvidence)?;
+    assert!(reset.outputs.is_empty());
+
+    // the journal of 0.6.6: a piece, one block back and forth, the next piece
+    old.advance(21, &[21; 32], &[], &[], &[], &[])?;
+    old.apply(&piece(0, false, found(9)))?;
+    old.apply(&piece(1, false, vec![]))?;
+    old.rollback(20)?;
+    old.advance(21, &[21; 32], &[], &[], &[], &[])?;
+    assert_eq!(old.old.as_ref().and_then(|s| s.next), Some(0), "read above the block it is back at");
+    old.apply(&piece(0, false, found(9)))?;
+    assert!(!old.coin_returned());
+
+    let mut new = start;
+    new.apply(&anchor(Some((1, vec![1; 32]))))?;
+    assert_eq!(new.outputs.keys().collect::<Vec<_>>(), [&hex(&[1; 33])]);
+    new.advance(21, &[21; 32], &[], &[], &[], &[])?;
+    let known = new.clone();
+    // at its old place it is the same coin, at another one it came back
+    new.apply(&piece(0, false, found(1)))?;
+    assert!(!new.coin_returned());
+    new = known.clone();
+    new.apply(&piece(0, false, found(9)))?;
+    assert!(new.coin_returned());
+    // and one block back it is only remembered again
+    new.rollback(20)?;
+    assert_eq!(new.outputs, known.outputs);
+    assert!(!new.coin_returned());
+    Ok(())
+}
+
+/// An anchor written before old payments were kept through it: what follows it in
+/// that journal gave the draft up, and must be read the same way.
+#[test]
+fn an_anchor_without_the_mark_forgets_old_payments_too() -> Result<(), CoreError> {
+    let far = R_UNDO.saturating_add(10);
+    let mut start = State::new(0);
+    start.apply(&Event::Init { account: 0, branch: 7, archive_conflict_undo: true, archive_instances: true })?;
+    start.tip = Some((far, vec![1; 32]));
+    let draft = DraftRec {
+        request_id: None, slate_id: [10; 16], s1_fp: vec![], s1: vec![], s2: vec![],
+        key_id: vec![], commit: vec![10; 33], value: 10, excess: vec![], r_height: 1,
+        binding_interrupted: false, created: None, branch: 0, index: 0, abandoned: false,
+        key_reused: false, kernel_height: Some(2), bound: true, bound_spent: None,
+        invoice: None, legacy_context: (), session_expired: false, armed: None, fin: None,
+    };
+    start.drafts.insert(hex(&draft.slate_id), draft);
+    for settled in [false, true] {
+        let mut st = start.clone();
+        let event = Event::Reanchor { height: far.saturating_add(5), hash: vec![2; 32], since: Some((far, vec![1; 32])), extends: Some(false), settled };
+        let written = event.encode()?;
+        assert_eq!(written.windows(7).any(|part| part == b"settled"), settled, "the mark is written only when set");
+        st.apply(&Event::decode(&written)?)?;
+        assert_eq!(st.apply(&Event::DraftAbandon { slate_id: [10; 16] }).is_ok(), !settled);
+    }
+    Ok(())
 }
 
 #[test]
@@ -206,6 +285,7 @@ fn out(n: u8, value: u64) -> OutputRec {
         bound: false,
         spent: None,
         old: false,
+        returned: false,
     }
 }
 
@@ -247,6 +327,8 @@ fn send(op: u8, late: bool, inputs: Vec<Vec<u8>>, amount: u64, fee: u64) -> Send
         by_search: false,
         released: false,
         direct: false,
+        stopped: false,
+        again: None,
     }
 }
 

@@ -1,10 +1,18 @@
 # GrinSight · История изменений / Changelog
 
-[Русский](README.ru.md) · [English](README.md)
+[Русский](README.ru.md) · [English](README.md) · [Коммиты по версиям / Commits by version](Documents/COMMITS.md)
 
 Ссылки ведут на исходные теги, коммиты и сравнения соседних версий. Число коммитов включает изменения документации и сайта.
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
+
+## 0.6.7 · Безопасность, поиск Tor и соты / Security, finding Tor and honeycomb buttons
+
+[Заметки к выпуску](Documents/RELEASE-0.6.7.md#ru) · [Release notes](Documents/RELEASE-0.6.7.md#en) · [v0.6.6 → v0.6.7](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7)
+
+Закрыты ошибки безопасности: чужая визитка могла сохраниться под именем вашего контакта, а кошелёк, восстановленный из слов, мог повторить прежний ключ. Кошелёк быстрее находит дорогу через Tor и сам ищет другую, если прежняя перестала отвечать. Скопированные слова остаются в буфере минуту. Кнопки стали сотами. Обновитесь.
+
+Security errors are closed: a stranger’s card could be saved under the name of your contact, and a wallet restored from its words could repeat an earlier key. The wallet finds its way through Tor faster and looks for another one by itself when Tor stops answering. Copied words stay on the clipboard for a minute. The buttons are honeycomb cells. Please update.
 
 ## 0.6.6 · Спокойная главная и калькулятор / A calmer main screen and a calculator
 
@@ -169,3 +177,9 @@ Automatic receipt is on by default. GlauxMail can connect directly. On a phone, 
 Incoming payments appear in the conversation. Share a contact card as text, a file or a QR code. The board reports replies.
 
 [v0.5.0](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.0) · [7ed011b](https://github.com/DanilaGrinRus/GrinSight/commit/7ed011b8984e1a44095df531137548fb71abca0e) · [v0.4.9C → v0.5.0 · 14 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.4.9C...v0.5.0) · [Подробности / Notes](Documents/archive/RELEASE-0.5.0.md)
+
+## 0.1.0 – 0.4.9C
+
+Коммиты ранних версий собраны в [отдельном списке](Documents/COMMITS.md).
+
+The commits of the early versions are in a [separate list](Documents/COMMITS.md).

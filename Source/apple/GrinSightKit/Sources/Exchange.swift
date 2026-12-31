@@ -17,6 +17,9 @@ public struct Exchange: Sendable, Equatable {
     public struct Level: Sendable, Equatable {
         public let price: String
         public let qty: String
+        /// The same two as an order writes them.
+        public let orderPrice: String
+        public let orderQty: String
         public let sum: String
         /// Depth, in thousandths.
         public let share: UInt64
@@ -207,7 +210,7 @@ public struct Exchange: Sendable, Equatable {
         bookAt = read["book_at"].uint ?? 0
         tradedAt = read["traded_at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         let levels: (JSONValue) -> [Level] = { side in
-            side.array.map { Level(price: $0["price"].string ?? "", qty: $0["qty"].string ?? "", sum: $0["sum"].string ?? "", share: $0["share"].uint ?? 0) }
+            side.array.map { Level(price: $0["price"].string ?? "", qty: $0["qty"].string ?? "", orderPrice: $0["order_price"].string ?? "", orderQty: $0["order_qty"].string ?? "", sum: $0["sum"].string ?? "", share: $0["share"].uint ?? 0) }
         }
         let shown = read["book"]
         book = shown.isObject ? Book(asks: levels(shown["asks"]), bids: levels(shown["bids"]), buyShare: shown["buy_share"].uint ?? 0) : nil

@@ -320,6 +320,15 @@ pub struct Surveyed {
     pub over: bool,
 }
 
+/// Writes these claims down, as many as there is room for.
+fn note_claims(memory: &mut Memory, news: &[(String, Said)], bounds: Option<(u64, u64)>) -> Result<(), Damaged> {
+    memory.change_claims(|claims| {
+        for (host, said) in news {
+            if claims.note(host, *said, bounds) == Noted::Full { break; }
+        }
+    })
+}
+
 struct Round {
     id: u64,
     tip: Said,
@@ -389,6 +398,9 @@ pub struct Accept {
     caveat: bool,
     why: Option<Why>,
     signs: Option<Signs>,
+    /// Claims of more that could not be written yet. While there are any,
+    /// nothing is confirmed.
+    unsaved: Vec<(String, Said)>,
 }
 
 impl Accept {
@@ -417,6 +429,7 @@ impl Accept {
             caveat: false,
             why: Some(Why::NotAsked),
             signs: None,
+            unsaved: Vec::new(),
         }
     }
 
@@ -524,6 +537,14 @@ impl Accept {
                 return None;
             }
         };
+        if !self.unsaved.is_empty() {
+            let bounds = self.time.and_then(|time| time.at(facts.now, facts.clock_ms));
+            if let Err(damaged) = note_claims(memory, &self.unsaved, bounds) {
+                self.why = Some(Why::Memory(damaged));
+                return None;
+            }
+            self.unsaved.clear();
+        }
         if self.witness == Witness::Legacy && self.setup.sources.is_empty() {
             self.why = Some(Why::NoSources);
             return None;
@@ -740,19 +761,17 @@ impl Accept {
         if still && !news.claims.is_empty() {
             let bounds = self.time.and_then(|time| time.at(facts.now, facts.clock_ms));
             let kept = match &mut self.memory {
-                Ok(memory) => memory.change_claims(|claims| {
-                    for (host, said) in &news.claims {
-                        if claims.note(host, *said, bounds) == Noted::Full {
-                            break;
-                        }
-                    }
-                }),
+                Ok(memory) => note_claims(memory, &news.claims, bounds),
                 Err(_) => return,
             };
             // a claim that cannot be kept is not let go: nothing is
-            // confirmed from here on
+            // confirmed until it is written
             if let Err(damaged) = kept {
-                self.memory = Err(damaged);
+                for claim in &news.claims {
+                    if !self.unsaved.contains(claim) { self.unsaved.push(claim.clone()); }
+                }
+                if news.over { self.round = None; }
+                self.why = Some(Why::Memory(damaged));
                 self.selected = None;
                 self.peer_selected = false;
                 return;
@@ -779,8 +798,12 @@ impl Accept {
                         claims.withdraw(host, &tip, bounds);
                     }
                 });
+                // The claim stands as it was, in the file and here: nothing is
+                // confirmed now, and the next answer takes it back.
                 if let Err(damaged) = kept {
-                    self.memory = Err(damaged);
+                    // the asking is over all the same: another one is due in its time
+                    if news.over { self.round = None; }
+                    self.why = Some(Why::Memory(damaged));
                     self.selected = None;
                     self.peer_selected = false;
                     return;

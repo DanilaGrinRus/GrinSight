@@ -19,8 +19,12 @@ SIG = SUMS + ".sig"
 # From 0.6.5T a release may have no Mac package. The page then offers the last one that has it.
 MAC = "macos-arm64.dmg"
 MAC_OPTIONAL_FROM = (0, 6, 5, "T")
+# Up to 0.5.0 the universal package was of another kind and is not offered any more.
+MAC_FROM = (0, 5, 0, "A")
 # A package of its own for a Mac with an Intel processor, not in every release.
 INTEL = "macos-x64.dmg"
+# One package for both processors, in place of the two (0.6.7).
+UNIVERSAL = "macos-universal.dmg"
 SUFFIXES = (
     "windows-x64-setup.exe", "windows-x64-portable.exe", MAC,
     "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
@@ -33,6 +37,11 @@ LINUX_COMPAT_SUFFIXES = ("linux-compat-amd64.deb", "linux-compat-x86_64.rpm", "l
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def mac_suffix(names, ver):
+    """The kind of Mac package the page offers first in this release, if it has one."""
+    return next((kind for kind in (UNIVERSAL, MAC) if f"GrinSight-{ver}-{kind}" in names), None)
 
 
 def version(value):
@@ -72,7 +81,7 @@ def newest_with_mac(releases, ver):
         if (release["draft"] or release["prerelease"]
                 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[A-Z]?", old) or version(old) >= version(ver)):
             continue
-        if any(asset["name"] == f"GrinSight-{old}-{MAC}" for asset in release["assets"]):
+        if version(old) >= MAC_FROM and mac_suffix({asset["name"] for asset in release["assets"]}, old):
             fits[version(old)] = release
     require(fits, "No earlier release with a Mac package")
     return fits[max(fits)]
@@ -110,8 +119,11 @@ def verified(release, read=download):
     mac = f"GrinSight-{ver}-{MAC}"
     if version(ver) >= MAC_OPTIONAL_FROM and mac not in files:
         names.discard(mac)
-    if f"GrinSight-{ver}-{INTEL}" in files:
-        names.add(f"GrinSight-{ver}-{INTEL}")
+    for kind in (INTEL, UNIVERSAL):
+        if f"GrinSight-{ver}-{kind}" in files:
+            names.add(f"GrinSight-{ver}-{kind}")
+    require(f"GrinSight-{ver}-{UNIVERSAL}" not in names or not names & {mac, f"GrinSight-{ver}-{INTEL}"},
+            "One Mac package for both processors, or one for each")
     for name in names | {SUMS, SIG}:
         asset = files.get(name)
         require(asset and asset["state"] == "uploaded" and
@@ -157,11 +169,18 @@ def linux_variants(html):
 
 
 def render(html, ver, packages, ru, mac=None):
-    """`mac` is (version, digest, size) when the Mac package comes from an earlier release."""
+    """`mac` is (version, digest, size, kind) when the Mac package comes from an earlier release."""
     old = re.search(r'<meta name="gs-version" content="([^"]+)">', html)[1]
     require(version(ver) >= version(old), "Latest release is older than the site")
     if version(old) < LINUX_COMPAT_FROM <= version(ver):
         html = linux_variants(html)
+    kind = mac[3] if mac else mac_suffix(packages, ver) or MAC
+    if kind == UNIVERSAL:
+        html, count = re.subn(r'(<div class="platform" id="os-1"><h3>)[^<]+(</h3>.*?-macos-)arm64(\.dmg")',
+                              lambda m: m[1] + ("macOS 26 и новее · Apple silicon, macOS 15 и новее · Intel" if ru
+                                                else "macOS 26+ · Apple silicon, macOS 15+ · Intel") + m[2] + "universal" + m[3],
+                              html, count=1, flags=re.S)
+        require(count == 1, "Missing Mac download block")
     if f"GrinSight-{ver}-{INTEL}" in packages:
         least = 26 if version(ver) >= (0, 6, 6, "") else 11
         title = f"macOS {least} и новее · Intel" if ru else f"macOS {least}+ · Intel"
@@ -172,9 +191,9 @@ def render(html, ver, packages, ru, mac=None):
     before = f"{BASE}/releases/download/v{old}/"
     after = f"{BASE}/releases/download/v{ver}/"
     seen = set()
-    require((mac is None) == (f"GrinSight-{ver}-{MAC}" in packages), "Mac package: one source expected")
+    require((mac is None) == (mac_suffix(packages, ver) is not None), "Mac package: one source expected")
     if mac:
-        packages = {**packages, f"GrinSight-{ver}-{MAC}": mac[1:]}
+        packages = {**packages, f"GrinSight-{ver}-{kind}": mac[1:3]}
 
     def replace_package(match):
         url, middle, tail = match.groups()
@@ -184,8 +203,8 @@ def render(html, ver, packages, ru, mac=None):
         seen.add(name)
         digest, size = packages[name]
         link = after + name
-        if mac and name == f"GrinSight-{ver}-{MAC}":
-            link = f"{BASE}/releases/download/v{mac[0]}/GrinSight-{mac[0]}-{MAC}"
+        if mac and name == f"GrinSight-{ver}-{kind}":
+            link = f"{BASE}/releases/download/v{mac[0]}/GrinSight-{mac[0]}-{kind}"
         return (f'<a class="asset" href="{link}" data-sha="{digest}"' +
                 middle + size_label(size, ru) + tail)
 
@@ -226,9 +245,10 @@ def build():
         try:
             ver, packages = verified(latest())
             mac = None
-            if f"GrinSight-{ver}-{MAC}" not in packages:
+            if not mac_suffix(packages, ver):
                 old, earlier = verified(last_with_mac(ver))
-                mac = (old, *earlier[f"GrinSight-{old}-{MAC}"])
+                kind = mac_suffix(earlier, old)
+                mac = (old, *earlier[f"GrinSight-{old}-{kind}"], kind)
             break
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
             if attempt == 2:

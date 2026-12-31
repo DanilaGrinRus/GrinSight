@@ -51,6 +51,9 @@ pub struct SendRow {
     pub kernel_history_uncovered: bool,
     /// The wallet signed it and keeps the final text.
     pub signed: bool,
+    /// No reply to it was chosen for signing here. Neither this nor `signed`
+    /// is true of a signing that was cut short: its outcome is not known.
+    pub unsigned: bool,
     /// The block the wallet stood at when it was prepared.
     pub made: Option<u64>,
     /// The number of the payment's slate, as the wallet gives it.
@@ -101,6 +104,7 @@ impl SendRow {
             kernel_history_uncovered: flag(send, "kernel_history_uncovered"),
             kernel_history_reading: flag(send, "kernel_history_reading"),
             signed: flag(send, "signed"),
+            unsigned: flag(send, "unsigned"),
             made: number(send, "made_height"),
             slate_id: text(send, "slate_id").unwrap_or_default(),
             replaces: text(send, "replaces"),
@@ -128,7 +132,7 @@ impl SendRow {
 
     /// Whether it is still on its way.
     pub fn under_way(&self) -> bool {
-        matches!(self.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")
+        matches!(self.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested" | "stopped")
     }
 
     /// Whether its money can be sent back to the wallet itself.
@@ -340,6 +344,8 @@ pub enum SendState {
     InBlock,
     /// Contested.
     Contested,
+    /// It failed once and could be sent now: the wallet does not do it by itself.
+    Stopped,
     /// It did not go through.
     Failed,
     /// The wallet named a state this program does not know.
@@ -376,6 +382,7 @@ impl SendState {
             "finalized" => (Self::Signed, Tone::Open),
             "confirmed" => (Self::InBlock, Tone::Plain),
             "contested" => (Self::Contested, Tone::Open),
+            "stopped" => (Self::Stopped, Tone::Open),
             "dead" => (Self::Failed, Tone::Open),
             _ => (Self::Unrecognised, Tone::Open),
         }
@@ -442,6 +449,7 @@ impl SendState {
             Self::Signed => ("signed", None),
             Self::InBlock => ("in_block", None),
             Self::Contested => ("contested", None),
+            Self::Stopped => ("stopped", None),
             Self::Failed => ("failed", None),
             Self::Unrecognised => ("unrecognised", None),
             Self::ProvedAtLeast(n) => ("proved_at_least", Some(n)),
@@ -648,9 +656,14 @@ impl Need {
             return Some(Self::Confirm);
         }
         // Unsigned, and another copy of the wallet spent its input.
-        let unsigned = row.state == "contested" && !row.signed && (row.locked || row.session_expired);
+        let unsigned = row.state == "contested" && !row.signed && (row.unsigned || row.locked || row.session_expired);
         if row.state != "prepared" && !unsigned {
             return None;
+        }
+        // It can only be given up: its coin is gone. A reply already held for
+        // signing is not let go by the wallet.
+        if unsigned && !row.locked && !row.session_expired {
+            return (!row.held).then_some(Self::Contact);
         }
         Some(if row.locked || row.session_expired {
             Self::Locked
@@ -767,6 +780,10 @@ mod tests {
         assert_eq!(hold(|r| { r.state = "awaiting_chain".into(); r.held = true; }), Some(Need::Confirm));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; }), Some(Need::Locked));
         assert_eq!(hold(|r| { r.state = "contested".into(); r.locked = true; r.signed = true; }), None);
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.unsigned = true; }), Some(Need::Contact), "it can be cancelled");
+        assert_eq!(hold(|r| r.state = "contested".into()), None, "its signing was cut short: it may have paid");
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.unsigned = true; r.held = true; }), None);
+        assert_eq!(hold(|r| { r.state = "contested".into(); r.signed = true; }), None);
         for ended in ["finalized", "confirmed", "cancelled", "dead", "released"] {
             assert_eq!(Need::of(&sent(ended)), None, "{ended}");
         }

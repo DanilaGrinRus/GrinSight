@@ -310,7 +310,7 @@ export component BearBridges inherits VerticalLayout {
                     if ConnectionCheck.has-webtunnel: Btn { row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; wrap-label: true; elide-label: true; size: S; text: @tr("Use saved bridges"); clicked => { BearTransport.own = ConnectionCheck.saved-webtunnel(BearTransport.own); } }
                 }
                 if ConnectionCheck.webtunnel-note != "": Muted { text: ConnectionCheck.webtunnel-note; }
-                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); checked <=> ConnectionCheck.allow-bridge-download; }
+                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); enabled: !ConnectionCheck.busy; checked <=> ConnectionCheck.allow-bridge-download; toggled => { Settings.save(); } }
             }
             if root.mode != 4 || root.lines.length == 0: Muted { text: root.mode == 0 ? @tr("Connect directly to Tor")
                 : root.mode == 4 ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
@@ -334,6 +334,11 @@ export component BearBridges inherits VerticalLayout {
             title: @tr("Start with bridges where Tor is blocked"); on: ConnectionCheck.blocked;
             toggled(v) => { ConnectionCheck.choose(v, false); }
         }
+        SwitchRow {
+            title: @tr("Find another way by itself when Tor stops answering"); on: Settings.tor-search;
+            detail: @tr("Only ways of Tor that you allowed. Your own bridges are not replaced.");
+            toggled(v) => { Settings.tor-search = v; Settings.save(); }
+        }
     }
     Divider {}
     HorizontalLayout {
@@ -349,6 +354,7 @@ export component BearBridges inherits VerticalLayout {
 }
 
 component RoleBtn inherits Btn {
+    cell: false;
     in property <bool> picked;
     size: S; elide-label: true; wrap-label: true;
     leading-icon: root.picked ? Icons.tick : "";
@@ -425,7 +431,7 @@ export component BearRelays inherits VerticalLayout {
             text: root.direct ? @tr("Direct") : "Tor";
             leading-icon: root.choice ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
             foreground: root.direct ? Theme.route-direct : Theme.route-tor-bright;
-            background: self.foreground.with-alpha(0.08); border-color: self.foreground.with-alpha(0.32);
+            cell: false; background: self.foreground.with-alpha(0.08); border-color: self.foreground.with-alpha(0.32);
             clicked => { root.choice = !root.choice; }
         }
         Btn { row: 0; col: 1; size: S; kind: text; leading-icon: Icons.person; text: @tr("Groups"); clicked => { root.groups(); } }

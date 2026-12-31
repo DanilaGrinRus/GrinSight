@@ -306,6 +306,22 @@ export global Scene {
     out property <color> fur-shade: #83501f;
     out property <color> fur-light: #ecc899;
     out property <color> fur-dark: #2b1a08;
+    // and so have the things around it while Tor is looked for (tor-scene.slint)
+    out property <color> water: #5aa9e6;
+    out property <color> onion-skin: #6b3a86;
+    out property <color> onion-mid: #8f5bab;
+    out property <color> onion-pale: #b78bcd;
+    out property <color> onion-heart: #e6d3ef;
+    out property <color> board: #c99a5b;
+    out property <color> board-edge: #96703c;
+    out property <color> board-ink: #4a3414;
+    out property <color> hat: #23262e;
+    out property <color> lens: #15171c;
+    out property <color> flake: #6fb4e8;
+    out property <color> feather: #3a3a42;
+    out property <color> ostrich: #c98f76;
+    out property <color> sand: #d9b777;
+    out property <color> fleece: #ffffff;
     out property <color> paper: #fffdf5;
     out property <color> paper-edge: #8a93a3;
     out property <color> paper-line: #a9b1bf;
@@ -371,6 +387,10 @@ export global InvoiceFor {
 // working, 2 needs attention) and a word.
 export global Lamps {
     in-out property <int> tor-tone: 2;
+    // Tor in use cannot connect at all
+    in-out property <bool> tor-lost;
+    // the wallet answered when it was asked about Tor last
+    in-out property <bool> tor-known: true;
     in-out property <string> tor;
     in-out property <int> nostr-tone: 2;
     in-out property <string> nostr;
@@ -469,6 +489,31 @@ export global CopyIn {
     callback choose();
 }
 
+// The copy of contacts and history the wallet renews by itself in a folder
+// chosen once. The 24 words open it.
+export global CopyItself {
+    in property <bool> available;
+    in property <bool> asking;
+    in property <string> folder;
+    in property <string> last;
+    in property <string> problem;
+    // no window of folders on this system: the path is typed
+    in property <bool> typed;
+    callback refresh();
+    callback choose();
+    callback take(string);
+    callback stop();
+    // a newer copy that was found in the folder and kept
+    in property <string> kept;
+    // the wallet said whether there is a folder
+    in property <bool> known;
+    // asked once, when there is something to lose and no folder
+    in property <bool> remind;
+    callback reminded();
+    // whether this file is such a copy: then no password is asked
+    pure callback by-words(string) -> bool;
+}
+
 // A payment that is not finished is stopped from its own line in
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.
@@ -494,6 +539,12 @@ export global Glyphs {
     in property <bool> ready;
     // outline, side of its square view box, side and line in physical pixels
     pure callback picture(string, float, float, float) -> image;
+    // the cell of a honeycomb a button is: width, height, depth of its two points and
+    // the line around it, in physical pixels; a line of 0 is the cell filled
+    pure callback cell(float, float, float, float) -> image;
+    // the side of a cell that stands up: what is seen of it under the face. Width, height
+    // of both together, depth of the points, how far the cell stands up
+    pure callback cell-side(float, float, float, float) -> image;
 }
 
 // O75: finding a contact by a part of its name, as the program compares
@@ -578,8 +629,12 @@ export global Settings {
     in-out property <bool> auto-finalize-contacts: true;
     // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
+    // A computer: minutes without use after which the window locks, 0 for never
+    in-out property <int> idle-lock: 15;
     // the scenes beside the balance
     in-out property <bool> animations: true;
+    // Tor that stopped answering is replaced by another way of Tor without asking
+    in-out property <bool> tor-search: true;
     // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;
@@ -611,7 +666,7 @@ export global Settings {
     in-out property <bool> problems-collapsed: false;
     // The owner hid the first-steps card
     in-out property <bool> first-steps-hidden: false;
-    // set once the words of a new wallet were shown; not kept between launches
+    // set once a new wallet is made; not kept between launches
     in-out property <bool> first-steps-due: false;
     // The owner closed the first window for good
     in-out property <bool> welcome-done: false;
@@ -705,6 +760,7 @@ export global Glaux {
         ? @tr("Waiting for delivery confirmation. Check the connection.") : root.problem;
     in-out property <string> inbox-issue;
     in-out property <bool> damaged-inbox;
+    in-out property <bool> shared-key;
     in-out property <bool> reply-window-expired;
     in-out property <string> feedback;
     in-out property <int> added;

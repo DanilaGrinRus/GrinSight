@@ -64,7 +64,7 @@ fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: 
     if app.get_contact_v2_concealed() || consent != app.get_contact_v2_upgrade()
         || !matches!(app.get_contact_v2_card_state().as_str(), "missing" | "changed" | "edit") { return; }
     let Some(ticket) = ticket(app, 1) else { return };
-    if (public && i2p) || !app.get_contact_v2_issued().is_empty() || !(1..=1024).contains(&password.len()) { return; }
+    if (public && i2p) || !app.get_contact_v2_issued().is_empty() || (consent && !(1..=1024).contains(&password.len())) { return; }
     let shown = foreign_line(&name, 64);
     if !(1..=64).contains(&name.len()) || shown.changed || shown.cut || name.trim().is_empty() {
         return sheet_error(app, tr("Choose a shorter name without control characters.", "Укажите более короткое имя без управляющих знаков."));
@@ -74,17 +74,21 @@ fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: 
     let password = Zeroizing::new(password.to_string());
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
-    spawn(app, move || client.call_secret("host.contact_v2.issue", json!({
-        "confirm_upgrade":consent, "name":name.as_str(), "relays":relays, "include_i2p":i2p, "include_grin":grin, "audience":if public { "public" } else { "personal" }
-    }), "password", &password, SLOW), move |app, response| {
+    spawn(app, move || {
+        let params = json!({
+            "confirm_upgrade":consent, "name":name.as_str(), "relays":relays, "include_i2p":i2p, "include_grin":grin, "audience":if public { "public" } else { "personal" }
+        });
+        if consent { client.call_secret("host.contact_v2.issue", params, "password", &password, SLOW) }
+        else { client.call("host.contact_v2.issue", params, SLOW) }
+    }, move |app, response| {
         if !current_tool(app, 1, &ticket) { return; }
         app.set_sheet_busy(false);
         if app.get_contact_v2_concealed() || app.get_contact_v2_public() != public { return; }
         if let Ok(value) = response {
             presentation::render(app, &value, "issue");
         } else {
-            sheet_error(app, tr("Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays.",
-                "Не удалось выпустить визитку. Проверьте пароль, время и выбранные каналы. Сократите имя или число реле."));
+            sheet_error(app, tr("Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays.",
+                "Не удалось выпустить визитку. Проверьте время и выбранные каналы. Сократите имя или число реле."));
         }
     });
 }

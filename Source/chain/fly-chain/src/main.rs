@@ -1202,6 +1202,7 @@ fn main() -> ExitCode {
                 Err(_) => ExitCode::FAILURE,
             }
         }
+        Some("release-update") => release_check::download::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
         Some("moat-webtunnel") => moat_fetch::run(&args),
         Some("nip05") => nip05_fetch::run(&args),

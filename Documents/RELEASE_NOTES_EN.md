@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.6](RELEASE-0.6.6.md#en) · [Compare source](../CHANGELOG.md) · [0.6.6 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.7](RELEASE-0.6.7.md#en) · [Compare source](../CHANGELOG.md) · [0.6.7 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.7
+
+Security errors are closed: a stranger’s card could be saved under the name of your contact, and a wallet restored from its words could repeat an earlier key. The wallet finds its way through Tor faster and looks for another one by itself when Tor stops answering. Copied words stay on the clipboard for a minute. The buttons are honeycomb cells. Please update.
 
 ## GrinSight 0.6.6
 

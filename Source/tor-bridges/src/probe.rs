@@ -29,6 +29,27 @@ pub fn bootstrap_progress(status: &arti_client::status::BootstrapStatus) -> (u8,
     ((100.0 * status.as_frac().clamp(0.0, 1.0)).round() as u8, blockage)
 }
 
+static REPORT: std::sync::OnceLock<fn(u8, &'static str)> = std::sync::OnceLock::new();
+
+/// Whoever started this process wants to follow how Tor comes up: `report` is
+/// told every new percentage and diagnosis. Set once, by the probe command.
+pub fn report_progress(report: fn(u8, &'static str)) {
+    let _ = REPORT.set(report);
+}
+
+/// As [`bootstrap_progress`], for a reader who waits for Tor: a directory kept
+/// from the last time loads at once, with no connection made yet, so 100 is said
+/// only when Tor can carry traffic.
+pub fn waiting_progress(status: &arti_client::status::BootstrapStatus) -> (u8, &'static str) {
+    let (percent, blockage) = bootstrap_progress(status);
+    if status.ready_for_traffic() { (100, "undetermined") } else { (percent.min(99), blockage) }
+}
+
+/// Who is told, if anybody.
+pub fn reporter() -> Option<fn(u8, &'static str)> {
+    REPORT.get().copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

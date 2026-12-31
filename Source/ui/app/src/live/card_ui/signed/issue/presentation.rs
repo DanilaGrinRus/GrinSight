@@ -116,7 +116,9 @@ pub(super) fn render(app: &App, v: &Value, action: &str) {
     });
     app.set_contact_v2_card_mask(mask);
     app.set_contact_v2_count(i32::try_from(relays.len()).unwrap_or(0));
-    app.set_contact_v2_grin(if grin {
+    app.set_contact_v2_grin(if v["address_waits"].as_bool() == Some(true) {
+        tr("Added once the words are written down", "Добавится, когда слова будут записаны").into()
+    } else if grin {
         tr("Included", "Включён").into()
     } else {
         SharedString::new()

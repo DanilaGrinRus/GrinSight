@@ -19,6 +19,16 @@ pub const STATELESS_R0_BITS: u32 = 27;
 const R0_MASK: u32 = (1 << STATELESS_R0_BITS) - 1;
 const NON_HARDENED: u32 = 0x7fff_ffff;
 
+/// Drawn standard keys (ADR-075): `m/a/0/n` with `n` at random, far above what
+/// a counter reaches. grin-wallet finds them like any key of the account, and
+/// two wallets of the same words, or one made again from them, do not meet.
+/// A counter of grin-wallet goes on after the highest key it finds, so the
+/// last million of the keys that are not hardened stays free for it.
+const DRAWN: std::ops::Range<u32> = 0x4000_0000..0x7ff0_0000;
+/// The same for replies given without a record; the range tells them apart.
+/// They are not drawn one by one: see [`crate::automatic`].
+pub(crate) const DRAWN_AUTOMATIC: std::ops::Range<u32> = 0x1000_0000..0x4000_0000;
+
 /// A key path of one of the known classes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum KeyPath {
@@ -42,7 +52,7 @@ pub enum KeyPath {
         /// 31 random bits.
         r2: u32,
     },
-    /// `m/account/0/n`: sequential keys of grin-wallet and of v0.1.
+    /// `m/account/0/n`: the keys of grin-wallet, one after another or drawn.
     Legacy {
         /// Account number.
         account: u32,
@@ -95,6 +105,42 @@ impl KeyPath {
             r1: word(1) & NON_HARDENED,
             r2: word(2) & NON_HARDENED,
         })
+    }
+
+    /// A new standard key at random, for an output with a record.
+    pub fn standard_random(account: u32) -> Result<KeyPath, RngError> {
+        KeyPath::standard_with(account, |b| getrandom::getrandom(b).map_err(|_| RngError))
+    }
+
+    /// The same from the given generator. A failing generator, or one that
+    /// keeps giving values out of the range, is an error.
+    pub fn standard_with(
+        account: u32,
+        mut fill: impl FnMut(&mut [u8; 4]) -> Result<(), RngError>,
+    ) -> Result<KeyPath, RngError> {
+        for _ in 0..128 {
+            let mut b = [0u8; 4];
+            fill(&mut b)?;
+            let index = u32::from_le_bytes(b) & NON_HARDENED;
+            if DRAWN.contains(&index) {
+                return Ok(KeyPath::Legacy { account, index });
+            }
+        }
+        Err(RngError)
+    }
+
+    /// Whether the key was given out for a reply without a record.
+    pub fn is_automatic(&self) -> bool {
+        match self {
+            KeyPath::Stateless { .. } => true,
+            KeyPath::Legacy { index, .. } => DRAWN_AUTOMATIC.contains(index),
+            KeyPath::Branch { .. } => false,
+        }
+    }
+
+    /// Whether this is a standard key given out by drawing, with a record.
+    pub fn is_drawn(&self) -> bool {
+        matches!(self, KeyPath::Legacy { index, .. } if DRAWN.contains(index))
     }
 
     /// Account the path belongs to.

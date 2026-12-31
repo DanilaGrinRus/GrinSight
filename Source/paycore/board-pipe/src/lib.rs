@@ -65,18 +65,37 @@ pub fn board_invite_format(text: &str) -> bool {
     text.len() <= 3000 && (text.starts_with("glaux3:") || text.starts_with("glaux4:") || text.starts_with("glaux5:"))
 }
 
+const LISTING_WARNING: &str = "No one has checked this listing or its author.";
+/// What this wallet and its earlier versions put under a published text, in
+/// the language of the author. A changed line leaves its old words here.
+const LISTING_WARNINGS: [(&str, &str); 9] = [
+    ("en", LISTING_WARNING),
+    ("ru", "Никто не проверял это объявление и автора."),
+    ("de", "Niemand hat diese Anzeige oder ihren Verfasser überprüft."),
+    ("fr", "Personne n’a vérifié cette annonce ni son auteur."),
+    ("ja", "この掲載内容と投稿者は第三者の確認を受けていません。"),
+    ("ko", "이 게시글과 작성자는 확인되지 않았습니다."),
+    ("zh", "这条信息和发布者未经核验。"),
+    ("es", "Nadie ha comprobado este anuncio ni a su autor."),
+    ("tr", "Bu ilanı ve sahibini kimse doğrulamadı."),
+];
+
 pub fn listing_warning(locale: &str) -> &'static str {
-    match locale {
-        "ru" => "Никто не проверял это объявление и автора.",
-        "de" => "Niemand hat diese Anzeige oder ihren Verfasser überprüft.",
-        "fr" => "Personne n’a vérifié cette annonce ni son auteur.",
-        "ja" => "この掲載内容と投稿者は第三者の確認を受けていません。",
-        "ko" => "이 게시글과 작성자는 확인되지 않았습니다.",
-        "zh" => "这条信息和发布者未经核验。",
-        "es" => "Nadie ha comprobado este anuncio ni a su autor.",
-        "tr" => "Bu ilanı ve sahibini kimse doğrulamadı.",
-        _ => "No one has checked this listing or its author.",
+    LISTING_WARNINGS.iter().find(|(name, _)| *name == locale).map_or(LISTING_WARNING, |(_, line)| line)
+}
+
+/// The author's own words, without the warning put under them. The window has
+/// the same warning once for all, in the language of its reader. Only a
+/// paragraph of its own at the very end is taken off: a listing published
+/// again by an earlier version ends with two.
+pub fn listing_words(text: &str) -> &str {
+    let mut words = text.trim_end();
+    while let Some(rest) = LISTING_WARNINGS.iter()
+        .find_map(|(_, line)| words.strip_suffix(line)?.strip_suffix("\n\n"))
+    {
+        words = rest.trim_end();
     }
+    words
 }
 
 pub fn listing_body_limit(locale: &str) -> usize {
@@ -464,4 +483,24 @@ pub fn serve<T>(
         write_frame(writer, RESPONSE, &encode(&response)?, MAX_FRAME)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{listing_warning, listing_words, LISTING_WARNINGS};
+
+    #[test]
+    fn the_words_of_the_author_come_without_the_warning_of_any_language() {
+        for (locale, line) in LISTING_WARNINGS {
+            assert_eq!(listing_warning(locale), line);
+            assert_eq!(listing_words(&format!("Bike\n\nRiga\n\n{line}")), "Bike\n\nRiga");
+            // published again by an earlier version, here under another window language
+            assert_eq!(listing_words(&format!("Bike\n\n{line}\n\n{}", listing_warning("ru"))), "Bike");
+            // the author's own words, even the same ones
+            for own in [format!("{line}\n\nBike"), format!("Bike. {line}"), format!("Bike\n{line}"), line.to_owned()] {
+                assert_eq!(listing_words(&own), own);
+            }
+        }
+        assert_eq!(listing_warning("pt"), listing_warning("en"));
+    }
 }

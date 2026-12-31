@@ -323,6 +323,8 @@ export component IncomingSheet inherits Sheet {
     in property <[string]> from-groups;
     in property <bool> busy;
     in property <string> error;
+    // The payment waits until the recovery words are written down
+    in property <bool> words-due;
     callback accept();
     callback decline();
     title: @tr("Incoming payment");
@@ -342,11 +344,12 @@ export component IncomingSheet inherits Sheet {
     Text { text: root.from; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
     if root.from-groups.length > 0: AddressLine { groups: root.from-groups; copyable: false; }
     if root.from-note != "": Text { text: root.from-note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    if root.words-due: Muted { text: @tr("The payment waits. First write down the words that bring your money back."); wrap: word-wrap; }
     if root.error != "": FormError { text: root.error; }
     HorizontalLayout {
         spacing: 10px;
         Btn { size: L; text: @tr("Decline"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.decline(); } } }
-        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Accepting…"); text: @tr("Accept"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.accept(); } } }
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Accepting…"); text: root.words-due ? @tr("Write down the words") : @tr("Accept"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.accept(); } } }
     }
 }
 

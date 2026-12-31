@@ -2,9 +2,9 @@
   "version": 1,
   "kind": "release",
   "network": 1,
-  "height": 4115520,
-  "hash": "000622ed34fb7c40c407c79d70b27bcf5841d1c2893da88c191779b7b4761482",
-  "made": 1795386995,
+  "height": 4166640,
+  "hash": "0006bbfaf288dad4a675451906428556f709c271c39195bd7be76efcc15aae4f",
+  "made": 1798555053,
   "from": "headers from nodes found through the network's seed names",
   "confirmed": [
     {

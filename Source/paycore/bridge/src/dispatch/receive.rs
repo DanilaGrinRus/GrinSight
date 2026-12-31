@@ -55,7 +55,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_receive_abandon(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
-        self.core.draft_abandon(&p.bytes::<16>("slate_id")?)?;
+        let id = p.bytes::<16>("slate_id")?;
+        let request = self.core.incoming_request(&id).and_then(|s1| self.core.delivery_request(&s1).ok());
+        self.core.draft_abandon(&id)?;
+        if let Some((fingerprint, _)) = request {
+            self.stop_replies_to(&fingerprint);
+        }
         Ok(json!({}))
     }
 

@@ -54,7 +54,7 @@ fn status(raw: Value) -> Answer {
             "" => "",
             _ => "other",
         },
-        "detail": read.problem, "inbox": read.inbox_issue, "damaged": read.damaged_inbox, "tor_route": read.tor_route, "beside_tor": read.beside_tor,
+        "detail": read.problem, "inbox": read.inbox_issue, "damaged": read.damaged_inbox, "shared_key": read.shared_key, "tor_route": read.tor_route, "beside_tor": read.beside_tor,
     }))
 }
 

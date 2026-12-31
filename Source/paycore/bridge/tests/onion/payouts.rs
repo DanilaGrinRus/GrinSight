@@ -3,6 +3,10 @@ use super::*;
 use fly_paycore_bridge::{ONION_MAX_EXPECTED, PAYOUT_MIN_THRESHOLD};
 use std::collections::BTreeSet;
 
+/// What one block of 1024 key numbers costs the disk (ADR-075). Nothing else
+/// is written for a payout, however many are asked for.
+const KEY_BLOCK_OPS: u64 = 4;
+
 fn switch(w: &mut Wallet, least: Option<u64>) -> TestResult<Result<Value, Value>> {
     w.rpc("paycore.onion.payouts", match least {
         Some(least) => json!({"on": true, "min_amount": least.to_string()}),
@@ -59,7 +63,8 @@ fn a_payout_is_answered_at_once_and_its_money_is_found_by_the_scan() -> TestResu
     a.rpc("paycore.onion.send", json!({"op": op}))?.checked()?;
     assert_eq!(b.pump()?, vec!["payout_answered"]);
     assert!(asks(&mut b)?.is_empty());
-    assert_eq!(b.sim.ops(), ops, "a payout writes nothing");
+    assert_eq!(b.sim.ops(), ops + KEY_BLOCK_OPS, "a payout writes only the numbers its key is from");
+    assert_eq!(b.sim.file("automatic-keys").checked()?.len(), 8);
     assert_eq!(total(&mut b)?, 0, "nothing is shown before the chain has it");
     assert_eq!(a.pump()?, vec!["reply_held"]);
     let fin = a.rpc("paycore.send.finalize_held", json!({"op": op}))?.checked()?;
@@ -96,7 +101,8 @@ fn a_hundred_requests_nobody_pays_leave_the_wallet_as_it_was() -> TestResult {
     let busy = tor.borrow().answers.iter().filter(|a| a.contains("the wallet is busy, try again later")).count();
     assert_eq!(u32::try_from(busy).ok(), Some(kinds.get("dropped").copied().unwrap_or_default()));
     assert!(asks(&mut b)?.is_empty(), "a flood became questions to the owner");
-    assert_eq!(b.sim.ops(), ops);
+    assert_eq!(b.sim.ops(), ops + KEY_BLOCK_OPS, "one block of numbers serves them all");
+    assert_eq!(b.sim.file("automatic-keys").checked()?.len(), 8);
     // a payment by hand is taken as ever
     switch(&mut b, None)?.checked()?;
     let p = prepare(&mut a, &b.address, GRIN / 2)?;

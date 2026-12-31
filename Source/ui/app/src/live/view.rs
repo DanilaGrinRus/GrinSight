@@ -15,12 +15,16 @@ pub(super) struct View {
     pub(super) guard_dir: String,
     pub(super) storage_shared: Option<bool>,
     pub(super) short_password: Option<bool>,
+    pub(super) words_due: Option<bool>,
     pub(super) glaux: Option<glaux::Status>,
     pub(super) testnet: Option<bool>,
     pub(super) balance: Option<(u64, u64, u64, bool)>,
     pub(super) signing_wait: SigningWait,
     pub(super) address: Option<String>,
     pub(super) npub: Option<String>,
+    /// The wallet answered about its address, about its message key.
+    pub(super) address_read: bool,
+    pub(super) identity_read: bool,
     /// What the synchronisation block and the list of troubles are made of.
     pub(super) sync: crate::sync::Facts,
     pub(super) transport_line: String,
@@ -51,6 +55,8 @@ pub(super) struct View {
     /// Contacts with an address their person has left by moving: it is not paid.
     pub(super) moved: std::collections::BTreeSet<String>,
     pub(super) reach: HashMap<String, channel_health::Reach>,
+    pub(super) levels: HashMap<String, i32>,
+    pub(super) automatic: HashSet<String>,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
@@ -258,6 +264,7 @@ pub(super) fn gather_from(
     if let Ok(info) = call("paycore.info", json!({})) {
         view.sync.wallet_info_answered = matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_)));
         view.sync.branch_budget_exceeded = info.get("branch_budget_exceeded").and_then(Value::as_bool).unwrap_or(false);
+        view.sync.coin_returned = info.get("coin_returned").and_then(Value::as_bool).unwrap_or(false);
         view.sync.keys_used_elsewhere = info.get("keys_used_elsewhere").and_then(Value::as_bool).unwrap_or(false);
         view.sync.auto_receive_error = text(&info, "auto_receive_error")
             .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
@@ -307,6 +314,9 @@ pub(super) fn gather_from(
         view.guard_dir = status.get("guard_dir").and_then(Value::as_str).map(str::to_string).unwrap_or_default();
         view.storage_shared = status.get("profile_storage_shared").and_then(Value::as_bool);
         view.short_password = status.get("short_password").and_then(Value::as_bool);
+        view.words_due = status.get("words_due").and_then(Value::as_bool);
+        // on a phone the last step, into the folder of the owner, is the window's to know
+        view.sync.copy_stopped = status.get("copy_stopped").and_then(Value::as_bool) == Some(true) || copies::stopped();
         view.sync.chain = part("chain");
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();
@@ -374,9 +384,11 @@ pub(super) fn gather_from(
         }
     }
     if let Ok(a) = call("paycore.address", json!({})) {
+        view.address_read = true;
         view.address = view_address(a.get("address").and_then(Value::as_str).and_then(hex32), view.testnet);
     }
     if let Ok(id) = call("paycore.identity.get", json!({})) {
+        view.identity_read = true;
         view.npub = text(&id, "npub");
     }
     let mut cursor = None;
@@ -476,6 +488,7 @@ pub(super) fn gather_from(
                     state: text(out, "state").unwrap_or_default(),
                     kept: out.get("kept").and_then(Value::as_bool) == Some(true),
                     main_account: out.get("main_account").and_then(Value::as_bool),
+                    returned: out.get("returned").and_then(Value::as_bool) == Some(true),
                     key_index: out.get("key_index").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()),
                 });
             }
@@ -523,6 +536,9 @@ pub(super) fn gather_from(
                     view.reach.insert(key.clone(), samples);
                 }
             }
+            let level = trust(contact);
+            if level != 0 && !key.is_empty() { view.levels.insert(key.clone(), level); }
+            if contact.get("automatic").and_then(Value::as_bool) == Some(true) && !key.is_empty() { view.automatic.insert(key.clone()); }
             if contact.get("left_address").and_then(Value::as_bool) == Some(true) {
                 view.moved.insert(key.clone());
             }
@@ -565,6 +581,21 @@ pub(super) fn gather_from(
         view.standard_ready = false;
     }
     view
+}
+
+/// How far the wallet knows the person: 4 the owner compared the words, 3 and 2
+/// the wallet proved it by a one-time code, 1 the card names this key and
+/// address. The wallet says it; a word this window does not know is nothing.
+fn trust(contact: &Value) -> i32 {
+    contact.get("level").and_then(Value::as_i64).filter(|level| (0..=4).contains(level))
+        .and_then(|level| i32::try_from(level).ok()).unwrap_or(0)
+}
+
+#[test]
+fn the_level_is_the_one_the_wallet_says() {
+    for (said, shown) in [(json!(0), 0), (json!(4), 4), (json!(5), 0), (json!("4"), 0), (json!(-1), 0), (Value::Null, 0)] {
+        assert_eq!(trust(&json!({"level":said,"checked":true,"proof":"link"})), shown);
+    }
 }
 
 #[test]

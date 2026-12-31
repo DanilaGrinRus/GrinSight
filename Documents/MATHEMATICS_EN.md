@@ -1,48 +1,54 @@
-# GrinSight 0.6.6 · Verification and assumptions
+# GrinSight 0.6.7 · Verification and assumptions
 
 [Plain-language explanation](PROOFS_EN.md) · [Run the verifier](VERIFY_EN.md#point) · [All documents](README.md) · [Русский](MATHEMATICS_RU.md)
 
-## What each check establishes in 0.6.6
+## What each check establishes in 0.6.7
 
 | Question | Evidence | Limit |
 | --- | --- | --- |
-| Where does the Mainnet history through block 4,149,868 come from? | A RISC Zero receipt binds the header verifier's result to the starting point. | You rely on the program and image ID selected for the release. The receipt contains no list of your coins. |
+| Is the Mainnet history up to the block of the point valid? | A RISC Zero receipt binds headers, kernels, outputs and their balance to a pinned program. | You rely on the program and image ID selected for the release. The receipt contains no list of your coins. |
 | Which branch has more work? | The wallet compares cumulative work across valid branches. | Peers may be behind. The wallet checks tip freshness and time separately. |
 | Which outputs remain unspent? | The wallet checks archive data against roots in a header, then applies recent blocks. | Missing data can leave the check incomplete. |
 | Which outputs belong to me? | The wallet tries to rewind each relevant range proof locally and checks what it recovered. | Recognising an output does not validate every historical transaction. |
 | Did my payment reach a block? | The wallet looks for the transaction kernel in the selected chain and counts confirmations. | Signing or delivering a message alone cannot establish inclusion. |
 
-The formulas and assumptions below apply to the published 0.6.6 release.
+The formulas and assumptions below apply to the published 0.6.7 release.
 
-> A flaw in RISC Zero 3.1.0 makes it possible to forge a receipt. The wallet accepts only the files built into the release, so a foreign receipt is refused. Until we move to the fixed version, the history up to block 4,149,868 rests on the release files and our separate recomputation, not on the receipt alone. [Details](RELEASE-0.6.2.md#en).
+> Points of earlier versions were made for RISC Zero 3.1.0, whose receipts can be forged. Version 0.6.7 does not take them. [Details](RELEASE-0.6.2.md#en).
 
 Let $H_h$ denote the header at height $h$ and $S_h$ the chain state after that block. The header commits to outputs, range proofs and kernels through the corresponding tree roots. Write $\operatorname{work}(H_h)$ for the block work, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ for cumulative work and $r_h$ for the header tree (MMR) root in $H_h$.
 
-## 1. Where the chain starts: the ZeroRisk receipt
+## 1. The point of the chain: the ZeroRisk receipt
 
-To avoid checking millions of old headers again at first launch, the wallet verifies a RISC Zero receipt. The program identified by $I^\*$ processed $H_0,\ldots,H_s$ and produced $E_s$. This release uses $s=4{,}149{,}868$ on Mainnet. The bundled file including context is 250,350 bytes.
+The wallet checks headers by itself, from a starting record built into the release. The point `base.gszkr` adds a proof of the whole history up to block $H_s$: one succinct receipt of RISC Zero 3.2.0. The [verifier](VERIFY_EN.md#point) prints the height $s$ and the hash of the block.
 
-The receipt's journal is
-
-$$
-J = (\texttt{GRINR01},\; I^\*,\; G,\; E_s), \qquad E_s = \big(s,\; \operatorname{hash}(H_s),\; W_s,\; r_s,\; c_s\big),
-$$
-
-where $G$ is the same kind of end for the first Mainnet block and $c_s$ is the commitment to the context (section 2). The wallet accepts $E_s$ only if
+The receipt's journal is 441 bytes
 
 $$
-\operatorname{Verify}_{\text{RISC Zero}}(\text{receipt}, I^\*) \;\wedge\; J.\text{image} = I^\* \;\wedge\; J.G = G_{\text{Mainnet}},
+J = (\texttt{GSFUL001},\; I^\*,\; E_s,\; K_s,\; O_s),
 $$
 
-The [release code](../Source/chain/gpu-point/src/receipt.rs) pins the 32-byte identifier $I^\*$ and the 112-byte record $G_{\text{Mainnet}}$. The file cannot choose its own verification program or starting record.
+where $E_s$ is the end of the header history (height, hash, work $W_s$, root $r_s$, commitment to the context $c_s$) with a hash of the full header, $K_s$ is the number, root, peaks and sum of the kernels, and $O_s$ is the state of the outputs. The wallet accepts the journal only if
 
-Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.6.6 tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
+$$
+\operatorname{Verify}_{\text{RISC Zero}}(\text{receipt}, I^\*) \;\wedge\; J.\text{image} = I^\*.
+$$
 
-The receipt says nothing about freshness: that $H_s$ lies on the best chain today is checked by sections 3 and 4.
+The [release code](../Source/chain/base-point/src/lib.rs) pins $I^\*$, so the file cannot choose another program. The start of Mainnet is pinned inside the program. The parts of the file next to the receipt are compared with the journal.
 
-## 2. The context: where the wallet continues from
+Assuming a sound proof system, the program $I^\*$ accepted a history from Mainnet genesis to $H_s$ whose coins balance. How thorough its checks are depends on that program. It has had no outside audit, and the tag alone is insufficient to reproduce its identifier.
 
-To check $H_{s+1}$ the difficulty rule needs the headers before it, and the MMR needs the peaks under $r_s$. Next to the receipt lies the context $\mathcal{C}$: up to 62 headers $H_{s-61}, \ldots, H_s$ and the MMR peaks. The wallet
+A private branch can have a genuine receipt too. The point is therefore in force only when
+
+$$
+\operatorname{header}(s) = H_s \ \text{on the best branch the wallet has checked itself},
+$$
+
+and the block is dated no more than 5 minutes ahead of the clock of the device. The receipt proves neither old spends nor the maturity of rewards: the wallet checks them.
+
+## 2. The context: the end of the proved history
+
+To compare the end of the history with the rules, and to check $H_{s+1}$ after it, the difficulty rule needs the headers before it, and the MMR needs the peaks under $r_s$. Next to the receipt lies the context $\mathcal{C}$: up to 62 headers $H_{s-61}, \ldots, H_s$ and the MMR peaks. The wallet
 
 1. rebuilds a verifier from $\mathcal{C}$ with the same consensus code as the check from the first block;
 2. requires its tip to equal the end of the receipt:
@@ -57,22 +63,22 @@ over the timestamps, work and PoW fields of the window, and requires $c = c_s$.
 
 So the difficulty window and the peaks the wallet continues from are bound to the same proof as $H_s$: they cannot be replaced without breaking $c_s$.
 
-## 3. Headers after the point
+## 3. Checking headers
 
-From peers the wallet receives $H_{s+1}, \ldots, H_n$ and checks each with the node's own functions: the version for the height, the timestamp, proof of work, difficulty from the window, the commitment to the previous headers:
+Starting from the record $H_b$ in the release, the wallet receives $H_{b+1}, \ldots, H_n$ from peers and checks each with the node's own functions: the version for the height, the timestamp, proof of work, difficulty from the window, the commitment to the previous headers:
 
 $$
 \operatorname{ValidHeader}(H_i \mid H_{i-61}, \ldots, H_{i-1},\; \text{peaks}_{i-1}) = \text{true}.
 $$
 
-Branches are compared by total work, not by height; a branch replaces the end of the chain only when it carries strictly more work. Verified headers move the saved point (the "anchor") forward in batches of at most 64; at every restart every header after the receipt is checked again against the same receipt. A reorganisation deeper than the anchor is checked in steps and does not replace the live state until it passes sections 4–6.
+Branches are compared by total work, not by height; a branch replaces the end of the chain only when it carries strictly more work. Verified headers are kept on the device, and each of them is checked again at every start. A reorganization is checked step by step and does not replace the live state until it passes sections 4–6.
 
 ## 4. Selecting the tip
 
 The wallet compares the tip across groups of connected peers. It can ask public Grin APIs if there is too little evidence. It checks time separately using NTS and HTTPS on a direct connection or HTTPS over Tor.
 
 $$
-\operatorname{Selected}(H_n) = \operatorname{ValidChain}(H_s \ldots H_n) \;\wedge\; \operatorname{TipConfirmed}(H_n) \;\wedge\; \operatorname{TimeConfirmed}.
+\operatorname{Selected}(H_n) = \operatorname{ValidChain}(H_b \ldots H_n) \;\wedge\; \operatorname{TipConfirmed}(H_n) \;\wedge\; \operatorname{TimeConfirmed}.
 $$
 
 Freshness evidence can delay readiness. Peers and APIs cannot override local checks.

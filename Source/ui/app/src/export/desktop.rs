@@ -91,7 +91,7 @@ pub(crate) fn downloads() -> Option<PathBuf> {
 /// Write to a place the user chose: an existing file there is replaced (the
 /// window asked about that).
 pub(crate) fn write_chosen(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, bytes)
+    crate::whole_file(path, bytes)
 }
 
 /// Write into a folder nobody chose: a new name, nothing written over.

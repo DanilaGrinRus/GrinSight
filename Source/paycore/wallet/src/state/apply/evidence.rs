@@ -5,7 +5,7 @@ use super::*;
 
 impl State {
     pub(super) fn apply_reset_legacy_chain_evidence(&mut self) -> Result<(), CoreError> {
-        self.discard_chain_evidence();
+        self.discard_chain_evidence(false, false);
         self.legacy_chain_evidence = false;
         self.tip = None;
         self.old = Some(OldSearch::start());
@@ -29,7 +29,7 @@ impl State {
                     if !from_block {
                         send.conflict_height = None;
                         send.conflict_from_archive = false;
-                        send.dead = false;
+                        send.revive();
                         rescan = true;
                     }
                 }
@@ -52,7 +52,7 @@ impl State {
                     if !self.undo.iter().any(|u| u.height == height && u.conflicts.contains(id)) {
                         send.conflict_height = None;
                         send.conflict_from_archive = false;
-                        send.dead = false;
+                        send.revive();
                     }
                 }
             }
@@ -67,6 +67,7 @@ impl State {
         hash: &Vec<u8>,
         since: &Option<(u64, Vec<u8>)>,
         extends: &Option<bool>,
+        settled: bool,
     ) -> Result<(), CoreError> {
         // Blocks the wallet never saw lie between its position and
         // the new one: what it holds may have been spent there and
@@ -76,7 +77,7 @@ impl State {
         if self.tip.is_some() {
             match extends {
                 Some(false) => {
-                    self.discard_chain_evidence();
+                    self.discard_chain_evidence(since.is_some(), settled);
                     self.legacy_chain_evidence = false;
                     self.old = Some(OldSearch::start());
                 }

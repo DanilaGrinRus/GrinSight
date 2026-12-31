@@ -44,11 +44,32 @@ impl Refused {
     }
 }
 
-pub(super) fn read(
+pub(super) fn read(source: impl Read, network: Network, password: &str) -> Result<Document, Refused> {
+    let body = body(source, network, 1, |salt| {
+        if password.len() > 512 || password.chars().count() < 12 {
+            return Err(Refused::Password);
+        }
+        let mut key = Zeroizing::new([0u8; 32]);
+        let params = scrypt::Params::new(17, 8, 1).map_err(|_| Refused::Sealed)?;
+        scrypt::scrypt(password.as_bytes(), salt, &params, key.as_mut()).map_err(|_| Refused::Sealed)?;
+        Ok(key)
+    })?;
+    parse(&body, network)
+}
+
+/// The version of the frame, if these bytes begin as a file of ours.
+pub(super) fn version(bytes: &[u8]) -> Option<u8> {
+    bytes.strip_prefix(b"GrinSight-Move-1").and_then(|rest| rest.first()).copied()
+}
+
+/// The opened contents of a frame of this version and network. `key` is asked
+/// only for a file of the right length.
+pub(super) fn body(
     mut source: impl Read,
     network: Network,
-    password: &str,
-) -> Result<Document, Refused> {
+    version: u8,
+    key: impl FnOnce(&[u8]) -> Result<Zeroizing<[u8; 32]>, Refused>,
+) -> Result<Zeroizing<Vec<u8>>, Refused> {
     let mut header = [0u8; 62];
     source.read_exact(&mut header).map_err(|_| Refused::NotTransfer)?;
     let tag = match network {
@@ -60,12 +81,9 @@ pub(super) fn read(
         return Err(Refused::NotTransfer);
     }
     match header.get(16..18) {
-        Some([1, found]) if *found == tag => {}
-        Some([1, 1..=3]) => return Err(Refused::OtherNetwork),
+        Some([form, found]) if *form == version && *found == tag => {}
+        Some([form, 1..=3]) if *form == version => return Err(Refused::OtherNetwork),
         _ => return Err(Refused::Format),
-    }
-    if password.len() > 512 || password.chars().count() < 12 {
-        return Err(Refused::Password);
     }
     let n = u32::from_le_bytes(header.get(58..).ok_or(Refused::Length)?.try_into().map_err(|_| Refused::Length)?);
     if !(1..=67_108_864).contains(&n) {
@@ -78,14 +96,7 @@ pub(super) fn read(
     if source.read(&mut [0u8]).map_err(|_| Refused::Length)? != 0 {
         return Err(Refused::Length);
     }
-    let mut key = Zeroizing::new([0u8; 32]);
-    scrypt::scrypt(
-        password.as_bytes(),
-        header.get(18..34).ok_or(Refused::Length)?,
-        &scrypt::Params::new(17, 8, 1).map_err(|_| Refused::Sealed)?,
-        key.as_mut(),
-    )
-    .map_err(|_| Refused::Sealed)?;
+    let key = key(header.get(18..34).ok_or(Refused::Length)?)?;
     XChaCha20Poly1305::new((&*key).into())
         .decrypt_inout_detached(
             header.get(34..58).ok_or(Refused::Length)?.try_into().map_err(|_| Refused::Length)?,
@@ -94,7 +105,7 @@ pub(super) fn read(
             (&mac).into(),
         )
         .map_err(|_| Refused::Sealed)?;
-    parse(&body, network)
+    Ok(body)
 }
 
 /// Where a test vector went wrong. Production says nothing: the body is secret.

@@ -233,6 +233,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.commit_plain(Event::Direct { op: *op })
     }
 
+    /// Whether this signed payment waits for the owner's word: the wallet
+    /// does not send it by itself. It keeps its coins in reserve. One whose
+    /// transaction is with somebody else, or that is being replaced, is not.
+    pub fn send_stopped(&self, op: &OpId) -> bool {
+        self.st.stopped_send(op).is_some()
+    }
+
+    /// The owner wants a stopped payment sent after all, knowing that they
+    /// may have paid once more. From then on it is an ordinary payment.
+    pub fn send_again(&mut self, op: &OpId) -> Result<(), CoreError> {
+        self.commit_plain(Event::SendAgain { op: *op })
+    }
+
     /// K198: whether the owner agreed to the direct way for this payment.
     pub fn send_direct(&self, op: &OpId) -> bool {
         self.st.sends.get(&state::hex(op)).is_some_and(|s| s.direct)
@@ -276,7 +289,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 };
                 OwnOutput {
                     commit: o.commit.clone(), value: o.value, height: o.height,
-                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index,
+                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index, returned: o.returned,
                 }
             })
             .collect()
@@ -507,6 +520,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             by_search: false,
             released: false,
             direct: false,
+            stopped: false,
+            again: None,
         };
         let sealed = self.commit_sealed(Event::Prepared(Box::new(rec)))?;
         if how.invoice_return {

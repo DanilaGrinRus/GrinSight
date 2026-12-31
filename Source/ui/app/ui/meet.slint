@@ -1,0 +1,239 @@
+import { Btn, BtnSize, BtnKind, Heading, Muted, Icon, Icons, IconBtn } from "parts.slint";
+import { Theme, Device, Settings } from "theme.slint";
+import { Field, QrView, Sheet } from "flows.slint";
+import { ChatRequests } from "request-state.slint";
+
+// held: payments from this one wait for the answer of the owner
+export struct Newcomer { key: string, name: string, held: bool }
+
+// How far the wallet itself knows a person. It never calls its own proof a
+// comparison: that word belongs to two people who read the six words aloud.
+export global Trust {
+    public pure function name(level: int) -> string {
+        return level == 4 ? @tr("Six words match") : level == 3 ? @tr("Verified in person")
+            : level == 2 ? @tr("Verified by link") : level == 1 ? @tr("Details match") : @tr("Not verified");
+    }
+    public pure function meaning(level: int, who: string) -> string {
+        return level == 4 ? @tr("You and {} compared the six words. The key and the address are theirs.", who)
+            : level == 3 ? @tr("{} scanned the code from your screen. The key and the address are theirs.", who)
+            : level == 2 ? @tr("You met {} by a link for one person. The key and the address belong to one owner.", who)
+            : level == 1 ? @tr("The key and the address belong to one owner. The wallet does not know who it is.")
+            : @tr("The wallet has not confirmed yet who has this key.");
+    }
+}
+
+export component TrustChip inherits Rectangle {
+    in property <int> level;
+    private property <bool> sure: root.level >= 2;
+    background: root.sure ? Theme.verified-well : Theme.veil(0.06);
+    border-radius: 8px;
+    height: line.preferred-height + 8px;
+    HorizontalLayout {
+        padding-left: 8px; padding-right: 8px; spacing: 5px;
+        if root.sure: VerticalLayout { alignment: center; Icon { sign: Icons.shield; size: 14px; tint: Theme.state-ok; } }
+        line := Text {
+            text: Trust.name(root.level); font-size: 13px; vertical-alignment: center;
+            color: root.sure ? Theme.state-ok : Theme.muted; accessible-role: text; accessible-label: self.text;
+        }
+    }
+}
+
+// Giving oneself to a person, and the one question that can come of it.
+export global Meet {
+    in-out property <bool> open;
+    // 0 the choice, 1 the name, 2 a link for one, 3 a code on the screen, 4 whose link it was
+    in-out property <int> view;
+    in-out property <string> purpose;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    in-out property <string> link;
+    in-out property <bool> copied;
+    in-out property <int> left;
+    // Who the question keeps from paying without a question; may be nobody
+    in-out property <string> held;
+    // Requests are closed by the owner: no link would work
+    in-out property <bool> closed;
+    in-out property <[Newcomer]> newcomers;
+    in-out property <string> doubt;
+    in-out property <[Newcomer]> claimants;
+    // so many came that the link was published: it is nobody's
+    in-out property <bool> many;
+    // the link or the code for one person; the name only where it is asked for
+    callback give(string, string);
+    callback share();
+    callback everyone();
+    callback whose(string);
+    callback seen(string);
+    // Where the contact with this key is in the list, -1: not there any more
+    callback index(string) -> int;
+    callback remove(string);
+    callback forget();
+    callback tick() -> int;
+    public function show() {
+        if !root.open && !ChatRequests.open {
+            root.error = ""; root.link = ""; root.copied = false; root.closed = false;
+            root.view = 0; root.open = true;
+        }
+    }
+    public function dismiss() { if !root.busy { root.open = false; root.forget(); } }
+}
+
+component Way inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    in property <string> note;
+    callback clicked <=> touch.clicked;
+    background: touch.has-hover ? Theme.veil(0.09) : Theme.veil(0.045);
+    border-width: 1px; border-color: focus.has-focus ? Theme.accent : Theme.frame; border-radius: Theme.corner(12px);
+    height: max(62px, body.preferred-height);
+    accessible-role: button; accessible-label: root.label; accessible-description: root.note;
+    accessible-action-default => { touch.clicked(); }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { touch.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea { enabled: !Meet.busy; mouse-cursor: pointer; }
+    body := HorizontalLayout {
+        padding: 12px; spacing: 12px;
+        VerticalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: Theme.accent; } }
+        VerticalLayout {
+            alignment: center; spacing: 2px; horizontal-stretch: 1;
+            Text { text: root.label; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+            Muted { text: root.note; font-size: 13px; wrap: word-wrap; }
+        }
+    }
+}
+
+export component MeetSheet inherits Sheet {
+    in property <string> wallet-name;
+    private property <string> name: Settings.card-name;
+    private property <bool> link-ready: Meet.view == 2 && Meet.link != "";
+    title: Meet.view == 1 ? @tr("How should people see you?") : Meet.view == 2 ? @tr("A link for one person")
+        : Meet.view == 3 ? @tr("Show your screen") : Meet.view == 4 ? @tr("Which of them is your person?") : @tr("Share your contact");
+    card-width: 460px;
+    can-close: !Meet.busy;
+    close-icon: true;
+    close => { Meet.dismiss(); }
+    footer-label: Meet.view == 1 ? @tr("Done") : root.link-ready ? (Device.phone ? @tr("Share") : Meet.copied ? @tr("Copied") : @tr("Copy the link")) : "";
+    footer-enabled: !Meet.busy && (Meet.view != 1 || ChatRequests.valid-sender(root.name));
+    footer-action => {
+        if Meet.view == 1 { Meet.give(Meet.purpose, root.name); }
+        else if Device.phone { Meet.share(); }
+        else { copy(); }
+    }
+    function copy() {
+        card-copy.text = Meet.link; card-copy.select-all(); card-copy.copy(); card-copy.text = "";
+        Meet.copied = true;
+    }
+    card-copy := TextInput { visible: false; width: 0px; height: 0px; }
+    Timer {
+        interval: 1s; running: Meet.open && Meet.view == 3 && Meet.left > 0;
+        triggered => { Meet.left = Meet.tick(); if Meet.left <= 0 { Meet.link = ""; } }
+    }
+    if Meet.error != "": Muted { text: Meet.error; color: Theme.failure; wrap: word-wrap; }
+    if Meet.closed: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("You have turned off requests, so nobody can answer a link."); wrap: word-wrap; }
+        Btn { size: BtnSize.S; text: @tr("Change setting"); clicked => { Meet.dismiss(); ChatRequests.show(false); } }
+    }
+    if Meet.view == 0: VerticalLayout {
+        spacing: 8px;
+        way-link := Way {
+            sign: Icons.send; label: @tr("A link for one person"); note: @tr("Send it in any messenger. It works for 7 days.");
+            clicked => { Meet.give("link", ""); }
+        }
+        way-meeting := Way {
+            sign: Icons.qr; label: @tr("Show a QR code in person"); note: @tr("It works for 10 minutes.");
+            clicked => { Meet.give("meeting", ""); }
+        }
+        way-everyone := Way {
+            sign: Icons.announce; label: @tr("A card for everyone"); note: @tr("For a website or the board. You let in each person yourself.");
+            clicked => { Meet.everyone(); }
+        }
+        Muted { text: @tr("Each person needs a link of their own."); wrap: word-wrap; }
+    }
+    if Meet.view == 1: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("The people you share your contact with will see this name."); wrap: word-wrap; }
+        Field { label: @tr("Name"); text <=> root.name; enabled: !Meet.busy; }
+        Muted { text: @tr("You can change it at any time."); wrap: word-wrap; }
+    }
+    if root.link-ready: VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("Send this link to one person. They press “Add”, and you both can write and pay each other."); color: Theme.text; wrap: word-wrap; font-size: 15px; }
+        Muted { text: @tr("It works for 7 days and for the first person who presses “Add”."); wrap: word-wrap; }
+        // one under another: in most languages two do not fit a phone
+        VerticalLayout {
+            spacing: 6px;
+            if Device.phone: Btn { size: BtnSize.S; text: Meet.copied ? @tr("Copied") : @tr("Copy the link"); clicked => { copy(); } }
+            another := Btn { size: BtnSize.S; text: @tr("A link for another person"); enabled: !Meet.busy; clicked => { Meet.give("link", ""); } }
+        }
+    }
+    if Meet.view == 3 && Meet.link != "": VerticalLayout {
+        spacing: 10px;
+        QrView { text: Meet.link; max-side: min(root.width - 60px, 340px); allow-save: false; }
+        Text {
+            text: @tr("The other person scans the code and presses “Add”. You have nothing to do.");
+            color: Theme.text; wrap: word-wrap; horizontal-alignment: center; font-size: 15px;
+        }
+        Muted {
+            horizontal-alignment: center;
+            text: @tr("{} left", floor(Meet.left / 60) + ":" + (mod(Meet.left, 60) < 10 ? "0" : "") + mod(Meet.left, 60));
+        }
+    }
+    if Meet.view == 3 && Meet.link == "" && !Meet.busy: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("The code has expired."); wrap: word-wrap; }
+        Btn { text: @tr("Show a new code"); clicked => { Meet.give("meeting", ""); } }
+    }
+    if Meet.view == 4: VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            background: Theme.warn-well; border-radius: Theme.corner(12px);
+            VerticalLayout {
+                padding: 10px;
+                Text {
+                    text: Meet.many ? @tr("Many people came by this link: it was published. Make a new link for your person.")
+                        : Meet.held == "" ? @tr("The link was for one person, but others came too.")
+                        : @tr("The link was for one person, but others came too. Until you answer, payments from {} are not accepted by themselves.", Meet.held);
+                    color: Theme.warn; wrap: word-wrap; font-size: 14px;
+                }
+            }
+        }
+        for one[i] in Meet.many ? [] : Meet.claimants: Btn {
+            text: i == 0 ? @tr("{}, came first", one.name) : i == 1 ? @tr("{}, came second", one.name) : one.name;
+            elide-label: true; enabled: !Meet.busy; clicked => { Meet.whose(one.key); }
+        }
+        doubt-nobody := Btn { text: @tr("None of them"); enabled: !Meet.busy; clicked => { Meet.whose("nobody"); } }
+        if !Meet.many: Muted { text: @tr("Ask your person which name they opened the link with."); wrap: word-wrap; }
+    }
+    if Meet.busy: Muted { text: @tr("Please wait…"); }
+}
+
+// One line for each who came by the owner's link, until the owner has seen it.
+export component NewcomerCard inherits Rectangle {
+    in property <Newcomer> who;
+    // the first press asks, the second deletes
+    private property <bool> sure;
+    // The conversation is opened by the page that shows it
+    callback write(int);
+    border-width: 1px; border-color: Theme.state-ok; border-radius: Theme.corner(12px); background: Theme.card;
+    VerticalLayout {
+        padding: 10px; spacing: 8px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: @tr("{} was added by your link", root.who.name); color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
+            IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { Meet.seen(root.who.key); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            newcomer-write := Btn { size: BtnSize.S; text: @tr("Write"); clicked => {
+                let at = Meet.index(root.who.key);
+                if at >= 0 { root.write(at); Meet.seen(root.who.key); }
+            } }
+            newcomer-remove := Btn { size: BtnSize.S; kind: BtnKind.outline; text: root.sure ? @tr("Delete the contact “{}”?", root.who.name) : @tr("Delete"); clicked => { if root.sure { Meet.remove(root.who.key); } else { root.sure = true; } } }
+        }
+    }
+}

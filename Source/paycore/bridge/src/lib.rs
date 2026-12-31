@@ -43,7 +43,7 @@ pub mod runner;
 // The methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
 mod person;
-pub use person::{ContactChannel, PersonRoutes, PERSON_I2P};
+pub use person::{ContactChannel, PersonRoutes, Proof, Proofs, Proven, Refuted, PERSON_I2P};
 mod call;
 mod dispatch;
 mod tx_observation;
@@ -214,6 +214,7 @@ impl From<CoreError> for Fail {
             CoreError::Rng => fail(-32023, "rng", ""),
             CoreError::Build => fail(-32024, "build", ""),
             CoreError::RepeatedCommitment => fail(-32025, "repeated_commitment", ""),
+            CoreError::WordsFirst => fail(-32026, "words_first", ""),
         }
     }
 }
@@ -221,7 +222,7 @@ impl From<CoreError> for Fail {
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len().saturating_mul(2));
     for b in bytes {
-        s.push_str(&format!("{b:02x}"));
+        for half in [b >> 4, b & 15] { s.push(char::from_digit(u32::from(half), 16).unwrap_or('0')); }
     }
     s
 }
@@ -470,11 +471,17 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     auto_finalize: BTreeMap<[u8; 16], Instant>,
     // Local policy for authenticated incoming text only. Not part of the ledger.
     blocked_chat: BTreeSet<[u8; 32]>,
+    proofs: Proofs,
+    /// Persons whose six words differed, with the address they were read for.
+    refuted: Refuted,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// The mailbox authenticates the envelope ID and sender. Bind each
     /// approval to the decoded S1 until it is answered, declined or reoffered.
     approvals: VecDeque<delivery::Approval>,
+    /// Requests the owner answered whose saved reply is still being sent, each
+    /// with the fingerprint of its request. Also after a restart.
+    resending: VecDeque<([u8; 32], [u8; 32])>,
     auto_reply_budget: AutoReplyBudget,
     /// Invalid messages per sender, in memory only.
     strikes: BTreeMap<[u8; 32], u32>,
@@ -487,6 +494,8 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], delivery::PublishWait>,
+    /// Replies to payment requests that relays refused: when each is tried again, and the pause before it.
+    reply_wait: BTreeMap<[u8; 32], (std::time::Instant, std::time::Duration)>,
     /// Resume after the last attempted chat envelope, even if it is still busy.
     last_message_attempt: Option<[u8; 32]>,
     phrases: contact_phrase::Phrases,

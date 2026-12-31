@@ -17,6 +17,9 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
     }
     waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
     waits.extend(f.introductions.iter().map(|(id, reply, name)| Wait::Card { id: id.clone(), reply: *reply, name: name.clone() }));
+    waits.extend(f.doubts.iter().map(|d| Wait::Doubt {
+        id: d.id.clone(), names: d.people.iter().take(3).map(|p| p.name.as_str()).collect::<Vec<_>>().join(" · "),
+    }));
     let rows: Vec<Waiting> = waits
         .iter()
         .map(|w| match w {
@@ -34,7 +37,10 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 let row = view.sends.iter().find(|s| &s.op == op);
                 let who = row.map_or_else(|| tr("Payment", "Платёж").into(), |row| payee(f, row));
                 let value = row.map_or(0, |s| s.amount);
-                Waiting { who: who.into(), what: sent_words(value, row.and_then(|row| row.delivery_until), now).into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
+                let what = if row.is_some_and(|row| row.state == "contested") {
+                    fill(tr("The coin of the payment of {} GRIN is already spent, possibly by this same payment from another copy of the wallet. Ask the recipient before you pay again.", "монета платежа на {} GRIN уже потрачена, возможно, этим же платежом из другой копии кошелька. Прежде чем платить снова, спросите получателя."), &[&amount(value)])
+                } else { sent_words(value, row.and_then(|row| row.delivery_until), now) };
+                Waiting { who: who.into(), what: what.into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
             }
             Wait::Locked { amount: value, session_expired, .. } => {
                 let what = if *session_expired {
@@ -47,6 +53,12 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             Wait::Card { reply, name, .. } => Waiting {
                 who: name.as_str().into(),
                 what: if *reply { tr("answered your contact card", "ответ на вашу визитку") } else { tr("wants to be in your contacts", "просит добавить в контакты") }.into(),
+                action: tr("Look", "Посмотреть").into(),
+                second: "".into(),
+            },
+            Wait::Doubt { names, .. } => Waiting {
+                who: names.as_str().into(),
+                what: tr("came by one link — which of them is your person?", "пришли по одной ссылке — кто из них ваш человек?").into(),
                 action: tr("Look", "Посмотреть").into(),
                 second: "".into(),
             },
@@ -82,7 +94,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
         })
         .collect();
     f.waits = waits;
-    app.set_waiting(model(rows));
+    publish(app.get_waiting(), rows, |rows| app.set_waiting(rows));
     now
 }
 

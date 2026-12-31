@@ -17,4 +17,5 @@ fly-ui-part-bear = { path = "../part-bear" }
 fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
 fly-ui-part-perchedbear = { path = "../part-perchedbear" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-togglechip = { path = "../part-togglechip" }

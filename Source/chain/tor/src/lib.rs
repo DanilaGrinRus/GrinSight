@@ -35,7 +35,7 @@ include!("../../../transport/tls_provider.rs");
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{ErrorKind, HasKind, TorClient};
 pub use fly_tor_bridges::{own_program, BridgeError, TorBridges};
-pub use fly_tor_bridges::probe::first_attempt;
+pub use fly_tor_bridges::probe::{first_attempt, report_progress};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
@@ -278,6 +278,19 @@ impl Tor {
             let deadline = tokio::time::Instant::from_std(deadline);
             let client = tokio::time::timeout_at(deadline, TorClient::builder().config(config).create_unbootstrapped_async())
                 .await.map_err(|_| TorError::Late)?.map_err(|_| TorError::Setup)?;
+            if let Some(report) = fly_tor_bridges::probe::reporter() {
+                // For as long as this client lives: it can be stuck after its
+                // directory has loaded as well.
+                let client = client.clone();
+                tokio::spawn(async move {
+                    let mut last = None;
+                    loop {
+                        let now = fly_tor_bridges::probe::waiting_progress(&client.bootstrap_status());
+                        if last.replace(now) != Some(now) { report(now.0, now.1); }
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                });
+            }
             tokio::time::timeout_at(deadline, client.bootstrap()).await.map_err(|_| {
                 let (progress, blockage) = fly_tor_bridges::probe::bootstrap_progress(&client.bootstrap_status());
                 TorError::BootstrapTimeout { progress, blockage }

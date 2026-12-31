@@ -133,6 +133,9 @@ pub trait Mailbox {
     fn publishing_payment(&self) -> Option<[u8; 32]> { None }
     /// Stop that attempt before cancellation. Report a completed receipt, if any.
     fn stop_payment(&mut self, _event: &[u8; 32]) -> Option<Published> { None }
+    /// Stop a reply to this incoming payment that is being handed to a relay:
+    /// the owner gave the receipt up. What a relay has already is not taken back.
+    fn stop_reply(&mut self, _incoming: &[u8; 32]) {}
     /// Publish an envelope from the wallet's separate text-message outbox.
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.publish(envelope)

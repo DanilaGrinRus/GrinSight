@@ -52,9 +52,9 @@ fly-paycore-host --profile <каталог> [--guard-dir <каталог>] [--tr
 | `host.unlock` | `password`, необязательно `reset_guard` | `guard` (`match`, `caught_up`, `rolled_back`, `missing`), `guard_key` (`existing`, `created`, `reset`), `recovered` |
 | `host.lock` | — | `{}`; возвращается, когда рабочий поток, ядро и процесс транспорта завершены |
 | `host.import_checkpoint` | — | Устаревший вызов завершится ошибкой `checkpoint_start_import_disabled`. |
-| `host.import_zerorisk` | `expected_kind=gspair51`, абсолютные пути `file_path` к .gsz и `kernel_path` к .gsk51 | Только в открытом профиле Mainnet. Передаёт два файла работающему ядру. После проверки обоих файлов и подтверждения ядра возвращает `imported:true`, `kind`, `height`, `hash`. При исправлении повреждённой M5.1 возможность экспорта не требуется. |
+| `host.import_point` | `file_path` — абсолютный путь к файлу `.gszkr` | Только в открытом профиле Mainnet. Файл проверяет работающий процесс цепи. Ответ: `imported:true`, `state` (`in_force`, `waiting_headers`, `ahead_of_clock`, `below_start`), `height`. При отказе — `point_*` с причиной, ничего не меняется. |
 | `host.make_own_point` | — | Получает точку от работающего процесса проверки цепи, сохраняет запись и метку происхождения в одном файле и возвращает `saved:true` и `height`. Хост использует ключ из открытого профиля только для метки и передаёт цепи дайджест после проверки метки. |
-| `host.export_checkpoint` | `file_path` — абсолютный путь нового файла. Для ZeroRisk передайте `expected_height` и `expected_kind`, а для пары также `kernel_path` в той же папке. | `gspoint` сохраняет .gsz, `gspair` добавляет .gskpoint, `gspair51` добавляет .gsk51. Для M5.1 тип обязателен, высота соответствует `gpu_point.pair_height`. Хост сверяет ответ ядра с типом, высотой и размерами записанных файлов. Ответ содержит `exported`, `kind`, `height`, `hash`, `samples`. Возможность экспорта и причину отказа сообщает `paycore.chain.checkpoint_control` с `request.action=status`. |
+| `host.export_checkpoint` | `file_path` — абсолютный путь нового файла. Для действующей точки передайте `expected_height`, имя файла должно оканчиваться на `.gszkr`. | Хост сверяет высоту, размер и SHA-256 записанного файла с ответом цепи. Ответ содержит `exported`, `kind`, `height`, `hash`, `samples`. Возможность экспорта и причину отказа сообщает `paycore.chain.checkpoint_control` с `request.action=status`. |
 | `host.remove_waypoint` | нет | Работающий процесс цепи переносит точку сверки в архив. |
 | `host.decline_genesis_transfer` | нет | После явного отказа владельца сохраняет решение об отказе от файла переноса. Локальная проверенная точка остаётся доступна. |
 | `host.tor` | `off` | Переключает Tor при открытом или закрытом профиле. При выключении останавливаются Tor-адрес и маршрут Nostr через Tor. Явно выбранное прямое подключение чата продолжает работать. Состояние доступно в `host.status.tor_off`, маршрут чата — в `host.status.transport.direct_chat`. |
@@ -62,7 +62,7 @@ fly-paycore-host --profile <каталог> [--guard-dir <каталог>] [--tr
 | `host.profile.mnemonic` | `password` | `mnemonic` |
 | `host.profile.change_password` | `password`, `new_password` | `{}` |
 
-При импорте M5.1 хост вычисляет SHA-256 каждого файла и передаёт ядру `m3_sha256` и `m51_sha256`. При экспорте хост заново читает обе опубликованные копии. В обоих направлениях хост подтверждает операцию, только если тип, размеры и обе контрольные суммы совпали с ответом ядра. Проверка квитанций остаётся в ядре.
+При сохранении точки хост заново читает записанный файл и подтверждает операцию, только если высота, размер и SHA-256 совпали с ответом ядра.
 
 Все методы `paycore.*` описаны в `bridge/README.md`; хост передаёт их ядру как есть. Пока профиль закрыт, на любой из них ответ — `locked`.
 

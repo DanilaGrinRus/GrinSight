@@ -17,7 +17,6 @@ use grin_core::{
 };
 use grin_util::secp::{constants::SINGLE_BULLET_PROOF_SIZE, pedersen::RangeProof};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, VecDeque},
     net::SocketAddr,
@@ -51,8 +50,6 @@ const READ_AT_ONCE: usize = 4;
 #[derive(Default)]
 pub(in crate::node) struct Local {
     run: Option<Run>,
-    writing: Option<JoinHandle<std::io::Result<crate::node::gszkr::vault::Prepared>>>,
-    abandoned: bool,
     retired: Option<JoinHandle<Checked>>,
     reason: Option<&'static str>,
     /// Sent a segment that does not fit the checked header.
@@ -127,7 +124,7 @@ impl Run {
             .cloned()
             .or_else(|| follow.live().bitmap_at(r.height))
         {
-            if !matches_bitmap(&p.point, &map) {
+            if !matches_bitmap(p.outputs(), &map) {
                 return Err("m6_bitmap");
             }
         }
@@ -145,7 +142,7 @@ impl Run {
             bitmap,
             r,
             generation: follow.generation(),
-            digest: Sha256::digest(p.raw()).into(),
+            digest: p.digest(),
             schedule: Schedule::new(),
             cache,
             unread,
@@ -174,7 +171,7 @@ impl Run {
     }
     fn recheck(&self, p: &Candidate, chain: &HeaderChain, follow: &Follow) -> bool {
         self.compatible(p, chain, follow)
-            && self.digest == <[u8; 32]>::from(Sha256::digest(p.raw()))
+            && self.digest == p.digest()
             && p.check_header(chain.net(), &self.r).is_ok()
             && [&self.r, &self.snapshot.0.header].into_iter().all(|h| {
                 full_header(h).is_some()
@@ -233,20 +230,13 @@ impl Run {
             if !self.recheck(p, chain, follow) {
                 return Err("m6_generation");
             }
-            if self.result.is_none() {
-                if let Some(gap) = self.gap.as_mut() {
-                    if (!gap.authorized() || checked.is_err()) && gap.retry() {
-                        return Ok(());
-                    }
-                }
-            }
             let mut result = checked?;
             if let Some(v) = result.get("need_boundary") {
                 let coords = serde_json::from_value(v.clone()).map_err(|_| "m6_boundary_size")?;
                 if self.gap.is_some() {
                     return Err("m6_boundary_missing");
                 }
-                self.gap = Some(gap::Gap::new(coords, self));
+                self.gap = Some(gap::Gap::new(coords));
                 return Ok(());
             }
             if let Some(control) = self.control.as_mut() {
@@ -335,19 +325,7 @@ impl Ranges {
         old: &mut Old,
     ) {
         let local = &mut self.local;
-        if local.abandoned {
-            if local.writing.as_ref().is_some_and(|job| !job.is_finished()) {
-                return;
-            }
-            local.writing = None;
-            local.abandoned = false;
-        }
-        let point = self
-            .staged
-            .as_ref()
-            .or(self.extra.as_ref())
-            .or(self.current.as_ref())
-            .or(self.previous.as_ref());
+        let point = self.current.as_ref();
         let Some(p) = point.filter(|p| {
             self.policy == Policy::Optional
                 && p.net == Net::Main
@@ -387,40 +365,6 @@ impl Ranges {
             if let Err(e) = run.progress(p, chain, follow) {
                 run.error = Some(e);
             }
-            if self.staged.is_none()
-                && (self.pending_extra.is_some() || local.writing.is_some())
-                && run.result.is_some()
-                && run.error.is_none()
-                && run.recheck(p, chain, follow)
-            {
-                if let Some(pair) = self.pending_extra.take() {
-                    let root = self.root.join("local-m6-v1");
-                    let point = p.clone();
-                    local.writing = std::thread::Builder::new()
-                        .name("m6-private".into())
-                        .spawn(move || {
-                            Net::Main.enter();
-                            std::fs::create_dir_all(&root)?;
-                            crate::node::gszkr::vault::prepare_bundle(&root, pair, &point)
-                        })
-                        .ok();
-                    if local.writing.is_none() {
-                        run.error = Some("m6_storage");
-                    }
-                } else if local.writing.as_ref().is_some_and(|w| w.is_finished()) {
-                    // Only the current generation may select the completed bank.
-                    if local
-                        .writing
-                        .take()
-                        .and_then(|w| w.join().ok())
-                        .and_then(Result::ok)
-                        .and_then(|bank| bank.commit().ok())
-                        .is_none()
-                    {
-                        run.error = Some("m6_storage");
-                    }
-                }
-            }
         }
     }
     pub(in crate::node) fn local_report(
@@ -428,12 +372,7 @@ impl Ranges {
         chain: &HeaderChain,
         follow: Option<&Follow>,
     ) -> Value {
-        let point = self
-            .staged
-            .as_ref()
-            .or(self.extra.as_ref())
-            .or(self.current.as_ref())
-            .or(self.previous.as_ref());
+        let point = self.current.as_ref();
         let Some(((run, p), f)) =
             self.local
                 .run
@@ -462,8 +401,6 @@ impl Ranges {
         }
         let stage = if run.error.is_some() {
             "refused"
-        } else if self.local.writing.is_some() {
-            "storing"
         } else if run.result.is_some() {
             "verified"
         } else if run.worker.is_some() {
@@ -478,7 +415,6 @@ impl Ranges {
         fields.insert("stage".into(), json!(stage));
         fields.insert("reason".into(), json!(run.error));
         fields.insert("policy".into(), json!("optional"));
-        fields.insert("m6_ms".into(), json!(p.verify_ms));
         fields.insert("generation".into(), json!(run.generation));
         fields.insert("remaining".into(), json!(run.todo.len().saturating_add(run.unread.len())));
         let control = run
@@ -508,7 +444,6 @@ impl Local {
         std::mem::take(&mut self.invalid)
     }
     pub(in crate::node) fn cancel(&mut self, reason: &'static str) {
-        self.abandoned |= self.writing.is_some();
         if let Some(mut run) = self.run.take() {
             self.retired = run.worker.take();
         }

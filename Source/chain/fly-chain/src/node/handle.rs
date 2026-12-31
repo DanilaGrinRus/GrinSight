@@ -97,11 +97,12 @@ impl Node {
                         let Some(c) = self.candidate(addr) else { return };
                         c.state = Try::Connected;
                         c.wait = RETRY_FIRST;
+                        c.closed = false;
                         let work = if bulk_only { work } else { c.claim.observe(work, ours, now) };
                         fly_debug_log::dlog!(Chain, Info, "node {addr} connected: height {height}, pibd {pibd}, bulk only {bulk_only}");
                         self.last_failure = None;
                         self.last_failed_addr = None;
-                        if self.onion(addr).is_none() {
+                        if self.onion(addr).is_none() && !self.candidate(addr).is_some_and(|c| c.spare) {
                             self.book.connected(addr, bulk_only, named_unix, now);
                         }
                         if peer.is_connected() && !header_gap.load(Ordering::Acquire) {
@@ -122,6 +123,7 @@ impl Node {
                             detached: 0,
                             rest_until: now,
                             fruitless: 0,
+                            unasked: 0,
                             side_height: 0,
                         });
                         if let Some(old) = replace {
@@ -132,13 +134,11 @@ impl Node {
                     Err(why) => {
                         fly_debug_log::dlog!(Chain, Debug, "node {addr} not connected: {why}");
                         self.book.failed(addr);
+                        if let Some(c) = self.candidate(addr) {
+                            c.failed(&why, now);
+                        }
                         self.last_failure = Some(why);
                         self.last_failed_addr = Some(addr);
-                        if let Some(c) = self.candidate(addr) {
-                            c.state = Try::Idle;
-                            c.next_try = later(now, c.wait);
-                            c.wait = c.wait.saturating_mul(2).min(RETRY_MAX);
-                        }
                     }
                 }
             }
@@ -188,7 +188,7 @@ impl Node {
                     }
                 }
             }
-            Event::Block { from, block, ticket } => {
+            Event::Block { from, block, ticket, share: _share } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if self.maturity_failure.is_none() && self.current_link(from, ticket) {
                     if self.ranges.local.gap_arrived(from, &block) { return; }
@@ -198,6 +198,7 @@ impl Node {
                     } else if let (Some(queue), Some(fetch)) = (&mut self.prefetched, &self.fetch) {
                         queue.receive(from, *block, &self.chain, fetch.header().height)
                     } else { Got::Unasked };
+                    self.note_piece(from, !matches!(arrival, Got::Unasked));
                     match arrival {
                         Got::Invalid(source) => self.leave(source, true, "a block differs from its verified header"),
                         Got::Pushy => self.leave(from, false, "blocks nobody asked for"),
@@ -250,7 +251,7 @@ impl Node {
             }
             Event::PeerPanel { data, deadline, reply } => {
                 let result = if data.get("action").and_then(serde_json::Value::as_str) == Some("gszkr") {
-                    self.point_panel(&data, deadline)
+                    Ok(self.point_panel(&data))
                 } else {
                     self.peer_panel(&data, deadline)
                 };
@@ -261,12 +262,6 @@ impl Node {
                     let _ = reply.try_send(Err("invalid checkpoint request".into()));
                     return;
                 };
-                if data.get("action").and_then(serde_json::Value::as_str) == Some("import_zerorisk") {
-                    if let Err(error) = self.start_history_import(&data, &reply) {
-                        let _ = reply.try_send(Err(error));
-                    }
-                    return;
-                }
                 if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
                     if let Err(error) = self.start_waypoint_preview(&data, &reply) {
                         let _ = reply.try_send(Err(error));
@@ -367,7 +362,7 @@ impl Node {
                 }).map(|(_, tx)| tx.clone());
                 let _ = reply.try_send(tx);
             }
-            Event::Segment { from, block, piece, ticket } => {
+            Event::Segment { from, block, piece, ticket, share: _share } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if !self.current_link(from, ticket) {
                     return;
@@ -413,7 +408,9 @@ impl Node {
                     let Arrived::Rangeproof(segment) = piece else {
                         return;
                     };
-                    match self.old.arrived(from, block, segment, follow.live()) {
+                    let came = self.old.arrived(from, block, segment, follow.live());
+                    self.note_piece(from, !matches!(came, Came::Unasked));
+                    match came {
                         Came::Taken | Came::Unasked => {}
                         Came::Pushy => self.leave(from, false, "segments nobody asked for"),
                         Came::Invalid => {
@@ -427,12 +424,14 @@ impl Node {
                     return;
                 }
                 let Some(fetch) = self.fetch.as_mut() else {
+                    self.note_piece(from, false);
                     return;
                 };
                 let outcome = fetch.arrived(from, block, piece);
                 if let Some(reason) = fetch.take_recovery() {
                     self.peer_swap.recovered("pibd", reason);
                 }
+                self.note_piece(from, !matches!(outcome, Took::Unasked));
                 match outcome {
                     Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
@@ -472,7 +471,7 @@ mod tests {
             link.peer_difficulty(PeerAddr(addr), Difficulty::from_num(1), 1);
             assert!(is_ours(&inbox.try_recv()?));
         }
-        let block = |ticket| Event::Block { ticket, from: addr, block: Box::default() };
+        let block = |ticket| Event::Block { share: Default::default(), ticket, from: addr, block: Box::default() };
         assert!(is_ours(&block(Some(Arc::clone(&id)))));
         assert!(carried(&block(None)).is_none());
         // Local work says nothing about the network.

@@ -1,24 +1,26 @@
-# First steps with GrinSight 0.6.6
+# First steps with GrinSight 0.6.7
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
-## Transfer file: save, check, restore
+## A copy of contacts and history
 
-**Save.** Open Settings → Recovery → Transfer file. Confirm the wallet password and choose a separate password for the `.gst` file. On Android, pick the place in the system file picker.
+**Let the wallet make it by itself.** Open Settings → Recovery → Transfer file, the tab “By itself”, and choose a folder. From then on the wallet renews the copy there when something has changed. Your 24 words open it. A folder of your cloud will do: the file is encrypted.
 
-**Check.** In the same window choose a file and enter its password. The wallet tells you whether the copy can be read and belongs to this wallet.
+**Or save a file with a password of its own.** In the same window open “With a password”. Confirm the wallet password and choose a separate password for the `.gst` file. On Android, pick the place in the system file picker.
 
-**Restore.** On the new device choose to restore from words and say that you have a transfer file too. You need the words, the file and its password. Contacts, messages, groups and past payments come back. The wallet finds your coins from the words. Do not use the old device with the same words alongside the new one.
+**Check.** In the same window choose a file. If the copy has a password of its own, enter it. The wallet tells you whether the copy can be read and belongs to this wallet.
 
-**Important.** The file holds no recovery words and no spending keys. The board, the exchange and the GlauxMail key do not come back from it. Keep the file apart from its password.
+**Restore.** On the new device choose to restore from words and say that you have a transfer file too. You need the words and the file, and the password if the copy has one. Contacts, messages, groups and past payments come back. The wallet finds your coins from the words. Do not use the old device with the same words alongside the new one.
+
+**Important.** The file holds no recovery words and no spending keys. The board, the exchange and the GlauxMail key do not come back from it. Keep the file apart from the words and the password: whoever has both reads your messages.
 
 ## Where to start
 
-**Already using the wallet on this device?** Keep the app data and install the update over the existing version. For Windows portable, keep the `data` folder next to the program. Starting the program in an empty folder may look like a first launch.
+**Already using the wallet on this device?** Keep the app data. The wallet downloads a new version and checks its signature when you press “Download the update”; install it over the existing one. For Windows portable, keep the `data` folder next to the program. Starting the program in an empty folder may look like a first launch.
 
 | Your situation | What to do |
 | --- | --- |
-| This is your first Grin wallet | Create a wallet. Choose a password and record all 24 words in order offline, away from the device. |
+| This is your first Grin wallet | Create a wallet and choose a password. At your first “Receive” the wallet shows 24 words: record them in order, away from the device. Until then it takes no money. |
 | You have the words for an existing wallet | Restore from your words. Check the network. Use Mainnet for real coins. Testnet is a separate network for testing. |
 | You only remember the password | The password opens a local profile. Keep your app data and check which profile is selected before reinstalling anything. |
 
@@ -33,7 +35,7 @@ The new view shows what matters most. “More settings” opens the rare rows, �
 Open **Network center → All details** and look at the diagram. Look at sync, address payments and Nostr separately. Each can use a different route.
 
 - **Direct.** The peer or relay sees your IP address.
-- **Tor.** The selected service uses Tor. If it cannot connect, open Tor bridges and check your connection method.
+- **Tor.** The selected service uses Tor. The wallet looks for a way by itself and asks only if none opened.
 - **Nostr.** Relays carry messages between contacts. Relay availability and chain readiness are checked separately.
 
 Wait for **Verified**. On the first run the wallet downloads and checks network data. Your words and the bundled proof do not contain your current balance.
@@ -42,13 +44,15 @@ Wait for **Verified**. On the first run the wallet downloads and checks network 
 
 New wallets default to direct sync and direct Nostr. Peers and relays can see your IP, and so can the board and the exchange: you can turn each off in the network center. Tor starts in parallel for address payments and transaction broadcasts. If you need sync over Tor, choose the all-Tor profile during setup.
 
-Open People and choose which details to share on your personal card. Creating a card or changing its contents requires your password. Once saved, the card opens directly to a QR code while your wallet is unlocked. You can rotate the code in the ⋯ menu. The old code will stop accepting new requests.
+Open People and choose which details to share on your personal card. The password is asked only when you unlock the wallet. The card for a website or the board is under My contact card → A card for everyone. You can rotate the code in the ⋯ menu. The old code will stop accepting new requests.
 
-**Back up your profile before switching to v2 contact cards.** Once you confirm the switch, 0.5.5 can no longer open that profile.
+To meet somebody, press My contact card → A link for one person and send it in any messenger, or show the QR code when you meet. They press **Add** and appear in your contacts by themselves. Each person needs a link of their own: if somebody else comes by the same one, the wallet asks which of them is your person.
+
+Version 0.5.5 does not open a profile with v2 cards.
 
 To add a person, paste their contact card and press **Add**. You can write to them at once; the address for payments appears after they reply.
 
-Compare six words with the other person over an independent channel. Check that the details you plan to use are verified. Chat supports Nostr and GlauxMail. To pay, press Send and choose the person: the wallet takes a channel by itself, and you can change it on the same screen. It prefers Nostr, then a Grin address over Tor and finally GlauxMail. Check the status of any existing payment before trying again.
+The wallet checks by itself that the key and the address belong to whoever answered your link. If you want to be sure, compare six words by phone or in person: People → the person → Compare six words. Chat supports Nostr and GlauxMail. To pay, press Send and choose the person: the wallet takes a channel by itself, and you can change it on the same screen. It prefers Nostr, then a Grin address over Tor and finally GlauxMail. Check the status of any existing payment before trying again.
 
 <a id="recovery"></a>
 ## I restored my wallet and see zero
@@ -91,13 +95,13 @@ Open **All payments** and select the payment. A delivered message alone cannot t
 
 ## What to keep separately
 
-Recovery words let you search for unspent coins again. To restore messaging, back up your Nostr messaging key and export your address book with the conversations you need. Protect backups with a password. Before uninstalling, check that the copies are available on another device. Removing the app from a phone may erase local data.
+Recovery words let you search for unspent coins again. They do not bring back contacts, messages and history: choose a folder for the copy, as described above. Before uninstalling, check that the copies are available on another device. Removing the app from a phone may erase local data.
 
 New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail supports direct delivery. Funds on the exchange are held by the exchange while you trade.
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.6. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.7. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -116,7 +120,8 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | Windows, installed | `%LOCALAPPDATA%\GrinSight\data` |
 | Windows, portable | `data\` next to the program |
 | Linux | `~/.local/share/grinsight` |
+| Linux, unpacked `.tar.gz` | `usr/lib/grinsight-wallet/data` inside the unpacked folder: do not delete it when updating |
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.6.6.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.7.md#en) · [All documents](README.md)

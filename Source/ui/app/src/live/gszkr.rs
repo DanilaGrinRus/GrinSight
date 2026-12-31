@@ -44,234 +44,75 @@ fn configure(mode: i32, listen: &str, tor: bool, share: bool) -> Result<Value, &
     }
 }
 
-fn phase(code: &str) -> (&'static str, bool) {
+/// What became of a point, for the import by hand, the tab and the details.
+/// Only known codes have words; nothing of a worker's own text is shown.
+pub(super) fn point_words(code: &str, height: Option<u64>) -> (String, i32) {
+    let at = |line: &str| fill(line, &[&height.map(number).unwrap_or_else(|| "—".into())]);
     match code {
-        "lan_failed" => (tr("No private IPv4 address or free local port. Check your network.", "Нет частного IPv4 или свободного порта. Проверьте сеть."), true),
-        "lan_expired" => (tr("Local sharing stopped", "Раздача по локальной сети остановлена"), false),
-        "lan_live" => (tr("Sharing verified checkpoints locally", "Раздаём проверенные точки по локальной сети"), false),
-        "history_unavailable" => (
-            tr(
-                "This checkpoint predates the available sums. Local verification is required.",
-                "Точка старше доступной истории сумм. Нужна локальная проверка.",
-            ),
-            true,
-        ),
-        "m6_waiting" => (
-            tr(
-                "Rechecking sums before applying the range proof…",
-                "Повторно проверяем суммы перед применением доказательства диапазонов…",
-            ),
-            false,
-        ),
-        "m6_applied" => (
-            tr("Range proof verified and saved", "Доказательство диапазонов проверено и сохранено"),
-            false,
-        ),
-        "m6_rejected" => (
-            tr("The range proof could not be applied", "Не удалось применить доказательство диапазонов"),
-            true,
-        ),
-        "idle" => (tr("No active transfer", "Обмен не идёт"), false),
-        "search" => (tr("Looking for checkpoints", "Ищем точки"), false),
-        "received" => (
-            tr(
-                "Pair received. Checking proofs…",
-                "Пара получена. Проверяем доказательства…",
-            ),
-            false,
-        ),
-        "verified" => (
-            tr(
-                "Proofs verified. Checking the selected chain…",
-                "Доказательства проверены. Сверяем с выбранной цепью…",
-            ),
-            false,
-        ),
-        "linked" => (
-            tr(
-                "Link to the selected chain verified",
-                "Связь с выбранной цепью подтверждена",
-            ),
-            false,
-        ),
-        "applied" => (tr("Checkpoint pair applied", "Пара точек применена"), false),
-        "clock" => (
-            tr(
-                "Check the device clock before continuing.",
-                "Проверьте время на устройстве.",
-            ),
-            true,
-        ),
-        "storage" => (
-            tr(
-                "Could not save the pair. Check available storage.",
-                "Не удалось сохранить пару. Проверьте свободное место.",
-            ),
-            true,
-        ),
-        "wrong_network" => (
-            tr(
-                "The source serves a different network.",
-                "Источник работает в другой сети.",
-            ),
-            true,
-        ),
-        "program" => (
-            tr(
-                "Unsupported proof program.",
-                "Неизвестная программа доказательства.",
-            ),
-            true,
-        ),
-        "framing" => (
-            tr(
-                "Malformed or unsupported service response.",
-                "Некорректный формат ответа сервиса.",
-            ),
-            true,
-        ),
-        "digest" => (
-            tr(
-                "File checksum mismatch.",
-                "Контрольная сумма файла не совпала.",
-            ),
-            true,
-        ),
-        "metadata" => (
-            tr(
-                "The proofs contradict the catalogue.",
-                "Данные каталога расходятся с доказательствами.",
-            ),
-            true,
-        ),
-        "boundary" => (
-            tr(
-                "Header and kernel proofs refer to different blocks.",
-                "Доказательства заголовков и ядер относятся к разным блокам.",
-            ),
-            true,
-        ),
-        "proof_m3" => (
-            tr(
-                "Header proof failed verification.",
-                "Не прошло проверку доказательство заголовков.",
-            ),
-            true,
-        ),
-        "proof_m5" => (
-            tr(
-                "Kernel proof failed verification.",
-                "Не прошло проверку доказательство ядер.",
-            ),
-            true,
-        ),
-        "proof_m51" | "history_required" => (
-            tr("Import exact copies of the built-in .gsz and .gsk51 files.",
-               "Импортируйте точные копии встроенных файлов .gsz и .gsk51."),
-            true,
-        ),
-        "proof_m6" | "m6_invalid" => (tr("Range proof failed verification.", "Доказательство диапазонов не прошло проверку."), true),
-        "verification" | "incomplete" | "proof" => (
-            tr("Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868.",
-               "Точка отклонена. Нужны точные копии встроенных файлов Mainnet для блока 4 149 868."),
-            true,
-        ),
-        "invalid" => (
-            tr("The pair failed verification.", "Пара не прошла проверку."),
-            true,
-        ),
-        "no_source" => (
-            tr(
-                "No compatible sources available.",
-                "Нет доступных совместимых источников.",
-            ),
-            true,
-        ),
-        "old" => (
-            tr(
-                "The candidate does not improve the current checkpoint.",
-                "Предложенная пара не улучшает текущую точку.",
-            ),
-            false,
-        ),
-        "conflict" => (
-            tr(
-                "The pair conflicts with the selected chain.",
-                "Пара противоречит выбранной цепи.",
-            ),
-            true,
-        ),
-        "import" => (
-            tr(
-                "Keeping the checkpoint you imported.",
-                "Сохраняем выбранную вами точку.",
-            ),
-            false,
-        ),
-        "network" => (
-            tr(
-                "Transfer interrupted. Check the connection.",
-                "Обмен прервался. Проверьте соединение.",
-            ),
-            true,
-        ),
-        "configuration" => (
-            tr(
-                "Check the route, addresses and ports.",
-                "Проверьте маршрут, адреса и порты.",
-            ),
-            true,
-        ),
-        "busy" => (
-            tr(
-                "The service is busy. Try again in a few seconds.",
-                "Служба занята. Повторите через несколько секунд.",
-            ),
-            true,
-        ),
-        _ => (tr("Status unavailable", "Статус недоступен"), true),
+        "in_force" | "taken" => (at(tr("Point in use: block {}", "Действует точка на блоке {}")), 1),
+        "waiting_headers" => (at(tr(
+            "The point at block {} is saved. The wallet starts to use it when its own headers reach that block.",
+            "Точка на блоке {} сохранена. Кошелёк начнёт ей пользоваться, когда сам дойдёт до этого блока.")), 0),
+        "below_start" => (at(tr(
+            "Loading earlier headers to compare them with the point at block {}.",
+            "Загружаем более ранние заголовки, чтобы сверить точку на блоке {}.")), 0),
+        "ahead_of_clock" => (tr(
+            "The block of this point is dated later than the clock of this device. Check the time.",
+            "Время блока этой точки позже, чем на часах устройства. Проверьте время.").into(), 2),
+        "other_branch" | "point_other_branch" => (tr(
+            "This point belongs to another chain.", "Эта точка от другой цепи.").into(), 2),
+        "missing" => (tr(
+            "This wallet has no point of the chain yet. Choose a point file.",
+            "У кошелька ещё нет точки цепи. Выберите файл точки.").into(), 2),
+        "point_retired" => (tr(
+            "This point was made for an earlier version and is no longer accepted.",
+            "Эта точка сделана для прежней версии и больше не принимается.").into(), 2),
+        "point_unbalanced" => (tr(
+            "This point does not prove the amount of coins. Choose the base.gszkr that does.",
+            "В этой точке не доказан объём монет. Нужен base.gszkr, где он доказан.").into(), 2),
+        "point_described" => (tr(
+            "The source described another point than it sent.",
+            "Источник описал не ту точку, которую прислал.").into(), 2),
+        "point_not_better" | "nothing_new" => (tr(
+            "The point in use is not older.", "Действующая точка не старее.").into(), 0),
+        "held" => (tr(
+            "The point of the source is here already.",
+            "Точка источника уже получена.").into(), 0),
+        "error" => (tr(
+            "The points of this wallet cannot be read. Check access to the files.",
+            "Точки этого кошелька не читаются. Проверьте доступ к файлам.").into(), 2),
+        // Testnet has no points
+        "absent" => (String::new(), 0),
+        "point_storage" => (tr(
+            "Could not save the point. Check free space.",
+            "Не удалось сохранить точку. Проверьте свободное место.").into(), 2),
+        "point_unreadable" | "point_path" => (tr(
+            "Could not read the file.", "Не удалось прочитать файл.").into(), 2),
+        "asking" | "checking" => (tr("Asking the source…", "Спрашиваем источник…").into(), 0),
+        "home_over_tor" => (tr(
+            "This address is on your home network and cannot be reached over Tor. Name an address on the internet.",
+            "Это адрес домашней сети, через Tor он недоступен. Укажите адрес в интернете.").into(), 2),
+        "broken" => (tr(
+            "The source does not answer. The wallet will ask again.",
+            "Источник не отвечает. Кошелёк спросит снова.").into(), 2),
+        _ => (tr("The point did not pass the check.", "Точка не прошла проверку.").into(), 2),
     }
 }
 
-// The pair can succeed while M6 fails. Only show local translations of
-// recognized codes. No raw source strings or worker errors reach the screen.
-fn range_issue(reason: &str, detail: &str) -> Option<&'static str> {
-    Some(match reason {
-        "" => return None,
-        "m6_missing" => tr(
-            "No source supplied a range proof for this pair.",
-            "Источники не предоставили доказательство диапазонов для этой пары.",
-        ),
-        "m6_network" => tr(
-            "Could not download the range proof. Check the connection.",
-            "Не удалось загрузить доказательство диапазонов. Проверьте соединение.",
-        ),
-        "m6_timeout" => tr("Range proof request timed out.", "Истекло время ожидания доказательства диапазонов."),
-        "m6_storage" => tr(
-            "Could not save the range proof. Check available storage.",
-            "Не удалось сохранить доказательство диапазонов. Проверьте свободное место.",
-        ),
-        "m6_rejected" => match detail {
-            "m6_branch" | "m6_header_roots" | "m6_bitmap" => tr(
-                "The range proof does not match the selected chain.",
-                "Доказательство диапазонов не соответствует выбранной цепи.",
-            ),
-            "m6_before_archive" => tr(
-                "The range proof predates the archive. Later changes require local verification.",
-                "Доказательство диапазонов старше архива. Последующие изменения требуют локальной проверки.",
-            ),
-            "m6_bitmap_unavailable" => tr(
-                "The output bitmap at the range proof height is unavailable.",
-                "Нет карты выходов на высоте доказательства диапазонов.",
-            ),
-            "m6_waiting_blocks" | "m6_headers" | "m6_unavailable" => tr(
-                "The range proof could not be applied. Retry after sync.",
-                "Не удалось применить доказательство диапазонов. Повторите запрос после синхронизации.",
-            ),
-            _ => tr("Range proof failed verification.", "Доказательство диапазонов не прошло проверку."),
-        },
-        _ => tr("Range proof status unavailable.", "Статус доказательства диапазонов недоступен."),
-    })
+fn phase(code: &str) -> (&'static str, bool) {
+    match code {
+        "idle" => (tr("No active transfer", "Обмен не идёт"), false),
+        "sharing" => (tr("Sharing is on", "Раздача включена"), false),
+        "sharing_waits" => (tr("The point is given out when the wallet is at the tip of the network.", "Точка раздаётся, когда кошелёк стоит на вершине сети."), false),
+        "lan_live" => (tr("Sharing verified checkpoints locally", "Раздаём проверенные точки по локальной сети"), false),
+        "lan_expired" => (tr("Local sharing stopped", "Раздача по локальной сети остановлена"), false),
+        "lan_failed" => (tr("No private IPv4 address or free local port. Check your network.", "Нет частного IPv4 или свободного порта. Проверьте сеть."), true),
+        "network" => (tr("Transfer interrupted. Check the connection.", "Обмен прервался. Проверьте соединение."), true),
+        "configuration" => (tr("Check the route, addresses and ports.", "Проверьте маршрут, адреса и порты."), true),
+        "point_source" => (tr("Enter an IP address or a site name, and a port from 1024 to 65535.", "Укажите IP-адрес или имя сайта и порт от 1024 до 65535."), true),
+        "storage" => (tr("Could not save the setting. Check free space.", "Не удалось сохранить настройку. Проверьте свободное место."), true),
+        _ => (tr("Status unavailable", "Статус недоступен"), true),
+    }
 }
 
 fn report_mode(data: &Value) -> Option<i32> {
@@ -291,61 +132,6 @@ fn number(n: u64) -> String {
     crate::sync::spaced(n)
 }
 
-/// The words for a set of public files; its state is read by the shared rule.
-pub(super) use fly_ui_rules::coverage::{Bundle, Stage};
-
-pub(super) trait BundleWords {
-    fn message(&self) -> (String, i32);
-}
-
-impl BundleWords for Bundle {
-    fn message(&self) -> (String, i32) {
-        let (stage, tone) = match self.stage {
-            Stage::Received => (tr("Files received. Checking four proofs.", "Файлы получены. Проверяем четыре доказательства."), 0),
-            Stage::Verified => (tr("Proofs verified. Checking the selected chain…", "Доказательства проверены. Сверяем с выбранной цепью…"), 0),
-            Stage::Waiting if self.reason == "m6_before_archive" =>
-                (tr("Checkpoint proofs verified.", "Доказательства точки проверены."), 0),
-            Stage::Waiting => (tr("Proofs verified. Waiting for local state.", "Доказательства проверены. Ждём локальные данные."), 0),
-            Stage::Applied => (tr("Checkpoint applied", "Точка применена"), 1),
-            Stage::Rejected => (tr("Checkpoint rejected", "Точка отклонена"), 2),
-        };
-        let mut message = stage.to_owned();
-        // Only locally translated codes reach the window. Worker diagnostics
-        // can include paths or addresses and must stay out of these labels.
-        let detail = match self.reason.as_str() {
-            "m6_before_archive" | "m6_bitmap_unavailable" | "m6_bitmap" | "m6_branch" | "m6_header_roots" =>
-                range_issue("m6_rejected", &self.reason),
-            "m6_headers" => Some(tr("Waiting for headers", "Ждём заголовки")),
-            "m6_waiting_blocks" => Some(tr("Waiting for blocks", "Ждём блоки")),
-            "m6_unavailable" => Some(tr("Waiting for the archive", "Ждём архив")),
-            "m6_storage" => range_issue("m6_storage", ""),
-            "conflict" | "history_unavailable" | "storage" | "history_required" |
-            "metadata" | "proof_m3" | "proof_m5" | "proof_m51" | "proof_m6" =>
-                Some(phase(&self.reason).0),
-            "m6_invalid" | "m6_rejected" => Some(phase("proof_m6").0),
-            _ => None,
-        };
-        if let Some(detail) = detail {
-            message.push(' ');
-            message.push_str(detail);
-        } else if self.stage == Stage::Rejected {
-            message = phase("verification").0.into();
-        }
-        // The active snapshot may be older than a candidate being checked.
-        if let Some(height) = self.height {
-            message.push_str(&format!("\n{} · {}", tr("Active set", "Действующий комплект"), number(height)));
-        }
-        (message, tone)
-    }
-}
-
-pub(super) fn recovery(height: u64) -> String {
-    fill(tr(
-        "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files.",
-        "Для восстановления на блоке {} импортируйте точные копии встроенных файлов .gsz и .gsk51.",
-    ), &[&number(height)])
-}
-
 pub(super) fn render(app: &App, data: &Value, mode: i32) {
     let ui = app.global::<Gszkr>();
     let flag = |k: &str| data.get(k).and_then(Value::as_bool) == Some(true);
@@ -359,83 +145,43 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_tor(tor);
     ui.set_main(flag("main"));
     ui.set_can_lan(!tor && flag("main") && flag("can_lan"));
-    if mode != 3 || !flag("serving") || tor {
+    // The address stays while the wallet catches up with a block: the page
+    // has to go on naming it, or sharing ends.
+    let lan = code("lan_address").parse::<SocketAddr>().ok()
+        .filter(|a| mode == 3 && !tor && matches!(a.ip(), IpAddr::V4(ip) if ip.is_private()) && a.port() >= 1024);
+    if let Some(address) = lan {
+        ui.set_lan_address(address.to_string().into());
+    } else if mode != 3 || tor {
         ui.set_lan_address("".into());
     }
     ui.set_can_share(!tor && !mobile && flag("can_share"));
     ui.set_mode(mode);
     ui.set_serving(flag("serving"));
-    let (state, mut warning) = phase(code("phase"));
-    let issue = range_issue(code("m6_reason"), code("m6_detail"));
-    let mut state = match (code("phase"), issue) {
-        ("m6_rejected", Some(message)) => message.to_string(),
-        (_, Some(message)) => format!("{state}\n{message}"),
-        _ => state.to_string(),
-    };
-    let bundle = Bundle::read(data);
-    if let Some(set) = &bundle {
-        let (message, tone) = set.message();
-        if matches!(code("phase"), "idle" | "received" | "verified" | "applied" | "m6_waiting" | "m6_applied" | "m6_rejected") {
-            state = message;
-            warning = tone == 2;
-        } else {
-            state.push_str(&format!("\n{message}"));
-            warning |= tone == 2;
-        }
-    }
-    let needed = count("kernel_history_needed").filter(|h| *h > 0);
-    if let Some(height) = needed {
-        state.push_str(&format!("\n{}", recovery(height)));
-        warning = true;
-    }
-    if let Some(n) = count("m6_height") {
-        state.push_str(&format!(
-            "\n{} · {}",
-            tr("Active range proof", "Действующее доказательство диапазонов"),
-            number(n)
-        ));
-    }
-    if flag("serving") {
-        state.push_str(if flag("sharing_m6") {
-            tr("\nSharing headers, kernels and range proofs", "\nРаздача заголовков, ядер и доказательств диапазонов")
-        } else {
-            tr("\nSharing headers and kernels only", "\nРаздача только заголовков и ядер")
-        });
-    }
-    ui.set_warning(warning || issue.is_some());
-    let message = if flag("ready") && app.get_verified_good() && needed.is_none()
-        && bundle.as_ref().is_none_or(|set| set.stage == Stage::Applied) {
-        format!(
-            "{state}\n{}",
-            tr("Wallet ready for payments", "Кошелёк готов к платежам")
-        )
+    let (state, warning) = phase(code("phase"));
+    ui.set_warning(warning);
+    ui.set_phase(state.into());
+    let waits = data.pointer("/point/state").and_then(Value::as_str).unwrap_or_default();
+    let (point, tone) = if count("height").is_some() {
+        point_words("in_force", count("height"))
     } else {
-        state.to_string()
+        point_words(match waits {
+            "catching_up" => "waiting_headers",
+            "awaiting_overlap" => "below_start",
+            other => other,
+        }, data.pointer("/point/waiting_height").and_then(Value::as_u64))
     };
-    ui.set_phase(message.into());
-    ui.set_candidate(
-        count("candidate")
-            .map(|n| {
-                format!(
-                    "{} · {}",
-                    tr("Candidate height", "Высота кандидата"),
-                    number(n)
-                )
-            })
-            .unwrap_or_default()
-            .into(),
-    );
-    ui.set_source(
-        match code("source") {
-            "local" => tr("Local", "Локальная"),
-            "peer" => tr("Received from a peer", "Получена от пира"),
-            _ => "—",
-        }
-        .into(),
-    );
-    ui.set_proof(height("height").into());
-    ui.set_history(height("kernel_history_height").into());
-    ui.set_range_proof(height("m6_height").into());
+    ui.set_point(point.into());
+    ui.set_point_tone(tone);
+    ui.set_can_receive(flag("main") && flag("can_receive"));
+    ui.set_receive_from(code("receive_from").into());
+    let receiving = !code("receive_from").is_empty();
+    let (news, tone) = if receiving { point_words(code("receive_phase"), if matches!(code("receive_phase"), "waiting_headers" | "below_start") {
+        data.pointer("/point/waiting_height").and_then(Value::as_u64)
+    } else {
+        count("height")
+    }) } else { (String::new(), 0) };
+    ui.set_receive_note(news.into());
+    ui.set_receive_tone(tone);
     ui.set_archive(height("archive").into());
     ui.set_tip(height("tip").into());
     let hash = code("hash");
@@ -446,13 +192,6 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
             ""
         }
         .into(),
-    );
-    ui.set_checked(
-        count("checked")
-            .filter(|&ts| ts > 0)
-            .map(|ts| format!("{} {}", civil_date(ts), crate::sync::clock(ts)))
-            .unwrap_or_else(|| "—".to_string())
-            .into(),
     );
     let bytes = tr("B", "Б");
     ui.set_traffic(
@@ -485,7 +224,7 @@ fn request(app: &App, query: Value) {
         return;
     }
     let ui = app.global::<Gszkr>();
-    let change = query.get("mode").is_some();
+    let change = query.get("mode").is_some() || query.get("receive_from").is_some();
     let stop = query.get("mode").and_then(Value::as_str) == Some("local");
     if ui.get_stopping() || (ui.get_changing() && !stop) {
         return;
@@ -551,16 +290,9 @@ fn request(app: &App, query: Value) {
             if !ui.get_available() || change || switched {
                 ui.set_error("".into());
             }
-            let accepted = change
+            let accepted = query.get("mode").is_some()
                 && query.get("mode") == data.get("mode")
                 && !matches!(data["phase"].as_str(), Some("configuration" | "busy"));
-            if accepted && mode == 3 {
-                if let Some(addr) = data["lan_address"].as_str().and_then(|s| s.parse::<SocketAddr>().ok())
-                    .filter(|a| matches!(a.ip(), IpAddr::V4(ip) if ip.is_private()) && a.port() >= 1024)
-                {
-                    ui.set_lan_address(addr.to_string().into());
-                }
-            }
             if switched || accepted {
                 ui.set_reset(ui.get_reset().wrapping_add(1));
             }
@@ -582,8 +314,8 @@ pub(super) fn clear(app: &App) {
     ui.set_lan_address("".into());
     ui.set_error("".into());
     ui.set_hash("".into());
-    ui.set_history("".into());
-    ui.set_range_proof("".into());
+    ui.set_point("".into());
+    ui.set_receive_note("".into());
 }
 
 pub(super) fn wire(app: &App) {
@@ -603,6 +335,19 @@ pub(super) fn wire(app: &App) {
         } else {
             request(&app, json!({"action":"gszkr"}));
         }
+    });
+    let weak = app.as_weak();
+    ui.on_receive(move |from| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<Gszkr>();
+        let from = from.trim();
+        if !ui.get_available() || !ui.get_main() || !(from.is_empty() || ui.get_can_receive()) {
+            return;
+        }
+        if !from.is_empty() && !fly_ui_rules::point::source(from) {
+            return ui.set_error(phase("point_source").0.into());
+        }
+        request(&app, json!({"action":"gszkr","receive_from":from}));
     });
     let weak = app.as_weak();
     ui.on_configure(move |mode, listen| {
@@ -629,33 +374,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gszkr_046_transfer_stages_keep_the_active_height_separate() {
-        let mut seen = std::collections::HashSet::new();
-        for (stage, tone) in [
-            ("received", 0),
-            ("verified", 0),
-            ("waiting", 0),
-            ("applied", 1),
-            ("rejected", 2),
-        ] {
-            let bundle = Bundle::read(&json!({
-                "bundle_height":4149868,"bundle_status":stage,
-                "candidate":4149903,"bundle_reason":"private.example"
-            })).unwrap();
-            let (message, actual) = bundle.message();
-            assert_eq!(actual, tone);
-            assert!(message.contains("4 149 868"));
-            assert!(!message.contains("4 149 903"));
-            assert!(!message.contains("private.example"));
-            assert!(seen.insert(message));
+    fn every_state_of_a_point_has_words_and_a_strange_one_shows_none_of_its_own() {
+        for code in ["in_force", "waiting_headers", "below_start", "ahead_of_clock", "other_branch", "missing", "point_retired",
+            "point_unbalanced", "point_described", "point_not_better", "point_storage", "point_unreadable", "asking", "broken", "home_over_tor", "held", "error"] {
+            assert_ne!(point_words(code, Some(1)).0, point_words("private.example", None).0, "{code}");
         }
-        assert!(Bundle::read(&json!({"bundle_height":0,"bundle_status":"applied"})).is_none());
-        assert!(Bundle::read(&json!({"bundle_status":"private.example"})).is_none());
-        assert!(Bundle::read(&json!({"bundle_status":"received"})).is_some());
-        let (message, _) = Bundle::read(&json!({
-            "bundle_height":4149868,"bundle_status":"waiting","bundle_reason":"m6_before_archive"
-        })).unwrap().message();
-        assert!(message.contains(range_issue("m6_rejected", "m6_before_archive").unwrap()));
+        assert!(point_words("in_force", Some(4169700)).0.contains("4 169 700"));
+        assert!(!point_words("private.example", None).0.contains("private"));
+        assert!(point_words("absent", None).0.is_empty(), "nothing is wrong on Testnet");
+        assert_eq!(point_words("point_refused", None).1, 2);
     }
 
     #[test]
@@ -691,28 +418,6 @@ mod tests {
     }
 
     #[test]
-    fn gszkr_shows_independent_range_diagnostics_without_source_text() {
-        let messages: std::collections::HashSet<_> = [
-            "m6_missing",
-            "m6_network",
-            "m6_timeout",
-            "m6_storage",
-            "m6_rejected",
-        ]
-        .map(|code| range_issue(code, "private.example").unwrap())
-        .into_iter()
-        .collect();
-        assert_eq!(messages.len(), 5);
-        assert!(messages.iter().all(|s| !s.contains("private.example")));
-        assert!(!range_issue("private.example", "")
-            .unwrap()
-            .contains("private.example"));
-        assert_eq!(range_issue("", ""), None);
-        assert!(phase("history_unavailable").1);
-        assert!(!phase("m6_waiting").1);
-    }
-
-    #[test]
     fn gszkr_requires_an_actual_status_and_never_displays_arbitrary_worker_text() {
         assert_eq!(report_mode(&json!({"mode":"share"})), None);
         assert_eq!(
@@ -722,29 +427,8 @@ mod tests {
             Some(0)
         );
         assert_eq!(report_mode(&Value::Null), None);
-        let stages: std::collections::HashSet<_> = ["received", "verified", "linked", "applied"]
-            .map(|code| phase(code).0)
-            .into_iter()
-            .collect();
-        assert_eq!(stages.len(), 4);
         for code in [
-            "clock",
-            "storage",
-            "wrong_network",
-            "program",
-            "framing",
-            "digest",
-            "metadata",
-            "boundary",
-            "proof_m3",
-            "proof_m5",
-            "invalid",
-            "no_source",
-            "conflict",
-            "network",
-            "configuration",
-            "busy",
-            "private.example",
+            "lan_failed", "network", "configuration", "point_source", "storage", "private.example",
         ] {
             assert!(phase(code).1);
         }

@@ -4,9 +4,11 @@ mod tests;
 mod wire;
 mod v2;
 mod presentation;
+mod personal;
+mod welcome;
 
 use crate::{
-    bad_params,
+    bad_params, fail,
     module_file::ModuleFile,
     profile::{is_lower_hex, Network, Secrets},
     profile_io,
@@ -22,6 +24,9 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+use crate::contact_v2::Mark;
+use personal::Personal;
+use welcome::Proved;
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
 // Legacy snapshots used ten requests. Separate codes default to one;
@@ -43,6 +48,14 @@ const MAX_SEPARATE: usize = 128;
 const MAX_OPEN_ITEMS: usize = 448;
 // At capacity, replace the oldest uninvited request at most once a minute.
 const DISPLACE_EVERY: u64 = 60;
+/// Requests of one person kept until they expire, decided ones included.
+const MAX_RECORDS: usize = 8;
+/// Requests kept in memory while the list is full, one of each sender.
+const MAX_PUT_OFF: usize = 512;
+/// Beyond that the relay keeps them. When there is room again it is asked anew,
+/// at most this often.
+const ASK_AGAIN_EVERY: Duration = Duration::from_secs(60);
+const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
 pub(crate) fn valid_id(s: &str) -> bool {
     is_lower_hex(s, 32)
@@ -54,11 +67,21 @@ struct SeparateCard {
     code: String,
     limit: CardLimit,
     used: u64,
+    // Left out when empty: the witness of an earlier version covers these bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    personal: Option<Personal>,
 }
 
 enum Admission {
     Open,
-    Separate(usize),
+    /// The code, and what the first answer to it proves.
+    Separate(usize, Option<Mark>),
+    /// One more person with the one-time code of another.
+    Another(usize),
+    /// The same, written down already.
+    Told(usize),
+    /// Somebody whose card had no address: the new one may name it.
+    Friend,
 }
 
 impl CardLimit {
@@ -128,6 +151,14 @@ struct Item {
     name: String,
     address: String,
     phase: Phase,
+    /// Incoming: the one-time code it answered first, and what that proves.
+    /// Outgoing: the kind of the code it carried; the code is not ours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof: Option<(String, Mark)>,
+    /// From a person of the book whose address is not known yet. Taken by
+    /// itself if the address is all that is new.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    friend: bool,
 }
 
 impl Item {
@@ -169,6 +200,24 @@ struct Saved {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     blocked_chat: BTreeSet<Key>,
     items: Vec<Item>,
+    /// The people proved by a one-time code. An earlier version leaves them
+    /// out when it writes: they become contacts like any other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    proved: Vec<Proved>,
+    /// The persons whose six words differed, with the address they were read for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    refuted: Vec<(Key, Option<Key>)>,
+    /// The owner's card was signed without the address only because the words
+    /// were not written down yet: the next one has it. Not kept with the card,
+    /// whose record an earlier version reads word for word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    address_due: bool,
+    /// The persons who still have the card without the address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    address_for: Vec<Key>,
+    /// The contacts whose address is not known. Read from the wallet, never written.
+    #[serde(skip)]
+    friends: BTreeSet<Key>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
     #[serde(skip)]
@@ -205,6 +254,7 @@ impl Saved {
                 code: std::mem::take(&mut self.legacy_code),
                 limit: self.legacy_cap,
                 used: self.legacy_used,
+                personal: None,
             });
         }
         Ok(())
@@ -223,15 +273,9 @@ impl Saved {
                 .transpose()?
                 .unwrap_or_default(),
             used: 0,
+            personal: None,
         };
-        if self.separate.len() >= MAX_SEPARATE {
-            let i = self
-                .separate
-                .iter()
-                .position(|c| c.limit.remaining(c.used) == Some(0))
-                .ok_or_else(|| bad_params("card capacity"))?;
-            self.separate.remove(i);
-        }
+        self.make_room(crate::connection::local_seconds())?;
         let issued = json!({"id":card.handle,"code":card.code});
         self.separate.push(card);
         Ok(issued)
@@ -249,6 +293,9 @@ impl Saved {
             .ok_or_else(|| bad_params("code"))?;
         if self.presentation.handle == card.handle {
             return Err(bad_params("permanent personal invitation"));
+        }
+        if card.personal.is_some() {
+            return Err(bad_params("a code for one person"));
         }
         card.limit = CardLimit::read(&args["limit"])?;
         Ok(())
@@ -283,14 +330,19 @@ impl Saved {
             .iter()
             .map(npub)
             .collect::<Result<Vec<_>, _>>()?;
-        let cards: Vec<_> = self.separate.iter().map(|c| json!({
-            "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
-        })).collect();
+        let cards: Vec<_> = self.separate.iter().map(|c| {
+            let mut row = json!({
+                "id":c.handle, "limit":c.limit.value(), "used":c.used, "remaining":c.limit.remaining(c.used)
+            });
+            if let (Some(p), Some(fields)) = (&c.personal, row.as_object_mut()) { p.describe(fields); }
+            row
+        }).collect();
         Ok(json!({
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing, "introductions":introductions,
-            "blocked":blocked, "ready":true,
+            "blocked":blocked, "ready":true, "address_due":self.address_due,
+            "welcomed":self.welcomed(), "doubts":self.doubts(),
             "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
     }
@@ -307,18 +359,69 @@ impl Saved {
             .position(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty())
     }
 
+    fn crowded(&self) -> bool {
+        self.items.len() >= 512 || self.items.iter().filter(|i| i.phase == Phase::Incoming).count() >= 64
+    }
+
+    /// Whether a request was refused only because the list is full. The relay
+    /// does not hand it out again, so it is kept until the owner has decided
+    /// on some. "From anyone" makes room by itself, unless all were invited.
+    fn waits_for_room(&self, net: Network, (from, text): &Invitation, now: u64) -> bool {
+        let makes_room = self.mode == Mode::Any
+            && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
+        self.crowded() && *from != self.owner && !self.blocked.contains(from)
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since
+                && !self.items.iter().any(|i| i.peer == *from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id))
+                && match p.admits(self, net, *from, now) {
+                    // one with a code has no other's place to take: it waits for a free one
+                    Some(admission) => !makes_room || !matches!(admission, Admission::Open),
+                    None => false,
+                })
+    }
+
+    /// Takes the packets in their order; those there is no room for go to
+    /// `put_off`. Whether anything changed.
+    fn receive_all(&mut self, net: Network, packets: Vec<Invitation>, put_off: &mut Vec<Invitation>, now: u64) -> bool {
+        let mut changed = false;
+        for packet in packets {
+            changed |= self.receive(net, packet.clone(), now).is_some();
+            // Also when it was only noted that one more person came.
+            if self.waits_for_room(net, &packet, now) {
+                self.put_off(net, packet, put_off, now);
+            }
+        }
+        changed
+    }
+
+    /// One place for a sender. The later request takes it, and any takes it
+    /// from one that is no longer let in: the owner changed the code.
+    fn put_off(&self, net: Network, packet: Invitation, list: &mut Vec<Invitation>, now: u64) {
+        let written = |text: &str| Packet::read(text, net, now).map_or(0, |p| p.at);
+        if let Some(earlier) = list.iter_mut().find(|(from, _)| *from == packet.0) {
+            if !self.waits_for_room(net, earlier, now) || written(&packet.1) > written(&earlier.1) {
+                *earlier = packet;
+            }
+            return;
+        }
+        if list.len() >= MAX_PUT_OFF { list.retain(|earlier| self.waits_for_room(net, earlier, now)); }
+        if list.len() < MAX_PUT_OFF { list.push(packet); }
+    }
+
     fn receive(&mut self, net: Network, (from, text): Invitation, now: u64) -> Option<()> {
         if from == self.owner || self.blocked.contains(&from) {
             return None;
         }
-        let p = Packet::read(&text, net, now)?;
-        if p.v2() { p.intro(net, from)?; }
+        let mut p = Packet::read(&text, net, now)?;
+        let name = if p.v2() { p.intro(net, from)?.sender().channels().name.clone() } else { p.name.clone() };
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
                 i.peer == from
                     && i.packet.id == p.id
                     && i.packet.v2() == p.v2()
-                    && i.packet.at == p.at
+                    // The same request may have gone twice, with one link and with
+                    // another. An answer to either is an answer: the id is of the
+                    // signed cards, and both are compared below.
+                    && (p.v2() || i.packet.at == p.at)
                     && matches!(i.phase, Phase::Sent | Phase::Queued)
             })?;
             if p.v2() {
@@ -332,27 +435,43 @@ impl Saved {
             item.phase = Phase::Completing;
             return Some(());
         }
+        // Told before anything else: a full list must not hide that a code made
+        // for one is in other hands.
+        let another = match p.admits(self, net, from, now) {
+            Some(Admission::Another(index)) if p.at >= self.since => {
+                let card = self.separate.get_mut(index)?;
+                card.personal.as_mut()?.came(from, &name, now);
+                let code = card.handle.clone();
+                self.hold(&code);
+                Some(index)
+            }
+            _ => None,
+        };
+        // A later request of one who waits takes the place of the earlier: their
+        // card has changed, or they were given another link.
+        let earlier = self.items.iter().position(|i| i.peer == from && i.phase == Phase::Incoming
+            && i.packet.v2() && p.v2() && !i.packet.accept && p.at > i.packet.at);
+        if let Some(index) = earlier {
+            return self.replace(net, index, p, (from, &name), now).or(another.map(|_| ()));
+        }
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
-        let crowded = self.items.len() >= 512
-            || self
-                .items
-                .iter()
-                .filter(|i| i.phase == Phase::Incoming)
-                .count()
-                >= 64;
+        let crowded = self.crowded();
         if p.at < self.since
             || (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
         {
-            return None;
+            return another.map(|_| ());
         }
-        let admission = p.admits(self, net, from)?;
+        let admission = match another {
+            Some(index) => Admission::Told(index),
+            None => p.admits(self, net, from, now)?,
+        };
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
-            return None;
+            return another.map(|_| ());
         }
         let displaced = if open && (crowded || self.items.len() >= MAX_OPEN_ITEMS) {
             Some(self.displaceable(now)?)
@@ -364,25 +483,78 @@ impl Saved {
             self.items.remove(index);
             self.displaced_at = now;
         }
-        match admission {
-            Admission::Open => (),
-            Admission::Separate(index) => {
-                let card = self.separate.get_mut(index)?;
-                if card.handle != self.presentation.handle
-                    || !matches!(card.limit, CardLimit::Unlimited)
-                {
-                    card.used = card.used.saturating_add(1);
-                }
-            }
-        }
+        let friend = matches!(admission, Admission::Friend);
+        let proof = self.admit(admission, &mut p, (from, &name), now)?;
         self.items.push(Item {
+            friend,
             peer: from,
             handle,
             name: p.name.clone(),
             address: p.address.clone(),
             packet: p,
             phase: Phase::Incoming,
+            proof,
         });
+        Some(())
+    }
+
+    /// Uses up what lets the request in. What it proves, if anything.
+    fn admit(&mut self, admission: Admission, p: &mut Packet, (from, name): (Key, &str), now: u64) -> Option<Option<(String, Mark)>> {
+        Some(match admission {
+            // A code that admits nobody does not mark the request as invited:
+            // it gives its place to a new one like any other.
+            Admission::Open => { p.tag.clear(); None }
+            Admission::Friend => None,
+            Admission::Told(index) | Admission::Another(index) => {
+                self.separate.get_mut(index)?.personal.as_mut()?.asked(from);
+                None
+            }
+            Admission::Separate(index, proves) => {
+                let card = self.separate.get_mut(index)?;
+                if let Some(personal) = card.personal.as_mut() {
+                    personal.came(from, name, now);
+                    personal.asked(from);
+                }
+                if card.handle != self.presentation.handle
+                    || !matches!(card.limit, CardLimit::Unlimited)
+                {
+                    card.used = card.used.saturating_add(1);
+                }
+                proves.map(|purpose| (card.handle.clone(), purpose))
+            }
+        })
+    }
+
+    /// The same person asks anew while the first request waits. The handle is a
+    /// new one: a decision made about the earlier does not fall on this.
+    fn replace(&mut self, net: Network, index: usize, mut p: Packet, (from, name): (Key, &str), now: u64) -> Option<()> {
+        let old = self.items.get(index)?;
+        let same = old.packet.id == p.id;
+        let admission = p.admits(self, net, from, now)?;
+        // Without a new proof the same request is not worth more than before.
+        if p.at < self.since || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
+            return None;
+        }
+        // The earlier one stays as a closed record, or the relay would bring it
+        // back. One person can not fill the list with those.
+        let room = if matches!(admission, Admission::Open) { MAX_OPEN_ITEMS } else { 512 };
+        let records = |i: &&Item| i.peer == from && !i.outbound();
+        if self.items.iter().any(|i| records(&i) && i.phase == Phase::Closed && i.packet.id == p.id)
+            || (!same && (self.items.len() >= room || self.items.iter().filter(records).count() >= MAX_RECORDS))
+        {
+            return None;
+        }
+        let handle = random_id().ok()?;
+        let friend = matches!(admission, Admission::Friend);
+        let proof = self.admit(admission, &mut p, (from, name), now)?;
+        let item = self.items.get_mut(index)?;
+        let mut old = item.clone();
+        *item = Item { peer: from, handle, name: p.name.clone(), address: p.address.clone(), packet: p, phase: Phase::Incoming, proof, friend };
+        if !same {
+            old.close();
+            old.proof = None;
+            self.items.push(old);
+        }
         Some(())
     }
 
@@ -417,10 +589,10 @@ impl Saved {
         let own = if args["share_address"] == true {
             encode_address(
                 net,
-                bridge
-                    .core()
-                    .receive_address()
-                    .map_err(|_| bad_params("address"))?,
+                {
+                    bridge.core().may_receive().map_err(|_| fail(-32026, "words_first", ""))?;
+                    bridge.core().receive_address().map_err(|_| bad_params("address"))?
+                },
             )?
         } else {
             String::new()
@@ -445,6 +617,8 @@ impl Saved {
             address: address.into(),
             packet: p,
             phase: Phase::Queued,
+            proof: None,
+            friend: false,
         });
         Ok(())
     }
@@ -527,6 +701,17 @@ pub(super) struct Service {
     active: bool,
     cursor: usize,
     attempt: Option<(String, Instant)>,
+    /// Requests that came while the list was full, in the order of arrival.
+    put_off: Vec<Invitation>,
+    /// The list above was full: some may be left at the relay only.
+    left_at_relay: bool,
+    asked_again: Option<Instant>,
+    /// When a step last failed, which it does when nothing can be written.
+    failed: Option<Instant>,
+    /// When a person could last not be taken by itself.
+    unwelcome: Option<Instant>,
+    /// When the address was last given to those who have the card without it.
+    address_tried: Option<Instant>,
 }
 
 impl Service {
@@ -550,6 +735,12 @@ impl Service {
             active: false,
             cursor: 0,
             attempt: None,
+            put_off: Vec::new(),
+            left_at_relay: false,
+            asked_again: None,
+            failed: None,
+            unwelcome: None,
+            address_tried: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -693,7 +884,7 @@ impl Service {
             }
             return Err(bad_params("identity"));
         }
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         if action == "status" {
             return self.state()?.status(self.net);
         }
@@ -702,6 +893,24 @@ impl Service {
         match action {
             "send" => d.send(self.net, bridge, &args, now)?,
             "issue" => issued = Some(d.issue(&args)?),
+            "share" => issued = Some(d.share(&args, now)?),
+            "whose" => d.whose(field(&args, "id"), field(&args, "who"), args.get("shown").and_then(Value::as_u64))?,
+            "unproved" => {
+                let person: Key = hex::decode(field(&args, "person")).ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("person"))?;
+                d.unprove(|p| p.is(&person));
+                if let Some(address) = bridge.person_address(&person) { d.refute(person, address); }
+            }
+            // The owner's last word about the address in the card
+            "address_due" => {
+                d.address_due = args.get("on") == Some(&Value::Bool(true));
+                if !d.address_due { d.address_for.clear(); }
+            }
+            "agreed" => d.refuted.retain(|(p, _)| hex::encode(p) != field(&args, "person")),
+            // The owner has seen this one, and none of the others by that
+            "welcomed" => {
+                let key = field(&args, "key");
+                d.proved.iter_mut().filter(|p| p.has(key)).for_each(|p| p.told = true);
+            }
             "limit" => d.set_limit(&args)?,
             "mode" => {
                 let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;
@@ -709,7 +918,7 @@ impl Service {
                 d.set_mode(mode, args.get("confirmed_incoming").unwrap_or(&Value::Null), now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
-            "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
+            "revoke" if d.mode != Mode::Off => d.revoke(field(&args,"id"))?,
             "block-contact" | "unblock-contact" => {
                 let key: Key = hex::decode(field(&args, "key"))
                     .ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("key"))?;
@@ -730,7 +939,7 @@ impl Service {
             _ => return Err(bad_params("action")),
         }
         self.save(d)?;
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         self.last = None;
         let added = if action == "accept" {
             self.finish(bridge, Some(field(&args, "id")))?
@@ -766,7 +975,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             return Ok(());
         }
-        bridge.set_blocked_chat(&self.state()?.blocked_chat);
+        self.apply(bridge)?;
         let _ = self.finish(bridge, None);
         let s = self.state()?;
         let listen = s.mode != Mode::Off
@@ -785,6 +994,12 @@ impl Service {
         if !listen && index.is_none() && !self.active {
             return Ok(());
         }
+        // The relay hands its stored requests to a new listener only. While
+        // something is being published the listener cannot be closed: next time.
+        if self.asks_again() && bridge.invitation_step(false, None).is_ok() {
+            self.left_at_relay = false;
+            self.asked_again = Some(Instant::now());
+        }
         let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
         else {
             return Ok(());
@@ -802,10 +1017,13 @@ impl Service {
             }
             self.attempt = None;
         }
-        if !accepted && incoming.is_empty() {
+        let again = !self.put_off.is_empty() && !self.state()?.crowded();
+        if !accepted && incoming.is_empty() && !again {
             return Ok(());
         }
         let mut d = self.state()?.clone();
+        d.friends = bridge.core().contacts().iter()
+            .filter(|c| c.address.is_none() && c.glaux_invite.is_none() && bridge.person_id(&c.key).is_some()).map(|c| c.key).collect();
         let mut changed = false;
         if let Some(i) = index.filter(|_| accepted).and_then(|n| d.items.get_mut(n)) {
             if i.phase == Phase::Receipt {
@@ -815,15 +1033,33 @@ impl Service {
             }
             changed = true;
         }
-        for packet in incoming {
-            if !self.valid_recipient(&packet,now){continue;}
-            changed |= d.receive(self.net, packet, now).is_some()
-        }
+        let kept = self.put_off.clone();
+        let mut packets = if again { std::mem::take(&mut self.put_off) } else { Vec::new() };
+        let arrived: Vec<Invitation> = incoming.into_iter().filter(|packet| self.valid_recipient(packet, now)).collect();
+        packets.retain(|packet| self.valid_recipient(packet, now));
+        packets.extend(arrived.iter().cloned());
+        changed |= d.receive_all(self.net, packets, &mut self.put_off, now);
+        self.left_at_relay |= self.put_off.len() >= MAX_PUT_OFF;
         if changed {
-            self.save(d)?;
+            if let Err(error) = self.save(d) {
+                // What was not written down is tried again: also what came
+                // just now, for the relay does not hand it out twice.
+                self.put_off = kept;
+                for packet in arrived {
+                    if self.put_off.len() < MAX_PUT_OFF && !self.put_off.contains(&packet) { self.put_off.push(packet); }
+                }
+                return Err(error);
+            }
             self.finish(bridge, None)?;
         }
         Ok(())
+    }
+
+    /// Whether the stored requests are asked for once more: some were left at
+    /// the relay, and there is room again.
+    fn asks_again(&self) -> bool {
+        self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
+            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY)
     }
 
     pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {
@@ -834,9 +1070,15 @@ impl Service {
             return;
         }
         self.last = Some(Instant::now());
-        if self.step(bridge, now).is_err() && self.active {
-            let _ = bridge.invitation_step(false, None);
-            self.active = false;
+        if self.failed.is_some_and(|at| at.elapsed() < AFTER_FAILURE) { return; }
+        self.failed = None;
+        if self.step(bridge, now).is_err() {
+            // a full disk does not make the wallet connect every second
+            self.failed = Some(Instant::now());
+            if self.active {
+                let _ = bridge.invitation_step(false, None);
+                self.active = false;
+            }
         }
     }
 }

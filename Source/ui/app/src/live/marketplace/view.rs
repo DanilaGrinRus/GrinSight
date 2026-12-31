@@ -25,7 +25,7 @@ pub(super) struct Tape {
 }
 
 fn levels(side: Vec<market::Level>) -> Vec<BookLevel> {
-    side.into_iter().map(|level| BookLevel { price: level.price.into(), qty: level.qty.into(), sum: level.sum.into(), share: level.share }).collect()
+    side.into_iter().map(|level| BookLevel { price: level.price.into(), qty: level.qty.into(), order_price: level.order_price.into(), order_qty: level.order_qty.into(), sum: level.sum.into(), share: level.share }).collect()
 }
 
 pub(super) fn book(detail: &Value, asset: &str) -> Option<Book> {

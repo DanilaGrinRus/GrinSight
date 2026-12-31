@@ -1,6 +1,6 @@
 import { Miner } from "miner-state.slint";
 import { Till } from "till.slint";
-import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
 import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
@@ -67,33 +67,18 @@ export component SyncSheet inherits Sheet {
     in property <bool> checkpoint-export-success;
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
-    in property <bool> zerorisk-available;
-    in property <bool> zerorisk-pair;
-    in property <bool> zerorisk-history;
-    in property <bool> zerorisk-range;
-    private property <bool> can-save-proofs: root.zerorisk-available || root.zerorisk-history;
-    private property <bool> picking-proofs;
-    private property <bool> save-headers: true;
-    private property <bool> save-kernels: true;
-    private property <bool> save-range: true;
-    private property <bool> has-kernels: root.zerorisk-history || root.zerorisk-pair;
-    private property <int> all-proofs: 1 + (root.has-kernels ? 2 : 0) + (root.zerorisk-range ? 4 : 0);
-    private property <int> selected-proofs: (root.save-headers ? 1 : 0)
-        + (root.has-kernels && root.save-kernels ? 2 : 0)
-        + (root.zerorisk-range && root.save-range ? 4 : 0);
-    in property <bool> zerorisk-import;
-    in property <bool> zerorisk-selected;
-    in property <bool> zerorisk-bundle;
-    in property <bool> zerorisk-reading;
-    callback export-zerorisk(int);
-    callback import-zerorisk(bool, bool);
+    in property <bool> point-available;
+    in property <bool> point-import;
+    in property <bool> point-reading;
+    callback export-point();
+    callback import-point();
     property <bool> confirm-delete: false;
     property <bool> raw: false;
     property <bool> expert: false;
     property <bool> files: false;
-    private property <bool> has-files: root.can-save-proofs || root.zerorisk-import || root.previous-chain != "";
+    private property <bool> has-files: root.point-available || root.point-import || root.previous-chain != "";
     // an answer or a question about files is never left behind a button
-    private property <bool> files-shown: root.files || root.zerorisk-selected || root.zerorisk-reading || root.confirm-delete
+    private property <bool> files-shown: root.files || root.point-reading || root.confirm-delete
         || root.previous-chain-result != "" || root.checkpoint-export-result != "";
     title: @tr("Details");
     card-width: 640px;
@@ -143,7 +128,7 @@ export component SyncSheet inherits Sheet {
         }
         if root.has-files: ToggleChip {
             wrap-label: true; elide-label: true;
-            text: @tr("Proof checkpoints"); selected: root.files-shown;
+            text: @tr("Point of the chain"); selected: root.files-shown;
             clicked => { root.files = !root.files; }
         }
     }
@@ -161,88 +146,22 @@ export component SyncSheet inherits Sheet {
     }
     if root.files-shown: VerticalLayout {
         spacing: 8px;
-        if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
+        if root.point-available || root.point-import: VerticalLayout {
             spacing: 8px;
             Muted {
-                text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
-                    : @tr("Saving will be available after the wallet verifies a checkpoint.");
+                text: root.point-available ? @tr("One public file: proof of all headers, kernels, outputs and the amount of coins. It holds no wallet data.")
+                    : @tr("Saving will be available when the point is in use and the coins agree with it.");
                 wrap: word-wrap;
             }
             Btn {
-                kind: primary;
-                text: @tr("Save all checkpoints");
-                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-                clicked => { root.export-zerorisk(root.all-proofs); }
+                text: @tr("Save the point");
+                wrap-label: true; elide-label: true; enabled: root.point-available && !root.previous-chain-busy;
+                clicked => { root.export-point(); }
             }
-            ToggleChip {
-                text: @tr("Save selectively"); selected: root.picking-proofs;
-                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-                clicked => { root.picking-proofs = !root.picking-proofs; }
-            }
-            if root.picking-proofs && root.can-save-proofs: VerticalLayout {
-                spacing: 4px;
-                WalletCheckBox {
-                    text: @tr("Block headers"); checked <=> root.save-headers;
-                    enabled: !root.previous-chain-busy;
-                }
-                if root.has-kernels: WalletCheckBox {
-                    text: root.zerorisk-history ? @tr("Transaction kernel history") + " (M5 + M5.1)" : @tr("Transaction kernels");
-                    checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
-                }
-                if root.zerorisk-range: WalletCheckBox {
-                    text: @tr("Range proofs"); checked <=> root.save-range;
-                    enabled: !root.previous-chain-busy;
-                }
-                if root.zerorisk-history: Muted {
-                    text: @tr("To import a checkpoint, keep block headers and kernel history together.");
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Save selected");
-                    enabled: !root.previous-chain-busy && root.selected-proofs != 0;
-                    wrap-label: true; elide-label: true;
-                    clicked => { root.export-zerorisk(root.selected-proofs); }
-                }
-            }
-        }
-        if root.zerorisk-import: VerticalLayout {
-            spacing: 8px;
-            if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
-            if !root.zerorisk-reading && !root.zerorisk-selected: VerticalLayout {
-                spacing: 6px;
-                Muted {
-                    text: @tr("Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android.") + "\n.gsz · .gskpoint · .gsk51 · .gsrpoint";
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Choose a complete checkpoint");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, true); }
-                }
-                Btn {
-                    text: @tr("Choose block headers and kernel history");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, false); }
-                }
-            }
-            if root.zerorisk-selected: VerticalLayout {
-                spacing: 8px;
-                Muted {
-                    text: root.zerorisk-bundle
-                        ? @tr("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
-                        : @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
-                    color: Theme.warn;
-                    wrap: word-wrap;
-                }
-                Btn {
-                    text: @tr("Verify and import checkpoint");
-                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(true, root.zerorisk-bundle); }
-                }
-                Btn {
-                    text: @tr("Cancel"); enabled: !root.previous-chain-busy;
-                    clicked => { root.import-zerorisk(false, root.zerorisk-bundle); }
-                }
+            if root.point-import: Btn {
+                text: root.point-reading ? @tr("Checking the point…") : @tr("Choose a point file");
+                wrap-label: true; elide-label: true; enabled: !root.point-reading && !root.previous-chain-busy;
+                clicked => { root.import-point(); }
             }
         }
         if root.previous-chain != "": Divider {}
@@ -327,6 +246,26 @@ component ViewChoice inherits VerticalLayout {
         }
     }
     Muted { text: @tr("This changes only what the windows show. No setting is switched on or off."); wrap: word-wrap; font-size: 12px; }
+}
+
+component IdleLockChoice inherits VerticalLayout {
+    spacing: 6px;
+    title := Heading { text: @tr("Lock automatically"); font-size: 14px; font-weight: 700; }
+    Segmented {
+        for minutes[i] in [5, 15, 30, 60, 0]: idle-option := Segment {
+            row: 0;
+            col: i;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            wrap-label: true;
+            text: minutes == 0 ? @tr("Never") : @tr("{} min", minutes);
+            accessible-label: title.text + " · " + self.text;
+            selected: Settings.idle-lock == minutes;
+            clicked => { Settings.idle-lock = minutes; Settings.save(); }
+        }
+    }
+    Muted { text: @tr("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."); wrap: word-wrap; font-size: 12px; }
 }
 
 component RendererChoice inherits VerticalLayout {
@@ -515,6 +454,8 @@ export component SettingsSheet inherits Sheet {
                 RowGroup {
                     simple-password := LinkRow { title: @tr("Password and words"); clicked => { root.open(7); } }
                     RowLine { }
+                    if !Device.phone: simple-idle-lock := LinkRow { title: @tr("Lock automatically"); value: Settings.idle-lock == 0 ? @tr("Never") : @tr("{} min", Settings.idle-lock); clicked => { root.category = SettingsCategory.security; root.asked = true; } }
+                    if !Device.phone: RowLine { }
                     simple-copy := LinkRow { title: @tr("Save a copy"); detail: root.copy-note; clicked => { if !root.book-busy { root.open(28); } } }
                 }
                 RowGroup {
@@ -585,14 +526,18 @@ export component SettingsSheet inherits Sheet {
                                 Text { text: tile.label; overflow: elide; color: Theme.text; font-size: 12px; horizontal-alignment: center; }
                             }
                             TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
+                            RowKeys { pressed => { Theme.tint = t; Settings.save(); } }
                         }
                     }
                 }
                 if root.full && Settings.renderer-available: RendererChoice { }
                 if root.full || root.page == SimplePage.tiles: RowGroup {
                     caption: root.full ? @tr("Home tiles") : "";
-                    for id[i] in Settings.home-tiles: HorizontalLayout {
-                        height: 48px;
+                    // a phone has no tiles for people, the board and the exchange: they are in its bar
+                    for id[i] in Settings.home-tiles: tile-row := HorizontalLayout {
+                        private property <bool> idle: Device.phone && Math.abs(id) >= 2 && Math.abs(id) <= 4;
+                        height: self.idle ? 0px : 48px;
+                        visible: !self.idle;
                         spacing: 5px;
                         Rectangle {
                             width: 32px;
@@ -697,6 +642,7 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.check-access(); }
                     }
                 }
+                if !Device.phone: IdleLockChoice { }
                 if root.files-path != "" || root.guard-path != "": WalletPaths {
                     can-delete: true;
                     files-path: root.files-path;
@@ -944,6 +890,7 @@ export component SettingsSheet inherits Sheet {
                         Btn {
                             kind: primary;
                             size: L;
+                            wrap-label: true;
                             text: root.confirmation == 5 ? @tr("Remove comparison point") : @tr("Do not save the transfer file");
                             horizontal-stretch: 1;
                             clicked => {

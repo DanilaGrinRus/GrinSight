@@ -1,14 +1,12 @@
-import { Divider, Btn, BtnKind, BtnSize, Icon, Icons, IconBtn } from "parts.slint";
+import { Divider, Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, RowKeys } from "parts.slint";
 // Keep the same window dimensions and footer position throughout setup.
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Settings, Glaux } from "theme.slint";
+import { Theme, Settings, Glaux, Device } from "theme.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace, MarketText, MarketHeading, ModuleSettings } from "marketplace.slint";
 
 export global Welcome {
-    // set when a wallet has been created or restored: the next wallet opened shows it
-    in-out property <bool> armed;
     in-out property <bool> open;
     in-out property <int> step;
 }
@@ -103,6 +101,7 @@ component WelcomeSwitch inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
     TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    RowKeys { enabled: root.enabled; pressed => { root.toggled(!root.on); } }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -319,7 +318,7 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
                                 on: ConnectionCheck.allow-bridge-download;
                                 enabled: !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy;
-                                toggled(v) => { ConnectionCheck.allow-bridge-download = v; }
+                                toggled(v) => { ConnectionCheck.allow-bridge-download = v; Settings.save(); }
                             }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: @tr("Start with bridges where Tor is blocked");
@@ -480,18 +479,18 @@ export component WelcomeSheet inherits Rectangle {
                 Divider {}
                 // the footer stays in its place on every step
                 HorizontalLayout {
-                    padding-left: 24px;
-                    padding-right: 20px;
+                    padding-left: Device.phone ? 14px : 24px;
+                    padding-right: Device.phone ? 14px : 20px;
                     padding-top: 14px;
                     padding-bottom: 16px;
-                    spacing: 10px;
-                    if Welcome.step == 3: Btn { text: @tr("Skip"); kind: BtnKind.text; link-arrow: false; clicked => { Welcome.step += 1; } }
+                    spacing: Device.phone ? 6px : 10px;
+                    if Welcome.step == 3: Btn { text: @tr("Skip"); kind: BtnKind.text; inset: 4px; link-arrow: false; clicked => { Welcome.step += 1; } }
                     Rectangle { horizontal-stretch: 1; }
                     if Welcome.step > 0: Btn { text: @tr("Back"); clicked => { Welcome.step = max(0, Welcome.step - 1); } }
                     welcome-next := Btn {
                         text: Welcome.step < root.last ? @tr("Next") : @tr("Start");
                         kind: BtnKind.primary;
-                        min-width: 140px;
+                        min-width: Device.phone ? 0px : 140px;
                         clicked => { if Welcome.step < root.last { Welcome.step += 1; } else { Welcome.open = false; } }
                     }
                 }

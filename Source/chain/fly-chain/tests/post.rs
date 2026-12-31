@@ -243,7 +243,22 @@ fn a_sent_transaction_is_followed() -> TestResult {
         .is_some_and(|due| !outbox.tend(due, &peers).is_empty()));
     outbox.block(63, &[excess(&tx)?]);
     outbox.taken_back(None);
-    assert!(outbox.waiting(), "a turn below everything remembered");
+    assert!(outbox.is_empty(), "a turn below everything remembered: the wallet decides anew");
+    assert!(matches!(post(&mut outbox, t1), (Posted::Unknown, Some(Do::Send { .. }))), "and hands it over again");
+
+    // somebody else took its coin: forgotten, though the coin may come back
+    let inputs: Vec<[u8; 33]> = Vec::<grin_core::core::transaction::CommitWrapper>::from(tx.inputs()).iter().map(|i| i.commitment().0).collect();
+    outbox.spent(&[[9; 33]]);
+    assert!(!outbox.is_empty(), "another coin");
+    outbox.block(64, &[excess(&other)?]);
+    outbox.spent(&inputs);
+    assert!(outbox.is_empty() && outbox.tend(t1 + RESEND_EVERY * 40, &peers).is_empty(), "never sent again by itself");
+    // its own block takes its coins too: kept for a rollback
+    assert!(matches!(post(&mut outbox, t1), (Posted::Unknown, Some(Do::Send { .. }))));
+    outbox.block(65, &[excess(&tx)?]);
+    outbox.spent(&inputs);
+    outbox.taken_back(Some(64));
+    assert!(outbox.waiting());
 
     // seen before the stem's time: never sent again
     let mut outbox = Outbox::new(false);
@@ -506,6 +521,7 @@ fn room_is_made_by_what_can_no_longer_be_mined() -> TestResult {
     let (dead, mined) = (txs.get(3).checked()?, txs.get(4).checked()?);
     assert_eq!(held_back(dead, Some(&live)), None);
     source.mine_with(&[Source::spend_paid(44, FEE + 1_000), mined.clone()]);
+    let before = live;
     let live = live_at(&source)?;
     assert_eq!(held_back(dead, Some(&live)), Some(SPENT));
     assert_eq!(held_back(mined, Some(&live)), Some(fly_chain::send::HELD), "its own block took its input");
@@ -517,6 +533,19 @@ fn room_is_made_by_what_can_no_longer_be_mined() -> TestResult {
     assert!(watched.len() == MAX_SENT && watched.contains(&excess(one_more)?));
     assert!(!watched.contains(&excess(dead)?), "the one that cannot be mined made way");
     assert!(watched.contains(&excess(mined)?), "one that is in the chain did not");
+
+    // after a gap in the blocks the coins are looked at once, not the kernels
+    let mut outbox = Outbox::new(false);
+    let waits = txs.first().checked()?;
+    for tx in [dead, mined, waits] {
+        assert!(matches!(outbox.post(&bytes(tx)?, now, Some(&before), true), (Posted::Unknown, Some(Do::Send { .. }))));
+    }
+    outbox.settle(&live);
+    assert_eq!(outbox.watched().len(), 3, "without a gap the blocks say it");
+    outbox.taken_back(None);
+    outbox.settle(&live);
+    let watched: Vec<_> = outbox.watched().into_iter().map(|(excess, _)| excess).collect();
+    assert_eq!(watched, vec![excess(mined)?, excess(waits)?], "the one whose coin was taken is forgotten");
     Ok(())
 }
 

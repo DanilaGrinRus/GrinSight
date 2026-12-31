@@ -3,7 +3,6 @@ package org.grinsight.fly;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Instrumentation;
-import android.content.ClipData;
 import android.app.UiAutomation;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -31,10 +30,12 @@ public final class ExportCheck extends Instrumentation {
     private String stage = "start";
 
     private boolean cameraOnly;
+    private boolean copiesOnly;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         cameraOnly = args != null && "1".equals(args.getString("camera"));
+        copiesOnly = args != null && "1".equals(args.getString("copies"));
         start();
     }
 
@@ -50,6 +51,12 @@ public final class ExportCheck extends Instrumentation {
             ExportActivity first = (ExportActivity) startActivitySync(
                     new Intent(getTargetContext(), ExportActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitFor(() -> ExportActivity.front == first);
+            if (copiesOnly) {
+                checkCopies(first);
+                report.putString("export_check", "PASS copies: chosen folder, two copies, foreign file, folder gone, stopped");
+                finish(Activity.RESULT_OK, report);
+                return;
+            }
             if (cameraOnly) {
                 checkCamera(first);
                 report.putString("export_check", "PASS camera recreate, stale result, grant revoked");
@@ -139,6 +146,90 @@ public final class ExportCheck extends Instrumentation {
             report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName() + trace);
             finish(Activity.RESULT_CANCELED, report);
         }
+    }
+
+    /** The system's own window of folders, its grant kept, and copies carried by the service's half. */
+    private void checkCopies(ExportActivity activity) throws Exception {
+        String name = "GrinSight-copy-0a1b2c3d.gst";
+        Path folder = Files.createDirectories(files.resolve(CopyFolder.PRIVATE));
+        stage = "the wallet's half";
+        shell("mkdir -p /sdcard/Documents/GrinSightQA");
+        activity.begin = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/GrinSightQA");
+        CopyTree tree = new CopyTree(getTargetContext());
+        tree.start();
+        place(folder, name, "first");
+        stage = "the window of folders";
+        Files.write(files.resolve(CopyTree.ASK), name.getBytes(StandardCharsets.US_ASCII));
+        runOnMainSync(() -> activity.copies.ask());
+        long end = SystemClock.elapsedRealtime() + 45000;
+        while (CopyFolder.Note.read(folder, name) == null) {
+            require(SystemClock.elapsedRealtime() < end);
+            clickFolder(automation.getRootInActiveWindow());
+            SystemClock.sleep(500);
+        }
+        require(CopyFolder.Note.read(folder, name).label.equals("Documents/GrinSightQA"));
+        stage = "the first copy";
+        said(folder, name, "ok ");
+        require(shell("cat /sdcard/Documents/GrinSightQA/" + name).endsWith("first"));
+        stage = "the next copy";
+        place(folder, name, "second");
+        waitFor(() -> shellQuietly("cat /sdcard/Documents/GrinSightQA/" + name).endsWith("second"));
+        said(folder, name, "ok ");
+        require(shell("ls /sdcard/Documents/GrinSightQA").trim().equals(name));
+        stage = "a file of the owner in its place";
+        shell("rm /sdcard/Documents/GrinSightQA/" + name);
+        shell("cp /system/etc/hosts /sdcard/Documents/GrinSightQA/" + name);
+        place(folder, name, "third");
+        said(folder, name, "foreign");
+        require(shell("cat /sdcard/Documents/GrinSightQA/" + name).contains("localhost"));
+        stage = "the folder is gone";
+        shell("rm -r /sdcard/Documents/GrinSightQA");
+        place(folder, name, "fourth");
+        waitFor(() -> { String word = state(folder, name); return word.startsWith("gone ") || word.startsWith("failed "); });
+        stage = "stopped";
+        require(!resolver.getPersistedUriPermissions().isEmpty());
+        Files.delete(CopyFolder.Note.path(folder, name));
+        waitFor(() -> resolver.getPersistedUriPermissions().isEmpty());
+        tree.stop();
+        runOnMainSync(activity::finish);
+    }
+
+    private static void place(Path folder, String name, String inside) throws Exception {
+        String copy = "GrinSight-Move-1\2" + new String(new char[90]).replace('\0', '-') + inside;
+        Path next = Files.write(folder.resolve("next.part"), copy.getBytes(StandardCharsets.US_ASCII));
+        Files.move(next, folder.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static String state(Path folder, String name) {
+        try { return new String(Files.readAllBytes(folder.resolve(name + ".state")), StandardCharsets.US_ASCII); }
+        catch (java.io.IOException none) { return ""; }
+    }
+
+    private static void said(Path folder, String name, String word) { waitFor(() -> state(folder, name).startsWith(word)); }
+
+    private String shell(String command) throws Exception {
+        try (InputStream out = new android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))) {
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+            byte[] block = new byte[4096];
+            for (int n; (n = out.read(block)) > 0; ) all.write(block, 0, n);
+            return new String(all.toByteArray(), StandardCharsets.US_ASCII);
+        }
+    }
+
+    private String shellQuietly(String command) {
+        try { return shell(command); } catch (Exception failed) { return ""; }
+    }
+
+    /** "Use this folder", then "Allow" of the question after it. */
+    private static boolean clickFolder(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String label = String.valueOf(node.getText()).trim();
+        if (node.isClickable() && node.isEnabled() && ("android:id/button1".equals(node.getViewIdResourceName())
+                || "Use this folder".equalsIgnoreCase(label) || "Allow".equalsIgnoreCase(label))) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) if (clickFolder(node.getChild(i))) return true;
+        return false;
     }
 
     private void checkCamera(ExportActivity first) throws Exception {
@@ -244,88 +335,44 @@ public final class ExportCheck extends Instrumentation {
         return activity.document.getData();
     }
 
-    private void select(ExportActivity activity, String expected, Uri... documents) throws Exception {
-        selectFiles(activity, false, expected, documents);
-    }
-
-    private void selectFiles(ExportActivity activity, boolean bundle, String expected, Uri... documents) throws Exception {
-        // Reuse the actual grants from DocumentsUI. Intercept only the choice
-        // so that order, duplicates and cancellation are deterministic.
+    private void select(ExportActivity activity, String expected, Uri document) throws Exception {
+        // Reuse the actual grant from DocumentsUI. Intercept only the choice
+        // so that a cancellation is deterministic.
         activity.hold = true;
         int previous = activity.request;
         Path folder = Files.createTempDirectory(files, "qa-");
-        String request = (bundle ? "gs46-" : "m51-") + UUID.randomUUID().toString().substring(0, 8) + "pick";
+        String request = "gsz-" + UUID.randomUUID().toString().substring(0, 8) + "pick";
         Path staging = Files.move(folder, files.resolve(request));
         try {
-            submit(request, "pick", "application/x-grinsight-m51");
+            submit(request, "pick", "application/x-grinsight-point");
             waitFor(() -> activity.request != previous);
             require(activity.selectingPair);
             Intent result = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (documents.length > 0) {
-                ClipData clip = ClipData.newRawUri("qa", documents[0]);
-                for (int i = 1; i < documents.length; i++) clip.addItem(new ClipData.Item(documents[i]));
-                result.setClipData(clip);
-            }
+            if (document != null) result.setData(document);
             runOnMainSync(() -> activity.onActivityResult(activity.request,
-                    documents.length == 0 ? Activity.RESULT_CANCELED : Activity.RESULT_OK, result));
+                    document == null ? Activity.RESULT_CANCELED : Activity.RESULT_OK, result));
             expect(expected);
-            if ("selected".equals(expected)) {
-                require(read(request + "/point.gsz").equals("headers"));
-                require(read(request + "/point.gsk51").equals("history"));
-                if (bundle) {
-                    require(read(request + "/point.gskpoint").equals("kernels"));
-                    require(read(request + "/point.gsrpoint").equals("ranges"));
-                }
-            }
+            if ("selected".equals(expected)) require(read(request + "/point.gszkr").equals("point"));
         } finally {
-            Files.deleteIfExists(staging.resolve("point.gsz"));
-            Files.deleteIfExists(staging.resolve("point.gsk51"));
-            Files.deleteIfExists(staging.resolve("point.gskpoint"));
-            Files.deleteIfExists(staging.resolve("point.gsrpoint"));
+            Files.deleteIfExists(staging.resolve("point.gszkr"));
             Files.deleteIfExists(staging);
         }
     }
 
     private void checkPair(ExportActivity activity) throws Exception {
-        String stem = "GrinSight-Mainnet-4" + System.currentTimeMillis();
-        stage = "M51 real first save";
-        Uri m3 = saveReceipt(activity, stem + ".gsz", "headers", false);
+        String name = "GrinSight-Mainnet-4" + System.currentTimeMillis() + ".gszkr";
+        stage = "point cancelled save";
+        saveReceipt(activity, name, "point", true);
+        stage = "point save";
+        Uri point = saveReceipt(activity, name, "point", false);
         try {
-            stage = "M51 cancel second save";
-            saveReceipt(activity, stem + ".gsk51", "history", true);
-            verify(m3, "headers");
-            stage = "M51 repeat second save";
-            Uri m51 = saveReceipt(activity, stem + ".gsk51", "history", false);
-            try {
-                verify(m51, "history");
-                stage = "M51 cancelled selection";
-                select(activity, "cancelled");
-                stage = "M51 missing second file";
-                select(activity, "failed", m3);
-                stage = "M51 duplicate extension";
-                select(activity, "failed", m3, m3);
-                stage = "M51 reverse selection";
-                select(activity, "selected", m51, m3);
-                stage = "GSZKR full set requires four explicit grants";
-                selectFiles(activity, true, "failed", m51, m3);
-                Uri m5 = saveReceipt(activity, stem + ".gskpoint", "kernels", false);
-                try {
-                    Uri m6 = saveReceipt(activity, stem + ".gsrpoint", "ranges", false);
-                    try {
-                        selectFiles(activity, true, "failed", m3, m51, m5, m5);
-                        selectFiles(activity, false, "failed", m3, m5, m51, m6);
-                        selectFiles(activity, true, "selected", m6, m51, m3, m5);
-                    } finally {
-                        require(DocumentsContract.deleteDocument(resolver, m6));
-                    }
-                } finally {
-                    require(DocumentsContract.deleteDocument(resolver, m5));
-                }
-            } finally {
-                require(DocumentsContract.deleteDocument(resolver, m51));
-            }
+            verify(point, "point");
+            stage = "point cancelled selection";
+            select(activity, "cancelled", null);
+            stage = "point selection";
+            select(activity, "selected", point);
         } finally {
-            require(DocumentsContract.deleteDocument(resolver, m3));
+            require(DocumentsContract.deleteDocument(resolver, point));
         }
     }
 

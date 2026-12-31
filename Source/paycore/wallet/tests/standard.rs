@@ -1,7 +1,6 @@
-//! Step 2 of the move to the standard keys: once the counter of `m/0/0/n` is
-//! known, every new output takes the next standard path, the one grin-wallet
-//! would find with the same words. Until then (journals of 0.5.2B, a restore
-//! whose search is not over) outputs keep coming from the random branch.
+//! ADR-075: every new output takes a standard key `m/0/0/n` drawn at random,
+//! which grin-wallet finds with the same words. The counter of the standard
+//! keys stays: it tells whether another wallet of these words counts them.
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestResult};
@@ -12,7 +11,7 @@ mod signing;
 use chain::{create, id, kc, net, open, parse, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
-use fly_paycore_keys::ledger::{legacy_after_search, LEGACY_RESERVED};
+use fly_paycore_keys::ledger::legacy_after_search;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan::rewind;
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
@@ -49,6 +48,14 @@ fn std_path(index: u32) -> KeyPath {
     KeyPath::Legacy { account: 0, index }
 }
 
+/// One output, on a standard key that was drawn.
+fn drawn(tx: &[u8], seed: u8) -> TestResult<KeyPath> {
+    let found = paths(tx, seed)?;
+    let [path] = found.as_slice() else { return Err(format!("{found:?}")).checked() };
+    assert!(path.is_drawn() && !path.is_automatic(), "{path:?}");
+    Ok(*path)
+}
+
 fn pair(sa: &Sim, sb: &Sim) -> TestResult<(C, C, Chain)> {
     net();
     let mut a = create(sa, 1)?;
@@ -60,63 +67,46 @@ fn pair(sa: &Sim, sb: &Sim) -> TestResult<(C, C, Chain)> {
     Ok((a, b, chain))
 }
 
-/// Without a known counter new outputs come from the random branch (as in
-/// 0.5.2B); once it is known, every way of making an output takes the next
-/// `m/0/0/n`: change of a send, a received payment, an issued invoice,
-/// change of a paid invoice, change of a late-locked send. The counter goes
-/// on after reopening and after a snapshot, and the journal replays to the
-/// same state.
+/// Every way of making an output takes a drawn standard key, a new one each
+/// time: change of a send, a received payment, an issued invoice, change of a
+/// paid invoice, change of a late-locked send. No counter is needed for it, and
+/// none moves. The journal replays to the same state.
 #[test]
-fn new_outputs_take_the_standard_keys_once_the_counter_is_known() -> TestResult {
+fn every_new_output_takes_a_drawn_standard_key() -> TestResult {
     let (sa, sb) = (Sim::new(), Sim::new());
     let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
-
-    // no counter: branch paths, as before
     assert_eq!(a.branches().legacy_next(), None);
-    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    let s2 = b.receive_draft(&p.s1, None).checked()?;
-    let fin = a.send_finalize(&p.op, &s2).checked()?;
-    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    assert!(matches!(paths(&fin.tx, 1)?.as_slice(), [KeyPath::Branch { .. }]));
-    assert!(matches!(paths(&fin.tx, 2)?.as_slice(), [KeyPath::Branch { .. }]));
-    let branch_next = a.branches().next_index();
-
-    a.standard_keys_from(0).checked()?;
     b.standard_keys_from(0).checked()?;
-    assert_eq!(a.branches().legacy_next(), Some(0));
+    let mut seen = vec![];
 
-    // an ordinary send: the change for a, the payment for b
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(0)]);
-    assert_eq!(paths(&fin.tx, 2)?, [std_path(0)]);
+    seen.push(drawn(&fin.tx, 1)?);
+    seen.push(drawn(&fin.tx, 2)?);
 
-    // an invoice of b, paid by a
     let (sid, i1) = b.invoice_issue(GRIN / 2, None).checked()?;
     let tip = a.tip();
     let (_, i2) = a.invoice_pay_agreed_if_current(&i1, GRIN / 2, u64::MAX, tip, || true).checked()?;
     let inv = b.invoice_finalize(&sid, &i2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &inv.tx)?;
-    assert_eq!(paths(&inv.tx, 1)?, [std_path(1)]);
-    assert_eq!(paths(&inv.tx, 2)?, [std_path(1)]);
+    seen.push(drawn(&inv.tx, 1)?);
+    seen.push(drawn(&inv.tx, 2)?);
 
-    // a late-locked send: its path is handed out when it is armed
     let p = a.send_prepare_late(GRIN / 4, 0, None).checked()?;
-    assert_eq!(a.branches().legacy_next(), Some(2), "nothing is handed out before arming");
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(2)]);
-    assert_eq!(paths(&fin.tx, 2)?, [std_path(2)]);
-
-    assert_eq!(a.branches().legacy_next(), Some(3));
-    assert_eq!(b.branches().legacy_next(), Some(3));
-    assert_eq!(a.branches().next_index(), branch_next, "the branch is no longer used");
-    // the outputs on standard paths are the wallet's own, spendable
-    assert_eq!(b.balance().spendable, 2 * GRIN + GRIN + GRIN + GRIN / 2 + GRIN / 4);
+    seen.push(drawn(&fin.tx, 1)?);
+    seen.push(drawn(&fin.tx, 2)?);
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 6, "no key twice");
+    assert_eq!((a.branches().legacy_next(), b.branches().legacy_next()), (None, Some(0)), "no counter moved");
+    assert!(!b.standard_keys_used_elsewhere());
+    assert_eq!(b.balance().spendable, 2 * GRIN + GRIN + GRIN / 2 + GRIN / 4);
 
     // reopening, the snapshot, replay
     let before = (a.balance(), a.unspent(), a.branches().clone());
@@ -125,7 +115,7 @@ fn new_outputs_take_the_standard_keys_once_the_counter_is_known() -> TestResult 
     assert_eq!((a.balance(), a.unspent(), a.branches().clone()), before);
     a.checkpoint(None).checked()?;
     drop(a);
-    let (mut a, _) = open(&sa, 1)?;
+    let (a, _) = open(&sa, 1)?;
     assert_eq!((a.balance(), a.unspent(), a.branches().clone()), before);
     let replay = {
         let c = Sim::new();
@@ -134,94 +124,54 @@ fn new_outputs_take_the_standard_keys_once_the_counter_is_known() -> TestResult 
         C::replay_state(c.dir(), c.guard(), &root(), id()).checked()?
     };
     assert!(replay == a.state_bytes().checked()?, "replay and the open wallet differ");
-
-    // a lower value never takes the counter back
-    a.standard_keys_from(1).checked()?;
-    let p = a.send_prepare(GRIN / 8, 0, None, false).checked()?;
-    let s2 = b.receive_draft(&p.s1, None).checked()?;
-    let fin = a.send_finalize(&p.op, &s2).checked()?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(3)]);
     Ok(())
 }
 
-/// A journal restored from an older copy forgets the counter with the new
-/// branch: outputs come from that branch until the counter is raised past
-/// what the search found, with the margin for keys handed out before.
+/// Another wallet of the same words is noticed by its drawn keys as well: they
+/// are in no record here. The wallet's own payments are not mistaken for it.
 #[test]
-fn a_restore_forgets_the_counter_until_it_is_raised_again() -> TestResult {
+fn a_second_wallet_of_the_same_words_is_noticed() -> TestResult {
     let (sa, sb) = (Sim::new(), Sim::new());
     let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
-    a.standard_keys_from(0).checked()?;
-    b.standard_keys_from(0).checked()?;
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(0)]);
-    let image = sa.disk_image();
-    // handed out after the copy: index 1, in a payment not yet in a block
-    let lost = a.send_prepare(GRIN / 2, 0, None, false).checked()?;
-    assert_eq!(a.branches().legacy_next(), Some(2));
-    drop(a);
-    sa.restore_disk(&image);
-    let (mut a, report) = open(&sa, 1)?;
-    assert!(report.recovered);
-    assert_eq!(a.branches().legacy_next(), None);
-    chain.empty(&mut [&mut a, &mut b], 1)?;
-
-    // the counter is unknown: a branch path, never m/0/0/1 again
-    let p = a.send_prepare(GRIN / 4, 0, None, false).checked()?;
-    let s2 = b.receive_draft(&p.s1, None).checked()?;
-    let fin = a.send_finalize(&p.op, &s2).checked()?;
-    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    assert!(matches!(paths(&fin.tx, 1)?.as_slice(), [KeyPath::Branch { .. }]));
-    let _ = lost;
-
-    // the search found m/0/0/0 at most: on from 0 + 1 + margin
-    a.standard_keys_from(legacy_after_search(Some(0))).checked()?;
-    let p = a.send_prepare(GRIN / 8, 0, None, false).checked()?;
-    let s2 = b.receive_draft(&p.s1, None).checked()?;
-    let fin = a.send_finalize(&p.op, &s2).checked()?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(0)))]);
+    // money received unattended has no record, and that is as it should be
+    let automatic = KeyPath::Legacy { account: 0, index: 0x1234_5678 };
+    assert!(automatic.is_automatic());
+    chain.fund_on(&mut [&mut a], 1, &[GRIN], &[automatic])?;
+    assert!(!a.standard_keys_used_elsewhere() && !b.standard_keys_used_elsewhere());
+    let other = KeyPath::standard_random(0).map_err(|e| format!("{e:?}")).checked()?;
+    chain.fund_on(&mut [&mut a], 1, &[GRIN], &[other])?;
+    assert!(a.standard_keys_used_elsewhere());
     Ok(())
 }
 
-/// COIN-1: after a recovery the counter starts past what the chain shows,
-/// and a key promised from there in a payment still in no block is known only
-/// to the wallet's own records. A second recovery must go past that key too.
+/// Two wallets of the same words, and one made again from an older copy, never
+/// give out the same key: the numbers do not depend on what they remember.
 #[test]
-fn a_second_recovery_does_not_hand_out_recorded_keys_again() -> TestResult {
+fn wallets_of_the_same_words_do_not_meet_on_a_key() -> TestResult {
     let (sa, sb) = (Sim::new(), Sim::new());
-    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
     a.standard_keys_from(0).checked()?;
-    let recover = |mut a: C, image: &fly_paycore_store::sim::DiskImage| -> TestResult<C> {
-        // something the copy does not know: the guard sees the rollback
-        a.invoice_issue(GRIN / 16, None).checked()?;
+    let image = sa.disk_image();
+    let mut seen = vec![];
+    for round in 0..4 {
+        let p = a.send_prepare(GRIN / 2, 0, None, false).checked()?;
+        let s2 = b.receive_draft(&p.s1, None).checked()?;
+        let fin = a.send_finalize(&p.op, &s2).checked()?;
+        seen.push(drawn(&fin.tx, 1)?);
         drop(a);
-        sa.restore_disk(image);
-        let (a, report) = open(&sa, 1)?;
-        assert!(report.recovered);
-        assert_eq!(a.branches().legacy_next(), None);
-        Ok(a)
-    };
-    let image = sa.disk_image();
-    let mut a = recover(a, &image)?;
-    chain.empty(&mut [&mut a, &mut b], 1)?;
-    assert!(a.standard_keys_settle().checked()?);
-    let first = legacy_after_search(None);
-    assert_eq!(a.branches().legacy_next(), Some(first));
-
-    // an invoice and the change of a payment, both in no block; both given up
-    let (invoice, _) = a.invoice_issue(GRIN, None).checked()?;
-    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    a.draft_abandon(&invoice).checked()?;
-    a.send_cancel(&p.op).checked()?;
-    assert_eq!(a.branches().legacy_next(), Some(first + 2));
-    let image = sa.disk_image();
-    let mut a = recover(a, &image)?;
-    chain.empty(&mut [&mut a, &mut b], 1)?;
-    assert!(a.standard_keys_settle().checked()?);
-    assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(first + 1))));
+        // the copy knows nothing of the payment just made
+        sa.restore_disk(&image);
+        let (again, report) = open(&sa, 1)?;
+        assert!(report.recovered, "round {round}");
+        a = again;
+    }
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 4);
     Ok(())
 }
 
@@ -235,36 +185,6 @@ fn the_counter_waits_for_the_search() -> TestResult {
     assert!(matches!(a.standard_keys_from(0), Err(CoreError::Refused(_))));
     assert_eq!(a.journal_tail(), tail, "a refusal writes nothing");
     assert_eq!(a.branches().legacy_next(), None);
-    Ok(())
-}
-
-/// The last standard key is m/0/0/65535; after it new outputs take the
-/// random branch, so the wallet can still receive, invoice and pay.
-#[test]
-fn used_up_standard_keys_give_way_to_the_branch() -> TestResult {
-    let (sa, sb) = (Sim::new(), Sim::new());
-    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
-    assert!(matches!(b.standard_keys_from(LEGACY_RESERVED + 1), Err(CoreError::Refused(_))));
-    b.standard_keys_from(LEGACY_RESERVED - 1).checked()?;
-    let branch_next = b.branches().next_index();
-    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    b.receive_draft(&p.s1, None).checked()?;
-    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
-    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    assert_eq!(b.branches().next_index(), branch_next, "the last standard key left the branch alone");
-    b.receive_draft(&p.s1, None).checked()?;
-    b.invoice_issue(GRIN, None).checked()?;
-    assert_eq!(b.branches().next_index(), branch_next + 2, "one branch key for each output");
-    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED), "the counter stays at its end");
-    a.standard_keys_from(LEGACY_RESERVED).checked()?;
-    let own = a.branches().next_index();
-    a.send_prepare(GRIN, 0, None, false).checked()?;
-    assert_eq!(a.branches().next_index(), own + 1, "so does the change of a payment");
-    // the journal replays the same way
-    drop(b);
-    let (b, _) = open(&sb, 2)?;
-    assert_eq!(b.branches().next_index(), branch_next + 2);
-    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
     Ok(())
 }
 
@@ -311,14 +231,14 @@ fn standard_keys_used_elsewhere_move_the_counter() -> TestResult {
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    assert_eq!(a.branches().legacy_next(), Some(1), "its own change moves nothing");
+    assert_eq!(a.branches().legacy_next(), Some(0), "its own change moves nothing");
     // another device with the same words used m/0/0/1 and m/0/0/5
     chain.fund_on(&mut [&mut a], 1, &[GRIN, GRIN], &[std_path(1), std_path(5)])?;
     assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(5))));
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(5)))]);
+    drawn(&fin.tx, 1)?;
     Ok(())
 }
 
@@ -372,7 +292,7 @@ fn outputs_seen_only_by_grinsight_are_spent_first() -> TestResult {
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
-    // the change came back on m/0/0/0; the stateless 3 goes before the standard ones
+    // the change came back on a standard key; the stateless 3 goes before the standard ones
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
     let held: Vec<(u64, Option<bool>)> = a.outputs().into_iter().filter(|o| o.reserved).map(|o| (o.value, o.main_account)).collect();
     assert_eq!(held, [(3 * GRIN, Some(false))]);
@@ -428,15 +348,14 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     let first = legacy_after_search(None);
     assert_eq!(c.branches().legacy_next(), Some(first), "the counter starts below, with the margin alone");
 
-    // collected into one: the wallet pays itself, the new output is a standard key from `first` on
+    // collected into one: the wallet pays itself, the new output is on a drawn standard key
     let (p, amount, fee, count) = c.collect_prepare(None, false, 100).checked()?;
     assert_eq!((count, amount + fee), (2, 15 * GRIN));
     let s2 = c.receive_draft(&p.s1, None).checked()?;
     let fin = c.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut c], &fin.tx)?;
     chain.empty(&mut [&mut c], MATURITY)?;
-    let made = paths(&fin.tx, 1)?;
-    assert!(matches!(made.as_slice(), [KeyPath::Legacy { account: 0, index }] if (first..LEGACY_RESERVED).contains(index)), "{made:?}");
+    drawn(&fin.tx, 1)?;
     let next = c.branches().legacy_next();
     assert_eq!(c.balance().spendable, amount);
 
@@ -453,7 +372,7 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     let p = c.send_prepare(GRIN, 0, None, false).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = c.send_finalize(&p.op, &s2).checked()?;
-    assert_eq!(paths(&fin.tx, 1)?, [std_path(next.checked()?)]);
+    drawn(&fin.tx, 1)?;
 
     // low and high keys together: the counter goes past the low one only
     let mixed = Sim::new();
@@ -462,5 +381,118 @@ fn standard_keys_far_above_the_ceiling_do_not_use_up_the_counter() -> TestResult
     chain_d.fund_on(&mut [&mut d], 1, &[GRIN, GRIN], &[std_path(7), std_path(27_231_054)])?;
     assert!(d.standard_keys_settle().checked()?);
     assert_eq!(d.branches().legacy_next(), Some(legacy_after_search(Some(7))));
+    Ok(())
+}
+
+/// Replies without a record take their numbers from blocks written down first:
+/// none comes twice, also after a restart, and without the record there is no reply.
+#[test]
+fn unrecorded_replies_never_take_a_number_twice() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
+    b.set_auto_receive(true, true).checked()?;
+    let s1 = a.send_prepare(GRIN, 0, None, false).checked()?.s1;
+    let mut seen = vec![];
+    for opening in 1..=3u64 {
+        // as a write cut short by a power loss leaves it
+        if let Some(mut file) = sb.file("automatic-keys") {
+            file.extend_from_slice(&[1, 2, 3]);
+            sb.set_file("automatic-keys", &file);
+        }
+        for _ in 0..3 { seen.push(b.receive_stateless_with_output(&s1, 0).checked()?.1); }
+        assert_eq!(sb.file("automatic-keys").checked()?.len() as u64, 8 * opening, "a block for each opening");
+        drop(b);
+        b = open(&sb, 2)?.0;
+    }
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 9);
+    sb.set_fault(Some(Fault::Fail(sb.ops())));
+    assert!(matches!(b.receive_stateless_with_output(&s1, 0), Err(CoreError::Refused(_))));
+    sb.set_fault(None);
+    assert!(b.receive_stateless_with_output(&s1, 0).is_ok());
+    Ok(())
+}
+
+/// A coin that was spent and appears again with the same key and amount can be
+/// taken by the old transaction. The wallet says so, spends it first, and a
+/// reorganisation takes the word back.
+#[test]
+fn a_spent_coin_that_comes_back_is_told_and_spent_first() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    let key = KeyPath::Legacy { account: 0, index: 0x1234_5678 };
+    let coin = *chain.fund_on(&mut [&mut a, &mut b], 1, &[GRIN], &[key])?.first().checked()?;
+    chain.empty(&mut [&mut a, &mut b], MATURITY)?;
+    let mut spend = Advance { inputs: vec![coin], ..Advance::default() };
+    chain.block(&mut spend)?;
+    for w in [&mut a, &mut b] { w.chain_advance(&spend).checked()?; }
+    assert!(!a.coin_returned());
+    let before = a.tip_height().checked()?;
+    chain.fund_on(&mut [&mut a, &mut b], 1, &[GRIN], &[key])?;
+    assert!(a.coin_returned() && !b.coin_returned());
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    assert!(a.coin_returned(), "kept in the journal");
+    a.checkpoint(None).checked()?;
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    assert!(a.coin_returned(), "and in its snapshot");
+    // larger coins are there, this one goes first
+    let p = a.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    let spent = chain.advance_of(&fin.tx)?;
+    assert!(spent.inputs.contains(&coin));
+    a.chain_advance(&spent).checked()?;
+    assert!(!a.coin_returned());
+    let copy = a.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
+    a.chain_rollback(before).checked()?;
+    assert!(!a.coin_returned());
+    // A wallet made from a copy knows it as well.
+    assert!(copy.spent_before.iter().any(|c| c.commit == grin_util::ToHex::to_hex(&coin.0.to_vec())));
+    let sc = Sim::new();
+    let mut c = create(&sc, 1)?;
+    c.transfer_restore(&copy).checked()?;
+    drop(c);
+    let (mut c, _) = open(&sc, 1)?;
+    assert!(c.outputs().is_empty() && c.unrecorded_outputs().is_empty() && !c.coin_returned());
+    c.chain_reanchor(chain.height, [0xAA; 32]).checked()?;
+    // Begun anew at another block the wallet shows nothing of it, and still
+    // knows it when it comes back.
+    let shown = a.outputs().len();
+    a.chain_reanchor(chain.height, [0xAA; 32]).checked()?;
+    assert!(shown > 0 && a.outputs().is_empty() && a.unrecorded_outputs().is_empty() && !a.coin_returned());
+    drop(a);
+    let (mut a, _) = open(&sa, 1)?;
+    chain.fund_on(&mut [&mut a, &mut c], 1, &[GRIN], &[key])?;
+    assert!(a.coin_returned() && c.coin_returned());
+    Ok(())
+}
+
+/// A copy of the wallet carries the blocks taken for unrecorded replies, and a
+/// wallet made from it does not take them again.
+#[test]
+fn a_transfer_carries_the_numbers_of_unrecorded_replies() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, _chain) = pair(&sa, &sb)?;
+    assert!(b.transfer_snapshot(|_| None, std::iter::empty()).checked()?.automatic_blocks.is_empty());
+    b.set_auto_receive(true, true).checked()?;
+    let s1 = a.send_prepare(GRIN, 0, None, false).checked()?.s1;
+    b.receive_stateless_with_output(&s1, 0).checked()?;
+    let copy = b.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
+    assert_eq!(copy.automatic_blocks.len(), 1);
+    let sc = Sim::new();
+    let mut c = create(&sc, 2)?;
+    c.transfer_restore(&copy).checked()?;
+    assert_eq!(sc.file("automatic-keys"), sb.file("automatic-keys"));
+    c.set_auto_receive(true, true).checked()?;
+    c.receive_stateless_with_output(&s1, 0).checked()?;
+    assert_eq!(c.transfer_snapshot(|_| None, std::iter::empty()).checked()?.automatic_blocks.len(), 2);
+    // a disk that does not take them stops the restore
+    let sd = Sim::new();
+    let mut d = create(&sd, 2)?;
+    sd.set_fault(Some(Fault::Fail(sd.ops())));
+    assert!(d.transfer_restore(&copy).is_err());
     Ok(())
 }

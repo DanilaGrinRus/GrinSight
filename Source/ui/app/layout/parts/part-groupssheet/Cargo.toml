@@ -17,6 +17,7 @@ fly-ui-part-bear = { path = "../part-bear" }
 fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
 fly-ui-part-placepicker = { path = "../part-placepicker" }
 fly-ui-part-planescene = { path = "../part-planescene" }
+fly-ui-part-rowkeys = { path = "../part-rowkeys" }
 fly-ui-part-sendscene = { path = "../part-sendscene" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-textbox = { path = "../part-textbox" }

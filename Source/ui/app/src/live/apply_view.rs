@@ -8,6 +8,8 @@ mod people;
 mod signing;
 mod standing;
 mod waiting;
+
+pub(crate) use feed::publish;
 pub(super) use self::waiting::sent_words;
 
 pub(crate) use self::host_notes::take_notes;
@@ -74,8 +76,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
     if !view.contacts_known {
-        (view.contacts, view.links, view.reach) =
-            with(|f| (f.contacts.clone(), f.links.clone(), f.reach.clone()));
+        (view.contacts, view.links, view.reach, view.levels, view.automatic) =
+            with(|f| (f.contacts.clone(), f.links.clone(), f.reach.clone(), f.levels.clone(), f.automatic.clone()));
     }
     with(|f| HistoryCache::update(&mut f.history_cache, &mut view));
     app.set_history_stale(!view.history_loaded);
@@ -93,6 +95,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     }
     if let Some(short) = view.short_password {
         app.set_short_password(short);
+    }
+    if let Some(due) = view.words_due {
+        words_first::apply(app, due);
     }
     glaux::show(app, view.glaux.as_ref());
     tor_step(app, &view);

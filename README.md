@@ -1,17 +1,17 @@
-<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a> · <a href="https://x.com/GrinSightWallet">X</a> · <a href="https://www.youtube.com/@GSWMC">YouTube</a></p>
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
-# GrinSight 0.6.6
+# GrinSight 0.6.7
 
 A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your address, pay a contact or exchange payment messages manually. You can use the wallet without installing a separate full node.
 
-[Download 0.6.6](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [Check your download](Documents/VERIFY_EN.md) · [All documents](Documents/README.md)
+[Download 0.6.7](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [Check your download](Documents/VERIFY_EN.md) · [All documents](Documents/README.md)
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="site/shot-phone-en.png">
-    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.6.6 showing a balance, a payment request and recent transactions on Testnet">
+    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.6.7 showing a balance, a payment request and recent transactions on Testnet">
   </picture>
 </p>
 <p align="center">
@@ -28,38 +28,37 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 | Restore a wallet | [Restoring and finding old coins](Documents/HOW_IT_WORKS_EN.md#recovery). Check the profile and network, then wait for the scan to finish. |
 | Receive GRIN or check a payment | [Three ways to pay and what each status means](Documents/HOW_IT_WORKS_EN.md#payments). If the connection dropped, check the existing payment before paying again. |
 | Understand your balance | [An example with two payments](Documents/PROOFS_EN.md). Learn what ZeroRisk proves, why peers are needed and how the wallet finds your coins. |
-| Compare versions | [New in 0.6.6](Documents/RELEASE-0.6.6.md#en) · [New in 0.6.5T](Documents/RELEASE-0.6.5T.md#en) · [New in 0.6.5](Documents/RELEASE-0.6.5.md#en) · [New in 0.6.4](Documents/RELEASE-0.6.4.md#en) · [Fixes in 0.6.3](Documents/RELEASE-0.6.3.md#en) · [Changes since 0.5.6](Documents/RELEASE-0.6.2.md#en) · [Changelog and commits](CHANGELOG.md) |
+| Compare versions | [New in 0.6.7](Documents/RELEASE-0.6.7.md#en) · [New in 0.6.6](Documents/RELEASE-0.6.6.md#en) · [New in 0.6.5T](Documents/RELEASE-0.6.5T.md#en) · [New in 0.6.5](Documents/RELEASE-0.6.5.md#en) · [New in 0.6.4](Documents/RELEASE-0.6.4.md#en) · [Fixes in 0.6.3](Documents/RELEASE-0.6.3.md#en) · [Changes since 0.5.6](Documents/RELEASE-0.6.2.md#en) · [Changelog and commits](CHANGELOG.md) |
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-windows-x64-portable.exe) |
-| macOS 26, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-macos-arm64.dmg) |
-| macOS 26, Intel | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-macos-x64.dmg) |
-| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-x86_64.tar.gz) |
-| Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-linux-compat-x86_64.tar.gz) |
-| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/GrinSight-0.6.6-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-portable.exe) |
+| macOS: Apple silicon 26+, Intel 15+ | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-macos-universal.dmg) |
+| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.tar.gz) |
+| Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.tar.gz) |
+| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-android-arm64.apk) |
 
-The Mac needs macOS 26. For Apple silicon with macOS 14–15 and Intel with macOS 11–15, [version 0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains.
+A Mac with Apple silicon needs macOS 26, one with Intel macOS 15 or later. For Apple silicon with macOS 14–15 and Intel with macOS 11–14, [version 0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains.
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.6) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.6/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.6.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip)
 
-**Updating?** Keep your recovery words and the backups you need. Install the new version over the old one. Windows portable looks for a `data` folder next to the program. In-app updates are disabled in this release.
+**Updating?** Keep your recovery words and the backups you need. Install the new version over the old one. Windows portable looks for a `data` folder next to the program. From 0.6.7 on, the wallet can download a new version and check its signature when you press “Download the update”; you install it yourself. On Android it gives a link.
 
-**Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.6.6 alone does not upgrade your cards. A profile restored from a transfer file with earlier payments can no longer be opened in 0.5.6. Once you confirm the switch, version 0.5.5 can no longer open that profile.
+**Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.6.7 alone does not upgrade your cards. A profile restored from a transfer file with earlier payments can no longer be opened in 0.5.6. Once you confirm the switch, version 0.5.5 can no longer open that profile.
 
 The Windows and macOS packages have no publisher certificate. [Check your download](Documents/VERIFY_EN.md) explains how to verify the signature on the list and compare the checksum for your file.
 
 ## What the wallet verifies
 
-The bundled Mainnet checkpoint covers block **4,149,868**. The wallet verifies header and kernel history. The range proof applies to the state at that block when the branch and verification mode match. The wallet then checks newer blocks and finds your coins locally.
+The bundled Mainnet point proves the history up to its block: headers, kernels, unspent outputs and their balance. The wallet checks the headers by itself and uses the point only when its block is on the best chain it has checked. It then checks newer blocks and finds your coins locally.
 
 [Plain-language explanation](Documents/PROOFS_EN.md) · [Math and trust assumptions](Documents/MATHEMATICS_EN.md) · [Run the verifier](Documents/VERIFY_EN.md#point)
 
 ## Release checks
 
-[Checks and release limitations](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
+[Checks and limits of 0.6.7](Documents/RELEASE-0.6.7.md#en) · [Code review, RISC Zero and dependencies](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
 ## Code map
 
@@ -86,4 +85,4 @@ The programs that produce and check the chain history proofs live in a repositor
 
 ## License
 
-GrinSight's own code is available under [MIT](LICENSE). The guides and diagrams use [CC BY 4.0](LICENSE-DOCS.md). Credit DanilaBear as the author. [Third-party components](NOTICE.md) keep their own licences. Packages that include Slint are distributed as a whole under GPL version 3. [Source for 0.6.6](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.6).
+GrinSight's own code is available under [MIT](LICENSE). The guides and diagrams use [CC BY 4.0](LICENSE-DOCS.md). Credit DanilaBear as the author. [Third-party components](NOTICE.md) keep their own licences. Packages that include Slint are distributed as a whole under GPL version 3. [Source for 0.6.7](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.7).

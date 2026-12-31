@@ -9,10 +9,11 @@
 )]
 
 use fly_chain_headers::chain::redirected;
+use fly_chain_tips::ask::release::assets::AssetError;
 use fly_update::{
-    self as signing, Asset, VerifiedAsset, MANIFEST_FILENAME as SUMS, MAX_SIGNATURE_BYTES,
-    MAX_SUMS_BYTES, SIGNATURE_FILENAME as SIGNATURE,
+    self as signing, Asset, VerifiedAsset, MAX_SIGNATURE_BYTES, MAX_SUMS_BYTES,
 };
+pub(super) use fly_update::{MANIFEST_FILENAME as SUMS, SIGNATURE_FILENAME as SIGNATURE};
 use std::{
     fs::{self, File, Metadata},
     io::{self, Read},
@@ -20,9 +21,17 @@ use std::{
     process::ExitCode,
 };
 
-#[derive(Debug, Clone, Copy)]
-enum Problem {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Problem {
     Unavailable,
+    /// The release has no signed list of its own, or not the files it names.
+    Unsigned,
+    Refused,
+    Network,
+    Redirect,
+    Interrupted,
+    Cancelled,
+    Busy,
     Version,
     Signature,
     Asset,
@@ -33,11 +42,18 @@ enum Problem {
     Hash,
 }
 
-type Result<T> = std::result::Result<T, Problem>;
+pub(super) type Result<T> = std::result::Result<T, Problem>;
 impl Problem {
-    fn code(self) -> &'static str {
+    pub(super) fn code(self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
+            Self::Unsigned => "unsigned",
+            Self::Refused => "refused",
+            Self::Network => "network",
+            Self::Redirect => "redirect",
+            Self::Interrupted => "interrupted",
+            Self::Cancelled => "cancelled",
+            Self::Busy => "busy",
             Self::Version => "version",
             Self::Signature => "signature",
             Self::Asset => "asset",
@@ -49,6 +65,21 @@ impl Problem {
     }
 }
 
+impl From<AssetError> for Problem {
+    fn from(err: AssetError) -> Self {
+        match err {
+            // asked for only after a signed list has named it
+            AssetError::Missing => Self::Unsigned,
+            AssetError::Network | AssetError::Response => Self::Network,
+            AssetError::Redirect => Self::Redirect,
+            AssetError::Size => Self::Size,
+            AssetError::Interrupted => Self::Interrupted,
+            AssetError::Cancelled => Self::Cancelled,
+            AssetError::Storage => Self::Storage,
+        }
+    }
+}
+
 impl From<signing::Error> for Problem {
     fn from(err: signing::Error) -> Self {
         match err {
@@ -56,6 +87,7 @@ impl From<signing::Error> for Problem {
             signing::Error::Version | signing::Error::NotNewer => Self::Version,
             signing::Error::Manifest | signing::Error::Signature => Self::Signature,
             signing::Error::AssetMissing => Self::Asset,
+            signing::Error::OtherRelease => Self::Unsigned,
             signing::Error::OtherMachine => Self::OtherMachine,
             signing::Error::AssetSize => Self::Size,
             signing::Error::Hash => Self::Hash,
@@ -64,11 +96,11 @@ impl From<signing::Error> for Problem {
     }
 }
 
-fn storage<T>(result: io::Result<T>) -> Result<T> {
+pub(super) fn storage<T>(result: io::Result<T>) -> Result<T> {
     result.map_err(|_| Problem::Storage)
 }
 
-fn regular(path: &Path) -> Result<Option<Metadata>> {
+pub(super) fn regular(path: &Path) -> Result<Option<Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() && !redirected(&meta) => Ok(Some(meta)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),

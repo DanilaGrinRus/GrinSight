@@ -10,12 +10,15 @@ mod display;
 mod legacy;
 #[path = "rpc_mail.rs"]
 mod mail;
+#[cfg(test)]
+pub(super) use mail::only_the_address_is_new;
+pub(crate) use mail::{add_the_address, by_itself, tell_the_address, NOT_ONLY_THE_ADDRESS};
 #[path = "rpc_routes.rs"]
 mod routes;
 #[path = "rpc_saved.rs"]
 mod saved;
 use super::*;
-use crate::{bad_params, fail, glaux_transport::GlauxIdentity, Host, HostFail, OpenWallet, Secret};
+use crate::{bad_params, fail, Host, HostFail, OpenWallet, Secret};
 use bech32::{FromBase32, ToBase32, Variant};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -42,14 +45,15 @@ struct Preview {
 #[serde(deny_unknown_fields)]
 struct AcceptQr {
     link: String,
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     confirm_mutual: bool,
     confirm_upgrade: bool,
     #[serde(default)]
     merge_token: String,
 }
 
-fn recipient(text: &str) -> Result<Key> {
+pub(super) fn recipient(text: &str) -> Result<Key> {
     let (hrp, words, variant) = bech32::decode(text).map_err(|_| "GlauxMail recipient")?;
     if hrp != "age" || variant != Variant::Bech32 {
         return Err("GlauxMail recipient format");
@@ -75,11 +79,11 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
     super::slot::change(
         host,
         wallet,
-        &p.password,
+        p.password.as_ref(),
         p.confirm_upgrade,
-        move |_, draft, s, bridge| {
+        move |keys, draft, bridge| {
             let own = connect::known(draft, &card)?;
-            let old = legacy::approved(bridge, &card, s, &p.merge_token, &own)?;
+            let old = legacy::approved(bridge, &card, keys, &p.merge_token, &own)?;
             draft
                 .book()
                 .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
@@ -172,13 +176,21 @@ enum Visibility {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Issue {
-    password: Secret,
+    #[serde(default)]
+    password: Option<Secret>,
     name: String,
     relays: Vec<String>,
     audience: Visibility,
     include_i2p: bool,
     include_grin: bool,
     confirm_upgrade: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Share {
+    purpose: super::Mark,
+    /// How the owner is to be called, where no card says it yet.
+    name: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -251,7 +263,17 @@ fn destination(status: &Value) -> Result<Key> {
         .map_err(|_| "I2P destination size")
 }
 
-fn active_book(host: &Host, wallet: &OpenWallet, password: &Secret) -> Result<Option<Book>> {
+/// Whether the window may act for the owner with no password.
+fn opened(wallet: &OpenWallet) -> Result<()> {
+    let display = wallet.contact_display.lock().map_err(|_| "display unavailable")?;
+    display.as_ref().map(|_| ()).ok_or(super::vault::CLOSED)
+}
+
+fn active_book(host: &Host, wallet: &OpenWallet, password: Option<&Secret>) -> Result<Option<Book>> {
+    let Some(password) = password else {
+        let display = wallet.contact_display.lock().map_err(|_| "display unavailable")?;
+        return display.as_ref().map(|open| open.read(&wallet.lease).map(|draft| draft.book)).transpose();
+    };
     let opened = host
         .opened_for_session(password.0.as_bytes())
         .map_err(|_| "profile authentication")?;
@@ -314,6 +336,11 @@ fn relays(host: &Host) -> Result<Vec<&str>> {
         .as_ref()
         .filter(|n| !n.launcher.invalid_preferences)
         .ok_or("relay settings unavailable")?;
+    // the tests have a folder in place of a relay, and a card cannot name one
+    #[cfg(feature = "test-chain")]
+    if nostr.launcher.relay.starts_with("dir:") {
+        return Ok(vec!["wss://relay.test"]);
+    }
     Ok(crate::connection::RelaySelection::candidates(
         &nostr.launcher.relay,
         &nostr.launcher.chat_relay,
@@ -331,16 +358,11 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
     if !display::ordered(&p.relays, &allowed) {
         return Err("select a configured relay");
     }
-    super::vault::with_display(
-        &wallet.lease,
-        p.password.0.as_bytes(),
-        host.setup.kdf_min_log_n,
-        (wallet.network, wallet.instance),
-        p.confirm_upgrade,
-        Some(&wallet.contact_display),
-        |identity, draft, secrets| {
-            let glaux = GlauxIdentity::from_profile_root(&secrets.root)
-                .map_err(|_| "GlauxMail identity")?;
+    let session = (wallet.network, wallet.instance);
+    let words_due = wallet.words_due.load(std::sync::atomic::Ordering::SeqCst);
+    let address = p.include_grin;
+    let sign = |keys: &Keys, draft: &mut Draft| {
+            let (identity, glaux) = (&keys.identity, &keys.glaux);
             let signing = hex::decode(glaux.public())
                 .map_err(|_| "GlauxMail key")?
                 .try_into()
@@ -352,7 +374,8 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             } else {
                 None
             };
-            let grin = if p.include_grin {
+            // No address is given away before the words are written down.
+            let grin = if p.include_grin && !words_due {
                 Some(key_hex(&query(wallet, "paycore.address")?, "address")?)
             } else {
                 None
@@ -371,8 +394,19 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
             let card = draft.issue(identity, fields, audience, ms)?;
             draft.cards.put(&card, audience);
             Ok(())
-        },
-    )?;
+    };
+    match &p.password {
+        Some(password) => super::vault::with_display(
+            &wallet.lease, password.0.as_bytes(), host.setup.kdf_min_log_n, session,
+            p.confirm_upgrade, Some(&wallet.contact_display), sign),
+        None => super::vault::unlocked(&wallet.lease, &wallet.contact_display, session, sign),
+    }?;
+    if audience == Audience::Personal && (words_due || !address) {
+        // The next card gets what this one had to go without, and those who
+        // have this one are told. The worker takes the mark off when it does,
+        // and a card the owner wants without the address takes it off at once.
+        invoke(wallet, "host.chat_requests", json!({"action":"address_due","on":address}))?;
+    }
     display::show(host, wallet, audience == Audience::Personal, None)
 }
 
@@ -433,6 +467,10 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
                 },
             )
             .map_err(bad_params)
+        }
+        "share" => {
+            let p: Share = request(line).map_err(bad_params)?;
+            display::share(host, wallet, p.purpose, p.name.as_deref()).map_err(bad_params)
         }
         "propose_move" => {
             let p: Proposal = request(line).map_err(bad_params)?;

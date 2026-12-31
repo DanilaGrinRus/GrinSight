@@ -27,7 +27,7 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
         if open {
             let pays = payments.get(key).map(Vec::as_slice).unwrap_or_default();
             let glaux = view.contacts.iter().any(|c| c.key == *key && c.glaux);
-            app.set_chat_lines(model(chat_view(lines, pays, now, glaux)));
+            publish(app.get_chat_lines(), chat_view(lines, pays, now, glaux), |rows| app.set_chat_lines(rows));
             pending_read(&app.global::<crate::ui::ChatRead>(), key, view.chat_received);
         }
     }
@@ -76,6 +76,8 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     f.links.clone_from(&view.links);
     f.moved.clone_from(&view.moved);
     f.reach.clone_from(&view.reach);
+    f.levels.clone_from(&view.levels);
+    f.automatic.clone_from(&view.automatic);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
@@ -92,19 +94,19 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
 /// Returns the unread counts of the conversations, when the contacts are known.
 pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std::collections::BTreeMap<String, Vec<Plaque>>, now: u64) -> Option<Vec<(String, String, i32, String)>> {
     let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
-    app.set_glaux_contacts(model(f.contacts.iter().map(|c| c.glaux).collect()));
-    app.global::<crate::ui::Glaux>().set_blocked(model(
-        f.contacts.iter().map(|c| c.glaux && !glaux::can_chat(app, c)).collect(),
-    ));
-    app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
-    app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
+    publish(app.get_glaux_contacts(), f.contacts.iter().map(|c| c.glaux).collect(), |rows| app.set_glaux_contacts(rows));
+    let mail = app.global::<crate::ui::Glaux>();
+    publish(mail.get_blocked(), f.contacts.iter().map(|c| c.glaux && !glaux::can_chat(app, c)).collect(), |rows| mail.set_blocked(rows));
+    publish(app.get_needs_signed_invite(), f.contacts.iter().map(|c| c.needs_signed_invite).collect(), |rows| app.set_needs_signed_invite(rows));
+    publish(app.get_contact_names(), f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect(), |rows| app.set_contact_names(rows));
     // Send offers first the contacts the owner paid last
     let keys: Vec<&str> = f.contacts.iter().map(|c| c.key.as_str()).collect();
-    app.set_send_recent(model(recent_payees(&view.sends, &keys, |key| {
+    let by_mail: std::collections::BTreeSet<&str> = f.contacts.iter().filter(|c| c.glaux).map(|c| c.key.as_str()).collect();
+    let recent = recent_payees(&view.sends, &keys, |key| {
         // the linked GlauxMail record of a person is shown as the person
-        let mail = f.contacts.iter().any(|c| c.glaux && c.key == key);
-        f.links.get(key).filter(|_| mail).map_or(key, String::as_str)
-    })));
+        f.links.get(key).filter(|_| by_mail.contains(key)).map_or(key, String::as_str)
+    });
+    publish(app.get_send_recent(), recent, |rows| app.set_send_recent(rows));
     // O63: the contacts a payment to whom is in a block
     let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
     f.plaques = payments;
@@ -116,9 +118,11 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
         seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
     }
     let mixed_routes = contacts.iter().any(|contact| contact.glaux);
+    let mut said = std::collections::BTreeMap::new();
+    for summary in summaries.into_iter().flatten() { said.entry(summary.key.as_str()).or_insert(summary); }
     let mut rows: Vec<_> = contacts.iter().map(|c| {
         let shown = foreign_line(&c.raw_name, NAME_CHARS);
-        let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
+        let summary = said.get(c.key.as_str()).copied();
         let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
         let unread = received.map_or(0, |count| unread(seen_map, &c.key, count));
         let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.count.to_string()]));
@@ -167,7 +171,8 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
         fresh_unread = Some(seen);
     }
     contact_routes::show(app, f, &mut rows);
-    app.set_contacts(model(rows));
+    publish(app.get_contacts(), rows, |rows| app.set_contacts(rows));
+    super::super::copies::consider(app);
     // The keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
     let chat_index = open_chat.as_ref()
@@ -185,9 +190,12 @@ const RECENT_PAYEES: usize = 5;
 /// first. A payment counts from its preparation, whatever became of it: the
 /// owner meant to pay this contact. Payees that are no contacts are left out.
 fn recent_payees<'a>(sends: &'a [SendRow], keys: &[&str], person: impl Fn(&'a str) -> &'a str) -> Vec<i32> {
+    let mut places = std::collections::BTreeMap::new();
+    for (place, key) in keys.iter().enumerate() { places.entry(*key).or_insert(place); }
     let mut paid: Vec<(u64, usize)> = Vec::new();
     for row in sends {
-        let Some(place) = row.to.as_deref().map(&person).and_then(|key| keys.iter().position(|known| *known == key)) else { continue };
+        let Some(place) = row.to.as_deref().map(&person)
+            .and_then(|key| places.get(key).copied()) else { continue };
         let at = row.made.unwrap_or_default();
         match paid.iter_mut().find(|(_, known)| *known == place) {
             Some((latest, _)) => *latest = (*latest).max(at),

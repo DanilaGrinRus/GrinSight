@@ -41,6 +41,10 @@ pub const MAX_BATCH: usize = 512;
 pub const MAX_REORG: u64 = 1440;
 /// Longest branch kept waiting in memory.
 const MAX_SIDE: usize = 4096;
+/// Branches kept waiting at once. When one more comes, the one with the least
+/// work of its own goes: a stale block costs nothing to send again and must
+/// not push out a branch that has already shown more.
+const MAX_SIDES: usize = 4;
 /// Distance between remembered sets of peaks.
 const SNAP: u64 = 1024;
 /// Most hashes in a locator; what a node reads.
@@ -229,8 +233,25 @@ struct Entry {
 struct Side {
     /// Height of the last header shared with the chain.
     base: u64,
+    /// Total work of that shared header.
+    shared_work: u64,
     headers: Vec<BlockHeader>,
     state: State,
+}
+
+impl Side {
+    fn own_work(&self) -> u64 {
+        self.state.work().saturating_sub(self.shared_work)
+    }
+
+    /// How many of `headers`, from the first on, this branch already has.
+    fn known(&self, headers: &[BlockHeader]) -> usize {
+        let at = headers.first()
+            .and_then(|first| first.height.checked_sub(self.base)?.checked_sub(1))
+            .and_then(|index| usize::try_from(index).ok());
+        let Some(own) = at.and_then(|at| self.headers.get(at..)) else { return 0 };
+        own.iter().zip(headers).take_while(|(a, b)| hash_bytes(a) == hash_bytes(b)).count()
+    }
 }
 
 /// A bounded, read-only investigation. Neither its headers nor its work are
@@ -300,7 +321,9 @@ pub struct HeaderChain {
     tip: State,
     /// `snaps[k]` are the peaks after the header `k * SNAP` above the start.
     snaps: Vec<Peaks>,
-    side: Option<Side>,
+    /// Verified branches that wait for more work, the last one touched at the
+    /// end. Only that one can be heavier than the chain: its switch failed.
+    sides: Vec<Side>,
     max_reorg: u64,
     /// Height of the starting point whose file this chain replaced when it
     /// was opened.
@@ -503,7 +526,7 @@ impl HeaderChain {
             file,
             directory_lock: None,
             entries: Vec::new(),
-            side: None,
+            sides: Vec::new(),
             max_reorg: MAX_REORG,
             replaced: None,
             published_dir: None,
@@ -844,9 +867,8 @@ impl HeaderChain {
     /// continues it.
     pub fn locator(&self) -> Vec<[u8; 32]> {
         let mut out = Vec::new();
-        if let Some(side) = &self.side {
-            out.push(hash_bytes(&side.state.last));
-        }
+        // whoever is on a waiting branch is asked to continue it
+        out.extend(self.sides.iter().rev().map(|side| hash_bytes(&side.state.last)));
         let (start, mut height, mut back) = (self.start.height(), self.tip.last.height, 1u64);
         while height > start && out.len() < MAX_LOCATOR.saturating_sub(1) {
             if let Some(hash) = self.hash_at(height) {
@@ -949,10 +971,10 @@ impl HeaderChain {
         (good, None, false)
     }
 
-    /// Replace the end of the chain by the waiting branch if that branch
-    /// carries more work.
+    /// Replace the end of the chain by the branch touched last if that branch
+    /// carries more work. The others hung on the old chain and are let go.
     fn settle(&mut self, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Outcome> {
-        let Some(side) = self.side.take() else {
+        let Some(side) = self.sides.pop() else {
             return Ok(Outcome::Nothing);
         };
         let height = side.state.last.height;
@@ -962,18 +984,18 @@ impl HeaderChain {
         }
         if side.state.work() <= self.tip.work() {
             if side.headers.len() <= MAX_SIDE {
-                self.side = Some(side);
+                self.sides.push(side);
             }
             return Ok(Outcome::Side { height });
         }
         if let Err(error) = before_switch(self, side.base, height) {
-            self.side = Some(side);
+            self.sides.push(side);
             return Err(error);
         }
         let replacement = match self.publish_side(&side) {
             Ok(replacement) => replacement,
             Err(error) => {
-                self.side = Some(side);
+                self.sides.push(side);
                 return Err(error);
             }
         };
@@ -1042,7 +1064,7 @@ impl HeaderChain {
     /// published replacement still needs a directory barrier.
     pub fn switch_pending(&self) -> bool {
         self.publication_pending
-            || self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+            || self.sides.last().is_some_and(|side| side.state.work() > self.tip.work())
     }
 
     /// Retry a verified switch or its directory barrier after a local write
@@ -1109,7 +1131,7 @@ impl HeaderChain {
             // Keep a stronger deferred branch within the same reorg limit
             // while we can still retry it. A verified extension with at
             // least its work may overtake it.
-            if pending && self.side.as_ref().is_some_and(|side| {
+            if pending && self.sides.last().is_some_and(|side| {
                 state.work() < side.state.work()
                     && reorg_limit(state.last.height.saturating_sub(side.base), self.max_reorg).is_some()
             }) {
@@ -1117,7 +1139,7 @@ impl HeaderChain {
             }
             self.append(&good, state)?;
             if pending && !self.switch_pending() {
-                self.side = None;
+                self.sides.pop();
             }
             let added = u64::try_from(good.len()).unwrap_or(u64::MAX);
             let outcome = if added == 0 { Outcome::Nothing } else { Outcome::Extended { added } };
@@ -1128,16 +1150,29 @@ impl HeaderChain {
         if self.switch_pending() {
             return Ok(nothing);
         }
-        // on top of the waiting branch
-        if let Some(side) = &mut self.side {
-            if parent_height == side.state.last.height && parent == hash_bytes(&side.state.last) {
-                let mut state = side.state.clone();
-                let (good, bad, held) = Self::verify(&mut state, fresh, now);
-                side.headers.extend(good);
-                side.state = state;
-                let outcome = self.settle(before_switch)?;
-                return Ok(Offered { outcome, bad, held });
-            }
+        // what a waiting branch already has is not news either
+        let known = self.sides.iter().map(|side| side.known(fresh)).max().unwrap_or(0);
+        if known == fresh.len() {
+            let height = fresh.last().map_or(first.height, |last| last.height);
+            return Ok(Offered { outcome: Outcome::Side { height }, ..nothing });
+        }
+        // on top of a waiting branch, perhaps after a part it has
+        let next = self.sides.iter().position(|side| {
+            let known = side.known(fresh);
+            let last = known.checked_sub(1).and_then(|i| fresh.get(i));
+            let end = hash_bytes(&side.state.last);
+            last.map_or(parent_height == side.state.last.height && parent == end, |last| hash_bytes(last) == end)
+        });
+        if let Some(index) = next {
+            let mut side = self.sides.remove(index);
+            let new = fresh.get(side.known(fresh)..).unwrap_or(&[]);
+            let mut state = side.state.clone();
+            let (good, bad, held) = Self::verify(&mut state, new, now);
+            side.headers.extend(good);
+            side.state = state;
+            self.sides.push(side);
+            let outcome = self.settle(before_switch)?;
+            return Ok(Offered { outcome, bad, held });
         }
         // a branch from an earlier header of the chain
         if self.hash_at(parent_height) == Some(parent) {
@@ -1149,12 +1184,22 @@ impl HeaderChain {
                 });
             }
             let mut state = self.state_at(parent_height)?;
+            let shared_work = state.work();
             let (good, bad, held) = Self::verify(&mut state, fresh, now);
             if good.is_empty() {
                 return Ok(Offered { bad, held, ..nothing });
             }
-            self.side = Some(Side {
+            let (tip, limit) = (self.tip.last.height, self.max_reorg);
+            self.sides.retain(|side| reorg_limit(tip.saturating_sub(side.base), limit).is_none());
+            if self.sides.len() >= MAX_SIDES {
+                let least = self.sides.iter().enumerate().min_by_key(|(_, side)| side.own_work()).map(|(i, _)| i);
+                if let Some(least) = least {
+                    self.sides.remove(least);
+                }
+            }
+            self.sides.push(Side {
                 base: parent_height,
+                shared_work,
                 headers: good,
                 state,
             });

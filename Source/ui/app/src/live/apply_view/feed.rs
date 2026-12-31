@@ -28,7 +28,8 @@ impl<T: Clone + 'static> Model for FeedModel<T> {
     }
 }
 
-fn publish<T: Clone + PartialEq + 'static>(old: ModelRc<T>, rows: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+/// A list that holds what it held keeps its rows on the screen as they are.
+pub(crate) fn publish<T: Clone + PartialEq + 'static>(old: ModelRc<T>, rows: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
     if rows.is_empty() && old.row_count() == 0 { return; }
     if old.as_any().downcast_ref::<FeedModel<T>>().is_some_and(|m| *m.rows.borrow() == rows) {
         return;
@@ -107,7 +108,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
         let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now, detailed) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
-        let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested"));
+        let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested" | "stopped"));
         add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
             who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
             cancelled: row.state == "cancelled",

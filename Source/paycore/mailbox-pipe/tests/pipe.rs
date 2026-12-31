@@ -427,6 +427,15 @@ fn split_cancellation_and_timeout_end_the_request_without_claiming_success() -> 
     assert_eq!(m.publishing_payment(), None);
     assert!(!m.alive());
 
+    // a reply is stopped the same way, and only the one named
+    let mut m = raw_peer(vec![], true)?;
+    m.split_publications();
+    assert_eq!(m.resend_reply(&e.event_id), Some(Published::Busy));
+    m.stop_reply(&[8; 32]);
+    assert!(m.alive());
+    m.stop_reply(&e.event_id);
+    assert!(!m.alive());
+
     let mut m = raw_peer(vec![], true)?;
     m.split_publications();
     let started = Instant::now();

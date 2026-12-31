@@ -6,6 +6,10 @@ use std::net::{SocketAddr, TcpStream};
 use rustls::pki_types::ServerName;
 use std::time::{Duration, Instant};
 
+pub mod assets;
+
+/// The number of this release of the program.
+pub const PRODUCT_VERSION: &str = env!("GRINSIGHT_PRODUCT_VERSION");
 
 /// Fixed peer name for both Tor and direct connections.
 pub const HOST: &str = "github.com";

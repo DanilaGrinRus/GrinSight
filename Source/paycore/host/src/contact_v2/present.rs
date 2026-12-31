@@ -26,6 +26,36 @@ struct Record {
     grin: bool,
 }
 
+/// The relay of the card that only holds the place of the book. No relay can
+/// have this name, and it is never shown or sent.
+const UNISSUED: &str = "wss://not-issued.invalid";
+
+/// The point every wallet knows. Nobody can be written to at it.
+const NOBODY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+
+/// A book with no contact and no card is damaged to every version. This card
+/// makes it whole before the owner has shared anything. 0.6.6 takes it for a
+/// card whose relays have changed and offers to issue it anew.
+pub(super) fn hold_place(keys: &Keys, draft: &mut Draft) -> Result<()> {
+    if !draft.book.rows.is_empty() || !draft.cards.empty() {
+        return Ok(());
+    }
+    let mut nostr = [0; 32];
+    hex::decode_to_slice(NOBODY, &mut nostr).map_err(|_| "nostr")?;
+    let channels = Channels {
+        name: "GrinSight".into(),
+        relays: vec![UNISSUED.into()],
+        nostr,
+        signing: keys.glaux.key(),
+        encryption: rpc::recipient(&keys.glaux.recipient())?,
+        i2p: None,
+        grin: None,
+    };
+    let card = draft.issue(&keys.identity, channels, Audience::Public, 1)?;
+    draft.cards.put(&card, Audience::Public);
+    Ok(())
+}
+
 impl Cards {
     pub(super) fn empty(&self) -> bool {
         self.personal.is_none() && self.public.is_none()
@@ -69,7 +99,7 @@ impl Cards {
         {
             return Err("invalid saved presentation");
         }
-        Ok(Some(card))
+        Ok(Some(card).filter(|card| card.channels().relays != [UNISSUED]))
     }
     pub(super) fn validate(&self, network: Network, owner: Key, last: u64) -> Result<()> {
         let personal = self.get(true, network, owner, last)?;

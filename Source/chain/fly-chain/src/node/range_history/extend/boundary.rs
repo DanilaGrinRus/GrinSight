@@ -289,7 +289,7 @@ pub(in crate::node) fn plan(
 ) -> Checked<Cut> {
     candidate.check_header(Net::Main, r)?;
     let a = &state.header;
-    let n = candidate.point.outputs().leaves();
+    let n = candidate.outputs().outputs().leaves();
     let end = a.output_mmr_count();
     if r.height >= a.height || n > end || end > MAX_LEAVES || pos(end) != a.output_mmr_size {
         return Err("m6_boundary_size");

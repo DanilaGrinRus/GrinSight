@@ -71,7 +71,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 continue;
             }
             replaced.extend(s.replaces);
-            if self.st.effective_status(s) == SendStatus::Finalized {
+            if self.st.effective_status(s) == SendStatus::Finalized && !self.st.needs_the_owners_word(s) {
                 if let Some(fin) = s.fin.as_ref().filter(|fin| !fin.tx.is_empty()) {
                     pending.insert(s.op, fin.tx.as_slice());
                 }
@@ -87,6 +87,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn pending_invoice_transactions(&self) -> BTreeMap<SlateId, &[u8]> {
         self.st.drafts.values()
             .filter(|d| d.invoice.is_some() && !d.abandoned && d.kernel_height.is_none())
+            // Its output is or was in the chain: the payer has paid. Were the
+            // payer's coin made anew, the same transaction would take it too.
+            .filter(|d| !self.st.outputs.contains_key(&state::hex(&d.commit)))
             .filter_map(|d| Some((d.slate_id, d.fin.as_ref()?.tx.as_slice())))
             .filter(|(_, tx)| !tx.is_empty())
             .collect()
@@ -236,10 +239,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     /// The reply this wallet made to an incoming payment (S2), as it is
-    /// kept: to be handed to the sender again (K191). Reads only.
+    /// kept: to be handed to the sender again (K191). One given up, or whose
+    /// key turned out to be used, is not handed out. Reads only.
     pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
-        (!d.s2.is_empty() && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
+        (!d.s2.is_empty() && !d.abandoned && !d.key_reused && !self.local_returns.contains(slate_id)).then(|| d.s2.clone())
     }
 
     /// Receive drafts and issued invoices: slate id, value, abandoned.

@@ -3490,7 +3490,7 @@ dependencies = [
  "fly-update",
  "fly-windows-socket",
  "getrandom 0.2.17",
- "grin-kernel-verify",
+ "grin-base-point",
  "grin-rangeproof-verify",
  "grin_chain",
  "grin_core",
@@ -3523,7 +3523,6 @@ dependencies = [
  "risc0-zkp",
  "risc0-zkvm",
  "risc0-zkvm-platform",
- "tempfile",
 ]
 
 [[package]]
@@ -3948,6 +3947,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bookrow",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -3977,9 +3977,18 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-communicationtabs",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bearhead"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4000,6 +4009,7 @@ name = "fly-ui-part-bearpeers"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
  "slint",
@@ -4023,8 +4033,27 @@ name = "fly-ui-part-boardpanel"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-boardsettings",
+ "fly-ui-part-filterchoice",
+ "fly-ui-part-filterline",
  "fly-ui-part-listingcard",
+ "fly-ui-part-minetabs",
  "fly-ui-part-placepicker",
+ "fly-ui-part-rendererchoice",
+ "fly-ui-part-rowkeys",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardsettings"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-communicationtabs",
+ "fly-ui-part-placepicker",
+ "fly-ui-part-rendererchoice",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4045,6 +4074,7 @@ name = "fly-ui-part-bookrow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4055,6 +4085,33 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boxscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearhead",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bridgescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-cell"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4091,6 +4148,7 @@ dependencies = [
  "fly-ui-part-communicationtabs",
  "fly-ui-part-placepicker",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torscene",
  "fly-ui-part-walletactions",
  "slint",
 ]
@@ -4110,6 +4168,7 @@ name = "fly-ui-part-communicationtabs"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4130,6 +4189,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -4166,6 +4226,16 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-chatbox",
  "fly-ui-part-placepicker",
+ "fly-ui-part-rowkeys",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-copyreminder"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4185,12 +4255,15 @@ dependencies = [
  "fly-ui-part-commandpanel",
  "fly-ui-part-communicationtabs",
  "fly-ui-part-conversationcard",
+ "fly-ui-part-copyreminder",
  "fly-ui-part-peoplepage",
  "fly-ui-part-placepicker",
  "fly-ui-part-requisitescard",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-syncscene",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torquestion",
  "fly-ui-part-walletactions",
  "slint",
 ]
@@ -4207,6 +4280,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-disguisescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-exchangepanel"
 version = "0.1.0"
 dependencies = [
@@ -4217,6 +4300,7 @@ dependencies = [
  "fly-ui-part-placepicker",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
+ "fly-ui-part-trustchip",
  "slint",
 ]
 
@@ -4229,6 +4313,54 @@ dependencies = [
  "fly-ui-part-placepicker",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-filterchoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-rowkeys",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-filterline"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-rowkeys",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fishingscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fleece"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearhead",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-flockscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-fleece",
  "slint",
 ]
 
@@ -4276,6 +4408,7 @@ dependencies = [
  "fly-ui-part-fundingsteps",
  "fly-ui-part-placepicker",
  "fly-ui-part-planescene",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sendscene",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
@@ -4297,6 +4430,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-idlelockchoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-listingcard"
 version = "0.1.0"
 dependencies = [
@@ -4314,7 +4456,19 @@ dependencies = [
  "fly-ui-part-communicationtabs",
  "fly-ui-part-perchedbear",
  "fly-ui-part-placepicker",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-meetsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
+ "fly-ui-part-way-root-1-2",
  "slint",
 ]
 
@@ -4330,11 +4484,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-minetabs"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-newcomercard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-onboardingwindow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-login",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-onionscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4377,7 +4559,9 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-bookrow",
  "fly-ui-part-chatbox",
+ "fly-ui-part-newcomercard",
  "fly-ui-part-togglechip",
+ "fly-ui-part-trustchip",
  "slint",
 ]
 
@@ -4395,6 +4579,8 @@ name = "fly-ui-part-placepicker"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4412,6 +4598,16 @@ dependencies = [
 
 [[package]]
 name = "fly-ui-part-puzzlescene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-relayscene"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
@@ -4452,6 +4648,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-communicationtabs",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4462,6 +4659,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
+ "fly-ui-part-cell",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -4476,8 +4674,17 @@ dependencies = [
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-togglechip",
+ "fly-ui-part-torscene",
  "fly-ui-part-walletactions",
  "fly-ui-part-walletguide",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-rowkeys"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4496,7 +4703,9 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-communicationtabs",
+ "fly-ui-part-idlelockchoice",
  "fly-ui-part-rendererchoice",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -4507,6 +4716,17 @@ name = "fly-ui-part-sheetheader"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-snowscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
  "fly-ui-part-togglechip",
  "slint",
 ]
@@ -4542,6 +4762,7 @@ name = "fly-ui-part-togglechip"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "slint",
 ]
 
@@ -4555,10 +4776,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-torquestion"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-torscene"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bear",
+ "fly-ui-part-bearhead",
+ "fly-ui-part-boxscene",
+ "fly-ui-part-bridgescene",
+ "fly-ui-part-disguisescene",
+ "fly-ui-part-fishingscene",
+ "fly-ui-part-flockscene",
+ "fly-ui-part-onionscene",
+ "fly-ui-part-relayscene",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-trustchip"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-walletactions"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-cell",
  "fly-ui-part-placepicker",
  "fly-ui-part-syncscene",
  "fly-ui-part-togglechip",
@@ -4571,6 +4830,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-rendererchoice",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
  "fly-ui-part-togglechip",
  "slint",
@@ -4582,6 +4842,15 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bear",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-way-root-1-2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4602,8 +4871,19 @@ name = "fly-ui-part-welcomesheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-togglechip",
  "fly-ui-part-walletactions",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-wordsfirstsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4655,6 +4935,7 @@ dependencies = [
  "fly-ui-part-groupssheet",
  "fly-ui-part-hiddenauthors",
  "fly-ui-part-login",
+ "fly-ui-part-meetsheet",
  "fly-ui-part-minersheet",
  "fly-ui-part-onboardingwindow",
  "fly-ui-part-outputssheet",
@@ -4664,6 +4945,7 @@ dependencies = [
  "fly-ui-part-rendererchoice",
  "fly-ui-part-requisitescard",
  "fly-ui-part-restorepage",
+ "fly-ui-part-rowkeys",
  "fly-ui-part-settingssheet",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
@@ -4672,6 +4954,7 @@ dependencies = [
  "fly-ui-part-walletguide",
  "fly-ui-part-wayssheet",
  "fly-ui-part-welcomesheet",
+ "fly-ui-part-wordsfirstsheet",
  "slint",
 ]
 
@@ -4725,6 +5008,8 @@ name = "fly-update"
 version = "0.1.0"
 dependencies = [
  "ring",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5258,39 +5543,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "grin-kernel-verify"
+name = "grin-base-point"
 version = "0.1.0"
 dependencies = [
  "bincode 1.3.3",
- "blake2",
- "risc0-binfmt",
- "risc0-circuit-keccak",
- "risc0-circuit-recursion",
- "risc0-circuit-rv32im",
- "risc0-core",
- "risc0-groth16",
- "risc0-zkos-v1compat",
- "risc0-zkp",
+ "blake2-rfc",
+ "flate2",
+ "fly-chain-gpu-point",
+ "fly-chain-headers",
+ "grin-rangeproof-verify",
+ "grin_core",
  "risc0-zkvm",
- "risc0-zkvm-platform",
+ "sha2 0.10.9",
 ]
 
 [[package]]
 name = "grin-rangeproof-verify"
 version = "0.1.0"
 dependencies = [
- "bincode 1.3.3",
  "blake2",
- "risc0-binfmt",
- "risc0-circuit-keccak",
- "risc0-circuit-recursion",
- "risc0-circuit-rv32im",
- "risc0-core",
- "risc0-groth16",
- "risc0-zkos-v1compat",
- "risc0-zkp",
- "risc0-zkvm",
- "risc0-zkvm-platform",
 ]
 
 [[package]]
@@ -9534,9 +9805,9 @@ dependencies = [
 
 [[package]]
 name = "risc0-circuit-keccak"
-version = "4.1.0"
+version = "4.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b7eacd7699646e47b0f4563304feb13ac5e4ea7ba9e48cf5f950328ded10035"
+checksum = "a440e2f46c4aaa8cc88257854548e575651a698aa0a6483d608973478ab90d3e"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -9550,9 +9821,9 @@ dependencies = [
 
 [[package]]
 name = "risc0-circuit-recursion"
-version = "4.1.0"
+version = "4.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7669f85fd71e871d4de56bdd5964e951132b4e0be39846982fd8517ee66678a9"
+checksum = "251c24206d03ed241cf81c07e270801af13b36451342fbd8d18bd33ca3481f15"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -9564,9 +9835,9 @@ dependencies = [
 
 [[package]]
 name = "risc0-circuit-rv32im"
-version = "4.1.0"
+version = "4.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22ba1052a54888200a31d104e1c560ef6d95965ab8eb801cfa3a3e534b90dca7"
+checksum = "d0050eb6efd3ddb4ddbfbc115e791d9aa22490a4182198a269992e80a651ecd4"
 dependencies = [
  "anyhow",
  "bit-vec 0.8.0",
@@ -9592,9 +9863,9 @@ dependencies = [
 
 [[package]]
 name = "risc0-groth16"
-version = "3.0.6"
+version = "3.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "386b24397b788d034a4c77d8be2f53eb897e663848437ed13e23c43b8a3c8370"
+checksum = "b1086fd13cb9721108f2063f07d8e05dc1db5be927acf7958edf4f117d4f8e34"
 dependencies = [
  "anyhow",
  "ark-bn254",
@@ -9649,9 +9920,9 @@ dependencies = [
 
 [[package]]
 name = "risc0-zkvm"
-version = "3.1.0"
+version = "3.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e204f853cb4e40174b1c1fb697cbc79fbd443595311e2d68c33a6a7be7ba6351"
+checksum = "4be6cce26f6f4b2513dcfb3a682a56d2104fc184e161ba56680dce11476facb9"
 dependencies = [
  "anyhow",
  "borsh",
@@ -10635,6 +10906,7 @@ dependencies = [
  "i-slint-backend-android-activity",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
@@ -14250,9 +14522,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "ab2f4ff70bd33dde7eeb4f4cc8d227d919fdbb45227c26ea72e4e343fb9ffd7b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -14309,9 +14581,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "c7c03dd632319a517712c52b4839b3ea69b4fe702dc4d695886db808dc5307bd"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -14515,9 +14787,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "5.15.1"
+version = "5.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
+checksum = "e00fd8728c81d48b67a05acc60dae50faeefd3e22affd54593d1012f6d766346"
 dependencies = [
  "endi",
  "enumflags2",
@@ -14543,9 +14815,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant_utils"
-version = "4.2.0"
+version = "4.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
+checksum = "4ffb822eb6f6c1e6270fb5b36ed350e44ac6ae864ac333f9e055d72007b507da"
 dependencies = [
  "proc-macro2",
  "quote",

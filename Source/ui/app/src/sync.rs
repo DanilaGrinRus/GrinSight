@@ -250,6 +250,10 @@ pub(crate) struct Facts {
     pub branch_budget_exceeded: bool,
     /// The same recovery words are in use by another wallet.
     pub keys_used_elsewhere: bool,
+    /// A coin that was spent is on the chain again.
+    pub coin_returned: bool,
+    /// The copy of contacts and messages has not been renewed for a day.
+    pub copy_stopped: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -846,6 +850,8 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
             tr("Tor is not working on this device now", "Tor на этом устройстве сейчас не работает").to_string()
         } else if nodes.starts_with("no node address is known") {
             tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись").to_string()
+        } else if nodes.contains("; nodes close the connection") {
+            tr("nodes close the connection: another wallet or node seems to use them from the same internet address", "ноды закрывают соединение: похоже, другой кошелёк или нода уже подключены к ним с того же интернет-адреса").to_string()
         } else if nodes.starts_with("no node is connected yet") {
             tr("no node is connected yet", "пока не подключена ни одна нода").to_string()
         } else {
@@ -1078,6 +1084,13 @@ fn no_answer() -> Lamp {
 
 /// Only report Tor as working after observing a listener or a connection
 /// through Tor. Starting the service alone is insufficient.
+/// What the two services that use Tor say: the address and the messages.
+fn tor_users(f: &Facts) -> (&str, &str) {
+    let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
+    (if f.onion.configured { f.onion.phase.as_str() } else { "none" },
+     if messages_over_tor { f.transport.phase.as_str() } else { "none" })
+}
+
 pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if f.tor_off {
         return (0, tr("switched off", "выключен"),
@@ -1087,9 +1100,7 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if !f.answered {
         return no_answer();
     }
-    let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
-    let onion = if f.onion.configured { f.onion.phase.as_str() } else { "none" };
-    let messages = if messages_over_tor { f.transport.phase.as_str() } else { "none" };
+    let (onion, messages) = tor_users(f);
     let service_failed = onion == "failed" || messages == "down" || not_sent(f).is_some();
     if service_failed && (matches!(onion, "listening" | "up") || messages == "ready") {
         return (2, tr("hindered", "с помехами"),
@@ -1120,6 +1131,13 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     (0, tr("not started", "не запущен"),
      tr("Nothing uses Tor yet. It starts when your address or the messages need it.",
         "Tor пока ничем не занят. Он запустится, когда понадобится вашему адресу или сообщениям."))
+}
+
+/// Tor in use cannot connect at all: not a trouble of one service while Tor
+/// runs, nor a transaction that no node took.
+pub(crate) fn tor_lost(f: &Facts) -> bool {
+    let (onion, messages) = tor_users(f);
+    !f.tor_off && f.answered && (onion == "failed" || messages == "down") && !matches!(onion, "listening" | "up") && messages != "ready"
 }
 
 /// Delivery status for messages and contact payments on the selected Nostr route.
@@ -1316,7 +1334,7 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::NotSent => (
             tr("A transaction is not sent yet", "Транзакция ещё не отправлена"),
-            tr("It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address.", "Она отправляется снова сама. Проверьте соединение. Откройте платёж в «Последних операциях»: там его можно отправить в сеть ещё раз сейчас. Если в этой сети закрыт Tor: попробуйте мосты Tor, разрешите прямую отправку в опциях первого экрана или выключите Tor — тогда нода увидит ваш адрес."),
+            tr("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address.", "Она отправляется снова сама. Проверьте соединение. Откройте платёж в «Последних операциях»: там его можно отправить в сеть ещё раз сейчас. Если в этой сети закрыт Tor: попробуйте мосты Tor, разрешите прямую отправку в опциях первого экрана или выключите Tor — тогда нода увидит ваш адрес."),
         ),
         Kind::DeliveryDown => (
             tr("Message delivery stopped", "Доставка сообщений остановилась"),
@@ -1340,7 +1358,16 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::KeysElsewhere => (
             tr("These words are used in another wallet too", "Эти слова используются ещё в одном кошельке"),
-            tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. This wallet moved past those keys. Do not keep both open at the same time: two wallets may give out the same key, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Этот кошелёк перешёл дальше этих ключей. Не держите оба открытыми одновременно: два кошелька могут выдать один и тот же ключ, и платёж не пройдёт."),
+            tr("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail.", "В цепи появились ключи этих слов, которые этот кошелёк не выдавал: те же слова использует другой кошелёк (grin-wallet или второй GrinSight). Не держите оба открытыми одновременно: оба могут попытаться потратить одни и те же монеты, и платёж не пройдёт."),
+        ),
+        Kind::CoinReturned => (
+            tr("A coin you had spent is back", "Потраченная монета вернулась"),
+            tr("A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key.", "Пришёл платёж на ключ, который кошелёк уже использовал и потратил. Старую транзакцию, которая его тратила, можно отправить снова, и тогда эта монета уйдёт прежнему получателю. Следующий платёж потратит её первой, если вы не пометили её «не тратить» и она дороже своей комиссии. Её можно и найти в «Управлении монетами» с пометкой «вернулась после траты» и перевести на новый ключ."),
+        ),
+        Kind::CopyStopped => (
+            tr("The copy of your contacts is not renewed", "Копия контактов не обновляется"),
+            tr("For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder.",
+                "Кошелёк уже сутки или дольше не может записать её в выбранную папку. Денег это не касается. Откройте в Настройках «Сохранить копию»: там сказано почему, и там же можно выбрать другую папку."),
         ),
         Kind::AutoReceiveSetup => (
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
@@ -1384,7 +1411,7 @@ impl Report for Facts {
             anchor_failed: self.checkpoint.gpu_storage_failure, archive_failed: self.checkpoint.archive_storage_failure,
             chain: self.chain.clone(), transport: self.transport.clone(), transport_notice: self.transport_notice.clone(),
             onion: self.onion.clone(), onion_failed: self.onion_failed.clone(), auto_receive_error: self.auto_receive_error.clone(),
-            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere,
+            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere, coin_returned: self.coin_returned, copy_stopped: self.copy_stopped,
             tor_off: self.tor_off, nostr_off: self.nostr_off, legacy_bridges_unreadable: self.legacy_bridges_unreadable,
             no_space: self.genesis.space.is_some(), verified: self.genesis.progress.as_ref().map(|progress| progress.verified),
             status_answered: self.status_answered, state: self.state.clone(), wallet_height: self.wallet_height, selected_height: self.selected_height,

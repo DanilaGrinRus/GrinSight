@@ -75,7 +75,7 @@ Invoke-GrinSightSuite 'update'
 foreach ($crate in 'headers', 'state') {
     Invoke-GrinSightSuite "chain/$crate" '--features testkit'
 }
-foreach ($crate in 'gpu-point', 'history-verify', 'kernel-verify', 'range-verify', 'tips', 'tor') {
+foreach ($crate in 'gpu-point', 'range-verify', 'base-point', 'tips', 'tor') {
     Invoke-GrinSightSuite "chain/$crate"
 }
 Invoke-GrinSightSuite 'chain/fly-chain' '--features test-net'

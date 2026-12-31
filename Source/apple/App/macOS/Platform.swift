@@ -37,6 +37,11 @@ enum Platform {
     /// Shows a page in the browser of the system. Only after a press.
     static func open(_ page: URL) { NSWorkspace.shared.open(page) }
 
+    /// Selects a file in the Finder. It is not opened.
+    static func reveal(_ file: String) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }
+
+    static var downloads: String? { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path }
+
     /// The owner looks at the window: nothing has to call for them.
     static var isInFront: Bool { NSApplication.shared.isActive }
 

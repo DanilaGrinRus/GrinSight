@@ -11,6 +11,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         amount: u64,
         confirmed_time: Option<u64>,
     ) -> Result<(SlateId, Vec<u8>), CoreError> {
+        self.may_receive()?;
         if amount == 0 {
             return Err(CoreError::Refused("amount must be positive"));
         }
@@ -318,6 +319,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             by_search: false,
             released: false,
             direct: false,
+            stopped: false,
+            again: None,
         };
         // the signed I2 exists only in memory until this returns
         self.commit_sealed(Event::InvoicePaid(Box::new(rec)))?;

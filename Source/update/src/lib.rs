@@ -9,6 +9,9 @@
     clippy::cast_possible_truncation
 )]
 
+#[cfg(feature = "fetch")]
+pub mod fetch;
+
 use ring::{digest, signature};
 use std::{collections::BTreeSet, fmt, fs::File, io, path::Path};
 
@@ -19,7 +22,7 @@ pub const MAX_SIGNATURE_BYTES: usize = 64;
 pub const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 
 // The owner fills this in before building a release that can verify updates.
-// See Documents/UPDATE-SIGNING.ru.md for extracting the 32-byte Ed25519 key.
+// The raw 32-byte Ed25519 key, the last 32 bytes of its DER form.
 const UPDATE_SIGNING_PUBLIC_KEY_HEX: Option<&str> =
     Some("a58e7e2953b6c71c0cfa27e82d0f6193c18b49efa78f8948ab13cba5cc3d0160");
 
@@ -166,6 +169,8 @@ pub enum Error {
     Manifest,
     Signature,
     AssetMissing,
+    /// The signed list is of another release, not of the one it stands in.
+    OtherRelease,
     /// The release has the package, but not for this machine's
     /// processor (an Intel Mac and a release built for Apple silicon alone).
     OtherMachine,
@@ -183,6 +188,7 @@ impl Error {
             Self::Manifest => "manifest",
             Self::Signature => "signature",
             Self::AssetMissing => "asset-missing",
+            Self::OtherRelease => "other-release",
             Self::OtherMachine => "other-machine",
             Self::AssetSize => "asset-size",
             Self::Hash => "hash",
@@ -217,6 +223,11 @@ pub struct VerifiedAsset {
 impl VerifiedAsset {
     pub fn filename(&self) -> &str {
         &self.filename
+    }
+
+    /// What a retained part of a download belongs to.
+    pub fn sha256(&self) -> [u8; 32] {
+        self.sha256
     }
 
     pub fn verify_reader(&self, mut source: impl io::Read) -> Result<(), Error> {
@@ -359,7 +370,10 @@ fn verify_for(
         if asset == Asset::MacOsDmg && manifest_digest(manifest, &mac_arm64(latest))?.is_some() {
             return Err(Error::OtherMachine);
         }
-        return Err(Error::AssetMissing);
+        // An old signed list put beside new files says nothing about them
+        let own = format!("GrinSight-{latest}-");
+        let named = manifest.split(|b| *b == b'\n').any(|line| line.get(66..).is_some_and(|name| name.starts_with(own.as_bytes())));
+        return Err(if named { Error::AssetMissing } else { Error::OtherRelease });
     };
     Ok(VerifiedAsset {
         filename,
@@ -392,6 +406,13 @@ pub mod testkit {
             .map_err(|_| io::Error::other("bad ed25519 test key"))?;
         assert_eq!(key.public_key().as_ref(), public_key()?);
         Ok(key.sign(manifest))
+    }
+
+    /// `verify_release` with the published test key in place of the real one.
+    pub fn verify_test_release(
+        current: &str, latest: &str, asset: Asset, manifest: &[u8], signed: &[u8],
+    ) -> Result<VerifiedAsset, Error> {
+        verify_with_key(current, latest, asset, manifest, signed, &public_key().map_err(Error::Read)?)
     }
 }
 

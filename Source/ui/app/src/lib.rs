@@ -88,6 +88,8 @@ mod glyphs;
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 mod qr_read;
 mod release_news;
+#[cfg(not(target_os = "android"))]
+mod update_download;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 mod own_nodes;
@@ -139,6 +141,9 @@ thread_local! {
     static NOTE: std::cell::RefCell<(&'static str, &'static str)> = const { std::cell::RefCell::new(("", "")) };
 }
 
+/// The line of the login page is said by someone else from now on.
+pub(crate) fn forget_note() { NOTE.with(|n| *n.borrow_mut() = ("", "")); }
+
 /// Puts a note on the login screen in the chosen language.
 pub(crate) fn note(app: &App, en: &'static str, ru: &'static str) {
     NOTE.with(|n| *n.borrow_mut() = (en, ru));
@@ -175,6 +180,11 @@ pub(crate) fn confirmations() -> u64 {
 /// (the time in the transfer file); 0: none was checked. Kept per wallet by
 /// the window; the wallet's file and the transfer file know nothing of it.
 static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The owner of this wallet was asked once about a copy that renews itself.
+pub(crate) static COPY_REMINDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The wallet without a route goes on looking for Tor after a restart.
+pub(crate) static TOR_LOOKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn set_copy_checked(made: u64) {
     COPY_CHECKED.store(made, std::sync::atomic::Ordering::Relaxed);
@@ -365,11 +375,11 @@ fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
-    "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
+    "gather", "requisites", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
-    "copy-checked", "view", "side", "rate", "window",
+    "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -440,7 +450,6 @@ fn read_first_start(app: &App, word: &str) {
     onboarding.set_key_due(on(8));
     onboarding.set_redo(on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
-    onboarding.set_answered(true);
 }
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -580,6 +589,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
     if copy_checked() != 0 { values.insert("copy-checked", copy_checked().to_string()); }
+    if COPY_REMINDED.load(std::sync::atomic::Ordering::Relaxed) { values.insert("copy-remind", "off".into()); }
+    if TOR_LOOKING.load(std::sync::atomic::Ordering::Relaxed) { values.insert("tor-looking", "on".into()); }
     if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
         values.insert("ip-notice", "accepted-v1".into());
     }
@@ -598,6 +609,9 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if !settings.get_animations() { values.insert("anim", "off".into()); }
+    if !settings.get_tor_search() { values.insert("torsearch", "off".into()); }
+    if let Some(minutes) = live::idle_lock::word(settings.get_idle_lock()) { values.insert("idle-lock", minutes); }
+    if !app.global::<ui::ConnectionCheck>().get_allow_bridge_download() { values.insert("bridge_download", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
@@ -713,11 +727,19 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(again.global::<Settings>().invoke_save());
     assert_eq!(ui_preferences(&again).get("interface").map(String::as_str), Some("flow"));
     let restored = again.global::<ui::Onboarding>();
-    assert!(restored.get_pending() && restored.get_key_due() && restored.get_answered());
+    assert!(restored.get_pending() && restored.get_key_due());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
     assert!(!restored.get_key_quiet());
     assert_eq!(restored.get_for_wallet(), 2);
     assert!(!again.global::<ui::ConnectionCheck>().get_try_direct());
+    // bridges are asked for without Tor until the owner refuses, and the refusal is kept
+    assert!(again.global::<ui::ConnectionCheck>().get_allow_bridge_download() && !saved.contains("bridge_download"));
+    again.global::<ui::ConnectionCheck>().set_allow_bridge_download(false);
+    assert!(again.global::<Settings>().invoke_save());
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "bridge_download=off"));
+    let refused = App::new()?;
+    wire_settings(&refused, Some(path.clone()));
+    assert!(!refused.global::<ui::ConnectionCheck>().get_allow_bridge_download());
     // used up: the word goes from the file
     restored.set_pending(false);
     restored.set_key_due(false);
@@ -731,7 +753,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(!prefs.get_pending());
     for invalid in ["3000000000", "00000000000000é:1", "1000000000000000", "200000000x:1"] {
         read_first_start(&odd, invalid);
-        assert!(!prefs.get_answered());
+        assert!(prefs.get_nostr() && !prefs.get_pending() && prefs.get_for_wallet() == 1, "{invalid}");
     }
     read_first_start(&odd, "2000000000");
     assert_eq!(prefs.get_mode(), 1);
@@ -957,6 +979,11 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "anim=off" => app.global::<Settings>().set_animations(false),
+                "torsearch=off" => app.global::<Settings>().set_tor_search(false),
+                word if word.starts_with("idle-lock=") => {
+                    if let Some(minutes) = live::idle_lock::kept(&word["idle-lock=".len()..]) { app.global::<Settings>().set_idle_lock(minutes); }
+                }
+                "bridge_download=off" => app.global::<ui::ConnectionCheck>().set_allow_bridge_download(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),
@@ -1018,8 +1045,17 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
             let Some(toggled) = tile.checked_neg() else { return };
             *tile = toggled;
         } else {
-            let Some(to) = index.checked_add(delta).and_then(|x| usize::try_from(x).ok()) else { return };
-            if to >= list.len() { return; }
+            // a phone has its own buttons for these: they are passed over
+            let hidden = |tile: &i32| app.global::<ui::Device>().get_phone() && matches!(tile.checked_abs(), Some(2..=4));
+            let mut to = from;
+            for _ in 0..delta.unsigned_abs() {
+                loop {
+                    let Some(next) = (if delta > 0 { to.checked_add(1) } else { to.checked_sub(1) }) else { return };
+                    let Some(tile) = list.get(next) else { return };
+                    to = next;
+                    if !hidden(tile) { break; }
+                }
+            }
             let entry = list.remove(from);
             list.insert(to, entry);
         }
@@ -1077,6 +1113,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         set_language(&app, language.as_str());
         // what the program wrote once, again in the new language
         fill_common(&app);
+        live::own_notes(&app);
         live::say_again(&app);
         let (en, ru) = NOTE.with(|n| *n.borrow());
         if !en.is_empty() && !app.get_login_note().is_empty() {
@@ -1103,7 +1140,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.6";
+pub const APP_VERSION: &str = "0.6.7";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1162,6 +1199,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     let (tone, words, hint) = sync::tor_lamp(facts);
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
     lamps.set_tor_tone(tone);
+    lamps.set_tor_lost(sync::tor_lost(facts));
+    lamps.set_tor_known(facts.answered || facts.tor_off);
     lamps.set_tor(words.into());
     lamps.set_tor_hint(hint.into());
     let (tone, words, hint) = sync::nostr_lamp(facts);
@@ -1200,11 +1239,12 @@ fn show_problems(app: &App, journal: &sync::Journal) {
         let (what, help) = sync::words(entry.trouble.kind);
         let when = live::when(entry.at, now);
         Problem {
-            when: if entry.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
+            when: if entry.mending() { fill(tr("{} · the wallet is fixing it", "{} · кошелёк чинит сам"), &[&when]).into() }
+                else if entry.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
             what: what.into(),
             detail: entry.trouble.detail.clone().into(),
             help: help.into(),
-            open: entry.open && entry.trouble.kind.needs_owner(),
+            open: entry.told,
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
             retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
@@ -1323,6 +1363,18 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
+/// Writes a file whole or leaves the one that was there: the new one takes its
+/// place only when all of it is on the disk.
+pub(crate) fn whole_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let folder = path.parent().filter(|dir| !dir.as_os_str().is_empty()).ok_or(std::io::ErrorKind::InvalidInput)?;
+    // a folder that takes no new files can still hold one that may be written
+    let Ok(mut file) = tempfile::NamedTempFile::new_in(folder) else { return std::fs::write(path, bytes) };
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map(|_| ()).map_err(|failed| failed.error)
+}
+
 pub(crate) fn fill_common(app: &App) {
     let xt = cfg!(target_os = "android") && option_env!("GRINSIGHT_XT_SOCKET").is_some();
     let display_version = if xt { "XT" } else { APP_VERSION };
@@ -1330,7 +1382,7 @@ pub(crate) fn fill_common(app: &App) {
     // a QR code is drawn the same way on every screen, the sample ones too
     live::wire_qr(app);
     app.set_version(fill(tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[display_version]).into());
-    app.set_start_point(tr("Default: the release starting point. Choose verification from the first block in Details after unlocking.", "По умолчанию используется точка из выпуска. После входа в разделе «Подробнее» можно выбрать проверку от первого блока.").into());
+    app.set_start_point(tr("Default: the release starting point.", "По умолчанию используется точка из выпуска.").into());
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
 }
 
@@ -1783,6 +1835,8 @@ fn run_window(args: &Args) {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     renderer.wire(&app);
     let _release_watch = release_news::install(&app, args);
+    #[cfg(not(target_os = "android"))]
+    let _download_watch = update_download::install(&app, args);
     updates::clean_legacy(args);
     if args.update_failed {
         let news = app.global::<crate::ui::ReleaseNews>();
@@ -1845,6 +1899,7 @@ fn run_window(args: &Args) {
     });
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     side_window::open(&app);
+    live::idle_lock::watch(app.window());
     let shown = app.show();
     let ran = shown.and_then(|()| {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -1862,7 +1917,11 @@ fn run_window(args: &Args) {
         #[cfg(windows)]
         alt_codes::start();
         let result = slint::run_event_loop();
-        app.invoke_clear_copied_words();
+        // another program may hold the clipboard for a moment
+        for _ in 0..6 {
+            if app.invoke_clear_copied_words() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         app.hide()?;
         result
     });
@@ -1903,7 +1962,8 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(data) = data.clone() {
         contact_card_android::init(data.clone());
         export_android::init(data.clone());
-        live::sweep_copies(&data);
+        live::sweep_copies(&data, "gst-");
+        live::sweep_copies(&data, "gsz-");
         screen_guard::init(data);
     }
     if slint::android::init_with_event_listener(app, mobile_visibility::event).is_err() {

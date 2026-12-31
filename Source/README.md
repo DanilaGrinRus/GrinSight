@@ -7,7 +7,7 @@
 | Путь | Что это |
 |---|---|
 | `paycore/` | Платёжное ядро: журнал (`store`), ключи (`keys`), само ядро `Core` (`wallet`), прокладка JSON-RPC `paycore.*` (`bridge`), процесс кошелька `fly-paycore-host` (`host`), страж на DPAPI (`guard-os`) и порты к другим процессам (`*-pipe`, `*-port`, `mailbox`) |
-| `chain/` | Программа цепи `fly-chain`: заголовки (`headers`), состояние на архивной точке (`state`), вершины публичных нод (`tips`), встроенный Tor (`tor`), проверка доказательства истории заголовков (`history-verify`, grin-rfcs#96), проверка доказательств (`gpu-point`, `kernel-verify`, `range-verify`) |
+| `chain/` | Программа цепи `fly-chain`: заголовки (`headers`), состояние на архивной точке (`state`), вершины публичных нод (`tips`), встроенный Tor (`tor`), проверка точки цепи `base.gszkr` (`base-point`, её части `gpu-point` и `range-verify`) |
 | `onion/` | Платежи на адрес Grin и с него через Tor: клиент Arti и onion-сервис адреса кошелька |
 | `tor-bridges/` | Мосты Tor для трёх клиентов: строки пользователя, проверка и место в настройке Arti |
 | `transport/` | Транспорт сообщений (Nostr через Tor) и адаптер `mailbox-nostr`; изменения описаны в `transport/README.md` |

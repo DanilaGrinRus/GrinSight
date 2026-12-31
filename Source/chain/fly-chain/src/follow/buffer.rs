@@ -58,7 +58,11 @@ fn spool(dir: &Path, bytes: &[u8]) -> std::io::Result<File> {
 fn check(job: Job, dir: &Path, inline_limit: usize) -> Completed {
     let height = job.header.height;
     let result = (|| {
-        let receipt = BodyReceipt::verify(&job.bytes, &job.header, job.previous)?;
+        // A panic here would end the only thread that knows the block is being
+        // checked, and it would never be asked for again.
+        let receipt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            BodyReceipt::verify(&job.bytes, &job.header, job.previous)
+        })).unwrap_or(Err(Rejected::Body))?;
         let body = if job.bytes.len() <= inline_limit {
             BodyFile::Inline(job.bytes.into_boxed_slice())
         } else {

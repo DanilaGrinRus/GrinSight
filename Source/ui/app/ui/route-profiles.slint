@@ -3,6 +3,7 @@ import { Btn, Icons, Icon } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
 
 component Preset inherits Btn {
+    cell: false;
     in property <bool> selected;
     size: S;
     wrap-label: true;
@@ -57,9 +58,6 @@ export component RouteProfiles inherits VerticalLayout {
             col: root.wide ? 6 : root.profile == 2 ? 0 : 1;
             colspan: root.wide ? 1 : (root.width < 650px ? 2 : 3) - (root.profile == 2 ? 0 : 1);
             size: S; kind: primary; leading-icon: Icons.retry;
-            border-radius: 11px;
-            background: !self.enabled ? Theme.disabled-bg : Theme.accent-fill;
-            foreground: !self.enabled ? Theme.disabled-fg : Theme.on-fill;
             wrap-label: true; elide-label: true;
             text: @tr("Check the connection"); enabled: ConnectionCheck.available;
             busy: ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); }

@@ -27,6 +27,7 @@ pub(super) fn wire_more(app: &App) {
     identity::wire(app);
     password_change::wire(app);
     transfer_file::wire(app);
+    copies::wire(app);
     secrets::wire(app);
 }
 

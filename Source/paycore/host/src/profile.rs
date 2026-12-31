@@ -95,7 +95,8 @@ pub struct Secrets {
     pub instance: [u8; 16],
     /// Account of the wallet.
     pub account: u32,
-    /// A wallet created in the UI cannot be unlocked until its backup is checked.
+    /// The owner has not written the words down yet. The wallet opens, and
+    /// takes no money until then. An earlier version does not open it.
     pub backup_pending: bool,
 }
 
@@ -508,9 +509,6 @@ impl Lease {
         if current.secrets.network != network || current.secrets.instance != instance {
             return Err(ProfileError::Damaged("open profile differs"));
         }
-        if current.secrets.backup_pending {
-            return Err(ProfileError::BadInput("backup confirmation pending"));
-        }
         if let Some(active) = current.generation {
             return if active == generation {
                 self.sync_publication()
@@ -563,7 +561,7 @@ impl Lease {
     /// Finish a removal after the owning worker has stopped and its files
     /// have been removed. The old temporary name may remain after upgrade.
     pub(crate) fn remove(&self) -> Result<(), ProfileError> {
-        for name in ["last-ui-failure", "password-change-pending", crate::contact_v2::STAGING, crate::contact_v2::ACTIVE, TMP, FILE] {
+        for name in ["last-ui-failure", "password-change-pending", crate::contact_v2::STAGING, crate::contact_v2::ACTIVE, crate::contact_v2::SECOND, TMP, FILE] {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -703,8 +701,10 @@ mod tests {
         s.backup_pending = true;
         let pending = seal(&s, b"pw", 10).checked()?;
         lease.replace(&pending).checked()?;
-        assert!(upgrade(b"pw", s.network, s.instance).is_err());
-        assert_eq!(fs::read_to_string(file).checked()?, pending);
+        // The words are not written down yet: contacts work, and it is not forgotten
+        upgrade(b"pw", s.network, s.instance).checked()?;
+        assert_ne!(fs::read_to_string(file).checked()?, pending);
+        assert!(open(dir.path(), b"pw", 10).checked()?.backup_pending);
         Ok(())
     }
 

@@ -380,6 +380,8 @@ pub struct Outbox {
     trouble_tor: bool,
     /// The last new transaction was not taken: there was no room.
     turned_away: bool,
+    /// There was a gap in the blocks: the coins are to be looked at again.
+    unsettled: bool,
 }
 
 impl Outbox {
@@ -568,6 +570,11 @@ impl Outbox {
             not_tor: false,
         };
         let todo = sent.through_tor(false);
+        // trouble with an earlier payment that a node has shown since is not this one's
+        if self.try_trouble().is_none() {
+            self.trouble = None;
+            self.trouble_tor = false;
+        }
         self.sent.push(sent);
         (Posted::Unknown, Some(todo))
     }
@@ -612,6 +619,19 @@ impl Outbox {
         let Route::Tor { tries, .. } = sent.route else {
             return None;
         };
+        // Announced again after a node had shown it: whatever came of it, the
+        // payment is no trouble. It is looked at again after the same while.
+        if sent.seen {
+            // Tor failed it and the owner agreed to the direct way: that one is left
+            if matches!(&result, Err(failed) if failed.cause == crate::send::Cause::Tor)
+                && (direct || sent.direct) && !self.paused && !peers.is_empty() {
+                sent.seen = false;
+                return sent.go_direct(now, peers, false);
+            }
+            sent.observation.seen(now);
+            sent.route = Route::Tor { busy: false, failed: None, tries };
+            return None;
+        }
         match result {
             Ok(()) => {
                 sent.observation.sent(now);
@@ -690,10 +710,35 @@ impl Outbox {
         }
     }
 
-    /// The chain turned onto another branch at the block `to` (`None`:
-    /// somewhere below everything remembered): what was in a block above
-    /// it is in no block until it is found in one again.
+    /// A block took these coins. A transaction that wanted one of them and is
+    /// in no block is forgotten: should the coin be there again, only the
+    /// wallet knows whether it still wants it sent, and hands it over anew.
+    pub fn spent(&mut self, inputs: &[[u8; 33]]) {
+        self.sent.retain(|sent| {
+            let mine: Vec<CommitWrapper> = sent.tx.inputs().into();
+            sent.mined.is_some() || !mine.iter().any(|input| inputs.contains(&input.commitment().0))
+        });
+    }
+
+    /// After a gap in the blocks, with the verified state at the tip: a
+    /// transaction whose coin was taken in the gap is forgotten as well.
+    pub fn settle(&mut self, live: &Live) {
+        if std::mem::take(&mut self.unsettled) {
+            self.sent.retain(|sent| sent.mined.is_some() || !spent_elsewhere(&sent.tx, live));
+        }
+    }
+
+    /// The chain turned onto another branch at the block `to`: what was in a
+    /// block above it is in no block until it is found in one again. `None`:
+    /// somewhere below everything remembered. Whether what was in a block is
+    /// still wanted only the wallet knows then, and hands it over anew; the
+    /// coins of the others are looked at by [`Self::settle`].
     pub fn taken_back(&mut self, to: Option<u64>) {
+        if to.is_none() {
+            self.sent.retain(|sent| sent.mined.is_none());
+            self.unsettled = true;
+            return;
+        }
         for sent in &mut self.sent {
             if sent.mined.is_some_and(|height| to.is_none_or(|to| height > to)) {
                 sent.mined = None;
@@ -716,11 +761,18 @@ impl Outbox {
         if self.paused { return due; }
         let direct = self.direct();
         for sent in &mut self.sent {
-            // Only on the direct way: a node reached through Tor refuses a
-            // transaction it still holds, which would look like trouble.
+            // One seen long ago and in no block can have fallen out of the pools.
             if sent.seen && sent.route == Route::Direct && (direct || sent.direct)
                 && !peers.is_empty() && sent.observation.stale(now) {
                 sent.seen = false;
+            }
+            // Through Tor it is announced once more, and stays "seen" until the
+            // answer: a node that refuses it holds it still (see `sent`).
+            if sent.seen && sent.mined.is_none() && sent.observation.stale(now)
+                && matches!(sent.route, Route::Tor { busy: false, .. }) {
+                sent.stage = Stage::Open { at: now, asked: Some(now) };
+                due.push(sent.through_tor(true));
+                continue;
             }
             if sent.mined.is_some() || sent.seen {
                 continue;

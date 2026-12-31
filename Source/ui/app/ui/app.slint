@@ -11,17 +11,19 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn, CopyItself } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
 import { SlateSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet } from "receive.slint";
 import { ContactSheet, ContactPreviewV2, ContactIssueV2, ContactCheckV2, ContactMoveV2 } from "contact-forms.slint";
-import { ReleaseNews, UpdateSheet } from "wallet-header.slint";
+import { ReleaseNews, DownloadStage, UpdateSheet } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } from "connection.slint";
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
+import { Meet, MeetSheet, Newcomer, Trust } from "meet.slint";
+import { WordsFirst, WordsFirstSheet } from "words-first.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -55,11 +57,11 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, DownloadStage, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Wallets, WalletSlot, Words, OpCancel, CopyIn }
+export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
@@ -163,17 +165,10 @@ export component App inherits Window {
         root.storage-checking = false;
         if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; Marketplace.close-address(); }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
-        // 0.5.2B-ref: the first window opens once a wallet has been created or
-        // restored (live.rs arms it), when that wallet is opened; after that it
-        // is found in Help ("Where is the first window?")
         // The wallet chosen in the feed is open, or the opening went
-        // to another page (the backup of a new wallet): the cover goes
+        // to another page: the cover goes
         if root.page != 0 { root.switching = ""; }
-        if root.page == 1 && Welcome.armed {
-            // Setup is always available in the network center. Do not ask twice.
-            Welcome.armed = false; Welcome.step = 0; Welcome.open = !Onboarding.answered;
-        }
-        // The Nostr key asked for in the first-start window, made once
+        // The Nostr key of a wallet made or restored, made once
         // the new wallet is open
         if root.page == 1 && Onboarding.key-due {
             Onboarding.key-due = false;
@@ -189,14 +184,11 @@ export component App inherits Window {
     callback go-restore();
 
     // creating and restoring
-    in property <int> create-step: 0;
     in property <[string]> words;
-    in property <[int]> ask;
     in-out property <string> flow-error;
     callback make(string, string, bool);
     // 12, 18 or 24 words for a new wallet
     in-out property <int> new-word-count: 24;
-    callback check(string, string, string);
     callback restore(string, string, string, bool);
     callback back-to-login();
 
@@ -205,7 +197,7 @@ export component App inherits Window {
     // before a restore
     in-out property <int> sheet: 0;
     private property <bool> settings-show-payments;
-    private property <bool> other-coins-active: root.live && Settings.other-coins-enabled
+    private property <bool> other-coins-active: root.live && Settings.other-coins-enabled && !WordsFirst.due
         && root.sheet == 24 && (root.page == 1 || root.page == 4 || root.page == 5);
     changed other-coins-active => {
         if root.other-coins-active { OtherCoins.load(); }
@@ -336,15 +328,12 @@ export component App inherits Window {
     }
     in property <[string]> contact-v2-inbox;
     in property <int> contact-v2-incoming;
-    in property <string> contact-v2-own;
-    // the wallet's own card for the one it answers: "", "loading", "ready", "missing"
-    in property <string> contact-v2-own-state;
+    in property <bool> contact-v2-ask-name;
     // the saved record is the same person's Nostr contact alone: the card completes it
     in property <bool> contact-v2-same;
     callback contact-v2-add(string, string, bool);
     in property <string> contact-v2-result;
     callback contact-v2-read(int);
-    callback contact-v2-prepare(string);
     callback contact-v2-mail(string, string, bool, bool, bool, bool);
     pure callback contact-card-link(string, string, string) -> string;
     // the journal under a filter: whether this line is the first seen one of its day
@@ -388,8 +377,8 @@ export component App inherits Window {
     callback load-previous-chain();
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
-    callback export-zerorisk(int);
-    callback import-zerorisk(bool, bool);
+    callback export-point();
+    callback import-point();
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -503,7 +492,17 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        // Everything that takes money begins with the words (ADR-079)
+        if WordsFirst.due && (root.sheet == 24 || root.sheet == 29 || root.sheet == 30) {
+            if root.page != 4 { root.page = 1; }
+            root.sheet = 4;
+            return;
+        }
         if root.sheet-was == 1 && root.sheet != 1 { root.send-ways-open = false; }
+        // Another window took the place of the words: they are not kept for
+        // the next "Receive", which asks for the password again
+        if root.sheet-was == 4 && root.sheet != 4 { WordsFirst.forget(); }
+        if root.sheet == 28 && root.sheet-was != 28 && CopyItself.available && root.transfer-path == "" { root.transfer-mode = 2; }
         if root.sheet-was == 28 {
             root.transfer-mode = 0;
             root.transfer-mode-changed();
@@ -639,6 +638,9 @@ export component App inherits Window {
     in property <string> words-line;
     // what was put on the clipboard, until the clipboard is emptied again
     property <string> words-clip;
+    // how often emptying it was tried, and the wait before the next try
+    property <int> words-tries;
+    property <duration> words-wait: 60s;
     // The Windows window overrides this callback before it is shown.
     // Other desktops and the headless tests use the Slint clipboard.
     callback put-secret(string) -> bool;
@@ -654,11 +656,16 @@ export component App inherits Window {
         if (Device.phone || root.words-line == "") { return false; }
         if (!root.put-secret(root.words-line)) { return false; }
         root.words-clip = root.words-line;
-        words-timer.running = false;
+        root.words-tries = 0;
+        root.words-wait = 60s;
+        // restart() alone does nothing to a timer that never ran; a second copy
+        // begins its minute anew
         words-timer.running = true;
+        words-timer.restart();
         return true;
     }
-    public function clear-copied-words() {
+    // true when nothing of what was copied is left to take away
+    public function clear-copied-words() -> bool {
         if (root.words-clip != "") {
             words-probe.text = "";
             words-probe.paste();
@@ -666,11 +673,27 @@ export component App inherits Window {
                 words-blank.select-all();
                 words-blank.copy();
                 words-blank.clear-selection();
+                words-probe.text = "";
+                words-probe.paste();
+            }
+            // Another program may hold the clipboard, and on Wayland a window
+            // without the focus reads nothing: then nobody knows whether the
+            // words are gone. Tried again every five seconds, after an hour every minute.
+            // Four hours in all: the words are not kept here for ever.
+            if ((words-probe.text != "" && words-probe.text != root.words-clip) || root.words-tries >= 900) {
+                root.words-clip = "";
             }
             words-probe.text = "";
-            root.words-clip = "";
         }
-        words-timer.running = false;
+        if (root.words-clip == "") {
+            words-timer.running = false;
+        } else {
+            root.words-tries += 1;
+            root.words-wait = root.words-tries < 720 ? 5s : 60s;
+            words-timer.running = true;
+            words-timer.restart();
+        }
+        return root.words-clip == "";
     }
     in-out property <string> own-nodes-text;
     callback open-own();
@@ -758,13 +781,8 @@ export component App inherits Window {
     callback ack-retired-point();
     // 0 idle, 1 comparing, 2 exporting, 3 confirming
     in property <int> checkpoint-file-action;
-    in property <string> zerorisk-height;
-    in property <bool> zerorisk-pair;
-    in property <bool> zerorisk-range;
-    in property <string> zerorisk-history;
-    in property <bool> zerorisk-import;
-    in property <bool> zerorisk-selected;
-    in property <bool> zerorisk-bundle;
+    in property <string> point-height;
+    in property <bool> point-import;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -837,9 +855,10 @@ export component App inherits Window {
     // What is never captured, whatever the owner allowed: the page of the
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
-    out property <bool> secret-on-screen: root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
+    out property <bool> secret-on-screen: Meet.open || root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28 || (root.sheet == 4 && WordsFirst.due)))
+        || (root.page == 1 && ((root.sheet == 30 && Miner.view == 0 && !Miner.on) || (root.sheet == 29 && Till.asking)))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
@@ -886,7 +905,6 @@ export component App inherits Window {
         Onboarding.pending = true;
         Onboarding.key-due = Onboarding.nostr;
         Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish;
-        Onboarding.answered = true;
         Settings.save();
     }
 
@@ -926,6 +944,7 @@ export component App inherits Window {
         if ConnectionCheck.reviewing { ConnectionCheck.cancel-review(); return true; }
         if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
+        if Onboarding.open && Onboarding.tour { Onboarding.open = false; Onboarding.tour = false; return true; }
         if Help.open { Help.open = false; return true; }
         if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
@@ -972,7 +991,10 @@ export component App inherits Window {
             return;
         }
         // from another part of the wallet page, Back first returns to the wallet itself
-        if root.page == 1 && People.open { People.open = false; return; }
+        if root.page == 1 && People.open {
+            if People.inside { People.back-ask += 1; } else { People.open = false; }
+            return;
+        }
         if root.page == 1 && root.phone-tab != 0 {
             root.phone-tab = 0;
             return;
@@ -1119,33 +1141,32 @@ export component App inherits Window {
             error <=> root.login-error;
             enter(password) => { root.send-keyboard-away(); root.enter(password); }
             cancel-opening => { root.cancel-opening(); }
-            create => { root.go-create(); }
-            restore => { root.go-restore(); }
+            // Nothing is asked about the connection: the usual one is taken, or
+            // what the owner has set under "More".
+            create => { root.prepare-wallet(); root.go-create(); }
+            restore => { root.prepare-wallet(); root.go-restore(); }
+            about => { Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
             options => { root.open-own(); }
         }
-        // The first start on a device without wallets
+        // The choices of the connection, from the options of this page
         if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow {
             width: parent.width;
             height: parent.height;
             testnet <=> root.testnet;
             fixed-network: root.has-profile && root.live;
-            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Onboarding.answered = true; Settings.save(); }
-            create => { root.prepare-wallet(); root.go-create(); }
-            restore => { root.prepare-wallet(); root.go-restore(); }
+            setup-done => { Onboarding.open = false; Onboarding.setup-only = false; Onboarding.for-wallet = max(1, Wallets.current); Onboarding.pending = true; Onboarding.redo = root.has-profile; Settings.save(); }
+        }
+        if root.page == 0 && Onboarding.open && Onboarding.tour: OnboardingWindow {
+            width: parent.width;
+            height: parent.height;
+            leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 2: CreatePage {
-            step: root.create-step;
-            words: root.words;
-            // 0.5.2B-ref: the words as one line, for "Copy the words"
-            line: root.words-line;
-            copy-words => { return root.copy-words(); }
-            ask: root.ask;
             word-count <=> root.new-word-count;
             testnet: root.testnet;
             busy: root.busy;
             error <=> root.flow-error;
             make(a, b, allow-short) => { root.send-keyboard-away(); root.make(a, b, allow-short); }
-            check(a, b, c) => { root.check(a, b, c); }
             back => { root.back-to-login(); }
         }
         if root.page == 3: RestorePage {
@@ -1860,7 +1881,12 @@ export component App inherits Window {
             sign => { root.sign(); }
             cancel-payment => { root.cancel-payment(); }
         }
-        if (root.page == 1 || root.page == 4) && root.sheet == 4: ReceiveSheet {
+        // Nothing is received before the words are written down. Then the
+        // sheet turns into "Receive" by itself.
+        if (root.page == 1 || root.page == 4) && root.sheet == 4 && WordsFirst.due: WordsFirstSheet {
+            close => { WordsFirst.forget(); InvoiceFor.name = ""; Commands.invoice-amount = ""; root.finish-sheet(); }
+        }
+        if (root.page == 1 || root.page == 4) && root.sheet == 4 && !WordsFirst.due: ReceiveSheet {
             groups: root.address-groups;
             full: root.address-full;
             busy: root.sheet-busy;
@@ -1878,7 +1904,7 @@ export component App inherits Window {
             invoice(a) => { root.invoice-make(a); }
             till => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.sheet = 29; } }
         }
-        if Settings.miner-enabled && (root.page == 1 || root.page == 4) && root.sheet == 30: MinerSheet {
+        if Settings.miner-enabled && !WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 30: MinerSheet {
             groups: root.address-groups;
             address: root.address-full;
             reachable: root.addr-good;
@@ -1889,7 +1915,7 @@ export component App inherits Window {
                 root.finish-sheet();
             }
         }
-        if Settings.till-enabled && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
+        if Settings.till-enabled && !WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
             groups: root.address-groups;
             address: root.address-full;
             reachable: root.addr-good;
@@ -1903,7 +1929,8 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.finish-sheet(); }
-            accept => { root.incoming-accept(); }
+            words-due: WordsFirst.due;
+            accept => { if WordsFirst.due { root.sheet = 4; } else { root.incoming-accept(); } }
             decline => { root.incoming-decline(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 10: InvoiceSheet {
@@ -2035,16 +2062,11 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             delete-previous-chain => { root.delete-previous-chain(); }
             export-previous-chain-checkpoint => { root.export-previous-chain-checkpoint(); }
-            zerorisk-available: root.live && root.zerorisk-height != "";
-            zerorisk-pair: root.zerorisk-pair;
-            zerorisk-range: root.live && root.zerorisk-range;
-            zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
-            zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
-            zerorisk-selected: root.zerorisk-selected;
-            zerorisk-bundle: root.zerorisk-bundle;
-            zerorisk-reading: root.checkpoint-file-action == 1;
-            export-zerorisk(choice) => { root.export-zerorisk(choice); }
-            import-zerorisk(accept, bundle) => { root.import-zerorisk(accept, bundle); }
+            point-available: root.live && !root.testnet && root.point-height != "";
+            point-import: root.live && !root.testnet && root.page == 1 && root.point-import;
+            point-reading: root.checkpoint-file-action == 1;
+            export-point => { root.export-point(); }
+            import-point => { root.import-point(); }
             // Opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
@@ -2138,15 +2160,12 @@ export component App inherits Window {
             saved: root.contact-v2-saved;
             incoming: root.contact-v2-incoming;
             revision: root.contact-v2-revision;
-            own: root.contact-v2-own;
+            ask-name: root.contact-v2-ask-name;
             result: root.contact-v2-result;
-            prepare(link) => { root.contact-v2-prepare(link); }
             legacy: root.contact-v2-legacy;
             same: root.contact-v2-same;
-            own-state: root.contact-v2-own-state;
-            add(pw, code, send) => { root.contact-v2-add(pw, code, send); }
-            make-card => { if !root.sheet-busy { root.finish-sheet(); root.sheet = 23; } }
-            mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
+            add(name, code, send) => { root.contact-v2-add(name, code, send); }
+            mail(pw, name, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, name, send, upgrade, decline, merge); }
             save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
             close => { root.finish-sheet(); }
         }
@@ -2177,7 +2196,9 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             relays: root.contact-v2-relays;
-            grin-ready: root.address-full != "";
+            // before the words are written down the choice is kept for later
+            grin-ready: root.address-full != "" || (WordsFirst.due && !root.contact-v2-public);
+            grin-note: root.contact-v2-grin;
             link: root.contact-v2-issued;
             invite: root.contact-v2-invite;
             allow-legacy: root.sheet == 23;
@@ -2256,6 +2277,10 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
             wallet-name: root.wallet-name;
             alias: root.contact-edit-name;
+            words-due: WordsFirst.due;
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
+            wallet-name: root.wallet-name;
         }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
@@ -2390,7 +2415,7 @@ export component App inherits Window {
             close => { ReleaseNews.menu-open = false; }
         }
         if ConnectionCheck.open: ConnectionCheckSheet { }
-        if Settings.choose-language && !(root.page == 0 && Onboarding.open): Rectangle {
+        if Settings.choose-language: Rectangle {
             background: Theme.scrim-deep;
             TouchArea { }
             Card {
@@ -2524,13 +2549,12 @@ export component App inherits Window {
             relays => { root.sheet = 20; }
             make-key => { root.make-identity(); }
         }
-        // «Grin in short» again, from the header; at the end, the setup step by step
+        // The cards over an open wallet; they lead nowhere either
         if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
             x: 0px;
             y: 0px;
             width: parent.width;
             height: parent.height;
-            finish => { Onboarding.open = false; Onboarding.tour = false; Welcome.step = 0; Welcome.open = true; }
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
@@ -2546,7 +2570,7 @@ export component App inherits Window {
                     else { Marketplace.modules-view = 2; Marketplace.modules-open = true; }
                 }
                 else if n == -3 { Glaux.open(); }
-                // 0.5.2B-ref: the first window, again, from Help
+                // The setup step by step, from Help
                 else if n == -4 { Welcome.step = 0; Welcome.open = true; }
                 else if n == -6 { root.sheet = 0; Onboarding.ways-open = true; }
                 else if n == -5 { root.settings-show-payments = true; root.sheet = 16; }
@@ -2671,7 +2695,7 @@ export component App inherits Window {
     log-out := TextInput { text: root.problem-log-text; read-only: true; width: 0px; height: 0px; visible: false; }
     words-probe := TextInput { width: 0px; height: 0px; visible: false; }
     words-blank := TextInput { text: " "; read-only: true; width: 0px; height: 0px; visible: false; }
-    words-timer := Timer { interval: 60s; running: false; triggered => { root.clear-copied-words(); } }
+    words-timer := Timer { interval: root.words-wait; running: false; triggered => { root.clear-copied-words(); } }
     // While another wallet opens, the page of the password stays
     // covered; a wrong password or a failure takes the cover away, so that
     // the page says what went wrong

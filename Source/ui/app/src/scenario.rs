@@ -220,44 +220,21 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_go_create();
     run.check("create page opens", app.get_page() == 2, "");
     app.invoke_make("".into(), "".into(), false);
-    run.check("an empty password is refused", app.get_create_step() == 0 && !app.get_flow_error().is_empty(), &app.get_flow_error());
+    run.check("an empty password is refused", app.get_page() == 2 && !app.get_flow_error().is_empty(), &app.get_flow_error());
     app.invoke_make(PASSWORD.into(), "other-password-here".into(), false);
-    run.check("different passwords are refused", app.get_create_step() == 0 && !app.get_flow_error().is_empty(), &app.get_flow_error());
+    run.check("different passwords are refused", app.get_page() == 2 && !app.get_flow_error().is_empty(), &app.get_flow_error());
     app.set_flow_error("".into());
-    app.invoke_make(PASSWORD.into(), PASSWORD.into(), false);
-    let made = run.pump(&app, SLOW, |a| a.get_create_step() == 1 || !a.get_flow_error().is_empty());
-    run.check("the wallet is made and its words are shown", made && app.get_create_step() == 1, &app.get_flow_error());
-    let original = words_of(&app);
-    app.invoke_back_to_login();
-    run.check("leaving the backup step clears words from the window", app.get_page() == 0 && app.get_words().row_count() == 0, "");
+    // An option that cannot be applied: the wallet is made all the same, and
+    // stays closed until the option is put right.
     let node_file = own_dir.join("own-nodes.txt");
     std::fs::remove_file(&node_file).map_err(|e| e.to_string())?;
     std::fs::create_dir(&node_file).map_err(|e| e.to_string())?;
-    app.invoke_enter(PASSWORD.into());
-    let resumed = run.pump(&app, SLOW, |a| a.get_page() != 0 || !a.get_login_error().is_empty());
-    run.check("the unfinished backup is available despite a failed chain option", resumed && app.get_page() == 2 && app.get_create_step() == 1, &app.get_login_error());
-    let mut words = words_of(&app);
-    run.check("resuming backup shows the same 24 words", *words == *original, "");
-    drop(original);
-    let count = words.split_whitespace().count();
-    run.check("24 words", count == 24, &count.to_string());
-    let ask: Vec<usize> = app.get_ask().iter().filter_map(|n| usize::try_from(n).ok()).collect();
-    let distinct = ask.len() == 3 && ask.windows(2).all(|w| w.first() < w.get(1)) && ask.iter().all(|n| (1..=24).contains(n));
-    run.check("three different word numbers are asked", distinct, &format!("{ask:?}"));
-    app.invoke_check("".into(), "".into(), "".into());
-    run.check("the check step opens", app.get_create_step() == 2, "");
-    app.invoke_check("x".into(), "y".into(), "z".into());
-    run.check("wrong words are refused", app.get_page() == 2 && !app.get_flow_error().is_empty(), &app.get_flow_error());
-    let pick = |n: usize| words.split_whitespace().nth(n.saturating_sub(1)).unwrap_or("").to_uppercase();
-    let (a1, a2, a3) = (pick(ask.first().copied().unwrap_or(1)), pick(ask.get(1).copied().unwrap_or(2)), pick(ask.get(2).copied().unwrap_or(3)));
-    app.set_flow_error("".into());
-    app.invoke_check(format!(" {a1} ").into(), a2.into(), a3.into());
-    let finished = run.pump(&app, SLOW, |a| a.get_page() == 0 || !a.get_flow_error().is_empty());
-    run.check("the right words (any case, spaces) open the login", finished && app.get_page() == 0 && app.get_flow_error().is_empty(), &app.get_flow_error());
-    run.check("the words are gone from the window", app.get_words().row_count() == 0, "");
-    app.invoke_enter(PASSWORD.into());
-    let refused = run.pump(&app, QUICK, |a| !a.get_busy());
-    run.check("the completed profile still requires a valid chain configuration to unlock", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), "");
+    app.invoke_make(PASSWORD.into(), PASSWORD.into(), false);
+    let made = run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("the wallet is made", made && app.get_page() == 0 && app.get_has_profile() && app.get_flow_error().is_empty(), &app.get_flow_error());
+    run.check("a new wallet still requires a valid chain configuration to unlock", !app.get_login_error().is_empty() && live::profile_locked_at_host(), "");
+    let first_receive = app.global::<ui::WordsFirst>();
+    run.check("making a wallet shows no words", app.get_words().row_count() == 0 && first_receive.get_words().row_count() == 0, "");
     std::fs::remove_dir(&node_file).map_err(|e| e.to_string())?;
     std::fs::write(node_file, saved.as_bytes()).map_err(|e| e.to_string())?;
     run.draw("live-login-after-create");
@@ -323,6 +300,42 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.check("the owner's offline choice offers another connection check and is not a problem", retry, app.get_state_note().as_str());
     run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
         && !app.get_opening_loading() && !app.get_busy(), "");
+    // ---- the words, asked for at the first "Receive"
+    let due = run.pump(&app, QUICK, |_| first_receive.get_due());
+    run.check("a new wallet gives no address before its words are written down", due && app.get_address_full().is_empty(), "");
+    app.set_sheet(4);
+    first_receive.invoke_show("wrong-password".into());
+    run.pump(&app, SLOW, |_| !first_receive.get_busy());
+    run.check("a wrong password shows no words", first_receive.get_step() == 0 && !first_receive.get_error().is_empty(), &first_receive.get_error());
+    let shown_words = || Zeroizing::new(first_receive.get_words().iter().map(|w| w.to_string()).collect::<Vec<_>>().join(" "));
+    first_receive.invoke_show(PASSWORD.into());
+    run.pump(&app, SLOW, |_| !first_receive.get_busy());
+    let mut words = shown_words();
+    let count = words.split_whitespace().count();
+    run.check("24 words for the password", first_receive.get_step() == 1 && count == 24 && app.get_secret_on_screen(), &count.to_string());
+    run.close_to_main(&app);
+    run.check("closing the sheet clears the words from the window", first_receive.get_step() == 0 && first_receive.get_words().row_count() == 0 && first_receive.get_line().is_empty(), "");
+    app.set_sheet(4);
+    first_receive.invoke_show(PASSWORD.into());
+    run.pump(&app, SLOW, |_| !first_receive.get_busy());
+    run.check("the sheet shows the same 24 words again", *shown_words() == *words, &first_receive.get_error());
+    first_receive.invoke_written();
+    run.check("the check step opens without the words", first_receive.get_step() == 2 && first_receive.get_words().row_count() == 0, "");
+    let word_no = |n: i32| words.split_whitespace().nth(usize::try_from(n).unwrap_or(1).saturating_sub(1)).unwrap_or("").to_owned();
+    let other = first_receive.get_choice().iter().find(|w| w.as_str() != word_no(first_receive.get_number())).unwrap_or_default();
+    first_receive.invoke_touch(other);
+    run.check("a wrong word is refused", first_receive.get_found() == 0 && !first_receive.get_error().is_empty(), &first_receive.get_error());
+    let mut ask = Vec::new();
+    for _ in 0..3 {
+        ask.push(first_receive.get_number());
+        first_receive.invoke_touch(word_no(first_receive.get_number()).into());
+    }
+    let distinct = ask.windows(2).all(|w| w.first() < w.get(1)) && ask.iter().all(|n| (1..=24).contains(n));
+    run.check("three different word numbers are asked", distinct, &format!("{ask:?}"));
+    let written = run.pump(&app, SLOW, |_| !first_receive.get_due() || !first_receive.get_error().is_empty());
+    run.check("the right words open receiving, and are gone from the window", written && !first_receive.get_due() && app.get_sheet() == 4
+        && first_receive.get_choice().row_count() == 0 && first_receive.get_step() == 0, &first_receive.get_error());
+    run.close_to_main(&app);
     run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
     run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
     let mine = app.get_address_full().to_string();
@@ -720,7 +733,31 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let reopened = run.pump(&app, SLOW, |a| a.get_page() == 1 || connection.get_asking());
     run.check("a later unlock of the direct profile skips the questions and the one-time notice", reopened
         && app.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Hidden && connection.get_direct_active(), "");
-    app.invoke_leave();
+
+    // ---- nobody uses the window: it asks for the password, the wallet works on (ADR-083)
+    run.pump(&app, QUICK, |a| !a.get_busy() && !a.get_address_full().is_empty());
+    live::idle_lock::look_after(&app, 14);
+    run.check("a window that was used a while ago stays open", app.get_page() == 1, "");
+    live::idle_lock::look_after(&app, 15);
+    let hidden = run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("an unused window locks and says why", hidden && app.get_page() == 0 && app.get_login_error().is_empty()
+        && app.get_login_note() == "Окном не пользовались 15 мин, и оно заперто. Кошелёк продолжает работать.", &app.get_login_note());
+    run.check("the wallet itself refuses the locked window", live::profile_locked_at_host(), "");
+    run.draw("live-idle-locked");
+    app.invoke_enter("another password".into());
+    let refused = run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("another password does not open it", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), "");
+    app.invoke_enter("1".into());
+    let resumed = run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
+    run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
+    run.check("its own password brings the same wallet back", resumed && app.get_page() == 1 && app.get_login_note().is_empty()
+        && app.get_address_full() == mine.as_str(), &app.get_login_error());
+    app.global::<ui::Settings>().set_idle_lock(0);
+    live::idle_lock::look_after(&app, 100_000);
+    run.check("with \u{ab}Never\u{bb} the window stays open", app.get_page() == 1, "");
+    app.global::<ui::Settings>().set_idle_lock(5);
+    // the next part begins behind a window locked this way, not by the button
+    live::idle_lock::look_after(&app, 5);
 
     // ---- several wallets side by side: the second lives next to the first, under its own password
     let locked = run.pump(&app, QUICK, |a| !a.get_busy() && a.get_page() == 0);
@@ -738,16 +775,11 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.set_testnet(true);
     app.invoke_go_create();
     app.invoke_make(NEW_PASSWORD.into(), NEW_PASSWORD.into(), false);
-    let made = run.pump(&app, SLOW, |a| a.get_create_step() == 1 || !a.get_flow_error().is_empty());
-    let mut other = words_of(&app);
-    let ask: Vec<usize> = app.get_ask().iter().filter_map(|n| usize::try_from(n).ok()).collect();
-    app.invoke_check("".into(), "".into(), "".into());
-    let word = |n: usize| other.split_whitespace().nth(ask.get(n).copied().unwrap_or(1).saturating_sub(1)).unwrap_or("").to_owned();
-    let (w1, w2, w3) = (word(0), word(1), word(2));
-    app.invoke_check(w1.into(), w2.into(), w3.into());
-    let finished = run.pump(&app, SLOW, |a| a.get_page() == 0 || !a.get_flow_error().is_empty());
-    other.zeroize();
-    run.check("the second wallet is made in its own folder", made && finished && app.get_has_profile()
+    let made = run.pump(&app, SLOW, |a| a.get_page() == 1 || a.get_opening_loading() || !a.get_flow_error().is_empty() || !a.get_login_error().is_empty());
+    let finished = app.get_page() == 1 || app.get_opening_loading();
+    app.invoke_leave();
+    run.pump(&app, SLOW, |a| !a.get_busy());
+    run.check("the second wallet is made in its own folder and opens at once", made && finished && app.get_has_profile()
         && second.as_ref().is_some_and(|dir| dir.join("profile.json").is_file()), &app.get_flow_error());
     beside.invoke_refresh();
     run.check("both wallets are listed, the second is the open one", beside.get_list().row_count() == 2 && beside.get_current() == 2, "");

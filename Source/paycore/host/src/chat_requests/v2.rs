@@ -122,7 +122,32 @@ fn contact_v2_requests_stay_in_private_inbox_until_a_decision() -> crate::contac
         .packet
         .encode()
         .map_err(|_| "reply")?;
+    // The request went twice, with one link and then with another. The answer to
+    // the first is an answer as well.
+    let mut twice = sender.clone();
+    twice.items.first_mut().ok_or("again")?.packet.at = 105;
+    twice.receive(net, (bob, wire.clone()), 110).ok_or("accept the first")?;
     sender.receive(net, (bob, wire), 100).ok_or("accept")?;
+    // While a request waits, a later one of the same person takes its place: the
+    // card has changed. The earlier does not come back with the relay's copy.
+    let goal = card(&b, bob)?;
+    let later = |at: u64, card: &crate::contact_v2::Card| -> crate::contact_v2::Result<(String, String)> {
+        let q = Introduction::request(card.clone(), &goal)?;
+        let mut s = Saved { owner: alice, mode: Mode::Any, ..Saved::default() };
+        s.submit(net, &json!({"npub":npub(&bob).map_err(|_| "npub")?,"body":URL_SAFE_NO_PAD.encode(q.encode()?)}), at).map_err(|_| "submit")?;
+        let p = &s.items.first().ok_or("later")?.packet;
+        Ok((p.id.clone(), p.encode().map_err(|_| "wire")?))
+    };
+    let own = card(&a, alice)?;
+    let (old, new) = (later(100, &own)?, later(101, &own)?);
+    let mut waiting = Saved { owner: bob, mode: Mode::Any, ..Saved::default() };
+    for (wire, taken) in [(&old, true), (&new, true), (&old, false), (&new, false)] {
+        assert_eq!(waiting.receive(net, (alice, wire.1.clone()), 110).is_some(), taken);
+    }
+    let open: Vec<_> = waiting.items.iter().filter(|i| i.phase == Phase::Incoming).map(|i| i.packet.id.clone()).collect();
+    assert_eq!((open, waiting.items.len()), (vec![new.0], 2));
+    for n in 0..20 { let _ = waiting.receive(net, (alice, later(102 + n, &own)?.1), 130); }
+    assert_eq!(waiting.items.len(), MAX_RECORDS);
     let restarted: Saved =
         serde_json::from_slice(&serde_json::to_vec(&sender).map_err(|_| "save")?)
             .map_err(|_| "open")?;
@@ -131,6 +156,12 @@ fn contact_v2_requests_stay_in_private_inbox_until_a_decision() -> crate::contac
         item.phase == Phase::Incoming && item.packet.intro(net, bob).is_some_and(|i| i.is_reply())
     );
     Ok(())
+}
+
+/// What kind of code it is, the maker of the link says. That is enough for "by
+/// a link", and never for "met in person".
+fn proof(code: &str) -> Option<(String, Mark)> {
+    Mark::of(code).map(|_| (String::new(), Mark::Link))
 }
 
 impl Packet {
@@ -145,7 +176,7 @@ impl Packet {
 }
 
 impl Saved {
-    fn submit(&mut self, net: Network, args: &Value, now: u64) -> Result<(), HostFail> {
+    pub(super) fn submit(&mut self, net: Network, args: &Value, now: u64) -> Result<(), HostFail> {
         let to = peer_key(field(args, "npub"))?;
         if to == self.owner || self.blocked.contains(&to) {
             return Err(bad_params("recipient"));
@@ -185,19 +216,34 @@ impl Saved {
             item.phase = Phase::Receipt;
             return Ok(());
         }
+        let owner = self.owner;
+        let code = field(args, "code");
         if let Some(previous) = self
             .items
-            .iter()
+            .iter_mut()
             .find(|i| i.peer == to && i.packet.id == id)
         {
-            return if previous.packet.text == text
-                && matches!(previous.phase, Phase::Queued | Phase::Sent)
+            if previous.packet.text != text
+                || !matches!(previous.phase, Phase::Queued | Phase::Sent)
             {
-                Ok(())
-            } else {
-                Err(bad_params("duplicate request"))
-            };
+                return Err(bad_params("duplicate request"));
+            }
+            // The person gave another link: the same request goes again with it.
+            if !code.is_empty() {
+                let mut packet = previous.packet.clone();
+                packet.at = now;
+                packet.prepare(net, code, owner, to)?;
+                if packet.tag != previous.packet.tag {
+                    previous.packet = packet;
+                    previous.phase = Phase::Queued;
+                    previous.proof = proof(code);
+                }
+            }
+            return Ok(());
         }
+        // The owner's card has changed since the last request to this person,
+        // so the book signed a new one: the earlier can not be answered any more.
+        self.items.retain(|i| !(i.peer == to && i.packet.v2() && matches!(i.phase, Phase::Queued | Phase::Sent)));
         if self.items.len() >= 544
             || self.items.iter().filter(|i| i.outbound()).count() >= 32
             || self.items.iter().any(|i| i.peer == to && i.outbound())
@@ -215,7 +261,7 @@ impl Saved {
             tag: String::new(),
             work: 0,
         };
-        packet.prepare(net, field(args, "code"), self.owner, to)?;
+        packet.prepare(net, code, self.owner, to)?;
         self.items.push(Item {
             peer: to,
             handle: random_id()?,
@@ -223,6 +269,8 @@ impl Saved {
             name: String::new(),
             address: String::new(),
             phase: Phase::Queued,
+            proof: proof(code),
+            friend: false,
         });
         Ok(())
     }
@@ -270,6 +318,15 @@ impl Service {
                 return Ok(json!({"incoming":incoming}));
             }
             "submit" => state.submit(self.net, &args, now)?,
+            // The owner took a person by hand before the wallet could.
+            "proved" => {
+                let proof = state.items.iter().find(|i| i.handle == field(&args, "id")).and_then(|i| i.proof.clone());
+                let card = crate::contact_v2::Card::parse(field(&args, "link"), self.net).map_err(bad_params)?;
+                match proof {
+                    Some(proof) => state.prove(&card, proof),
+                    None => return Ok(json!({})),
+                }
+            }
             "close" => {
                 let item = state
                     .items

@@ -11,7 +11,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if hex(&self.receive_address().ok()?) != copy.address {
             return None;
         }
-        let mut found = Changes::default();
+        let mut found = Changes {
+            receiving: copy.auto_receive_off != (self.st.auto_receive_chosen && self.st.auto_receive.is_none()),
+            ..Changes::default()
+        };
 
         let contacts: BTreeMap<&str, _> =
             copy.contacts.iter().map(|c| (c.key.as_str(), c)).collect();

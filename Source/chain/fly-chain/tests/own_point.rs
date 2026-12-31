@@ -38,7 +38,7 @@ fn an_own_point_is_made_only_of_a_chain_that_keeps_the_proof() {
     let near = fly_chain::point_from(&chain, 1).unwrap_err();
     assert!(near.starts_with("no new starting point can be made yet"), "{near}");
     // a point of that chain without the path to the program's point
-    let mut record: serde_json::Value = serde_json::from_slice(&chain.record_at(4_115_530, 1).unwrap().unwrap()).unwrap();
+    let mut record: serde_json::Value = serde_json::from_slice(&chain.record_at(4_166_650, 1).unwrap().unwrap()).unwrap();
     assert!(record.as_object_mut().unwrap().remove("base").is_some());
     let (mut other, _) = HeaderChain::open(&base.join("b"), Net::Main, &serde_json::to_vec(&record).unwrap()).unwrap();
     other.offer(&all[31..], u64::MAX / 2).unwrap();

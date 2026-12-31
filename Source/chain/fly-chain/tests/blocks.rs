@@ -41,6 +41,41 @@ fn number(run: &Run, line: &str, key: &str) -> TestResult<u64> {
     Ok(run.field(line, key)?.parse().checked()?)
 }
 
+/// A program not opened for longer than nodes keep their blocks: with no node
+/// that has them all, the present state is collected anew beside the old one.
+#[test]
+fn a_state_left_behind_the_pruning_horizon_is_collected_anew_from_ordinary_nodes() -> TestResult {
+    use grin_p2p::Capabilities;
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let ordinary = Capabilities::HEADER_HIST | Capabilities::TXHASHSET_HIST | Capabilities::PIBD_HIST
+        | Capabilities::PIBD_HIST_1 | Capabilities::TX_KERNEL_HASH;
+    let node = Node::with_services(&source, ordinary)?;
+    let t = data("left-behind", &source)?;
+    let first = apply(&t, &[node.addr], 60)?;
+    assert_eq!((first.code, number(&first, "applied:", "height")?, number(&first, "applied:", "base")?), (0, 40, 20), "{}", first.out);
+    let headers = {
+        let mut source = source.write().checked()?;
+        // The test network carries some twenty range proofs in a segment: the
+        // rewards become one output below the archive header.
+        source.grow_paying(28);
+        let spend: Vec<u64> = (41..=65).collect();
+        let fee = 1_000_000_000;
+        let whole = grin_core::consensus::REWARD * 25 - u64::from(fee);
+        source.mine_with(&[Source::paid_tx(&spend, &[(whole, 2, 1)], fee, None)]);
+        source.grow(21);
+        // as ordinary nodes do: the blocks up to the archive header are gone there
+        source.compact();
+        source.headers()
+    };
+    node.set(&headers)?;
+    let later = apply(&t, &[node.addr], 90)?;
+    assert_eq!((later.code, number(&later, "applied:", "height")?, number(&later, "applied:", "base")?), (0, 90, 70), "{}", later.out);
+    // and the next start begins from the new one, with no node at hand
+    let alone = apply(&t, &[], 5)?;
+    assert_eq!(number(&alone, "blocks:", "base")?, 70, "{}", alone.out);
+    Ok(())
+}
+
 /// From the collected state to the tip, every block asked for once; again
 /// from the file without asking; on as the chain grows; and over to
 /// another branch when the chain moves, taking back what is not on it.

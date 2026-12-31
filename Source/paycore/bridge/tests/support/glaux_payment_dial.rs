@@ -118,7 +118,7 @@ fn both_mailboxes_share_the_new_reply_budget_and_keep_deferred_requests() -> Tes
     glaux_relay.borrow_mut().next_id = 100;
     let glaux = Post(Rc::new(RefCell::new(PostState {
         me: contact(2)?, relay: glaux_relay.clone(), done: BTreeSet::new(),
-        reply_store_full: false,
+        reply_store_full: false, answered_until: None, stopped: vec![],
         round: BTreeSet::new(), replies: BTreeMap::new(), seals: 0,
     })));
     for seed in [70, 71] {

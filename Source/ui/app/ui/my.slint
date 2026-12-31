@@ -49,7 +49,7 @@ export component MySheet inherits Sheet {
         share(link) => { root.share(link); }
     }
     if !root.backing: Divider {}
-    if !root.backing: Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."); }
+    if !root.backing: Muted { text: @tr("The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file."); }
     if !root.backing: Btn {
         leading-icon: Icons.file-text;
         text: @tr("Backup…");
@@ -57,7 +57,7 @@ export component MySheet inherits Sheet {
     }
 
     // the window of the backup: what is saved, and how
-    if root.backing: Muted { text: @tr("Choose what goes into the file. The payment address is not saved: the 24 words bring it back."); }
+    if root.backing: Muted { text: @tr("Choose what goes into the file. The payment address is not saved: the recovery words bring it back."); }
     if root.backing: Choice { text: @tr("Address book"); chosen: root.with-contacts; clicked => { root.with-contacts = !root.with-contacts; } }
     if root.backing && root.identity-made: Choice { text: @tr("Message key"); chosen: root.with-key; clicked => { root.with-key = !root.with-key; if root.with-key { root.sealed = true; } } }
     if root.backing: Choice { text: @tr("Wallet settings"); chosen: root.with-settings; clicked => { root.with-settings = !root.with-settings; } }

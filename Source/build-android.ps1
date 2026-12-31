@@ -10,7 +10,6 @@
 # Run: powershell -File Source\build-android.ps1
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
-# Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
 # The window code is generated first and built with a memory-based job limit.
 # -StagedLayout changes nothing and stays for old callers.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
@@ -21,12 +20,9 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { Join-Path (Split-Path -Parent $PSScriptRoot) '.build\android' }),
-      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout)
+      [switch]$LocalXT, [switch]$StagedLayout)
 if ($StagedLayout -and ($NoBuild -or $CoreOnly)) {
     throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
-}
-if ($M51Acceptance -and !$LocalXT) {
-    throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
 }
 if ($LocalXT -and (!$PackageOnly -or $CoreOnly -or $NoBuild -or $SigningPasswordFile -or $UnsignedCandidate -or
     $env:GRINSIGHT_RELEASE_SOURCE_TREE -or $env:GRINSIGHT_ANDROID_STORE_PASS -or $env:GRINSIGHT_ANDROID_KEY_PASS)) {
@@ -149,7 +145,7 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
 $hostFlags = @('--bin', 'fly-paycore-host')
 if ($hostFeatures) { $hostFlags += '--features', ($hostFeatures -join ',') }
-$chainFlags = if ($M51Acceptance) { @('--features', 'm51-acceptance') } else { @() }
+$chainFlags = @()
 . (Join-Path $core 'tools-release\build-lanes.ps1')
 $coreJobs = @(
     @{name='host'; dir="$core\paycore\host"; bin='fly-paycore-host'; cargo=$hostFlags; lane=0},
@@ -219,6 +215,7 @@ foreach ($t in $targets) {
     $digest = @($report | Where-Object { $_ -cmatch '^LYREBIRD_SHA256=[0-9A-F]{64}$' })
     if ($digest.Count -ne 1) { throw "Missing verified Lyrebird digest for $abi." }
     $libs += @{ name = 'liblyrebird.so'; abi = $abi; path = (Join-Path $fresh 'tor/pluggable_transports/lyrebird'); digest = ($digest[0] -split '=', 2)[1] }
+    $bridgeNotice = Join-Path $fresh 'docs/lyrebird.txt'
 }
 foreach ($l in $libs) {
     if (-not (Test-Path $l.path)) { Say "missing $($l.path)"; exit 1 }
@@ -385,6 +382,7 @@ try {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, (Join-Path $dex 'classes.dex'), 'classes.dex')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\LICENSE-GPL-3.0.txt", 'assets/licenses/LICENSE-GPL-3.0.txt')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\SKIA-LICENSE.txt", 'assets/licenses/LICENSE-Skia.txt')
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, $bridgeNotice, 'assets/licenses/LICENSE-lyrebird.txt')
     foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\ui\app\fonts\LICENSE-$font.txt", "assets/licenses/LICENSE-$font.txt")
     }
@@ -507,7 +505,7 @@ foreach ($t in $targets) {
         $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
         $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
         if (Compare-Object -CaseSensitive $expected $actual) { throw "Unexpected native programs in the $abi APK." }
-        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK','Skia') {
+        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK','Skia','lyrebird') {
             $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
             if (!$entry -or !$entry.Length) { throw "Missing license for the $abi APK: $notice" }
         }

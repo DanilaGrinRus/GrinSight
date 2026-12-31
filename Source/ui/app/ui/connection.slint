@@ -1,7 +1,8 @@
-import { Theme, Lamps } from "theme.slint";
+import { Theme, Lamps, Settings } from "theme.slint";
 import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
+import { TorScene } from "tor-scene.slint";
 
 import { ConnectionCheck, ConnectionStage, SetupStage } from "connection-state.slint";
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -46,6 +47,7 @@ export component WaysToCheck inherits VerticalLayout {
         enabled: root.enabled;
         text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
         checked <=> ConnectionCheck.allow-bridge-download;
+        toggled => { Settings.save(); }
     }
     if !ConnectionCheck.try-any: Muted { text: Theme.caution + @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
 }
@@ -87,6 +89,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
     }
     if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; }
     if root.first: Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
+    if root.first && ConnectionCheck.bridge-notice != "": Muted { text: ConnectionCheck.bridge-notice; wrap: word-wrap; }
     if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
@@ -118,7 +121,9 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.running: Heading {
             text: @tr("Checking the connection…") + " " + ConnectionCheck.elapsed; wrap: word-wrap;
         }
+        if ConnectionCheck.setup-stage == SetupStage.running && !ConnectionCheck.open: TorScene { under: true; }
         if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; }
+        if ConnectionCheck.setup-stage == SetupStage.running && ConnectionCheck.bridge-notice != "": Muted { text: ConnectionCheck.bridge-notice; font-size: 12px; wrap: word-wrap; }
         if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
             spacing: 8px;
             Btn { size: S; text: @tr("Details"); clicked => { ConnectionCheck.details(); } }
@@ -160,6 +165,7 @@ export component ConnectionSetupCard inherits Card {
             Btn {
                 kind: primary;
                 enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
+                wrap-label: true;
                 text: @tr("Sync directly and check Tor");
                 clicked => { ConnectionCheck.resume-direct-sync(); }
             }
@@ -199,6 +205,25 @@ export component ConnectionSetupCard inherits Card {
     }
 }
 
+// The one question of the search for Tor, and what is not a question: no
+// internet and a wrong clock. The wallet never goes without Tor by itself.
+export component TorQuestion inherits Card {
+    VerticalLayout {
+        spacing: 8px; padding: 12px;
+        if ConnectionCheck.tor-word == 1: Muted { text: @tr("There is no internet on this device right now. The wallet waits for it."); wrap: word-wrap; }
+        if ConnectionCheck.tor-word == 2: Muted { text: @tr("The clock of this device is wrong, and Tor does not work with it. Set the date, the time and the time zone."); wrap: word-wrap; }
+        if ConnectionCheck.tor-word == 3: VerticalLayout {
+            spacing: 8px;
+            Heading { text: @tr("Tor did not open here"); font-size: 16px; wrap: word-wrap; }
+            Muted { text: @tr("The wallet keeps trying by itself. Payments to an address wait for Tor."); wrap: word-wrap; }
+            tor-keep := Btn { kind: primary; text: @tr("Keep looking"); clicked => { ConnectionCheck.keep-looking(); } }
+            tor-bridge := Btn { text: @tr("Paste your own bridge"); clicked => { ConnectionCheck.open-bridges(); } }
+            tor-without := Btn { text: @tr("Work without Tor"); clicked => { ConnectionCheck.ask-direct(); } }
+            Muted { text: @tr("Without Tor, nodes and relays see your IP, and payments to an address do not arrive."); font-size: 13px; wrap: word-wrap; }
+        }
+    }
+}
+
 export component ConnectionReturnOffer inherits VerticalLayout {
     spacing: 6px;
     Muted { text: ConnectionCheck.offer; }
@@ -210,12 +235,12 @@ export component ConnectionReturnOffer inherits VerticalLayout {
 }
 
 export component ConnectionCheckSheet inherits Sheet {
-    title: ConnectionCheck.stage == ConnectionStage.question
+    title: ConnectionCheck.searching ? @tr("Looking for Tor") : ConnectionCheck.stage == ConnectionStage.question
         ? @tr("How to connect to the network") : ConnectionCheck.stage == ConnectionStage.confirm-direct
         ? @tr("Work directly") : @tr("Checking the connection");
     card-width: 500px;
     close => {
-        if ConnectionCheck.setup-stage == SetupStage.running { ConnectionCheck.open = false; }
+        if ConnectionCheck.setup-stage == SetupStage.running || ConnectionCheck.searching { ConnectionCheck.open = false; }
         else { ConnectionCheck.stop(); }
     }
 
@@ -232,10 +257,12 @@ export component ConnectionCheckSheet inherits Sheet {
         }
         Btn {
             kind: primary;
+            wrap-label: true;
             text: @tr("Tor works for me, or I don't know");
             clicked => { ConnectionCheck.choose(false, true); }
         }
         Btn {
+            wrap-label: true;
             text: @tr("Tor is blocked here — start with bridges");
             clicked => { ConnectionCheck.choose(true, true); }
         }
@@ -250,6 +277,7 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.running: VerticalLayout {
         spacing: 8px;
+        TorScene {}
         Muted { text: ConnectionCheck.attempt; }
         Rectangle {
             height: 6px;
@@ -265,12 +293,13 @@ export component ConnectionCheckSheet inherits Sheet {
             }
         }
         Muted { text: ConnectionCheck.elapsed; }
+        if ConnectionCheck.searching: Muted { text: @tr("You can close this window: the search goes on."); wrap: word-wrap; }
         Btn {
             text: @tr("Skip this way");
             enabled: !ConnectionCheck.skipping;
             clicked => { ConnectionCheck.skip(); }
         }
-        Btn { text: ConnectionCheck.setup-stage == SetupStage.running ? @tr("Cancel") : @tr("Stop"); clicked => { ConnectionCheck.stop(); } }
+        if !ConnectionCheck.searching: Btn { text: ConnectionCheck.setup-stage == SetupStage.running ? @tr("Cancel") : @tr("Stop"); clicked => { ConnectionCheck.stop(); } }
     }
     if ConnectionCheck.stage == ConnectionStage.result || ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
         spacing: 8px;

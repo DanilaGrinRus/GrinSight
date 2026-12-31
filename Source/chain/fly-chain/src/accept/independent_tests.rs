@@ -304,6 +304,36 @@ fn peer_confirmation_can_precede_reserve_api_but_later_claims_still_block() -> s
     Ok(())
 }
 
+/// The word that a claim is taken back cannot be written once: the claim still
+/// blocks, and the next answer takes it back without a restart.
+#[test]
+fn a_withdrawal_that_was_not_written_is_repeated() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let h = history();
+    let now = Instant::now();
+    let f = facts(&h, now);
+    let mut a = Accept::open(Setup::listed(fly_chain_headers::Net::Main, dir.path()), dir.path());
+    a.witness = Witness::Insufficient;
+    assert!(a.observe_clock(&samples(now), "https", now, f.clock_ms));
+    assert!(a.tend(&f).is_some());
+    let id = a.generation();
+    let bounds = a.time.and_then(|time| time.at(now, f.clock_ms));
+    let noted = a.memory.as_mut().is_ok_and(|memory| memory.change_claims(|claims| { claims.note("example.org", TIP, bounds); }).is_ok());
+    assert!(noted && a.memory.as_ref().is_ok_and(|memory| memory.claims().blocks()));
+    let said = || Surveyed {
+        id, verdict: Verdict::Ahead, claims: Vec::new(),
+        confirms: vec!["example.org".into()], stamps: Vec::new(), late: false, over: false,
+    };
+    let obstacle = dir.path().join(format!("{MEMORY_FILE}.new"));
+    std::fs::create_dir(&obstacle)?;
+    a.took(&said(), &f);
+    assert!(a.selected().is_none() && a.memory.as_ref().is_ok_and(|memory| memory.claims().blocks()));
+    std::fs::remove_dir(&obstacle)?;
+    a.took(&said(), &f);
+    assert!(a.memory.as_ref().is_ok_and(|memory| !memory.claims().blocks()));
+    Ok(())
+}
+
 #[test]
 fn a_stored_future_tip_waits_even_with_a_previous_quorum() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;

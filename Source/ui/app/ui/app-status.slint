@@ -4,7 +4,7 @@ import { NoticeBell } from "notice-popups.slint";
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { Scene, Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge, RowKeys } from "parts.slint";
 import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
@@ -116,7 +116,7 @@ export component PaymentDelivery inherits VerticalLayout {
     if Glaux.reply-window-expired: HorizontalLayout {
         spacing: 8px;
         Muted {
-            text: @tr("The delivery window for a saved payment reply expired. Check the payment in Recent payments.");
+            text: @tr("The delivery window for a saved payment reply expired. Check the payment in All payments.");
             color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1;
         }
         Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
@@ -265,7 +265,10 @@ export component HeldParts inherits VerticalLayout {
 export component BalanceAmount inherits HorizontalLayout {
     in property <string> amount;
     in property <length> maximum;
-    private property <length> digit-size: min(root.maximum, (root.width - 10px) / (1.05 + 0.70 * max(1, root.amount.character-count)));
+    in property <Point> above;
+    in property <length> above-room;
+    // beside a small sign the bear needs more of the line
+    private property <length> digit-size: min(root.maximum, (root.width - (Money.has-parts ? 88px : 24px)) / (1.05 + 0.70 * max(1, root.amount.character-count)));
     min-width: 0px;
     preferred-width: 0px;
     height: root.maximum * 1.25;
@@ -284,7 +287,10 @@ export component BalanceAmount inherits HorizontalLayout {
         Rectangle { width: unit.size; height: unit.size; unit := GrinSign { x: Scene.shake; y: Scene.hop; size: max(12px, root.digit-size * 0.88); tint: Theme.muted; } }
     }
     HeldToggle {}
-    VerticalLayout { alignment: center; balance-scene := SyncScene { reach: Money.has-parts ? 0px : 25px; room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px); } }
+    VerticalLayout { alignment: center; balance-scene := SyncScene {
+        reach: Money.has-parts ? 0px : 8px + unit.size * 0.44;
+        room: root.width - digits.preferred-width - root.digit-size - 16px - (Money.has-parts ? 44px : 0px);
+        above: root.above; above-room: root.above-room; } }
 }
 
 export component PhoneBalance inherits VerticalLayout {
@@ -297,10 +303,12 @@ export component PhoneBalance inherits VerticalLayout {
     spacing: 6px;
     HorizontalLayout {
         spacing: 4px;
-        Muted { text: @tr("Available"); min-width: 0px; wrap: no-wrap; overflow: elide; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        Muted { text: @tr("Available"); min-width: 0px; wrap: no-wrap; overflow: elide; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        above := Rectangle { horizontal-stretch: 1; }
         BalanceEye { }
     }
-    BalanceAmount { amount: Money.display(root.balance); maximum: 44px; }
+    BalanceAmount { amount: Money.display(root.balance); maximum: 44px;
+        above: { x: above.absolute-position.x + 4px, y: above.absolute-position.y + (above.height - 36px) / 2 }; above-room: above.width - 4px; }
     if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
     if Settings.detailed && !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
@@ -353,6 +361,7 @@ export component PhoneNavItem inherits Rectangle {
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     nav-touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { pressed => { root.clicked(); } }
     VerticalLayout {
         alignment: center;
         spacing: 4px;

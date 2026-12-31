@@ -66,9 +66,7 @@ impl Node {
             let archives = self.links.iter()
                 .filter(|l| super::donors::Request::HistoricalBlock.eligible(l) && self.bulk_available(l.addr,now))
                 .map(|l|l.addr).collect::<Vec<_>>();
-            let sources = (self.ranges.accepts_remote() && self.gpu_point.public_basis(&self.profile_root))
-                .then_some(&self.points);
-            if let Some((addr,hash))=self.ranges.local.gap_plan(&self.chain,sources,&self.route,now,&archives) {
+            if let Some((addr,hash))=self.ranges.local.gap_plan(&self.chain,now,&archives) {
                 if let Some(link)=self.links.iter().find(|l|l.addr==addr) {
                     if link.peer.send_block_request(hash,grin_chain::Options::SYNC).is_err() {
                         self.leave(addr,false,"archive block request failed");
@@ -128,6 +126,9 @@ impl Node {
         }
         if !self.refresh_post_gate() { return; }
         let at_tip = self.at_tip();
+        // Nothing goes out while there are blocks not looked at: one of them
+        // may have taken a coin a transaction wants.
+        let mut looked = false;
         if let Some(follow) = self.follow.as_mut() {
             for _ in 0..MAX_LOOKED {
                 let at = self.trail.at();
@@ -135,6 +136,7 @@ impl Node {
                 match follow.step_with_recovery(at, &self.chain, at_tip, recovery) {
                     Ok(Step::Block(block)) => {
                         self.outbox.block(block.height, &block.kernels);
+                        self.outbox.spent(&block.inputs);
                         self.trail.push(Tip {
                             height: block.height,
                             hash: block.hash,
@@ -154,11 +156,18 @@ impl Node {
                         self.trail.clear();
                         self.trail.push(tip);
                     }
-                    Ok(Step::Nothing) | Err(Unknown) => break,
+                    Ok(Step::Nothing) => {
+                        looked = true;
+                        break;
+                    }
+                    Err(Unknown) => break,
                 }
             }
         }
-        if !at_tip { return; }
+        if !at_tip || !looked { return; }
+        if let Some(follow) = self.follow.as_ref() {
+            self.outbox.settle(follow.live());
+        }
         let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
         let todo = self.outbox.tend(now, &peers);
         self.carry_out(todo);
@@ -261,6 +270,7 @@ impl Node {
             return;
         }
         self.maintain_compact_share();
+        self.leave_out_of_reach(now);
         if let Some(fetch) = self.fetch.as_mut() {
             fetch.retry_write(now);
             if fetch.complete() || fetch.file_trouble() {
@@ -277,10 +287,12 @@ impl Node {
                 // only for the archive header they have now
                 if let Ok(Some(header)) = self.chain.header_at(archive) {
                     let preserved = matches!(self.cached_archive, CachedArchive::Ahead(_) | CachedArchive::OtherBranch);
-                    let dir = if preserved {
-                        self.data_dir.join(STAGED_ARCHIVE)
-                    } else {
-                        self.fetch.as_ref().map_or_else(|| self.data_dir.clone(), |fetch| fetch.directory().to_owned())
+                    // what is being collected already stays where it is: the
+                    // other slot may hold the last complete state
+                    let dir = match self.fetch.as_ref().map(|fetch| fetch.directory()) {
+                        Some(dir) if !preserved || dir != self.data_dir => dir.to_owned(),
+                        None if !preserved => self.data_dir.clone(),
+                        _ => self.data_dir.join(STAGED_ARCHIVE),
                     };
                     // the file is let go of before it is opened anew
                     self.fetch = None;
@@ -336,7 +348,8 @@ impl Node {
 
     pub(super) fn keep_house(&mut self, now: Instant) {
         self.gpu_point.advance(&self.chain, clock_ms() / 1000);
-        self.maintain_points();
+        self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
+        self.tend_exchange(now);
         // A local queue overflow cancels the affected request without
         // attributing a timeout or invalid data to the remote peer.
         let interrupted: Vec<_> = self.links.iter()
@@ -405,6 +418,12 @@ impl Node {
             }
         }
         self.discover(now);
+        // never beside nodes the owner chose, nor before Tor is there to ask them over
+        if self.chain.net() == Net::Main && self.book.automatic() && self.route.peer_wait().is_none() {
+            let networks: std::collections::HashSet<_> = self.control_links()
+                .filter(|link| link.peer.is_connected()).map(|link| peer_survey::group(link.addr.ip())).collect();
+            self.spare.tend(now, networks.len(), &mut self.candidates);
+        }
         // the request that is out: answered in full, or not at all
         // Removing a link also retires its request. Work from a bounded snapshot.
         let pending = [self.asked.first().copied(), self.asked.get(1).copied()];

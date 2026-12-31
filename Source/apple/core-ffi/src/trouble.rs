@@ -66,7 +66,8 @@ fn signs(args: &Value) -> Signs {
         onion_failed: list(onion, "sends").iter().filter(|send| send.get("state").and_then(Value::as_str) == Some("failed")).map(|send| clean(send.get("reason"), 200)).collect(),
         auto_receive_error: clean(info.get("auto_receive_error"), 160),
         wallet_info_answered: matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_))),
-        branch_budget_exceeded: is(info, "/branch_budget_exceeded"), keys_used_elsewhere: is(info, "/keys_used_elsewhere"),
+        branch_budget_exceeded: is(info, "/branch_budget_exceeded"), keys_used_elsewhere: is(info, "/keys_used_elsewhere"), coin_returned: is(info, "/coin_returned"),
+        copy_stopped: is(status, "/copy_stopped"),
         tor_off: is(args, "/tor_off") || route_direct, nostr_off: is(args, "/nostr_off"), legacy_bridges_unreadable: false,
         no_space: space(point).is_some(), verified: count(point, "/genesis_progress/verified"),
         status_answered: standing.state.is_some(), wallet_height: standing.wallet, selected_height: standing.selected, state: standing.state,
@@ -121,7 +122,8 @@ impl Memory {
             if let Some(fields) = row.as_object_mut() {
                 fields.insert("at".into(), json!(entry.at));
                 fields.insert("open".into(), json!(entry.open));
-                fields.insert("needs_owner".into(), json!(entry.open && entry.trouble.kind.needs_owner()));
+                fields.insert("needs_owner".into(), json!(entry.told));
+                fields.insert("mending".into(), json!(entry.mending()));
                 fields.insert("restart".into(), json!(entry.open && restart_offered(entry.trouble.kind)));
             }
             row
@@ -207,6 +209,25 @@ mod tests {
         let seen = memory.look(10, &args(10, json!({ "status": status, "onion": { "phase": "failed" } })));
         assert_eq!((seen["active"].as_u64(), &seen["headline"], seen["entries"].as_array().map(Vec::len)), (Some(0), &Value::Null, Some(0)));
         assert!(seen["moves"].as_array().is_some_and(|moves| moves.iter().any(|step| step["part"] == "address" && step["tone"] == "off")));
+    }
+
+    /// The same steps as `TroubleTests` of the Swift package.
+    #[test]
+    fn the_owner_hears_of_tor_for_the_address_after_five_minutes() {
+        let mut memory = Memory::default();
+        let mut look = |now: u64, phase: &str| memory.look(now, &args(now, json!({ "onion": { "phase": phase } })));
+        let kinds = |seen: &Value| seen["fresh"].as_array().into_iter().flatten().filter_map(|row| row["kind"].as_str().map(str::to_owned)).collect::<Vec<_>>();
+        let first = look(1_000, "failed");
+        assert_eq!((&first["headline"], first["active"].as_u64(), &first["entries"][0]["mending"]), (&Value::Null, Some(0), &json!(true)));
+        assert_eq!(kinds(&first), ["address_tor"]);
+        for now in (1_030..1_300).step_by(30) {
+            let still = look(now, "failed");
+            assert_eq!((&still["headline"], kinds(&still).len()), (&Value::Null, 0), "{now}");
+        }
+        let lasting = look(1_300, "failed");
+        assert_eq!((lasting["headline"].as_str(), lasting["active"].as_u64(), kinds(&lasting).len()), (Some("address_tor"), Some(1), 0));
+        let over = look(1_303, "listening");
+        assert_eq!((over["active"].as_u64(), &over["report"][0]["resolved"]), (Some(0), &json!(1_303)));
     }
 
     #[test]

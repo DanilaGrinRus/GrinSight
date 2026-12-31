@@ -34,6 +34,8 @@ public struct Mail: Sendable, Equatable {
     public let detail: String
     public let inbox: String
     public let damaged: Bool
+    /// Two contacts name one encryption key: one of them is not reached.
+    public let sharedKey: Bool
     /// The wallet goes over Tor, and the owner agreed to connect beside it.
     public let torRoute: Bool
     public let besideTor: Bool
@@ -63,6 +65,7 @@ public struct Mail: Sendable, Equatable {
         detail = read["detail"].string ?? ""
         inbox = read["inbox"].string ?? ""
         damaged = read["damaged"].isTrue
+        sharedKey = read["shared_key"].isTrue
         torRoute = read["tor_route"].isTrue
         besideTor = read["beside_tor"].isTrue
     }

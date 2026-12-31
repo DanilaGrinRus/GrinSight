@@ -97,6 +97,7 @@ public class CoreService extends Service {
     private final Object lock = new Object();
     /** Guards window selection and ordering. It is never held during socket I/O. */
     private final Object windowLock = new Object();
+    private CopyTree copies;
     private java.lang.Process host;
     private OutputStream hostIn;
     private Window client;
@@ -140,6 +141,8 @@ public class CoreService extends Service {
         } catch (RuntimeException unavailable) {
             connectivity = null;
         }
+        copies = new CopyTree(this);
+        copies.start();
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
@@ -167,6 +170,7 @@ public class CoreService extends Service {
             catch (RuntimeException ignored) {}
         }
         genesisPoll.shutdownNow();
+        if (copies != null) copies.stop();
         synchronized (listenerLock) {
             if (server != null) {
                 // Wake an accept waiting on the descriptor before closing it.
@@ -219,7 +223,9 @@ public class CoreService extends Service {
             }
         }
         return b.setContentTitle("GrinSight")
-                .setContentText(GenesisNotice.text(noticeLanguage(false), progress))
+                .setContentText(hostEnded ? GenesisNotice.stopped(noticeLanguage(false))
+                        : hostLocked ? GenesisNotice.locked(noticeLanguage(false))
+                        : GenesisNotice.text(noticeLanguage(false), progress))
                 .setSmallIcon(progress == null ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
                 .setContentIntent(openWallet())
                 .setOnlyAlertOnce(true)
@@ -448,12 +454,27 @@ public class CoreService extends Service {
         }
     }
 
+    private static boolean saysLocked(byte[] frame) {
+        try {
+            JSONObject error = new JSONObject(new String(frame, StandardCharsets.UTF_8)).optJSONObject("error");
+            return error != null && error.optInt("code") == -32040;
+        } catch (JSONException invalid) {
+            return false;
+        }
+    }
+
     private void genesisReceipt(InputStream out, String id, byte[] frame) {
         synchronized (windowLock) { if (activeOutput != out) return; }
         // Let the host's output drain while stopHost is closing it. A stop
         // invalidates its pending id before another host can take its place.
         synchronized (genesisPower) {
-            if (genesisPower.accepts(id, SystemClock.elapsedRealtime())) genesisPower.observed(genesisProgress(frame));
+            if (genesisPower.accepts(id, SystemClock.elapsedRealtime())) {
+                boolean locked = saysLocked(frame);
+                boolean changed = locked != hostLocked;
+                hostLocked = locked;
+                genesisPower.observed(genesisProgress(frame));
+                if (changed) updateForegroundNotice(genesisProgress(frame));
+            }
         }
     }
 
@@ -494,6 +515,10 @@ public class CoreService extends Service {
         return a;
     }
 
+    private volatile boolean hostEnded;
+    // the process is there, but its wallet is not open: nothing is received
+    private volatile boolean hostLocked;
+
     private void startHost() {
         synchronized (lock) {
             try {
@@ -501,6 +526,11 @@ public class CoreService extends Service {
                 pb.directory(getFilesDir());
                 pb.redirectError(ProcessBuilder.Redirect.to(new File("/dev/null")));
                 host = pb.start();
+                if (hostEnded) {
+                    hostEnded = false;
+                    hostLocked = false;
+                    updateForegroundNotice(null);
+                }
                 hostIn = host.getOutputStream();
                 giveDeviceKey(hostIn);
                 final InputStream out = host.getInputStream();
@@ -652,6 +682,9 @@ public class CoreService extends Service {
             }
             closeWindow(old);
             stopHost();
+            // nothing is received until the wallet is opened: the notice must not say it runs
+            hostEnded = true;
+            updateForegroundNotice(null);
         }
     }
 

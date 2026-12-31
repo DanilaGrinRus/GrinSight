@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+pub(super) mod download;
 pub(super) mod update;
 
 fn read_bridges(bridges_file: &Path) -> Option<TorBridges> {

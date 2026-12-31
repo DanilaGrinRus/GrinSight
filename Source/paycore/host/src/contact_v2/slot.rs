@@ -52,40 +52,57 @@ impl Slot {
     }
 }
 
+/// With no password the keys of the unlocked window are used.
 pub(super) fn change<T: Send + 'static>(
     host: &Host,
     wallet: &OpenWallet,
-    password: &Secret,
+    password: Option<&Secret>,
     activate: bool,
-    operation: impl FnOnce(&Identity, &mut Draft, &Secrets, &HostBridge) -> Result<T> + Send + 'static,
+    operation: impl FnOnce(&Keys, &mut Draft, &HostBridge) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let lease = Arc::clone(&wallet.lease);
-    // The first card moves the profile to its own book: later previews of this session read it.
-    let display = Arc::clone(&wallet.contact_display);
-    let expected = (wallet.network, wallet.instance);
+    let access = wallet.contact_access();
     let minimum = host.setup.kdf_min_log_n;
-    let pass = Zeroizing::new(password.0.as_bytes().to_vec());
-    Slot::execute(wallet, move |bridge| {
+    let pass = password.map(|p| Zeroizing::new(p.0.as_bytes().to_vec()));
+    Slot::execute(wallet, move |bridge| access.change(bridge, pass.as_ref().map(|p| (p, minimum, activate)), operation))
+}
+
+/// What the worker of the wallet needs to change the book: the same lease, the
+/// same open window. Behind a locked one there is nothing in `display`.
+#[derive(Clone)]
+pub(crate) struct Access {
+    pub(crate) lease: Arc<crate::profile::Lease>,
+    pub(crate) display: Arc<Mutex<Option<Display>>>,
+    pub(crate) session: (Network, [u8; 16]),
+}
+
+impl Access {
+    pub(crate) fn open(&self) -> bool {
+        self.display.try_lock().is_ok_and(|display| display.is_some())
+    }
+
+    /// On the worker itself. `password`: with the least work accepted and
+    /// whether the profile may get its first book.
+    pub(super) fn change<T>(
+        &self,
+        bridge: &mut HostBridge,
+        password: Option<(&Zeroizing<Vec<u8>>, u8, bool)>,
+        operation: impl FnOnce(&Keys, &mut Draft, &HostBridge) -> Result<T>,
+    ) -> Result<T> {
+    let (lease, display, expected) = (&self.lease, &self.display, self.session);
+    // The first card moves the profile to its own book: later previews of this session read it.
         let mut proposed = None;
         let mut earlier = None;
-        let result = vault::with_display(
-            &lease,
-            &pass,
-            minimum,
-            expected,
-            activate,
-            Some(&display),
-            |identity, draft, secrets| {
+        let step = |keys: &Keys, draft: &mut Draft| {
                 let before = draft.book().routes()?;
-                let result = operation(identity, draft, secrets, bridge)?;
+                let result = operation(keys, draft, bridge)?;
                 let routes = draft.book().routes()?;
                 // Mail already accepted from a contact could not be read after its
                 // channel closes, and a moved contact never opens that channel again.
                 let open = |routes: &fly_paycore_bridge::PersonRoutes, key: &Key| {
                     routes.get(key).is_none_or(|c| c.active && c.glaux)
                 };
-                let mail = crate::session::glaux_dir(lease.contact_directory(), &secrets.instance);
-                let waiting = crate::glaux_transport::mail_waiting(&mail, &secrets.root, |from| {
+                let mail = crate::session::glaux_dir(lease.contact_directory(), &keys.instance);
+                let waiting = crate::glaux_transport::mail_waiting(&mail, &keys.glaux, |from| {
                     open(&before, from) && !open(&routes, from)
                 })
                 .map_err(|_| "GlauxMail unavailable")?;
@@ -95,8 +112,11 @@ pub(super) fn change<T: Send + 'static>(
                 proposed = Some(routes);
                 earlier = Some(before);
                 Ok(result)
-            },
-        );
+        };
+        let result = match password {
+            Some((pass, minimum, activate)) => vault::with_display(lease, pass, minimum, expected, activate, Some(display), step),
+            None => vault::unlocked(lease, display, expected, step),
+        };
         if let Some(routes) = proposed {
             if result.is_ok() {
                 // If the wallet cannot write now, the payment window still
@@ -108,5 +128,5 @@ pub(super) fn change<T: Send + 'static>(
             }
         }
         result
-    })
+    }
 }

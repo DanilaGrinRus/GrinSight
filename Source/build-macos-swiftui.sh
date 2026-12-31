@@ -16,16 +16,16 @@ case "$stage" in all|window) ;; *) echo "Usage: $0 [window]" >&2; exit 2;; esac
 arch=$(uname -m)
 say() { echo "$(date +%H:%M:%S) $*"; }
 TOOLCHAIN=${TOOLCHAIN:-1.100.1}
-MINIMUM=26.0 # also in apple/Package.swift
 OUT="$ROOT/dist-macos"
 version() { awk -v field="$1" -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs"; }
 VER=$(version display)
 mac_target=$(version mac)
 [[ "$mac_target" == macos-arm64 ]] || { echo "This window does not make $mac_target." >&2; exit 2; }
+# the oldest system is also in apple/Package.swift
 # the tests run the packed programs, so each package is made on its own processor
 case "$arch" in
-  arm64) target=aarch64-apple-darwin ;;
-  x86_64) target=x86_64-apple-darwin; mac_target=macos-x64 ;;
+  arm64) target=aarch64-apple-darwin; MINIMUM=26.0 ;;
+  x86_64) target=x86_64-apple-darwin; mac_target=macos-x64; MINIMUM=15.0 ;;
   *) echo "Unknown processor: $arch" >&2; exit 2 ;;
 esac
 with_exchange=${GRINSIGHT_WITH_EXCHANGE:-0}
@@ -171,6 +171,8 @@ codesign --verify --deep --strict "$APP"
 python3 "$ROOT/tools-release/check-webtunnel.py" "$MACOS/bin/lyrebird"
 for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
   lipo "$program" -verify_arch "$arch"
+  oldest=$(vtool -show-build "$program" | awk '$1 == "minos" || $1 == "version" { print $2; exit }')
+  [[ "$(printf '%s\n' "$oldest" "$MINIMUM" | sort -V | tail -1)" == "$MINIMUM" ]] || { say "$program needs macOS $oldest"; exit 1; }
   [[ $(lipo -archs "$program" | wc -w) -eq 1 ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
 # Without the release tree the host uses the test board, whose key is public:

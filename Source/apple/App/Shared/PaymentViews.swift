@@ -643,10 +643,15 @@ struct IncomingView: View {
             Line(L("From"), incoming.name?.text ?? L("Sender unverified"))
             Hint(addressNote)
             if let address = incoming.address { AddressView(address: address) }
+            if session.wordsDue { Hint(L("The payment waits. First write down the words that bring your money back.")) }
             Hint(L("Accepting costs nothing. The money arrives when the sender confirms the payment and it is in a block."))
             ErrorLine(text: error)
             HStack {
-                WorkButton(L("Accept")) { await accept() }
+                if session.wordsDue {
+                    Button(L("Write down the words")) { session.sheet = .receive }.buttonStyle(.main)
+                } else {
+                    WorkButton(L("Accept")) { await accept() }
+                }
                 if let approval { WorkButton(L("Decline"), prominent: false) { await decline(approval) } }
             }
         }
@@ -874,6 +879,7 @@ struct PaymentView: View {
     @State private var note = ""
     @State private var asked = ""
     @State private var plan: Wallet.ReturnPlan?
+    @State private var warned = false
 
     // the row is found again at every refresh: its state may have changed
     private var payment: Payment? { session.history.payments.first { $0.id == id } }
@@ -924,6 +930,15 @@ struct PaymentView: View {
             }
             if payment.actions.contains("resend"), let op = payment.op {
                 WorkButton(L("Send to the network again"), prominent: false) { await resend(op) }
+            }
+            if payment.actions.contains("send_again"), let op = payment.op {
+                Hint(L("The wallet does not send this payment by itself. Its money is free in the chain again, although the payment had failed or had already been paid. Ask the recipient first: if they have the money, they would get it twice. Then send it, or send the money back to yourself from the payment's details."))
+                WorkButton(L("Send to the network again"), prominent: false) {
+                    if warned { await resend(op, again: true) } else {
+                        warned = true
+                        note = L("Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice.")
+                    }
+                }
             }
             if payment.actions.contains("show_invoice") {
                 WorkButton(L("Show the Slatepack text"), prominent: false) { await invoice(payment.slate) }
@@ -1027,14 +1042,14 @@ struct PaymentView: View {
         } catch { note = Say.error(error) }
     }
 
-    private func resend(_ op: String) async {
+    private func resend(_ op: String, again: Bool = false) async {
         do {
-            switch try await session.wallet.broadcast(op: op) {
+            switch try await session.wallet.broadcast(op: op, again: again) {
             case .accepted: note = L("The network took it. It will show as in a block once it is.")
             case .rejected: note = L("The network refused it. Look at the payment's state in the payments.")
             case .unknown: note = L("Handed over; the answer is not known yet. The wallet keeps trying.")
             }
-        } catch { note = L("Could not be sent now. The wallet keeps trying.") }
+        } catch { note = again ? Say.error(error) : L("Could not be sent now. The wallet keeps trying.") }
         session.refresh()
     }
 }

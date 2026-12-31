@@ -96,6 +96,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let keep = |wait: &PublishWait| wait.route != route || wait.draining_since.is_some();
         self.publish_wait.retain(|_, wait| keep(wait));
         self.message_wait.retain(|_, wait| keep(wait));
+        if route == Route::Nostr { self.reply_wait.clear(); }
     }
 
     /// A current header alone does not settle inputs after a gap in the chain.
@@ -493,6 +494,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             } else if ack {
                 self.mailboxes.done(&msg.id);
                 self.approvals.retain(|item| item.id != msg.id);
+                self.resending.retain(|(id, _)| *id != msg.id);
             }
             let mut event = Map::new();
             event.insert("kind".into(), kind.into());
@@ -506,6 +508,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "events": events }))
     }
 
+    /// The owner gave this receipt up: a reply that is on its way to a relay
+    /// is stopped. The next round lets the request itself go.
+    pub(super) fn stop_replies_to(&mut self, fingerprint: &[u8; 32]) {
+        let mut held: Vec<[u8; 32]> = self.approvals.iter()
+            .filter(|item| item.fingerprint == *fingerprint && !item.relay_accepted).map(|item| item.id).collect();
+        held.extend(self.resending.iter().filter(|(_, of)| of == fingerprint).map(|(id, _)| *id));
+        held.sort_unstable();
+        held.dedup();
+        self.resending.retain(|(_, of)| of != fingerprint);
+        for id in held {
+            // Both are told: whose it is may not be answered just now, and
+            // neither knows an id of the other.
+            if let Some(mailbox) = self.mailboxes.nostr.as_mut() { mailbox.stop_reply(&id); }
+            if let Some(mailbox) = self.mailboxes.glaux.as_mut() { mailbox.stop_reply(&id); }
+        }
+    }
+
     /// A failed local completion does not undo the relay's receipt. Retry
     /// only the local step for this approval while the session is open.
     pub(super) fn finish_payment(&mut self, id: &[u8; 32]) -> Result<(), Fail> {
@@ -515,6 +534,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.finish_incoming(id)
             .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
         self.approvals.retain(|item| item.id != *id);
+        self.resending.retain(|(waiting, _)| waiting != id);
         Ok(())
     }
 
@@ -602,7 +622,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             SlateStage::S2 => {
                 let op = match self.core.send_find_for_reply(&slate, &msg.from) {
                     Ok(op) => op,
-                    Err(CoreError::BadSlate(_)) | Err(CoreError::NotFound) => {
+                    // No fault of the sender: this copy of the wallet may be older
+                    // than the payment, and a relay repeats a reply for days.
+                    Err(CoreError::NotFound) => return dropped("reply to nothing we sent"),
+                    Err(CoreError::BadSlate(_)) => {
                         self.strike(&msg.from);
                         return dropped("reply to nothing we sent");
                     }
@@ -664,13 +687,29 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(CoreError::Conflict) => return dropped("request does not match the saved draft"),
                     Err(e) => return Err(e.into()),
                 };
+                let at = self.ports.clock.monotonic_now();
                 let accepted = self.approvals.iter().any(|item| item.id == msg.id
                     && item.fingerprint == fingerprint && item.relay_accepted);
-                let stored = if accepted { Some(Published::Accepted) } else { self.mailboxes.resend_reply(&msg.id) };
+                if manual && !accepted && !self.resending.iter().any(|(id, _)| *id == msg.id) {
+                    if self.resending.len() >= MAX_TRACKED_SENDERS { self.resending.pop_front(); }
+                    self.resending.push_back((msg.id, fingerprint));
+                }
+                let stored = if accepted { Some(Published::Accepted) } else if self.reply_wait.get(&msg.id).is_some_and(|(due, _)| at < *due) {
+                    // refused a moment ago: the same question every round keeps a relay refusing
+                    Some(Published::Busy)
+                } else { self.mailboxes.resend_reply(&msg.id) };
+                // Its sender was told how long it waits. Signing it later would
+                // only make a reply that nobody takes.
+                let run_out = stored.is_none() && !manual && self.ports.clock.confirmed_time().is_some_and(|now| {
+                    self.mailboxes.for_reply(&msg.id).ok().and_then(|m| m.incoming_info(&msg.id).ok())
+                        .and_then(|(_, until)| until).is_some_and(|until| until <= now)
+                });
+                if run_out { return dropped("the request has run out"); }
                 let outcome = match stored {
                     Some(o) => o,
-                    None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from)
-                        || !self.mailboxes.people.allows_automatic(&msg.from) => {
+                    // Before the words are written down it waits like one that
+                    // needs a word of the owner: it is not lost, and not taken.
+                    None if manual || !auto_receive || self.core.may_receive().is_err() || !self.answers_by_itself(&msg.from) => {
                         // No durable association between a draft and a contact:
                         // let the owner choose even if auto receive is now on.
                         self.approvals.retain(|item| item.id != msg.id);
@@ -704,6 +743,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             }
                             Err(CoreError::Refused(AUTO_RECEIVE_CHAIN)) =>
                                 return Ok(("deferred", false, vec![("reason", "awaiting_chain".into())])),
+                            // the disk may take it later; the request stays
+                            Err(CoreError::Refused(fly_paycore_wallet::NO_KEY_RECORD)) =>
+                                return Ok(("deferred", false, vec![("reason", "key_record".into())])),
                             Err(CoreError::Refused(r)) => return dropped(r),
                             Err(e) => return Err(e.into()),
                         };
@@ -721,6 +763,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         self.mailboxes.reply(&msg.id, &text)
                     }
                 };
+                match outcome {
+                    Published::Unknown if !glaux => {
+                        let pause = self.reply_wait.get(&msg.id).map_or(self.publish_retry.0, |(_, last)| last.saturating_mul(2).min(self.publish_retry.1));
+                        if self.reply_wait.len() >= MAX_TRACKED_SENDERS && !self.reply_wait.contains_key(&msg.id) { self.reply_wait.pop_first(); }
+                        self.reply_wait.insert(msg.id, (at.checked_add(pause).unwrap_or(at), pause));
+                    }
+                    Published::Busy | Published::Full => {}
+                    _ => { self.reply_wait.remove(&msg.id); }
+                }
                 match outcome {
                     Published::Accepted => {
                         about.push(("auto", (!manual).into()));

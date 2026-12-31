@@ -66,7 +66,7 @@ class Downloads(unittest.TestCase):
         digest, size = former[f"GrinSight-0.6.5-{build.MAC}"]
         for page in ["index.html", "en/index.html"]:
             source = (build.SITE / page).read_text(encoding="utf-8")
-            html = build.render(source, "0.6.5T", packages, page == "index.html", ("0.6.5", digest, size))
+            html = build.render(source, "0.6.5T", packages, page == "index.html", ("0.6.5", digest, size, build.MAC))
             self.assertEqual(html.count(f'/download/v0.6.5/GrinSight-0.6.5-{build.MAC}" data-sha="{digest}"'), 1)
             self.assertNotIn(f"GrinSight-0.6.5T-{build.MAC}", html)
             self.assertEqual(html.count('class="asset"'), 12)
@@ -96,6 +96,47 @@ class Downloads(unittest.TestCase):
             self.assertEqual(html.count(f'/download/v0.6.5T/{name}" data-sha="{digest}"'), 1)
             self.assertEqual(html.count(f'GrinSight-0.6.5T-{build.MAC}" data-sha='), 1)
             self.assertEqual(html.count(' · Intel</h3>'), 1)
+
+    def test_one_package_for_both_processors(self):
+        def swapped(ver, extra=()):
+            release, files = release_fixture(ver)
+            old, name = f"GrinSight-{ver}-{build.MAC}", f"GrinSight-{ver}-{build.UNIVERSAL}"
+            prefix = f"{build.BASE}/releases/download/v{ver}/"
+            data, sums = b"both", files[prefix + build.SUMS].decode().splitlines()
+            digest = hashlib.sha256(data).hexdigest()
+            sums = [line for line in sums if not line.endswith(old)] + [f"{digest}  {name}"]
+            kept = [asset for asset in release["assets"] if asset["name"] != old or old in extra]
+            kept.append(dict(name=name, size=len(data), state="uploaded",
+                             browser_download_url=prefix + name, digest="sha256:" + digest))
+            files[prefix + build.SUMS] = ("\n".join(sums) + "\n").encode()
+            for asset in kept:
+                if asset["name"] == build.SUMS:
+                    asset.update(digest="sha256:" + hashlib.sha256(files[prefix + build.SUMS]).hexdigest())
+            release["assets"] = kept
+            with patch.object(build, "authenticate"):
+                return release, name, digest, build.verified(release, lambda url, limit: files[url])[1]
+
+        release, name, digest, packages = swapped("0.6.7")
+        self.assertEqual(len(packages), 12)
+        for page, title in [("index.html", "macOS 26 и новее · Apple silicon, macOS 15 и новее · Intel"),
+                            ("en/index.html", "macOS 26+ · Apple silicon, macOS 15+ · Intel")]:
+            source = (build.SITE / page).read_text(encoding="utf-8")
+            html = build.render(source, "0.6.7", packages, page == "index.html")
+            self.assertEqual(html.count(f'/download/v0.6.7/{name}" data-sha="{digest}"'), 1)
+            self.assertEqual(html.count(f"<h3>{title}</h3>"), 1)
+            self.assertNotIn(f"GrinSight-0.6.7-{build.MAC}", html)
+            self.assertEqual(html.count('class="platform"'), 4)
+        with self.assertRaisesRegex(ValueError, "for both processors, or one for each"):
+            swapped("0.6.7", {f"GrinSight-0.6.7-{build.MAC}"})
+        # a later release without a Mac package offers this one
+        self.assertIs(build.newest_with_mac([release], "0.6.8"), release)
+        fresh, files = release_fixture("0.6.8")
+        fresh["assets"] = [a for a in fresh["assets"] if not a["name"].endswith(build.MAC)]
+        with patch.object(build, "authenticate"):
+            _, later = build.verified(fresh, lambda url, limit: files[url])
+        source = (build.SITE / "index.html").read_text(encoding="utf-8")
+        html = build.render(source, "0.6.8", later, True, ("0.6.7", *packages[name], build.UNIVERSAL))
+        self.assertEqual(html.count(f'/download/v0.6.7/{name}" data-sha="{digest}"'), 1)
 
     def test_incomplete_or_mismatched_compat_files(self):
         for name in ["GrinSight-0.5.6-linux-compat-amd64.deb", "PKGBUILD.compat"]:

@@ -13,6 +13,8 @@ public struct Troubles: Sendable, Equatable {
         public let at: Date
         public let open: Bool
         public let needsOwner: Bool
+        /// Still there, and the wallet is putting it right by itself.
+        public let mending: Bool
         public let restart: Bool
     }
 
@@ -58,7 +60,7 @@ public struct Troubles: Sendable, Equatable {
         let entry: (JSONValue) -> Entry? = { row in
             guard let kind = row["kind"].filled else { return nil }
             return Entry(kind: kind, detail: row["detail"].string ?? "", since: date(row["since"]), at: date(row["at"]) ?? Date(timeIntervalSince1970: 0),
-                         open: row["open"].isTrue, needsOwner: row["needs_owner"].isTrue, restart: row["restart"].isTrue)
+                         open: row["open"].isTrue, needsOwner: row["needs_owner"].isTrue, mending: row["mending"].isTrue, restart: row["restart"].isTrue)
         }
         active = read["active"].uint ?? 0
         headline = read["headline"].filled

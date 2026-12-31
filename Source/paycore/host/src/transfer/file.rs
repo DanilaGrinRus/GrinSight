@@ -64,7 +64,15 @@ pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf
     {
         return Err(path_error());
     }
-    let parent = path.parent().ok_or_else(path_error)?;
+    let dir = folder(path.parent().ok_or_else(path_error)?, places)?;
+    new_file(dir.join(path.file_name().ok_or_else(path_error)?))
+}
+
+/// A folder a copy may be written into: a real one, outside the profile.
+pub(super) fn folder(parent: &Path, places: &crate::Places) -> Result<PathBuf, HostFail> {
+    if !crate::checkpoints::local_import_path(parent) {
+        return Err(path_error());
+    }
     // Reject junctions and symbolic links before following any component.
     for dir in parent
         .ancestors()
@@ -76,13 +84,6 @@ pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf
         let meta = dir.symlink_metadata().map_err(|_| path_error())?;
         if !meta.is_dir() || meta.is_symlink() {
             return Err(path_error());
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            if meta.file_attributes() & 0x400 != 0 {
-                return Err(path_error());
-            }
         }
     }
     let dir = parent.canonicalize().map_err(|_| path_error())?;
@@ -96,7 +97,7 @@ pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf
             _ => {}
         }
     }
-    new_file(dir.join(path.file_name().ok_or_else(path_error)?))
+    Ok(dir)
 }
 
 /// The bytes of a transfer file to check: a regular local `.gst` file, not a
@@ -154,7 +155,7 @@ pub(super) fn publish(
 
 // Size without allocating a second plaintext buffer. Check while counting, so
 // even a very large history does not grow an intermediate serde_json::Value.
-struct Count(usize);
+pub(super) struct Count(pub(super) usize);
 impl Write for Count {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         self.0 = self.0.saturating_add(data.len());
@@ -200,9 +201,18 @@ pub(super) fn seal(
     network: Network,
     password: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, HostFail> {
-    encrypt(length(doc)?, network, password, |out| {
+    encrypt(length(doc)?, network, 1, by_password(password), |out| {
         serde_json::to_writer(out, doc).map_err(|_| invalid())
     })
+}
+
+fn by_password(password: &[u8]) -> impl FnOnce(&[u8; 16]) -> Option<Zeroizing<[u8; 32]>> + '_ {
+    move |salt| {
+        let mut key = Zeroizing::new([0u8; 32]);
+        let params = scrypt::Params::new(17, 8, 1).ok()?;
+        scrypt::scrypt(password, salt, &params, key.as_mut()).ok()?;
+        Some(key)
+    }
 }
 
 #[cfg(test)]
@@ -210,30 +220,29 @@ pub(super) fn unknown_field_vector(
     json: &[u8],
     password: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, HostFail> {
-    encrypt(json.len(), Network::Automated, password, |out| {
+    encrypt(json.len(), Network::Automated, 1, by_password(password), |out| {
         out.extend_from_slice(json);
         Ok(())
     })
 }
 
-fn encrypt(
+pub(super) fn encrypt(
     n: usize,
     network: Network,
-    password: &[u8],
+    version: u8,
+    key: impl FnOnce(&[u8; 16]) -> Option<Zeroizing<[u8; 32]>>,
     write: impl FnOnce(&mut Vec<u8>) -> Result<(), HostFail>,
 ) -> Result<Zeroizing<Vec<u8>>, HostFail> {
     let mut salt = [0u8; 16];
     let mut nonce = [0u8; 24];
     getrandom::getrandom(&mut salt).map_err(|_| invalid())?;
     getrandom::getrandom(&mut nonce).map_err(|_| invalid())?;
-    let mut key = Zeroizing::new([0u8; 32]);
-    let params = scrypt::Params::new(17, 8, 1).map_err(|_| invalid())?;
-    scrypt::scrypt(password, &salt, &params, key.as_mut()).map_err(|_| invalid())?;
+    let key = key(&salt).ok_or_else(invalid)?;
     let mut file = Zeroizing::new(Vec::new());
     file.try_reserve_exact(n.saturating_add(78))
         .map_err(|_| invalid())?;
     file.extend_from_slice(b"GrinSight-Move-1");
-    file.push(1);
+    file.push(version);
     file.push(match network {
         Network::Main => 1,
         Network::Test => 2,
