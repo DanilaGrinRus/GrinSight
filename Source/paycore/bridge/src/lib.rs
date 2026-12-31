@@ -300,14 +300,6 @@ impl Params<'_> {
         }
     }
 
-    fn amount_or(&self, name: &str, default: u64) -> Result<u64, Fail> {
-        if self.0.contains_key(name) {
-            self.amount(name)
-        } else {
-            Ok(default)
-        }
-    }
-
     fn flag(&self, name: &str) -> Result<bool, Fail> {
         match self.0.get(name) {
             None => Ok(false),
@@ -553,6 +545,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
 /// Counts and waits of following the chain layer since the bridge was
 /// made. A measurement: nothing is decided by it.
 #[derive(Default)]
+#[cfg_attr(not(feature = "timing"), allow(dead_code))]
 struct Asked {
     rounds: u64,
     steps: u64,

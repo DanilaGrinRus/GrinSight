@@ -68,7 +68,6 @@ struct Ask {
     slate: Vec<u8>,
     slate_id: [u8; 16],
     amount: u64,
-    sender: Option<[u8; 32]>,
     since: Instant,
     /// It holds one of the places of [`ONION_MAX_EXPECTED`].
     expected: bool,
@@ -247,10 +246,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.withdrawals = sums;
     }
 
-    fn is_contact_address(&self, address: &[u8; 32]) -> bool {
-        self.core.contacts().iter().any(|c| c.address.as_ref() == Some(address))
-    }
-
     pub(crate) fn onion_status(&mut self) -> Value {
         let state = self.onion.port.as_mut().map(|port| port.state()).unwrap_or_default();
         let phase = match (self.onion.port.is_some(), state.phase) {
@@ -285,10 +280,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "slate": text,
                 "slate_id": hex(&ask.slate_id),
                 "amount": ask.amount.to_string(),
-                // what the payment says about its sender; nobody vouches for it
-                "claimed_sender": ask.sender.map(|a| hex(&a)),
-                "known_sender": false,
-                "claimed_address_in_contacts": ask.sender.is_some_and(|a| self.is_contact_address(&a)),
                 "left_secs": hold.saturating_sub(ask.since.elapsed()).as_secs(),
             }));
         }
@@ -515,7 +506,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             slate,
             slate_id: summary.id,
             amount: summary.amount,
-            sender: summary.sender,
             since: Instant::now(),
             expected,
         });

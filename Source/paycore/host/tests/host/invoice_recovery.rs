@@ -17,7 +17,7 @@ fn reopen(mut host: Proc, t: &Temp, name: &str, peer: &str, height: u64) -> Test
 }
 
 fn funds(p: &mut Proc, available: u64, reserved: u64) -> TestResult {
-    let balance = p.ok("paycore.balance", json!({}))?;
+    let balance = p.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     assert_eq!(balance["spendable"], available.to_string());
     assert_eq!(balance["reserved"], reserved.to_string());
     Ok(())
@@ -33,7 +33,7 @@ fn history(p: &mut Proc, id: &Value, back: &Value, original: &str, replacement: 
     let original_reserve = a["reserved"].as_str().checked()?.parse::<u64>().checked()?;
     let refund_reserve = b["reserved"].as_str().checked()?.parse::<u64>().checked()?;
     assert_eq!(original_reserve.checked_add(refund_reserve).checked()?.to_string(),
-        p.ok("paycore.balance", json!({}))?["reserved"]);
+        p.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"]);
     for (row, expected) in [(a, original), (b, replacement)] {
         assert_eq!(row["state"], expected);
         let status = p.ok("paycore.send.status", json!({"op": row["op"]}))?;

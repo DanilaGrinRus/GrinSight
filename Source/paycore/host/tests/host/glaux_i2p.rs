@@ -410,7 +410,7 @@ fn glaux_i2p_module_changes_pause_disable_and_restart() -> TestResult {
         .cloned()
         .checked()?;
     let board = host.ok("host.connection", json!({
-        "action":"board_route","enabled":true,"confirmed":true,"expected_revision":tor["revision"]
+        "action":"services","board_route":"direct","confirmed":true,"expected_revision":tor["revision"]
     }))?;
     assert_eq!(host.ok("host.glaux.status", json!({}))?["i2p"], addr);
     assert!(router.lock().checked()?.sessions.contains_key(&session));
@@ -453,7 +453,7 @@ fn glaux_i2p_module_changes_pause_disable_and_restart() -> TestResult {
         Ok(router.lock().checked()?.sessions.is_empty())
     })?;
     let custom = host.ok("host.connection", json!({
-        "action":"board_route","enabled":true,"confirmed":true,"expected_revision":private["revision"]
+        "action":"services","board_route":"direct","confirmed":true,"expected_revision":private["revision"]
     }))?;
     assert_eq!(custom["glaux_paused"], true);
     assert!(host

@@ -8,7 +8,7 @@ use fly_paycore_keys::ledger::{
     legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
     LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES,
 };
-use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
+use fly_paycore_keys::path::{classify, KeyPath, STATELESS_MARKER};
 use fly_paycore_keys::scan::rewind;
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType};
@@ -100,13 +100,7 @@ fn stateless_paths_match_the_upstream_range() -> TestResult {
             0x7654_3210
         )
     );
-    let mut seen = BTreeSet::new();
-    for _ in 0..2000 {
-        let p = KeyPath::stateless_random(5).checked()?;
-        assert_eq!(classify(&p.to_identifier()), Some(p));
-        assert!(matches!(p, KeyPath::Stateless { account: 5, .. }));
-        assert!(seen.insert(p), "89 random bits repeated");
-    }
+    assert_eq!(classify(&p.to_identifier()), Some(p));
     Ok(())
 }
 
@@ -155,7 +149,7 @@ fn real_range_proofs_rewind_to_their_path() -> TestResult {
     let owner = ExtKeychain::from_seed(&[0x11; 32], true).checked()?;
     let stranger = ExtKeychain::from_seed(&[0x22; 32], true).checked()?;
     let builder = ProofBuilder::new(&owner);
-    let mut paths = vec![
+    let paths = vec![
         KeyPath::Legacy {
             account: 0,
             index: 0,
@@ -188,9 +182,6 @@ fn real_range_proofs_rewind_to_their_path() -> TestResult {
         KeyPath::stateless(0, (1 << 27) - 1, 0x7fff_ffff, 0x7fff_ffff).checked()?,
         KeyPath::stateless(9, 12345, 678, 9).checked()?,
     ];
-    for _ in 0..3 {
-        paths.push(KeyPath::stateless_random(0).checked()?);
-    }
     let mut state = BranchState::default();
     let _ = &mut state;
     for (n, path) in paths.iter().enumerate() {
@@ -291,11 +282,9 @@ fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
     }
     // case 1: without a known counter a legacy path is refused whatever its index
     assert_eq!(st.legacy_next(), None);
+    assert_eq!(st.peek_legacy(), None);
     for index in [0, 1, LEGACY_RESERVED - 1, branch, u32::MAX] {
-        assert_eq!(
-            st.check_issue(0, &KeyPath::Legacy { account: 0, index }),
-            Err(IssueRefused::CounterUnknown)
-        );
+        assert!(st.clone().note_legacy_issued(index).is_err(), "{index}");
     }
     // case 2: the rule a legacy index would have to pass
     assert_eq!(st.check_legacy_index(branch), Err(IssueRefused::LegacyIsBranchParent));
@@ -303,20 +292,9 @@ fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
     // only the next path of the current branch may be handed out
     let (b, i) = st.peek().checked()?;
     assert_eq!(i, 1);
-    assert_eq!(st.check_issue(0, &KeyPath::Branch { account: 0, branch: b, index: i }), Ok(()));
-    assert_eq!(
-        st.check_issue(0, &KeyPath::Branch { account: 0, branch: b, index: 0 }),
-        Err(IssueRefused::NotNext)
-    );
-    assert_eq!(
-        st.check_issue(0, &KeyPath::Branch { account: 0, branch: b.wrapping_add(1), index: i }),
-        Err(IssueRefused::NotNext)
-    );
-    assert_eq!(
-        st.check_issue(1, &KeyPath::Branch { account: 0, branch: b, index: i }),
-        Err(IssueRefused::OtherAccount)
-    );
-    assert_eq!(st.check_issue(0, &KeyPath::stateless_random(0).checked()?), Ok(()));
+    assert!(st.clone().note_issued(b, i).is_ok());
+    assert!(st.clone().note_issued(b, 0).is_err());
+    assert!(st.clone().note_issued(b.wrapping_add(1), i).is_err());
     // The shared node is a parent key, not an output key: the legacy output
     // at index B and the branch outputs under B never share a commitment.
     let k = ExtKeychain::from_seed(&[1; 32], true).checked()?;
@@ -329,19 +307,10 @@ fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
     Ok(())
 }
 
-/// Audit item 5: with a failing or stuck generator both kinds of new path
-/// are refused with an RNG error. There is no fallback path and no counter.
+/// Audit item 5: with a failing or stuck generator a new branch is refused
+/// with an RNG error. There is no fallback path and no counter.
 #[test]
 fn a_failing_generator_is_refused_without_a_fallback() -> TestResult {
-    // stateless paths
-    assert_eq!(KeyPath::stateless_with(0, |_| Err(RngError)), Err(RngError));
-    let all_ones = KeyPath::stateless_with(0, |b| {
-        b.fill(0xff);
-        Ok(())
-    })
-    .checked()?;
-    assert_eq!(all_ones, KeyPath::stateless(0, (1 << 27) - 1, 0x7fff_ffff, 0x7fff_ffff).checked()?);
-
     // branches: a generator that fails
     let mut st = BranchState::default();
     assert!(matches!(st.fresh_branch_with(&[], |_| Err(LedgerError::Rng)), Err(LedgerError::Rng)));
@@ -422,10 +391,6 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
     assert_eq!(top.legacy_next(), Some(LEGACY_RESERVED));
     assert_eq!(top.peek_legacy(), None);
     assert!(top.clone().note_legacy_issued(LEGACY_RESERVED).is_err());
-    assert_eq!(
-        top.check_issue(0, &KeyPath::Legacy { account: 0, index: LEGACY_RESERVED }),
-        Err(IssueRefused::LegacyExhausted)
-    );
     assert!(matches!(top.legacy_raise(LEGACY_RESERVED + 1), Err(LedgerError::Corrupt)));
     assert_eq!(BranchState::decode(&top.encode()).checked()?.legacy_next(), Some(LEGACY_RESERVED));
 
@@ -434,10 +399,7 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
     let mut st = BranchState::default();
     st.note_branch(5).checked()?;
     st.legacy_raise(5).checked()?;
-    assert_eq!(
-        st.check_issue(0, &KeyPath::Legacy { account: 0, index: 5 }),
-        Err(IssueRefused::LegacyIsBranchParent)
-    );
+    assert_eq!(st.check_legacy_index(5), Err(IssueRefused::LegacyIsBranchParent));
     assert_eq!(st.peek_legacy(), Some(6));
     assert!(st.note_legacy_issued(5).is_err());
     assert!(st.note_legacy_issued(7).is_err(), "only the next index is recorded");
@@ -571,14 +533,11 @@ fn standard_counter_steps_over_the_parent_of_an_old_branch() -> TestResult {
     // 5 and 6 are parents of branches: the next key is 7
     assert_eq!(st.peek_legacy(), Some(7));
     for index in [5, 6] {
-        assert_eq!(
-            st.check_issue(0, &KeyPath::Legacy { account: 0, index }),
-            if index == 5 { Err(IssueRefused::LegacyIsBranchParent) } else { Err(IssueRefused::LegacyNotNext) }
-        );
+        assert_eq!(st.check_legacy_index(index), Err(IssueRefused::LegacyIsBranchParent));
         assert!(st.clone().note_legacy_issued(index).is_err());
     }
-    assert_eq!(st.check_issue(0, &KeyPath::Legacy { account: 0, index: 7 }), Ok(()));
-    assert_eq!(st.check_issue(0, &KeyPath::Legacy { account: 0, index: 8 }), Err(IssueRefused::LegacyNotNext));
+    assert_eq!(st.check_legacy_index(7), Ok(()));
+    assert!(st.clone().note_legacy_issued(8).is_err());
     st.note_legacy_issued(7).checked()?;
     assert_eq!(st.legacy_next(), Some(8));
     assert_eq!(st.peek_legacy(), Some(8));
@@ -590,9 +549,6 @@ fn standard_counter_steps_over_the_parent_of_an_old_branch() -> TestResult {
     last.note_branch(LEGACY_RESERVED - 1).checked()?;
     last.legacy_raise(LEGACY_RESERVED - 1).checked()?;
     assert_eq!(last.peek_legacy(), None);
-    assert_eq!(
-        last.check_issue(0, &KeyPath::Legacy { account: 0, index: LEGACY_RESERVED - 1 }),
-        Err(IssueRefused::LegacyIsBranchParent)
-    );
+    assert!(last.clone().note_legacy_issued(LEGACY_RESERVED - 1).is_err());
     Ok(())
 }

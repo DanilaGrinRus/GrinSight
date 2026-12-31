@@ -323,10 +323,6 @@ pub fn own_trades(reply: &Reply) -> Result<Vec<OwnTrade>, Failure> {
                 qty: number(entry, &["qty"]).filter(|qty| qty.is_positive())?,
                 total: number(entry, &["total"]),
                 fee: number(entry, &["fee"]),
-                fee_asset: text(entry, &["fee_asset"])
-                    .filter(|asset| simple_id(asset))
-                    .map(str::to_owned),
-                maker: text(entry, &["role"]).map(|role| role == "maker"),
             })
         })
         .collect::<Option<Vec<_>>>()

@@ -17,7 +17,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.explain_mined_payments();
         match method {
             "paycore.info" => self.rpc_info(),
-            "paycore.balance" => Ok(self.balance_json(&self.wallet_basis())),
             "paycore.address" => self.rpc_address(),
             // ----- the wallet's outputs and the owner's marks (K195)
             "paycore.outputs.list" => self.rpc_outputs_list(),
@@ -74,12 +73,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             // ----- delivery through the message transport
             "paycore.chain.sync" => self.chain_sync(),
             "paycore.wallet.chain_status" => self.rpc_wallet_chain_status(),
-            "paycore.chain.status" => self.rpc_chain_status(),
             "paycore.chain.point" => self.rpc_chain_point(),
             "paycore.chain.checkpoint_control" => self.rpc_chain_checkpoint_control(p),
-            "paycore.chain.bootstrap_genesis" => self.rpc_chain_bootstrap_genesis(),
             "paycore.search.start" => self.rpc_search_start(),
             "paycore.search.status" => Ok(self.search_json()),
+            #[cfg(feature = "timing")]
             "paycore.chain.timing" => self.rpc_chain_timing(),
             "paycore.delivery.pump" => self.delivery_pump(p.flag("now")?),
             "paycore.delivery.receive" => self.delivery_receive(),
@@ -100,7 +98,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
             // ----- receiving
             "paycore.receive.draft" => self.rpc_receive_draft(p),
-            "paycore.receive.auto" => self.rpc_receive_auto(p),
             "paycore.receive.set_auto" => self.rpc_receive_set_auto(p),
             "paycore.receive.status" => self.rpc_receive_status(p),
             "paycore.receive.reply" => self.rpc_receive_reply(p),

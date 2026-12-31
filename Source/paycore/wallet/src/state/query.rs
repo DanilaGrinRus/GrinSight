@@ -384,27 +384,6 @@ impl State {
         self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
     }
 
-    /// Whether a payment that replaces this one is under way or confirmed. A
-    /// cancelled or dead one makes room for another.
-    pub(crate) fn replacement_stands(&self, op: &OpId) -> bool {
-        self.sends.values().any(|x| x.replaces == Some(*op) && !x.cancelled && !x.dead)
-    }
-
-    /// Whether these inputs exclude every payment under way that `op`, now
-    /// replaced itself, was made to replace.
-    pub(crate) fn excludes_the_replaced(&self, op: &OpId, inputs: &[OutputRec]) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut next = self.sends.get(&hex(op)).and_then(|s| s.replaces);
-        while let Some(op) = next.filter(|op| seen.insert(*op)) {
-            let Some(old) = self.sends.get(&hex(&op)) else { break };
-            if Self::in_flight(old) && !inputs.iter().any(|input| old.inputs.contains(&input.commit)) {
-                return false;
-            }
-            next = old.replaces;
-        }
-        true
-    }
-
     /// Bulk equivalent of replaced_by, including its first-match ordering.
     pub(crate) fn active_replacements(&self) -> BTreeMap<OpId, OpId> {
         let mut result = BTreeMap::new();

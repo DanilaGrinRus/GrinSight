@@ -727,10 +727,6 @@ impl Board {
                 remember_delivery(&mut self.delivered, &mut self.delivery_order, id);
                 Response::Empty
             }
-            Request::BoardRecord => {
-                self.refresh_record().await;
-                Response::BoardRecord { record: self.record.as_json() }
-            }
             // the copy goes through Tor only, whatever the window asks
             Request::BackupRead { .. } | Request::BackupWrite { .. }
                 if !matches!(self.config.route, Route::Tor { .. }) || self.tor.is_none() => error(ErrorCode::Unavailable),

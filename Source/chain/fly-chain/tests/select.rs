@@ -226,7 +226,6 @@ impl World {
             data_dir: data.to_str().checked()?.to_string(),
             peers,
             start_timeout_secs: 30,
-            direct_post: false,
             tor_off: false,
             tor_bridges: String::new(), sync_over_tor: false,
             own_point_digest,

@@ -463,7 +463,6 @@ fn program_at(tag: &str, source: &Arc<RwLock<Source>>, peers: &[SocketAddr]) -> 
         data_dir: t.0.to_str().checked()?.to_string(),
         peers: peers.iter().map(ToString::to_string).collect(),
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
@@ -545,7 +544,6 @@ fn a_historical_kernel_has_exact_height_and_is_read_again_after_restart() -> Tes
         data_dir: dir.0.to_str().checked()?.to_string(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
@@ -736,7 +734,6 @@ fn a_wallet_that_names_its_block_is_spared_the_range_proofs() -> TestResult {
         data_dir: t.0.to_str().checked()?.to_string(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
@@ -864,7 +861,6 @@ fn more_nodes_are_asked_while_a_wallet_reads() -> TestResult {
         data_dir: t.0.to_str().checked()?.to_string(),
         peers: nodes.iter().map(|node| node.addr.to_string()).collect(),
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };

@@ -487,7 +487,7 @@ fn a_restored_wallet_finds_what_the_seed_holds() -> TestResult {
     drop(w);
     let mut w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search(), w.tip()), before);
-    w.checkpoint(None).checked()?;
+    w.checkpoint().checked()?;
     drop(w);
     let w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search(), w.tip()), before);
@@ -520,7 +520,7 @@ fn a_self_payment_on_a_32_bit_branch_survives_reopen_and_full_search() -> TestRe
     world.empty(MATURITY)?;
     world.feed(&mut sender)?;
     world.feed(&mut wallet)?;
-    let incoming = sender.send_prepare(5 * GRIN, 0, None, false).checked()?;
+    let incoming = sender.send_prepare(5 * GRIN, 0).checked()?;
     let reply = wallet.receive_draft(&incoming.s1, None).checked()?;
     world.mine_tx(&sender.send_finalize(&incoming.op, &reply).checked()?.tx)?;
     world.empty(MATURITY)?;
@@ -529,7 +529,7 @@ fn a_self_payment_on_a_32_bit_branch_survives_reopen_and_full_search() -> TestRe
     assert_eq!(wallet.branches().peek(), Some((BRANCH, 1)));
 
     // Spend the incoming output. Both the payment and its change are ours.
-    let p = wallet.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let p = wallet.send_prepare(2 * GRIN, 0).checked()?;
     let reply = wallet.receive_draft(&p.s1, None).checked()?;
     let tx = wallet.send_finalize(&p.op, &reply).checked()?;
     // A signed self-payment is not necessarily mined. The whole input,
@@ -718,7 +718,7 @@ fn a_wallet_that_missed_blocks_learns_what_is_gone_and_what_came() -> TestResult
     world.feed(&mut w)?;
     assert_eq!(w.balance().spendable, 10 * GRIN);
     // an operation that reserves all three
-    let p = w.send_prepare(9 * GRIN, 0, None, false).checked()?;
+    let p = w.send_prepare(9 * GRIN, 0).checked()?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Prepared));
 
     // the blocks the wallet does not get: its 3 is spent, a 7 comes in
@@ -879,7 +879,7 @@ fn a_reorg_can_make_a_reserved_coinbase_immature_before_the_first_signature() ->
     let mut payee = create(&Sim::new(), 2)?;
     world.feed(&mut payer)?;
     world.feed(&mut payee)?;
-    let prepared = payer.send_prepare(GRIN, 0, None, false).checked()?;
+    let prepared = payer.send_prepare(GRIN, 0).checked()?;
     let reply = payee.receive_draft(&prepared.s1, None).checked()?;
     payer.send_hold_reply(&prepared.op, &reply).checked()?;
 
@@ -984,8 +984,7 @@ fn a_wallet_that_was_away_searches_only_what_is_new() -> TestResult {
     // Until the search is over the wallet does not know what it holds -
     // its 3 is spent, and it counts it: nothing is prepared for sending.
     let counted = w.balance();
-    assert!(matches!(w.send_prepare(GRIN, 0, None, false), Err(CoreError::Refused("the search for old outputs is not over"))));
-    assert!(matches!(w.send_prepare_late(GRIN, 0, None), Err(CoreError::Refused("the search for old outputs is not over"))));
+    assert!(matches!(w.send_prepare(GRIN, 0), Err(CoreError::Refused("the search for old outputs is not over"))));
     assert_eq!(w.balance(), counted, "and nothing is reserved");
     // the journal keeps it
     drop(w);
@@ -998,7 +997,7 @@ fn a_wallet_that_was_away_searches_only_what_is_new() -> TestResult {
     assert_eq!(search_of(&w), progress(None, 5, 2, 1), "two found, one gone");
     assert_eq!(held(&w), world.holds(1)?);
     // the search is over: the wallet sends from what it has
-    let p = w.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = w.send_prepare(GRIN, 0).checked()?;
     w.send_cancel(&p.op).checked()?;
     let checked_commit = came.get(0).checked()?.0;
     assert!(held(&w).iter().any(|(c, v)| *c == checked_commit && *v == 7 * GRIN));
@@ -1104,7 +1103,7 @@ fn a_date_shortens_the_search_and_a_search_for_everything_mends_a_wrong_one() ->
     assert_eq!(w.searched_from(), Some((202_502, 2)));
     drop(w);
     let mut w = open(&sim, 1)?;
-    w.checkpoint(None).checked()?;
+    w.checkpoint().checked()?;
     drop(w);
     let mut w = open(&sim, 1)?;
     assert_eq!(w.searched_from(), Some((202_502, 2)));
@@ -1480,7 +1479,7 @@ fn a_repeated_leaf_across_a_gap_replaces_the_instance_and_keeps_the_reservation(
         assert!(wallet.outputs().iter().any(|o| o.commit == input.0 && o.reserved));
         world.feed(&mut wallet)?;
         world.search_since(&mut wallet, archive)?;
-        wallet.checkpoint(None).checked()?;
+        wallet.checkpoint().checked()?;
         drop(wallet);
         let wallet = open(&sim, 1)?;
         assert!(!wallet.archive_position_changed(&input.0, pos));
@@ -1520,7 +1519,7 @@ fn simultaneous_change_and_live_input_keep_the_reserve_in_any_piece_order() -> T
             assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
             assert!(wallet.balance().reserved >= held_input.value);
             if i + 1 < n {
-                wallet.checkpoint(None).checked()?;
+                wallet.checkpoint().checked()?;
                 drop(wallet);
                 wallet = open(&sim, 1)?;
                 assert_eq!(wallet.old_search().checked()?.next, Some(i + 1));
@@ -1551,7 +1550,7 @@ fn a_folded_change_only_confirmation_is_rechecked_once_on_upgrade() -> TestResul
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
     let reserved = wallet.balance().reserved;
     assert!(reserved > 0);
-    wallet.checkpoint(None).checked()?;
+    wallet.checkpoint().checked()?;
     drop(wallet);
     let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
     let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().checked()?).checked()?;
@@ -1578,8 +1577,8 @@ fn a_folded_change_only_confirmation_is_rechecked_once_on_upgrade() -> TestResul
 
 /// COIN-3: a payment without change leaves nothing the search of old outputs
 /// could find. Mined while the wallet was away it is taken for dead after
-/// `R_UNDO` blocks, though it may have been paid: new payments still ask for
-/// the owner's word until its kernel was looked for.
+/// `R_UNDO` blocks, though it may have been paid: new payments are still
+/// refused until its kernel was looked for.
 #[test]
 fn a_payment_only_taken_for_dead_holds_new_ones_until_its_kernel_was_looked_for() -> TestResult {
     let (mut world, own) = followed()?;
@@ -1605,25 +1604,23 @@ fn a_payment_only_taken_for_dead_holds_new_ones_until_its_kernel_was_looked_for(
     world.feed(&mut w)?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Dead));
     assert!(w.send_death_inferred(&p.op));
-    assert!(matches!(w.send_prepare(GRIN, 0, None, false), Err(CoreError::Refused(_))));
-    let agreed = w.send_prepare(GRIN, 0, None, true).checked()?;
-    w.send_cancel(&agreed.op).checked()?;
+    assert!(matches!(w.send_prepare(GRIN, 0), Err(CoreError::Refused(_))));
 
     // looked for to the end, or found: nothing is held
     w.set_history_checked([p.op]);
-    let next = w.send_prepare(GRIN, 0, None, false).checked()?;
+    let next = w.send_prepare(GRIN, 0).checked()?;
     w.send_cancel(&next.op).checked()?;
     w.set_history_checked([]);
     w.set_mined_in_history([p.op]);
     assert!(!w.send_death_inferred(&p.op));
-    let next = w.send_prepare(GRIN, 0, None, false).checked()?;
+    let next = w.send_prepare(GRIN, 0).checked()?;
     w.send_cancel(&next.op).checked()?;
 
     // neither is remembered over a restart
     drop(w);
     let mut w = open(&sim, 1)?;
     assert!(w.send_death_inferred(&p.op));
-    assert!(matches!(w.send_prepare(GRIN, 0, None, false), Err(CoreError::Refused(_))));
+    assert!(matches!(w.send_prepare(GRIN, 0), Err(CoreError::Refused(_))));
     Ok(())
 }
 
@@ -1641,7 +1638,7 @@ fn a_receipt_found_by_the_search_is_known_by_its_block_at_the_latest() -> TestRe
         c.chain_reanchor(0, [0; 32]).checked()?;
         world.feed(c)?;
     }
-    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(6 * GRIN, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
     let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -1689,14 +1686,14 @@ fn a_spent_receipt_is_not_given_up_after_a_new_anchor() -> TestResult {
         c.chain_reanchor(0, [0; 32]).checked()?;
         world.feed(c)?;
     }
-    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(6 * GRIN, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     world.mine_tx(&fin.tx)?;
     world.empty(12)?;
     for c in [&mut a, &mut b] { world.feed(c)?; }
     // more than the rest of it holds: the received output is spent
-    let back = b.send_prepare(9 * GRIN, 0, None, false).checked()?;
+    let back = b.send_prepare(9 * GRIN, 0).checked()?;
     let reply = a.receive_draft(&back.s1, Some(1_000)).checked()?;
     let sent = b.send_finalize(&back.op, &reply).checked()?;
     world.mine_tx(&sent.tx)?;
@@ -1725,7 +1722,7 @@ fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
         c.chain_reanchor(0, [0; 32]).checked()?;
         world.feed(c)?;
     }
-    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(6 * GRIN, 0).checked()?;
     let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
     let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -1737,7 +1734,7 @@ fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
     for (from, to) in [(0, 1), (1, 0)] {
         let (payer, payee) = if from < to { (&mut a, &mut b) } else { (&mut b, &mut a) };
         let all = payer.balance().spendable;
-        let next = payer.send_prepare(all - GRIN, 0, None, false).checked()?;
+        let next = payer.send_prepare(all - GRIN, 0).checked()?;
         let reply = payee.receive_draft(&next.s1, Some(1_000)).checked()?;
         let done = payer.send_finalize(&next.op, &reply).checked()?;
         world.mine_tx(&done.tx)?;
@@ -1762,7 +1759,7 @@ fn settled_payments_stay_confirmed_over_a_new_starting_point() -> TestResult {
     assert!(!a.coin_returned() && !b.coin_returned());
     for (c, op) in [(&mut a, later[0]), (&mut b, later[1])] {
         assert_eq!(c.send_status(&op), Some(SendStatus::Confirmed));
-        let next = c.send_prepare(GRIN / 10, 0, None, false).checked()?;
+        let next = c.send_prepare(GRIN / 10, 0).checked()?;
         c.send_cancel(&next.op).checked()?;
     }
     // the journal brings the same back
@@ -1787,7 +1784,7 @@ fn recent_payments_without_a_trace_stay_confirmed_over_a_new_starting_point() ->
             c.chain_reanchor(0, [0; 32]).checked()?;
             world.feed(c)?;
         }
-        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let p = a.send_prepare(6 * GRIN, 0).checked()?;
         let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
         let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
         let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -1849,7 +1846,7 @@ fn a_recent_unspent_receipt_keeps_its_block_over_a_new_starting_point() -> TestR
         c.chain_reanchor(0, [0; 32]).checked()?;
         world.feed(c)?;
     }
-    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(6 * GRIN, 0).checked()?;
     let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
     let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -1888,7 +1885,7 @@ fn a_payment_whose_record_is_not_bound_stays_in_the_history_over_a_new_starting_
             c.chain_reanchor(0, [0; 32]).checked()?;
             world.feed(c)?;
         }
-        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let p = a.send_prepare(6 * GRIN, 0).checked()?;
         let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
         let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
         let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -1975,7 +1972,7 @@ fn a_payment_of_a_branch_left_deep_is_not_confirmed() -> TestResult {
             c.chain_reanchor(0, [0; 32]).checked()?;
             world.feed(c)?;
         }
-        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let p = a.send_prepare(6 * GRIN, 0).checked()?;
         let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
         let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
         let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -2006,7 +2003,7 @@ fn an_old_unspent_receipt_stays_received_over_a_new_starting_point() -> TestResu
         c.chain_reanchor(0, [0; 32]).checked()?;
         world.feed(c)?;
     }
-    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(6 * GRIN, 0).checked()?;
     let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
     let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
@@ -2044,7 +2041,7 @@ fn sent_of(amount: u64) -> TestResult<(World, Sim, C, fly_paycore_wallet::OpId, 
         world.feed(c)?;
     }
     assert_eq!(w.balance().spendable, 14 * GRIN);
-    let p = w.send_prepare(amount, 0, None, false).checked()?;
+    let p = w.send_prepare(amount, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = w.send_finalize(&p.op, &s2).checked()?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Finalized));
@@ -2074,7 +2071,7 @@ fn rollback_revokes_an_archive_conflict_and_keeps_the_signed_payment_reserved() 
     chain.search(&mut wallet, common)?;
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Contested));
 
-    wallet.checkpoint(None).checked()?;
+    wallet.checkpoint().checked()?;
     drop(wallet);
     let mut wallet = open(&sim, 1)?;
     wallet.chain_rollback(common).checked()?;
@@ -2101,7 +2098,7 @@ fn older_folded_archive_conflicts_are_rechecked_before_releasing_live_inputs() -
     let reserved = wallet.balance().reserved;
     wallet.old_search_start().checked()?;
     chain.search(&mut wallet, chain.height)?;
-    wallet.checkpoint(None).checked()?;
+    wallet.checkpoint().checked()?;
     drop(wallet);
     let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
     let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().checked()?).checked()?;
@@ -2136,7 +2133,7 @@ fn a_detached_payment_loses_both_chain_confirmations() -> TestResult {
     let mut b = create(&sb, 2)?;
     world.feed(&mut a)?;
     world.feed(&mut b)?;
-    let p = a.send_prepare(6 * GRIN, 0, None, false).map_err(|_| "prepare")?;
+    let p = a.send_prepare(6 * GRIN, 0).map_err(|_| "prepare")?;
     let s2 = b.receive_draft(&p.s1, None).map_err(|_| "receive")?;
     let id = fly_paycore_wallet::slate_summary(&s2).map_err(|_| "slate")?.id;
     let fin = a.send_finalize(&p.op, &s2).map_err(|_| "finalize")?;
@@ -2176,7 +2173,7 @@ fn old_reanchors_and_folded_snapshots_recheck_chain_facts_once() -> TestResult {
         if folded {
             wallet.old_search_start().checked()?;
             world.search(&mut wallet, world.height)?;
-            wallet.checkpoint(None).checked()?;
+            wallet.checkpoint().checked()?;
         }
         drop(wallet);
         let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
@@ -2224,7 +2221,7 @@ fn paid_again(w: &mut C) -> TestResult<fly_paycore_wallet::OpId> {
     let mut b = create(&sim, 2)?;
     let (height, hash) = w.tip().checked()?;
     b.chain_reanchor(height, hash).checked()?;
-    let p = w.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = w.send_prepare(GRIN, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     w.send_finalize(&p.op, &s2).checked()?;
     Ok(p.op)
@@ -2250,7 +2247,7 @@ fn apart(w: &C, one: &fly_paycore_wallet::OpId, two: &fly_paycore_wallet::OpId) 
 /// a restart and a folded journal, and goes out only when the owner says so.
 fn only_at_the_owners_word(sim: &Sim, mut w: C, op: fly_paycore_wallet::OpId) -> TestResult {
     for fold in [false, true] {
-        if fold { w.checkpoint(None).checked()?; }
+        if fold { w.checkpoint().checked()?; }
         drop(w);
         w = open(sim, 1)?;
         assert_eq!(w.send_status(&op), Some(SendStatus::Finalized));

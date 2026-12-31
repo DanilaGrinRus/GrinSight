@@ -7,16 +7,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_info(&mut self) -> Result<Value, Fail> {
         Ok(json!({
             "api_version": API_VERSION,
-            "max_request_len": MAX_REQUEST_LEN,
-            "max_slate_len": fly_paycore_wallet::MAX_SLATE_LEN,
-            "max_open_drafts": fly_paycore_wallet::MAX_OPEN_DRAFTS,
-            "draft_ttl_secs": fly_paycore_wallet::DRAFT_TTL_SECS,
-            "r_undo": fly_paycore_wallet::R_UNDO,
             "tip_height": self.core.tip_height(),
             "auto_receive_since": self.core.auto_receive_since(),
             "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
-            // key branches this journal opened, and whether that is above the risk budget
-            "branches": self.core.branches().branches().len(),
+            // whether this journal opened more key branches than the risk budget allows
             "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
             "coin_returned": self.core.coin_returned(),
@@ -168,11 +162,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // the payment's own number: an incoming payment
                     // with the same one is this wallet paying itself (K196)
                     "slate_id": self.core.send_slate_id(&op).map(|id| hex(&id)),
-                    // K197: the payment this one replaces, and the
-                    // payment under way that replaces this one
+                    // an old journal may hold the owner's agreement to the direct way
                     "direct": self.core.send_direct(&op),
                     "broadcast_accepted": accepted > 0,
                     "broadcast_pending": unknown > 0 && rejected == 0,
+                    // K197: the payment this one replaces, and the
+                    // payment under way that replaces this one
                     "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
                     "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),

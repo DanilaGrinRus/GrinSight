@@ -122,7 +122,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             found,
             spent: a.inputs.iter().map(|c| c.0.to_vec()).collect(),
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
-            v_delta: a.v_delta.clone(),
+            v_delta: Vec::new(),
         })?;
         self.keys_elsewhere |= strange;
         self.after_outputs_found()

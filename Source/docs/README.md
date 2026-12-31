@@ -52,7 +52,7 @@
 - [Визитка v2 и защита профиля](adr/contact-v2-profile.ru.md) · [Контракт между окном и хостом](adr/contact-v2-ui.ru.md) · [Обновление контакта визиткой](adr/ADR-064-contact-update.ru.md) · [Добавить человека одним действием](adr/ADR-071-contact-one-step.ru.md)
 - [Один человек и несколько каналов](adr/ADR-054A-contact-routes.ru.md) · [Доступность каналов](adr/ADR-057-channel-availability.ru.md) · [Блокировка переписки](adr/people-message-blocks.ru.md)
 - [Запросы на переписку](adr/ADR-0.5.3B-chat-requests.md) · [Вытеснение запросов](adr/ADR-054A-chat-request-displacement.ru.md) · [Группа, визитки и Nostr](adr/ADR-054A-nostr.ru.md)
-- [Фотографии в объявлениях](adr/board-photos.ru.md) · [Ответы на объявление при прямой доске](adr/ADR-054A-board-direct-inbox.ru.md)
+- [Фотографии в объявлениях (отозвано)](adr/board-photos.ru.md) · [Ответы на объявление при прямой доске](adr/ADR-054A-board-direct-inbox.ru.md)
 
 ### Биржа OrkoSwap
 

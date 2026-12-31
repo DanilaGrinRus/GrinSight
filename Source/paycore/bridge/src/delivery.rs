@@ -190,9 +190,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         };
         let tx = waiting.get(&op).ok_or(CoreError::NotFound)?;
         let before = self.posted.get(&op).map(|(_, outcome)| *outcome);
-        // K198: where the owner agreed to the direct way for this payment,
-        // it is said to the chain layer every time - that layer forgets
-        let outcome = if self.core.send_direct(&op) { self.ports.broadcaster.post_tx_direct(tx) } else { self.ports.broadcaster.post_tx(tx) };
+        let outcome = self.ports.broadcaster.post_tx(tx);
         self.posted.insert(op, (now, outcome));
         if before == Some(outcome) {
             return nothing();
@@ -219,8 +217,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
                 // What is older was never looked for: the month the owner's
                 // date led to, as 202503.
-                if let (Some((month, height)), Some(map)) = (self.core.searched_from(), view.as_object_mut()) {
-                    map.insert("from_height".to_string(), json!(height));
+                if let (Some((month, _)), Some(map)) = (self.core.searched_from(), view.as_object_mut()) {
                     map.insert("from_month".to_string(), json!(month));
                     // no coin and no payment was ever met: the date may be wrong
                     map.insert("empty".to_string(), json!(self.core.never_had_money()));

@@ -61,7 +61,6 @@ fn killed_after_compact_commit_retries_export_without_redownloading_genesis() ->
         data_dir: data.0.to_str().checked()?.to_owned(),
         peers: vec![peer.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: true,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };

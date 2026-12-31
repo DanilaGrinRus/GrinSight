@@ -300,7 +300,6 @@ async fn backup_mode_rejects_direct_start_and_classifieds_requests() -> Result<(
     let mut board = local_board().await?;
     board.config.backup_only = true;
     assert!(matches!(Board::start(board.config.clone()).await, Err("board_backup_route")));
-    assert!(matches!(board.handle(Request::BoardRecord).await, Response::Error { code: ErrorCode::Unavailable }));
     assert!(matches!(board.handle(Request::Done { id: "1".repeat(64) }).await, Response::Error { code: ErrorCode::Unavailable }));
     assert!(board.delivered.is_empty());
     Ok(())

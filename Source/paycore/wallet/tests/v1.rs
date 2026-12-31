@@ -61,18 +61,18 @@ fn archive_coinbase_maturity_and_rollback() {
         w.chain_advance(&advance(i)).unwrap();
     }
     assert_eq!(w.balance().immature, 60 * G);
-    assert!(w.send_prepare(G, 0, None, false).is_err());
+    assert!(w.send_prepare(G, 0).is_err());
     w.chain_advance(&advance(WAIT)).unwrap();
     assert_eq!((w.balance().spendable, w.balance().immature), (60 * G, 0));
     assert_eq!(w.unspent().len(), 1);
     w.chain_rollback(A + WAIT - 1).unwrap();
-    assert!(w.send_prepare(G, 0, None, false).is_err());
+    assert!(w.send_prepare(G, 0).is_err());
     assert_eq!((w.balance().spendable, w.balance().immature), (0, 60 * G));
     drop(w);
     let mut w = wallet(&sim, true, 1);
     w.chain_advance(&advance(WAIT)).unwrap();
     assert_eq!(w.balance().spendable, 60 * G);
-    w.send_prepare(G, 0, None, false).unwrap();
+    w.send_prepare(G, 0).unwrap();
 }
 fn keys(i: u8) -> ExtKeychain {
     ExtKeychain::from_seed(&[i; 32], false).unwrap()
@@ -205,7 +205,7 @@ fn restored_pre_fork_coin_is_spendable_after_restart() {
     assert!(!w.standard_keys_settle().unwrap());
     assert!(w.collect_prepare(Some(vec![old.0 .0]), false, 100).is_err());
     assert_eq!((w.signatures_made(), w.balance().reserved), (0, 0));
-    w.checkpoint(None).unwrap();
+    w.checkpoint().unwrap();
     drop(w);
     let mut w = wallet(&sim, true, 1);
     assert_eq!(w.old_search().unwrap().next, Some(1));
@@ -219,8 +219,9 @@ fn restored_pre_fork_coin_is_spendable_after_restart() {
     let (prep, amount, fee, n) = w.collect_prepare(Some(vec![old.0 .0]), false, 100).unwrap();
     assert_eq!((amount + fee, n), (7 * G, 1));
     let reply = w.receive_draft(&prep.s1, None).unwrap();
+    w.send_hold_reply(&prep.op, &reply).unwrap();
     let txdata = w
-        .send_finalize_if_current(&prep.op, &reply, w.tip(), || true)
+        .send_finalize_held_if_current(&prep.op, w.tip(), || true)
         .unwrap();
     let tx: Transaction = ser::deserialize(
         &mut &txdata.tx[..],
@@ -298,8 +299,9 @@ fn non_default_account_large_gap_before_fork() {
     let (prep, amount, fee, n) = w.collect_prepare(Some(vec![c.0]), false, 100).unwrap();
     assert_eq!((amount + fee, n), (5 * G, 1));
     let reply = w.receive_draft(&prep.s1, None).unwrap();
+    w.send_hold_reply(&prep.op, &reply).unwrap();
     let txdata = w
-        .send_finalize_if_current(&prep.op, &reply, w.tip(), || true)
+        .send_finalize_held_if_current(&prep.op, w.tip(), || true)
         .unwrap();
     let tx: Transaction = ser::deserialize(
         &mut &txdata.tx[..],
@@ -376,8 +378,9 @@ fn gszkr_046_rescan_preserves_pre_hf1_history_reserve_and_reward_across_restart(
         w.collect_prepare(Some(vec![old.0 .0]), false, 100).unwrap();
     assert_eq!((count, amount + fee), (1, 7 * G));
     let response = w.receive_draft(&prepared.s1, None).unwrap();
+    w.send_hold_reply(&prepared.op, &response).unwrap();
     let finalized = w
-        .send_finalize_if_current(&prepared.op, &response, w.tip(), || true)
+        .send_finalize_held_if_current(&prepared.op, w.tip(), || true)
         .unwrap();
     for h in ARCHIVE + 1..=H {
         w.chain_advance(&advance(h)).unwrap();
@@ -405,7 +408,7 @@ fn gszkr_046_rescan_preserves_pre_hf1_history_reserve_and_reward_across_restart(
     };
     w.old_search_start().unwrap();
     assert_eq!(w.old_apply(&part(0, rows[..2].to_vec())).unwrap(), 1);
-    w.checkpoint(None).unwrap();
+    w.checkpoint().unwrap();
     drop(w);
     let mut w = wallet(&sim, true, 1);
     assert_eq!(w.old_search().unwrap().next, Some(1));
@@ -523,7 +526,8 @@ fn refuse_then_resume(rejected: Item) {
         .unwrap()
         .0;
     let reply = w.receive_draft(&prep.s1, None).unwrap();
-    w.send_finalize_if_current(&prep.op, &reply, w.tip(), || true)
+    w.send_hold_reply(&prep.op, &reply).unwrap();
+    w.send_finalize_held_if_current(&prep.op, w.tip(), || true)
         .unwrap();
     w.old_search_start().unwrap();
     let tail = w.journal_tail();

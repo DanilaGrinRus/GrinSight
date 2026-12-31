@@ -106,8 +106,6 @@ pub struct OwnTrade {
     pub qty: Amount,
     pub total: Option<Amount>,
     pub fee: Option<Amount>,
-    pub fee_asset: Option<String>,
-    pub maker: Option<bool>,
 }
 
 /// An order number as the exchange writes it: short, digits and letters only.

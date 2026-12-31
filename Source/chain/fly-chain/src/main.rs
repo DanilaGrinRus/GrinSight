@@ -69,7 +69,7 @@ fn pipe() -> ExitCode {
     let mut watch = None;
     let served = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), |config: Config| {
         let net = Net::from_tag(config.network).ok_or("a network this program does not know")?;
-        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
+        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
         // A worker that panicked would leave its last view to be told for
         // ever: this program ends, and the wallet process starts it again.
         let stopping = stop.clone();

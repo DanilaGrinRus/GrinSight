@@ -210,7 +210,7 @@ fn with_funded_wallets(
         }),
     )?;
     assert_eq!(
-        (*payer.call("paycore.balance", json!({}))?.get("spendable").checked()?),
+        (*payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone().get("spendable").checked()?),
         (REWARD - u64::from(FEE)).to_string()
     );
     assert!(
@@ -230,10 +230,10 @@ fn old_phrase_genesis_restore_and_payment() -> TestResult {
     with_funded_wallets("wallet-genesis-payment", "FLY_AUTOMATED_HOST",
         |mut payer, mut recipient, _, source, nodes, operators| {
             let prepared = payer.call("paycore.send.prepare", json!({"amount":PAYMENT.to_string()}))?;
-            let balance = payer.call("paycore.balance", json!({}))?;
+            let balance = payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone();
             assert_eq!(balance["reserved"], (REWARD - u64::from(FEE)).to_string());
             payer.call("paycore.send.cancel", json!({"op":prepared["op"]}))?;
-            let balance = payer.call("paycore.balance", json!({}))?;
+            let balance = payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone();
             assert_eq!(balance["reserved"], "0");
             assert_eq!(balance["spendable"], (REWARD - u64::from(FEE)).to_string());
             manual_payment(&mut payer, &mut recipient, source, nodes, operators)
@@ -284,7 +284,7 @@ fn confirm_wallet_payment(
         payer.call("paycore.send.status", json!({"op":op}))?.get("state").checked()? == "confirmed"
     }))?;
     kit::wait_for("the recipient finds its output", || Ok({
-        recipient.call("paycore.balance", json!({}))?.get("spendable").checked()? == &PAYMENT.to_string()
+        recipient.call("paycore.wallet.chain_status", json!({}))?["balance"].clone().get("spendable").checked()? == &PAYMENT.to_string()
     }))?;
     Ok(())
 }
@@ -317,7 +317,7 @@ fn addressed_request_survives_receiver_restart_and_settles_once() -> TestResult 
             let signed = payer.call("paycore.send.finalize", params.clone())?;
             assert_eq!(payer.call("paycore.send.finalize", params)?["tx"], signed["tx"]);
             confirm_wallet_payment(&mut payer, &mut recipient, &pay["op"], &signed, source, nodes, operators)?;
-            assert_eq!(payer.call("paycore.balance", json!({}))?["reserved"], "0");
+            assert_eq!(payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"], "0");
             assert_eq!(payer.call("paycore.request.pay", approval)?["op"], pay["op"]);
             let history = payer.call("paycore.history", json!({}))?;
             assert_eq!(history["sends"].as_array().checked()?.len(), 1);
@@ -365,7 +365,7 @@ fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
             let mut payer = Host::start(dir, "payer", nodes)?;
             payer.call("host.unlock", json!({"password":"fixture-only"}))?;
             kit::wait_for("upgraded payer retains one reserve", || {
-                let state = payer.call("paycore.balance", json!({}))?;
+                let state = payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone();
                 Ok(state["reserved"] == (REWARD - u64::from(FEE)).to_string() && state["spendable"] == "0")
             })?;
             let stored_i2 = payer.call("paycore.send.result", json!({"op":i2["op"]}))?;
@@ -413,8 +413,8 @@ fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
                 .as_str().checked()?.parse().checked()?;
             let remaining = REWARD - u64::from(FEE) - expected_in - fee;
             kit::wait_for("wallets account for precisely the winner and its fee", || {
-                let a = payer.call("paycore.balance", json!({}))?;
-                let b = issuer.call("paycore.balance", json!({}))?;
+                let a = payer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone();
+                let b = issuer.call("paycore.wallet.chain_status", json!({}))?["balance"].clone();
                 Ok(a["spendable"] == remaining.to_string() && a["reserved"] == "0" && b["spendable"] == expected_in.to_string())
             })?;
             let (won, lost) = if refund_wins { (&refund, &i2) } else { (&i2, &refund) };

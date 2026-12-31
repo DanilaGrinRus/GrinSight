@@ -7,7 +7,7 @@ use checked::{Checked, TestFailure, TestResult};
 use std::{fmt, pin::Pin, sync::{Arc, Mutex}, task::{Context, Poll}, time::Duration};
 use async_wsocket::Message;
 use futures_util::Sink;
-use fly_nostr::nostr::{verified_unwrap::unwrap_from_contact, wrapv3};
+use fly_nostr::nostr::{verified_unwrap::unwrap_verified_sender, wrapv3};
 use nostr_sdk::client::{ClientBuilder, ClientNotification};
 use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
 use ::nostr::prelude::{ClientMessage, Event, EventBuilder, Keys, Kind, RelayMessage, Tag, Url};
@@ -78,10 +78,11 @@ async fn exercise_delivery(v3: bool) -> TestResult {
             }
         }
     }).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the second SDK must receive the event")))??;
-    let unwrapped = unwrap_from_contact(&bob, &received, &alice.public_key()).await.checked()?;
+    let unwrapped = unwrap_verified_sender(&bob, &received).await.checked()?;
+    assert_eq!(unwrapped.sender, alice.public_key());
     assert_eq!(unwrapped.rumor.content, message);
-    assert!(unwrap_from_contact(&bob, &received, &mallory.public_key()).await.is_err());
-    assert!(unwrap_from_contact(&mallory, &received, &alice.public_key()).await.is_err());
+    assert!(unwrap_verified_sender(&bob, &received).await.is_ok_and(|message| message.sender != mallory.public_key()));
+    assert!(unwrap_verified_sender(&mallory, &received).await.is_err());
     let wire = relay.wire.lock().checked()?.join("");
     assert!(!wire.contains(message));
     sender.disconnect().await;

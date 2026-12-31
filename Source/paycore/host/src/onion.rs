@@ -311,21 +311,32 @@ impl Onion for HostOnion {
 mod tests {
     use super::*;
 
-    fn observer() -> HostOnion {
+    const BRIDGE: &str = "obfs4 192.0.2.1:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0";
+
+    fn direct() -> TestResult<crate::connection::Route> {
+        crate::connection::Route::direct(1, 10, false).checked()
+    }
+    fn tor(bridges: &str) -> TestResult<crate::connection::Route> {
+        use crate::connection::{Route, Way};
+        Route::tor(if bridges.is_empty() { Way::Tor } else { Way::Obfs4 }, bridges.to_owned(), 2, None).checked()
+    }
+
+    fn observer() -> TestResult<HostOnion> {
         let given = OnionProgram {
             program: PathBuf::new(),
             data_dir: String::new(),
             retry: Duration::from_secs(30),
-            off: crate::chain::tor_switch(true),
+            off: crate::chain::TorSet::managed(direct()?),
         };
-        let onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
-        given.off.store(false, std::sync::atomic::Ordering::SeqCst);
-        onion
+        let mut onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
+        given.off.replace_route(tor("")?);
+        onion.turn = crate::chain::bridges_turn(&given.off);
+        Ok(onion)
     }
 
     #[test]
     fn only_first_failed_android_spawn_is_retried_early() -> TestResult {
-        let mut onion = observer();
+        let mut onion = observer()?;
         onion.tries = 1;
         assert!(matches!(onion.launch_failure(true, "missing"), Stage::Down(_, _)));
         onion.given.program = std::env::current_exe().checked()?;
@@ -343,7 +354,7 @@ mod tests {
         onion.given.program = std::env::current_exe().checked()?;
         assert!(matches!(onion.launch_failure(true, "exec"), Stage::Down(_, _)));
         onion.stage = Stage::RetryLaunch(Instant::now().checked_sub(Duration::from_secs(2)).checked()?);
-        onion.given.off.store(true, std::sync::atomic::Ordering::SeqCst);
+        onion.given.off.replace_route(direct()?);
         assert!(onion.live().is_none());
         assert_eq!(onion.tries, 2);
         Ok(())
@@ -351,7 +362,7 @@ mod tests {
 
     #[test]
     fn background_checks_slow_down_but_continue_after_tor_is_up() -> TestResult {
-        let mut onion = observer();
+        let mut onion = observer()?;
         let start = Instant::now();
         assert!(onion.check_due(start));
         for phase in [Phase::Up, Phase::Listening] {
@@ -369,7 +380,7 @@ mod tests {
 
     #[test]
     fn failures_in_a_row_lengthen_the_pause_until_tor_is_up() -> TestResult {
-        let mut onion = observer();
+        let mut onion = observer()?;
         assert_eq!(onion.failures, 0, "Tor that the owner switched off has not failed");
         let failed = State { phase: Phase::Failed, problem: "listener stopped".into() };
         let start = Instant::now();
@@ -389,7 +400,7 @@ mod tests {
 
     #[test]
     fn only_one_retry_interval_for_a_continuous_tor_failure() -> TestResult {
-        let mut onion = observer();
+        let mut onion = observer()?;
         let failed = State { phase: Phase::Failed, problem: "listener stopped".into() };
         let start = Instant::now();
         onion.observe(&failed, start);
@@ -441,12 +452,12 @@ mod tests {
         assert_eq!(state.problem, "the Tor process could not be started");
     }
 
-    /// K193: with Tor switched off there is no process and none is tried;
-    /// switched on, one is started at once, without the pause between
-    /// tries; switched off again, it is let go at once.
+    /// Working without Tor there is no process and none is tried; with a Tor
+    /// route chosen, one is started at once, without the pause between
+    /// tries; without Tor again, it is let go at once.
     #[test]
-    fn the_tor_process_follows_the_switch() {
-        let off = crate::chain::tor_switch(true);
+    fn the_tor_process_follows_the_connection() -> TestResult {
+        let off = crate::chain::TorSet::managed(direct()?);
         let given = OnionProgram {
             program: std::env::temp_dir().join("no-such-tor-program"),
             data_dir: String::new(),
@@ -458,30 +469,29 @@ mod tests {
         assert_eq!(onion.state().problem, TOR_OFF);
         assert!(!onion.post(&[2; 16], &[3; 32], "{}"));
         assert_eq!(onion.tries, 0);
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
+        off.replace_route(tor("")?);
         assert_eq!(onion.state().problem, "the Tor process could not be started", "tried at once");
         assert_eq!(onion.tries, 1);
         // K201: changed bridges start it anew at once; unchanged, the pause
         // between tries is kept
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 1);
-        crate::chain::bridges_changed(&off);
+        off.replace_route(tor(BRIDGE)?);
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 2, "tried again at once");
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 2, "and once");
-        off.store(true, std::sync::atomic::Ordering::SeqCst);
-        // with Tor off a change starts nothing
-        crate::chain::bridges_changed(&off);
+        off.replace_route(direct()?);
         assert_eq!(onion.state().problem, TOR_OFF);
         assert_eq!(onion.tries, 2);
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
+        off.replace_route(tor(BRIDGE)?);
         assert_eq!(onion.state().problem, "the Tor process could not be started");
         assert_eq!(onion.tries, 3);
-        off.store(true, std::sync::atomic::Ordering::SeqCst);
+        off.replace_route(direct()?);
         assert_eq!(onion.state().problem, TOR_OFF);
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 3, "and not again while it is off");
+        Ok(())
     }
     /// A saved route that leaves the address's Tor as it was starts
     /// no new process - not for the board's route, not for Nostr's, not for

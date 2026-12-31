@@ -41,7 +41,7 @@ fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> Tes
     let relay = tmp.relay()?;
     let mut args = host_command(HOST, &tmp.0, "p");
     args.arg("--chain").arg(CHAIN).arg("--chain-no-tor").arg("--chain-direct-post")
-        .arg("--transport").arg(STUB).arg("--relay").arg(&relay).arg("--nostr-direct-chat");
+        .arg("--transport").arg(STUB).arg("--relay").arg(&relay);
     let mut host = Proc::spawn(args)?;
     let mut other = Proc::start(HOST, &tmp.0, "p", Some(&relay))?;
     let status = host.status()?;
@@ -215,7 +215,7 @@ fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> Test
     let private = host.ok("host.connection", json!({"action":"route_profile","route_profile":1,
         "confirmed":true,"expected_revision":tor.get_or_null("revision")}))?;
     let rev = private.get_or_null("revision");
-    let mut choice = json!({"action":"board_route","enabled":true,"expected_revision":rev});
+    let mut choice = json!({"action":"services","board_route":"direct","expected_revision":rev});
     assert!(host.call("host.connection", choice.clone())?.is_err());
     choice["confirmed"] = json!(true);
     let board = host.ok("host.connection", choice.clone())?;
@@ -248,7 +248,7 @@ fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> Test
         "confirmed":true,"expected_revision":address.get_or_null("revision")}))?;
     assert_eq!(sync.get_or_null("nostr_direct"), true);
     assert_eq!(sync.get_or_null("exchange_wants_direct"), true);
-    host.ok("host.connection", json!({"action":"exchange_route","enabled":false,
+    host.ok("host.connection", json!({"action":"services","exchange_route":"tor",
         "confirmed":true,"expected_revision":sync.get_or_null("revision")}))?;
     drop(host);
     let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
@@ -363,7 +363,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     }
     let chain_data = only_dir(&tmp.0.join("p"), "chain-")?;
     let told = std::fs::read_to_string(chain_data.join("told")).checked()?;
-    assert!(told.ends_with("\ndirect_post=0\n") && !told.contains("tor_off")
+    assert!(!told.contains("tor_off")
         && !told.contains("sync_over_tor"), "{told}");
     let status = host.status()?;
     assert_eq!(status.get_or_null("direct_post"), false);
@@ -400,7 +400,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(synced.get_or_null("way"), "tor");
     wait_for("chain restarts to sync through Tor", || {
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
-            config.ends_with("\nsync_over_tor=1\ndirect_post=0\n")))
+            config.ends_with("\nsync_over_tor=1\n")))
     })?;
     assert_ne!(chain.processes()?, active, "Tor-only sync requires a fresh process");
     let again = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
@@ -410,7 +410,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(direct_sync.get_or_null("sync_over_tor"), false);
     wait_for("chain restarts to sync directly", || {
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
-            config.ends_with("\ndirect_post=0\n") && !config.contains("sync_over_tor")))
+            config.starts_with("network=") && !config.contains("sync_over_tor")))
     })?;
     assert_eq!(host.status()?.get_or_null("profile"), "unlocked");
     host.ok("host.connection", json!({"action":"offline"}))?;

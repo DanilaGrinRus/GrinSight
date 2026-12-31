@@ -1023,7 +1023,7 @@ async fn open_orders_and_own_trades_are_listed_and_an_order_is_cancelled() -> io
         return Err(io::Error::other("trades"));
     };
     let newest = trades.first().ok_or_else(|| io::Error::other("no trade"))?;
-    assert_eq!((newest.time, newest.side, newest.maker), (1_796_200_000, Side::Buy, Some(false)));
+    assert_eq!((newest.time, newest.side), (1_796_200_000, Side::Buy));
     assert_eq!(trades.len(), 2);
     for bad in ["", "7/7", "../x"] {
         assert!(matches!(

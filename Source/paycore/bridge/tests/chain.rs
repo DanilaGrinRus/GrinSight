@@ -44,9 +44,6 @@ impl ChainView for Net {
             signing_block: None,
         }
     }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
-    }
     fn k_conf(&self) -> u64 {
         3
     }
@@ -256,11 +253,11 @@ fn sync(w: &mut Wallet) -> TestResult<Value> {
     Ok(rpc(w, "paycore.chain.sync", json!({}))?.checked()?)
 }
 fn spendable(w: &mut Wallet) -> TestResult<u64> {
-    Ok((*rpc(w, "paycore.balance", json!({}))?.checked()?.get("spendable").checked()?).as_str().checked()?.parse().checked()?)
+    Ok((*rpc(w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("spendable").checked()?).as_str().checked()?.parse().checked()?)
 }
 /// Whether the balance says it may not be all the seed holds.
 fn incomplete(w: &mut Wallet) -> TestResult<Value> {
-    Ok((*rpc(w, "paycore.balance", json!({}))?.checked()?.get("incomplete").checked()?).clone())
+    Ok((*rpc(w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("incomplete").checked()?).clone())
 }
 
 #[test]
@@ -271,9 +268,10 @@ fn the_wallet_follows_the_chain_layer() -> TestResult {
 
     let mut w = wallet(true)?;
     assert_eq!(
-        rpc(&mut w, "paycore.chain.status", json!({}))?.checked()?,
-        json!({"state": "at_tip", "k_conf": 3, "rangeproofs_authenticated": true, "selected_height": null,
-               "confirmed_time": 1000, "tip_height": null})
+        rpc(&mut w, "paycore.wallet.chain_status", json!({}))?.checked()?,
+        json!({"state": "unknown", "k_conf": 3, "selected_height": null, "confirmed_time": null, "tip_height": null,
+               "verified_cursor": null, "signing_wait": "connection",
+               "balance": {"current": false, "spendable": "0", "reserved": "0", "immature": "0", "kept": "0", "incomplete": false}})
     );
     // a chain layer that knows nothing yet
     let r = sync(&mut w)?;
@@ -288,7 +286,7 @@ fn the_wallet_follows_the_chain_layer() -> TestResult {
     }
     // a wallet without a position gets a starting point, then the blocks
     let r = sync(&mut w)?;
-    assert_eq!((*r.get("chain").checked()?), json!([{"applied": 3, "rolled_back": 0, "reanchored": true, "tip_height": 103}]));
+    assert_eq!((*r.get("chain").checked()?), json!([{"applied": 3, "rolled_back": 0, "tip_height": 103}]));
     assert_eq!((r.get("tip_height").checked()?, r.get("more").checked()?, r.get("unknown").checked()?), (&json!(103), &json!(false), &json!(false)));
     assert_eq!((*w.chain.borrow().asked.get(1..).checked()?), [None, Some((100, 1)), Some((101, 11)), Some((102, 12)), Some((103, 13))]);
     assert_eq!(spendable(&mut w)?, 5 * GRIN, "the wallet found its own output in the block");
@@ -321,7 +319,7 @@ fn the_wallet_follows_the_chain_layer() -> TestResult {
         m.push(62, vec![])?;
     }
     let r = sync(&mut w)?;
-    assert_eq!((*r.get("chain").checked()?), json!([{"applied": 3, "rolled_back": 2, "reanchored": false, "tip_height": 206}]));
+    assert_eq!((*r.get("chain").checked()?), json!([{"applied": 3, "rolled_back": 2, "tip_height": 206}]));
     assert_eq!(spendable(&mut w)?, 5 * GRIN, "the output of the abandoned branch is gone");
     assert_eq!(w.b.core().tip(), Some((206, [62; 32])));
 
@@ -378,7 +376,8 @@ fn deeper_than_the_wallet_undo_window_waits_for_a_verified_archive_then_follows_
     assert_eq!((*waiting.get("more").checked()?), true);
     assert_eq!(w.b.core().tip(), Some((101, [11; 32])));
     assert_eq!(w.chain.borrow().asked.last(), Some(&None));
-    assert_eq!((*(*(*sync(&mut w)?.get("chain").checked()?).get(0).checked()?).get("reanchored").checked()?), true);
+    sync(&mut w)?;
+    assert_ne!(w.b.core().tip(), Some((101, [11; 32])), "a new starting block was taken");
     assert!(w.chain.borrow().asked.windows(2).any(|asks| asks == [None, None]));
     assert_eq!((*catch_up(&mut w)?.get("unknown").checked()?), false);
     assert_eq!(w.b.core().tip(), Some((100 + depth, [22; 32])));
@@ -443,7 +442,7 @@ fn a_step_that_does_not_fit_is_refused() -> TestResult {
 #[test]
 fn a_starting_point_is_the_chain_layers_to_make() -> TestResult {
     let mut w = wallet(true)?;
-    let balance = rpc(&mut w, "paycore.balance", json!({}))?.checked()?;
+    let balance = rpc(&mut w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     let record = r#"{"version":1,"height":40}"#;
     w.chain.borrow_mut().point = Some(Ok(record.as_bytes().to_vec()));
     assert_eq!(rpc(&mut w, "paycore.chain.point", json!({}))?.checked()?, json!({ "point": record }));
@@ -456,7 +455,7 @@ fn a_starting_point_is_the_chain_layers_to_make() -> TestResult {
         let refused = rpc(&mut w, "paycore.chain.point", json!({}))?.checked_error()?;
         assert_eq!((*refused.get("code").checked()?).as_i64(), Some(-32033), "{refused}");
     }
-    assert_eq!(rpc(&mut w, "paycore.balance", json!({}))?.checked()?, balance);
+    assert_eq!(rpc(&mut w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), balance);
     let mut alone = wallet(false)?;
     let refused = rpc(&mut alone, "paycore.chain.point", json!({}))?.checked_error()?;
     assert_eq!((*refused.get("code").checked()?).as_i64(), Some(-32032), "{refused}");
@@ -490,7 +489,7 @@ fn archive_handoff_decodes_fixed_v1_outputs_and_retries_a_cut_frame() -> TestRes
     assert_eq!(w.chain.borrow().old_asked, vec![0, 0]);
     assert_eq!(incomplete(&mut w)?, json!(false));
     assert_eq!(spendable(&mut w)?, 12 * GRIN);
-    let balance = rpc(&mut w, "paycore.balance", json!({}))?.checked()?;
+    let balance = rpc(&mut w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!(balance.get("immature"), Some(&json!((60 * GRIN).to_string())));
     assert_eq!(search(&mut w)?.get("found"), Some(&json!(3)));
 
@@ -570,8 +569,9 @@ fn the_old_outputs_are_read_at_the_tip() -> TestResult {
     let mut w = wallet(true)?;
     with_old_outputs(&mut w)?;
     rpc(&mut w, "paycore.search.start", json!({}))?.checked()?;
+    assert_eq!(w.b.core().tip(), None);
     let r = sync(&mut w)?;
-    assert_eq!((*(*(*r.get("chain").checked()?).get(0).checked()?).get("reanchored").checked()?), json!(true));
+    assert_eq!(w.b.core().tip().map(|(height, hash)| Tip { height, hash }), Some(w.chain.borrow().tip()?));
     assert_eq!((*(*(*(*r.get("chain").checked()?).get(1).checked()?).get("search").checked()?).get("state").checked()?), "done");
     assert_eq!(spendable(&mut w)?, 12 * GRIN);
     Ok(())
@@ -718,6 +718,7 @@ fn sync_milestone_requires_the_journal_to_finish_old_output_recovery() -> TestRe
 /// `paycore.chain.timing` counts what was asked of the chain layer and
 /// what the wallet wrote, with the time each took: a measurement, with
 /// nothing of the wallet's contents in it.
+#[cfg(feature = "timing")]
 #[test]
 fn the_time_of_following_the_chain_is_counted() -> TestResult {
     let mut w = wallet(true)?;
@@ -799,7 +800,7 @@ fn a_wallet_that_was_away_says_where_it_stood() -> TestResult {
         m.old_bare_below = 2;
     }
     let r = sync(&mut w)?;
-    assert_eq!((*(*(*r.get("chain").checked()?).get(0).checked()?).get("reanchored").checked()?), json!(true));
+    assert_eq!(w.b.core().tip(), Some((201, [21; 32])));
     let done = json!({"state": "done", "next": null, "pieces": 3, "found": 1, "gone": 1, "since": 102});
     assert_eq!((*r.get("chain").checked()?).as_array().checked()?.last().checked()?["search"], done);
     assert_eq!(w.chain.borrow().old_since, [(0, 102, 12), (1, 102, 12), (2, 102, 12)], "every piece is asked for with the block");

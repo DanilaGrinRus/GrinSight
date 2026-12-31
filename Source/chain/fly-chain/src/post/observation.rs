@@ -181,7 +181,6 @@ mod tests {
                 },
                 seen: false,
                 mined: None,
-                direct: false,
                 deferred_direct: false,
                 not_tor: false,
                 observation: Default::default(),
@@ -316,25 +315,22 @@ mod tests {
         let now = Instant::now();
         let hashes = [tx.kernels()[0].hash()];
         let peers: [SocketAddr; 1] = ["192.0.2.2:3414".parse().unwrap()];
-        let seen = |route: Route, allowed: bool| {
+        let seen = |route: Route| {
             let mut out = direct_stem(&tx, now);
             out.sent[0].route = route;
-            out.direct = allowed;
             let other = out.source_tag(peers[0], None);
             assert!(out.observe(&hashes, other, now));
             out
         };
-        let mut out = seen(Route::Direct, true);
+        let mut out = seen(Route::Direct);
         let almost = SEEN_FOR.checked_sub(Duration::from_millis(1)).unwrap();
         assert!(out.tend(now + almost, &peers).is_empty());
         assert!(out.tend(now + SEEN_FOR, &[]).is_empty(), "nobody to tell");
         let due = out.tend(now + SEEN_FOR, &peers);
         assert!(matches!(&due[..], [Do::Announce { .. }]), "{due:?}");
-        // without the owner's permission nothing is due
-        assert!(seen(Route::Direct, false).tend(now + SEEN_FOR * 2, &peers).is_empty());
         // through Tor it is announced once more, and a refusal is no trouble
         let tor = Route::Tor { busy: false, failed: None, tries: 1 };
-        let mut out = seen(tor, true);
+        let mut out = seen(tor);
         assert!(out.tend(now + almost, &peers).is_empty());
         let due = out.tend(now + SEEN_FOR, &peers);
         let [Do::Send { key, fluff: true, .. }] = &due[..] else { panic!("{due:?}") };

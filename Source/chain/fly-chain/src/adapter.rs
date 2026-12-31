@@ -188,20 +188,10 @@ pub enum Event {
         /// Where the record, or why there is none, goes.
         reply: SyncSender<Result<Vec<u8>, String>>,
     },
-    /// The owner switched Tor off or back on (K193).
-    Tor {
-        /// Off.
-        off: bool,
-        /// Where "taken up" goes.
-        reply: SyncSender<bool>,
-    },
     /// The wallet hands a finished transaction over.
     Post {
         /// The transaction, as the wallet serialized it.
         tx: Vec<u8>,
-        /// The owner agreed that this one goes out from this computer's
-        /// address if Tor fails to send it (K192).
-        direct: bool,
         /// Where the answer goes.
         reply: SyncSender<fly_paycore_chain_port::Posted>,
     },
@@ -865,9 +855,7 @@ mod tests {
             events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
         }
         let (reply, _answer) = mpsc::sync_channel(1);
-        events.try_send(Event::Post { tx: Vec::new(), direct: false, reply }).unwrap();
-        let (reply, _answer) = mpsc::sync_channel(1);
-        events.try_send(Event::Tor { off: false, reply }).unwrap();
+        events.try_send(Event::Post { tx: Vec::new(), reply }).unwrap();
         for _ in 0..MAX_NOTICES {
             assert!(matches!(inbox.try_recv(), Ok(Event::Seen { .. })));
         }
@@ -882,7 +870,6 @@ mod tests {
             assert!(matches!(inbox.try_recv(), Ok(Event::CheckedBodies(_))));
         }
         assert!(matches!(inbox.try_recv(), Ok(Event::Post { .. })));
-        assert!(matches!(inbox.try_recv(), Ok(Event::Tor { .. })));
         assert_eq!(base.backlog.pools.used(), 0);
     }
 
@@ -975,7 +962,7 @@ mod tests {
                 events.try_send(Event::CheckedBodies(Arc::default())).unwrap();
             }
             let (reply, _answer) = mpsc::sync_channel(1);
-            events.try_send(Event::Post { tx: Vec::new(), direct: false, reply }).unwrap();
+            events.try_send(Event::Post { tx: Vec::new(), reply }).unwrap();
             assert_eq!(inbox.try_iter().count(), MAX_PEER_EVENTS + MAX_WAITING_SEGMENTS + 1);
             assert_eq!(base.backlog.pools.used(), 0);
         }

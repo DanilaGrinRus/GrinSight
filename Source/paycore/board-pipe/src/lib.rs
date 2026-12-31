@@ -54,7 +54,7 @@ pub const MAX_REPLY_CHARS: usize = 2_000;
 pub const MAX_REPLY_BYTES: usize = 3_000;
 pub const MAX_REPLY: usize = 4_096;
 pub const WIDE_SECS: u64 = 7 * 86_400;
-const VERSION: u8 = 3;
+const VERSION: u8 = 4;
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const POLL_BUDGET: Duration = Duration::from_millis(1);
@@ -302,7 +302,6 @@ pub enum Request {
     Done {
         id: String,
     },
-    BoardRecord,
     /// The owner's sealed copy of the contact book, kind 30078 under
     /// its own key and `d` tag, on a connection of its own: read the copies,
     /// write one, or write an empty one and ask the relays to delete it.
@@ -393,9 +392,6 @@ pub enum Response {
         message: Message,
     },
     Empty,
-    BoardRecord {
-        record: String,
-    },
     /// The copies found, newest first.
     Backups {
         copies: Vec<BackupCopy>,

@@ -34,7 +34,7 @@ fn lost_prepare_reply_survives_host_process_death_and_repeated_send() -> TestRes
     reopened.ok("host.unlock", unlock)?;
     assert_eq!(reopened.ok("paycore.send.intent", json!({}))?.get("pending"), Some(&json!(op)));
     let check_state = |wallet: &mut Proc| -> TestResult {
-        let balance = wallet.ok("paycore.balance", json!({}))?;
+        let balance = wallet.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
         assert_eq!(balance.get("reserved").and_then(Value::as_str), Some(one_input.as_str()));
         // Another equally large output remains spendable: a duplicate would be possible.
         assert_eq!(balance.get("spendable").and_then(Value::as_str), Some(one_input.as_str()));
@@ -86,7 +86,7 @@ fn check_pending_and_final_after_process_exit(first_program: &str) -> TestResult
     let completed = exchange(&mut a)?;
     let original = a.ok("paycore.send.finalize", completed.clone())?;
     let pending = exchange(&mut a)?;
-    let reserved = a.ok("paycore.balance", json!({}))?.get_or_null("reserved").clone();
+    let reserved = a.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved").clone();
     a.child.kill().checked()?;
     a.child.wait().checked()?;
     drop(a);
@@ -96,7 +96,7 @@ fn check_pending_and_final_after_process_exit(first_program: &str) -> TestResult
     let status = reopened.ok("paycore.send.status", json!({"op":(*pending.get_or_null("op"))}))?;
     assert_eq!((*status.get_or_null("session_expired")), true);
     assert!(reopened.call("paycore.send.finalize", pending)?.is_err());
-    assert_eq!((*reopened.ok("paycore.balance", json!({}))?.get_or_null("reserved")), reserved);
+    assert_eq!((*reopened.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved")), reserved);
     assert_eq!((*reopened.ok("paycore.send.finalize", completed)?.get_or_null("tx")), (*original.get_or_null("tx")));
     assert_eq!(reopened.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);

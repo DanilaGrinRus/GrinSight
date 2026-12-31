@@ -1,7 +1,7 @@
 //! The limits of the port, which both sides of it rely on.
 use fly_paycore_chain_port::{
     plain_problem, BlockFacts, ChainFeed, Mark, OldOutputs, OutputFact, Posted, Status, Step, Tip, Unknown, MAX_INPUTS, MAX_KERNELS,
-    MAX_OLD_OUTPUTS, MAX_OUTPUTS, MAX_PROBLEM_LEN, MAX_PROOF_LEN, MAX_V_DELTA,
+    MAX_OLD_OUTPUTS, MAX_OUTPUTS, MAX_PROBLEM_LEN, MAX_PROOF_LEN,
 };
 
 #[path = "../../../test-support/checked.rs"]
@@ -20,7 +20,6 @@ fn a_block_is_within_limits_or_it_is_not_a_block() -> TestResult {
         outputs: vec![output(MAX_PROOF_LEN); MAX_OUTPUTS],
         inputs: vec![[3; 33]; MAX_INPUTS],
         kernels: vec![[4; 33]; MAX_KERNELS],
-        v_delta: vec![0; MAX_V_DELTA],
     };
     assert!(full.within_limits());
     assert!(BlockFacts::default().within_limits());
@@ -32,9 +31,6 @@ fn a_block_is_within_limits_or_it_is_not_a_block() -> TestResult {
     assert!(!b.within_limits());
     let mut b = full.clone();
     b.kernels.push([4; 33]);
-    assert!(!b.within_limits());
-    let mut b = full.clone();
-    b.v_delta.push(0);
     assert!(!b.within_limits());
     for proof in [0, MAX_PROOF_LEN + 1] {
         let mut b = full.clone();
@@ -184,6 +180,27 @@ fn an_offline_profile_can_rule_out_a_waypoint_only_in_an_accessible_directory() 
     std::fs::remove_file(installed).checked()?;
     std::fs::remove_dir(&root).checked()?;
     assert!(!no_waypoint(&root));
+    Ok(())
+}
+
+/// The choice to verify from genesis is kept for one network, said again it
+/// changes nothing, and a damaged one is refused and left as it is.
+#[test]
+fn the_genesis_choice_is_kept_and_a_damaged_one_is_refused() -> TestResult {
+    use fly_paycore_chain_port::bootstrap::{schedule, selected};
+    let root = std::env::temp_dir().join(format!("grinsight-genesis-choice-{}", std::process::id()));
+    assert!(!selected(&root, 3).checked()?);
+    for _ in 0..2 {
+        schedule(&root, 3).checked()?;
+    }
+    assert!(selected(&root, 3).checked()?);
+    assert!(selected(&root, 1).is_err());
+    let marker = root.join("genesis-automated-v1.intent");
+    std::fs::write(&marker, b"damaged").checked()?;
+    assert!(schedule(&root, 3).is_err());
+    assert_eq!(std::fs::read(&marker).checked()?, b"damaged");
+    std::fs::remove_file(marker).checked()?;
+    std::fs::remove_dir(&root).checked()?;
     Ok(())
 }
 

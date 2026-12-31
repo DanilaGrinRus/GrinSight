@@ -195,7 +195,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.tip.is_none() {
             return Err(CoreError::Refused("chain state unknown"));
         }
-        let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
+        let picked = self.st.select_inputs(parsed.amount, self.maturity)?;
         if !slates::paid_invoice_fits(picked.inputs.len()) {
             return Err(CoreError::Refused(slates::TOO_MANY_INPUTS));
         }
@@ -256,7 +256,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .ok_or(CoreError::Refused("chain state unknown"))?;
         let (branch, index, change_path) = self.next_key_path()?;
         let change_id = change_path.to_identifier();
-        let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
+        let picked = self.st.select_inputs(parsed.amount, self.maturity)?;
         if picked.fee > max_fee {
             return Err(CoreError::Refused("the fee is higher than agreed"));
         }

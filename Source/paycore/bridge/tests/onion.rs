@@ -131,24 +131,18 @@ struct View(Selected);
 impl ChainView for View {
     fn payment_basis(&self) -> PaymentBasis {
         PaymentBasis {
-            state: self.chain_state(),
-            selected: self.selected_tip(),
+            state: ChainState::AtTip,
+            selected: self.0.get(),
             confirmed_time: Time.confirmed_time(),
             k_conf: self.k_conf(),
             signing_block: None,
         }
-    }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
     }
     fn k_conf(&self) -> u64 {
         3
     }
     fn rangeproofs_authenticated(&self) -> bool {
         true
-    }
-    fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
-        self.0.get()
     }
     fn payout_receive_allowed(&self) -> bool {
         self.0.get().is_some()
@@ -348,8 +342,6 @@ fn a_payment_travels_to_an_address_and_waits_for_both_users() -> TestResult {
     let asked = b.status()?;
     assert_eq!((*asked.get("asks").checked()?).as_array().checked()?.len(), 1);
     assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("amount").checked()?), GRIN.to_string());
-    assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("claimed_sender").checked()?), hex(&a.address));
-    assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("known_sender").checked()?), false);
     assert!(tor.borrow().answers.is_empty());
     assert!(a.pump()?.is_empty());
 
@@ -377,7 +369,7 @@ fn a_payment_travels_to_an_address_and_waits_for_both_users() -> TestResult {
     assert!(!(*fin.get("payment_proof").checked()?).is_null());
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
     assert_eq!((*send_state(&mut a, p.get("op").checked()?)?.get("state").checked()?), "confirmed");
-    let got = b.rpc("paycore.balance", json!({}))?.checked()?;
+    let got = b.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!((*got.get("immature").checked()?).as_str().checked()?.parse::<u64>().checked()? + (*got.get("spendable").checked()?).as_str().checked()?.parse::<u64>().checked()?, GRIN);
     Ok(())
 }
@@ -458,7 +450,7 @@ fn ed25519_public(secret: &[u8; 32]) -> [u8; 32] {
     ed25519_dalek::SigningKey::from_bytes(secret).verifying_key().to_bytes()
 }
 
-/// A saved address is a display hint. Direct Foreign requests always need approval.
+/// The address a payment names is not vouched for. Direct Foreign requests always need approval.
 #[test]
 fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> TestResult {
     let World { tor, mut a, mut b, mut chain } = world()?;
@@ -469,8 +461,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let before = (b.signatures(), b.sim.ops());
     assert_eq!(b.pump()?, vec!["needs_approval"]);
     let ask = (*(*b.status()?.get("asks").checked()?).get(0).checked()?).clone();
-    assert_eq!((*ask.get("claimed_address_in_contacts").checked()?), true);
-    assert_eq!((*ask.get("known_sender").checked()?), false);
     assert_eq!((b.signatures(), b.sim.ops()), before);
     assert!(tor.borrow().answers.is_empty());
     b.rpc("paycore.onion.accept", approval(&ask))?.checked()?;
@@ -498,8 +488,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let p = prepare(&mut a, &b.address, GRIN)?;
     a.rpc("paycore.onion.send", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
     assert_eq!(b.pump()?, vec!["needs_approval"]);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("claimed_address_in_contacts").checked()?), true);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("known_sender").checked()?), false);
     assert_eq!(b.signatures(), signed);
 
     // a payment that names no sender at all is nobody's: asked
@@ -510,7 +498,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let plain = a.rpc("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.checked()?;
     arrive(&tor2, &b, &receive_tx(&slate_of(&plain)?))?;
     assert_eq!(b.pump()?, vec!["needs_approval"]);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("claimed_sender").checked()?), Value::Null);
     assert_eq!(b.signatures(), signed);
     drop(tor);
     Ok(())
@@ -920,7 +907,7 @@ fn a_post_without_an_outcome_leaves_the_payment_as_it_was() -> TestResult {
         let mine = status.get("sends").and_then(Value::as_array).checked()?.iter()
             .find(|row| row.get("op") == Some(op)).checked()?;
     assert_eq!(mine["reason"], "Tor gave no outcome; whether the wallet at this address got the payment is not known");
-    let balance = a.rpc("paycore.balance", json!({}))?.checked()?;
+    let balance = a.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_ne!((*balance.get("reserved").checked()?), "0");
     // the answer that comes after all is not taken for one that is waited for
     let id = match tor.borrow_mut().events.get_mut(&b.address).checked()?.pop_front() {

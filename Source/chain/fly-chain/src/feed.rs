@@ -139,16 +139,6 @@ impl Feed {
         Err(reason)
     }
 
-    /// A finished transaction to the node's thread; `direct`: with the
-    /// owner's agreement to the direct way for this one (K192).
-    fn hand_over(&mut self, tx: &[u8], direct: bool) -> Posted {
-        // no answer in time is "unknown", never "refused"
-        let (reply, answer) = sync_channel(1);
-        if self.events.try_send(Event::Post { tx: tx.to_vec(), direct, reply }).is_err() {
-            return Posted::Unknown;
-        }
-        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(Posted::Unknown)
-    }
     fn ask_old(&mut self, piece: u64, since: Option<Tip>) -> Result<OldOutputs, Unknown> {
         let (reply, answer) = sync_channel(1);
         self.events.try_send(Event::AskOld { piece, since, reply }).map_err(|_| Unknown)?;
@@ -251,10 +241,12 @@ impl ChainFeed for Feed {
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
     }
     fn post(&mut self, tx: &[u8]) -> Posted {
-        self.hand_over(tx, false)
-    }
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        self.hand_over(tx, true)
+        // no answer in time is "unknown", never "refused"
+        let (reply, answer) = sync_channel(1);
+        if self.events.try_send(Event::Post { tx: tx.to_vec(), reply }).is_err() {
+            return Posted::Unknown;
+        }
+        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(Posted::Unknown)
     }
     fn problem(&mut self) -> Option<String> {
         Some(plain_problem(&describe(&self.view())))
@@ -269,13 +261,6 @@ impl ChainFeed for Feed {
         let (reply, answer) = sync_channel(1);
         self.events.try_send(Event::AskKernel { query, reply }).map_err(|_| Unknown)?;
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
-    }
-    fn set_tor(&mut self, off: bool) -> bool {
-        let (reply, answer) = sync_channel(1);
-        if self.events.try_send(Event::Tor { off, reply }).is_err() {
-            return false;
-        }
-        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(false)
     }
     fn point(&mut self) -> Result<Vec<u8>, String> {
         let expected = self.view().point_basis()?;

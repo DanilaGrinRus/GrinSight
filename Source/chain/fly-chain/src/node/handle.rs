@@ -236,19 +236,6 @@ impl Node {
             Event::AskKernel { query, reply } => {
                 let _ = reply.try_send(self.historical_kernel(query, Instant::now()));
             }
-            Event::Tor { off, reply } => {
-                if self.route_fixed {
-                    let _ = reply.try_send(off == self.tor_off.load(Ordering::SeqCst));
-                    return;
-                }
-                self.refresh_post_gate();
-                self.tor_off.store(off, Ordering::SeqCst);
-                let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
-                let todo = self.outbox.tor_switched(off, Instant::now(), &peers);
-                self.carry_out(todo);
-                self.tell_watch();
-                let _ = reply.try_send(true);
-            }
             Event::PeerPanel { data, deadline, reply } => {
                 let result = if data.get("action").and_then(serde_json::Value::as_str) == Some("gszkr") {
                     Ok(self.point_panel(&data))
@@ -290,7 +277,7 @@ impl Node {
                 });
                 let _ = reply.try_send(result);
             }
-            Event::Post { tx, direct, reply } => {
+            Event::Post { tx, reply } => {
                 let at_tip = self.refresh_post_gate() && self.at_tip();
                 let live = self.follow.as_ref().map(Follow::live);
                 let (answer, todo) = self.outbox.post(&tx, Instant::now(), live, at_tip);
@@ -303,12 +290,7 @@ impl Node {
                         });
                     }
                 }
-                let mut todo: Vec<_> = todo.into_iter().collect();
-                if direct && !self.route_fixed {
-                    let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
-                    todo.extend(self.outbox.agree_direct(&tx, Instant::now(), &peers).1);
-                }
-                self.carry_out(todo);
+                self.carry_out(todo.into_iter().collect());
                 self.tell_watch();
                 let _ = reply.try_send(answer);
             }

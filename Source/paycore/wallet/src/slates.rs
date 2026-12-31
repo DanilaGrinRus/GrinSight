@@ -561,22 +561,9 @@ pub(crate) fn finalize<K: Keychain>(
     inputs: &[OutputRec],
     change: Option<&Change>,
     s2: &[u8],
-    late: bool,
     before_nonce: impl FnOnce() -> Result<(), CoreError>,
 ) -> Result<Finalized, FinalizeError> {
     let context = &mut signer.0;
-    if late {
-        // late lock: the context was made before inputs were chosen
-        if !context.input_ids.is_empty() || !context.output_ids.is_empty() {
-            return Err(CoreError::Corrupt.into());
-        }
-        for i in inputs {
-            context.add_input(&key_id(&i.key_id), &None, i.value);
-        }
-        if let Some((id, value, _)) = change {
-            context.add_output(&key_id(id), &None, *value);
-        }
-    }
     let mut slate = from_json(s2)?;
     slate.adjust_offset(keychain, context).map_err(bad)?;
     // restore amount, fee and our side of the transaction (the compact S2
@@ -603,12 +590,6 @@ pub(crate) fn finalize<K: Keychain>(
         .map_err(bad)?;
     slate.tx_or_err_mut().map_err(bad)?.offset = slate.offset.clone();
 
-    if late {
-        // The temporary IDs were needed to compute the offset. Restore
-        // the original context in case the chain check makes us wait.
-        context.input_ids.clear();
-        context.output_ids.clear();
-    }
     before_nonce().map_err(FinalizeError::WaitingForChain)?;
     slate
         .fill_round_2(keychain, &context.sec_key, &context.sec_nonce)

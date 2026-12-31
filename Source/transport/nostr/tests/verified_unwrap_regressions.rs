@@ -5,7 +5,7 @@
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
-use fly_nostr::nostr::verified_unwrap::unwrap_from_contact;
+use fly_nostr::nostr::verified_unwrap::unwrap_verified_sender;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _};
 use ::nostr::prelude::{
     nip44::{self as nip44v2, Version}, Event, EventBuilder, EventId, Keys,
@@ -72,9 +72,9 @@ async fn v2_non_seal_kind_is_rejected() -> TestResult {
     let bob = Keys::generate();
     let rumor = rumor(&alice, &bob.public_key());
     let valid = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::Seal, Cipher::V2, vec![])?;
-    assert!(unwrap_from_contact(&bob, &valid, &alice.public_key()).await.is_ok());
+    assert!(unwrap_verified_sender(&bob, &valid).await.is_ok_and(|message| message.sender == alice.public_key()));
     let malformed = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::TextNote, Cipher::V2, vec![])?;
-    assert!(unwrap_from_contact(&bob, &malformed, &alice.public_key()).await.is_err());
+    assert!(unwrap_verified_sender(&bob, &malformed).await.is_err());
     Ok(())
 }
 
@@ -83,11 +83,11 @@ async fn rejects_forged_rumor_id(cipher: Cipher) -> TestResult {
     let bob = Keys::generate();
     let mut rumor = rumor(&alice, &bob.public_key());
     let valid = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::Seal, cipher, vec![])?;
-    assert!(unwrap_from_contact(&bob, &valid, &alice.public_key()).await.is_ok());
+    assert!(unwrap_verified_sender(&bob, &valid).await.is_ok_and(|message| message.sender == alice.public_key()));
     rumor.id = Some(EventId::from_hex(&"ff".repeat(32)).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "synthetic event id")))?);
     assert!(rumor.verify_id().is_err());
     let malformed = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::Seal, cipher, vec![])?;
-    assert!(unwrap_from_contact(&bob, &malformed, &alice.public_key()).await.is_err());
+    assert!(unwrap_verified_sender(&bob, &malformed).await.is_err());
     Ok(())
 }
 
@@ -109,12 +109,12 @@ async fn malformed_extra_p_tag_is_rejected() -> TestResult {
     let bob = Keys::generate();
     let rumor = rumor(&alice, &bob.public_key());
     let valid = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::Seal, Cipher::V3, vec![])?;
-    assert!(unwrap_from_contact(&bob, &valid, &alice.public_key()).await.is_ok());
+    assert!(unwrap_verified_sender(&bob, &valid).await.is_ok_and(|message| message.sender == alice.public_key()));
     // Tag::parse retains raw syntactically valid tag arrays even when their p
     // value is not a public key. It is nevertheless covered by outer signature.
     let extra = Tag::parse(["p", "not-a-public-key"]).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "raw p tag")))?;
     let malformed = gift_wrap(&alice, &bob.public_key(), &rumor, Kind::Seal, Cipher::V3, vec![extra])?;
     assert_eq!(malformed.tags.public_keys().count(), 1);
-    assert!(unwrap_from_contact(&bob, &malformed, &alice.public_key()).await.is_err());
+    assert!(unwrap_verified_sender(&bob, &malformed).await.is_err());
     Ok(())
 }

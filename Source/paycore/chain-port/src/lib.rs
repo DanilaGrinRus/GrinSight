@@ -33,8 +33,6 @@ pub const MAX_OUTPUTS: usize = 2_000;
 pub const MAX_INPUTS: usize = 40_000;
 /// Most kernels one block can hold (a kernel weighs 3).
 pub const MAX_KERNELS: usize = 13_400;
-/// Largest change of the verified state carried with one block.
-pub const MAX_V_DELTA: usize = 1024 * 1024;
 /// Largest transaction handed over for broadcast.
 pub const MAX_TX_LEN: usize = 2 * 1024 * 1024;
 /// Longest text a chain layer may report as its problem.
@@ -75,8 +73,6 @@ pub struct BlockFacts {
     pub inputs: Vec<[u8; COMMIT_LEN]>,
     /// Excess of every kernel in the block.
     pub kernels: Vec<[u8; COMMIT_LEN]>,
-    /// Opaque change of the verified state for this block.
-    pub v_delta: Vec<u8>,
 }
 
 impl BlockFacts {
@@ -85,7 +81,6 @@ impl BlockFacts {
         self.outputs.len() <= MAX_OUTPUTS
             && self.inputs.len() <= MAX_INPUTS
             && self.kernels.len() <= MAX_KERNELS
-            && self.v_delta.len() <= MAX_V_DELTA
             && self.outputs.iter().all(|o| !o.proof.is_empty() && o.proof.len() <= MAX_PROOF_LEN)
     }
 }
@@ -322,20 +317,6 @@ pub trait ChainFeed {
     }
     /// Hand a finished transaction to the network.
     fn post(&mut self, tx: &[u8]) -> Posted;
-    /// The same, with the owner's agreement that this one transaction may
-    /// go out from this computer's address if it cannot be sent privately
-    /// (K192). A layer that knows no such difference hands it over as
-    /// always - never less privately than `post`.
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        self.post(tx)
-    }
-    /// The owner switched Tor off (`true`) or back on while the layer runs
-    /// (K193). True when the layer took it up; a layer that has no such
-    /// switch says false, and nothing is assumed about how it sends.
-    fn set_tor(&mut self, off: bool) -> bool {
-        let _ = off;
-        false
-    }
     /// Why the layer is not getting on, in words for the user; `None` when
     /// nothing is known to be wrong. A description to show, never a fact.
     fn problem(&mut self) -> Option<String> {
@@ -371,11 +352,6 @@ pub trait ChainFeed {
     /// record is at most [`MAX_POINT_LEN`] long.
     fn point(&mut self) -> Result<Vec<u8>, String> {
         Err("this chain layer makes no starting points".to_string())
-    }
-
-    /// Persist this profile's explicit choice to start verification from genesis on restart.
-    fn schedule_genesis(&mut self) -> Result<(), String> {
-        Err("this chain layer cannot schedule a genesis verification".to_string())
     }
 }
 

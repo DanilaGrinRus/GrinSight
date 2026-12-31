@@ -195,7 +195,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let incomplete = self.core.old_search().is_some_and(|search| search.next.is_some());
         json!({
             "current": !incomplete && basis.signing_tip().is_some(),
-            "as_of_height": self.core.tip_height(),
             "spendable": b.spendable.to_string(),
             "reserved": b.reserved.to_string(),
             "immature": b.immature.to_string(),

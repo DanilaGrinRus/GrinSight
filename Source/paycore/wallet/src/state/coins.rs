@@ -170,8 +170,6 @@ impl State {
             .collect()
     }
 
-    /// Choose inputs for `amount`. A replacement must spend an input of the
-    /// operation it replaces, so that the two transactions exclude each other.
     /// K195: pay `amount` with exactly these outputs, all of them. Each
     /// has to be the wallet's, unspent, mature and held by no payment; one
     /// marked "not to be spent" is taken only with the owner's separate
@@ -212,35 +210,21 @@ impl State {
         })
     }
 
-    pub(crate) fn select_inputs(
-        &self,
-        amount: u64,
-        replaces: Option<&OpId>,
-        maturity: u64,
-    ) -> Result<Picked, CoreError> {
-        self.select_priced_inputs(SpendTarget { entered: amount, pricing: None }, replaces, maturity, None).map(|(_, picked)| picked)
+    /// Choose inputs for `amount`.
+    pub(crate) fn select_inputs(&self, amount: u64, maturity: u64) -> Result<Picked, CoreError> {
+        self.select_priced_inputs(SpendTarget { entered: amount, pricing: None }, maturity, None).map(|(_, picked)| picked)
     }
 
     pub(crate) fn select_priced_inputs(
         &self,
         target: SpendTarget,
-        replaces: Option<&OpId>,
         maturity: u64,
         expired: Option<&OpId>,
     ) -> Result<(u64, Picked), CoreError> {
-        let old = match replaces {
-            Some(op) => Some(self.sends.get(&hex(op)).ok_or(CoreError::NotFound)?),
-            None => None,
-        };
+        // K195: what the owner marked is never taken by the wallet's own choice
         let usable = |o: &OutputRec| -> bool {
-            // K195: what the owner marked is never taken by the wallet's own choice
-            if o.spent.is_some() || !self.mature(o, maturity) || self.is_kept(&o.commit) {
-                return false;
-            }
-            match self.reserved_by_except(&o.commit, expired) {
-                None => true,
-                Some(holder) => old.map(|x| x.op == holder.op).unwrap_or(false),
-            }
+            o.spent.is_none() && self.mature(o, maturity) && !self.is_kept(&o.commit)
+                && self.reserved_by_except(&o.commit, expired).is_none()
         };
         let mut pool: Vec<&OutputRec> = self.outputs.values().filter(|o| usable(o)).collect();
         // Outputs other wallets cannot see (branches, stateless receive) go
@@ -259,20 +243,8 @@ impl State {
                 .then(a.commit.cmp(&b.commit))
         });
         let mut chosen: Vec<OutputRec> = Vec::new();
-        if let Some(x) = old {
-            let shared =
-                pool.iter()
-                    .find(|o| x.inputs.contains(&o.commit))
-                    .ok_or(CoreError::Refused(
-                        "the replaced operation has no unspent input left",
-                    ))?;
-            chosen.push((*shared).clone());
-        }
-        let forced = chosen.first().map(|c| c.commit.clone());
-        let mut rest = pool
-            .into_iter()
-            .filter(|o| forced.as_ref() != Some(&o.commit));
-        let mut total = chosen.first().map(|o| o.value).unwrap_or(0);
+        let mut rest = pool.into_iter();
+        let mut total = 0u64;
         let mut best: Option<(usize, SendShape)> = None;
         loop {
             if !chosen.is_empty() {
@@ -304,59 +276,6 @@ impl State {
             }
         }
         Err(if target.pricing.is_some() { shortfall } else { CoreError::InsufficientFunds })
-    }
-
-    /// Choose inputs for a late-locked send whose fee was fixed in S1.
-    /// Refuses if that fee no longer pays for the transaction.
-    pub(crate) fn select_inputs_fixed_fee(
-        &self,
-        amount: u64,
-        fee: u64,
-        maturity: u64,
-    ) -> Result<Picked, CoreError> {
-        // One that came back goes first if the fee allows for it.
-        self.select_with_fixed_fee(amount, fee, maturity, true)
-            .or_else(|_| self.select_with_fixed_fee(amount, fee, maturity, false))
-    }
-
-    fn select_with_fixed_fee(&self, amount: u64, fee: u64, maturity: u64, returned_first: bool) -> Result<Picked, CoreError> {
-        let need = amount.checked_add(fee).ok_or(CoreError::Build)?;
-        let mut pool: Vec<&OutputRec> = self
-            .outputs
-            .values()
-            .filter(|o| {
-                o.spent.is_none()
-                    && self.mature(o, maturity)
-                    && self.reserved_by(&o.commit).is_none()
-                    && !self.is_kept(&o.commit)
-            })
-            .collect();
-        let first = |o: &OutputRec| returned_first && o.returned;
-        pool.sort_by(|a, b| first(b).cmp(&first(a)).then(b.value.cmp(&a.value)).then(a.commit.cmp(&b.commit)));
-        let mut chosen: Vec<OutputRec> = Vec::new();
-        let mut total = 0u64;
-        for o in pool {
-            if total >= need {
-                break;
-            }
-            total = total.checked_add(o.value).ok_or(CoreError::Build)?;
-            chosen.push(o.clone());
-        }
-        if total < need {
-            return Err(CoreError::InsufficientFunds);
-        }
-        let change = total.checked_sub(need).ok_or(CoreError::Build)?;
-        let outputs = if change > 0 { 2 } else { 1 };
-        if fee < grin_core::libtx::tx_fee(chosen.len(), outputs, 1) {
-            return Err(CoreError::Refused(
-                "the fee fixed in S1 no longer pays for the transaction",
-            ));
-        }
-        Ok(Picked {
-            inputs: chosen,
-            fee,
-            change,
-        })
     }
 
     pub(super) fn retain_bound_spend(drafts: &mut BTreeMap<String, DraftRec>, previous: &OutputRec, spent: Option<u64>) {

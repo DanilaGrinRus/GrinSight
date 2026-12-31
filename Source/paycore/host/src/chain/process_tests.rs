@@ -29,7 +29,6 @@ fn start(folder: &Path, route: &TorSwitch) -> TestResult<Link> {
         network: net.tag(),
         genesis: net.genesis_hash(),
         retry: Duration::ZERO,
-        direct_post: false,
         tor_off: route.clone(),
     };
     Ok(Link::start(launcher, SharedChainReport::default()))
@@ -73,21 +72,14 @@ fn tx_observation_only_queries_the_current_ready_process() -> TestResult {
     assert_eq!(observation.get("phase"), Some(&json!("unavailable")));
     assert_eq!(observation.get("count"), Some(&json!(0)));
 
-    // The optional read must leave a pending switch for normal polling.
-    switch.store(true, std::sync::atomic::Ordering::SeqCst);
-    refused(&mut link, &request);
-    assert!(!link.0.borrow().told_off);
-    assert!(link.status().is_some());
-    assert!(link.0.borrow().told_off);
-    assert_eq!(answer(&mut link, &request)?, observation);
-
     // Suspension permits immediate retry. Only a normal poll may do so.
     link.suspend_network();
     refused(&mut link, &request);
     assert_eq!((report(&link)?.phase, report(&link)?.starts), (Phase::Down, 1));
     ready(&mut link)?;
     assert_eq!(report(&link)?.starts, 2);
-    bridges_changed(&switch);
+    // another connection: the optional read leaves the restart to normal polling
+    switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     refused(&mut link, &request);
     assert_eq!((report(&link)?.phase, report(&link)?.starts), (Phase::Ready, 2));
     Ok(())
@@ -147,7 +139,7 @@ fn temporary_sync_filters_reports_without_extending_the_lease() -> TestResult {
 
 #[test]
 #[ignore = "requires FLY_TEST_CHAIN_EXEC built with test-net"]
-fn temporary_sync_blocks_both_posts_until_the_route_is_saved() -> TestResult {
+fn temporary_sync_blocks_posting_until_the_route_is_saved() -> TestResult {
     let root = tempfile::tempdir().checked()?;
     let route = TorSet::managed(Route::pending(0));
     let mut link = start(root.path(), &route)?;
@@ -158,7 +150,6 @@ fn temporary_sync_blocks_both_posts_until_the_route_is_saved() -> TestResult {
     // the host's answer when even handing those bytes to the pipe is barred.
     let tx = b"invalid tx";
     assert_eq!(link.post(tx), Posted::Unknown);
-    assert_eq!(link.post_direct(tx), Posted::Unknown);
     assert!(!link.unattended_receive_allowed());
     assert!(!link.payout_receive_allowed());
     assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
@@ -168,7 +159,6 @@ fn temporary_sync_blocks_both_posts_until_the_route_is_saved() -> TestResult {
     route.install_route(saved, Kept { chain: true, ..Kept::default() });
     assert!(!route.temporary_sync());
     assert_eq!(link.post(tx), Posted::Rejected);
-    assert_eq!(link.post_direct(tx), Posted::Rejected);
     assert!(link.unattended_receive_allowed());
     // a stranger's payment asks for a chain that is known, not only for a route
     assert_eq!(link.payout_receive_allowed(), link.status().is_some_and(|s|
