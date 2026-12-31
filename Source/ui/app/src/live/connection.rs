@@ -44,6 +44,13 @@ const LOST: Duration = Duration::from_secs(4 * 60);
 /// The same while the owner looks at the map of the connection: they wait for it.
 const LOST_WATCHED: Duration = Duration::from_secs(60);
 const LOST_STARTING: Duration = Duration::from_secs(7 * 60);
+/// The same with a payment open. The other ways are tried beside the one in
+/// use, which goes on.
+const LOST_WANTED: Duration = Duration::from_secs(30);
+const STARTING_WANTED: Duration = Duration::from_secs(90);
+/// A way that was found waits this long for the payments under way to end.
+/// Later its answer says too little, and the search is made again.
+const FOUND_KEEPS: Duration = Duration::from_secs(5 * 60);
 /// The pause after a search that found nothing; it doubles, up to two hours.
 const RECOVERY_PAUSE: Duration = Duration::from_secs(15 * 60);
 /// After a search that the owner interrupted by opening something.
@@ -837,6 +844,10 @@ struct Watch {
     asked: bool,
     /// A wallet without a route goes on looking for one by itself.
     looking: bool,
+    /// The owner waited for Tor at the last look.
+    wanted: bool,
+    /// When the last search came to its end.
+    ended: Option<Instant>,
 }
 
 impl Watch {
@@ -844,7 +855,11 @@ impl Watch {
     fn due(&mut self, lost: Option<Duration>, now: Instant) -> bool {
         // a computer that slept saw nothing: the time is counted anew
         let slept = self.looked.replace(now).is_some_and(|last| now.saturating_duration_since(last) > Duration::from_secs(60));
-        if slept { self.lost_since = None; }
+        if slept {
+            self.lost_since = None;
+            // and the network may be another one
+            self.hurry(now);
+        }
         let Some(patience) = lost else {
             self.forget();
             return false;
@@ -854,7 +869,20 @@ impl Watch {
     }
 
     fn forget(&mut self) {
-        *self = Self { looked: self.looked, from_plain: self.from_plain, looking: self.looking, ..Self::default() };
+        *self = Self { looked: self.looked, from_plain: self.from_plain, looking: self.looking, wanted: self.wanted, ..Self::default() };
+    }
+
+    /// The owner has just opened what needs Tor: the long pause after an earlier
+    /// search is over. Once for each opening, not as long as it stays open.
+    fn wanted(&mut self, wanted: bool, now: Instant) {
+        if wanted && !std::mem::replace(&mut self.wanted, wanted) { self.hurry(now); }
+        self.wanted = wanted;
+    }
+
+    /// Cuts the pause short, but never to less than a minute after a search.
+    fn hurry(&mut self, now: Instant) {
+        let soonest = self.ended.and_then(|at| at.checked_add(SOON)).unwrap_or(now);
+        self.not_before = self.not_before.map(|at| at.min(soonest));
     }
 
     /// Whether the first search is made again: the owner did not stop it, and
@@ -884,6 +912,7 @@ impl Watch {
     /// A search found nothing: the next one waits, counted from here.
     fn ended(&mut self, now: Instant) {
         self.basis = None;
+        self.ended = Some(now);
         // No network, or a wrong clock, is over at any moment, and to look
         // costs nothing then: the wallet does not wait two hours after it
         if matches!(self.found_nothing, Some(Outcome::NoInternet | Outcome::WrongClock)) {
@@ -895,9 +924,40 @@ impl Watch {
     }
 }
 
+/// How long a Tor that does not work is waited for before the other ways are
+/// tried. `None` while it works. A way that starts `slow`ly is not hurried: another
+/// one would take its place just before it is ready.
+fn patience(lost: bool, starting: bool, paying: bool, watched: bool, slow: bool) -> Option<Duration> {
+    match (lost, starting) {
+        (true, _) => Some(if paying { LOST_WANTED } else if watched { LOST_WATCHED } else { LOST }),
+        (false, true) => Some(if paying && !slow { STARTING_WANTED } else { LOST_STARTING }),
+        (false, false) => None,
+    }
+}
+
+/// The sheets of a payment: to send, its text, to receive, and the choice
+/// between them. With one of them open the owner waits for Tor.
+fn payment_sheet(sheet: i32) -> bool { matches!(sheet, 1 | 2 | 4 | 115) }
+
+/// Where a new way may take its place at once. It restarts the services, so it
+/// does not come between the owner and anything but a payment not yet sent.
+fn calm(page: i32, sheet: i32) -> bool { matches!(page, 1 | 4) && (sheet == 0 || payment_sheet(sheet)) }
+
+/// What becomes of a way that was found while a payment was under way.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Found { Wait, Use, Drop }
+
+/// `back`: Tor works again by itself. `same`: the route is still the one the
+/// search began with. `free`: no payment is under way and nothing is in the way.
+fn found_step(age: Duration, back: bool, same: bool, free: bool) -> Found {
+    if back || !same || age >= FOUND_KEEPS { Found::Drop } else if free { Found::Use } else { Found::Wait }
+}
+
 #[derive(Default)]
 struct State {
     watch: Watch,
+    /// The way a search of the wallet's own has found, until it may be used.
+    found: Option<(Success, Instant)>,
     bridge_program_failed: bool,
     last_bridge_check: Option<(Mode, String, Duration)>,
     check: Option<Check>,
@@ -2150,6 +2210,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         }
         // A previous offer must never apply an older bridge after a new check fails.
         state.suggestion = None;
+        state.found = None;
         // a search of the wallet's own leaves what the owner was typing
         if kind != CheckKind::Recover { state.bridge_draft = choice.as_ref().filter(|(mode, _)| matches!(mode, Mode::Own | Mode::WebTunnel)).cloned(); }
         let Some(status) = state.status.as_ref() else { return false };
@@ -2276,6 +2337,7 @@ pub(super) fn leave(app: Option<&App>) {
         let mut state = state.borrow_mut();
         state.unlocked = false;
         state.watch = Watch::default();
+        state.found = None;
         state.last_bridge_check = None;
         state.bridge_draft = None;
         state.center_draft = None;
@@ -2845,12 +2907,19 @@ fn fetched_webtunnel(bridges: &str, fetched: Option<&str>) -> bool {
 /// tried behind the scenes, and one that answers takes its place. Only ways of
 /// Tor, never a direct connection; bridges the owner brought stay; and after
 /// bridges the bare Tor is not tried, for the provider would see it.
+///
+/// The search goes on whatever the owner does. What it finds restarts the
+/// services: a payment on its way through Tor would end with an unknown
+/// outcome, and a question about one that came would be gone. So it is put in
+/// place only when no payment is under way.
 fn watch_route(app: &App, now: Instant) {
     // Whoever opens the network center over a dead Tor wants it back. Only its
     // other pages, where bridges and relays are set up by hand, hold the search.
     let check = app.global::<ConnectionCheck>();
     let watched = check.get_center_open() && check.get_center_tab() == 0;
     let away = (!check.get_center_open() || watched) && !check.get_tor_menu();
+    let paying = matches!(app.get_page(), 1 | 4) && payment_sheet(app.get_sheet());
+    STATE.with(|state| state.borrow_mut().watch.wanted(watched || paying, now));
     // A wallet that has no route yet: its first search is made again, through
     // Tor only, with what the owner has allowed
     if STATE.with(|state| {
@@ -2859,7 +2928,7 @@ fn watch_route(app: &App, now: Instant) {
             && state.status.as_ref().is_some_and(|status| status.route == Route::Pending && !status.temporary_sync)
     }) {
         if app.global::<Settings>().get_tor_search() && check.get_try_any() && !check.get_busy() && !check.get_open() && away
-            && app.get_page() == 1 && app.get_sheet() == 0
+            && calm(app.get_page(), app.get_sheet())
         {
             STATE.with(|state| state.borrow_mut().watch.wait(now, SOON));
             submit_decision(app, Decision::Start(false));
@@ -2869,13 +2938,16 @@ fn watch_route(app: &App, now: Instant) {
     let lamps = app.global::<crate::ui::Lamps>();
     // one answer that did not come says nothing about Tor
     let known = lamps.get_tor_known();
-    let lost = if lamps.get_tor_lost() { Some(if watched { LOST_WATCHED } else { LOST }) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
-    // nothing the owner is in the middle of: a new route restarts the services.
-    // Looking at how the search goes does not end it
+    let slow = STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| matches!(status.route, Route::Tor(mode) if goes_slowly(mode))));
+    let lost = patience(lamps.get_tor_lost(), lamps.get_tor_tone() == 3, paying, watched, slow);
+    let basis = (ticked_ways(app), check.get_blocked());
+    let allowed = app.global::<Settings>().get_tor_search() && check.get_try_any();
+    use_found(app, now, known && lost.is_none(), known && away && !check.get_open(), allowed.then_some(basis));
+    // The windows where the owner sets up the connection hold the search.
+    // Looking at how it goes does not end it
     let looking = STATE.with(|state| state.borrow().check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover));
     let free = app.global::<Settings>().get_tor_search() && (looking || !check.get_open()) && away
-        && app.get_page() == 1 && app.get_sheet() == 0 && check.get_try_any();
-    let basis = (ticked_ways(app), check.get_blocked());
+        && app.get_page() != 0 && check.get_try_any();
     let (due, off) = STATE.with(|state| {
         let mut state = state.borrow_mut();
         let due = known && state.watch.due(lost, now);
@@ -2883,7 +2955,7 @@ fn watch_route(app: &App, now: Instant) {
         let off = state.check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover)
             && ((known && lost.is_none()) || !free || state.watch.basis != Some(basis));
         if !due || !free || check.get_busy() || off { return (false, off); }
-        let may = state.unlocked && state.check.is_none() && state.setup.is_none() && state.startup.is_none();
+        let may = state.unlocked && state.check.is_none() && state.found.is_none() && state.setup.is_none() && state.startup.is_none();
         let route = state.status.as_ref().and_then(|status| match status.route {
             Route::Tor(Mode::WebTunnel) => Some((Mode::WebTunnel, status.bridges.clone())),
             Route::Tor(mode) if mode != Mode::Own => Some((mode, status.bridges.clone())),
@@ -2916,6 +2988,30 @@ fn watch_route(app: &App, now: Instant) {
             if state.check.is_none() { state.outcome = None; state.watch.ended(now); }
         });
     }
+}
+
+/// Puts the way that was found in its place as soon as it may be, or lets it go.
+/// `basis`: what the owner allows now; it must be what the search began with.
+fn use_found(app: &App, now: Instant, back: bool, away: bool, basis: Option<([bool; 5], bool)>) {
+    let free = away && calm(app.get_page(), app.get_sheet()) && !app.get_sheet_busy()
+        && !app.global::<ConnectionCheck>().get_busy() && !with(|f| f.tor_under_way || f.tor_wait.is_some());
+    let found = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let (way, at) = state.found.as_ref()?;
+        let same = basis.is_some() && state.watch.basis == basis && state.status.as_ref().is_some_and(|status| way.matches_status(status, app.get_testnet()));
+        match found_step(now.saturating_duration_since(*at), back, same, free) {
+            Found::Wait => None,
+            Found::Use => state.found.take().map(|(way, _)| way),
+            Found::Drop => {
+                state.found = None;
+                state.watch.ended(now);
+                // Tor is still away and the owner waits: not the long pause
+                if !back { state.watch.hurry(now); }
+                None
+            }
+        }
+    });
+    if let Some(way) = found { activate(app, way); }
 }
 
 pub(super) fn tick(app: &App) {
@@ -2993,6 +3089,15 @@ fn tick_at(app: &App, now: Instant) {
                     // the owner asked for this way
                     state.watch.from_plain = false;
                 }
+            });
+            show(app);
+        }
+        Step::Success(success) if success.kind == CheckKind::Recover && success.apply_immediately() => {
+            // The next look puts it in place, or keeps it until a payment under way has ended
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                state.outcome = None;
+                state.found = Some((success, now));
             });
             show(app);
         }

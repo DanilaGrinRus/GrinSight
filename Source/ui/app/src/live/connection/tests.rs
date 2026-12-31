@@ -1635,7 +1635,187 @@ fn the_window_looks_for_another_way_on_time() -> Result<(), Box<dyn std::error::
     assert_eq!(searches(), 0);
     pass(1);
     assert_eq!(searches(), 1);
+    // with a payment open half a minute is enough, and the pause after a search
+    // that found nothing ends when the payment is opened again
+    check.set_center_open(false);
+    anew();
+    app.set_sheet(1);
+    pass(30);
+    assert_eq!(searches(), 0);
+    pass(1);
+    assert_eq!(searches(), 1);
+    pass(120);
+    assert_eq!(searches(), 1, "it only stays open");
+    app.set_sheet(0);
+    pass(1);
+    app.set_sheet(1);
+    pass(1);
+    assert_eq!(searches(), 2);
+    app.set_sheet(0);
     STATE.with(|cell| *cell.borrow_mut() = State::default());
     crate::clock::follow(fly_paycore_clock::LocalClock::system());
+    Ok(())
+}
+
+/// Nobody waits minutes with a payment open, and nothing is hurried otherwise.
+#[test]
+fn a_lost_tor_is_replaced_sooner_while_the_owner_waits_for_it() {
+    assert_eq!(patience(false, false, true, true, false), None, "Tor works");
+    assert_eq!(patience(true, false, false, false, false), Some(LOST));
+    assert_eq!(patience(true, false, false, true, false), Some(LOST_WATCHED));
+    assert_eq!(patience(true, false, true, false, false), Some(LOST_WANTED));
+    assert_eq!(patience(false, true, false, true, false), Some(LOST_STARTING));
+    assert_eq!(patience(false, true, true, false, false), Some(STARTING_WANTED));
+    assert_eq!(patience(false, true, true, false, true), Some(LOST_STARTING), "a slow way is let to start");
+    // time already lost counts: the payment was opened after a minute
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut watch = Watch::default();
+    assert!(!watch.due(Some(LOST), at(0)) && !watch.due(Some(LOST), at(59)));
+    assert!(watch.due(Some(LOST_WANTED), at(60)));
+}
+
+#[test]
+fn opening_a_payment_ends_the_long_pause_once() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut watch = Watch::default();
+    watch.ended(at(0));
+    watch.wanted(true, at(10));
+    assert_eq!(watch.not_before, Some(at(60)), "a minute after the search at the soonest");
+    watch.ended(at(200));
+    let pause = watch.not_before;
+    assert!(pause > Some(at(1000)));
+    watch.wanted(true, at(300));
+    assert_eq!(watch.not_before, pause, "it only stays open");
+    watch.wanted(false, at(310));
+    assert_eq!(watch.not_before, pause);
+    watch.wanted(true, at(320));
+    assert_eq!(watch.not_before, Some(at(260)), "opened again");
+    // a pause is never made longer, nor made up
+    let mut watch = Watch::default();
+    watch.wanted(true, at(0));
+    assert_eq!(watch.not_before, None);
+}
+
+#[test]
+fn a_device_that_slept_does_not_keep_the_pause() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut watch = Watch::default();
+    assert!(!watch.due(Some(LOST), at(0)));
+    for _ in 0..3 { watch.ended(at(0)); }
+    assert!(watch.not_before > Some(at(3000)));
+    assert!(!watch.due(Some(LOST), at(600)), "Tor is given its time after the sleep");
+    assert_eq!(watch.not_before, Some(at(60)));
+    for second in (620..840).step_by(20) { assert!(!watch.due(Some(LOST), at(second)), "{second}"); }
+    assert!(watch.due(Some(LOST), at(840)));
+}
+
+#[test]
+fn a_found_way_waits_for_payments_and_not_for_ever() {
+    let soon = Duration::from_secs(1);
+    assert_eq!(found_step(soon, false, true, true), Found::Use);
+    assert_eq!(found_step(soon, false, true, false), Found::Wait);
+    for free in [true, false] {
+        assert_eq!(found_step(soon, true, true, free), Found::Drop, "Tor came back by itself");
+        assert_eq!(found_step(soon, false, false, free), Found::Drop, "the route is another one by now");
+        assert_eq!(found_step(FOUND_KEEPS, false, true, free), Found::Drop, "too old an answer");
+    }
+    for sheet in [0, 1, 2, 4, 115] { assert!(calm(1, sheet) && calm(4, sheet), "{sheet}"); }
+    // passwords, words, comparison of a contact, bridges; the pages before the wallet
+    for sheet in [3, 5, 6, 7, 12, 14, 16, 24] { assert!(!calm(1, sheet), "{sheet}"); }
+    for page in [0, 2, 3] { assert!(!calm(page, 0), "{page}"); }
+}
+
+/// The window with a dead Tor: a search goes on with a payment open, and what
+/// it found is not put in place before the payment under way has ended.
+#[test]
+fn a_payment_neither_stops_the_search_nor_is_cut_off_by_it() -> TestResult {
+    crate::keys_tests::window().map_err(|_| "window").checked()?;
+    let app = App::new().checked()?;
+    let status = HostStatus::read(&json!({"way":"tor","bridges":"","network":"test","nostr_enabled":false})).checked()?;
+    wire(&app, Some(status));
+    app.set_testnet(true);
+    app.set_page(1);
+    let lamps = app.global::<crate::ui::Lamps>();
+    lamps.set_tor_known(true);
+    lamps.set_tor_lost(true);
+    lamps.set_tor_tone(2);
+    let check = app.global::<ConnectionCheck>();
+    let basis = (ticked_ways(&app), check.get_blocked());
+    let start = Instant::now();
+    let searching = || STATE.with(|state| state.borrow().check.as_ref().is_some_and(|check| !check.stopped));
+    let held = || STATE.with(|state| state.borrow().found.is_some());
+    let search = || {
+        let (send, made) = test_attempt(false, false, false);
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            state.unlocked = true;
+            state.setup = None;
+            state.check = made.check;
+            if let Some(check) = &mut state.check { check.kind = CheckKind::Recover; check.expected = Route::Tor(Mode::Direct); check.revision = None; }
+            state.watch.basis = Some(basis);
+        });
+        send
+    };
+    // every sheet, and the page of people
+    let _probe = search();
+    for (page, sheet) in [(1, 0), (1, 1), (1, 2), (1, 4), (1, 115), (1, 16), (4, 0), (4, 1)] {
+        app.set_page(page);
+        app.set_sheet(sheet);
+        watch_route(&app, start);
+        assert!(searching(), "page {page}, sheet {sheet}");
+    }
+    // the pages where bridges are set up by hand hold it, as before
+    check.set_center_open(true);
+    check.set_center_tab(1);
+    watch_route(&app, start);
+    assert!(!searching());
+    check.set_center_open(false);
+    check.set_center_tab(0);
+
+    let find = || STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.check = None;
+        state.watch.basis = Some(basis);
+        state.found = Some((Success { mode: Mode::Obfs4, bridges: "x".into(), expected: Route::Tor(Mode::Direct), revision: None,
+            network: "test", nostr: false, kind: CheckKind::Recover, relays: Vec::new(), relay_total: 0 }, start));
+    });
+    app.set_page(1);
+    app.set_sheet(2);
+    // on its way, or a question about one that came
+    find();
+    with(|f| f.tor_under_way = true);
+    watch_route(&app, start + Duration::from_secs(60));
+    assert!(held());
+    with(|f| { f.tor_under_way = false; f.tor_wait = Some("op".into()); });
+    watch_route(&app, start + Duration::from_secs(61));
+    assert!(held(), "sent from this very window");
+    with(|f| f.tor_wait = None);
+    app.set_sheet_busy(true);
+    watch_route(&app, start + Duration::from_secs(62));
+    assert!(held(), "being sent now");
+    app.set_sheet_busy(false);
+    app.set_sheet(6);
+    watch_route(&app, start + Duration::from_secs(63));
+    assert!(held(), "the owner compares words");
+    app.set_sheet(2);
+    watch_route(&app, start + Duration::from_secs(64));
+    assert!(!held(), "nothing is under way any more");
+    // Tor came back, or the owner forbade the search meanwhile
+    find();
+    with(|f| f.tor_under_way = true);
+    lamps.set_tor_lost(false);
+    lamps.set_tor_tone(1);
+    watch_route(&app, start + Duration::from_secs(65));
+    assert!(!held());
+    lamps.set_tor_lost(true);
+    find();
+    app.global::<Settings>().set_tor_search(false);
+    watch_route(&app, start + Duration::from_secs(66));
+    assert!(!held());
+    with(|f| f.tor_under_way = false);
+    leave(None);
     Ok(())
 }
