@@ -7,6 +7,9 @@ use crate::ui::{Listing, Marketplace, Meet, People, PersonFound};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The hashtag of a contact whose wallet reads a link for one person.
+pub(super) const READS_LINKS: &str = "grinsightlink";
+
 /// A person who pressed "Add" at the owner's name.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Ask {
@@ -16,6 +19,8 @@ pub(super) struct Ask {
     pub(super) name: String,
     /// Accepted already, but the owner's card may not have gone.
     pub(super) again: bool,
+    /// A link for one person: it brings every key, and the rest is done by the ordinary way of adding.
+    link: Option<String>,
 }
 
 #[derive(Default)]
@@ -31,6 +36,8 @@ struct Finding {
     contact: Option<(String, String)>,
     /// Cards back that were taken, or could not be: not tried twice.
     taken: BTreeSet<String>,
+    /// The links given to found people, by listing: which one, and whether it was used.
+    links: BTreeMap<String, (String, bool)>,
     /// What the name is asked for: the listing of a person, or being found.
     naming: Option<String>,
 }
@@ -48,6 +55,7 @@ fn asks(value: &Value) -> Vec<Ask> {
         listing: id(row, "id")?, thread: id(row, "thread")?, message: id(row, "message")?,
         name: Some(foreign_line(text(row, "name"), 40).text).filter(|name| !name.is_empty())?,
         again: row.get("again").and_then(Value::as_bool) == Some(true),
+        link: Some(text(row, "link")).filter(|link| !link.is_empty() && link.len() <= crate::contact_card::LINK_MAX).map(str::to_owned),
     })).collect()
 }
 
@@ -88,7 +96,9 @@ pub(super) fn clear(app: &App) {
 
 fn call(app: &App, method: &'static str, params: Value, then: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
     let Some(client) = client() else { return };
-    spawn(app, move || client.call(method, params, QUICK), move |app, reply| {
+    // a signed card is made and proven, which takes longer than a question to the board
+    let time = if method.starts_with("host.contact_v2.") { SLOW } else { QUICK };
+    spawn(app, move || client.call(method, params, time), move |app, reply| {
         then(app, reply);
         marketplace::tick(app);
     });
@@ -127,10 +137,23 @@ fn carry_out(app: &App) {
     });
     match next {
         Some(Next::Ask(listing)) => {
-            let again = listing.clone();
-            call(app, "host.board.contact_card", json!({"id":listing, "name":name}), move |_, reply| {
-                let busy = matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "board_busy" || name == "board_offline");
-                if busy { FINDING.with_borrow_mut(|f| f.wanted.push(again)); }
+            let reads_links = FINDING.with_borrow(|f| f.people.iter().any(|row| row.id.as_str() == listing && row.reads_links));
+            if !reads_links { return give(app, listing, json!({"name":name})); }
+            call(app, "host.contact_v2.share", json!({"purpose":"link", "name":name}), move |app, reply| {
+                let reply = reply.unwrap_or(Value::Null);
+                match (text(&reply, "state"), text(&reply, "link")) {
+                    ("ready", link) if !link.is_empty() => {
+                        FINDING.with_borrow_mut(|f| f.links.insert(listing.clone(), (text(&reply, "id").to_owned(), false)));
+                        give(app, listing, json!({"link":link}));
+                    }
+                    // the time of the network is not known yet: a little later
+                    ("time", _) => FINDING.with_borrow_mut(|f| f.wanted.push(listing)),
+                    // a link cannot be made here now: the plain card still brings the two together
+                    _ => {
+                        let name = crate::card_name(app);
+                        give(app, listing, json!({"name":name.as_str()}));
+                    }
+                }
             });
         }
         Some(Next::Publish) => {
@@ -144,6 +167,29 @@ fn carry_out(app: &App) {
         Some(Next::Withdraw(id)) => call(app, "host.board.withdraw", json!({"id":id}), told),
         None => {}
     }
+}
+
+fn give(app: &App, listing: String, mut params: Value) {
+    if let Some(fields) = params.as_object_mut() { fields.insert("id".into(), listing.as_str().into()); }
+    call(app, "host.board.contact_card", params, move |_, reply| {
+        let busy = matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "board_busy" || name == "board_offline");
+        if busy { FINDING.with_borrow_mut(|f| f.wanted.push(listing)); }
+    });
+}
+
+/// A link that was used says that the person accepted.
+pub(super) fn links_used(app: &App, requests: &Value) {
+    let used: BTreeSet<&str> = requests.get("cards").and_then(Value::as_array).into_iter().flatten()
+        .filter(|card| card.get("used").and_then(Value::as_u64).is_some_and(|used| used > 0))
+        .filter_map(|card| card.get("id").and_then(Value::as_str)).collect();
+    let changed = FINDING.with_borrow_mut(|f| {
+        let mut changed = false;
+        for (id, done) in f.links.values_mut() {
+            if !*done && used.contains(id.as_str()) { *done = true; changed = true; }
+        }
+        changed
+    });
+    if changed { show(app); }
 }
 
 /// A refusal that will not pass by itself ends the wish and is said.
@@ -164,7 +210,7 @@ fn show(app: &App) {
         let rows: Vec<PersonFound> = f.people.iter().map(|row| PersonFound {
             id: row.id.clone(), name: row.title.clone(),
             words: Some(&row.description).filter(|words| **words != row.title && !words.is_empty()).unwrap_or(&row.place).clone(),
-            state: if f.wanted.iter().any(|id| *id == row.id.as_str()) { "waiting".into() }
+            state: if f.links.get(row.id.as_str()).is_some_and(|(_, used)| *used) { "added".into() } else if f.wanted.iter().any(|id| *id == row.id.as_str()) { "waiting".into() }
                 else { f.asked.get(row.id.as_str()).map_or_else(Default::default, |state| state.as_str().into()) },
         }).collect();
         let state = f.contact.as_ref().map_or("", |(_, state)| state.as_str());
@@ -230,6 +276,20 @@ pub(super) fn answer(app: &App, ask: Ask, yes: bool) {
         call(app, "host.board.decline_thread", json!({"id":ask.listing, "thread":ask.thread, "confirmed":true}), not_gone);
         return;
     }
+    if let Some(link) = ask.link {
+        // the name goes on the owner's signed card, so it is chosen first
+        if !named(app, "-") { return; }
+        let done = json!({"id":ask.listing, "thread":ask.thread, "message_id":ask.message});
+        call(app, "host.contact_v2.add", json!({"link":link, "confirm_add":true, "introduce":true, "name":crate::card_name(app).as_str()}), move |app, reply| {
+            if reply.as_ref().is_ok_and(|reply| reply.get("added").and_then(Value::as_bool) == Some(true)) {
+                refresh(app);
+                call(app, "host.board.done", done, |_, _| ());
+            } else {
+                app.set_wait_note(tr("The person was not added. Try again in a minute.", "Человек не добавлен. Повторите через минуту.").into());
+            }
+        });
+        return;
+    }
     let name = crate::card_name(app);
     call(app, "host.board.answer_ask", json!({"id":ask.listing, "thread":ask.thread, "message_id":ask.message, "name":name.as_str()}), |app, reply| {
         if let Ok(reply) = &reply { added(app, reply); }
@@ -272,7 +332,7 @@ mod tests {
             {"id":a, "thread":b, "message":c, "name":""},
         ]}));
         assert_eq!(read.len(), 1);
-        assert_eq!(read.first().map(|ask| (ask.name.as_str(), ask.again)), Some(("Boris", false)));
+        assert_eq!(read.first().map(|ask| (ask.name.as_str(), ask.again, ask.link.is_none())), Some(("Boris", false, true)));
         assert!(asks(&Value::Null).is_empty(), "a host of an earlier version says nothing");
     }
 }

@@ -451,7 +451,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing { marked_sold: false, way: "".into(), tags: "".into(),
+            let listing = ui::Listing { marked_sold: false, reads_links: false, way: "".into(), tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),

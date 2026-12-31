@@ -126,6 +126,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let fingerprint = approval.ok_or_else(|| unavailable("Payment needs a fresh approval".into()))?.0;
                 let s2 = self.slate_in(p)?;
                 self.core.check_delivery_reply(&fingerprint, &s2)?;
+                if let Some(from) = self.approvals.iter().find(|item| item.id == id).map(|item| item.from) {
+                    self.remember_given(fingerprint, from, Some(text.to_owned()));
+                }
                 self.mailboxes.for_reply(&id).map_err(unavailable)?.reply(&id, text)
             }
         };
@@ -148,6 +151,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !self.mailboxes.running() { return Err(no_mailbox()); }
         self.mailboxes.decline_incoming(&id)
             .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
+        if let Some((fingerprint, from)) = self.approvals.iter().find(|item| item.id == id).map(|item| (item.fingerprint, item.from)) {
+            self.remember_given(fingerprint, from, None);
+        }
         self.approvals.retain(|item| item.id != id);
         Ok(json!({}))
     }

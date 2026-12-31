@@ -68,6 +68,7 @@ fn give(app: &App, purpose: &str, name: &str) {
 
 /// The people and the questions of the last status of the requests.
 pub(super) fn apply(app: &App, status: &Value) {
+    super::find_people::links_used(app, status);
     let meet = app.global::<Meet>();
     let key = |v: &Value| v.as_str().filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_owned);
     let rows = |name: &str| status.get(name).and_then(Value::as_array).into_iter().flatten().take(16);

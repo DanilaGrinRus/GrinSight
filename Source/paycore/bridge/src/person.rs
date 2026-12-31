@@ -96,6 +96,12 @@ impl PersonRoutes {
     pub fn get(&self, key: &[u8; 32]) -> Option<&ContactChannel> {
         self.0.get(key)
     }
+    /// The other key of the same person, where one signed card names both
+    /// and both are in force. A like name or address never makes this link.
+    pub(super) fn other_way(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
+        let known = self.get(key).filter(|c| c.active)?;
+        self.0.iter().find(|(k, c)| *k != key && c.id == known.id && c.active && c.glaux != known.glaux).map(|(k, _)| *k)
+    }
     /// Forget the keys which are not contacts of the wallet any more.
     pub(super) fn keep(&mut self, contact: impl Fn(&[u8; 32]) -> bool) {
         self.0.retain(|key, _| contact(key));

@@ -13191,3 +13191,6 @@ msgstr "Sizi tanıyacakları bir ad seçin."
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Pano henüz bağlı değil. Bir dakika sonra yeniden deneyin."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "Kişi eklenmedi. Bir dakika sonra yeniden deneyin."

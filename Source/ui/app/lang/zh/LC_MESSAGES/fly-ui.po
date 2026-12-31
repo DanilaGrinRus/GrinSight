@@ -13191,3 +13191,6 @@ msgstr "请填写别人能认出您的名字。"
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "公告板尚未连接。请一分钟后重试。"
+
+msgid "The person was not added. Try again in a minute."
+msgstr "未能添加对方。请一分钟后重试。"

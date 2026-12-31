@@ -13191,3 +13191,6 @@ msgstr "Choisissez un nom sous lequel on vous reconnaîtra."
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Le tableau n’est pas encore connecté. Réessayez dans une minute."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "La personne n’a pas été ajoutée. Réessayez dans une minute."

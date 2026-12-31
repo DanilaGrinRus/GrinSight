@@ -33,6 +33,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             pump_cursor: 0,
             publish_retry: (PUBLISH_RETRY_FIRST, PUBLISH_RETRY_MAX),
             publish_wait: BTreeMap::new(),
+            reserves: BTreeMap::new(),
+            given: VecDeque::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
             reply_wait: BTreeMap::new(),

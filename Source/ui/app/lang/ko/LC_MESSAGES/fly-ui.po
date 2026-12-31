@@ -13191,3 +13191,6 @@ msgstr "사람들이 알아볼 이름을 입력하세요."
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "게시판이 아직 연결되지 않았습니다. 1분 뒤에 다시 시도하세요."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "추가되지 않았습니다. 1분 뒤에 다시 시도하세요."

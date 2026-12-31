@@ -228,3 +228,8 @@ fn only_a_missing_address_is_filled_in_by_itself() -> Result<()> {
     }
     Ok(())
 }
+
+/// A link of a test wallet for one person.
+pub(crate) fn link_for_one() -> Result<String> {
+    Ok(card(6)?.present(Some([5; 16]))?.0)
+}

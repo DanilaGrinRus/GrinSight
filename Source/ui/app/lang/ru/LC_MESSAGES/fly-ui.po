@@ -7081,3 +7081,6 @@ msgstr "Укажите имя, по которому вас узнают."
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Доска ещё не подключилась. Повторите через минуту."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "Человек не добавлен. Повторите через минуту."

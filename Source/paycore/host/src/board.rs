@@ -1275,6 +1275,10 @@ impl Service {
         let limit = fly_paycore_board_pipe::hashtag_limit(draft.price.is_some(), draft.location.is_some(),
             draft.category == fly_paycore_board_pipe::Category::People,
             usize::from(!draft.icon.is_empty()));
+        if draft.category == fly_paycore_board_pipe::Category::People && draft.tags.len() < limit
+            && !draft.tags.iter().any(|tag| tag == people::READS_LINKS) {
+            draft.tags.push(people::READS_LINKS.into());
+        }
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
         }
@@ -1559,8 +1563,14 @@ impl Service {
                 }
                 Message { kind:MessageKind::Text, text:body }
             }
+            // A wallet that said it reads them gets a link for one person, with
+            // the keys of every way; an earlier one gets the plain card.
             "contact_card" => Message {
-                kind:MessageKind::ContactCard, text:crate::board_contact::make_card(bridge, params, self.network)?,
+                kind:MessageKind::ContactCard, text:match params.get("link").and_then(Value::as_str) {
+                    Some(link) if crate::contact_v2::one_time(link, self.network).is_some() => link.to_owned(),
+                    Some(_) => return Err(bad_params("link")),
+                    None => crate::board_contact::make_card(bridge, params, self.network)?,
+                },
             },
             "glaux_offer" => {
                 let bytes = hash_bytes(&id).ok_or_else(|| bad_params("listing"))?;

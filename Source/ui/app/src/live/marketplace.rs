@@ -160,7 +160,7 @@ fn listing(value: &Value) -> Option<Listing> {
         let tag = foreign_line(tag, 32).text;
         // this one is added to every listing by the board itself
         // and the place has a field of its own
-        if tag != "grinsight" && tag != place_tag { own_tags.extend(canonical_tag(&tag)); }
+        if !matches!(tag.as_str(), "grinsight" | super::find_people::READS_LINKS) && tag != place_tag { own_tags.extend(canonical_tag(&tag)); }
         // Search matches tags with or without the leading #.
         search.push_str(&format!(" {tag} #{tag}"));
     }
@@ -194,6 +194,7 @@ fn listing(value: &Value) -> Option<Listing> {
         // set on screen: this runs in a worker, away from the marks
         marked_sold: false,
         way: way_of(&own_tags.join(",")).into(),
+        reads_links: tags.into_iter().flatten().take(8).any(|tag| tag.as_str() == Some(super::find_people::READS_LINKS)),
         tags: own_tags.join(",").into(),
     })
 }

@@ -5,6 +5,9 @@
 
 use super::*;
 
+/// A hashtag of a published contact: this wallet reads a link for one person.
+pub(super) const READS_LINKS: &str = "grinsightlink";
+
 /// As many as the window can show one after another.
 const MOST: usize = 16;
 
@@ -29,8 +32,11 @@ impl Service {
                 let again = card.accepted && card_of(rows, false).is_some_and(|mine| !went(mine));
                 if card.reviewed && !again { continue; }
                 if working && self.answering.as_ref().is_some_and(|(i, t, _)| i == id && t == thread) { continue; }
-                let Some(name) = crate::board_contact::card_name(&card.text, self.network) else { continue };
-                asks.push((card.created_at, json!({"id":id, "thread":thread, "message":card.id, "name":name, "again":again})));
+                // a link is used by the window through the ordinary way of adding a person
+                let link = crate::contact_v2::one_time(&card.text, self.network);
+                let Some(name) = link.clone().or_else(|| crate::board_contact::card_name(&card.text, self.network)) else { continue };
+                asks.push((card.created_at, json!({"id":id, "thread":thread, "message":card.id, "name":name, "again":again,
+                    "link":link.map(|_| card.text.as_str())})));
             }
         }
         asks.sort_by_key(|(at, _)| *at);
@@ -135,6 +141,7 @@ mod tests {
         assert_eq!(asks.pointer("/asks/0/again"), Some(&json!(false)));
         assert_eq!(asks.pointer("/contact/state"), Some(&json!("on")));
         // The answer is being prepared. Nothing went yet, so a new start asks again.
+        assert_eq!(asks.pointer("/asks/0/link"), Some(&Value::Null), "a plain card is answered here");
         board.answering = Some((listing.clone(), thread.clone(), "1".repeat(64)));
         assert_eq!(board.people().pointer("/asks/0/name"), Some(&json!("Boris")));
         let ours = Message { kind: MessageKind::ContactCard, text: card("Alice")? };
@@ -146,6 +153,33 @@ mod tests {
         assert_eq!(board.people().pointer("/asks/0/again"), Some(&json!(true)), "it may not have gone");
         let rows = board.saved.own.get_mut(&listing).and_then(|own| own.threads.get_mut(&thread)).checked()?;
         rows.iter_mut().find(|m| !m.incoming).checked()?.delivery = Some(Delivery::Accepted);
+        assert_eq!(board.people().pointer("/asks/0"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_for_one_person_is_given_to_the_window_and_closed_by_it() -> TestResult {
+        let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+        let mut board = Service::new(&places, &secrets);
+        board.network = Network::Test;
+        let link = crate::contact_v2::tests::link_for_one().map_err(TestFailure::new)?;
+        let name = crate::contact_v2::one_time(&link, Network::Test).checked()?;
+        assert!(crate::contact_v2::one_time(&link, Network::Main).is_none(), "of another network");
+        assert!(crate::contact_v2::one_time(link.split("&i=").next().checked()?, Network::Test).is_none(), "a card for everybody");
+        let (listing, thread) = ("a".repeat(64), "b".repeat(64));
+        let own: Own = serde_json::from_value(json!({
+            "draft":{"title":"Alice","text":"Alice","category":"people","price":null,"location":null,"tags":[],"photos":[],"icon":""},
+            "view":view(&listing, &"c".repeat(64))?, "key":Key([11;32]), "locale":"en", "published_at":now(),
+            "archived":false, "notifications":true, "threads":{},
+        })).checked()?;
+        board.saved.own.insert(listing.clone(), own);
+        board.append(&listing, &thread, message("1", link.clone(), true, None)).map_err(|e| TestFailure::new(e.kind))?;
+        let people = board.people();
+        assert_eq!(people.pointer("/asks/0/name"), Some(&json!(name)));
+        assert_eq!(people.pointer("/asks/0/link"), Some(&json!(link)));
+        // the window added the person by the link: nothing goes back through the board
+        board.saved.own.get_mut(&listing).and_then(|own| own.threads.get_mut(&thread))
+            .and_then(|rows| rows.first_mut()).checked()?.reviewed = true;
         assert_eq!(board.people().pointer("/asks/0"), None);
         Ok(())
     }

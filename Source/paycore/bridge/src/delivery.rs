@@ -24,7 +24,9 @@ pub(super) struct PublishWait {
 }
 
 impl PublishWait {
-    fn new(at: Instant, envelope: &Envelope) -> Self {
+    pub(super) fn is_due(&self, at: Instant) -> bool { at >= self.due }
+
+    pub(super) fn new(at: Instant, envelope: &Envelope) -> Self {
         Self {
             route: Route::of(envelope), event: envelope.event_id,
             due: at, refusal_delay: None, draining_since: None,
@@ -35,7 +37,7 @@ impl PublishWait {
         self.route == Route::Nostr && self.event == *id
     }
 
-    fn publish(
+    pub(super) fn publish(
         &mut self,
         mailboxes: &mut mailbox_route::Mailboxes,
         envelope: &Envelope,
@@ -318,15 +320,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // A relay result must be consumed even when the caller never asks
         // again for the operation, or it could block the next incoming S2.
         let mut in_flight = None;
+        let mut stray = None;
         if let Some(mailbox) = self.mailboxes.nostr.as_mut() {
             if let Some(id) = mailbox.publishing_payment() {
                 in_flight = pending.iter().find(|op| {
                     self.publish_wait.get(*op).is_some_and(|wait| wait.is_relay_offer(&id))
                 }).copied();
-                if in_flight.is_none() {
-                    mailbox.stop_payment(&id);
-                }
+                stray = in_flight.is_none().then_some(id);
             }
+        }
+        if let Some(id) = stray.filter(|id| !self.is_reserve(id)) {
+            if let Some(mailbox) = self.mailboxes.nostr.as_mut() { mailbox.stop_payment(&id); }
         }
         let started = self.ports.local.now();
         let at = self.ports.local.now();
@@ -345,6 +349,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if let Some(item) = self.publish_eligible_operation(op, None, at)? { out.push(item); }
         }
         self.pump_cursor = start.wrapping_add(out.len());
+        if self.ports.local.since(started) < DELIVERY_SLICE { self.reserve_pump(at)?; }
         let mut sent = Vec::new();
         let mut messages = self.core.message_pending();
         retain_pending(&mut self.message_wait, &messages);
@@ -625,7 +630,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         };
         match stage {
             SlateStage::S2 => {
-                let op = match self.core.send_find_for_reply(&slate, &msg.from) {
+                let found = match (self.core.send_find_for_reply(&slate, &msg.from), self.reply_counts_for(&msg.from)) {
+                    (Err(CoreError::Refused(_)), Some(other)) => self.core.send_find_for_reply(&slate, &other),
+                    (found, _) => found,
+                };
+                let op = match found {
                     Ok(op) => op,
                     // No fault of the sender: this copy of the wallet may be older
                     // than the payment, and a relay repeats a reply for days.
@@ -710,8 +719,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         .and_then(|(_, until)| until).is_some_and(|until| until <= now)
                 });
                 if run_out { return dropped("the request has run out"); }
+                // The same request came the other way: the same answer, or none.
+                let given = if stored.is_none() { self.given_the_other_way(&fingerprint, &msg.from).cloned() } else { None };
+                if given == Some(None) { return dropped("declined the other way"); }
+                if given.is_none() && stored.is_none() && self.asked_the_other_way(&fingerprint, &msg.from) {
+                    return Ok(("deferred", false, vec![("reason", "asked_the_other_way".into())]));
+                }
+                if given.is_some() && self.core.reply_withdrawn(&fingerprint) { return dropped("the reply was given up"); }
                 let outcome = match stored {
                     Some(o) => o,
+                    None if given.is_some() => {
+                        let text = given.flatten().unwrap_or_default();
+                        self.mailboxes.reply(&msg.id, &text)
+                    }
                     // Before the words are written down it waits like one that
                     // needs a word of the owner: it is not lost, and not taken.
                     None if manual || !auto_receive || self.core.may_receive().is_err() || !self.answers_by_itself(&msg.from) => {
@@ -765,6 +785,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         };
                         // This is local event metadata, never part of the envelope.
                         about.push(("auto_output", hex(&output).into()));
+                        self.remember_given(fingerprint, msg.from, Some(text.clone()));
                         self.mailboxes.reply(&msg.id, &text)
                     }
                 };

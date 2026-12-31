@@ -13191,3 +13191,6 @@ msgstr "Wählen Sie einen Namen, unter dem man Sie erkennt."
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Das Brett ist noch nicht verbunden. Versuchen Sie es in einer Minute erneut."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "Die Person wurde nicht hinzugefügt. Versuchen Sie es in einer Minute erneut."

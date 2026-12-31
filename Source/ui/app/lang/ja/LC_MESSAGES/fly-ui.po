@@ -13191,3 +13191,6 @@ msgstr "相手に分かる名前を入力してください。"
 
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "掲示板はまだ接続されていません。1分後にもう一度お試しください。"
+
+msgid "The person was not added. Try again in a minute."
+msgstr "追加できませんでした。1分後にもう一度お試しください。"

@@ -30,6 +30,15 @@ pub use queue::{Draft, Outbound};
 pub use vault::transaction;
 pub(crate) use vault::{check_active, prepare, Display, Keys, ACTIVE, SECOND, STAGING};
 
+/// The name on a link made for one person, if it is one of this network. It
+/// carries every key of its owner and lets the first who uses it in.
+pub(crate) fn one_time(link: &str, network: Network) -> Option<String> {
+    match Card::parse_invitation(link, network) {
+        Ok((card, Some(_))) => Some(card.channels().name.clone()),
+        _ => None,
+    }
+}
+
 /// Public identity, channel key or address.
 pub type Key = [u8; 32];
 /// Errors contain no input bytes, passwords or channel addresses.
