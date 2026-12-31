@@ -22,7 +22,7 @@ pub use http::{
 };
 
 use fly_paycore_exchange_pipe::{
-    order_id, simple_id, Amount, ErrorCode, LimitOrder, Request, Response, Secret, WithdrawalOffer,
+    order_id, simple_id, Amount, ErrorCode, LimitOrder, Request, Response, Secret, WithdrawalOffer, WithdrawalRow,
 };
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
@@ -213,6 +213,11 @@ impl<A: Api> Client<A> {
                 slatepack,
             } => self.withdraw_finish(&finish_key, &slatepack).await,
             Request::WithdrawCancel { finish_key } => self.withdraw_cancel(&finish_key).await,
+            Request::TorWithdrawalQuote { amount } => self.tor_quote(amount).await,
+            Request::TorWithdrawal { amount, receive, address, totp } =>
+                self.tor_withdrawal(amount, receive, &address, &totp).await,
+            Request::Withdrawals => self.withdrawals().await
+                .map(|(rows, last_id)| Response::Withdrawals { rows, last_id }),
             Request::PlaceOrder { order } => self.place_order(&order).await,
             Request::Orders => self.open_orders().await,
             Request::OpenOrders { market } if simple_id(&market) => {
@@ -513,6 +518,11 @@ impl<A: Api> Client<A> {
         if matches!(&result, Err(Failure::NotSent)) {
             return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Unavailable });
         }
+        // A wrong code is answered as an ended session is: no offer was made,
+        // and nobody is signed out for a mistyped digit.
+        if matches!(&result, Err(Failure::SessionExpired)) {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Invalid });
+        }
         let offered = write_result(result)
             .and_then(|reply| write_result(model::withdrawal(&reply, amount, now, now_unix()?)));
         if matches!(&offered, Err(Failure::OutcomeUnknown)) {
@@ -650,6 +660,53 @@ impl<A: Api> Client<A> {
         } else {
             Err(Failure::OutcomeUnknown)
         }
+    }
+
+    async fn withdrawals(&mut self) -> Result<(Vec<WithdrawalRow>, u64), Failure> {
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let list = account(&mut self.api, &mut self.rate, AccountCall::Withdrawals { token }).await?;
+        model::withdrawals(&list)
+    }
+
+    async fn tor_quote(&mut self, amount: Amount) -> Result<Response, Failure> {
+        if !amount.is_positive() {
+            return Err(Failure::InvalidCredentials);
+        }
+        let fees = self.grin_ready(amount, true).await?;
+        let fee = model::grin_withdrawal_fee(&fees, amount)?;
+        let receive = amount.checked_sub(fee).ok_or(Failure::InvalidResponse)?;
+        let (_, last_id) = self.withdrawals().await?;
+        Ok(Response::TorWithdrawalQuote { amount, fee, receive, last_id })
+    }
+
+    /// One POST. Before it nothing is sent, and that is said apart; a lost or
+    /// unreadable answer after it leaves the outcome to the list.
+    async fn tor_withdrawal(&mut self, amount: Amount, receive: Amount, address: &str, totp: &Secret) -> Result<Response, Failure> {
+        let fee = amount.checked_sub(receive).filter(|_| receive.is_positive());
+        let Some(fee) = fee.filter(|_| valid_totp(totp.expose()) && model::grin_address(address)) else {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Invalid });
+        };
+        if let Err(failure) = self.rate.wait().await {
+            return match failure {
+                Failure::RateLimited(_) => Ok(Response::WithdrawalNotStarted { code: ErrorCode::RateLimited }),
+                other => Err(other),
+            };
+        }
+        let Some(token) = self.session.as_ref() else {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::SessionExpired });
+        };
+        let result = self.api.account(AccountCall::TorWithdrawal { token, amount, receive, address, totp }).await;
+        if matches!(&result, Err(Failure::NotSent)) {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Unavailable });
+        }
+        // The exchange says the same of a wrong code and of an ended session.
+        // Neither made a withdrawal; the next reading shows which it was.
+        if matches!(&result, Err(Failure::SessionExpired)) {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Invalid });
+        }
+        let reply = write_result(self.rate.note(result))?;
+        let made = write_result(model::submitted(&reply, fee, receive))?;
+        Ok(Response::WithdrawalSubmitted { withdrawal_id: made.withdrawal_id, status: made.status, fee: made.fee, receive: made.receive })
     }
 
     async fn snapshot(&mut self) -> Result<Response, Failure> {

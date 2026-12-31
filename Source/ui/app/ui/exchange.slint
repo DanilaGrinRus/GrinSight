@@ -6,7 +6,7 @@ import { Divider, Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, 
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
 import { Field, Sheet } from "flows.slint";
-import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, BookSweep, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
+import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, BookSweep, MarketTrade, TorDraftView, TorWithdrawalRow, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
 global Deal {
     out property <color> buy: Theme.state-ok;
@@ -309,52 +309,18 @@ component TapeView inherits VerticalLayout {
 }
 
 // A share of the funds: a small button that stays on one line in a narrow form.
-component PartBtn inherits Rectangle {
-    in property <string> text;
-    in property <bool> enabled: true;
-    callback clicked;
-    height: Device.phone ? 40px : 30px;
+component PartBtn inherits Btn {
+    size: S;
+    inset: 6px;
     min-width: 0px;
     horizontal-stretch: 1;
-    border-radius: Theme.corner(8px);
-    border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : root.enabled ? Theme.line-strong : transparent;
-    background: !root.enabled ? Theme.disabled-bg : touch.has-hover ? Theme.soft : transparent;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-    Text {
-        width: parent.width;
-        height: parent.height;
-        text: root.text;
-        color: root.enabled ? Theme.text : Theme.disabled-fg;
-        font-size: 12px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    focus := FocusScope {
-        enabled: root.enabled;
-        key-pressed(event) => {
-            if event.text == " " || event.text == "\n" {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { focus.focus(); root.clicked(); }
-    }
 }
 
 // A limit order of one side. Until the wallet may place orders the fields
 // stay closed and the reason is written next to them.
 component OrderForm inherits VerticalLayout {
     in property <bool> buy;
+    callback review();
     in-out property <string> price;
     in-out property <string> quantity;
     private property <string> asset: Marketplace.chosen.asset;
@@ -403,13 +369,12 @@ component OrderForm inherits VerticalLayout {
     }
     MarketText { text: @tr("If fully filled, before exchange fees."); color: Theme.muted; font-size: 12px; }
     Btn {
-        text: @tr("Review order");
+        text: Marketplace.ask-waiting == "order_prepare" ? @tr("Preparing…") : @tr("Review order");
         kind: primary;
-        link-arrow: true;
-        enabled: Marketplace.can-order && Marketplace.can-trade && !Marketplace.has-draft && !Marketplace.exchange-busy && root.price != "" && root.quantity != "";
-        clicked => {
-            Marketplace.exchange-action("order_prepare", Marketplace.chosen.market + ":" + (root.buy ? "buy" : "sell"), root.price, root.quantity);
-        }
+        link-arrow: Marketplace.ask-waiting != "order_prepare";
+        enabled: Marketplace.can-trade && !Marketplace.has-draft && Marketplace.ask-waiting == "" && Marketplace.placed-state != "unknown"
+            && root.price != "" && root.quantity != "";
+        clicked => { root.review(); }
     }
 }
 
@@ -792,7 +757,153 @@ component FundingShares inherits HorizontalLayout {
     }
 }
 
+// GRIN to an address, paid by the exchange over Tor: for a sum the usual way
+// does not pay by itself, or for another wallet
+component TorWithdrawalBox inherits VerticalLayout {
+    in-out property <bool> open;
+    // to somebody else's address, or to this wallet
+    private property <bool> away;
+    private property <string> amount;
+    private property <string> address;
+    private property <string> code;
+    private property <TorDraftView> draft: Marketplace.tor-draft;
+    changed draft => { if root.draft.id == "" { root.code = ""; root.open = false; } }
+    spacing: 8px;
+    if Marketplace.tor-error != "": MarketText { text: Marketplace.error-text(Marketplace.tor-error); color: Theme.warn; }
+    if !root.open && root.draft.id == "": tor-open := Btn {
+        text: @tr("Large sum or another address");
+        wrap-label: true;
+        kind: tonal;
+        clicked => { root.open = true; }
+    }
+    if root.open && root.draft.id == "": VerticalLayout {
+        spacing: 8px;
+        Divider {}
+        MarketHeading { text: @tr("Withdrawal over Tor"); }
+        Segmented {
+            Row {
+                Segment { text: @tr("To this wallet"); selected: !root.away; clicked => { root.away = false; } }
+                tor-away := Segment { text: @tr("To another address"); selected: root.away; clicked => { root.away = true; } }
+            }
+        }
+        if root.away: tor-address := Field { label: @tr("Address of the other wallet"); hint: "grin1…"; plain: true; with-paste: true; text <=> root.address; }
+        tor-amount := Field { label: @tr("Amount in GRIN"); plain: true; text <=> root.amount; }
+        MarketText {
+            text: root.away ? @tr("The other wallet must be online when the exchange sends.")
+                : @tr("Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours.");
+            color: Theme.warn;
+            font-size: 13px;
+        }
+        HorizontalLayout {
+            spacing: 7px;
+            tor-check := Btn {
+                text: Marketplace.ask-waiting == "tor_withdraw_prepare" ? @tr("Preparing…") : @tr("Check the terms");
+                kind: BtnKind.primary;
+                horizontal-stretch: 1;
+                enabled: root.amount != "" && (!root.away || root.address != "") && Marketplace.withdrawal-open && Marketplace.ask-waiting == "";
+                clicked => { Marketplace.exchange-action("tor_withdraw_prepare", root.amount, root.away ? root.address : "own", ""); }
+            }
+            Btn { text: @tr("Cancel"); clicked => { root.open = false; } }
+        }
+    }
+    if root.draft.id != "" && !root.draft.ready: HorizontalLayout {
+        spacing: 7px;
+        MarketText { text: @tr("Loading…"); color: Theme.state-busy; vertical-alignment: center; horizontal-stretch: 1; }
+        tor-leave := Btn { size: S; text: @tr("Cancel"); clicked => { Marketplace.exchange-action("tor_withdraw_discard", "", "", ""); } }
+    }
+    if root.draft.ready: Card {
+        edge: Theme.accent;
+        min-width: 0px;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            MarketHeading { text: @tr("Check the withdrawal"); }
+            FundsRow { label: @tr("Amount"); value: root.draft.amount + " GRIN"; }
+            FundsRow { label: @tr("Withdrawal fee"); value: root.draft.fee + " GRIN"; quiet: true; }
+            FundsRow { label: @tr("Will arrive"); value: root.draft.receive + " GRIN"; }
+            MarketText { text: root.draft.own ? @tr("To this wallet") : @tr("To another address"); color: Theme.muted; font-size: 13px; }
+            tor-shown := Text {
+                min-width: 0px;
+                wrap: char-wrap;
+                font-size: 14px;
+                color: Theme.text;
+                text: root.draft.address;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            MarketText {
+                text: root.draft.own ? @tr("The wallet will take exactly this sum by itself. A withdrawal cannot be taken back.")
+                    : @tr("A withdrawal cannot be taken back. Compare the address with the one you were given.");
+                color: Theme.warn;
+                font-size: 13px;
+            }
+            tor-code := Field { label: @tr("Fresh 2FA code"); secret: true; text <=> root.code; }
+            HorizontalLayout {
+                spacing: 7px;
+                tor-confirm := Btn {
+                    text: Marketplace.ask-waiting == "tor_withdraw_confirm" ? @tr("Preparing…") : @tr("Confirm withdrawal");
+                    kind: BtnKind.primary;
+                    horizontal-stretch: 1;
+                    enabled: root.code != "" && Marketplace.ask-waiting == "";
+                    clicked => {
+                        Marketplace.exchange-action("tor_withdraw_confirm", root.draft.id, "", root.code);
+                        root.code = "";
+                    }
+                }
+                Btn { text: @tr("Cancel"); clicked => { Marketplace.exchange-action("tor_withdraw_discard", "", "", ""); } }
+            }
+        }
+    }
+}
+
+// How the ordered ones stand, in the exchange's words
+component TorWithdrawalLines inherits VerticalLayout {
+    private property <string> closing;
+    spacing: 8px;
+    for one in Marketplace.tor-withdrawals: VerticalLayout {
+        spacing: 2px;
+        FundsRow { label: @tr("Withdrawal over Tor"); value: one.receive + " GRIN"; }
+        tor-stand := MarketText {
+            text: one.stand == "requested" ? @tr("The exchange accepted it and will send it, a large sum after its operator agrees.")
+                : one.stand == "sending" ? @tr("The exchange is sending it.")
+                : one.stand == "sent" ? @tr("The exchange sent it.")
+                : one.stand == "failed" ? @tr("It was not sent. The money is back at the exchange.")
+                : one.stand == "needs_review" ? @tr("The exchange is checking it by hand.")
+                : one.stand == "absent" ? @tr("The exchange has no such withdrawal: it was not ordered.")
+                : @tr("No answer from the exchange yet. The wallet is looking for it and will not order it again.");
+            color: one.stand == "sent" ? Theme.state-ok : one.stand == "failed" || one.stand == "absent" || one.stand == "needs_review" ? Theme.warn : Theme.state-busy;
+            font-size: 13px;
+        }
+        if one.awaited: MarketText {
+            text: one.answered ? @tr("This wallet has answered the payment.") : @tr("Do not close or lock this wallet.");
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        if !one.own: MarketText { text: one.address; color: Theme.muted; font-size: 12px; }
+        if one.other: MarketText { text: @tr("Ordered from another account of the exchange."); color: Theme.muted; font-size: 12px; }
+        if one.over: HorizontalLayout {
+            alignment: start;
+            tor-remove := Btn { size: S; text: @tr("Remove from the list"); clicked => { Marketplace.exchange-action("tor_withdraw_close", one.key, "", ""); } }
+        }
+        if !one.over && one.closable && root.closing != one.key: HorizontalLayout {
+            alignment: start;
+            tor-stop := Btn { size: S; text: @tr("Stop following…"); clicked => { root.closing = one.key; } }
+        }
+        if !one.over && one.closable && root.closing == one.key: CloseQuestion {
+            heading: @tr("Stop following this withdrawal?");
+            advice: @tr("First open OrkoSwap and look at your withdrawals there.");
+            warning: @tr("Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it.");
+            agree: @tr("I have checked, stop following");
+            agreed => { root.closing = ""; Marketplace.exchange-action("tor_withdraw_close", one.key, "", ""); }
+            kept => { root.closing = ""; }
+        }
+    }
+}
+
 component FundingSteps inherits VerticalLayout {
+    // the withdrawal over Tor takes the place of the usual form: one code field at a time
+    private property <bool> tor-open;
+    private property <bool> by-tor: root.tor-open || Marketplace.tor-draft.id != "";
     // 0 nothing open, 1 the deposit form, 2 the withdrawal form
     in property <int> form;
     private property <string> deposit;
@@ -850,7 +961,7 @@ component FundingSteps inherits VerticalLayout {
             clicked => { Marketplace.exchange-action("deposit_prepare", root.deposit, root.deposit-all ? "all" : "", ""); }
         }
     }
-    if root.form == 2: VerticalLayout {
+    if root.form == 2 && !root.by-tor: VerticalLayout {
         spacing: 8px;
         Field {
             label: @tr("Amount in GRIN");
@@ -872,14 +983,19 @@ component FundingSteps inherits VerticalLayout {
             }
         }
     }
+    if root.form == 2 && !root.waiting && Marketplace.signed-in && Marketplace.funding-reason != "test_network": tor-box := TorWithdrawalBox { open <=> root.tor-open; }
+    if Marketplace.signed-in && Marketplace.tor-withdrawals.length > 0: TorWithdrawalLines {}
     if !root.share-valid: MarketText { text: @tr("Enter a percentage from 0 to 100"); color: Theme.warn; font-size: 13px; }
     if root.waiting: VerticalLayout {
         spacing: 6px;
-        MarketText {
-            text: @tr("The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it.");
+        // what it waits for; another reason stands beside the form already
+        if Marketplace.exchange-retry == "" && Marketplace.funding-reason == "": MarketText {
+            text: @tr("The wallet is finishing another request to the exchange. It takes seconds.");
             color: Theme.state-busy;
             font-size: 13px;
         }
+        if Marketplace.exchange-retry != "": MarketText { text: @tr("Next possible request") + ": " + Marketplace.exchange-retry; color: Theme.warn; font-size: 13px; }
+        MarketText { text: @tr("Your request goes by itself, then you confirm it."); color: Theme.muted; font-size: 13px; }
         HorizontalLayout {
             alignment: start;
             Btn {
@@ -1365,13 +1481,18 @@ component ExchangeCalculator inherits Card {
             text: @tr("The order itself needs {}: all of it is counted at the highest of these prices.", root.sweep.order-needs + " " + root.quote.asset);
             color: Theme.warn; font-size: 13px;
         }
-        MarketText { text: root.kept.own ? @tr("If fully filled, before exchange fees.") : @tr("By the order book as it stands now, before exchange fees."); color: Theme.muted; font-size: 12px; }
+        // the button says the very order it makes
         if root.orderable: calc-order := Btn {
-            text: @tr("Put into the order");
-            kind: tonal;
-            enabled: root.counted && root.sweep.order-price != "";
+            text: !root.counted || root.sweep.order-price == "" ? @tr("Check the order")
+                : root.buying ? @tr("Order: buy {} GRIN at {} {}", root.sweep.order-qty, root.sweep.order-price, root.quote.asset)
+                : @tr("Order: sell {} GRIN at {} {}", root.sweep.order-qty, root.sweep.order-price, root.quote.asset);
+            wrap-label: true;
+            kind: primary;
+            enabled: root.counted && root.sweep.order-price != "" && Marketplace.ask-waiting == "";
             clicked => { root.ordered(root.sweep.order-price, root.sweep.order-qty); }
         }
+        if !Marketplace.signed-in: calc-signed-out := MarketText { text: @tr("Sign in to the exchange to turn this into an order."); font-size: 13px; }
+        MarketText { text: root.kept.own ? @tr("If fully filled, before exchange fees.") : @tr("By the order book as it stands now, before exchange fees."); color: Theme.muted; font-size: 12px; }
     }
 }
 
@@ -1684,6 +1805,13 @@ export component ExchangeSheet inherits Sheet {
         root.part = 0;
         if !root.wide { root.rewind-body(); }
     }
+    // The host checks the order and shows it to be confirmed; nothing goes to
+    // the exchange. While another request is on its way this one waits for it.
+    function review() {
+        if !Marketplace.can-trade || Marketplace.placed-state == "unknown" { return; }
+        Marketplace.exchange-action("order_prepare", Marketplace.chosen.market + ":" + (root.buying ? "buy" : "sell"),
+            root.buying ? root.buy-price : root.sell-price, root.buying ? root.buy-quantity : root.sell-quantity);
+    }
     function clear-ticket() {
         root.buy-price = "";
         root.buy-quantity = "";
@@ -1789,7 +1917,11 @@ export component ExchangeSheet inherits Sheet {
                 kept <=> root.calculator;
                 // one side for the page: the order and its count never disagree
                 buying <=> root.buying;
-                ordered(price, quantity) => { root.fill(root.buying, price, quantity); }
+                ordered(price, quantity) => {
+                    root.fill(root.buying, price, quantity);
+                    root.rewind-body();
+                    root.review();
+                }
             }
         }
         if root.wide || root.part == 0: VerticalLayout {
@@ -1811,8 +1943,8 @@ export component ExchangeSheet inherits Sheet {
                             SideTab { text: @tr("Sell {}", "GRIN"); tint: Deal.sell; selected: !root.buying; clicked => { root.buying = false; } }
                         }
                     }
-                    if !root.reviewing && root.buying: OrderForm { buy: true; price <=> root.buy-price; quantity <=> root.buy-quantity; }
-                    if !root.reviewing && !root.buying: OrderForm { price <=> root.sell-price; quantity <=> root.sell-quantity; }
+                    if !root.reviewing && root.buying: OrderForm { buy: true; price <=> root.buy-price; quantity <=> root.buy-quantity; review => { root.review(); } }
+                    if !root.reviewing && !root.buying: OrderForm { price <=> root.sell-price; quantity <=> root.sell-quantity; review => { root.review(); } }
                     OrderNotes {}
                 }
             }

@@ -1,7 +1,7 @@
 use crate::http::{valid_token, Failure, Reply};
 use fly_paycore_exchange_pipe::{
     order_id, simple_id, Amount, Asset, Availability, Level, LimitOrder, Market, OpenOrder,
-    OwnTrade, Placed, PriceStatus, PublicTrade, Reserves, Secret, Side, WithdrawalOffer,
+    OwnTrade, Placed, PriceStatus, PublicTrade, Reserves, Secret, Side, WithdrawalOffer, WithdrawalRow, WithdrawalStatus,
 };
 use serde_json::Value;
 use serde::{
@@ -15,6 +15,7 @@ const SECONDS_IN_DAY: u64 = 86_400;
 const CLOCK_SKEW: u64 = 300;
 const MAX_LIST: usize = 1_000;
 const SHOWN_TRADES: usize = 40;
+const SHOWN_WITHDRAWALS: usize = 100;
 
 pub fn parse<T: DeserializeOwned>(reply: &Reply) -> Result<T, Failure> {
     serde_json::from_slice(&reply.body).map_err(|_| Failure::InvalidResponse)
@@ -523,6 +524,59 @@ pub fn submitted(reply: &Reply, fee: Amount, receive: Amount) -> Result<Submitte
         return Err(Failure::InvalidResponse);
     }
     Ok(value)
+}
+
+#[derive(Deserialize)]
+struct WithdrawalList {
+    withdrawals: Vec<ListedWithdrawal>,
+}
+
+#[derive(Deserialize)]
+struct ListedWithdrawal {
+    id: u64,
+    asset: String,
+    amount: Amount,
+    #[serde(default)]
+    address: Option<String>,
+    status: String,
+}
+
+/// An address of a Grin wallet: bech32 of 32 bytes. The host checks its
+/// checksum before the owner sees it.
+pub fn grin_address(text: &str) -> bool {
+    text.len() == 63 && text.starts_with("grin1")
+        && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+/// The GRIN withdrawals of the account, newest first, and the highest number
+/// among all of them.
+pub fn withdrawals(reply: &Reply) -> Result<(Vec<WithdrawalRow>, u64), Failure> {
+    let WithdrawalList { withdrawals } = parse(reply)?;
+    let mut seen = BTreeSet::new();
+    if withdrawals.len() > MAX_LIST || withdrawals.iter().any(|row| row.id == 0 || !seen.insert(row.id)) {
+        return Err(Failure::InvalidResponse);
+    }
+    let last = seen.last().copied().unwrap_or_default();
+    let mut rows: Vec<_> = withdrawals.into_iter().filter(|row| row.asset == "GRIN").map(|row| {
+        let address = row.address.unwrap_or_default().trim().to_ascii_lowercase();
+        (row.id, row.amount, address, row.status)
+    }).map(|(id, amount, address, status)| WithdrawalRow {
+        id,
+        amount,
+        by_hand: address.starts_with("slatepack:"),
+        address: Some(address).filter(|address| grin_address(address)).unwrap_or_default(),
+        status: match status.as_str() {
+            "requested" => WithdrawalStatus::Requested,
+            "sending" => WithdrawalStatus::Sending,
+            "sent" => WithdrawalStatus::Sent,
+            "failed" => WithdrawalStatus::Failed,
+            "needs_review" => WithdrawalStatus::NeedsReview,
+            _ => WithdrawalStatus::Other,
+        },
+    }).collect();
+    rows.sort_unstable_by_key(|row| std::cmp::Reverse(row.id));
+    rows.truncate(SHOWN_WITHDRAWALS);
+    Ok((rows, last))
 }
 
 #[derive(Deserialize)]

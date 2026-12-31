@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch, TorDraftView, TorWithdrawalRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -173,6 +173,8 @@ shared_fields!(Exchange {
     can_trade: bool => get_can_trade, set_can_trade;
     orders_known: bool => get_orders_known, set_orders_known;
     orders: ModelRc<OpenOrderRow> => get_orders, set_orders;
+    tor_withdrawals: ModelRc<TorWithdrawalRow> => get_tor_withdrawals, set_tor_withdrawals;
+    tor_draft: TorDraftView => get_tor_draft, set_tor_draft;
     own_trades_known: bool => get_own_trades_known, set_own_trades_known;
     own_trades: ModelRc<OwnTradeRow> => get_own_trades, set_own_trades;
     exchange_requesting: bool => get_exchange_requesting, set_exchange_requesting;
@@ -211,6 +213,8 @@ shared_fields!(Review {
     can_snapshot: bool => get_can_snapshot, set_can_snapshot;
     can_market: bool => get_can_market, set_can_market;
     exchange_retry: SharedString => get_exchange_retry, set_exchange_retry;
+    ask_waiting: SharedString => get_ask_waiting, set_ask_waiting;
+    tor_error: SharedString => get_tor_error, set_tor_error;
     exchange_review: ModelRc<ExchangeLine> => get_exchange_review, set_exchange_review;
 });
 

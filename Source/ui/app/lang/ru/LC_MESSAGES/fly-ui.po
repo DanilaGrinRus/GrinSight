@@ -2927,9 +2927,6 @@ msgstr "Пополнить всё"
 msgid "Withdraw all"
 msgstr "Вывести всё"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "Биржа сейчас не может принять запрос. Кошелёк отправит его при первой возможности, затем вы его подтвердите."
-
 msgid "Cancel the request"
 msgstr "Отменить запрос"
 
@@ -6776,9 +6773,6 @@ msgstr "Не нужно"
 msgid "Open the wallet first: the update is downloaded over its connection."
 msgstr "Сначала войдите в кошелёк: обновление скачивается через его соединение."
 
-msgid "Put into the order"
-msgstr "В заявку"
-
 msgid "By the order book"
 msgstr "По стакану"
 
@@ -6847,3 +6841,135 @@ msgstr "Хотите записать слова?"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "Они вернут деньги, если это устройство потеряется или сломается. Пока слова не записаны, кошелёк не принимает деньги."
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "Кошелёк заканчивает другой запрос к бирже. Это секунды."
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "Ваш запрос уйдёт сам, затем вы его подтвердите."
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "В заявку: купить {} GRIN по {} {}"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "В заявку: продать {} GRIN по {} {}"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "Войдите на биржу, чтобы сделать из этого заявку."
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "Это не полный адрес grin1. Проверьте его."
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "Адрес этого кошелька ещё недоступен через Tor. Подождите или выведите обычным способом."
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "Сначала запишите слова: до этого кошелёк не принимает деньги."
+
+msgid "The same withdrawal is already on its way."
+msgstr "Такой же вывод уже в пути."
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "Четыре вывода уже в пути. Дождитесь окончания одного из них."
+
+msgid "Large sum or another address"
+msgstr "Крупная сумма или другой адрес"
+
+msgid "Withdrawal over Tor"
+msgstr "Вывод через Tor"
+
+msgid "To this wallet"
+msgstr "В этот кошелёк"
+
+msgid "To another address"
+msgstr "На другой адрес"
+
+msgid "Address of the other wallet"
+msgstr "Адрес другого кошелька"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "Другой кошелёк должен быть в сети, когда биржа будет отправлять."
+
+msgid "Check the terms"
+msgstr "Узнать условия"
+
+msgid "Check the withdrawal"
+msgstr "Проверьте вывод"
+
+msgid "Will arrive"
+msgstr "Придёт"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "Кошелёк сам примет ровно эту сумму. Вывод нельзя отменить."
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "Вывод нельзя отменить. Сверьте адрес с тем, который вам дали."
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "Биржа приняла вывод и отправит его; крупную сумму — после согласия оператора."
+
+msgid "The exchange is sending it."
+msgstr "Биржа отправляет."
+
+msgid "The exchange sent it."
+msgstr "Биржа отправила."
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "Не отправлено. Деньги вернулись на баланс биржи."
+
+msgid "The exchange is checking it by hand."
+msgstr "Биржа проверяет вывод вручную."
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "У биржи нет такого вывода: он не был заказан."
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "Биржа ещё не ответила. Кошелёк ищет этот вывод и повторно заказывать не будет."
+
+msgid "This wallet has answered the payment."
+msgstr "Этот кошелёк ответил на платёж."
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "Не закрывайте и не запирайте этот кошелёк, пока деньги не придут: крупную сумму биржа может отправить через несколько часов."
+
+msgid "Do not close or lock this wallet."
+msgstr "Не закрывайте и не запирайте этот кошелёк."
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "Кошелёк ещё не проверил цепь до конца или заперт. Подождите и попробуйте снова."
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "Биржа не приняла код 2FA: он неверный или уже использован. Вывод не заказан."
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "Биржа отказала. Вывод не заказан: проверьте баланс на бирже или подготовьте вывод заново."
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "Запрос не отправлен. Вывод не заказан."
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "Биржа не сообщила условия. Вывод не заказан."
+
+msgid "Ordered from another account of the exchange."
+msgstr "Заказан с другого аккаунта биржи."
+
+msgid "Remove from the list"
+msgstr "Убрать из списка"
+
+msgid "Stop following…"
+msgstr "Больше не следить…"
+
+msgid "Stop following this withdrawal?"
+msgstr "Больше не следить за этим выводом?"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "Сначала откройте OrkoSwap и посмотрите там свои выводы."
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "На бирже ничего не отменяется. Если она отправит деньги позже, кошелёк сначала спросит вас."
+
+msgid "I have checked, stop following"
+msgstr "Я проверил, больше не следить"
+
+msgid "This is less than the exchange lets out."
+msgstr "Это меньше, чем биржа разрешает вывести."

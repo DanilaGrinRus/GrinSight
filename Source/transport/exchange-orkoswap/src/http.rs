@@ -98,6 +98,13 @@ pub enum AccountCall<'a> {
         finish_key: &'a Secret,
         slatepack: &'a Secret,
     },
+    TorWithdrawal {
+        token: &'a Secret,
+        amount: Amount,
+        receive: Amount,
+        address: &'a str,
+        totp: &'a Secret,
+    },
     Withdrawals {
         token: &'a Secret,
     },
@@ -367,6 +374,10 @@ pub async fn account_request_to(
             )
             .await
         }
+        AccountCall::TorWithdrawal { token, amount, receive, address, totp } => {
+            // a plain refusal means that no withdrawal was made
+            post(stream, host, "/withdrawals", token, &TorWithdrawal { asset: "GRIN", amount, receive, address, totp }, true).await
+        }
         AccountCall::Withdrawals { token } => {
             request_wire(stream, host, "GET", "/withdrawals", Some(token), None, false).await
         }
@@ -384,6 +395,15 @@ struct Slatepack<'a> {
 #[derive(Serialize)]
 struct Withdrawal<'a> {
     amount: Amount,
+    totp: &'a Secret,
+}
+
+#[derive(Serialize)]
+struct TorWithdrawal<'a> {
+    asset: &'static str,
+    amount: Amount,
+    receive: Amount,
+    address: &'a str,
     totp: &'a Secret,
 }
 

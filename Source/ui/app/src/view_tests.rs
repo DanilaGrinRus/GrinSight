@@ -769,6 +769,7 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
     crate::package01_tests::own_process!("view_tests::a_row_of_the_book_fills_the_order");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     app.set_live(true);
     app.set_page(1);
     app.show()?;
@@ -776,9 +777,9 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
     let seen = Rc::new(std::cell::RefCell::new((String::new(), String::new())));
     let form = seen.clone();
     market.on_order_total(move |price, quantity, _| { form.replace((price.into(), quantity.into())); "1".into() });
-    let sent = Rc::new(Cell::new(false));
+    let sent = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     let asked = sent.clone();
-    market.on_exchange_action(move |_, _, _, _| asked.set(true));
+    market.on_exchange_action(move |a, b, c, d| asked.borrow_mut().push(format!("{a} {b} {c} {d}")));
     let level = |price: &str, qty: &str| crate::ui::BookLevel { price: "shown".into(), qty: "cut".into(), order_price: price.into(), order_qty: qty.into(), sum: "1".into(), share: 500 };
     market.set_exchange_available(true);
     market.set_exchange_enabled(true);
@@ -834,7 +835,10 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
         window.set_size(slint::PhysicalSize::new(1280, 1600));
         crate::set_language(&app, "en");
     }
+    assert!(sent.borrow().is_empty(), "a row of the book only fills the form");
+    // one press from the count to the order's review
     press("ExchangeCalculator::calc-order", 0)?;
+    assert_eq!(*sent.borrow(), ["order_prepare GRIN-USDT:buy 0.95 24.562234531"]);
     // 14.814046 at 0.0499 cost 0.7392208954; the other 9.2607791046 buy at 0.95
     filled("0.95", "24.562234531");
     press("ExchangeCalculator::calc-sell", 0)?;
@@ -860,7 +864,12 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
         }
         crate::set_language(&app, "en");
     }
-    assert!(!sent.get(), "a press only fills the form");
+    // an exchange that takes no orders is asked nothing
+    app.global::<crate::ui::Device>().set_phone(false);
+    window.set_size(slint::PhysicalSize::new(1280, 1600));
+    market.set_can_trade(false);
+    press("ExchangeCalculator::calc-order", 0)?;
+    assert_eq!(sent.borrow().len(), 1);
     app.hide()?;
     Ok(())
 }

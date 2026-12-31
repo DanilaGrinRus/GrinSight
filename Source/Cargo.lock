@@ -3942,32 +3942,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "fly-ui-part-activityjournal"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bookrow",
- "fly-ui-part-rowkeys",
- "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
 name = "fly-ui-part-addressline"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bear"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
  "slint",
 ]
 
@@ -3976,31 +3955,9 @@ name = "fly-ui-part-bearbridges"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-rowkeys",
+ "fly-ui-part-pathline",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bearhead"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bearlog"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-conversationcard",
- "fly-ui-part-requisitescard",
- "fly-ui-part-togglechip",
- "fly-ui-part-walletactions",
  "slint",
 ]
 
@@ -4009,52 +3966,45 @@ name = "fly-ui-part-bearpeers"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-boardcompose"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-listingcard",
- "fly-ui-part-placepicker",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-boardpanel"
+name = "fly-ui-part-bearrelays"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-boardsettings",
- "fly-ui-part-filterchoice",
- "fly-ui-part-filterline",
- "fly-ui-part-listingcard",
- "fly-ui-part-minetabs",
- "fly-ui-part-placepicker",
- "fly-ui-part-rendererchoice",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
+ "fly-ui-part-bearbridges",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-snowscene",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-boardsettings"
+name = "fly-ui-part-boardfeed"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-placepicker",
- "fly-ui-part-rendererchoice",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
+ "fly-ui-part-pathline",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-boardlistingsheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-boardfeed",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-textbox",
  "slint",
 ]
 
@@ -4063,55 +4013,8 @@ name = "fly-ui-part-boardthread"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-placepicker",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bookrow"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bookscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-boxscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bearhead",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-bridgescene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-cell"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
  "slint",
 ]
 
@@ -4120,56 +4023,20 @@ name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-chatpage"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-chatbox",
- "fly-ui-part-conversationcard",
- "fly-ui-part-placepicker",
- "fly-ui-part-requisitescard",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "fly-ui-part-walletactions",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-commandpanel"
+name = "fly-ui-part-connectionchecksheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-chatbox",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-placepicker",
- "fly-ui-part-togglechip",
- "fly-ui-part-torscene",
- "fly-ui-part-walletactions",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-commandsguide"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
+ "fly-ui-part-contactscard",
+ "fly-ui-part-linkcard",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-communicationtabs"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-textbox",
  "slint",
 ]
 
@@ -4179,7 +4046,19 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactcheckv2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-bearrelays",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4189,9 +4068,34 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
- "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactpreviewv2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-requisitescard",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-contactscard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-pathline",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4202,7 +4106,6 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-chatbox",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4211,32 +4114,10 @@ name = "fly-ui-part-contactssheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-placepicker",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-conversationcard"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-chatbox",
- "fly-ui-part-placepicker",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-copyreminder"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4246,60 +4127,29 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearbridges",
- "fly-ui-part-bearlog",
  "fly-ui-part-bearpeers",
- "fly-ui-part-boardpanel",
- "fly-ui-part-bookrow",
+ "fly-ui-part-bearrelays",
  "fly-ui-part-chatbox",
- "fly-ui-part-commandpanel",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-conversationcard",
- "fly-ui-part-copyreminder",
+ "fly-ui-part-contactscard",
+ "fly-ui-part-gszkrpanel",
+ "fly-ui-part-linkcard",
+ "fly-ui-part-mailentry",
  "fly-ui-part-peoplepage",
- "fly-ui-part-placepicker",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-requisitescard",
- "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
- "fly-ui-part-syncscene",
- "fly-ui-part-togglechip",
- "fly-ui-part-torquestion",
- "fly-ui-part-walletactions",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-depositaddresssheet"
+name = "fly-ui-part-exchangeexplanationsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-addressline",
- "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-disguisescene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-exchangepanel"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-boardpanel",
- "fly-ui-part-contactcardface",
  "fly-ui-part-fundingsteps",
- "fly-ui-part-placepicker",
+ "fly-ui-part-mailentry",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "fly-ui-part-trustchip",
  "slint",
 ]
 
@@ -4309,72 +4159,9 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-fundingsteps",
- "fly-ui-part-placepicker",
+ "fly-ui-part-ordernotes",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-filterchoice"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-filterline"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-fishingscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-fleece"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bearhead",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-flockscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-fleece",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-fundingsheet"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-addressline",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-fundingsteps",
- "fly-ui-part-rendererchoice",
- "fly-ui-part-sheetheader",
- "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4383,7 +4170,7 @@ name = "fly-ui-part-fundingsteps"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-togglechip",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4394,55 +4181,42 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-groupssheet"
+name = "fly-ui-part-gszkrpanel"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-fundingsteps",
- "fly-ui-part-placepicker",
- "fly-ui-part-planescene",
- "fly-ui-part-rowkeys",
- "fly-ui-part-sendscene",
+ "fly-ui-part-bearrelays",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
- "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-hiddenauthors"
+name = "fly-ui-part-keysheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-linkcard",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "fly-ui-part-walletactions",
- "fly-ui-part-walletguide",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-idlelockchoice"
+name = "fly-ui-part-linkcard"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-listingcard"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4451,12 +4225,21 @@ name = "fly-ui-part-login"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-perchedbear",
- "fly-ui-part-placepicker",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
+ "fly-ui-part-onboardingwindow",
+ "fly-ui-part-pathline",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-mailentry"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4465,9 +4248,11 @@ name = "fly-ui-part-meetsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-bearrelays",
+ "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "fly-ui-part-way-root-1-2",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-textbox",
  "slint",
 ]
 
@@ -4478,25 +4263,6 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-minetabs"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-newcomercard"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4505,49 +4271,40 @@ name = "fly-ui-part-onboardingwindow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-login",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-onionscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-outputssheet"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-listingcard",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
+ "fly-ui-part-snowscene",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-paper"
+name = "fly-ui-part-ordernotes"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-togglechip",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-peakscene"
+name = "fly-ui-part-outputscansheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
+ "fly-ui-part-addressline",
+ "fly-ui-part-contactcardface",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-pathline"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4556,88 +4313,29 @@ name = "fly-ui-part-peoplepage"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bookrow",
  "fly-ui-part-chatbox",
- "fly-ui-part-newcomercard",
- "fly-ui-part-togglechip",
- "fly-ui-part-trustchip",
+ "fly-ui-part-mailentry",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-perchedbear"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-placepicker"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-cell",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-planescene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-paper",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-puzzlescene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-relayscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-releasesheet"
+name = "fly-ui-part-profiletransfersheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
- "fly-ui-part-contactcardface",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-renamewalletsheet"
+name = "fly-ui-part-releasemenu"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bookrow",
- "fly-ui-part-requisitescard",
  "fly-ui-part-sheetheader",
- "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4646,9 +4344,8 @@ name = "fly-ui-part-rendererchoice"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
+ "fly-ui-part-pathline",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4658,41 +4355,46 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
- "fly-ui-part-cell",
+ "fly-ui-part-boardfeed",
+ "fly-ui-part-linkcard",
+ "fly-ui-part-pathline",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-restorepage"
+name = "fly-ui-part-routeconfirmation"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-mailentry",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-securitysheet"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-keysheet",
+ "fly-ui-part-rendererchoice",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-sendcontactpicker"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-keysheet",
+ "fly-ui-part-pathline",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
- "fly-ui-part-torscene",
- "fly-ui-part-walletactions",
- "fly-ui-part-walletguide",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-rowkeys"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-sendscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-planescene",
  "slint",
 ]
 
@@ -4701,12 +4403,9 @@ name = "fly-ui-part-settingssheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-communicationtabs",
- "fly-ui-part-idlelockchoice",
+ "fly-ui-part-pathline",
  "fly-ui-part-rendererchoice",
- "fly-ui-part-rowkeys",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4715,8 +4414,6 @@ name = "fly-ui-part-sheetheader"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-cell",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4725,24 +4422,7 @@ name = "fly-ui-part-snowscene"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-syncscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-bookscene",
- "fly-ui-part-paper",
- "fly-ui-part-peakscene",
- "fly-ui-part-planescene",
- "fly-ui-part-puzzlescene",
- "fly-ui-part-torchscene",
- "fly-ui-part-wallscene",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4752,104 +4432,27 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-togglechip"
+name = "fly-ui-part-torsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-cell",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-torchscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-torquestion"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-torscene"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-bear",
- "fly-ui-part-bearhead",
- "fly-ui-part-boxscene",
- "fly-ui-part-bridgescene",
- "fly-ui-part-disguisescene",
- "fly-ui-part-fishingscene",
- "fly-ui-part-flockscene",
- "fly-ui-part-onionscene",
- "fly-ui-part-relayscene",
- "fly-ui-part-snowscene",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-trustchip"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-walletactions"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-cell",
- "fly-ui-part-placepicker",
- "fly-ui-part-syncscene",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-walletguide"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-rendererchoice",
- "fly-ui-part-rowkeys",
+ "fly-ui-part-fundingsteps",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
+ "fly-ui-part-textbox",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-wallscene"
+name = "fly-ui-part-walletnamebutton"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bear",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-way-root-1-2"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-togglechip",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4861,7 +4464,6 @@ dependencies = [
  "fly-ui-part-addressline",
  "fly-ui-part-contactcardface",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4870,29 +4472,8 @@ name = "fly-ui-part-welcomesheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-rowkeys",
- "fly-ui-part-togglechip",
- "fly-ui-part-walletactions",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-wordsfirstsheet"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
+ "fly-ui-part-linkcard",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-wordsquestion"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
  "slint",
 ]
 
@@ -4909,9 +4490,9 @@ name = "fly-ui-window-addressbookwindow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-placepicker",
- "fly-ui-part-togglechip",
- "fly-ui-part-wayssheet",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-torsheet",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4920,51 +4501,45 @@ name = "fly-ui-window-app"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-activityjournal",
  "fly-ui-part-bearpeers",
- "fly-ui-part-boardcompose",
+ "fly-ui-part-bearrelays",
+ "fly-ui-part-boardlistingsheet",
  "fly-ui-part-boardthread",
  "fly-ui-part-chatbox",
- "fly-ui-part-chatpage",
- "fly-ui-part-commandpanel",
- "fly-ui-part-commandsguide",
- "fly-ui-part-communicationtabs",
+ "fly-ui-part-connectionchecksheet",
  "fly-ui-part-contactcardface",
+ "fly-ui-part-contactcheckv2",
  "fly-ui-part-contactmovev2",
+ "fly-ui-part-contactpreviewv2",
  "fly-ui-part-contactsheet",
  "fly-ui-part-contactssheet",
- "fly-ui-part-conversationcard",
  "fly-ui-part-dashboard",
- "fly-ui-part-depositaddresssheet",
- "fly-ui-part-exchangepanel",
+ "fly-ui-part-exchangeexplanationsheet",
  "fly-ui-part-exchangesheet",
- "fly-ui-part-fundingsheet",
  "fly-ui-part-fundingsteps",
  "fly-ui-part-glauxsheet",
- "fly-ui-part-groupssheet",
- "fly-ui-part-hiddenauthors",
+ "fly-ui-part-keysheet",
+ "fly-ui-part-linkcard",
  "fly-ui-part-login",
  "fly-ui-part-meetsheet",
  "fly-ui-part-minersheet",
  "fly-ui-part-onboardingwindow",
- "fly-ui-part-outputssheet",
- "fly-ui-part-placepicker",
- "fly-ui-part-releasesheet",
- "fly-ui-part-renamewalletsheet",
+ "fly-ui-part-outputscansheet",
+ "fly-ui-part-pathline",
+ "fly-ui-part-profiletransfersheet",
+ "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
- "fly-ui-part-requisitescard",
- "fly-ui-part-restorepage",
- "fly-ui-part-rowkeys",
+ "fly-ui-part-routeconfirmation",
+ "fly-ui-part-securitysheet",
+ "fly-ui-part-sendcontactpicker",
  "fly-ui-part-settingssheet",
  "fly-ui-part-sheetheader",
+ "fly-ui-part-snowscene",
  "fly-ui-part-textbox",
- "fly-ui-part-togglechip",
- "fly-ui-part-walletactions",
- "fly-ui-part-walletguide",
+ "fly-ui-part-torsheet",
+ "fly-ui-part-walletnamebutton",
  "fly-ui-part-wayssheet",
  "fly-ui-part-welcomesheet",
- "fly-ui-part-wordsfirstsheet",
- "fly-ui-part-wordsquestion",
  "slint",
 ]
 
@@ -4974,10 +4549,11 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-chatbox",
- "fly-ui-part-chatpage",
- "fly-ui-part-renamewalletsheet",
- "fly-ui-part-togglechip",
- "fly-ui-part-wayssheet",
+ "fly-ui-part-contactcheckv2",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-routeconfirmation",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-torsheet",
  "slint",
 ]
 
@@ -4986,18 +4562,16 @@ name = "fly-ui-window-modulesapart"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-boardcompose",
+ "fly-ui-part-boardlistingsheet",
  "fly-ui-part-boardthread",
- "fly-ui-part-chatpage",
- "fly-ui-part-commandsguide",
- "fly-ui-part-exchangepanel",
- "fly-ui-part-hiddenauthors",
- "fly-ui-part-outputssheet",
- "fly-ui-part-placepicker",
- "fly-ui-part-renamewalletsheet",
+ "fly-ui-part-contactpreviewv2",
+ "fly-ui-part-keysheet",
+ "fly-ui-part-meetsheet",
+ "fly-ui-part-releasemenu",
+ "fly-ui-part-routeconfirmation",
+ "fly-ui-part-securitysheet",
  "fly-ui-part-sheetheader",
- "fly-ui-part-togglechip",
- "fly-ui-part-wayssheet",
+ "fly-ui-part-torsheet",
  "slint",
 ]
 

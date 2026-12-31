@@ -11,6 +11,10 @@ const NANOGRIN: u64 = 1_000_000_000;
 pub(super) trait Wallet {
     fn call(&mut self, request: &str) -> String;
     fn through(&mut self, method: &str, params: Value) -> Result<Value, HostFail>;
+    /// Sums the exchange may pay to the wallet's address: each has a place of its own.
+    fn expect_withdrawals(&mut self, _sums: std::collections::BTreeSet<u64>) {}
+    /// Whether the chain and the owner let a payment be answered with nobody at the screen.
+    fn may_answer(&self) -> bool { false }
 }
 
 impl Wallet for HostBridge {
@@ -20,6 +24,14 @@ impl Wallet for HostBridge {
 
     fn through(&mut self, method: &str, params: Value) -> Result<Value, HostFail> {
         crate::board::through_bridge(self, method, params)
+    }
+
+    fn expect_withdrawals(&mut self, sums: std::collections::BTreeSet<u64>) {
+        self.set_onion_withdrawals(sums);
+    }
+
+    fn may_answer(&self) -> bool {
+        self.withdrawal_may_accept()
     }
 }
 

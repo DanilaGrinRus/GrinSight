@@ -6411,9 +6411,6 @@ msgstr "Depositar todo"
 msgid "Withdraw all"
 msgstr "Retirar todo"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "El mercado no puede aceptarla ahora. El monedero enviará la solicitud en cuanto pueda, y luego tú la confirmas."
-
 msgid "Cancel the request"
 msgstr "Cancelar la solicitud"
 
@@ -13061,9 +13058,6 @@ msgstr "La cartera no envía este pago por sí sola. Su dinero vuelve a estar li
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Pulse otra vez para enviarlo. Si el destinatario ya tiene este dinero, por este pago o por otro, lo recibirá dos veces."
 
-msgid "Put into the order"
-msgstr "Pasar a la orden"
-
 msgid "By the order book"
 msgstr "Según el libro"
 
@@ -13176,3 +13170,135 @@ msgstr "¿Quiere anotar las palabras?"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "Le devuelven su dinero si este dispositivo se pierde o se rompe. Hasta que las anote, el monedero no acepta dinero."
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "El monedero está terminando otra solicitud al exchange. Tarda segundos."
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "Su solicitud saldrá sola y después usted la confirma."
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "Orden: comprar {} GRIN a {} {}"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "Orden: vender {} GRIN a {} {}"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "Inicie sesión en el exchange para convertir esto en una orden."
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "No es una dirección grin1 completa. Revísela."
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "La dirección de este monedero aún no es accesible por Tor. Espere o retire de la forma habitual."
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "Primero anote las palabras: hasta entonces el monedero no acepta dinero."
+
+msgid "The same withdrawal is already on its way."
+msgstr "El mismo retiro ya está en camino."
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "Ya hay cuatro retiros en camino. Espere a que termine uno."
+
+msgid "Large sum or another address"
+msgstr "Suma grande u otra dirección"
+
+msgid "Withdrawal over Tor"
+msgstr "Retiro por Tor"
+
+msgid "To this wallet"
+msgstr "A este monedero"
+
+msgid "To another address"
+msgstr "A otra dirección"
+
+msgid "Address of the other wallet"
+msgstr "Dirección del otro monedero"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "El otro monedero debe estar en línea cuando el exchange envíe."
+
+msgid "Check the terms"
+msgstr "Ver las condiciones"
+
+msgid "Check the withdrawal"
+msgstr "Revise el retiro"
+
+msgid "Will arrive"
+msgstr "Llegará"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "El monedero aceptará exactamente esta suma por sí solo. Un retiro no se puede deshacer."
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "Un retiro no se puede deshacer. Compare la dirección con la que le dieron."
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "El exchange lo aceptó y lo enviará; una suma grande, tras el visto bueno de su operador."
+
+msgid "The exchange is sending it."
+msgstr "El exchange lo está enviando."
+
+msgid "The exchange sent it."
+msgstr "El exchange lo envió."
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "No se envió. El dinero volvió al exchange."
+
+msgid "The exchange is checking it by hand."
+msgstr "El exchange lo está revisando a mano."
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "El exchange no tiene ese retiro: no se solicitó."
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "El exchange aún no responde. El monedero lo está buscando y no volverá a solicitarlo."
+
+msgid "This wallet has answered the payment."
+msgstr "Este monedero ha respondido al pago."
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "No cierre ni bloquee este monedero hasta que llegue el dinero: una suma grande puede enviarse horas después."
+
+msgid "Do not close or lock this wallet."
+msgstr "No cierre ni bloquee este monedero."
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "El monedero aún no ha comprobado la cadena hasta el final o está bloqueado. Espere e inténtelo de nuevo."
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "El exchange no aceptó el código 2FA: era incorrecto o ya se usó. No se solicitó nada."
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "El exchange lo rechazó. No se solicitó nada: revise allí su saldo o prepárelo de nuevo."
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "La solicitud no se envió. No se solicitó nada."
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "El exchange no indicó sus condiciones. No se solicitó nada."
+
+msgid "Ordered from another account of the exchange."
+msgstr "Solicitado desde otra cuenta del exchange."
+
+msgid "Remove from the list"
+msgstr "Quitar de la lista"
+
+msgid "Stop following…"
+msgstr "Dejar de seguir…"
+
+msgid "Stop following this withdrawal?"
+msgstr "¿Dejar de seguir este retiro?"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "Primero abra OrkoSwap y revise allí sus retiros."
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "En el exchange no se cancela nada. Si envía el dinero más tarde, este monedero le preguntará antes de aceptarlo."
+
+msgid "I have checked, stop following"
+msgstr "Lo he comprobado, dejar de seguir"
+
+msgid "This is less than the exchange lets out."
+msgstr "Es menos de lo que el exchange permite retirar."

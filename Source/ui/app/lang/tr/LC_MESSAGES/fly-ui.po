@@ -6411,9 +6411,6 @@ msgstr "Tümünü yatır"
 msgid "Withdraw all"
 msgstr "Tümünü çek"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "Borsa şu anda isteği alamıyor. Cüzdan, isteği mümkün olur olmaz gönderir, sonra siz onaylarsınız."
-
 msgid "Cancel the request"
 msgstr "İsteği iptal et"
 
@@ -13061,9 +13058,6 @@ msgstr "Cüzdan bu ödemeyi kendiliğinden göndermez. Ödeme başarısız olmu�
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Göndermek için bir kez daha basın. Alıcı bu parayı bu ödemeyle veya başka bir ödemeyle zaten aldıysa iki kez almış olur."
 
-msgid "Put into the order"
-msgstr "Emre aktar"
-
 msgid "By the order book"
 msgstr "Emir defterine göre"
 
@@ -13176,3 +13170,135 @@ msgstr "Kelimeleri yazmak ister misiniz?"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "Bu cihaz kaybolur veya bozulursa paranızı onlar geri getirir. Yazılana kadar cüzdan para kabul etmez."
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "Cüzdan borsaya giden başka bir isteği bitiriyor. Birkaç saniye sürer."
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "İsteğiniz kendiliğinden gider, sonra onaylarsınız."
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "Emir: {} GRIN al, fiyat {} {}"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "Emir: {} GRIN sat, fiyat {} {}"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "Bunu emre dönüştürmek için borsada oturum açın."
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "Bu tam bir grin1 adresi değil. Kontrol edin."
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "Bu cüzdanın adresine Tor üzerinden henüz ulaşılamıyor. Bekleyin ya da her zamanki yolla çekin."
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "Önce kelimeleri yazın: o zamana kadar cüzdan para kabul etmez."
+
+msgid "The same withdrawal is already on its way."
+msgstr "Aynı çekim zaten yolda."
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "Dört çekim zaten yolda. Birinin bitmesini bekleyin."
+
+msgid "Large sum or another address"
+msgstr "Büyük tutar veya başka adres"
+
+msgid "Withdrawal over Tor"
+msgstr "Tor ile çekim"
+
+msgid "To this wallet"
+msgstr "Bu cüzdana"
+
+msgid "To another address"
+msgstr "Başka bir adrese"
+
+msgid "Address of the other wallet"
+msgstr "Diğer cüzdanın adresi"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "Borsa gönderirken diğer cüzdan çevrimiçi olmalı."
+
+msgid "Check the terms"
+msgstr "Koşulları gör"
+
+msgid "Check the withdrawal"
+msgstr "Çekimi kontrol edin"
+
+msgid "Will arrive"
+msgstr "Ulaşacak"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "Cüzdan tam olarak bu tutarı kendisi kabul eder. Çekim geri alınamaz."
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "Çekim geri alınamaz. Adresi size verilenle karşılaştırın."
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "Borsa kabul etti ve gönderecek; büyük tutarı operatör onayından sonra."
+
+msgid "The exchange is sending it."
+msgstr "Borsa gönderiyor."
+
+msgid "The exchange sent it."
+msgstr "Borsa gönderdi."
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "Gönderilmedi. Para borsaya geri döndü."
+
+msgid "The exchange is checking it by hand."
+msgstr "Borsa elle kontrol ediyor."
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "Borsada böyle bir çekim yok: istenmemiş."
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "Borsadan henüz yanıt yok. Cüzdan onu arıyor ve yeniden istemeyecek."
+
+msgid "This wallet has answered the payment."
+msgstr "Bu cüzdan ödemeyi yanıtladı."
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "Para gelene kadar bu cüzdanı kapatmayın ve kilitlemeyin: borsa büyük bir tutarı saatler sonra gönderebilir."
+
+msgid "Do not close or lock this wallet."
+msgstr "Bu cüzdanı kapatmayın ve kilitlemeyin."
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "Cüzdan zinciri henüz sonuna kadar denetlemedi ya da kilitli. Bekleyip yeniden deneyin."
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "Borsa 2FA kodunu kabul etmedi: yanlıştı ya da zaten kullanılmıştı. Hiçbir şey istenmedi."
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "Borsa reddetti. Hiçbir şey istenmedi: oradaki bakiyenize bakın ya da yeniden hazırlayın."
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "İstek gönderilmedi. Hiçbir şey istenmedi."
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "Borsa koşullarını bildirmedi. Hiçbir şey istenmedi."
+
+msgid "Ordered from another account of the exchange."
+msgstr "Borsanın başka bir hesabından istendi."
+
+msgid "Remove from the list"
+msgstr "Listeden kaldır"
+
+msgid "Stop following…"
+msgstr "İzlemeyi bırak…"
+
+msgid "Stop following this withdrawal?"
+msgstr "Bu çekimi izlemeyi bırakmak istiyor musunuz?"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "Önce OrkoSwap'ı açın ve oradaki çekimlerinize bakın."
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "Borsada hiçbir şey iptal edilmez. Parayı sonra gönderirse cüzdan kabul etmeden önce size sorar."
+
+msgid "I have checked, stop following"
+msgstr "Kontrol ettim, izlemeyi bırak"
+
+msgid "This is less than the exchange lets out."
+msgstr "Bu, borsanın izin verdiği en düşük çekimden az."

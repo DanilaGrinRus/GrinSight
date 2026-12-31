@@ -6411,9 +6411,6 @@ msgstr "전액 입금"
 msgid "Withdraw all"
 msgstr "전액 출금"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "거래소가 지금은 받을 수 없습니다. 지갑이 가능한 즉시 요청을 보내고, 그다음 직접 확인합니다."
-
 msgid "Cancel the request"
 msgstr "요청 취소"
 
@@ -13061,9 +13058,6 @@ msgstr "지갑은 이 결제를 자동으로 보내지 않습니다. 이전에 �
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "보내려면 한 번 더 누르세요. 받는 사람이 이 결제나 다른 결제로 이미 이 돈을 받았다면 두 번 받게 됩니다."
 
-msgid "Put into the order"
-msgstr "주문에 입력"
-
 msgid "By the order book"
 msgstr "호가창 기준"
 
@@ -13176,3 +13170,135 @@ msgstr "단어를 적어 두시겠습니까?"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "이 기기를 잃어버리거나 고장 나면 이 단어로 돈을 되찾을 수 있습니다. 적어 두기 전에는 지갑이 돈을 받지 않습니다."
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "지갑이 거래소에 보낸 다른 요청을 처리하고 있습니다. 몇 초 걸립니다."
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "요청은 자동으로 전송되며 그다음 확인하면 됩니다."
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "주문: {} GRIN을 {} {}에 구매"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "주문: {} GRIN을 {} {}에 판매"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "이것을 주문으로 만들려면 거래소에 로그인하세요."
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "완전한 grin1 주소가 아닙니다. 확인하세요."
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "이 지갑의 주소에 아직 Tor로 연결할 수 없습니다. 기다리거나 평소 방법으로 출금하세요."
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "먼저 단어를 적어 두세요. 그때까지 지갑은 돈을 받지 않습니다."
+
+msgid "The same withdrawal is already on its way."
+msgstr "같은 출금이 이미 진행 중입니다."
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "이미 출금 4건이 진행 중입니다. 하나가 끝날 때까지 기다리세요."
+
+msgid "Large sum or another address"
+msgstr "큰 금액 또는 다른 주소"
+
+msgid "Withdrawal over Tor"
+msgstr "Tor로 출금"
+
+msgid "To this wallet"
+msgstr "이 지갑으로"
+
+msgid "To another address"
+msgstr "다른 주소로"
+
+msgid "Address of the other wallet"
+msgstr "다른 지갑의 주소"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "거래소가 보낼 때 상대 지갑이 온라인이어야 합니다."
+
+msgid "Check the terms"
+msgstr "조건 확인"
+
+msgid "Check the withdrawal"
+msgstr "출금을 확인하세요"
+
+msgid "Will arrive"
+msgstr "받을 금액"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "지갑이 정확히 이 금액만 스스로 받습니다. 출금은 되돌릴 수 없습니다."
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "출금은 되돌릴 수 없습니다. 받은 주소와 비교하세요."
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "거래소가 접수했으며 보낼 예정입니다. 큰 금액은 운영자의 승인 후 보냅니다."
+
+msgid "The exchange is sending it."
+msgstr "거래소가 보내고 있습니다."
+
+msgid "The exchange sent it."
+msgstr "거래소가 보냈습니다."
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "보내지 않았습니다. 돈은 거래소로 돌아갔습니다."
+
+msgid "The exchange is checking it by hand."
+msgstr "거래소가 직접 확인하고 있습니다."
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "거래소에 이런 출금이 없습니다. 요청되지 않았습니다."
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "아직 거래소의 응답이 없습니다. 지갑이 찾고 있으며 다시 요청하지 않습니다."
+
+msgid "This wallet has answered the payment."
+msgstr "이 지갑이 지불에 응답했습니다."
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "돈이 올 때까지 이 지갑을 닫거나 잠그지 마세요. 큰 금액은 몇 시간 뒤에 보낼 수 있습니다."
+
+msgid "Do not close or lock this wallet."
+msgstr "이 지갑을 닫거나 잠그지 마세요."
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "지갑이 아직 체인을 끝까지 확인하지 않았거나 잠겨 있습니다. 기다렸다가 다시 시도하세요."
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "거래소가 2FA 코드를 받지 않았습니다. 틀렸거나 이미 사용되었습니다. 아무것도 요청되지 않았습니다."
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "거래소가 거부했습니다. 아무것도 요청되지 않았습니다. 거래소 잔액을 확인하거나 다시 준비하세요."
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "요청이 전송되지 않았습니다. 아무것도 요청되지 않았습니다."
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "거래소가 조건을 알려 주지 않았습니다. 아무것도 요청되지 않았습니다."
+
+msgid "Ordered from another account of the exchange."
+msgstr "거래소의 다른 계정에서 요청했습니다."
+
+msgid "Remove from the list"
+msgstr "목록에서 제거"
+
+msgid "Stop following…"
+msgstr "그만 추적…"
+
+msgid "Stop following this withdrawal?"
+msgstr "이 출금을 그만 추적할까요?"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "먼저 OrkoSwap을 열고 출금 내역을 확인하세요."
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "거래소에서는 아무것도 취소되지 않습니다. 나중에 돈을 보내면 지갑이 받기 전에 물어봅니다."
+
+msgid "I have checked, stop following"
+msgstr "확인했습니다, 그만 추적"
+
+msgid "This is less than the exchange lets out."
+msgstr "거래소의 최소 출금액보다 적습니다."

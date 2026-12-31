@@ -113,6 +113,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.payouts.leave == Leave::Till && self.payouts_permitted() && self.require_signing_tip().is_ok()
     }
 
+    /// The same for a withdrawal the owner ordered from an exchange: the wallet
+    /// stands at a verified tip, and the owner has not locked it.
+    pub fn withdrawal_may_accept(&self) -> bool {
+        self.payouts_permitted() && self.require_signing_tip().is_ok()
+    }
+
     /// The payments that wait for a word: the number of the request, of the
     /// payment, and its sum.
     pub fn onion_waiting(&self) -> impl Iterator<Item = (u64, [u8; 16], u64)> + '_ {
@@ -159,7 +165,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let least = least?;
         let again = self.onion.payouts.answered.contains(&summary.id);
         // a payment of the sum of an open order belongs to the till
-        let of_an_order = self.onion.expected.as_ref().is_none_or(|sums| sums.contains(&summary.amount));
+        let of_an_order = self.onion.withdrawals.contains(&summary.amount)
+            || self.onion.expected.as_ref().is_none_or(|sums| sums.contains(&summary.amount));
         if summary.amount < least || of_an_order {
             return again.then(|| refused(rpc, HANDLED));
         }

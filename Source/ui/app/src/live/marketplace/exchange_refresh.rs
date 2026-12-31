@@ -123,12 +123,19 @@ pub(super) fn refresh_exchange(app: &App, manual: bool) {
     }
 }
 
-fn next_read(app: &App, m: &Marketplace<'_>, now: u64) -> Option<(&'static str, Value)> {
+pub(super) fn next_read(app: &App, m: &Marketplace<'_>, now: u64) -> Option<(&'static str, Value)> {
     let foreground = m.get_exchange_open();
     let snapshot = || ("host.exchange.snapshot", json!({ "foreground": foreground }));
     let book = |market: &str| {
         ("host.exchange.market", json!({ "market": market, "foreground": foreground }))
     };
+
+    // The owner's own request waits for a free moment: nothing is read before
+    // it but what may be the thing it waits for, whether the exchange takes it now.
+    if !m.get_ask_waiting().is_empty() || (!m.get_tor_draft().id.is_empty() && foreground) || matches!(m.get_funding_pending().as_str(), "deposit" | "withdrawal") {
+        let due = STATE.with_borrow(|state| state.snapshot_due(now, PERIOD_SECS));
+        return (due && m.get_can_snapshot()).then(snapshot);
+    }
 
     // Only the price tile needs data when no exchange view is visible.
     if !foreground && !exchange_shown(app, m) {

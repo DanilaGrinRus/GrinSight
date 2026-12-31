@@ -55,6 +55,12 @@ final class ExchangeModel {
     private func askNext(_ session: Session) async {
         guard let status, !stale, status.phase == "ready", !status.busy, status.retry == nil else { return }
         let wallet = session.wallet
+        // The owner's own request waits for a free moment: nothing is read before
+        // it but whether the exchange takes it now.
+        if waiting == .deposit || waiting == .withdrawal {
+            if status.can("snapshot"), due("snapshot", every: 60) { try? await wallet.readMarkets() }
+            return
+        }
         if manual, status.can("snapshot"), due("snapshot", every: 6) {
             manual = false
             asked["market"] = nil
@@ -710,7 +716,8 @@ private struct FundsPart: View {
                 PasswordField(L("Fresh 2FA code"), text: $code)
                 WorkButton(L("Review withdrawal")) { await withdraw() }.disabled(out.isEmpty || code.isEmpty || waits || status.funding == "test_network")
                 if waits {
-                    Hint(L("The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."))
+                    if status.funding.isEmpty && status.retry == nil { Hint(L("The wallet is finishing another request to the exchange. It takes seconds.")) }
+                    Hint(L("Your request goes by itself, then you confirm it."))
                     Button(L("Cancel the request")) { model.drop() }
                 }
                 if model.waiting == .expired { Hint(L("The 2FA code grew too old while waiting. Enter a fresh one.")) }

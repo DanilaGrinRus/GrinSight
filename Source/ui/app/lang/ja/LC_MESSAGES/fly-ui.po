@@ -6411,9 +6411,6 @@ msgstr "すべて入金"
 msgid "Withdraw all"
 msgstr "すべて出金"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "取引所は今これを受け付けられません。ウォレットは可能になり次第リクエストを送信し、その後あなたが確認します。"
-
 msgid "Cancel the request"
 msgstr "リクエストを取り消す"
 
@@ -13061,9 +13058,6 @@ msgstr "ウォレットはこの支払いを自動では送信しません。以
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "もう一度押すと送信します。この支払いまたは別の支払いで受取人がすでにこの資金を受け取っている場合、二重に受け取ることになります。"
 
-msgid "Put into the order"
-msgstr "注文に入力"
-
 msgid "By the order book"
 msgstr "板で計算"
 
@@ -13176,3 +13170,135 @@ msgstr "単語を書き留めますか？"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "この端末をなくしたり壊れたりしても、単語があればお金を取り戻せます。書き留めるまで、ウォレットはお金を受け取りません。"
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "ウォレットは取引所への別のリクエストを処理しています。数秒かかります。"
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "リクエストは自動で送信され、その後に確認します。"
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "注文: {} GRIN を {} {} で購入"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "注文: {} GRIN を {} {} で売却"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "これを注文にするには取引所にログインしてください。"
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "完全な grin1 アドレスではありません。確認してください。"
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "このウォレットのアドレスはまだ Tor で到達できません。待つか、通常の方法で出金してください。"
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "先に単語を書き留めてください。それまでウォレットは入金を受け付けません。"
+
+msgid "The same withdrawal is already on its way."
+msgstr "同じ出金がすでに進行中です。"
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "すでに 4 件の出金が進行中です。どれかが終わるまで待ってください。"
+
+msgid "Large sum or another address"
+msgstr "大きな金額または別のアドレス"
+
+msgid "Withdrawal over Tor"
+msgstr "Tor での出金"
+
+msgid "To this wallet"
+msgstr "このウォレットへ"
+
+msgid "To another address"
+msgstr "別のアドレスへ"
+
+msgid "Address of the other wallet"
+msgstr "別のウォレットのアドレス"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "取引所が送るとき、相手のウォレットがオンラインである必要があります。"
+
+msgid "Check the terms"
+msgstr "条件を確認"
+
+msgid "Check the withdrawal"
+msgstr "出金を確認してください"
+
+msgid "Will arrive"
+msgstr "受け取る金額"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "ウォレットはこの金額だけを自動で受け取ります。出金は取り消せません。"
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "出金は取り消せません。アドレスを受け取ったものと照合してください。"
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "取引所が受け付けました。大きな金額は運営者の承認後に送られます。"
+
+msgid "The exchange is sending it."
+msgstr "取引所が送信しています。"
+
+msgid "The exchange sent it."
+msgstr "取引所が送信しました。"
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "送信されませんでした。お金は取引所に戻りました。"
+
+msgid "The exchange is checking it by hand."
+msgstr "取引所が手動で確認しています。"
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "取引所にこの出金はありません。依頼されていません。"
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "取引所からまだ応答がありません。ウォレットが探しており、再度依頼することはありません。"
+
+msgid "This wallet has answered the payment."
+msgstr "このウォレットは支払いに応答しました。"
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "入金されるまでこのウォレットを閉じたりロックしたりしないでください。大きな金額は数時間後に送られることがあります。"
+
+msgid "Do not close or lock this wallet."
+msgstr "このウォレットを閉じたりロックしたりしないでください。"
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "ウォレットはまだチェーンを最後まで確認していないか、ロックされています。待ってからもう一度試してください。"
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "取引所が 2FA コードを受け付けませんでした。間違っているか使用済みです。何も依頼されていません。"
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "取引所が拒否しました。何も依頼されていません。取引所の残高を確認するか、もう一度準備してください。"
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "リクエストは送信されませんでした。何も依頼されていません。"
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "取引所が条件を示しませんでした。何も依頼されていません。"
+
+msgid "Ordered from another account of the exchange."
+msgstr "取引所の別のアカウントから依頼されました。"
+
+msgid "Remove from the list"
+msgstr "一覧から削除"
+
+msgid "Stop following…"
+msgstr "確認をやめる…"
+
+msgid "Stop following this withdrawal?"
+msgstr "この出金の確認をやめますか？"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "まず OrkoSwap を開き、そこで出金を確認してください。"
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "取引所では何も取り消されません。後で送金された場合、ウォレットは受け取る前に確認します。"
+
+msgid "I have checked, stop following"
+msgstr "確認しました、確認をやめる"
+
+msgid "This is less than the exchange lets out."
+msgstr "取引所の最低出金額を下回っています。"

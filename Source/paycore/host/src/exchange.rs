@@ -1,4 +1,5 @@
 //! Host side of the isolated OrkoSwap process.
+mod by_tor;
 mod funding;
 mod transfer;
 pub(crate) use transfer::{ExchangeSnapshot, UNREADABLE};
@@ -47,6 +48,10 @@ struct Saved {
     remembered_owner: Option<String>,
     #[serde(default)]
     pending_order: Option<SentOrder>,
+    /// Withdrawals to an address over Tor. Versions before 0.6.8 do not read a
+    /// file that has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    by_tor: Vec<by_tor::TorWithdrawal>,
     /// The owner let the exchange be reached without Tor while the wallet
     /// itself works without Tor. Asked separately from the wallet's choice.
     #[serde(default, rename = "direct_allowed", deserialize_with = "crate::module_file::discard_legacy_grant")]
@@ -97,6 +102,7 @@ impl Saved {
             history_order: self.history_order.clone(),
             remembered_owner: self.remembered_owner.clone(),
             pending_order: self.pending_order.clone(),
+            by_tor: self.by_tor.clone(),
             _legacy_direct_allowed: false,
         }
     }
@@ -138,6 +144,9 @@ enum Work {
     WithdrawStart,
     WithdrawFinish,
     WithdrawCancel,
+    TorQuote,
+    TorWithdraw,
+    TorList,
     Order,
     RecoverOrders,
     RecoverTrades,
@@ -400,6 +409,16 @@ pub(super) struct Service {
     own_trades: Option<Value>,
     reread_orders: bool,
     reread_balances: bool,
+    tor_draft: Option<by_tor::TorDraft>,
+    tor_read_at: Option<Instant>,
+    /// Why the last one was not ordered, until the next is prepared.
+    tor_said: Option<&'static str>,
+    /// Requests that were tried and could not be answered.
+    tor_tried: std::collections::BTreeSet<u64>,
+    tor_answered_at: Option<Instant>,
+    tor_answers: u32,
+    /// The sums the wallet was told to keep a place for.
+    tor_told: Option<std::collections::BTreeSet<u64>>,
 }
 
 fn helper() -> Option<PathBuf> {
@@ -518,6 +537,13 @@ impl Service {
             own_trades: None,
             reread_orders: false,
             reread_balances: false,
+            tor_draft: None,
+            tor_read_at: None,
+            tor_said: None,
+            tor_tried: std::collections::BTreeSet::new(),
+            tor_answered_at: None,
+            tor_answers: 0,
+            tor_told: None,
         }
     }
 
@@ -574,6 +600,7 @@ impl Service {
         self.recover_on_login = false;
         self.available = None;
         self.order = None;
+        self.tor_draft = None;
         self.placed = None;
         self.orders = None;
         self.own_trades = None;
@@ -840,6 +867,7 @@ impl Service {
             // buttons must not come and go with it), and why not
             "funding":self.funding(amount_min.is_some()),
             "order_close":self.order_close_view(),
+            "by_tor":self.tor_view(),
         })
     }
 
@@ -1362,7 +1390,7 @@ impl Service {
         if self.saved.movement.as_ref().is_some_and(|movement|
             movement.kind == funding::Kind::Withdrawal && movement.stage == funding::Stage::Starting
                 && movement.wallet_id.is_none())
-            && matches!(code, ErrorCode::Unavailable | ErrorCode::ResponseInvalid)
+            && matches!(code, ErrorCode::Unavailable | ErrorCode::ResponseInvalid | ErrorCode::Invalid)
         {
             self.mark(funding::Stage::Cancelled);
         } else if self.saved.movement.as_ref().is_some_and(|movement|
@@ -1584,6 +1612,16 @@ impl Service {
             }
             return self.withdraw_prepare(amount, totp);
         }
+        if method == "tor_withdraw_confirm" {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Confirm {
+                draft_id: String,
+                totp: Secret,
+            }
+            let Confirm { draft_id, totp } = serde_json::from_str(wire).map_err(|_| bad_params("withdrawal"))?;
+            return self.tor_confirm(bridge, &draft_id, totp);
+        }
         let params: Value = serde_json::from_str(wire).map_err(|_| bad_params("params"))?;
         match method {
             "status" => {
@@ -1695,6 +1733,9 @@ impl Service {
                 Ok(self.status())
             }
             "funding_close" => self.funding_close(bridge, &params),
+            "tor_withdraw_prepare" => self.tor_prepare(bridge, &params),
+            "tor_withdraw_discard" => Ok(self.tor_discard()),
+            "tor_withdraw_close" => self.tor_close(bridge, &params),
             "deposit_confirm" => self.deposit_confirm(bridge, &params),
             "deposit_cancel" => {
                 self.require_funding_review(&params)?;
@@ -1732,6 +1773,7 @@ impl Service {
             _ => None,
         };
         self.answered(bridge, response);
+        self.tor_receive(bridge);
         self.follow_up();
     }
 
@@ -1940,6 +1982,25 @@ impl Service {
                         _ => {}
                     }
                 }
+                (Some(Work::TorQuote), Ok(Response::TorWithdrawalQuote { amount, fee, receive, last_id })) =>
+                    self.tor_quoted(amount, fee, receive, last_id),
+                (Some(Work::TorWithdraw), Ok(Response::WithdrawalSubmitted { withdrawal_id, status, receive, .. })) =>
+                    self.tor_made(withdrawal_id, &status, receive),
+                (Some(Work::TorWithdraw), Ok(Response::WithdrawalNotStarted { code })) => {
+                    self.tor_not_made(match code {
+                        ErrorCode::Invalid => "code",
+                        ErrorCode::SessionExpired => "session",
+                        _ => "not_sent",
+                    });
+                    // an ended session shows at the next reading
+                    self.reread_balances = true;
+                    match code {
+                        ErrorCode::RateLimited => self.limit_requests(10, None),
+                        ErrorCode::SessionExpired => self.session_expired(),
+                        _ => {}
+                    }
+                }
+                (Some(Work::TorList), Ok(Response::Withdrawals { rows, .. })) => self.tor_listed(&rows, now()),
                 (Some(Work::WithdrawCancel), Ok(Response::Acknowledged)) => {
                     self.mark(funding::Stage::Cancelled)
                 }
@@ -1980,6 +2041,16 @@ impl Service {
                     }
                     if code == ErrorCode::SessionExpired {
                         self.session_expired();
+                    }
+                    if matches!(work, Some(Work::TorQuote)) {
+                        self.tor_draft = None;
+                        self.tor_said = Some("no_terms");
+                    }
+                    // a refusal, or an account that was not let in: no withdrawal was made
+                    if matches!(work, Some(Work::TorWithdraw))
+                        && matches!(code, ErrorCode::Rejected | ErrorCode::SessionExpired | ErrorCode::Invalid)
+                    {
+                        self.tor_not_made("refused");
                     }
                     if matches!(work, Some(Work::WithdrawStart))
                         && matches!(
@@ -2039,6 +2110,8 @@ impl Service {
             } else if self.reread_balances {
                 self.reread_balances = false;
                 self.start(Work::Balances, Request::Balances).is_ok()
+            } else if self.tor_list_due() {
+                self.start(Work::TorList, Request::Withdrawals).is_ok()
             } else if self.recover_on_login {
                 self.recover_on_login = false;
                 self.start_order_recovery().is_ok()

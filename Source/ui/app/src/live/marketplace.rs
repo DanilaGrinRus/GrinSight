@@ -2,7 +2,7 @@ use super::{
     client, hex32, json, publish, spawn, unix_now, App, CallError, Client, ComponentHandle, Value, QUICK,
 };
 use crate::ui::{
-    BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
+    BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, TorDraftView, TorWithdrawalRow, OpenOrderRow,
     OrderDraft, OwnTradeRow, Settings,
 };
 use crate::{fill, model, tr};
@@ -63,6 +63,7 @@ struct State {
     /// Free balance per asset, excluding amounts held by open orders.
     free: BTreeMap<String, String>,
     pending_funding: Option<PendingFunding>,
+    pending_ask: Option<PendingAsk>,
     orders_asked_at: u64,
     balances_asked_at: u64,
     /// Last address book backup status request.
@@ -228,6 +229,13 @@ fn status_code(error: &CallError) -> &'static str {
             "unavailable"
         }
         CallError::Rpc { name, .. } if name == "exchange_order_precision" => "order_precision",
+        CallError::Rpc { name, .. } if name == "exchange_address" => "tor_address",
+        CallError::Rpc { name, .. } if name == "exchange_not_listening" => "tor_not_listening",
+        CallError::Rpc { name, .. } if name == "exchange_words_first" => "tor_words",
+        CallError::Rpc { name, .. } if name == "exchange_chain_behind" => "tor_chain",
+        CallError::Rpc { name, .. } if name == "exchange_tor_same" => "tor_same",
+        CallError::Rpc { name, .. } if name == "exchange_tor_minimum" => "tor_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_tor_many" => "tor_many",
         CallError::Rpc { name, .. } if name == "exchange_order_funds" => "order_funds",
         CallError::Rpc { name, .. } if name == "exchange_order_unavailable" => "order_unavailable",
         CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" || name == "exchange_withdraw_minimum" => "invalid",
@@ -1061,6 +1069,9 @@ pub(super) fn clear(app: &App) {
     STATE.with_borrow_mut(|state| *state = State::default());
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
+    // what waited went with the state, and so do its marks
+    m.set_ask_waiting(SharedString::new());
+    m.set_tor_error(SharedString::new());
     m.set_board_available(false);
     m.set_worth_open(false);
     m.set_hidden_open(false);
@@ -1748,7 +1759,11 @@ fn exchange_work(
                         m.set_exchange_error("funds_kept".into());
                     }
                 }
-                Err(error) => m.set_exchange_error(status_code(&error).into()),
+                // the next reading clears the common line; this one stays by its form
+                Err(error) => match status_code(&error) {
+                    code if code.starts_with("tor_") => m.set_tor_error(code.into()),
+                    code => m.set_exchange_error(code.into()),
+                },
             }
             tick(app);
         },
@@ -1881,6 +1896,74 @@ fn send_pending_funding(app: &App) {
     }
 }
 
+/// A request of the owner that goes as soon as the exchange is free.
+struct PendingAsk {
+    action: String,
+    a: String,
+    b: String,
+    c: Zeroizing<String>,
+    at: std::time::Instant,
+}
+
+/// Longer than this nobody waits for what was pressed.
+const PENDING_ASK_SECS: u64 = 60;
+
+/// Whether the host takes this now, and whether it may take it a moment later.
+fn ask_ready(m: &Marketplace<'_>, action: &str) -> Option<(bool, bool)> {
+    let free = m.get_exchange_ready() && !m.get_exchange_busy();
+    Some(match action {
+        "order_prepare" => (free && m.get_can_order(), m.get_can_trade() && !m.get_has_draft() && m.get_placed_state() != "unknown"),
+        // the terms that are asked for already are not asked for twice
+        "tor_withdraw_prepare" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().id.is_empty()),
+        "tor_withdraw_confirm" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().ready),
+        "tor_withdraw_discard" | "tor_withdraw_close" => (free, true),
+        _ => return None,
+    })
+}
+
+/// True when the request was kept, or dropped because it cannot go at all.
+fn keep_ask(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
+    let m = app.global::<Marketplace>();
+    let Some((now, later)) = ask_ready(&m, action) else { return false };
+    if action.starts_with("tor_") { m.set_tor_error(SharedString::new()); }
+    if now && later { return false; }
+    let keep = later && m.get_signed_in();
+    if keep {
+        m.set_exchange_error(SharedString::new());
+        m.set_ask_waiting(action.into());
+        STATE.with_borrow_mut(|state| state.pending_ask = Some(PendingAsk {
+            action: action.into(), a: a.into(), b: b.into(), c: Zeroizing::new(c.into()), at: std::time::Instant::now(),
+        }));
+    } else if action == "tor_withdraw_confirm" {
+        m.set_tor_error("tor_not_sent".into());
+    }
+    true
+}
+
+fn send_pending_ask(app: &App) {
+    let m = app.global::<Marketplace>();
+    let Some((action, age)) = STATE.with_borrow(|state| state.pending_ask.as_ref().map(|ask| (ask.action.clone(), ask.at.elapsed().as_secs()))) else { return };
+    let (now, later) = ask_ready(&m, &action).unwrap_or_default();
+    let old = age > match action.as_str() {
+        "tor_withdraw_confirm" => PENDING_CODE_SECS,
+        // the terms live no longer than this anyway
+        "tor_withdraw_discard" => 600,
+        _ => PENDING_ASK_SECS,
+    };
+    let gone = !m.get_signed_in() || !later || old;
+    if !gone && !now { return; }
+    let ask = STATE.with_borrow_mut(|state| state.pending_ask.take());
+    m.set_ask_waiting(SharedString::new());
+    if gone {
+        if old && action == "tor_withdraw_confirm" { m.set_tor_error("tor_code_old".into()); }
+        return;
+    }
+    let Some(ask) = ask else { return };
+    // an order written for the pair that was on the screen then
+    if action == "order_prepare" && ask.a.split_once(':').map(|(market, _)| market) != Some(m.get_market_name().as_str()) { return; }
+    exchange_action(app, &ask.action, &ask.a, &ask.b, &ask.c);
+}
+
 const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
 
 fn funding_all(typed: &str) -> bool {
@@ -1929,7 +2012,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
         m.set_exchange_error("invalid".into());
         return;
     }
-    if keep_funding(app, action, a, b, c) {
+    if keep_funding(app, action, a, b, c) || keep_ask(app, action, a, b, c) {
         return;
     }
     if matches!(action, "deposit_prepare" | "withdraw_prepare") && !m.get_funding_pending().is_empty() {
@@ -1984,6 +2067,27 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
                 },
                 false,
             );
+            return;
+        }
+        "tor_withdraw_prepare" if m.get_can_withdraw() => {
+            let Some(parsed) = parse_amount(a).ok().filter(|sum| *sum > 0) else {
+                m.set_tor_error("invalid".into());
+                return;
+            };
+            ("host.exchange.tor_withdraw_prepare", json!({ "amount": amount(parsed).replace('\u{202f}', ""), "address": b.trim() }))
+        }
+        "tor_withdraw_discard" => ("host.exchange.tor_withdraw_discard", json!({})),
+        // a finished one is removed at once; the page asks about any other
+        "tor_withdraw_close" if (1..=64).contains(&a.len()) && a.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+            ("host.exchange.tor_withdraw_close", json!({ "key": a, "confirmed": true })),
+        "tor_withdraw_confirm" if m.get_tor_draft().ready && a == m.get_tor_draft().id.as_str() => {
+            let code = Zeroizing::new(c.to_owned());
+            if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+                m.set_tor_error("invalid".into());
+                return;
+            }
+            let params = json!({ "draft_id": a });
+            exchange_work(app, move |c| c.call_secret("host.exchange.tor_withdraw_confirm", params, "totp", code.as_str(), QUICK), false);
             return;
         }
         "order_prepare" if m.get_can_trade() && m.get_can_order() => {

@@ -6411,9 +6411,6 @@ msgstr "全部充值"
 msgid "Withdraw all"
 msgstr "全部提现"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "交易所现在无法受理。钱包会尽快发送请求，之后由您确认。"
-
 msgid "Cancel the request"
 msgstr "取消请求"
 
@@ -13061,9 +13058,6 @@ msgstr "钱包不会自动发送这笔付款。它曾失败或已经付过，但
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "再按一次即可发送。如果收款人已经通过这笔或另一笔付款收到了这笔钱，就会收到两次。"
 
-msgid "Put into the order"
-msgstr "填入订单"
-
 msgid "By the order book"
 msgstr "按订单簿"
 
@@ -13176,3 +13170,135 @@ msgstr "要抄写助记词吗？"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "如果此设备丢失或损坏，这些词可以找回您的资金。在抄写之前，钱包不会接收付款。"
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "钱包正在完成对交易所的另一个请求，只需几秒。"
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "您的请求会自动发送，然后由您确认。"
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "订单：买入 {} GRIN，价格 {} {}"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "订单：卖出 {} GRIN，价格 {} {}"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "请登录交易所，将其变为订单。"
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "这不是完整的 grin1 地址，请检查。"
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "此钱包的地址尚无法通过 Tor 访问。请等待，或用平常的方式提款。"
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "请先写下单词：在此之前钱包不接收款项。"
+
+msgid "The same withdrawal is already on its way."
+msgstr "相同的提款已在进行中。"
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "已有四笔提款在进行中，请等待其中一笔结束。"
+
+msgid "Large sum or another address"
+msgstr "大额或其他地址"
+
+msgid "Withdrawal over Tor"
+msgstr "通过 Tor 提款"
+
+msgid "To this wallet"
+msgstr "到此钱包"
+
+msgid "To another address"
+msgstr "到其他地址"
+
+msgid "Address of the other wallet"
+msgstr "另一个钱包的地址"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "交易所发送时，对方钱包必须在线。"
+
+msgid "Check the terms"
+msgstr "查看条件"
+
+msgid "Check the withdrawal"
+msgstr "请检查提款"
+
+msgid "Will arrive"
+msgstr "将到账"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "钱包只会自动接收这一金额。提款无法撤回。"
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "提款无法撤回。请将地址与对方给您的核对。"
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "交易所已受理并将发送；大额需经其运营者同意。"
+
+msgid "The exchange is sending it."
+msgstr "交易所正在发送。"
+
+msgid "The exchange sent it."
+msgstr "交易所已发送。"
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "未发送。款项已退回交易所。"
+
+msgid "The exchange is checking it by hand."
+msgstr "交易所正在人工检查。"
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "交易所没有这笔提款：并未提出申请。"
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "交易所尚未答复。钱包正在查找，不会重复申请。"
+
+msgid "This wallet has answered the payment."
+msgstr "此钱包已回应该付款。"
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "在款项到账前请不要关闭或锁定此钱包：大额款项可能要几小时后才发送。"
+
+msgid "Do not close or lock this wallet."
+msgstr "请不要关闭或锁定此钱包。"
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "钱包尚未将链检查到最后，或已锁定。请稍候再试。"
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "交易所未接受 2FA 代码：代码错误或已使用。未提出任何申请。"
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "交易所已拒绝。未提出任何申请：请检查您在交易所的余额，或重新准备。"
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "请求未发送。未提出任何申请。"
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "交易所未给出条件。未提出任何申请。"
+
+msgid "Ordered from another account of the exchange."
+msgstr "由交易所的另一个账户申请。"
+
+msgid "Remove from the list"
+msgstr "从列表中移除"
+
+msgid "Stop following…"
+msgstr "不再查看…"
+
+msgid "Stop following this withdrawal?"
+msgstr "不再查看这笔提款？"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "请先打开 OrkoSwap，在那里查看您的提款。"
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "交易所不会取消任何内容。如果它之后发送款项，钱包会在接收前询问您。"
+
+msgid "I have checked, stop following"
+msgstr "我已检查，不再查看"
+
+msgid "This is less than the exchange lets out."
+msgstr "低于交易所允许的最低提款额。"

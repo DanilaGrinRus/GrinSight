@@ -6411,9 +6411,6 @@ msgstr "Alles einzahlen"
 msgid "Withdraw all"
 msgstr "Alles auszahlen"
 
-msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
-msgstr "Die Börse kann das gerade nicht annehmen. Die Wallet sendet die Anfrage, sobald es geht; danach bestätigen Sie sie."
-
 msgid "Cancel the request"
 msgstr "Anfrage abbrechen"
 
@@ -13061,9 +13058,6 @@ msgstr "Die Wallet sendet diese Zahlung nicht von selbst. Ihr Geld ist in der Ch
 msgid "Press once more to send it. If the recipient already has this money, from this payment or from another one, they will get it twice."
 msgstr "Drücken Sie noch einmal, um sie zu senden. Hat der Empfänger dieses Geld bereits, aus dieser oder einer anderen Zahlung, bekommt er es zweimal."
 
-msgid "Put into the order"
-msgstr "In den Auftrag übernehmen"
-
 msgid "By the order book"
 msgstr "Nach Orderbuch"
 
@@ -13176,3 +13170,135 @@ msgstr "Möchten Sie die Wörter aufschreiben?"
 
 msgid "They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money."
 msgstr "Sie bringen Ihr Geld zurück, wenn dieses Gerät verloren geht oder kaputtgeht. Solange sie nicht aufgeschrieben sind, nimmt die Wallet kein Geld an."
+
+msgid "The wallet is finishing another request to the exchange. It takes seconds."
+msgstr "Die Wallet beendet gerade eine andere Anfrage an die Börse. Das dauert Sekunden."
+
+msgid "Your request goes by itself, then you confirm it."
+msgstr "Ihre Anfrage geht von selbst hinaus, dann bestätigen Sie sie."
+
+msgid "Order: buy {} GRIN at {} {}"
+msgstr "Auftrag: {} GRIN zu {} {} kaufen"
+
+msgid "Order: sell {} GRIN at {} {}"
+msgstr "Auftrag: {} GRIN zu {} {} verkaufen"
+
+msgid "Sign in to the exchange to turn this into an order."
+msgstr "Melden Sie sich bei der Börse an, um daraus einen Auftrag zu machen."
+
+msgid "This is not a whole grin1 address. Check it."
+msgstr "Das ist keine vollständige grin1-Adresse. Prüfen Sie sie."
+
+msgid "This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."
+msgstr "Die Adresse dieser Wallet ist über Tor noch nicht erreichbar. Warten Sie oder zahlen Sie auf dem üblichen Weg aus."
+
+msgid "Write the words down first: until then the wallet takes no money."
+msgstr "Schreiben Sie zuerst die Wörter auf: Bis dahin nimmt die Wallet kein Geld an."
+
+msgid "The same withdrawal is already on its way."
+msgstr "Dieselbe Auszahlung ist bereits unterwegs."
+
+msgid "Four withdrawals are already on their way. Wait for one to end."
+msgstr "Vier Auszahlungen sind bereits unterwegs. Warten Sie, bis eine beendet ist."
+
+msgid "Large sum or another address"
+msgstr "Großer Betrag oder andere Adresse"
+
+msgid "Withdrawal over Tor"
+msgstr "Auszahlung über Tor"
+
+msgid "To this wallet"
+msgstr "An diese Wallet"
+
+msgid "To another address"
+msgstr "An eine andere Adresse"
+
+msgid "Address of the other wallet"
+msgstr "Adresse der anderen Wallet"
+
+msgid "The other wallet must be online when the exchange sends."
+msgstr "Die andere Wallet muss online sein, wenn die Börse sendet."
+
+msgid "Check the terms"
+msgstr "Bedingungen abfragen"
+
+msgid "Check the withdrawal"
+msgstr "Auszahlung prüfen"
+
+msgid "Will arrive"
+msgstr "Kommt an"
+
+msgid "The wallet will take exactly this sum by itself. A withdrawal cannot be taken back."
+msgstr "Die Wallet nimmt genau diesen Betrag selbst an. Eine Auszahlung lässt sich nicht zurücknehmen."
+
+msgid "A withdrawal cannot be taken back. Compare the address with the one you were given."
+msgstr "Eine Auszahlung lässt sich nicht zurücknehmen. Vergleichen Sie die Adresse mit der, die Sie erhalten haben."
+
+msgid "The exchange accepted it and will send it, a large sum after its operator agrees."
+msgstr "Die Börse hat sie angenommen und sendet sie, einen großen Betrag erst nach Zustimmung ihres Betreibers."
+
+msgid "The exchange is sending it."
+msgstr "Die Börse sendet gerade."
+
+msgid "The exchange sent it."
+msgstr "Die Börse hat gesendet."
+
+msgid "It was not sent. The money is back at the exchange."
+msgstr "Nicht gesendet. Das Geld ist wieder bei der Börse."
+
+msgid "The exchange is checking it by hand."
+msgstr "Die Börse prüft sie von Hand."
+
+msgid "The exchange has no such withdrawal: it was not ordered."
+msgstr "Die Börse kennt keine solche Auszahlung: Sie wurde nicht beauftragt."
+
+msgid "No answer from the exchange yet. The wallet is looking for it and will not order it again."
+msgstr "Noch keine Antwort der Börse. Die Wallet sucht die Auszahlung und beauftragt sie nicht noch einmal."
+
+msgid "This wallet has answered the payment."
+msgstr "Diese Wallet hat auf die Zahlung geantwortet."
+
+msgid "Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."
+msgstr "Schließen und sperren Sie diese Wallet nicht, bis das Geld da ist: Einen großen Betrag sendet die Börse eventuell erst nach Stunden."
+
+msgid "Do not close or lock this wallet."
+msgstr "Schließen und sperren Sie diese Wallet nicht."
+
+msgid "The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."
+msgstr "Die Wallet hat die Chain noch nicht bis zum Ende geprüft oder ist gesperrt. Warten Sie und versuchen Sie es erneut."
+
+msgid "The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."
+msgstr "Die Börse hat den 2FA-Code nicht angenommen: Er war falsch oder schon benutzt. Nichts wurde beauftragt."
+
+msgid "The exchange refused. Nothing was ordered: check your balance there, or prepare it again."
+msgstr "Die Börse hat abgelehnt. Nichts wurde beauftragt: Prüfen Sie dort Ihr Guthaben oder bereiten Sie es neu vor."
+
+msgid "The request was not sent. Nothing was ordered."
+msgstr "Die Anfrage wurde nicht gesendet. Nichts wurde beauftragt."
+
+msgid "The exchange did not say its terms. Nothing was ordered."
+msgstr "Die Börse hat keine Bedingungen genannt. Nichts wurde beauftragt."
+
+msgid "Ordered from another account of the exchange."
+msgstr "Von einem anderen Konto der Börse beauftragt."
+
+msgid "Remove from the list"
+msgstr "Aus der Liste entfernen"
+
+msgid "Stop following…"
+msgstr "Nicht mehr verfolgen…"
+
+msgid "Stop following this withdrawal?"
+msgstr "Diese Auszahlung nicht mehr verfolgen?"
+
+msgid "First open OrkoSwap and look at your withdrawals there."
+msgstr "Öffnen Sie zuerst OrkoSwap und sehen Sie dort Ihre Auszahlungen an."
+
+msgid "Nothing is cancelled at the exchange. If it sends the money later, this wallet will ask you before it takes it."
+msgstr "Bei der Börse wird nichts storniert. Sendet sie das Geld später, fragt die Wallet Sie vor der Annahme."
+
+msgid "I have checked, stop following"
+msgstr "Ich habe nachgesehen, nicht mehr verfolgen"
+
+msgid "This is less than the exchange lets out."
+msgstr "Das ist weniger, als die Börse auszahlt."

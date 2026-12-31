@@ -165,6 +165,36 @@ export struct FundingRow {
     cancelled: bool,
 }
 
+// a withdrawal the exchange pays to an address over Tor
+export struct TorWithdrawalRow {
+    key: string,
+    receive: string,
+    address: string,
+    own: bool,
+    // unknown, requested, sending, needs_review, sent, failed, absent
+    stand: string,
+    // this wallet has answered the payment
+    answered: bool,
+    // the wallet still answers a payment of it
+    awaited: bool,
+    // ordered from another account of the exchange
+    other: bool,
+    // nothing more will come of it
+    over: bool,
+    closable: bool,
+}
+
+// the same before it is ordered; without its terms until the exchange said them
+export struct TorDraftView {
+    id: string,
+    amount: string,
+    fee: string,
+    receive: string,
+    address: string,
+    own: bool,
+    ready: bool,
+}
+
 export struct OpenOrderRow {
     id: string,
     market: string,
@@ -566,6 +596,8 @@ export global Marketplace {
     in-out property <bool> can-order;
     in-out property <string> minimum-deposit;
     in-out property <string> withdraw-fee;
+    in-out property <TorDraftView> tor-draft;
+    in-out property <[TorWithdrawalRow]> tor-withdrawals;
     in-out property <string> withdraw-fee-expected;
     in-out property <string> withdraw-fee-offered;
     in-out property <bool> withdraw-fee-cancelled;
@@ -575,6 +607,13 @@ export global Marketplace {
     in-out property <bool> can-snapshot;
     in-out property <bool> can-market;
     in-out property <string> exchange-retry;
+    // the owner's request that waits for the exchange to be free, by its action:
+    // it goes before anything the wallet reads by itself
+    in-out property <string> ask-waiting;
+    // why a withdrawal over Tor was not ordered; the next one clears it
+    in-out property <string> tor-error;
+    // closed deposits do not stand in the way of a withdrawal
+    out property <bool> withdrawal-open: root.funding-reason == "" || root.funding-reason == "deposit_closed";
     in-out property <[ExchangeLine]> exchange-review;
 
     callback configure(string, bool, bool);
@@ -754,6 +793,18 @@ export global Marketplace {
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
         if code == "board_hidden_full" { return @tr("The hidden list is full. Unhide an author to make room."); }
         if code == "board_bookmarks_full" { return @tr("Remove a bookmark to save another listing."); }
+        if code == "tor_address" { return @tr("This is not a whole grin1 address. Check it."); }
+        if code == "tor_not_listening" { return @tr("This wallet's address is not reachable over Tor yet. Wait until it is, or withdraw the usual way."); }
+        if code == "tor_words" { return @tr("Write the words down first: until then the wallet takes no money."); }
+        if code == "tor_chain" { return @tr("The wallet has not checked the chain to its end yet, or it is locked. Wait and try again."); }
+        if code == "tor_code" { return @tr("The exchange did not take the 2FA code: it was wrong or already used. Nothing was ordered."); }
+        if code == "tor_code_old" { return @tr("The 2FA code grew too old while waiting. Enter a fresh one."); }
+        if code == "tor_refused" { return @tr("The exchange refused. Nothing was ordered: check your balance there, or prepare it again."); }
+        if code == "tor_not_sent" { return @tr("The request was not sent. Nothing was ordered."); }
+        if code == "tor_no_terms" { return @tr("The exchange did not say its terms. Nothing was ordered."); }
+        if code == "tor_minimum" { return @tr("This is less than the exchange lets out."); }
+        if code == "tor_same" { return @tr("The same withdrawal is already on its way."); }
+        if code == "tor_many" { return @tr("Four withdrawals are already on their way. Wait for one to end."); }
         if code == "rejected" { return @tr("The exchange refused the request."); }
         if code == "order_precision" { return @tr("Check the price and the quantity: the exchange takes fewer digits."); }
         if code == "order_funds" { return @tr("Not enough free funds at the exchange for this order."); }

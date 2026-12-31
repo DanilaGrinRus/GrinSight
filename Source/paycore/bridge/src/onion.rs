@@ -84,6 +84,8 @@ pub(crate) struct Side {
     payouts: payouts::Payouts,
     /// The exact sums of the open orders of the till; `None`: they cannot be read.
     expected: Option<BTreeSet<u64>>,
+    /// The same for withdrawals the owner ordered from an exchange to this address.
+    withdrawals: BTreeSet<u64>,
     min_amount: u64,
     hold: Duration,
     post_within: Duration,
@@ -99,6 +101,7 @@ impl Default for Side {
             asks: Vec::new(),
             payouts: payouts::Payouts::default(),
             expected: Some(BTreeSet::new()),
+            withdrawals: BTreeSet::new(),
             min_amount: ONION_MIN_AMOUNT,
             hold: ONION_HOLD,
             post_within: ONION_POST_WITHIN,
@@ -236,6 +239,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// be orders nobody can name, so no payment is taken as a payout.
     pub fn set_onion_expected(&mut self, sums: Option<BTreeSet<u64>>) {
         self.onion.expected = sums;
+    }
+
+    /// Sums an exchange was asked to pay to this address. A payment of one has a
+    /// place of its own as well and is never taken as a payout of a pool.
+    pub fn set_onion_withdrawals(&mut self, sums: BTreeSet<u64>) {
+        self.onion.withdrawals = sums;
     }
 
     fn is_contact_address(&self, address: &[u8; 32]) -> bool {
@@ -493,7 +502,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // Foreign receive_tx authenticates no sender. Only the owner can
         // approve a direct request, even when its claimed address is saved.
         // One place for each expected sum; a second payment of it takes an ordinary one.
-        let expected = self.onion.expected.as_ref().is_some_and(|sums| sums.contains(&summary.amount))
+        let expected = (self.onion.withdrawals.contains(&summary.amount)
+            || self.onion.expected.as_ref().is_some_and(|sums| sums.contains(&summary.amount)))
             && !self.onion.asks.iter().any(|ask| ask.expected && ask.amount == summary.amount);
         let most = if expected { ONION_MAX_EXPECTED } else { ONION_MAX_ASKS };
         if self.onion.asks.iter().filter(|ask| ask.expected == expected).count() >= most {
