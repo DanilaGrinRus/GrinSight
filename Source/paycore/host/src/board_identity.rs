@@ -15,6 +15,13 @@ const DIRECT_RELAYS: &[&str] = &[
     "wss://relay.snort.social",
 ];
 
+/// More for the board on either way, measured 01.01.2027: they take listings,
+/// contacts, letters and withdrawals without a sign-in and answer through Tor.
+/// Every wallet writes to them and reads them all the time: a relay asked only
+/// when another one is silent would hold nothing that the others can see.
+/// Not in the chat's list.
+const MORE_RELAYS: &[&str] = &["wss://nostr.data.haus", "wss://nostr.mom"];
+
 #[cfg(all(feature = "release-package", not(feature = "test-chain")))]
 const _: () = assert!(
     !RELEASE_PUBLIC_KEY.is_empty()
@@ -58,8 +65,14 @@ pub(super) fn identity() -> Option<BoardIdentity> {
 pub(super) fn direct_relays() -> Vec<String> {
     DIRECT_RELAYS
         .iter()
+        .chain(MORE_RELAYS.iter().filter(|relay| !DIRECT_RELAYS.contains(relay)))
         .map(|relay| (*relay).to_owned())
         .collect()
+}
+
+/// The relays the board asks through Tor, beside those the owner chose for the chat.
+pub(super) fn tor_relays() -> Vec<String> {
+    crate::connection::DEFAULT_RELAYS.lines().chain(MORE_RELAYS.iter().copied()).map(str::to_owned).collect()
 }
 
 /// The relays of published contacts, one contact of each key. Set when the
@@ -70,7 +83,7 @@ pub(super) fn book_relays() -> Vec<String> {
 
 #[cfg(test)]
 mod release_record_tests {
-    use super::{DIRECT_RELAYS, RELEASE_PUBLIC_KEY, RELEASE_SIGNED_RECORD};
+    use super::{DIRECT_RELAYS, MORE_RELAYS, RELEASE_PUBLIC_KEY, RELEASE_SIGNED_RECORD};
 
     #[cfg(all(feature = "preview-public-board", not(feature = "test-chain")))]
     #[test]
@@ -94,7 +107,7 @@ mod release_record_tests {
 
     #[test]
     fn direct_relays_never_reuse_default_chat_relays() {
-        for relay in DIRECT_RELAYS {
+        for relay in DIRECT_RELAYS.iter().chain(MORE_RELAYS) {
             assert!(!crate::connection::DEFAULT_RELAYS.lines().any(|chat| chat == *relay), "{relay}");
         }
     }

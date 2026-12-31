@@ -447,7 +447,7 @@ async fn a_contact_lives_on_a_running_relay_of_the_book() -> Result<(), Box<dyn 
         let sent = began.elapsed();
         board.answers.clear();
         board.rounds.clear();
-        let mut mine = Vec::new();
+        let mut mine: Vec<Listing>;
         loop {
             match board.feed(false, None).await {
                 Response::FeedPending => continue,
@@ -460,6 +460,83 @@ async fn a_contact_lives_on_a_running_relay_of_the_book() -> Result<(), Box<dyn 
         }
         println!("{words}: sent in {sent:?}, read back {} in {:?}", mine.len(), began.elapsed().saturating_sub(sent));
         if edit == Edit::Withdraw { assert!(mine.is_empty()); } else { assert_eq!(mine.len(), 1); }
+    }
+    Ok(())
+}
+
+/// One relay takes the event, one is gone, one comes up later: the owner waits for
+/// the first only, and the late one gets the event without being asked again.
+#[tokio::test]
+async fn a_dead_relay_delays_nobody_and_a_late_one_is_served() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let (good, heard) = taking_relay().await?;
+    let reserved = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let late = reserved.local_addr()?;
+    drop(reserved);
+    board.interact = client(None);
+    for url in [good, "ws://127.0.0.1:9".to_owned(), format!("ws://{late}")] { board.interact.add_relay(url).await?; }
+    let began = Instant::now();
+    let event = read_listing(&Keys::generate(), "one", Timestamp::now().as_secs(), false)?;
+    let budget = Instant::now().checked_add(PUBLISH_BUDGET);
+    assert!(board.send_everywhere(event.clone(), false, budget).await == Delivery::Accepted);
+    assert!(began.elapsed() < Duration::from_secs(3), "waited {:?}", began.elapsed());
+    assert_eq!(heard.lock().map_err(|_| err())?.as_slice(), ["EVENT30402"]);
+    assert_eq!(board.resend.first().map(|item| item.taken.len()), Some(1));
+    let listener = tokio::net::TcpListener::bind(late).await?;
+    let got = tokio::time::timeout(OFFER_LIFE, async {
+        let (stream, _) = listener.accept().await?;
+        let mut ws = accept_async(stream).await?;
+        while let Some(frame) = ws.next().await {
+            let Frame::Text(raw) = frame? else { continue };
+            let value: serde_json::Value = serde_json::from_str(&raw)?;
+            if value.get(0).and_then(serde_json::Value::as_str) == Some("EVENT") { return Ok(value.pointer("/1/id").cloned()); }
+        }
+        Err::<_, Box<dyn std::error::Error + Send + Sync>>("closed".into())
+    }).await??;
+    assert_eq!(got, Some(serde_json::json!(event.id.to_hex())));
+    // letters are looked for where somebody is, not where nobody answers
+    let began = Instant::now();
+    let _ = tokio::time::timeout(LOOK_BUDGET, board.next(Key([3; 32]), &"a".repeat(64), 0)).await;
+    assert!(heard.lock().map_err(|_| err())?.iter().any(|what| what == "REQ"), "{:?}", began.elapsed());
+    Ok(())
+}
+
+/// Which relays take a listing of the test board, and how soon the owner is
+/// answered: GRINSIGHT_BOARD_TRY names them, GRINSIGHT_BOOK_TOR=1 goes through Tor.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "speaks to relays on the network"]
+async fn relays_of_the_board_are_measured() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let relays: Vec<String> = std::env::var("GRINSIGHT_BOARD_TRY")?.split_whitespace().map(|name| format!("wss://{name}")).collect();
+    let mut secret = [0; 32];
+    secret[31] = 1;
+    let owner = keys(&Key(secret)).ok_or_else(err)?;
+    let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&owner).map_err(|_| err())?;
+    let place = std::env::temp_dir().join(format!("try-{}", Keys::generate().public_key().to_hex()));
+    std::fs::create_dir_all(&place)?;
+    let route = if std::env::var_os("GRINSIGHT_BOOK_TOR").is_some() { Route::Tor { bridges: String::new() } } else { Route::Direct };
+    let mut board = Board::start(Config {
+        backup_only: false, route, data_dir: place.to_string_lossy().into_owned(),
+        tor_relays: relays.clone(), chat_relays: Vec::new(), direct_relays: relays, book_relays: Vec::new(),
+        identity: BoardIdentity {
+            public_key: owner.public_key().to_hex(), record: record.as_json(), revoked: vec![], identifier: "grinsight-board-test".into(),
+        },
+    }).await.map_err(std::io::Error::other)?;
+    let mut last = None;
+    for edit in [Edit::Publish, Edit::Extend, Edit::Withdraw] {
+        let update = ListingEdit { edit, key: Key([secret[31]; 32]), identifier: Keys::generate().public_key().to_hex(), locale: "en".into(),
+            draft: draft(), published_at: None, previous: last };
+        let began = Instant::now();
+        let Response::Published { status, listing, .. } = board.publish(update).await else { return Err("not published".into()) };
+        last = Some(listing.created_at);
+        println!("answered in {:?}, taken {}", began.elapsed(), status == Delivery::Accepted);
+    }
+    tokio::time::sleep(Duration::from_secs(25)).await;
+    let event = read_listing(&Keys::generate(), "each", Timestamp::now().as_secs(), false)?;
+    for relay in all_relays(&board.interact).await {
+        let began = Instant::now();
+        let taken = tokio::time::timeout(LOOK_BUDGET, offer(&relay, &event, 1)).await.unwrap_or(false);
+        println!("relay {} taken {taken} in {:?}", relay.url(), began.elapsed());
     }
     Ok(())
 }
@@ -692,10 +769,10 @@ async fn large_envelopes_do_not_hide_an_older_reply() -> Result<(), Box<dyn std:
     });
     reader.connect().and_wait(LOOK_BUDGET).await;
     let asked = Filter::new().kind(Kind::GiftWrap).pubkey(to).limit(64);
-    let first = completed_page(&reader, asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    let first = completed_page(reader.relays().await.into_values().collect(), asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
     assert!(first.events.is_empty());
     let (until, limit) = first.before.and_then(|t| next_page(None, t.as_secs(), NOW - 10_000)).ok_or_else(err)?;
-    let second = completed_page(&reader, asked.until(Timestamp::from_secs(until)).limit(limit), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    let second = completed_page(reader.relays().await.into_values().collect(), asked.until(Timestamp::from_secs(until)).limit(limit), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
     assert_eq!(second.events.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
     assert!(second.before.is_none());
     relay.await??;
@@ -729,10 +806,10 @@ async fn a_page_of_one_relay_does_not_push_out_the_reply_of_another() -> Result<
     }
     reader.connect().and_wait(LOOK_BUDGET).await;
     let asked = Filter::new().kind(Kind::GiftWrap).pubkey(to).limit(64);
-    let page = completed_page(&reader, asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    let page = completed_page(reader.relays().await.into_values().collect(), asked.clone(), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
     assert!(page.events.iter().any(|event| event.id == real.id));
     // the noisy relay pays no heed to `until`: its events are not part of an older page
-    let older = completed_page(&reader, asked.until(Timestamp::from_secs(NOW - 500)), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
+    let older = completed_page(reader.relays().await.into_values().collect(), asked.until(Timestamp::from_secs(NOW - 500)), FEED_BUDGET_TOR, MAX_WRAP).await.ok_or_else(err)?;
     assert_eq!(older.events.iter().map(|event| event.id).collect::<Vec<_>>(), [real.id]);
     assert!(older.before.is_none());
     Ok(())

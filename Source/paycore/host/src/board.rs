@@ -827,7 +827,7 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
+            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: board_identity::tor_relays(),
             chat_relays: chat.into_iter().collect(), direct_relays, book_relays: board_identity::book_relays(), data_dir,
         })
     }

@@ -1258,6 +1258,18 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
     Ok(())
 }
 
+/// The longest title of the help, as each language has it.
+fn tr_topic(lang: &str) -> &'static str {
+    match lang {
+        "ru" => "Чат работает, но платежи контактам недоступны",
+        "de" => "Der Chat funktioniert, Zahlungen an Kontakte sind aber nicht verfügbar",
+        "es" => "El chat funciona, pero los pagos a contactos no están disponibles",
+        "fr" => "La messagerie fonctionne, mais les paiements aux contacts sont indisponibles",
+        "tr" => "Sohbet çalışıyor, ancak kişilere ödeme yapılamıyor",
+        _ => "Chat works, but contact payments are unavailable",
+    }
+}
+
 #[test]
 fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("card_tests::help_opens_the_visual_guide_in_each_wallet_language");
@@ -1279,6 +1291,11 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
             assert!(guide.get_open());
             assert!(!app.global::<Help>().get_open());
             guide.set_chosen(0);
+            // a title of two lines has room for both, a short one keeps the usual row
+            if lang != "ja" && lang != "ko" && lang != "zh" {
+                let long = button(&app, tr_topic(lang))?.size().height;
+                assert!(long >= 46., "{lang} {width}: {long}");
+            }
             // the first question: on a phone the list comes first, the answer after a press
             let first = guide.get_topics().row_data(0).checked()?;
             assert!(!first.title.is_empty() && !first.answer.is_empty(), "the topics speak {lang}");
