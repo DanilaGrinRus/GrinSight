@@ -13065,3 +13065,15 @@ msgstr "额外的链检查已停用"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "此钱包文件夹中的一个文件曾要求在每次付款前进行额外检查。钱包不再包含该检查：付款按常规检查进行，与所有 GrinSight 钱包相同。您无需操作。此消息将在一周后消失。"
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "话题标签是由字母和数字组成的一个词。多个标签用空格分开。"
+
+msgid "Contact sent"
+msgstr "联系人已发送"
+
+msgid "Only save theirs"
+msgstr "仅保存"
+
+msgid "Decline this payment?"
+msgstr "拒绝这笔付款吗？"

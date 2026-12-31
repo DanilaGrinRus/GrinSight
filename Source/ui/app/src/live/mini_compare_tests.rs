@@ -66,8 +66,8 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
 }
 
 #[test]
-fn a_new_contact_waits_until_the_accepting_dialog_has_closed() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("live::mini_compare_tests::a_new_contact_waits_until_the_accepting_dialog_has_closed");
+fn a_new_contact_is_compared_without_a_window() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("live::mini_compare_tests::a_new_contact_is_compared_without_a_window");
     crate::keys_tests::window()?;
     let app = App::new()?;
     wire_more(&app);
@@ -89,18 +89,17 @@ fn a_new_contact_waits_until_the_accepting_dialog_has_closed() -> Result<(), Box
     assert!(with(|flow| flow.pending_comparisons.is_empty()));
     settings.set_compare_new(true);
     requests.set_open(true);
+    app.set_busy(true);
     contact_phrase::after_add(&app, "alice".into());
     contact_phrase::after_add(&app, "alice".into());
     contact_phrase::compare_when_free(&app);
     assert_eq!(with(|flow| flow.pending_comparisons.len()), 1);
-    requests.set_open(false);
+    // whatever is open stays open, and nothing opens over it
+    app.set_busy(false);
     app.set_sheet(2);
     contact_phrase::compare_when_free(&app);
     assert_eq!(app.get_sheet(), 2);
-    app.set_sheet(0);
-    contact_phrase::compare_when_free(&app);
-    assert_eq!(app.get_sheet(), 6);
-    assert!(app.get_contact_comparing());
+    assert!(!app.get_contact_comparing());
     assert!(with(|flow| flow.pending_comparisons.is_empty() && !flow.contacts[0].checked));
     Ok(())
 }

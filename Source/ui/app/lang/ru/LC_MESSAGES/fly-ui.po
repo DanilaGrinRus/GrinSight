@@ -6955,3 +6955,15 @@ msgstr "Получение"
 
 msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
 msgstr "У другого аккаунта биржи есть незаконченная операция. Войдите в тот аккаунт, чтобы её завершить."
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "Хештег — одно слово из букв и цифр. Несколько пишите через пробел."
+
+msgid "Contact sent"
+msgstr "Контакт отправлен"
+
+msgid "Only save theirs"
+msgstr "Только сохранить"
+
+msgid "Decline this payment?"
+msgstr "Отклонить этот платёж?"

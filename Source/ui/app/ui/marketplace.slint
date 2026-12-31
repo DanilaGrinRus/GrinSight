@@ -643,6 +643,10 @@ export global Marketplace {
     // Listed places for what is typed, named in the window's language
     pure callback place-suggestions(string, string) -> [string];
     pure callback canonical-tag(string) -> string;
+    // the tags with what is typed taken in; "?" when it is no tag or has no room
+    pure callback typed-tags(string, string, int) -> string;
+    // the wallet's own card has gone into this conversation already
+    pure callback card-sent([BoardMessage]) -> bool;
     pure callback tag-chips(string) -> [string];
     pure callback add-tag(string, string) -> string;
     pure callback remove-tag(string, string) -> string;
@@ -1947,7 +1951,8 @@ export component BoardCompose inherits Sheet {
     private property <string> place-tag: Marketplace.canonical-location(root.place);
     private property <int> tag-limit: Marketplace.hashtag-limit(!root.person && !root.negotiable,
         root.place-tag != "", root.person);
-    private property <bool> tag-can-add: root.tag-items.length < root.tag-limit && Marketplace.canonical-tag(root.tag-entry) != "";
+    private property <string> typed: Marketplace.typed-tags(root.tags, root.tag-entry, root.tag-limit);
+    private property <bool> tag-can-add: root.tag-entry != "" && root.typed != "?";
     private property <bool> notifications: true;
     private property <bool> editing: Marketplace.publish-state != "accepted" && Marketplace.publish-state != "working";
     private property <int> description-count: Marketplace.char-count(root.description);
@@ -1955,7 +1960,7 @@ export component BoardCompose inherits Sheet {
     property <bool> direct: Marketplace.board-route == "direct";
     function save-tag() {
         if root.tag-can-add {
-            root.tags = Marketplace.add-tag(root.tags, root.tag-entry);
+            root.tags = root.typed;
             root.tag-entry = "";
         }
     }
@@ -1983,8 +1988,10 @@ export component BoardCompose inherits Sheet {
         && Marketplace.char-count(root.listing-title) <= 120
         && root.description-count > 0 && root.description-count <= root.description-limit
         && (root.person || root.negotiable || Marketplace.valid-price(root.price)) && (root.place == "" || root.place-tag != "")
-        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || Marketplace.direct-allowed));
+        && root.tag-items.length <= root.tag-limit && (root.tag-entry == "" || root.tag-can-add) && (!(root.review || root.person) || !root.direct || Marketplace.direct-allowed));
     footer-action => {
+        // what is still typed is a tag as well: nobody has to press Add for it
+        root.save-tag();
         if !root.person && !root.review {
             root.review = true;
             Marketplace.board-error = "";
@@ -2123,6 +2130,9 @@ export component BoardCompose inherits Sheet {
                     horizontal-stretch: 1; accepted => { root.save-tag(); }
                 }
                 Btn { text: @tr("Add"); enabled: root.tag-can-add; clicked => { root.save-tag(); } }
+            }
+            if root.typed == "?": MarketText {
+                text: @tr("A hashtag is one word of letters and digits. Several go through a space."); color: Theme.warn; font-size: 12px;
             }
         }
         Divider {}
@@ -2409,34 +2419,37 @@ export component BoardThread inherits Sheet {
             enabled: !Marketplace.deal-form && !Marketplace.deal-busy;
             clicked => { Marketplace.deal-start(); }
         }
-        Btn {
-            text: @tr("Share my contact");
-            size: S; kind: root.sharing ? BtnKind.tonal : BtnKind.outline;
-            leading-icon: Icons.person;
-            clicked => { root.sharing = !root.sharing; }
+        share := Btn {
+            private property <bool> gone: Marketplace.card-sent(Marketplace.messages);
+            text: self.gone ? @tr("Contact sent") : @tr("Share my contact");
+            size: S; kind: BtnKind.tonal;
+            leading-icon: self.gone ? Icons.tick : Icons.person;
+            enabled: !self.gone && !Marketplace.board-busy;
+            clicked => {
+                if Settings.card-name == "" { root.sharing = true; }
+                else { Marketplace.send-private("contact_card", Settings.card-name); }
+            }
+        }
+        // only for one who uses it already
+        if Marketplace.glaux-available && Marketplace.glaux-ready: Btn {
+            text: @tr("Offer GlauxMail");
+            size: S; kind: BtnKind.text; link-arrow: false;
+            enabled: !Marketplace.board-busy;
+            clicked => { Marketplace.glaux-confirm = true; }
         }
     }
     // a card without a name cannot be sent: it is asked for here, once
     if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing && Settings.card-name == "": Field {
         label: @tr("Name on the card"); text <=> root.new-name;
     }
-    if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing: HorizontalLayout {
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing && Settings.card-name == "": HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
             text: @tr("Send my card");
             size: S;
-            enabled: !Marketplace.board-busy && (Settings.card-name != "" || root.new-name != "");
-            clicked => { Marketplace.send-private("contact_card", Settings.card-name != "" ? Settings.card-name : root.new-name); }
-        }
-        if Marketplace.glaux-available: Btn {
-            text: @tr("Offer GlauxMail");
-            size: S;
-            enabled: !Marketplace.board-busy;
-            clicked => {
-                if Marketplace.glaux-ready { Marketplace.glaux-confirm = true; }
-                else { Marketplace.glaux-settings(); }
-            }
+            enabled: !Marketplace.board-busy && root.new-name != "";
+            clicked => { Marketplace.send-private("contact_card", root.new-name); }
         }
     }
     if Marketplace.thread-id != "" && (Marketplace.deals.length > 0 || Marketplace.deal-form || Marketplace.deal-error != ""): DealPanel {}
@@ -2601,9 +2614,18 @@ export component BoardThread inherits Sheet {
                 }
                 if entry.incoming && entry.kind != "text" && !entry.reviewed: HorizontalLayout {
                     spacing: 6px;
-                    Btn {
-                        text: @tr("Accept");
+                    private property <bool> swap: entry.kind == "contact_card" && Settings.card-name != "" && !Marketplace.card-sent(Marketplace.messages);
+                    // both sides at once: their card is saved and mine goes back
+                    if self.swap: Btn {
+                        text: @tr("Exchange contacts");
                         kind: BtnKind.tonal;
+                        size: S;
+                        enabled: !Marketplace.board-busy && (Marketplace.board-route != "direct" || Marketplace.direct-allowed);
+                        clicked => { Marketplace.thread-action("swap_cards", entry.id, Marketplace.board-route == "direct"); }
+                    }
+                    Btn {
+                        text: parent.swap ? @tr("Only save theirs") : @tr("Accept");
+                        kind: parent.swap ? BtnKind.outline : BtnKind.tonal;
                         size: S;
                         enabled: !Marketplace.board-busy;
                         clicked => {

@@ -1478,7 +1478,13 @@ export component Dashboard inherits Rectangle {
         if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
         if root.tor-on && Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; wrap: word-wrap; }
         if root.nostr-on && Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; wrap: word-wrap; }
-        if root.center-fix != 0: center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+        if ConnectionCheck.available && root.tor-on && (!root.one-good || ConnectionCheck.searching): center-check := Btn {
+            kind: primary; leading-icon: Icons.retry;
+            text: ConnectionCheck.searching ? @tr("Looking for Tor") : @tr("Check the connection");
+            busy: ConnectionCheck.busy && !ConnectionCheck.searching;
+            clicked => { if ConnectionCheck.searching { ConnectionCheck.open = true; } else { ConnectionCheck.begin(); } }
+        }
+        if root.center-fix != 0: center-repair := Btn { kind: ConnectionCheck.available && root.tor-on ? outline : primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
         center-setup := Btn { text: @tr("Setup step by step"); clicked => { root.set-up(); } }
         center-everything := Btn { text: @tr("All details"); clicked => { root.center-full = true; } }
     }

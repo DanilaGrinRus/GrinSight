@@ -563,32 +563,6 @@ export component ContactPhraseFeedback inherits Text {
     accessible-label: root.text;
 }
 
-// After the automatic check matched, the wallet offers the owner to
-// confirm it; "Later" puts it off for this contact until the app restarts
-export component ContactConfirmOffer inherits VerticalLayout {
-    in property <int> phrase;
-    in property <bool> checked;
-    in property <string> name;
-    callback confirm();
-    private property <string> later-for;
-    out property <bool> shown: root.phrase == 2 && !root.checked && root.later-for != root.name;
-    if root.shown: HorizontalLayout {
-        padding-bottom: 7px;
-        spacing: 8px;
-        Text {
-            text: @tr("The automatic check passed. Do you confirm it?");
-            color: Theme.text;
-            font-size: 13px;
-            wrap: word-wrap;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            min-width: 0px;
-        }
-        VerticalLayout { alignment: center; Btn { size: S; kind: primary; text: @tr("Confirm…"); clicked => { root.confirm(); } } }
-        VerticalLayout { alignment: center; Btn { size: S; text: @tr("Later"); clicked => { root.later-for = root.name; } } }
-    }
-}
-
 export component ContactCheckAction inherits Rectangle {
     in property <int> phrase;
     // The shield says what is known: details matched, or confirmed
@@ -772,15 +746,7 @@ export component ChatPage inherits Rectangle {
                 clicked => { root.picker-open = !root.picker-open; }
             }
         }
-        offer := ContactConfirmOffer {
-            phrase: root.phrase;
-            checked: root.checked;
-            name: root.name;
-            padding-left: root.small ? 10px : 16px;
-            padding-right: root.small ? 10px : 16px;
-            confirm => { root.compare(); }
-        }
-        if root.phrase > 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
+        if root.phrase > 0 && root.phrase != 2: VerticalLayout {
             padding-left: root.small ? 10px : 16px;
             padding-right: root.small ? 10px : 16px;
             padding-bottom: 7px;

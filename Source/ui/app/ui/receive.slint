@@ -328,6 +328,7 @@ export component IncomingSheet inherits Sheet {
     in property <bool> words-due;
     callback accept();
     callback decline();
+    private property <bool> sure;
     title: @tr("Incoming payment");
     title-icon: Icons.incoming-payment;
     VerticalLayout {
@@ -347,9 +348,15 @@ export component IncomingSheet inherits Sheet {
     if root.from-note != "": Text { text: root.from-note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     if root.words-due: Muted { text: @tr("The payment waits. First write down the words that bring your money back."); wrap: word-wrap; }
     if root.error != "": FormError { text: root.error; }
-    HorizontalLayout {
+    if root.sure: Text { text: @tr("Decline this payment?"); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.sure: HorizontalLayout {
         spacing: 10px;
-        Btn { size: L; text: @tr("Decline"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.decline(); } } }
+        incoming-no := Btn { size: L; kind: danger; text: @tr("Decline"); horizontal-stretch: 1; clicked => { if !root.busy { root.decline(); } } }
+        Btn { size: L; text: @tr("Back"); horizontal-stretch: 1; clicked => { root.sure = false; } }
+    }
+    if !root.sure: HorizontalLayout {
+        spacing: 10px;
+        incoming-decline := Btn { size: L; text: @tr("Decline"); horizontal-stretch: 1; clicked => { if !root.busy { root.sure = true; } } }
         Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Accepting…"); text: root.words-due ? @tr("Write down the words") : @tr("Accept"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.accept(); } } }
     }
 }

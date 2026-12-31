@@ -59,25 +59,20 @@ fn next_comparison(queue: &mut VecDeque<String>, contacts: &[ContactRec], blocke
     None
 }
 
-/// Only consume a request once the comparison actually opened. A wallet
-/// refresh can arrive while the accepting dialog or a native child is up.
+/// A contact just saved is compared behind the scenes: the wallets do it
+/// themselves, and no window opens. A refresh can come while a dialog is up.
 pub(super) fn compare_when_free(app: &App) {
     if with(|f| f.pending_comparisons.is_empty()) { return; }
     if !app.global::<crate::ui::Settings>().get_compare_new() {
         with(|f| f.pending_comparisons.clear());
         return;
     }
-    let market = app.global::<crate::ui::Marketplace>();
     let blocked = !has_self_details(app) || app.get_busy() || app.get_sheet_busy()
-        || super::address_book::comparison_blocked(app)
-        || app.global::<crate::ui::ConnectionCheck>().get_open()
-        || market.get_modules_open() || market.get_apart_open() || market.get_exchange_open();
+        || !app.get_nostr_on() || !matches!(app.get_page(), 1 | 4);
     let index = with(|f| next_comparison(&mut f.pending_comparisons, &f.contacts, blocked));
     if let Some(index) = index {
-        app.invoke_contact_compare(index);
-        if app.get_sheet() == 6 && app.get_contact_comparing() {
-            with(|f| { f.pending_comparisons.pop_front(); });
-        }
+        with(|f| { f.pending_comparisons.pop_front(); });
+        start(app, index);
     }
 }
 

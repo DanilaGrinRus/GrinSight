@@ -13065,3 +13065,15 @@ msgstr "Eine strengere Prüfung der Kette ist entfallen"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "Eine Datei im Ordner dieser Wallet hatte vor jeder Zahlung eine zusätzliche Prüfung verlangt. Diese Prüfung gibt es in der Wallet nicht mehr: Zahlungen folgen den üblichen Prüfungen wie in jeder GrinSight-Wallet. Sie müssen nichts tun. Diese Meldung verschwindet in einer Woche."
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "Ein Hashtag ist ein Wort aus Buchstaben und Ziffern. Mehrere trennen Sie mit Leerzeichen."
+
+msgid "Contact sent"
+msgstr "Kontakt gesendet"
+
+msgid "Only save theirs"
+msgstr "Nur speichern"
+
+msgid "Decline this payment?"
+msgstr "Diese Zahlung ablehnen?"

@@ -13065,3 +13065,15 @@ msgstr "チェーンの追加検証は終了しました"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "このウォレットのフォルダーにあるファイルが、支払いのたびに追加の検証を求めていました。この検証はウォレットからなくなりました。支払いは、すべての GrinSight ウォレットと同じ通常の検証に従います。操作は必要ありません。このメッセージは 7 日後に消えます。"
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "ハッシュタグは文字と数字からなる1語です。複数はスペースで区切ってください。"
+
+msgid "Contact sent"
+msgstr "連絡先を送信しました"
+
+msgid "Only save theirs"
+msgstr "保存のみ"
+
+msgid "Decline this payment?"
+msgstr "この支払いを拒否しますか？"

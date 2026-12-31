@@ -13065,3 +13065,15 @@ msgstr "Zincirin daha sıkı denetimi sona erdi"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "Bu cüzdanın klasöründeki bir dosya, her ödemeden önce ek bir denetim istiyordu. Bu denetim artık cüzdanda yok: ödemeler, her GrinSight cüzdanındaki olağan denetimlere göre yapılır. Bir şey yapmanız gerekmez. Bu ileti bir hafta sonra kaybolur."
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "Etiket, harf ve rakamlardan oluşan tek bir sözcüktür. Birden fazlasını boşlukla ayırın."
+
+msgid "Contact sent"
+msgstr "Kişi kartı gönderildi"
+
+msgid "Only save theirs"
+msgstr "Yalnızca kaydet"
+
+msgid "Decline this payment?"
+msgstr "Bu ödeme reddedilsin mi?"

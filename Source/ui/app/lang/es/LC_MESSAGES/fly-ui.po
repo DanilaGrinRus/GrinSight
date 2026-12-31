@@ -13065,3 +13065,15 @@ msgstr "Una comprobación más estricta de la cadena ha terminado"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "Un archivo en la carpeta de este monedero pedía una comprobación adicional antes de cada pago. Esa comprobación ya no forma parte del monedero: los pagos siguen las comprobaciones habituales, como en cualquier monedero GrinSight. No tienes que hacer nada. Este mensaje desaparecerá en una semana."
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "Un hashtag es una palabra de letras y cifras. Separe varios con un espacio."
+
+msgid "Contact sent"
+msgstr "Contacto enviado"
+
+msgid "Only save theirs"
+msgstr "Solo guardar"
+
+msgid "Decline this payment?"
+msgstr "¿Rechazar este pago?"

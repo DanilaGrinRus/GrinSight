@@ -5,7 +5,7 @@ import { ContactRoutes } from "contact-routes.slint";
 
 import { ChatRequests } from "request-state.slint";
 import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
-import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
@@ -455,7 +455,7 @@ export component ConversationCard inherits Card {
                         spacing: 4px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase >= 0 && root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
+                        if root.current.phrase >= 0: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(root.picked); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Divider {}
@@ -473,14 +473,6 @@ export component ConversationCard inherits Card {
             Btn { size: S; leading-icon: Icons.ask; text: @tr("Ask for GRIN"); wrap-label: true; elide-label: true;
                 clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); }
             }
-        }
-        if root.selected: ContactConfirmOffer {
-            phrase: root.current.phrase;
-            checked: ContactRoutes.complete(root.picked, root.current.checked);
-            name: root.thread-state.name;
-            padding-left: 18px;
-            padding-right: 14px;
-            confirm => { root.compare(root.picked); }
         }
         if root.selected && root.current.phrase > 0 && root.current.phrase != 2: VerticalLayout {
             padding-left: 18px;

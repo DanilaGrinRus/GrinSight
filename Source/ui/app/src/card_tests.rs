@@ -1377,16 +1377,13 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         assert_eq!(&*compared.borrow(), &[1]);
 
         show_phase(2, false, false);
-        // The shield tells that the details matched, and the wallet
-        // offers to confirm the automatic check in one step
+        // The shield tells that the details matched. The wallets have done it
+        // themselves: the owner is asked nothing, and may still compare by hand
         let status = "Compare the check code";
         assert!(!ElementHandle::find_by_accessible_label(&app, "✓ Contact verified").any(|_| true));
         button(&app, status)?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
-        button(&app, "Confirm…")?.invoke_accessible_default_action();
-        assert_eq!(&*compared.borrow(), &[1, 1, 1]);
-        button(&app, "Later")?.invoke_accessible_default_action();
-        assert!(button(&app, "Confirm…").is_err());
+        assert!(button(&app, "Confirm…").is_err() && button(&app, "Later").is_err());
         assert!(!edited.get());
 
         show_phase(3, false, false);

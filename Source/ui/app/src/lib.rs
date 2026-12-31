@@ -1343,11 +1343,17 @@ fn random_card_name() -> String {
     format!("#{:07}", hasher.finish() % 10_000_000)
 }
 
+/// A hash sign and seven digits: the wallet made it up, nobody chose it.
+pub(crate) fn is_random_card_name(name: &str) -> bool {
+    name.strip_prefix('#').is_some_and(|rest| rest.len() == 7 && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[test]
 fn a_made_up_card_name_is_kept_and_looks_like_a_number() {
     let name = random_card_name();
     assert_eq!(card_name_kept(&name), Some(name.as_str()));
-    assert!(name.len() == 8 && name.starts_with('#') && name.chars().skip(1).all(|c| c.is_ascii_digit()), "{name}");
+    assert!(is_random_card_name(&name), "{name}");
+    assert!(!["", "#12", "#12345678", "Danila", "1234567", "#12345я"].iter().any(|name| is_random_card_name(name)));
 }
 
 /// The name the owner goes by on a contact card: the one chosen, or the
