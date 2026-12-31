@@ -1045,7 +1045,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     };
     // An open wallet menu must not let Back switch tabs behind it.
     let _back_focus = crate::keep_back_focus(&app);
-    app.set_phone_tab(1);
+    app.set_phone_tab(3);
     paint();
     ElementHandle::find_by_accessible_label(&app, "GrinSight")
         .find(|item| item.accessible_description().as_deref() == Some("Wallet menu"))
@@ -1055,7 +1055,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     assert!(button(&app, "Rename the wallet").is_ok());
     assert!(back());
     assert!(button(&app, "Rename the wallet").is_err());
-    assert_eq!(app.get_phone_tab(), 1);
+    assert_eq!(app.get_phone_tab(), 3);
     assert!(back());
     assert_eq!(app.get_phone_tab(), 0);
     assert!(!leaving());

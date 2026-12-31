@@ -580,9 +580,9 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     }
     app.set_sheet(0);
     app.invoke_sheet_closed(2);
-    app.set_page(5);
-    run.check("all payments open", app.get_page() == 5, "");
-    app.set_page(1);
+    app.set_sheet(21);
+    run.check("all payments open", app.get_sheet() == 21, "");
+    app.set_sheet(0);
     app.invoke_set_auto(true);
     run.pump(&app, QUICK, |a| a.get_auto_receive() != "выключен: каждый платёж принимаете вы");
     run.pump(&app, Duration::from_secs(4), |_| false);

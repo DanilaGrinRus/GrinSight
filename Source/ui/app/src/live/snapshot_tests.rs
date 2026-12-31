@@ -276,7 +276,7 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     let pages = include_str!("../../ui/pages.slint");
     let panel = app.get(app.find("component ConversationCard").unwrap_or(0)..).unwrap_or_default();
     let panel = panel.get(..panel.find("\n}\n").unwrap_or(panel.len())).unwrap_or_default();
-    for sign in ["@tr(\"Send GRIN\")", "Icons.edit; says: @tr(\"Change the contact's details\")", "Icons.trash; says: @tr(\"Delete the contact\")"] {
+    for sign in ["@tr(\"Send GRIN\")", "Icons.edit; text: @tr(\"Change the contact's details\")", "Icons.trash; text: @tr(\"Delete the contact…\")"] {
         assert!(panel.contains(sign), "{sign}");
     }
     assert!(!panel.contains("Sign {"), "the five signs of O63 are gone");

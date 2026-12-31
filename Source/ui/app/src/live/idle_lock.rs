@@ -202,7 +202,7 @@ mod tests {
         }
         // the time without use begins when the wallet is open, not before
         let open = later(start, 4000);
-        for page in [1, 4, 5] {
+        for page in [1, 4] {
             app.set_page(page);
             left.set(0);
             tick_at(&app, open);

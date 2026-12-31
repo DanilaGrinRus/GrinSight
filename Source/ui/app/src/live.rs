@@ -128,7 +128,6 @@ const SLOW: Duration = Duration::from_secs(120);
 /// Signing may wait for the chain process (up to 30 s) before it answers.
 const SIGN: Duration = Duration::from_secs(60);
 const REFRESH: Duration = Duration::from_secs(3);
-/// Shortest password the interface accepts for a new wallet.
 /// Notifications kept between two refreshes; more are dropped (the host
 /// offers an unanswered incoming payment again on the next round).
 const MAX_NOTES: usize = 64;
@@ -2552,7 +2551,7 @@ impl Live {
             expire_signed_notice(&app, Instant::now(), &[]);
             #[cfg(target_os = "android")]
             if recover_android_host(&app, &notes) { return; }
-            if !matches!(app.get_page(), 1 | 4 | 5) {
+            if !matches!(app.get_page(), 1 | 4) {
                 return;
             }
             take_notes(&app, &notes);

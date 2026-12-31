@@ -83,7 +83,7 @@ fn the_pause_leaves_no_page_with_words_open() {
                 assert_eq!(suspend_action(page, false, busy, elapsed_empty), Suspend::CloseSetup, "page {page}");
                 assert_eq!(suspend_action(page, true, busy, elapsed_empty), Suspend::Leave, "page {page}");
             }
-            for page in [1, 4, 5] {
+            for page in [1, 4] {
                 for loading in [false, true] {
                     assert_eq!(suspend_action(page, loading, busy, elapsed_empty), Suspend::Leave, "page {page}");
                 }
@@ -428,7 +428,7 @@ mod sec_probe {
         with(|f| f.client = None);
 
         // the sheets with the words and the keys are on the pages that lock
-        for (page, sheet) in [(1, 4), (1, 8), (1, 25), (1, 26), (1, 7), (4, 4), (4, 8), (5, 8)] {
+        for (page, sheet) in [(1, 4), (1, 8), (1, 25), (1, 26), (1, 7), (4, 4), (4, 8)] {
             app.set_page(page);
             app.set_sheet(sheet);
             assert_eq!(decide(&app), Suspend::Leave, "page {page} sheet {sheet}");

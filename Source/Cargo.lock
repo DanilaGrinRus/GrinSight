@@ -3962,6 +3962,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-bearhead"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-pathline",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-snowscene",
+ "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-bearpeers"
 version = "0.1.0"
 dependencies = [
@@ -4028,11 +4040,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-check"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-connectionchecksheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-contactscard",
+ "fly-ui-part-bearhead",
  "fly-ui-part-linkcard",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
@@ -4087,19 +4108,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fly-ui-part-contactscard"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-chatbox",
- "fly-ui-part-pathline",
- "fly-ui-part-sheetheader",
- "fly-ui-part-snowscene",
- "fly-ui-part-walletnamebutton",
- "slint",
-]
-
-[[package]]
 name = "fly-ui-part-contactsheet"
 version = "0.1.0"
 dependencies = [
@@ -4127,10 +4135,10 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearbridges",
+ "fly-ui-part-bearhead",
  "fly-ui-part-bearpeers",
  "fly-ui-part-bearrelays",
  "fly-ui-part-chatbox",
- "fly-ui-part-contactscard",
  "fly-ui-part-gszkrpanel",
  "fly-ui-part-linkcard",
  "fly-ui-part-mailentry",
@@ -4271,6 +4279,7 @@ name = "fly-ui-part-onboardingwindow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-check",
  "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",

@@ -22,7 +22,7 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } from "connection.slint";
 import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
-import { Meet, MeetSheet, Newcomer, Trust } from "meet.slint";
+import { Meet, MeetSheet, Newcomer } from "meet.slint";
 import { WordsFirst, WordsFirstSheet, WordsQuestion } from "words-first.slint";
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
@@ -34,7 +34,7 @@ import { MySheet } from "my.slint";
 import { CommandsGuide } from "commands-guide.slint";
 import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit } from "flow.slint";
-import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { ContactPayment } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Till, TillOrder, TillSheet } from "till.slint";
 import { Miner, MinerPayout, MinerIncome } from "miner-state.slint";
@@ -198,7 +198,7 @@ export component App inherits Window {
     in-out property <int> sheet: 0;
     private property <bool> settings-show-payments;
     private property <bool> other-coins-active: root.live && Settings.other-coins-enabled && !WordsFirst.due
-        && root.sheet == 24 && (root.page == 1 || root.page == 4 || root.page == 5);
+        && root.sheet == 24 && (root.page == 1 || root.page == 4);
     changed other-coins-active => {
         if root.other-coins-active { OtherCoins.load(); }
         else { OtherCoins.clear(); }
@@ -403,8 +403,7 @@ export component App inherits Window {
     callback close-signing(string, bool);
     changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
     private property <bool> history-overlay: (root.page == 1 || root.page == 4) && root.sheet == 21;
-    private property <bool> details-open: (root.history-overlay || ((root.page == 1 || root.page == 5)
-        && (root.sheet == 0 || root.sheet == 21)))
+    private property <bool> details-open: (root.history-overlay || (root.page == 1 && root.sheet == 0))
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
     // Only signed, outgoing payments awaiting a block have a local report.
     out property <string> observation-kernel: root.details-open && root.live && !root.history-stale
@@ -526,7 +525,7 @@ export component App inherits Window {
             // Tor (12) and Nostr (20) are two sides of one window.
             root.sheet-back = (root.sheet == 12 && root.sheet-was == 20) || (root.sheet == 20 && root.sheet-was == 12) ? root.sheet-back : root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 || root.sheet-was == 115 ? 0 : root.sheet-was;
             root.sheet-was = root.sheet;
-        } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
+        } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4) {
             root.sheet-was = 0;
             root.sheet = root.sheet-back;
             root.sheet-back = 0;
@@ -830,7 +829,7 @@ export component App inherits Window {
     callback leave();
     out property <bool> private-screen;
     private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
-        || (root.page != 1 && root.page != 4 && root.page != 5)
+        || (root.page != 1 && root.page != 4)
         || root.sheet == 3 || root.sheet == 5 || root.sheet == 10 || root.sheet == 11 || ConnectionCheck.reviewing;
     private property <bool> mute-notices: Settings.notices-muted;
     changed mute-notices => { NoticeFeed.mute-changed(); }
@@ -859,8 +858,8 @@ export component App inherits Window {
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: Meet.open || root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28 || (root.sheet == 4 && WordsFirst.due)))
+        || ((root.page == 1 || root.page == 4) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
+        || ((root.page == 1 || root.page == 4) && (root.sheet == 14 || root.sheet == 28 || (root.sheet == 4 && WordsFirst.due)))
         || (root.page == 1 && ((root.sheet == 30 && Miner.view == 0 && !Miner.on) || (root.sheet == 29 && Till.asking)))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
@@ -925,7 +924,7 @@ export component App inherits Window {
     private property <bool> delete-asked: Settings.delete-asked;
     changed delete-asked => {
         if root.delete-asked && root.sheet != 7 {
-            if (root.page == 1 || root.page == 4 || root.page == 5) && !root.sheet-busy {
+            if (root.page == 1 || root.page == 4) && !root.sheet-busy {
                 root.storage-check-open = false;
                 root.settings-show-payments = false;
                 root.sheet-error = "";
@@ -996,9 +995,8 @@ export component App inherits Window {
             Back.go += 1;
             return;
         }
-        if root.page == 5 || root.history-overlay {
+        if root.history-overlay {
             root.sheet = 0;
-            if root.page == 5 { root.page = 1; }
             return;
         }
         if root.page == 4 {
@@ -1059,7 +1057,7 @@ export component App inherits Window {
                 if event.text == "\u{09}" || event.text == "\n" || event.text == " " { return reject; }
                 return accept;
             }
-            if !Device.phone && (root.page == 1 || root.page == 4 || root.page == 5)
+            if !Device.phone && (root.page == 1 || root.page == 4)
                 && event.modifiers.control && event.modifiers.shift && !event.modifiers.alt
                 && (event.text == "H" || event.text == "h" || event.text == "Р" || event.text == "р" || event.text == "\u{08}") {
                 root.cover(true);
@@ -1332,20 +1330,16 @@ export component App inherits Window {
             peer-check-dismiss => { root.dismiss-peer-check-hint(root.chat-index); }
             peer-check-compare => { root.open-peer-check-code(root.chat-index); }
         }
-        if root.page == 5 || root.history-overlay: Rectangle {
-            background: root.history-overlay ? Theme.scrim : transparent;
+        if root.history-overlay: Rectangle {
+            background: Theme.scrim;
             TouchArea { }
             OpsPage {
                 cancel-error: OpCancel.error;
-                embedded: root.history-overlay;
-                width: self.embedded ? min(parent.width - 24px, 1100px) : parent.width;
-                height: self.embedded ? min(parent.height - 24px, 740px) : parent.height;
+                width: min(parent.width - 24px, 1100px);
+                height: min(parent.height - 24px, 740px);
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 clip: true;
-                app-version: root.app-version;
-                settings => { root.sheet-error = ""; root.security-note = ""; root.sheet = 16; }
-                lock => { root.leave(); }
                 ops: root.all-ops;
                 stale: root.history-stale;
                 detail(i) => { root.op-detail = i; }
@@ -1355,7 +1349,7 @@ export component App inherits Window {
                 unhide => { root.show-history(); }
                 confirmations: root.confirmations;
                 set-confirmations(n) => { root.set-confirmations(n); }
-                back => { root.sheet = 0; if root.page == 5 { root.page = 1; } }
+                back => { root.sheet = 0; }
                 show(i) => { root.op-show(i); }
                 retry(i) => { root.op-tor-retry(i); }
                 heads-day(i, filter, who, query) => { root.op-heads-day(i, filter, who, query) }
@@ -1628,7 +1622,7 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { Glaux.allow-beside-tor = false; root.sheet = 0; } }
         // A direct channel offered from a conversation, and one offered to the owner
         // Renaming the open wallet, from the menu on its name
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0 && Wallets.renaming: RenameWalletSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 0 && Wallets.renaming: RenameWalletSheet {
             error: root.sheet-error;
             busy: root.sheet-busy;
             close => { Wallets.renaming = false; root.sheet-error = ""; }
@@ -1716,12 +1710,10 @@ export component App inherits Window {
                 heading: @tr("Advice");
                 Muted { text: @tr("Nothing is broken. You decide whether to follow it."); font-size: 12px; wrap: word-wrap; }
                 if root.storage-shared: StorageWarning {
-                    calm: true;
                     stacked: root.width < 480px;
                     run => { root.check-storage(); }
                 }
                 if root.short-password: StorageWarning {
-                    calm: true;
                     stacked: root.width < 480px;
                     caption: @tr("The wallet password is too short");
                     action: @tr("Change the password");
@@ -1817,7 +1809,7 @@ export component App inherits Window {
                 }
             }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 14: ContactsSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 14: ContactsSheet {
             contacts: root.contacts;
             needs-signed-invite: root.needs-signed-invite;
             note: root.contacts-note;
@@ -1986,7 +1978,7 @@ export component App inherits Window {
             close => { root.finish-sheet(); }
             release => { root.release-payment(); }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 28: ProfileTransferSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 28: ProfileTransferSheet {
             path <=> root.transfer-path;
             system-picker: root.transfer-system-picker;
             exchange-unread: root.transfer-exchange-unread;
@@ -2005,7 +1997,7 @@ export component App inherits Window {
             mode-changed => { root.sheet-error = ""; root.security-note = ""; root.transfer-mode-changed(); }
             close => { if !root.sheet-busy { root.sheet-closed(28); root.sheet = 0; } }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 7: SecuritySheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 7: SecuritySheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             done-note: root.security-note;
@@ -2019,7 +2011,7 @@ export component App inherits Window {
             files-path: root.files-path;
             guard-path: root.guard-path;
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 8: WordsSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 8: WordsSheet {
             words: root.words;
             line: root.words-line;
             card-width: 720px;
@@ -2044,7 +2036,7 @@ export component App inherits Window {
             backup(c, k, a, st, se, p) => { root.my-backup(c, k, a, st, se, p); }
             close => { root.finish-sheet(); }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 26: MessageKeySheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 26: MessageKeySheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             done-note: root.security-note;
@@ -2054,7 +2046,7 @@ export component App inherits Window {
             key-import(p, k) => { root.import-key(p, k); }
         }
         // The message key, shown like the words and dropped like them
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 25: KeySheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 25: KeySheet {
             key: root.words-line;
             copy-key => { return root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
@@ -2068,7 +2060,7 @@ export component App inherits Window {
             details => { root.sheet = 15; root.load-previous-chain(); }
             close => { root.sheet = 0; }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 15: SyncSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 15: SyncSheet {
             coin-tools: root.page == 1;
             manage => { ConnectionCheck.back-to-center = false; root.sheet-error = ""; root.sheet = 13; }
             scan => { ConnectionCheck.back-to-center = false; root.sheet-error = ""; root.sheet = 22; }
@@ -2099,9 +2091,8 @@ export component App inherits Window {
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
             close => { ConnectionCheck.back-to-center = false; root.sheet = 0; }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 16: SettingsSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 16: SettingsSheet {
             visible: !ConnectionCheck.center-open;
-            wallet-page: root.page == 1 || root.page == 4;
             copy-note: root.transfer-last;
             version: root.app-version;
             live: root.live;
@@ -2142,7 +2133,7 @@ export component App inherits Window {
             close => { root.sheet = 0; }
             save(n) => { root.save-own(n); }
         }
-        if (root.page == 0 || root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 12: TorSheet {
+        if (root.page == 0 || root.page == 1 || root.page == 4) && root.sheet == 12: TorSheet {
             mode <=> root.tor-mode;
             own <=> root.tor-own-text;
             mode-changed => { root.sheet-error = ""; root.security-note = ""; }
@@ -2161,7 +2152,7 @@ export component App inherits Window {
             with-nostr: root.page != 0;
             to-nostr => { ConnectionCheck.return-after-bridges = false; root.sheet = 20; }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 20: Sheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 20: Sheet {
             title: @tr("Network: Tor and Nostr");
             close => { root.sheet = 0; }
             NetworkTabs { tor: false; pick(tor) => { if tor { root.open-tor(); } } }
@@ -2172,7 +2163,7 @@ export component App inherits Window {
                 dismissed => { root.sheet = 0; }
             }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-open: ContactPreviewV2 {
+        if (root.page == 1 || root.page == 4) && root.sheet == 6 && root.contact-v2-open: ContactPreviewV2 {
             busy: root.sheet-busy;
             error: root.sheet-error;
             name: root.contact-v2-name;
@@ -2198,7 +2189,7 @@ export component App inherits Window {
             save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
             close => { root.finish-sheet(); }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 2: ContactCheckV2 {
+        if (root.page == 1 || root.page == 4) && root.sheet == 6 && root.contact-v2-tool == 2: ContactCheckV2 {
             busy: root.sheet-busy; error: root.sheet-error;
             directory: root.contact-v2-directory; directory-note: root.contact-v2-directory-note;
             identity: root.contact-v2-route-id; display-name: root.contact-v2-route-name;
@@ -2213,7 +2204,7 @@ export component App inherits Window {
             check(id, pw, choice) => { root.contact-v2-compare(id, pw, choice); }
             close => { root.finish-sheet(); }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 3: ContactMoveV2 {
+        if (root.page == 1 || root.page == 4) && root.sheet == 6 && root.contact-v2-tool == 3: ContactMoveV2 {
             busy: root.sheet-busy; error: root.sheet-error;
             source: root.contact-v2-from; target: root.contact-v2-to;
             note: root.contact-v2-note; signed-data: root.contact-v2-output;
@@ -2221,7 +2212,7 @@ export component App inherits Window {
             relocate(k, link, r, pw, confirmed) => { root.contact-v2-relocate(k, link, r, pw, confirmed); }
             close => { root.finish-sheet(); }
         }
-        if (((root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6) || (root.sheet == 23 && root.page == 1)) && root.contact-v2-tool == 1: ContactIssueV2 {
+        if (((root.page == 1 || root.page == 4) && root.sheet == 6) || (root.sheet == 23 && root.page == 1)) && root.contact-v2-tool == 1: ContactIssueV2 {
             busy: root.sheet-busy;
             error: root.sheet-error;
             relays: root.contact-v2-relays;
@@ -2248,7 +2239,7 @@ export component App inherits Window {
             present(action) => { root.contact-v2-present(action); }
             close => { root.finish-sheet(); }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open && root.contact-v2-tool == 0: ContactSheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 6 && !root.contact-v2-open && root.contact-v2-tool == 0: ContactSheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             editing: root.contact-editing;
@@ -2294,7 +2285,7 @@ export component App inherits Window {
         // A new wallet over the open one
         if root.page == 1 && NewWallet.open: NewWalletSheet {}
         // Group conversations
-        if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !(People.open && People.creating && Groups.view == 1) && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
+        if (root.page == 1 || root.page == 4) && Groups.open && !(People.open && People.creating && Groups.view == 1) && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
             can-share: root.page == 1 && root.identity-made && !root.sheet-busy;
             show-card => {
                 if root.page == 1 && root.identity-made && !root.sheet-busy {
@@ -2303,14 +2294,12 @@ export component App inherits Window {
                 }
             }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
+        if (root.page == 1 || root.page == 4) && ChatRequests.open && !NewWallet.open: ChatRequestsSheet {
             wallet-name: root.wallet-name;
             alias: root.contact-edit-name;
             words-due: WordsFirst.due;
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
-            wallet-name: root.wallet-name;
-        }
+        if (root.page == 1 || root.page == 4) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet { }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
         if root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle {
@@ -2431,7 +2420,7 @@ export component App inherits Window {
         }
         if root.storage-check-open: StorageAccessSheet {
             rows: root.storage-check-rows;
-            signed: root.page == 1 || root.page == 4 || root.page == 5;
+            signed: root.page == 1 || root.page == 4;
             files-path: root.files-path;
             guard-path: root.guard-path;
             result: root.storage-check-result;
@@ -2495,7 +2484,7 @@ export component App inherits Window {
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow {
             visible: !ConnectionCheck.center-open;
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
+        if (root.page == 1 || root.page == 4) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             visible: !ConnectionCheck.center-open;
             width: min(420px, parent.width - 24px);
@@ -2712,7 +2701,7 @@ export component App inherits Window {
         y: root.safe-area-insets.top;
         width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
         height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
-        active: root.page == 1 || root.page == 4 || root.page == 5;
+        active: root.page == 1 || root.page == 4;
         verified: (root.verified-good || root.verified-calm) && Lamps.chain-verified;
         reveal => { root.cover(false); }
         lock => { root.leave(); }

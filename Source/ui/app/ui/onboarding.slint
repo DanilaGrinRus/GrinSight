@@ -1,4 +1,4 @@
-import { Divider, Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
+import { Divider, Btn, BtnKind, BtnSize, Heading, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 // Three cards about Grin for one who does not know it, and the window of
 // choices behind "Connection" on the page of the password. The choices wait
 // for the next unlock of the wallet (live/connection.rs answers the connection
@@ -158,22 +158,20 @@ component Pick inherits Rectangle {
 component Check inherits Rectangle {
     in property <string> text;
     in property <string> detail;
-    in property <bool> enabled: true;
     in property <bool> checked;
     callback toggled();
     min-height: Device.phone ? 48px : 40px;
     border-radius: Theme.corner(8px);
     border-width: focus.has-focus ? 1px : 0px;
     border-color: Theme.accent;
-    background: touch.has-hover && root.enabled ? Theme.soft : transparent;
-    opacity: root.enabled ? 1 : 0.5;
+    background: touch.has-hover ? Theme.soft : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    accessible-enabled: root.enabled;
+    accessible-enabled: true;
     accessible-label: root.text;
     accessible-description: root.detail;
-    accessible-action-default => { if root.enabled { root.toggled(); } }
+    accessible-action-default => { root.toggled(); }
     HorizontalLayout {
         padding: 6px;
         spacing: 12px;
@@ -198,13 +196,12 @@ component Check inherits Rectangle {
         }
     }
     focus := FocusScope {
-        enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") { root.toggled(); return accept; }
             reject
         }
     }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
 }
 
 component Note inherits Rectangle {

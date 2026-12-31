@@ -41,12 +41,6 @@ export component ModulesWindow inherits Rectangle {
             if Marketplace.board-enabled { Marketplace.reload-board(); }
         }
     }
-    function choose(view: int) {
-        Marketplace.modules-view = view;
-        if view == 1 {
-            if Marketplace.board-enabled { Marketplace.reload-board(); }
-        }
-    }
     // In a window of its own only the board, in a column of a readable
     // width; the exchange opens from its tab beside the chat
     if root.apart && Marketplace.apart-exchange: VerticalLayout {
@@ -75,7 +69,6 @@ export component ModulesWindow inherits Rectangle {
                 max-width: 1400px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
-                scrolls: true;
                 wide: root.width >= 900px;
                 personal: Marketplace.tab == 2;
             }
@@ -130,7 +123,6 @@ export component ModulesWindow inherits Rectangle {
             }
             if Marketplace.modules-shown == 1: BoardPanel {
                 vertical-stretch: 1;
-                scrolls: true;
                 wide: modules-card.width >= 820px;
                 personal: Marketplace.tab == 2;
             }

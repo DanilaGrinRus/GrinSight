@@ -9,7 +9,6 @@ export { ConnectionCheck, ConnectionStage, SetupStage }
 
 // Which ways to reach Tor are checked: «Check all», or ticks
 export component WaysToCheck inherits VerticalLayout {
-    in property <bool> enabled: true;
     // One line of ticks, so the first-start choices fit on one screen
     in property <bool> compact;
     spacing: 4px;
@@ -18,7 +17,7 @@ export component WaysToCheck inherits VerticalLayout {
         Muted { text: @tr("What to check"); font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
         Btn {
             size: S;
-            enabled: root.enabled && !ConnectionCheck.try-all;
+            enabled: !ConnectionCheck.try-all;
             text: @tr("Check all");
             clicked => {
                 ConnectionCheck.try-direct = true;
@@ -29,22 +28,21 @@ export component WaysToCheck inherits VerticalLayout {
             }
         }
     }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
+    if !root.compact: WalletCheckBox { text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+    if !root.compact: WalletCheckBox { text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+    if !root.compact: WalletCheckBox { text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
+    if !root.compact: WalletCheckBox { text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+    if !root.compact: WalletCheckBox { text: "meek"; checked <=> ConnectionCheck.try-meek; }
     // five in one row fit only a wide window; a phone takes them in pairs
     if root.compact: GridLayout {
         spacing: 6px;
-        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 0 : 0; enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
-        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 1 : 1; enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
-        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 0 : 2; enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
-        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 1 : 3; enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-        WalletCheckBox { row: root.width < 520px ? 2 : 0; col: root.width < 520px ? 0 : 4; enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
+        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 0 : 0; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 1 : 1; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 0 : 2; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
+        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 1 : 3; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+        WalletCheckBox { row: root.width < 520px ? 2 : 0; col: root.width < 520px ? 0 : 4; text: "meek"; checked <=> ConnectionCheck.try-meek; }
     }
     if ConnectionCheck.try-webtunnel: WalletCheckBox {
-        enabled: root.enabled;
         text: @tr("If Tor does not open, download bridges without it (reveals IP)");
         checked <=> ConnectionCheck.allow-bridge-download;
         toggled => { Settings.save(); }

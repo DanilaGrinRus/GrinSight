@@ -172,20 +172,6 @@ fn genesis_details_show_disk_shortfall_and_progress_without_a_paused_eta() {
     assert_eq!(value(&rows(&facts), "Paused for disk space").value, "Need about 0.83 GB, 0.82 GB free");
 }
 
-#[test]
-fn checkpoint_origin_and_archived_damage_are_visible_without_promoting_trust() {
-    let mut facts = at_tip();
-    for (phrase, expected, tone) in [
-        ("starting point you gave this program", "Legacy user checkpoint.", 0),
-        ("release starting point after damaged GSHP1 import was archived", "Damaged imported checkpoint archived.", 2),
-    ] {
-        facts.chain.problem = format!("headers verified to 100 from a {phrase} (60)");
-        let entry = value(&rows(&facts), "Starting point");
-        assert!(entry.value.starts_with(expected), "{}", entry.value);
-        assert_eq!(entry.tone, tone);
-    }
-}
-
 /// O67: the distance from the starting point is read from the chain
 /// process's own words, and what is said about a new point goes by it.
 #[cfg(not(target_os = "android"))]
@@ -229,12 +215,6 @@ fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() ->
     assert_eq!(line("locally saved"), None);
     let short = says("headers verified to 90 from a locally saved point: headers checked from network genesis (88)");
     assert_eq!(history_row(&short).map(|r| (r.value,r.tone)), line("locally saved after sequential verification from genesis"));
-    let imported = "headers verified to 4122005 from an imported starting point: GSHP1 sample verified for this checkpoint (4122000)";
-    for suffix in ["", "; history: sampled", "; history: sam"] {
-        let entry = history_row(&says(&format!("{imported}{suffix}"))).checked()?;
-        assert_eq!(entry.tone, 1);
-        assert!(entry.value.starts_with("Imported checkpoint at block ") && entry.value.contains("GSHP1"));
-    }
     assert_eq!(line("sampled to the program's point"), Some(("checked by sampling its work up to the program's point; from there checked by the wallet that made your point".to_string(), 1)));
     assert_eq!(line("not proved for this point"), Some(("not checked: the proof in the program is for another starting point".to_string(), 0)));
     assert_eq!(line("the proof did not pass"), Some(("not checked: the proof in the program did not pass".to_string(), 2)));

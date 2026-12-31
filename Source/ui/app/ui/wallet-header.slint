@@ -1,5 +1,5 @@
 import { Device, Settings, Theme } from "theme.slint";
-import { Btn, BtnSize, Muted, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
+import { Btn, BtnSize, Muted, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
@@ -189,7 +189,6 @@ export component CopyLink inherits IconBtn {
 // The wallet asks for the newest version once it is synced; this
 // switch turns the question off. It is on unless it was switched off.
 export component ReleaseOption inherits HorizontalLayout {
-    in property <bool> enabled: true;
     spacing: 8px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -200,7 +199,6 @@ export component ReleaseOption inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         release-check := ToggleChip {
-            enabled: root.enabled;
             text: ReleaseNews.enabled ? @tr("On") : @tr("Off");
             selected: ReleaseNews.enabled;
             accessible-label: @tr("Check for new versions after sync");

@@ -411,7 +411,7 @@ pub(super) fn change_network(app: &App, notes: &Notes, change: NetworkChange) {
     let tor_only = with(|f| f.applied_network.as_ref().is_some_and(|old| {
         old.policy.direct == policy.direct && old.policy.nostr_off == policy.nostr_off && old.relay == configuration.relay
     }));
-    if let (NetworkChange::Tor(_), true, true, Some(client)) = (change, tor_only, matches!(app.get_page(), 1 | 4 | 5), client()) {
+    if let (NetworkChange::Tor(_), true, true, Some(client)) = (change, tor_only, matches!(app.get_page(), 1 | 4), client()) {
         app.set_busy(true);
         let notes = notes.clone();
         spawn(app, move || {

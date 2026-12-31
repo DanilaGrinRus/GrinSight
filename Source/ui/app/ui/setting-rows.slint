@@ -42,7 +42,6 @@ export component Switch inherits Rectangle {
 // a card of rows under a small caption; the rows are its children
 export component RowGroup inherits VerticalLayout {
     in property <string> caption;
-    in property <string> note;
     spacing: 6px;
     if root.caption != "": Text {
         text: root.caption;
@@ -61,7 +60,6 @@ export component RowGroup inherits VerticalLayout {
             @children
         }
     }
-    if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
 }
 
 // a line between two rows of a group
@@ -88,7 +86,6 @@ export component SwitchRow inherits Rectangle {
     in property <string> detail;
     in property <bool> on;
     in property <bool> enabled: true;
-    in property <bool> warn;
     callback toggled(bool);
     min-height: Device.phone ? 56px : 48px;
     background: touch.has-hover && root.enabled ? Theme.soft : transparent;
@@ -107,14 +104,14 @@ export component SwitchRow inherits Rectangle {
         padding-top: 8px;
         padding-bottom: 8px;
         spacing: 10px;
-        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: root.warn ? Theme.warn : Theme.accent; } }
+        if root.sign != "": VerticalLayout { alignment: center; RowSign { sign: root.sign; tint: Theme.accent; } }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             min-width: 0px;
             spacing: 2px;
             Text { text: root.title; color: root.enabled ? Theme.text : Theme.muted; font-size: 14px; font-weight: 600; wrap: word-wrap; }
-            if root.detail != "": Text { text: root.detail; color: root.warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
+            if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
         }
         VerticalLayout { alignment: center; Switch { on: root.on; enabled: root.enabled; } }
     }
@@ -128,7 +125,6 @@ export component LinkRow inherits Rectangle {
     in property <string> value;
     in property <bool> enabled: true;
     in property <bool> danger;
-    in property <bool> busy;
     callback clicked;
     min-height: Device.phone ? 56px : 48px;
     background: touch.has-hover && root.enabled ? Theme.soft : transparent;
@@ -137,8 +133,8 @@ export component LinkRow inherits Rectangle {
     accessible-description: root.detail;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    touch := TouchArea { enabled: root.enabled && !root.busy; mouse-cursor: pointer; clicked => { root.clicked(); } }
-    RowKeys { enabled: root.enabled && !root.busy; pressed => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    RowKeys { enabled: root.enabled; pressed => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 12px;
@@ -155,7 +151,7 @@ export component LinkRow inherits Rectangle {
             if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
         }
         if root.value != "": Text { text: root.value; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
-        VerticalLayout { alignment: center; Icon { sign: root.busy ? Icons.spinner : Icons.chevron; size: 14px; tint: Theme.muted; } }
+        VerticalLayout { alignment: center; Icon { sign: Icons.chevron; size: 14px; tint: Theme.muted; } }
     }
 }
 

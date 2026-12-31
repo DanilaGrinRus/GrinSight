@@ -120,9 +120,6 @@ msgstr "承認"
 msgid "Accepting…"
 msgstr "承認中…"
 
-msgid "Actions on the contact"
-msgstr "連絡先の操作"
-
 msgid "Add"
 msgstr "追加"
 
@@ -425,9 +422,6 @@ msgstr "確認"
 msgid "Connection"
 msgstr "接続"
 
-msgid "Connection and synchronisation"
-msgstr "接続と同期"
-
 #. runtime
 msgid "Contact {}"
 msgstr "連絡先 {}"
@@ -499,9 +493,6 @@ msgstr "すべて削除"
 
 msgid "Delete every contact and conversation"
 msgstr "すべての連絡先と会話を削除"
-
-msgid "Delete the contact"
-msgstr "連絡先を削除"
 
 msgid "Delete the contact “{}”?"
 msgstr "連絡先「{}」を削除しますか？"
@@ -641,10 +632,6 @@ msgstr "ウォレットがネットワークをどこまで検証したかと、
 
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "あなた、または自動でウォレットがすでに確定した支払いは、確保を解除しても、それを持っている人がネットワークに送信でき、お金は出ていきます。あなたもウォレットも確定していないと確かにわかっている場合か、受取人に確認した後にだけ解除してください。"
-
-#. runtime
-msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "ブロック {} のチェックポイントを読み込みました。この端末で GSHP1 履歴のサンプルを検証しました。"
 
 msgid "Importing checkpoint…"
 msgstr "チェックポイントをインポート中…"
@@ -2197,9 +2184,6 @@ msgstr "あなたのアドレスです。Tor 経由でここに送られた支�
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "あなたのアドレス: Tor なしでは使えません。アドレス宛ての支払いは手動です。"
 
-msgid "Your contacts"
-msgstr "自分の連絡先"
-
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。「使用しない」にした出力は引き続きご自身の資金ですが、支払いには使用せず「利用可能残高」にも含めません。ここでいつでも設定を解除できます。"
 
@@ -2737,9 +2721,6 @@ msgstr "ウォレット"
 msgid "what you call them"
 msgstr "あなたが付ける呼び名"
 
-msgid "word"
-msgstr "単語"
-
 #. runtime
 msgid "working"
 msgstr "稼働中"
@@ -2878,14 +2859,6 @@ msgstr "リレーがメッセージを受け付けました"
 #. runtime
 msgid "Updates"
 msgstr "更新"
-
-#. runtime
-msgid "Damaged imported checkpoint archived. Using the release checkpoint."
-msgstr "破損した読み込み済みチェックポイントを保管し、同梱のチェックポイントを使用しています。"
-
-#. runtime
-msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
-msgstr "以前のユーザー指定チェックポイントを使用中です。設定で同梱のチェックポイントに戻せます。"
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "SOCKS5プロキシ（IP:ポート）"
@@ -3467,9 +3440,6 @@ msgstr "このプロフィールを開けませんでした。もう一度検索
 msgid "Check files"
 msgstr "ファイルを確認"
 
-msgid "Choose a contact to open the conversation."
-msgstr "連絡先を選んで会話を開きます。"
-
 msgid "Hide routes"
 msgstr "接続経路を隠す"
 
@@ -3650,9 +3620,6 @@ msgstr "ネットワーク時刻の確認を待っています。"
 #. runtime
 msgid "Waiting for the search for your older funds to finish."
 msgstr "以前の資金の検索が終わるのを待っています。"
-
-msgid "The installer could not complete the update."
-msgstr "インストーラーが更新を完了できませんでした。"
 
 msgid "Try again"
 msgstr "再試行"
@@ -3860,9 +3827,6 @@ msgstr "Nostr をオフにしますか？Nostr 経由のメッセージと登録
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "Nostr をオンにしますか？「Nostr リレー」で選んだ経路を使います。"
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "ウォレットを開いたまま、Tor と Nostr をオンまたはオフにできます。"
 
 msgid "Update settings are unavailable in this build."
 msgstr "このビルドでは更新設定を使用できません。"
@@ -4199,9 +4163,6 @@ msgstr "確認するとウォレット全体の接続が変わります。"
 msgid "Not now"
 msgstr "後で"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "同じ Tor 経路で Grin ノードと Nostr リレーを確認します。保存した経路から試します。"
-
 msgid "Try later"
 msgstr "後で試す"
 
@@ -4301,9 +4262,6 @@ msgstr "買います"
 
 msgid "Cancel withdrawal"
 msgstr "出金を取り消す"
-
-msgid "Chat"
-msgstr "チャット"
 
 msgid "Check the amount and required details."
 msgstr "金額と必須項目を確認してください。"
@@ -4441,9 +4399,6 @@ msgstr "手動で作成した招待"
 
 msgid "Minimum deposit"
 msgstr "最低入金額"
-
-msgid "Modules"
-msgstr "モジュール"
 
 msgid "My invitations"
 msgstr "自分の招待"
@@ -13318,7 +13273,7 @@ msgstr "ウォレットがファイルを書き込めません"
 
 #. runtime
 msgid "The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”."
-msgstr "ディスクがいっぱいか、ウォレットのフォルダーに書き込めません。開き直すまで、チェーンも支払いも追跡せず、送金もできません。お金に影響はありません。空き容量を作ってから「ウォレットを再起動」を押してください。"
+msgstr "ディスクがいっぱいか、ウォレットのフォルダーに書き込めません。開き直すまで、チェーンも支払いも確認せず、送金もできません。お金に影響はありません。空き容量を作ってから「ウォレットを再起動」を押してください。"
 
 #. runtime
 msgid "The wallet could not write its file. Free some disk space and open the wallet again."

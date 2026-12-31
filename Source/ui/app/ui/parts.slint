@@ -129,7 +129,6 @@ component BtnFace inherits Rectangle {
     in property <string> leading-icon;
     in property <bool> busy;
     in property <bool> link-arrow;
-    in property <string> arrow-sign: Icons.chevron;
     in property <bool> wrap-label;
     in property <bool> elide-label;
     in property <string> font-family;
@@ -217,7 +216,7 @@ component BtnFace inherits Rectangle {
     if root.link-arrow: Icon {
         x: min(parent.width - root.inset - self.width, caption.x + (caption.width + label.preferred-width) / 2 + 4px);
         y: (parent.height - self.height) / 2 + root.travel;
-        sign: root.arrow-sign;
+        sign: Icons.chevron;
         tint: root.foreground;
         size: 14px;
     }
@@ -242,7 +241,6 @@ export component Btn inherits Rectangle {
     in property <bool> elide-label;
     in property <bool> hold-to-activate;
     in property <bool> link-arrow: root.kind == BtnKind.text;
-    in property <string> arrow-sign: Icons.chevron;
     in property <bool> danger-filled;
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
@@ -314,7 +312,6 @@ export component Btn inherits Rectangle {
         leading-icon: root.leading-icon;
         busy: root.busy;
         link-arrow: root.link-arrow;
-        arrow-sign: root.arrow-sign;
         wrap-label: root.wrap-label;
         elide-label: root.elide-label;
         font-family: root.font-family;

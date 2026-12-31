@@ -904,11 +904,8 @@ export component ModuleRoute inherits Btn {
 }
 
 export component ModuleSettings inherits VerticalLayout {
-    in property <bool> heading: true;
     spacing: 6px;
     min-width: 0px;
-    if root.heading: Divider {}
-    if root.heading: MarketHeading { text: @tr("Modules"); }
     if Marketplace.board-available: HorizontalLayout {
         spacing: 6px;
         MarketText { text: @tr("Classifieds"); vertical-alignment: center; horizontal-stretch: 1; }
@@ -924,19 +921,6 @@ export component ModuleSettings inherits VerticalLayout {
     if Marketplace.board-error != "" && Marketplace.tab == 0: MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
     if Marketplace.exchange-error != "" && !Marketplace.exchange-open: MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
 }
-
-export component CommunicationTabs inherits VerticalLayout {
-    min-width: 0px;
-    spacing: 6px;
-    MarketHeading { text: @tr("Communication"); }
-    Segmented {
-        Row {
-            Segment { text: @tr("Chat"); selected: Marketplace.tab == 0; clicked => { Marketplace.pick(0); } }
-            Segment { text: (Device.phone ? @tr("Board") : @tr("Classifieds")) + Marketplace.board-count; selected: Marketplace.tab != 0; clicked => { Marketplace.pick(1); } }
-        }
-    }
-}
-
 
 component CategoryButtons inherits FilterChips {
     in-out property <string> category;
@@ -1495,7 +1479,6 @@ component BoardFeed inherits VerticalLayout {
     // A wide board in columns, each taking every n-th listing
     in property <int> columns: 1;
     in property <[Listing]> rows;
-    in property <bool> footnote;
     private property <bool> saved: Marketplace.tab == 3;
     private property <bool> empty: root.rows.length == 0;
     private property <bool> waiting-tor: Marketplace.tor-waiting && Marketplace.board-route != "direct";
@@ -1559,7 +1542,7 @@ component BoardFeed inherits VerticalLayout {
         color: Theme.muted;
         font-size: 12px;
     }
-    if root.footnote: MarketText {
+    MarketText {
         text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
         color: Theme.muted;
         font-size: 12px;
@@ -1597,8 +1580,6 @@ component PublishBtn inherits Btn {
 
 export component BoardPanel inherits Card {
     in property <bool> personal;
-    // In the modules window the panel scrolls its own list
-    in property <bool> scrolls;
     private property <string> search <=> Marketplace.board-search;
     private property <string> place <=> Marketplace.board-place;
     private property <int> sort <=> Marketplace.board-sort;
@@ -1624,12 +1605,12 @@ export component BoardPanel inherits Card {
     in property <bool> wide;
     private property <bool> stacked: !root.wide;
     min-width: 0px;
-    // in a window of its own the window is the frame
-    border-width: root.scrolls ? 0px : 1px;
-    background: root.scrolls ? transparent : Theme.card;
+    // the window around it is the frame, and the panel scrolls its own list
+    border-width: 0px;
+    background: transparent;
     VerticalLayout {
         spacing: 10px;
-        padding: root.scrolls ? 0px : 12px;
+        padding: 0px;
         if Marketplace.board-enabled && root.covered: HorizontalLayout {
             alignment: start;
             drawer-back := Btn { text: @tr("Back"); size: S; leading-icon: "M 15 6 L 9 12 L 15 18"; clicked => { root.drawer = 0; } }
@@ -1651,8 +1632,6 @@ export component BoardPanel inherits Card {
             }
             if !root.stacked: PublishBtn { }
         }
-        // in a page that scrolls as a whole the end of the feed is far away
-        if Marketplace.board-enabled && root.stacked && !root.scrolls && !root.covered: PublishBtn { }
         if Marketplace.board-enabled && !root.feeding && !root.covered: MineTabs { }
         if Marketplace.board-available && !Marketplace.board-enabled: HorizontalLayout {
             alignment: start;
@@ -1748,7 +1727,7 @@ export component BoardPanel inherits Card {
             }
         }
         if Marketplace.board-enabled && root.feeding && !root.covered && root.chosen-words != "": filter-words := MarketText { text: root.chosen-words; color: Theme.accent; font-size: 13px; }
-        if Marketplace.board-enabled && root.scrolls: HorizontalLayout {
+        if Marketplace.board-enabled: HorizontalLayout {
             vertical-stretch: 1;
             spacing: 14px;
             if !root.covered: list-scroll := ScrollView {
@@ -1763,7 +1742,7 @@ export component BoardPanel inherits Card {
                     width: list-scroll.visible-width;
                     height: self.preferred-height;
                     if !root.history: BoardFeed {
-                        rows: root.results; footnote: true;
+                        rows: root.results;
                         // A wide board shows two or three columns
                         columns: root.wide ? (list-scroll.visible-width >= 1020px ? 3 : list-scroll.visible-width >= 680px ? 2 : 1) : 1;
                     }
@@ -1788,12 +1767,8 @@ export component BoardPanel inherits Card {
                 }
             }
         }
-        if Marketplace.board-enabled && !root.scrolls && root.drawer == 1: BoardFilters { search: root.search; place <=> root.place; sort <=> root.sort; count: root.results.length; filtered: root.filtered || root.search != ""; reset => { root.reset(); } }
-        if Marketplace.board-enabled && !root.scrolls && root.drawer == 2: BoardSettings { }
-        if Marketplace.board-enabled && !root.scrolls && !root.covered && !root.history: BoardFeed { rows: root.results; footnote: true; }
-        if Marketplace.board-enabled && !root.scrolls && !root.covered && root.history: BoardMine { }
         // a phone keeps the one main button under the thumb
-        if Marketplace.board-enabled && root.stacked && root.scrolls && !root.covered: PublishBtn { }
+        if Marketplace.board-enabled && root.stacked && !root.covered: PublishBtn { }
         if Marketplace.board-enabled && root.covered: drawer-done := Btn {
             text: root.drawer == 1 ? @tr("Show: {}", root.results.length) : @tr("Done");
             kind: BtnKind.primary;

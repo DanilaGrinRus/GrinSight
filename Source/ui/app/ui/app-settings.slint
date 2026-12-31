@@ -3,9 +3,9 @@ import { Till } from "till.slint";
 import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
-import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
+import { Theme, Tint, Device, Settings, Glaux, Help, Lamps } from "theme.slint";
 import { WalletPaths } from "pages.slint";
-import { WalletCheckBox, Sheet, TextBox } from "flows.slint";
+import { Sheet } from "flows.slint";
 import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
 import { ConnectionCheck } from "connection.slint";
@@ -313,7 +313,6 @@ export enum SettingsCategory { appearance, security, network, payments, recovery
 enum SimplePage { list, colour, tiles, updates }
 
 export component SettingsSheet inherits Sheet {
-    in property <bool> wallet-page;
     in property <bool> auto-on;
     in property <bool> auto-known;
     // what the wallet says of it, or why the last change was refused

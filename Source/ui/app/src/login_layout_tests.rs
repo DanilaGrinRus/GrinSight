@@ -472,8 +472,14 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         let onboarding = app.global::<crate::ui::Onboarding>();
         assert!(onboarding.get_open() && onboarding.get_setup_only());
         assert_eq!(onboarding.get_step(), 3);
-        // the network is not asked about a second time here
-        assert!(button(&app, "Testnet").is_err() && button(&app, "Mainnet").is_err());
+        // the network is not asked about a second time here; the switch on
+        // the page behind the window may show or not, as the height has it
+        let asked = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_inherits("OnboardingWindow")
+            .find_first().checked()?;
+        for network in ["Testnet", "Mainnet"] {
+            assert!(asked.query_descendants().match_predicate(move |item| item.accessible_label().as_deref() == Some(network))
+                .find_first().is_none(), "{network} is asked about again at {width}x{height}");
+        }
         button(&app, "Done")?.invoke_accessible_default_action();
         paint();
         assert!(!onboarding.get_open() && !onboarding.get_setup_only());

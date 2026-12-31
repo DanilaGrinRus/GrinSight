@@ -120,9 +120,6 @@ msgstr "Accepter"
 msgid "Accepting…"
 msgstr "Acceptation…"
 
-msgid "Actions on the contact"
-msgstr "Actions sur le contact"
-
 msgid "Add"
 msgstr "Ajouter"
 
@@ -425,9 +422,6 @@ msgstr "Confirmation"
 msgid "Connection"
 msgstr "Connexion"
 
-msgid "Connection and synchronisation"
-msgstr "Connexion et synchronisation"
-
 #. runtime
 msgid "Contact {}"
 msgstr "Contact {}"
@@ -499,9 +493,6 @@ msgstr "Tout supprimer"
 
 msgid "Delete every contact and conversation"
 msgstr "Supprimer tous les contacts et conversations"
-
-msgid "Delete the contact"
-msgstr "Supprimer le contact"
 
 msgid "Delete the contact “{}”?"
 msgstr "Supprimer le contact « {} » ?"
@@ -641,10 +632,6 @@ msgstr "Progression de la vérification du réseau et état des composants"
 
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "Si le paiement avait déjà été validé, par vous ou automatiquement par le portefeuille, quiconque le détient peut encore le transmettre au réseau après la levée de la réserve. Les fonds seront alors dépensés. Ne levez la réserve que si vous avez la certitude que ni vous ni le portefeuille ne l’avez validé, ou après avoir consulté le destinataire."
-
-#. runtime
-msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "Point de contrôle importé au bloc {}. Son échantillon historique GSHP1 a été vérifié sur cet appareil."
 
 msgid "Importing checkpoint…"
 msgstr "Import du point de contrôle…"
@@ -2197,9 +2184,6 @@ msgstr "Votre adresse. Un paiement envoyé via Tor à cette adresse arrive tout 
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "Votre adresse: ne fonctionne pas sans Tor — les paiements à une adresse se font à la main"
 
-msgid "Your contacts"
-msgstr "Vos contacts"
-
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "Vos fonds sont conservés dans des sorties : une par paiement reçu et une pour la monnaie rendue de chaque paiement envoyé. Une sortie marquée « Ne pas dépenser » vous appartient toujours. Le portefeuille la laisse de côté lors des paiements et ne la compte pas dans le montant disponible. Vous pouvez retirer la marque ici à tout moment."
 
@@ -2737,9 +2721,6 @@ msgstr "portefeuille"
 msgid "what you call them"
 msgstr "le nom que vous lui donnez"
 
-msgid "word"
-msgstr "mot"
-
 #. runtime
 msgid "working"
 msgstr "en fonctionnement"
@@ -2878,14 +2859,6 @@ msgstr "Le relais a accepté le message"
 #. runtime
 msgid "Updates"
 msgstr "Mises à jour"
-
-#. runtime
-msgid "Damaged imported checkpoint archived. Using the release checkpoint."
-msgstr "Le point importé endommagé a été archivé. Le point intégré est utilisé."
-
-#. runtime
-msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
-msgstr "Un ancien point de contrôle personnel est utilisé. Vous pouvez revenir au point intégré dans les réglages."
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "Proxy SOCKS5 (IP:port)"
@@ -3467,9 +3440,6 @@ msgstr "Impossible d’ouvrir ce profil. Relancez la recherche."
 msgid "Check files"
 msgstr "Vérifier les fichiers"
 
-msgid "Choose a contact to open the conversation."
-msgstr "Choisissez un contact pour ouvrir la conversation."
-
 msgid "Hide routes"
 msgstr "Masquer les routes"
 
@@ -3650,9 +3620,6 @@ msgstr "En attente de la confirmation de l’heure du réseau."
 #. runtime
 msgid "Waiting for the search for your older funds to finish."
 msgstr "En attente de la fin de la recherche de vos anciens fonds."
-
-msgid "The installer could not complete the update."
-msgstr "Le programme d’installation n’a pas pu terminer la mise à jour."
 
 msgid "Try again"
 msgstr "Réessayer"
@@ -3860,9 +3827,6 @@ msgstr "Désactiver Nostr ? Les messages et les paiements aux contacts enregistr
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "Activer Nostr ? La connexion suivra le mode choisi dans « Relais Nostr »."
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "Vous pouvez activer ou désactiver Tor et Nostr sans fermer le portefeuille."
 
 msgid "Update settings are unavailable in this build."
 msgstr "Les réglages de mise à jour sont indisponibles dans cette version."
@@ -4199,9 +4163,6 @@ msgstr "La confirmation modifie la connexion de tout le portefeuille."
 msgid "Not now"
 msgstr "Pas maintenant"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "Le portefeuille vérifie un nœud Grin et un relais Nostr par le même chemin Tor. Il essaie d’abord le chemin enregistré."
-
 msgid "Try later"
 msgstr "Réessayer plus tard"
 
@@ -4301,9 +4262,6 @@ msgstr "Achats"
 
 msgid "Cancel withdrawal"
 msgstr "Annuler le retrait"
-
-msgid "Chat"
-msgstr "Discussion"
 
 msgid "Check the amount and required details."
 msgstr "Vérifiez le montant et les informations requises."
@@ -4441,9 +4399,6 @@ msgstr "Invitation manuelle"
 
 msgid "Minimum deposit"
 msgstr "Dépôt minimum"
-
-msgid "Modules"
-msgstr "Modules"
 
 msgid "My invitations"
 msgstr "Mes invitations"

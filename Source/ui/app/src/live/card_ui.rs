@@ -44,7 +44,7 @@ pub(super) fn wire_import(app: &App) {
 
 #[cfg(target_os = "android")]
 pub(super) fn poll_android(app: &App) {
-    if app.global::<crate::ui::ChatRequests>().get_open() || !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0 || app.get_sheet_busy() {
+    if app.global::<crate::ui::ChatRequests>().get_open() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 0 || app.get_sheet_busy() {
         return;
     }
     let Some(testnet) = with(|f| f.testnet) else { return };

@@ -120,9 +120,6 @@ msgstr "수락"
 msgid "Accepting…"
 msgstr "수락 중…"
 
-msgid "Actions on the contact"
-msgstr "연락처 작업"
-
 msgid "Add"
 msgstr "추가"
 
@@ -425,9 +422,6 @@ msgstr "확인"
 msgid "Connection"
 msgstr "연결"
 
-msgid "Connection and synchronisation"
-msgstr "연결 및 동기화"
-
 #. runtime
 msgid "Contact {}"
 msgstr "연락처 {}"
@@ -499,9 +493,6 @@ msgstr "모두 삭제"
 
 msgid "Delete every contact and conversation"
 msgstr "모든 연락처 및 대화 삭제"
-
-msgid "Delete the contact"
-msgstr "연락처 삭제"
 
 msgid "Delete the contact “{}”?"
 msgstr "연락처 “{}”을(를) 삭제할까요?"
@@ -641,10 +632,6 @@ msgstr "지갑의 네트워크 검증 진행 상황과 각 프로그램의 상�
 
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "직접 또는 지갑이 자동으로 이미 승인한 결제라면, 예약을 해제해도 그 결제를 가진 사람이 네트워크로 보낼 수 있으며 돈은 빠져나갑니다. 본인도 지갑도 승인하지 않았음을 확실히 알거나 받는 사람에게 물어본 뒤에만 해제하세요."
-
-#. runtime
-msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "블록 {}의 체크포인트를 가져왔습니다. 이 기기에서 GSHP1 기록 표본을 검증했습니다."
 
 msgid "Importing checkpoint…"
 msgstr "체크포인트 가져오는 중…"
@@ -2197,9 +2184,6 @@ msgstr "내 주소입니다. Tor로 이 주소에 보낸 결제는 지갑이 열
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "내 주소: Tor 없이는 사용할 수 없습니다. 주소 결제는 수동으로 전달합니다."
 
-msgid "Your contacts"
-msgstr "내 연락처"
-
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "자금은 출력으로 보관됩니다. 받은 결제마다 하나, 보낸 결제의 거스름돈마다 하나입니다. ‘사용하지 않기’로 표시한 출력은 계속 본인의 것이지만 지갑이 결제에 쓰지 않고 ‘사용 가능 잔액’에도 포함하지 않습니다. 언제든 여기서 표시를 해제할 수 있습니다."
 
@@ -2737,9 +2721,6 @@ msgstr "지갑"
 msgid "what you call them"
 msgstr "내가 부르는 이름"
 
-msgid "word"
-msgstr "단어"
-
 #. runtime
 msgid "working"
 msgstr "작동 중"
@@ -2878,14 +2859,6 @@ msgstr "릴레이가 메시지를 수락했습니다"
 #. runtime
 msgid "Updates"
 msgstr "업데이트"
-
-#. runtime
-msgid "Damaged imported checkpoint archived. Using the release checkpoint."
-msgstr "손상된 체크포인트를 보관했습니다. 내장 체크포인트를 사용합니다."
-
-#. runtime
-msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
-msgstr "이전 사용자 체크포인트를 사용 중입니다. 설정에서 내장 체크포인트로 돌아갈 수 있습니다."
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "SOCKS5 프록시 (IP:포트)"
@@ -3467,9 +3440,6 @@ msgstr "이 프로필을 열지 못했습니다. 다시 검색하세요."
 msgid "Check files"
 msgstr "파일 확인"
 
-msgid "Choose a contact to open the conversation."
-msgstr "대화를 열려면 연락처를 선택하세요."
-
 msgid "Hide routes"
 msgstr "연결 경로 숨기기"
 
@@ -3650,9 +3620,6 @@ msgstr "확인된 네트워크 시간을 기다리는 중입니다."
 #. runtime
 msgid "Waiting for the search for your older funds to finish."
 msgstr "이전 자금 검색이 끝나기를 기다리는 중입니다."
-
-msgid "The installer could not complete the update."
-msgstr "설치 프로그램이 업데이트를 완료하지 못했습니다."
 
 msgid "Try again"
 msgstr "다시 시도"
@@ -3860,9 +3827,6 @@ msgstr "Nostr를 끄시겠습니까? Nostr 메시지와 저장된 연락처로 �
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "Nostr를 켜시겠습니까? ‘Nostr 릴레이’에서 선택한 경로를 사용합니다."
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "지갑을 닫지 않고 Tor와 Nostr를 켜거나 끌 수 있습니다."
 
 msgid "Update settings are unavailable in this build."
 msgstr "이 빌드에서는 업데이트 설정을 사용할 수 없습니다."
@@ -4199,9 +4163,6 @@ msgstr "확인하면 지갑 전체의 연결이 변경됩니다."
 msgid "Not now"
 msgstr "나중에"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "지갑은 같은 Tor 경로에서 Grin 노드와 Nostr 릴레이를 확인합니다. 저장한 경로를 먼저 시도합니다."
-
 msgid "Try later"
 msgstr "나중에 시도"
 
@@ -4301,9 +4262,6 @@ msgstr "구매"
 
 msgid "Cancel withdrawal"
 msgstr "출금 취소"
-
-msgid "Chat"
-msgstr "대화"
 
 msgid "Check the amount and required details."
 msgstr "금액과 필수 정보를 확인하세요."
@@ -4441,9 +4399,6 @@ msgstr "수동 초대"
 
 msgid "Minimum deposit"
 msgstr "최소 입금액"
-
-msgid "Modules"
-msgstr "모듈"
 
 msgid "My invitations"
 msgstr "내 초대"

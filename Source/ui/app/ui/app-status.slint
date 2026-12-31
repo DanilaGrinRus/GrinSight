@@ -62,47 +62,6 @@ export component ChainGauge inherits Rectangle {
     }
 }
 
-export component StatusCell inherits Rectangle {
-    in property <string> label;
-    in property <string> says;
-    // 0 not in use, 3 coming up, 1 working, 2 needs attention
-    in property <int> tone;
-    callback clicked;
-    horizontal-stretch: 0;
-    in property <bool> flexible;
-    min-width: root.flexible ? 0px : cell.preferred-width;
-    border-radius: Theme.corner(6px);
-    background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
-    border-width: focus.has-focus ? 1px : 0px;
-    border-color: Theme.accent;
-    accessible-role: button;
-    accessible-label: root.label + (root.says != "" ? " · " + root.says : "");
-    accessible-action-default => { root.clicked(); }
-    focus := FocusScope {
-        key-pressed(e) => {
-            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
-            reject
-        }
-    }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    cell := HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 6px;
-        if root.tone >= 0: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 7px;
-                height: 7px;
-                border-radius: Theme.corner(3.5px);
-                border-width: 1px;
-                border-color: root.tone == 2 ? Theme.state-alert : root.tone == 0 ? Theme.state-off : root.tone == 3 ? Theme.state-busy : Theme.state-ok;
-                background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.state-alert : transparent;
-            }
-        }
-        Text { text: root.label; overflow: elide; min-width: 0px; color: root.tone == 2 ? Theme.warn : root.tone < 0 ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; }
-    }
-}
 
 // 0.4.9A Прибор: how payments go, by Send and Receive
 export component PaymentDelivery inherits VerticalLayout {

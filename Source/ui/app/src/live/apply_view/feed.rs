@@ -108,7 +108,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
         let way = if own_one || tor_failed || (history_catching_up && !row.settled) { None } else { payment_steps::outgoing(row, now, detailed) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
-        let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested" | "stopped"));
+        let time = op_time(row.exact_kernel_height(), row.made, row.under_way());
         add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
             who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
             cancelled: row.state == "cancelled",
@@ -120,9 +120,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             operation_id: row.op.as_str().into(),
             can_close_signing: row.closeable_interruption(),
             reserved: row.reserved.filter(|n| *n > 0).map(amount).unwrap_or_default().into(),
-            can_return: (row.invoice && row.state == "finalized" || row.can_return_interrupted)
-                && row.replaced_by.is_none()
-                && row.kernel_height.is_none() && !row.kernel_history_uncovered && !history_catching_up,
+            can_return: row.can_return(history_catching_up),
             slate_id: row.slate_id.as_str().into(),
             fee: amount(row.fee).into(),
             tor_failed,

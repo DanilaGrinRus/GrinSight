@@ -11,7 +11,7 @@ pub(crate) use mail::{check_v2, introductions, open_introduction};
 const PREFIX: &str = "grinsight:contact?v=2&d=";
 
 fn active(app: &App) -> bool {
-    app.get_live() && matches!(app.get_page(), 1 | 4 | 5)
+    app.get_live() && matches!(app.get_page(), 1 | 4)
         && app.get_sheet() == 6 && !app.get_contact_editing()
 }
 

@@ -359,7 +359,7 @@ pub(in crate::live) fn reply(app: &App, listing: &str, peer: &str) {
 }
 
 fn available(app: &App) -> bool {
-    matches!(app.get_page(), 1 | 4 | 5) && !app.get_secret_on_screen() && !app.get_private_screen()
+    matches!(app.get_page(), 1 | 4) && !app.get_secret_on_screen() && !app.get_private_screen()
         && !app.get_sheet_busy() && !matches!(app.get_sheet(), 3 | 5 | 10 | 11)
 }
 
