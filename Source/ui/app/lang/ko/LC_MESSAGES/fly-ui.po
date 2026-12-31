@@ -12729,11 +12729,14 @@ msgstr "아직 복사한 내용이 없습니다. 먼저 결제 텍스트나 주�
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "복사한 내용은 Grin 주소, 명함 또는 결제가 아닙니다."
 
-msgid "When was the wallet made? (optional)"
-msgstr "지갑을 언제 만들었나요? (선택)"
+msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
+msgstr "연도가 틀리면 그 이전 코인을 찾지 못할 수 있습니다. 빠진 것이 있으면 \"상세 정보\"를 열고 \"코인 찾기\"를 누르세요."
 
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "연도나 월만 적으면 됩니다: 2025 또는 03.2025. 그러면 지갑이 그 이전 내용을 건너뛰어 다운로드가 최대 수백 메가바이트 줄어듭니다. 확실하지 않으면 더 이른 날짜를 적거나 비워 두세요."
+msgid "When was the wallet made?"
+msgstr "지갑을 언제 만들었나요?"
+
+msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
+msgstr "연도를 고르면 다운로드가 줄어들며, 때로는 수백 메가바이트까지 줄어듭니다. 확실하지 않으면 더 이른 연도를 고르세요."
 
 msgid "I do not remember: search everything"
 msgstr "기억나지 않음: 전부 검색"

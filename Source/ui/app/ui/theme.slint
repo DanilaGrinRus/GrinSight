@@ -477,6 +477,8 @@ export global Words {
 // searched. Empty: everything is.
 export global WordsMade {
     in-out property <string> month;
+    // the years to choose from, oldest first
+    pure callback years(bool) -> [string];
     // what the month typed leads to, or why it cannot be taken; the network is said
     pure callback says(string, bool) -> string;
     pure callback wrong(string, bool) -> bool;

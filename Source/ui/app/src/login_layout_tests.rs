@@ -174,7 +174,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
         let y = e.absolute_position().y;
         y >= 0. && y + e.size().height <= h as f32 + 1.
     };
-    for (w, h) in [(1280, 1100), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1100)] {
+    for (w, h) in [(1280, 1300), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1300)] {
         window.set_size(PhysicalSize::new(w, h));
         paint();
         let back = || button(&app, "Назад");
@@ -190,7 +190,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
             }
             Ok(())
         };
-        if h == 1100 {
+        if h == 1300 {
             assert!(inside(&title()?, h) && inside(&back()?, h));
             assert!(handle().is_none());
             continue;
@@ -275,7 +275,7 @@ fn a_new_wallet_asks_whether_to_write_the_words_down() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// The month of the words is one optional field; what it leads to is said at
+/// The year of the words is one press near the top; what it leads to is said at
 /// once, and a search by it that found nothing is not called the whole search.
 #[test]
 fn a_restore_asks_for_the_month_and_says_where_the_search_began() -> Result<(), Box<dyn std::error::Error>> {
@@ -296,15 +296,32 @@ fn a_restore_asks_for_the_month_and_says_where_the_search_began() -> Result<(), 
             crate::set_language(&app, lang);
             made.set_month("".into());
             paint();
-            assert!(element(&app, "RestorePage::words-made-note").is_err(), "{lang}: nothing typed, nothing said");
-            for (typed, wrong) in [("2025", false), ("03.2025", false), ("march", true), ("2018", true), ("2999", true)] {
-                made.set_month(typed.into());
+            let years: Vec<_> = ElementHandle::find_by_element_id(&app, "MadeChoice::made-year").collect();
+            assert!(years.len() >= 8, "{lang}: every year since the launch");
+            let unknown = element(&app, "MadeChoice::made-unknown")?;
+            assert_eq!(unknown.accessible_checked(), Some(true), "{lang}: nothing chosen, everything is searched");
+            let whole = element(&app, "MadeChoice::made-note")?.accessible_label();
+            for (at, year) in years.iter().enumerate() {
+                let (place, size) = (year.absolute_position(), year.size());
+                assert!(place.x >= 0. && place.x + size.width <= width as f32 && place.y < unknown.absolute_position().y, "{lang} {width} {at}");
+                year.invoke_accessible_default_action();
                 paint();
-                assert_eq!(made.invoke_wrong(typed.into(), false), wrong, "{typed}");
-                let note = element(&app, "RestorePage::words-made-note")?;
-                assert!(!made.invoke_says(typed.into(), false).is_empty());
-                assert!(note.absolute_position().x >= 0. && note.absolute_position().x + note.size().width <= width as f32, "{lang} {width}");
+                let chosen = (2019 + at).to_string();
+                assert_eq!(made.get_month(), chosen.as_str());
+                assert_eq!((year.accessible_checked(), unknown.accessible_checked()), (Some(true), Some(false)));
+                assert!(!made.invoke_wrong(chosen.as_str().into(), false), "{chosen}");
+                assert!(made.invoke_says(chosen.as_str().into(), false).contains(&chosen));
+                assert_ne!(element(&app, "MadeChoice::made-note")?.accessible_label(), whole);
+                let warning = element(&app, "MadeChoice::made-warning")?;
+                assert!(warning.absolute_position().x >= 0. && warning.absolute_position().x + warning.size().width <= width as f32, "{lang} {width}");
             }
+            unknown.invoke_accessible_default_action();
+            paint();
+            assert_eq!(made.get_month(), "");
+            assert!(element(&app, "MadeChoice::made-warning").is_err(), "{lang}: nothing chosen, nothing to be warned of");
+        }
+        for (typed, wrong) in [("03.2025", false), ("march", true), ("2018", true), ("2999", true)] {
+            assert_eq!(made.invoke_wrong(typed.into(), false), wrong, "{typed}");
         }
         assert!(made.invoke_says("03.2025".into(), false).contains("03.2025"));
         assert!(made.invoke_wrong("2018".into(), false) && !made.invoke_wrong("2018".into(), true), "Testnet is older");

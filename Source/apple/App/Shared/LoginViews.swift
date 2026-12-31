@@ -332,6 +332,14 @@ struct RestoreView: View {
 
     var body: some View {
         Front(title: L("Restore from words")) {
+            Text(L("When was the wallet made?")).font(.headline)
+            Picker(L("When was the wallet made?"), selection: $made) {
+                Text(L("I do not remember: search everything")).tag("")
+                ForEach(years, id: \.self) { year in Text(verbatim: year).tag(year) }
+            }
+            .labelsHidden()
+            Hint(made.isEmpty ? L("With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one.") : madeNote)
+            if !made.isEmpty { Text(L("If the year is wrong, older coins may not be found. If something is missing, open \"Connection\" and repeat the search for old money.")).font(.callout).foregroundStyle(Paint.warn) }
             Hint(L("Type 12, 18 or 24 words separated by spaces. Capital letters and extra spaces do not matter."))
             TextField(L("Your recovery words"), text: $words, axis: .vertical)
                 .lineLimit(3...6)
@@ -348,10 +356,6 @@ struct RestoreView: View {
             }
             NewPassword(first: $first, second: $second, allowShort: $allowShort)
             NetworkPicker(network: $network)
-            TextField(L("When was the wallet made? (optional)"), text: $made, prompt: Text(L("I do not remember: search everything")))
-                .textFieldStyle(.roundedBorder)
-            if !madeNote.isEmpty { Hint(madeNote) }
-            Hint(L("A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."))
             Toggle(L("I have a transfer file with contacts and messages"), isOn: $withCopy)
             if withCopy {
                 HStack {
@@ -372,7 +376,13 @@ struct RestoreView: View {
         }
     }
 
-    /// The month typed, or why it cannot be taken.
+    /// The years to choose from, oldest first.
+    private var years: [String] {
+        let now = UInt64(Date().timeIntervalSince1970)
+        return (try? Rules.call("words.years", ["network": .string(network.rawValue), "now": .unsigned(now)]))?.array.compactMap(\.string) ?? []
+    }
+
+    /// The year chosen, or why it cannot be taken.
     private func readMade() throws -> JSONValue {
         try Rules.call("words.made", ["text": .string(made), "network": .string(network.rawValue), "now": .unsigned(UInt64(Date().timeIntervalSince1970))])
     }

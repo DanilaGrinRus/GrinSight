@@ -12729,11 +12729,14 @@ msgstr "Noch nichts kopiert. Kopieren Sie zuerst einen Zahlungstext oder eine Ad
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "Das Kopierte ist keine Adresse, Karte oder Zahlung von Grin."
 
-msgid "When was the wallet made? (optional)"
-msgstr "Wann wurde die Wallet erstellt? (optional)"
+msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
+msgstr "Ist das Jahr falsch, werden ältere Münzen eventuell nicht gefunden. Fehlt etwas, öffnen Sie „Details“ und drücken Sie „Münzen finden“."
 
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "Ein Jahr oder ein Monat genügt: 2025 oder 03.2025. Die Wallet überspringt dann alles Ältere und lädt bis zu mehreren Hundert Megabyte weniger. Wenn Sie unsicher sind, nennen Sie ein früheres Datum oder lassen Sie das Feld leer."
+msgid "When was the wallet made?"
+msgstr "Wann wurde die Wallet erstellt?"
+
+msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
+msgstr "Mit einem Jahr lädt die Wallet weniger herunter, manchmal mehrere Hundert Megabyte. Wenn Sie unsicher sind, wählen Sie ein früheres."
 
 msgid "I do not remember: search everything"
 msgstr "Weiß ich nicht: alles durchsuchen"

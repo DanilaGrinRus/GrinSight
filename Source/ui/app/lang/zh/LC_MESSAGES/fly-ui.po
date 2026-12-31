@@ -12729,11 +12729,14 @@ msgstr "还没有复制任何内容。请先复制付款文本或地址。"
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "您复制的内容不是 Grin 的地址、名片或付款。"
 
-msgid "When was the wallet made? (optional)"
-msgstr "钱包是什么时候创建的？（可选）"
+msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
+msgstr "如果年份选错，更早的币可能找不到。如有缺少，请打开“详情”并点击“查找币”。"
 
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "填写年份即可，例如 2025，也可以写成 03.2025。钱包会跳过更早的内容，最多可少下载数百 MB。如果不确定，请填写更早的日期或留空。"
+msgid "When was the wallet made?"
+msgstr "钱包是什么时候创建的？"
+
+msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
+msgstr "选择年份后，钱包会少下载一些内容，有时可少数百 MB。如果不确定，请选择更早的年份。"
 
 msgid "I do not remember: search everything"
 msgstr "不记得：全部搜索"

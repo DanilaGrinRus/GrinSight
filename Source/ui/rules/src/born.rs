@@ -40,6 +40,14 @@ pub fn month_of(time: u64) -> u32 {
     year.saturating_mul(100).saturating_add(month)
 }
 
+/// The years a wallet of this network may have been made in, oldest first. A
+/// clock far ahead adds no more than ten to the year of this version.
+pub fn years(testnet: bool, now: u64) -> Vec<u32> {
+    let made = MADE / 100;
+    let last = (month_of(now) / 100).clamp(made, made.saturating_add(10));
+    (launch(testnet) / 100..=last).collect()
+}
+
 /// `2025`, `03.2025`, `3/2025`, `2025-03` as 202503; a year alone is its
 /// January. `None` for an empty line: everything is searched.
 pub fn month(typed: &str, testnet: bool, now: u64) -> Result<Option<u32>, Wrong> {
@@ -72,6 +80,20 @@ pub fn shown(month: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_year_offered_can_be_taken() {
+        for testnet in [false, true] {
+            for now in [0, 1_580_000_000, 1_798_700_000, 1_830_000_000] {
+                let offered = years(testnet, now);
+                assert_eq!(offered.first(), Some(&(launch(testnet) / 100)));
+                for year in offered { assert!(matches!(month(&year.to_string(), testnet, now), Ok(Some(_))), "{year}"); }
+            }
+        }
+        assert_eq!(years(false, 1_798_700_000), (2019..=2026).collect::<Vec<_>>());
+        assert_eq!(years(false, 1_830_000_000).last(), Some(&2027));
+        assert_eq!(years(false, u64::MAX).last(), Some(&2036), "a clock far ahead does not fill the page");
+    }
 
     #[test]
     fn a_month_is_read_as_people_write_it() {

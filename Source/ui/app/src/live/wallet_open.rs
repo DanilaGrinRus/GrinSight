@@ -405,6 +405,10 @@ fn born_refusal(wrong: fly_ui_rules::born::Wrong) -> &'static str {
 pub(crate) fn wire_words_made(app: &App) {
     use fly_ui_rules::born;
     let made = app.global::<crate::ui::WordsMade>();
+    made.on_years(|testnet| {
+        let years: Vec<SharedString> = born::years(testnet, now_seconds()).iter().map(|year| year.to_string().into()).collect();
+        slint::ModelRc::new(slint::VecModel::from(years))
+    });
     made.on_wrong(|typed, testnet| born::month(&typed, testnet, now_seconds()).is_err());
     made.on_says(|typed, testnet| match born::month(&typed, testnet, now_seconds()) {
         Ok(None) => SharedString::new(),

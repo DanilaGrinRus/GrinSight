@@ -14,6 +14,7 @@ test = false
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
 fly-ui-part-keysheet = { path = "../part-keysheet" }
+fly-ui-part-madechoice = { path = "../part-madechoice" }
 fly-ui-part-pathline = { path = "../part-pathline" }
 fly-ui-part-releasemenu = { path = "../part-releasemenu" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }

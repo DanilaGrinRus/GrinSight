@@ -12729,11 +12729,14 @@ msgstr "Henüz bir şey kopyalanmadı. Önce bir ödeme metni veya adres kopyala
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "Kopyaladığınız şey bir Grin adresi, kartı veya ödemesi değil."
 
-msgid "When was the wallet made? (optional)"
-msgstr "Cüzdan ne zaman oluşturuldu? (isteğe bağlı)"
+msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
+msgstr "Yıl yanlışsa daha eski coinler bulunamayabilir. Eksik bir şey varsa \"Ayrıntılar\"ı açıp \"Coin bul\"a basın."
 
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "Yıl veya ay yeterlidir: 2025 ya da 03.2025. Cüzdan daha eski olanı atlar ve birkaç yüz megabayta kadar daha az indirir. Emin değilseniz daha erken bir tarih yazın veya alanı boş bırakın."
+msgid "When was the wallet made?"
+msgstr "Cüzdan ne zaman oluşturuldu?"
+
+msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
+msgstr "Yıl seçilirse cüzdan daha az indirir, bazen birkaç yüz megabayt daha az. Emin değilseniz daha erken bir yıl seçin."
 
 msgid "I do not remember: search everything"
 msgstr "Hatırlamıyorum: hepsini ara"

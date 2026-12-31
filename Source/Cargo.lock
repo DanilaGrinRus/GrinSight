@@ -4252,6 +4252,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-madechoice"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-mailentry"
 version = "0.1.0"
 dependencies = [
@@ -4408,6 +4417,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-keysheet",
+ "fly-ui-part-madechoice",
  "fly-ui-part-pathline",
  "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
@@ -4539,6 +4549,7 @@ dependencies = [
  "fly-ui-part-keysheet",
  "fly-ui-part-linkcard",
  "fly-ui-part-login",
+ "fly-ui-part-madechoice",
  "fly-ui-part-meetsheet",
  "fly-ui-part-minersheet",
  "fly-ui-part-onboardingwindow",

@@ -33,6 +33,7 @@ fly-ui-part-glauxsheet = { path = "../part-glauxsheet" }
 fly-ui-part-keysheet = { path = "../part-keysheet" }
 fly-ui-part-linkcard = { path = "../part-linkcard" }
 fly-ui-part-login = { path = "../part-login" }
+fly-ui-part-madechoice = { path = "../part-madechoice" }
 fly-ui-part-meetsheet = { path = "../part-meetsheet" }
 fly-ui-part-minersheet = { path = "../part-minersheet" }
 fly-ui-part-onboardingwindow = { path = "../part-onboardingwindow" }

@@ -12729,11 +12729,14 @@ msgstr "まだ何もコピーされていません。先に支払いテキスト
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "コピーした内容はGrinのアドレス、カード、支払いのいずれでもありません。"
 
-msgid "When was the wallet made? (optional)"
-msgstr "ウォレットの作成時期は？（任意）"
+msgid "If the year is wrong, older coins may not be found. If something is missing, open \"Details\" and press \"Find coins\"."
+msgstr "年が違うと、それより古いコインが見つからないことがあります。足りない場合は「詳細」を開いて「コインを探す」を押してください。"
 
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "年だけでも入力できます：2025 または 03.2025。それより古い部分を飛ばすので、ダウンロードが最大で数百MB減ります。不確かな場合は、もっと前の日付を入力するか空欄のままにしてください。"
+msgid "When was the wallet made?"
+msgstr "ウォレットの作成時期は？"
+
+msgid "With a year the wallet downloads less, sometimes by several hundred megabytes. If you are not sure, choose an earlier one."
+msgstr "年を選ぶとダウンロードが減り、数百MB少なくなることもあります。不確かな場合は、もっと前の年を選んでください。"
 
 msgid "I do not remember: search everything"
 msgstr "わからない：すべて検索"
