@@ -23,7 +23,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// The version of the frame; 1 is the file with a password of its own.
 pub(crate) const FRAME: u8 = 2;
-const VERSION: &str = "0.6.7";
+const VERSION: &str = "0.6.8";
 const DOMAIN: &[u8] = b"GrinSight copy by itself v1";
 const SEAL: &[u8] = b"GrinSight copy seal v1";
 const NAME: &[u8] = b"GrinSight copy name v1";

@@ -1,10 +1,14 @@
 # GrinSight releases
 
-[0.6.7](RELEASE-0.6.7.md#en) · [Compare source](../CHANGELOG.md) · [0.6.7 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.8](RELEASE-0.6.8.md#en) · [Compare source](../CHANGELOG.md) · [0.6.8 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.8
+
+A new block no longer changes the status of payments. Tor finds bridges and a working way by itself; choosing by hand moved to the back. Paying as text takes three presses, and “Paste” is on the main screen. When restoring you can name the month the wallet was made and download less. GRIN can be withdrawn from OrkoSwap over Tor. A wrong clock no longer stops the wallet. All of the code was read line by line in two rounds.
 
 ## GrinSight 0.6.7
 
-Security errors are closed: a stranger’s card could be saved under the name of your contact, and a wallet restored from its words could repeat an earlier key. The wallet finds its way through Tor faster and looks for another one by itself when Tor stops answering. Copied words stay on the clipboard for a minute. The buttons are honeycomb cells. Please update.
+Security errors are closed: a stranger’s card could be saved under the name of your contact, and a wallet restored from its words could repeat an earlier key. The wallet finds its way through Tor faster and looks for another one by itself when Tor stops answering. Copied words stay on the clipboard for a minute. The buttons are honeycomb cells. Please update. [More](RELEASE-0.6.7.md#en)
 
 ## GrinSight 0.6.6
 

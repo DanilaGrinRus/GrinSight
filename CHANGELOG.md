@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.8 · Спокойные платежи, Tor сам и второй круг проверки / Calm payments, Tor by itself and two rounds of review
+
+[Заметки к выпуску](Documents/RELEASE-0.6.8.md#ru) · [Release notes](Documents/RELEASE-0.6.8.md#en) · [v0.6.7 → v0.6.8](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8)
+
+Новый блок больше не меняет статус платежей. Tor сам находит мосты и рабочий путь, а выбор вручную убран на второй план. Платёж текстом занимает три нажатия, «Вставить» есть на главном экране. При восстановлении можно назвать месяц создания кошелька и скачать меньше. С OrkoSwap можно вывести GRIN через Tor. Неверные часы больше не останавливают кошелёк. Весь код прочитан построчно в два круга.
+
+A new block no longer changes the status of payments. Tor finds bridges and a working way by itself; choosing by hand moved to the back. Paying as text takes three presses, and “Paste” is on the main screen. When restoring you can name the month the wallet was made and download less. GRIN can be withdrawn from OrkoSwap over Tor. A wrong clock no longer stops the wallet. All of the code was read line by line in two rounds.
+
 ## 0.6.7 · Безопасность, поиск Tor и соты / Security, finding Tor and honeycomb buttons
 
 [Заметки к выпуску](Documents/RELEASE-0.6.7.md#ru) · [Release notes](Documents/RELEASE-0.6.7.md#en) · [v0.6.6 → v0.6.7](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7)

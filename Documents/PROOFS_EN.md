@@ -2,7 +2,7 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [Math and assumptions](MATHEMATICS_EN.md) · [Run the checks](VERIFY_EN.md) · [Русский](PROOFS_RU.md)
 
-**GrinSight 0.6.7 · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
+**GrinSight 0.6.8 · Mainnet.** Your wallet gets chain data from the network, checks it on your device and uses your keys to find your coins. It calculates your balance locally.
 
 ## What if the archive is newer than the proof?
 
@@ -24,11 +24,11 @@ Now imagine restoring the wallet on a new phone. You have the keys but no local 
 
 Each block has a compact summary called a **header**. It links to the previous block and commits to the chain data. Starting with the first header and checking millions of them on a new phone takes time.
 
-Version 0.6.7 includes a **ZeroRisk** file for Mainnet, `base.gszkr`. It is one RISC Zero receipt for the history up to a certain block: headers, kernels, unspent outputs and their balance. The receipt lets your wallet verify the result of a particular program. The release pins the program identifier.
+Version 0.6.8 includes a **ZeroRisk** file for Mainnet, `base.gszkr`. It is one RISC Zero receipt for the history up to a certain block: headers, kernels, unspent outputs and their balance. The receipt lets your wallet verify the result of a particular program. The release pins the program identifier.
 
 The point does not start the chain. Your wallet checks the headers from its own starting record and takes the point only when it finds the block on the best branch it has checked. Until then it does not spend.
 
-> Earlier points were made for RISC Zero 3.1.0, whose receipts can be forged. Version 0.6.7 does not take them. [Details](RELEASE-0.6.2.md#en).
+> Earlier points were made for RISC Zero 3.1.0, whose receipts can be forged. Version 0.6.8 does not take them. [Details](RELEASE-0.6.2.md#en).
 
 From the block of the point to today's tip the wallet balances the coins by itself. Your device scans for outputs using your own keys.
 
@@ -79,7 +79,7 @@ Open **All payments** and select the payment. Message delivery means the communi
 
 ## What you still rely on
 
-- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.6.7 tag does not include a complete reproducible build from the zkVM guest source to that ID.
+- An authentic release, correct verification code and the cryptographic assumptions behind RISC Zero. You can check the receipt and inspect the pinned program ID. The 0.6.8 tag does not include a complete reproducible build from the zkVM guest source to that ID.
 - Access to current data from independent sources. Missing confirmations can delay readiness.
 - Keeping your recovery words safe. A checkpoint or payment proof cannot restore access to your coins.
 

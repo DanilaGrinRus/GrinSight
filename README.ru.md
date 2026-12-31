@@ -2,16 +2,16 @@
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
-# GrinSight 0.6.7
+# GrinSight 0.6.8
 
 Кошелёк для **Grin** на Windows, macOS, Linux и Android. Можно получить GRIN по адресу, отправить их контакту или провести платёж обменом текстов. Отдельную полную ноду устанавливать не нужно.
 
-[Скачать 0.6.7](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [Первые шаги](Documents/HOW_IT_WORKS_RU.md) · [Проверить скачанный файл](Documents/VERIFY_RU.md) · [Все документы](Documents/README.md)
+[Скачать 0.6.8](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [Первые шаги](Documents/HOW_IT_WORKS_RU.md) · [Проверить скачанный файл](Documents/VERIFY_RU.md) · [Все документы](Documents/README.md)
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="site/shot-phone-ru.png">
-    <img src="site/shot-flow-ru.png" width="860" alt="GrinSight 0.6.7 с балансом, запросом на оплату и лентой операций в Testnet">
+    <img src="site/shot-flow-ru.png" width="860" alt="GrinSight 0.6.8 с балансом, запросом на оплату и лентой операций в Testnet">
   </picture>
 </p>
 <p align="center">
@@ -28,25 +28,25 @@
 | Восстановить кошелёк | [Восстановление и поиск старых монет](Documents/HOW_IT_WORKS_RU.md#recovery). Сначала проверьте профиль и сеть, затем дождитесь окончания поиска. |
 | Получить деньги или проверить перевод | [Три способа оплаты и статусы](Documents/HOW_IT_WORKS_RU.md#payments). Если связь прервалась, откройте существующую операцию перед повторной оплатой. |
 | Понять, откуда берётся баланс | [Пример с двумя платежами](Documents/PROOFS_RU.md). Что доказывает ZeroRisk, зачем нужны пиры и как кошелёк узнаёт свои монеты. |
-| Сравнить версии | [Что нового в 0.6.7](Documents/RELEASE-0.6.7.md#ru) · [Что нового в 0.6.6](Documents/RELEASE-0.6.6.md#ru) · [Что нового в 0.6.5T](Documents/RELEASE-0.6.5T.md#ru) · [Что нового в 0.6.5](Documents/RELEASE-0.6.5.md#ru) · [Что нового в 0.6.4](Documents/RELEASE-0.6.4.md#ru) · [Исправления 0.6.3](Documents/RELEASE-0.6.3.md#ru) · [Что изменилось после 0.5.6](Documents/RELEASE-0.6.2.md#ru) · [История изменений и коммиты](CHANGELOG.md) |
+| Сравнить версии | [Что нового в 0.6.8](Documents/RELEASE-0.6.8.md#ru) · [Что нового в 0.6.7](Documents/RELEASE-0.6.7.md#ru) · [Что нового в 0.6.6](Documents/RELEASE-0.6.6.md#ru) · [Что нового в 0.6.5T](Documents/RELEASE-0.6.5T.md#ru) · [Что нового в 0.6.5](Documents/RELEASE-0.6.5.md#ru) · [Что нового в 0.6.4](Documents/RELEASE-0.6.4.md#ru) · [Исправления 0.6.3](Documents/RELEASE-0.6.3.md#ru) · [Что изменилось после 0.5.6](Documents/RELEASE-0.6.2.md#ru) · [История изменений и коммиты](CHANGELOG.md) |
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-windows-x64-portable.exe) |
-| macOS: Apple silicon 26+, Intel 15+ | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-macos-universal.dmg) |
-| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-x86_64.tar.gz) |
-| Linux x86_64, совместимая, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-linux-compat-x86_64.tar.gz) |
-| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/GrinSight-0.6.7-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-windows-x64-portable.exe) |
+| macOS: Apple silicon 26+, Intel 15+ | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-macos-universal.dmg) |
+| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-x86_64.tar.gz) |
+| Linux x86_64, совместимая, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-x86_64.tar.gz) |
+| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-android-arm64.apk) |
 
 Для Mac с Apple silicon нужна macOS 26, для Mac с Intel macOS 15 или новее. Для Apple silicon с macOS 14–15 и для Intel с macOS 11–14 остаётся [версия 0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T).
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.7/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.7.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.8.zip)
 
 **Обновляетесь?** Сохраните слова восстановления и нужные резервные копии. Установите новую версию поверх прежней. Переносная версия Windows ищет данные в папке `data` рядом с программой. Начиная с 0.6.7 кошелёк сам скачает новую версию и проверит подпись, когда вы нажмёте «Скачать обновление»; устанавливаете её вы. На Android остаётся ссылка.
 
-**Переход на визитки v2 необратим.** Сохраните копию профиля до перехода. Пока вы не подтвердили его в кошельке, один запуск 0.6.7 не меняет формат визиток. Профиль, восстановленный из файла переноса с прежними платежами, версия 0.5.6 уже не откроет. После подтверждения версия 0.5.5 не откроет этот профиль.
+**Переход на визитки v2 необратим.** Сохраните копию профиля до перехода. Пока вы не подтвердили его в кошельке, один запуск 0.6.8 не меняет формат визиток. Профиль, восстановленный из файла переноса с прежними платежами, версия 0.5.6 уже не откроет. После подтверждения версия 0.5.5 не откроет этот профиль.
 
 Пакеты Windows и macOS поставляются без сертификата издателя. [Инструкция по проверке](Documents/VERIFY_RU.md) объясняет, как проверить подпись списка и сравнить контрольную сумму своего файла.
 
@@ -58,7 +58,7 @@
 
 ## Что проверили перед выпуском
 
-[Проверки и ограничения 0.6.7](Documents/RELEASE-0.6.7.md#ru) · [Проверка кода, RISC Zero и зависимости](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
+[Проверки и ограничения 0.6.8](Documents/RELEASE-0.6.8.md#ru) · [Проверка кода, RISC Zero и зависимости](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
 
 ## Карта кода
 
@@ -86,4 +86,4 @@
 
 ## Лицензия
 
-Собственный код GrinSight распространяется по [MIT](LICENSE), документация и схемы по [CC BY 4.0](LICENSE-DOCS.md). Указывайте автора DanilaBear. [Сторонние компоненты](NOTICE.md) сохраняют свои лицензии. Пакеты со Slint распространяются целиком по GPL версии 3. [Исходники 0.6.7](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.7).
+Собственный код GrinSight распространяется по [MIT](LICENSE), документация и схемы по [CC BY 4.0](LICENSE-DOCS.md). Указывайте автора DanilaBear. [Сторонние компоненты](NOTICE.md) сохраняют свои лицензии. Пакеты со Slint распространяются целиком по GPL версии 3. [Исходники 0.6.8](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.8).
