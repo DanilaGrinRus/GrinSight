@@ -4,6 +4,7 @@
 //! the Tor route resolves names and opens streams via the same Tor client.
 //! Direct sockets are used only for the authorized direct route and for
 //! explicitly invoked standalone chain diagnostics.
+use fly_chain_tor::Circuit;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -94,7 +95,7 @@ impl Route {
     pub(crate) fn connect_onion(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         let Self::Tor(route) = self else { return Err(io::ErrorKind::PermissionDenied.into()) };
         let name = fly_chain_tor::onion_name(host).ok_or(io::ErrorKind::InvalidInput)?;
-        route.stream(&name, port, Duration::from_secs(45), None)
+        route.stream(&name, port, Duration::from_secs(45), Circuit::Shared, None)
     }
 
     pub(crate) fn connect(&self, to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
@@ -102,6 +103,11 @@ impl Route {
     }
 
     pub(crate) fn connect_cancellable(&self, to: &SocketAddr, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
+        self.connect_over(to, within, Circuit::Shared, cancelled)
+    }
+
+    /// As [`Route::connect_cancellable`], choosing the circuit of a Tor route.
+    pub(crate) fn connect_over(&self, to: &SocketAddr, within: Duration, circuit: Circuit, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
         if to.ip().is_unspecified() { return Err(io::ErrorKind::InvalidInput.into()); }
         match self {
@@ -112,7 +118,7 @@ impl Route {
             Self::Loopback => Err(io::Error::new(io::ErrorKind::PermissionDenied, "test route outside loopback")),
             Self::Tor(route) => {
                 let host = to.ip().to_string();
-                route.stream(&host, to.port(), within, cancelled)
+                route.stream(&host, to.port(), within, circuit, cancelled)
             }
         }
     }
@@ -170,10 +176,10 @@ impl Route {
             return asker;
         }
         let route = self.clone();
-        asker.with_connector(move |source, within| route.source(source, within, None))
+        asker.with_connector(move |source, within| route.source(source, within, Circuit::Shared, None))
     }
 
-    pub(crate) fn source(&self, source: &fly_chain_tips::Source, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<(TcpStream, SocketAddr)> {
+    pub(crate) fn source(&self, source: &fly_chain_tips::Source, within: Duration, circuit: Circuit, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<(TcpStream, SocketAddr)> {
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         if let Self::Tor(route) = self {
             let mut addresses = route.resolve(&source.host, remaining(deadline)?, cancelled)?;
@@ -182,7 +188,7 @@ impl Route {
             for address in addresses.into_iter().take(MAX_FOUND) {
                 let to = SocketAddr::new(address, source.port);
                 let left = remaining(deadline)?.min(Duration::from_secs(15));
-                match self.connect_cancellable(&to, left, cancelled) {
+                match self.connect_over(&to, left, circuit, cancelled) {
                     Ok(stream) => return Ok((stream, to)),
                     Err(failed) => error = failed,
                 }
@@ -197,7 +203,7 @@ impl Route {
         };
         let address = resolved.into_iter().next()
             .ok_or_else(|| io::Error::other("route found no address"))?;
-        self.connect_cancellable(&address, remaining(deadline)?, cancelled).map(|stream| (stream, address))
+        self.connect_over(&address, remaining(deadline)?, circuit, cancelled).map(|stream| (stream, address))
     }
 }
 
@@ -263,11 +269,11 @@ fn sync_restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorError>,
 }
 
 impl TorRoute {
-    fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
+    fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration, circuit: Circuit, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         let tor = self.client(deadline, cancelled)?;
-        let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancelled);
+        let result = tor.stream_cancellable(host, port, remaining(deadline)?, circuit, cancelled);
         // A missing optional service is not evidence that the Tor route failed.
         if !is_onion(host) {
             self.record_result(&tor, result.as_ref().err().copied());
