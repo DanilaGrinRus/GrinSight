@@ -47,7 +47,7 @@ fn overdue(now: (Instant, SystemTime)) -> bool {
     }
 }
 
-fn clocks() -> (Instant, SystemTime) { (Instant::now(), SystemTime::now()) }
+fn clocks() -> (Instant, SystemTime) { (crate::clock::now(), crate::clock::wall()) }
 
 /// Somebody is here. `false`: too late, the window is about to lock, and what
 /// was pressed must not reach it. A computer woken from sleep comes here first.

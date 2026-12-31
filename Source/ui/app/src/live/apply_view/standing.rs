@@ -25,7 +25,7 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
     let visible_balance = balance.filter(|parts| parts.any()
         || visible_amount(0, current_balance, steady || checked_once, searching));
     if current_balance && !searching && view.balance.is_some() {
-        with(|f| f.checked_at = Some(Instant::now()));
+        with(|f| f.checked_at = Some(crate::clock::now()));
     }
     if visible_balance.is_some() { with(|f| f.known_balance = visible_balance); }
     if let Some(Parts { spendable, reserved, immature, .. }) = visible_balance {
@@ -192,8 +192,8 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     let good = calm && current_balance;
     let (time, clock, timing, elapsed, settled) = with(|f| {
         // Include unlocking and the first snapshot in the displayed duration.
-        let opened = *f.opened_at.get_or_insert_with(|| f.opening_started.unwrap_or_else(Instant::now));
-        let since = opened.elapsed().as_secs();
+        let opened = *f.opened_at.get_or_insert_with(|| f.opening_started.unwrap_or_else(crate::clock::now));
+        let since = crate::clock::since(opened).as_secs();
         let (time, took) = opening_time(good, since, f.synced_after);
         f.synced_after = took;
         let clock = span_words(took.unwrap_or(since));

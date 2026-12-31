@@ -389,7 +389,7 @@ pub(super) fn three_of(count: usize) -> [usize; 3] {
 }
 
 fn now_seconds() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_secs())
+    crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_secs())
 }
 
 fn born_refusal(wrong: fly_ui_rules::born::Wrong) -> &'static str {
@@ -490,7 +490,7 @@ fn wire_guard(app: &App, notes: Notes) {
             && !matches!(retry, Some(NetworkRetry::Save(_))) && sync_own_files().is_ok();
         let Some(client) = client().filter(|_| same) else { return app.invoke_enter(password) };
         app.set_busy(true);
-        with(|f| f.opening_started = Some(Instant::now()));
+        with(|f| f.opening_started = Some(crate::clock::now()));
         app.set_login_error(SharedString::new());
         show_opening_elapsed(&app);
         let password = Zeroizing::new(password.to_string());

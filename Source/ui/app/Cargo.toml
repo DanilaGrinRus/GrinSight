@@ -25,6 +25,7 @@ default = []
 layout-audit = ["fly-ui-layout/layout-audit"]
 
 [dev-dependencies]
+fly-paycore-clock = { path = "../../paycore/clock", features = ["fake"] }
 i-slint-backend-testing = "=1.19.1"
 ring = "=0.17.14"
 
@@ -35,6 +36,7 @@ fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
 fly-ui-layout = { path = "layout" }
 fly-ui-rules = { path = "../rules" }
+fly-paycore-clock = { path = "../../paycore/clock" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-update = { path = "../../update", features = ["fetch"] }
 qrcodegen = "1.8"

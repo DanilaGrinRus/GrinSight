@@ -62,6 +62,8 @@ pub(super) struct View {
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
     pub(super) onion_asks: Vec<(String, String)>,
+    /// How long the sender of each still waits, in seconds.
+    pub(super) onion_left: Vec<(String, u64)>,
     /// The same payments by their number and sum, for the till.
     pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payouts taken by themselves: whether on, from which sum, and whether they can be taken now.
@@ -368,6 +370,7 @@ pub(super) fn gather_from(
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(slate)) = (ask.get("id").and_then(Value::as_u64), text(ask, "slate")) {
                     view.onion_asks.push((format!("{TOR_ASK}{id}"), slate));
+                    view.onion_left.push((format!("{TOR_ASK}{id}"), ask.get("left_secs").and_then(Value::as_u64).unwrap_or(0)));
                     if let Some(sum) = ask.get("amount").and_then(Value::as_str).and_then(|sum| sum.parse().ok()) {
                         view.onion_sums.push((id, sum));
                     }

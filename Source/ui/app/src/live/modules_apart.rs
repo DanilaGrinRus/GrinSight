@@ -551,7 +551,7 @@ mod tests {
                 }
                 crate::keys_tests::draw(&window);
             }
-            std::thread::sleep(Duration::from_millis(25));
+            crate::clock::sleep(Duration::from_millis(25));
         }
     }
 
@@ -1171,7 +1171,11 @@ mod tests {
         frames(2);
         sync.invoke_accessible_default_action();
         frames(2);
-        press(&app, "Заново найти старые выходы кошелька")?;
+        // the page behind may have a button of the same name; the one in the window over it comes last
+        let inside = ElementHandle::find_by_accessible_label(&app, "Найти монеты")
+            .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button)));
+        let inside: Vec<_> = inside.collect();
+        inside.last().ok_or("find coins")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 22);
         app.set_sheet(0);
         app.set_verified_good(true);
@@ -1211,14 +1215,14 @@ mod tests {
             position: slint::LogicalPosition::new(top.x + 10., top.y + 90.),
             delta_x: 0., delta_y: -3000.,
         });
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let deadline = crate::clock::now() + std::time::Duration::from_secs(3);
         loop {
             frames(1);
             if ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next()
                 .is_some_and(|row| row.absolute_position().y + row.size().height <= bottom + 1.)
             { break; }
-            assert!(std::time::Instant::now() < deadline, "activity must be reachable in a short window");
-            std::thread::sleep(std::time::Duration::from_millis(16));
+            assert!(crate::clock::now() < deadline, "activity must be reachable in a short window");
+            crate::clock::sleep(std::time::Duration::from_millis(16));
         }
         assert!(chat.absolute_position().y < button_y);
         assert_eq!(feed_y, feed.absolute_position().y);

@@ -73,7 +73,7 @@ pub(super) fn apply(app: &App, view: View) {
 pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64) {
     chat_requests::apply_poll(app, view.chat_requests.take());
     if view.history_loaded {
-        expire_signed_notice(app, Instant::now(), &view.incoming);
+        expire_signed_notice(app, crate::clock::now(), &view.incoming);
     }
     if !view.contacts_known {
         (view.contacts, view.links, view.reach, view.levels, view.automatic) =
@@ -85,11 +85,11 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         connection::update(app, status);
     }
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
-    with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, Instant::now()));
+    with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, crate::clock::now()));
     let coming = signing::step(app, &view);
     // What the screen says between two finished checks stays as it was.
     let steady = with(|f| f.synced_after.is_some()
-        && (coming || between_checks(&view.sync, f.checked_at.map(|at| at.elapsed()), view.signing_wait)));
+        && (coming || between_checks(&view.sync, f.checked_at.map(|at| crate::clock::since(at)), view.signing_wait)));
     if let Some(shared) = view.storage_shared {
         app.set_storage_shared(shared);
     }

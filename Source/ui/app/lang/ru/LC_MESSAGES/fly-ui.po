@@ -828,9 +828,6 @@ msgstr "Сохраняем выбранный режим…"
 msgid "Add a node you run to the sources this wallet asks."
 msgstr "Добавьте свой узел в список источников кошелька."
 
-msgid "Rescan old wallet outputs"
-msgstr "Заново найти старые выходы кошелька"
-
 msgid "Start full output scan"
 msgstr "Начать полный поиск выходов"
 

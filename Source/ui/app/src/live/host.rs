@@ -51,7 +51,7 @@ pub(super) fn open_host(program: &Path, args: &[String], notes: Notes) -> Result
                 Ok(host) => return Ok(host),
                 Err(e) => last = e.to_string(),
             }
-            std::thread::sleep(Duration::from_millis(200));
+            crate::clock::sleep(Duration::from_millis(200));
         }
         Err(last)
     }
@@ -204,12 +204,12 @@ pub(super) fn spawn_host(program: &Path, args: &[String], notes: Notes) -> Resul
 fn catch_up_keeps_one_wakeup_and_never_displaces_payment_notes() -> Result<(), &'static str> {
     let q = Notes::default();
     let note = |source, n| json!({"method":"paycore.event","params":{"source":source,"event":{"n":n}}});
-    let start = Instant::now();
+    let start = crate::clock::now();
     for i in 0..200 {
         enqueue(&q, note("chain", i));
     }
     assert!(!chain_settled(&q, start));
-    let later = Instant::now() + Duration::from_secs(1);
+    let later = crate::clock::now() + Duration::from_secs(1);
     assert!(chain_settled(&q, later));
     {
         let mut queue = q.lock().map_err(|_| "queue")?;

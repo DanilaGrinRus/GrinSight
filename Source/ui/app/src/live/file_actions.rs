@@ -47,7 +47,7 @@ pub(super) fn wire_files(app: &App) {
         let Some(dir) = slatepack_dir() else {
             return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
         };
-        match crate::files::save(&dir, &text, std::time::SystemTime::now()) {
+        match crate::files::save(&dir, &text, crate::clock::wall()) {
             Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
             Err(e) => file_words(e).into(),
         }

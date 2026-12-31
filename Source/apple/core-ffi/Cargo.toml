@@ -11,6 +11,7 @@ name = "grinsight_core_ffi"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+fly-paycore-clock = { path = "../../paycore/clock" }
 fly-safe-display = { path = "../../ui/safe-display" }
 fly-ui-rules = { path = "../../ui/rules" }
 fly-update = { path = "../../update", features = ["fetch"] }

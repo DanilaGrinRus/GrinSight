@@ -657,9 +657,12 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
         }
     });
     app.global::<crate::ui::Settings>().set_detailed(true);
+    let offered = || ElementHandle::find_by_accessible_label(&app, "Find coins").count();
+    let on_the_page = offered();
+    assert!(on_the_page > 0);
     app.set_sheet(16);
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    assert!(button(&app, "Rescan old wallet outputs").is_err());
+    assert_eq!(offered(), on_the_page, "the main page alone has it");
     app.set_sheet(0);
     by_id(&app, "BalanceTools::scan")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);

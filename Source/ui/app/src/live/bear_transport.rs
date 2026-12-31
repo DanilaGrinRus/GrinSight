@@ -380,9 +380,9 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
     STATE.with(|s| s.borrow_mut().bridge_timer = Some(timer));
     let weak = app.as_weak();
     view.set_testing(index);
-    tick_bridges(app, Instant::now());
+    tick_bridges(app, crate::clock::now());
     if std::thread::Builder::new().name("one-bridge".into()).spawn(move || {
-        let start = Instant::now();
+        let start = crate::clock::now();
         let ready = (|| {
             let state = tempfile::Builder::new().prefix("bridge-check-").tempdir_in(&targets.scratch).map_err(|_| ProbeStart)?;
             let file = state.path().join(tor::FILE);
@@ -392,7 +392,7 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
                 &cancelled, &AtomicBool::new(false), way, &Mutex::new(Climb::new(start)))
                 .map(|result| result.node)
         })();
-        let elapsed = start.elapsed().as_millis();
+        let elapsed = crate::clock::since(start).as_millis();
         let _ = weak.upgrade_in_event_loop(move |app| {
             if cancelled.load(Ordering::Acquire) { return; }
             stop_measurement(&app);
@@ -429,15 +429,15 @@ fn sample(program: &Path, scratch: &Path, status: &HostStatus, cancelled: &Atomi
     if cancelled.load(Ordering::Acquire) { return None; }
     let mut child = ProbeChild::start(program, &[OsStr::new(mode), state.path().as_os_str(), file.as_os_str(),
         OsStr::new(&seconds.to_string())], input, state.path().join("results"), None).ok()?;
-    let start = Instant::now();
-    while !cancelled.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(seconds.saturating_add(30)) {
+    let start = crate::clock::now();
+    while !cancelled.load(Ordering::Acquire) && crate::clock::since(start) < Duration::from_secs(seconds.saturating_add(30)) {
         if let Some(exit) = child.child.try_wait().ok()? {
             if !exit.success() { return None; }
             let mut result = String::new();
             std::fs::File::open(&child.receipt).ok()?.take(256).read_to_string(&mut result).ok()?;
             return Some(result);
         }
-        std::thread::sleep(Duration::from_millis(100));
+        crate::clock::sleep(Duration::from_millis(100));
     }
     None
 }

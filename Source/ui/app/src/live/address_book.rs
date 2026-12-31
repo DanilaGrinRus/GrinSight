@@ -433,7 +433,7 @@ pub(crate) fn open(app: &App) -> bool {
     OPEN.with(|o| *o.borrow_mut() = Some(window));
     let timer = slint::Timer::default();
     let main = app.as_weak();
-    let last_read = std::cell::Cell::new(std::time::Instant::now());
+    let last_read = std::cell::Cell::new(crate::clock::now());
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), move || {
         let Some(app) = main.upgrade() else { return };
         return_to_book(&app);
@@ -441,8 +441,8 @@ pub(crate) fn open(app: &App) -> bool {
         sync_look(&app, &w);
         show_board_state(&app, &w);
         // Only read the host cache. The host controls the relay polling interval.
-        if last_read.get().elapsed() >= std::time::Duration::from_secs(6) {
-            last_read.set(std::time::Instant::now());
+        if crate::clock::since(last_read.get()) >= std::time::Duration::from_secs(6) {
+            last_read.set(crate::clock::now());
             super::marketplace::book_people(&app, false);
         }
     });

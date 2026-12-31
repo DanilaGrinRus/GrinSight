@@ -83,7 +83,8 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             // waits for the answer in an open connection: said in the row
             Wait::Incoming(inc) if tor_ask(&inc.id).is_some() => Waiting {
                 who: tr("Over Tor, sender unverified", "Через Tor, отправитель не подтверждён").into(),
-                what: tr("a payment to your address — the sender's wallet waits about 40 seconds: look and accept?", "платёж на ваш адрес — кошелёк отправителя ждёт около 40 секунд: посмотреть и принять?").into(),
+                what: fill(tr("a payment to your address — the sender's wallet waits {} s more: look and accept?", "платёж на ваш адрес — кошелёк отправителя ждёт ещё {} с: посмотреть и принять?"),
+                    &[&view.onion_left.iter().find(|(id, _)| id == &inc.id).map_or(0, |(_, left)| *left).to_string()]).into(),
                 action: tr("Look", "Посмотреть").into(),
                 second: tr("Decline", "Отклонить").into(),
             },

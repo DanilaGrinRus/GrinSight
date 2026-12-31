@@ -570,10 +570,10 @@ impl Targets {
                 input, state.join("relay.receipt"), None).ok()
         });
         let mut failed_at = None;
-        let mut listened = Instant::now();
+        let mut listened = crate::clock::now();
         loop {
             if cancelled.load(Ordering::Acquire) { return Ok(Evidence::default()); }
-            let now = Instant::now();
+            let now = crate::clock::now();
             if now.saturating_duration_since(listened) >= Duration::from_millis(500) {
                 listened = now;
                 if let (Some((percent, trouble)), Ok(mut climb)) = (node.progress(), climb.lock()) {
@@ -588,13 +588,13 @@ impl Targets {
             // With no Grin receipt, allow an already launched relay helper to
             // report a startup error, but do not wait another full Tor budget.
             if node_ok == Some(0) && (relay_ok.is_some()
-                || failed_at.get_or_insert_with(Instant::now).elapsed() >= RECEIPT_GRACE) {
+                || crate::clock::since(*failed_at.get_or_insert_with(crate::clock::now)) >= RECEIPT_GRACE) {
                 return Ok(Evidence::default());
             }
-            if (node_ok.is_some() && relay_ok.is_some()) || Instant::now() >= deadline {
+            if (node_ok.is_some() && relay_ok.is_some()) || crate::clock::now() >= deadline {
                 return Ok(Evidence { node: node_ok == Some(1), mask: relay_ok.unwrap_or_default() });
             }
-            std::thread::sleep(Duration::from_millis(100));
+            crate::clock::sleep(Duration::from_millis(100));
         }
     }
 }
@@ -758,7 +758,7 @@ struct BridgeTimer {
 
 impl BridgeTimer {
     fn new(limit: Duration) -> Self {
-        Self { began: Instant::now(), limit, cancelled: Arc::new(AtomicBool::new(false)) }
+        Self { began: crate::clock::now(), limit, cancelled: Arc::new(AtomicBool::new(false)) }
     }
 
     fn remaining_label(&self, now: Instant) -> Option<String> {
@@ -1295,7 +1295,7 @@ fn read_pipe(pipe: impl Read + Send + 'static, limit: u64) -> io::Result<mpsc::R
 fn helper_reply(chain: &Path, args: &[&std::ffi::OsStr], input: Option<&str>, within: Duration,
     cancelled: &AtomicBool) -> Result<(bool, String, String), &'static str>
 {
-    let began = Instant::now();
+    let began = crate::clock::now();
     if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
     let mut command = Command::new(chain);
     command.args(args).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -1314,14 +1314,14 @@ fn helper_reply(chain: &Path, args: &[&std::ffi::OsStr], input: Option<&str>, wi
         }
         loop {
             if cancelled.load(Ordering::Acquire) { return Err("cancelled"); }
-            if began.elapsed() >= within { return Err("no answer in time"); }
+            if crate::clock::since(began) >= within { return Err("no answer in time"); }
             if let Some(status) = child.try_wait().map_err(|_| "helper failed")? {
-                let wait = || within.saturating_sub(began.elapsed()).min(Duration::from_secs(2));
+                let wait = || within.saturating_sub(crate::clock::since(began)).min(Duration::from_secs(2));
                 let text = out.recv_timeout(wait()).map_err(|_| "invalid output")?;
                 let why = err.recv_timeout(wait()).unwrap_or_default();
                 return Ok((status.success(), text, why));
             }
-            std::thread::sleep(Duration::from_millis(100));
+            crate::clock::sleep(Duration::from_millis(100));
         }
     })();
     if reply.is_err() {
@@ -1345,7 +1345,7 @@ fn bridge_failure(why: &str) -> &'static str {
 /// Background threads have no UI preferences. Pass the actual settings
 /// directory to every lookup, including the automatic connection check.
 fn note_webtunnel(scratch: &Path, way: &str, what: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let now = crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let line = format!("{now} · {way} · {what}\n");
     let path = scratch.join("connection-check").join("webtunnel-last.txt");
     let _ = write_private(&path, line.as_bytes());
@@ -1409,7 +1409,7 @@ fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
     }
     // at most once a day, whether it gave bridges or not: it starts a Tor of its own
     let tried = scratch.join("connection-check").join("webtunnel-tried");
-    let recent = std::fs::metadata(&tried).ok().and_then(|m| m.modified().ok()).and_then(|at| at.elapsed().ok())
+    let recent = std::fs::metadata(&tried).ok().and_then(|m| m.modified().ok()).and_then(|at| crate::clock::wall().duration_since(at).ok())
         .is_some_and(|age| age < Duration::from_secs(24 * 3600));
     if recent || private_dirs(&scratch.join("connection-check")).is_err() {
         return;
@@ -1677,7 +1677,7 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     let bridge = state.path().join(tor::FILE);
     std::fs::write(&bridge, bridges.as_bytes())?;
     let (send, reply) = mpsc::sync_channel(1);
-    let began = Instant::now();
+    let began = crate::clock::now();
     let cancelled = Arc::new(AtomicBool::new(false));
     let worker = cancelled.clone();
     let node_ready = Arc::new(AtomicBool::new(false));
@@ -1690,7 +1690,9 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     let heard = climb.clone();
     let fetched = Arc::new(Mutex::new(None));
     let found = fetched.clone();
+    let clock = crate::clock::local();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
+        crate::clock::follow(clock);
         // WebTunnel without bridges of its own: fetched first
         if fetch {
             let text = fetch_webtunnel(&targets, &worker)
@@ -1700,10 +1702,10 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
                 Err(why) => { let _ = send.send(Err(why)); return; }
             };
             if let Ok(mut slot) = found.lock() { *slot = Some(Arc::from(text)); }
-            if let Ok(mut climb) = heard.lock() { climb.began = Instant::now(); }
+            if let Ok(mut climb) = heard.lock() { climb.began = crate::clock::now(); }
         }
         let sample = |seconds| {
-            let now = Instant::now();
+            let now = crate::clock::now();
             let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
             targets.probe(state.path(), &cache, &bridge, ProbeBudget { seconds, deadline }, &worker, &node_seen, mode, &heard)
         };
@@ -1712,9 +1714,9 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
             if !first.node || worker.load(Ordering::Acquire) { return Ok(Evidence::default()); }
             answered.store(answering_relays(&targets.relays, first.mask).len(), Ordering::Release);
             second_round.store(true, Ordering::Release);
-            let pause = Instant::now();
-            while pause.elapsed() < STABILITY_GAP && !worker.load(Ordering::Acquire) {
-                std::thread::sleep(Duration::from_millis(100));
+            let pause = crate::clock::now();
+            while crate::clock::since(pause) < STABILITY_GAP && !worker.load(Ordering::Acquire) {
+                crate::clock::sleep(Duration::from_millis(100));
             }
             // what the first Tor complained of says nothing about the second
             if let Ok(mut climb) = heard.lock() { climb.since = None; }
@@ -1857,7 +1859,7 @@ fn start_setup(app: &App, choice: Option<(Mode, String)>) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.setup = Some(SetupStage::Running);
-        let now = Instant::now();
+        let now = crate::clock::now();
         state.setup_started = Some(now);
         state.next_sync_renewal = now.checked_add(RENEW_SYNC_EVERY);
         state.retry_sync_revision = None;
@@ -1913,7 +1915,7 @@ fn show_failure(app: &App, interrupted: bool, failure: Outcome) {
         state.watch.looking = !interrupted;
         if !interrupted {
             state.watch.nothing_found(failure);
-            state.watch.ended(Instant::now());
+            state.watch.ended(crate::clock::now());
         }
     });
     crate::profile_settings::set_tor_looking(app, !interrupted);
@@ -2448,7 +2450,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                     if proof.kind == CheckKind::Setup {
                         state.setup = Some(SetupStage::Success);
                         state.setup_result = Some((proof.mode, proof.relays.len(), if proof.nostr { proof.relay_total } else { 0 }));
-                        state.setup_completed = Some(Instant::now());
+                        state.setup_completed = Some(crate::clock::now());
                     }
                 } else {
                     state.outcome = None;
@@ -2462,7 +2464,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 let from_plain = recovery && (left_plain || state.borrow().watch.from_plain);
                 let watch = &mut state.borrow_mut().watch;
                 // Tor has yet to work on the new way: should it not, the next search waits as well
-                if recovery { watch.ended(Instant::now()); watch.lost_since = None; } else { *watch = Watch::default(); }
+                if recovery { watch.ended(crate::clock::now()); watch.lost_since = None; } else { *watch = Watch::default(); }
                 watch.from_plain = from_plain;
             });
             if recovery {
@@ -2476,7 +2478,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
                 state.outcome = None;
-                state.watch.ended(Instant::now());
+                state.watch.ended(crate::clock::now());
             });
         } else {
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ApplyFailed));
@@ -2712,7 +2714,7 @@ impl Success {
 }
 
 #[cfg(test)]
-fn advance(state: &mut State) -> Step { advance_at(state, Instant::now()) }
+fn advance(state: &mut State) -> Step { advance_at(state, crate::clock::now()) }
 
 fn advance_at(state: &mut State, now: Instant) -> Step {
     if let Some(check) = &state.check {
@@ -2805,7 +2807,7 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
         let mode = probe.attempt.mode;
         let fetched = probe.fetched.lock().ok().and_then(|slot| slot.clone());
         let bridges = fetched.unwrap_or_else(|| probe.bridges.clone()).to_string();
-        state.last_bridge_check = Some((mode, bridges.clone(), probe.began.elapsed()));
+        state.last_bridge_check = Some((mode, bridges.clone(), crate::clock::since(probe.began)));
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
             network: check.targets.network, nostr: check.targets.nostr, kind: check.kind,
             relays: answering_relays(&check.targets.relays, result.mask), relay_total: check.targets.relays.len() };
@@ -2912,7 +2914,7 @@ fn watch_route(app: &App, now: Instant) {
 }
 
 pub(super) fn tick(app: &App) {
-    let now = Instant::now();
+    let now = crate::clock::now();
     watch_route(app, now);
     tick_at(app, now);
 }
@@ -3047,7 +3049,7 @@ pub(super) fn show(app: &App) {
                 &[mode_name(offer.mode)])).into());
         if let Some(probe) = state.check.as_ref().and_then(|check| check.probing.as_ref()) {
             let max = probe.maximum();
-            let elapsed = probe.began.elapsed().min(max);
+            let elapsed = crate::clock::since(probe.began).min(max);
             global.set_stage(ConnectionStage::Running);
             let climb = probe.climbing();
             // Tor tells how far it is; the time only fills the gaps
@@ -3136,7 +3138,7 @@ pub(super) fn show(app: &App) {
         }
         if setup == SetupStage::Running && state.check.is_none() {
             if let Some(started) = state.setup_started {
-                let seconds = started.elapsed().as_secs();
+                let seconds = crate::clock::since(started).as_secs();
                 let minutes = seconds.checked_div(60).unwrap_or_default();
                 let rest = seconds.checked_rem(60).unwrap_or_default();
                 global.set_elapsed(format!("{minutes}:{rest:02}").into());

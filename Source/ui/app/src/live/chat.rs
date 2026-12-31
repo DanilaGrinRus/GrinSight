@@ -5,7 +5,7 @@ use fly_ui_rules::asks::{self, Stand};
 
 /// Seconds of this computer's clock, for showing times only.
 pub(crate) fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// Audit 30 A4: a message the wallet was asked to send and did not answer

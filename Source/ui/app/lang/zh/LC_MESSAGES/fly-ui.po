@@ -1130,9 +1130,6 @@ msgstr "回复发件人"
 msgid "Requesting the full output scan…"
 msgstr "正在请求完整扫描输出…"
 
-msgid "Rescan old wallet outputs"
-msgstr "重新扫描旧钱包的输出"
-
 msgid "Restart the wallet"
 msgstr "重新启动钱包"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "一笔尚不能使用的区块奖励"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "有一笔发往您地址的付款。付款人的钱包会等待约 40 秒。要查看并接受吗？"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "有一笔发往您地址的付款。付款人的钱包还会等待 {} 秒。要查看并接受吗？"
 
 #. runtime
 msgid "a public node names more work than is verified here"

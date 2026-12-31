@@ -249,9 +249,9 @@ fn query_helper(
         cmd.creation_flags(0x08000000);
     }
     let mut child = cmd.spawn().ok()?;
-    let start = Instant::now();
+    let start = crate::clock::now();
     loop {
-        if !active() || start.elapsed() >= deadline {
+        if !active() || crate::clock::since(start) >= deadline {
             break;
         }
         match child.try_wait() {
@@ -268,7 +268,7 @@ fn query_helper(
                 return Some(tag.to_owned());
             }
             Ok(Some(_)) => return None,
-            Ok(None) => std::thread::sleep(Duration::from_millis(200)),
+            Ok(None) => crate::clock::sleep(Duration::from_millis(200)),
             Err(_) => break,
         }
     }
@@ -286,11 +286,11 @@ fn claim_check(dir: &Path) -> std::io::Result<bool> {
         .read(true)
         .write(true)
         .open(dir.join("poll-lock"))?;
-    if lock.try_lock().is_err() || !allowed(dir) || !due(dir, SystemTime::now()) {
+    if lock.try_lock().is_err() || !allowed(dir) || !due(dir, crate::clock::wall()) {
         return Ok(false);
     }
     // an empty file written over an empty one keeps its time on Windows
-    fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("last-attempt"))?.set_modified(SystemTime::now())?;
+    fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("last-attempt"))?.set_modified(crate::clock::wall())?;
     Ok(true)
 }
 
@@ -309,7 +309,7 @@ fn start(
     done: impl FnOnce(String, u64) + Send + 'static,
 ) -> Option<std::thread::JoinHandle<()>> {
     let direct = route.filter(|_| synced)?;
-    let now = Instant::now();
+    let now = crate::clock::now();
     {
         let mut wait = ctx.wait_until.lock().ok()?;
         if wait.is_some_and(|until| now < until) {

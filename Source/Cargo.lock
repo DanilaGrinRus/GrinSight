@@ -3708,6 +3708,7 @@ dependencies = [
  "fly-debug-log",
  "fly-paycore-chain-pipe",
  "fly-paycore-chain-port",
+ "fly-paycore-clock",
  "fly-paycore-mailbox",
  "fly-paycore-mailbox-pipe",
  "fly-paycore-onion-pipe",
@@ -3730,6 +3731,10 @@ dependencies = [
 
 [[package]]
 name = "fly-paycore-chain-port"
+version = "0.1.0"
+
+[[package]]
+name = "fly-paycore-clock"
 version = "0.1.0"
 
 [[package]]
@@ -3770,6 +3775,7 @@ dependencies = [
  "fly-i2p",
  "fly-paycore-board-pipe",
  "fly-paycore-bridge",
+ "fly-paycore-clock",
  "fly-paycore-exchange-pipe",
  "fly-paycore-guard-os",
  "fly-paycore-keys",
@@ -3900,6 +3906,7 @@ dependencies = [
  "clipboard-win",
  "fly-host-link",
  "fly-paycore-board-pipe",
+ "fly-paycore-clock",
  "fly-safe-display",
  "fly-ui-layout",
  "fly-ui-rules",
@@ -5351,6 +5358,7 @@ dependencies = [
 name = "grinsight-core-ffi"
 version = "0.1.0"
 dependencies = [
+ "fly-paycore-clock",
  "fly-safe-display",
  "fly-ui-rules",
  "fly-update",

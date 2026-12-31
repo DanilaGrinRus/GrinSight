@@ -1130,9 +1130,6 @@ msgstr "Respuesta al remitente"
 msgid "Requesting the full output scan…"
 msgstr "Solicitando la búsqueda completa de salidas…"
 
-msgid "Rescan old wallet outputs"
-msgstr "Volver a buscar salidas antiguas del monedero"
-
 msgid "Restart the wallet"
 msgstr "Reiniciar el monedero"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "una recompensa de bloque que aún no se puede gastar"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "un pago a tu dirección; el monedero de quien envía espera unos 40 segundos: ¿ver y aceptar?"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "un pago a tu dirección; el monedero de quien envía espera {} segundos más: ¿ver y aceptar?"
 
 #. runtime
 msgid "a public node names more work than is verified here"

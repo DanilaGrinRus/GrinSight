@@ -215,7 +215,7 @@ public struct Wallet: Sendable {
             look.onion = Part(.object(fields))
             look.asks = onion["asks"].array.compactMap { ask in
                 guard let id = ask["id"].uint, let slate = ask["slate"].filled else { return nil }
-                return Approval(way: .tor(id), slate: slate, from: nil)
+                return Approval(way: .tor(id), slate: slate, from: nil, left: ask["left_secs"].uint)
             }
             look.waiting = .array(onion["asks"].array.compactMap { ask in
                 guard let id = ask["id"].uint, let sum = ask["amount"].filled else { return nil }

@@ -2,8 +2,8 @@
 use crate::Args;
 #[cfg(any(windows, target_os = "linux"))]
 use std::{
-    fs::{self, File, Metadata, OpenOptions},
-    io::{self, Read},
+    fs::{self, Metadata},
+    io,
     path::{Component, Path, PathBuf},
 };
 
@@ -173,40 +173,25 @@ fn plain_file(path: &Path) -> io::Result<Metadata> {
     Ok(metadata)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-fn open_readonly(path: &Path) -> io::Result<File> {
+#[cfg(target_os = "linux")]
+fn open_readonly(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     plain_file(path)?;
-    let mut options = OpenOptions::new();
+    let mut options = fs::OpenOptions::new();
     options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-        options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
-    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
     let file = options.open(path)?;
     // the path was checked above; what was opened must still be a file
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("expected a plain update file"));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        let meta = file.metadata()?;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(io::Error::other("expected a plain update file"));
-        }
-    }
     Ok(file)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn read_small(path: &Path) -> io::Result<String> {
+    use io::Read;
     let mut text = String::new();
     open_readonly(path)?.take(96).read_to_string(&mut text)?;
     Ok(text)

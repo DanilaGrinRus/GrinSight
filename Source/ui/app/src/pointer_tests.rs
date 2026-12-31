@@ -162,7 +162,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         click(&app, "My contact card")?;
     }
     app.set_verified_chip("In sync".into());
-    for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
+    for (action, sheet) in [("Manage coins", 13), ("Find coins", 22)] {
         click(&app, "In sync")?;
         assert!(app.get_phone_status());
         click(&app, "Details")?;

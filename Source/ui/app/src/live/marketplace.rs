@@ -1744,7 +1744,7 @@ fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: b
     if matches!(method, "host.exchange.snapshot" | "host.exchange.market")
         && (app.global::<Marketplace>().get_exchange_busy()
             || !STATE.with_borrow_mut(|state| {
-                state.allow_public_read(method, flag(&params, "foreground"), std::time::Instant::now())
+                state.allow_public_read(method, flag(&params, "foreground"), crate::clock::now())
             }))
     {
         return;
@@ -1877,7 +1877,7 @@ fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
         "withdraw_prepare" if !(m.get_exchange_ready() && m.get_can_withdraw()) => PendingFunding::Withdrawal {
             amount: a.to_owned(),
             code: Zeroizing::new(c.to_owned()),
-            at: std::time::Instant::now(),
+            at: crate::clock::now(),
         },
         _ => return false,
     };
@@ -1903,7 +1903,7 @@ fn send_pending_funding(app: &App) {
     // Keep the pending request until exchange_action can accept it.
     let free = m.get_exchange_ready() && !m.get_exchange_busy();
     let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
-        Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
+        Some(PendingFunding::Withdrawal { at, .. }) if crate::clock::since(*at).as_secs() > PENDING_CODE_SECS => {
             state.pending_funding = None;
             Err(())
         }
@@ -1961,7 +1961,7 @@ fn keep_ask(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
         m.set_exchange_error(SharedString::new());
         m.set_ask_waiting(action.into());
         STATE.with_borrow_mut(|state| state.pending_ask = Some(PendingAsk {
-            action: action.into(), a: a.into(), b: b.into(), c: Zeroizing::new(c.into()), at: std::time::Instant::now(),
+            action: action.into(), a: a.into(), b: b.into(), c: Zeroizing::new(c.into()), at: crate::clock::now(),
         }));
     } else if action == "tor_withdraw_confirm" {
         m.set_tor_error("tor_not_sent".into());
@@ -1971,7 +1971,7 @@ fn keep_ask(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
 
 fn send_pending_ask(app: &App) {
     let m = app.global::<Marketplace>();
-    let Some((action, age)) = STATE.with_borrow(|state| state.pending_ask.as_ref().map(|ask| (ask.action.clone(), ask.at.elapsed().as_secs()))) else { return };
+    let Some((action, age)) = STATE.with_borrow(|state| state.pending_ask.as_ref().map(|ask| (ask.action.clone(), crate::clock::since(ask.at).as_secs()))) else { return };
     let (now, later) = ask_ready(&m, &action).unwrap_or_default();
     let old = age > match action.as_str() {
         "tor_withdraw_confirm" => PENDING_CODE_SECS,
@@ -2319,7 +2319,7 @@ fn wire_publication(app: &App, m: &Marketplace<'_>) {
             static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             if m.get_publication_token().is_empty() {
                 let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+                let time = crate::clock::wall().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                 m.set_publication_token(format!("{:x}-{:x}-{serial:x}", time.as_nanos(), std::process::id()).into());
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };

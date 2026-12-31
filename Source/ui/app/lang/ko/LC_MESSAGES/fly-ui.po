@@ -1130,9 +1130,6 @@ msgstr "보낸 사람에게 답장"
 msgid "Requesting the full output scan…"
 msgstr "전체 출력 검사 요청 중…"
 
-msgid "Rescan old wallet outputs"
-msgstr "이전 지갑 출력 다시 검사"
-
 msgid "Restart the wallet"
 msgstr "지갑 다시 시작하기"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "아직 사용할 수 없는 블록 보상"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "내 주소로 온 결제입니다. 보내는 사람의 지갑은 약 40초 기다립니다. 내용을 보고 받을까요?"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "내 주소로 온 결제입니다. 보내는 사람의 지갑은 {}초 더 기다립니다. 내용을 보고 받을까요?"
 
 #. runtime
 msgid "a public node names more work than is verified here"

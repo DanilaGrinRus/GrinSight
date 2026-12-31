@@ -365,8 +365,8 @@ pub(super) fn forget_question() {
 }
 
 fn said_twice(word: &str) -> bool {
-    ASKED_TWICE.replace(Some((word.to_owned(), std::time::Instant::now())))
-        .is_some_and(|(asked, at)| asked == word && at.elapsed() < Duration::from_secs(60))
+    ASKED_TWICE.replace(Some((word.to_owned(), crate::clock::now())))
+        .is_some_and(|(asked, at)| asked == word && crate::clock::since(at) < Duration::from_secs(60))
 }
 
 /// Whether the wallet has a payment of this sum that the conversation cannot

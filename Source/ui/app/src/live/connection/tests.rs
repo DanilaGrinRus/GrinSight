@@ -1572,3 +1572,55 @@ fn a_first_setup_that_lost_its_check_does_not_stay_checking() -> Result<(), Box<
     STATE.with(|cell| *cell.borrow_mut() = State::default());
     Ok(())
 }
+
+/// The window's own ticks, on clocks the test moves: the other ways are tried
+/// four minutes after Tor fell silent and then ever more rarely; an hour of
+/// sleep and a clock set to anything bring nothing forward.
+#[cfg(feature = "layout-audit")]
+#[test]
+fn the_window_looks_for_another_way_on_time() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("live::connection::tests::the_window_looks_for_another_way_on_time");
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    let hands = fly_paycore_clock::FakeClock::new();
+    crate::clock::follow(hands.clock());
+    app.set_page(1);
+    app.set_sheet(0);
+    app.global::<Settings>().set_tor_search(true);
+    app.global::<ConnectionCheck>().set_try_snowflake(true);
+    let lamps = app.global::<crate::ui::Lamps>();
+    lamps.set_tor_known(true);
+    lamps.set_tor_lost(true);
+    STATE.with(|cell| *cell.borrow_mut() = State {
+        unlocked: true,
+        status: HostStatus::read(&json!({
+            "way":"tor","asked":true,"network":"test","nostr_enabled":false,
+            "temporary_sync":false,"sync_over_tor":false,"revision":4
+        })),
+        ..State::default()
+    });
+    // nothing can be started here: each search that is due ends at once
+    let searches = || STATE.with(|state| state.borrow().watch.failed);
+    let pass = |seconds: u64| {
+        for _ in 0..seconds { hands.advance(Duration::from_secs(1)); tick(&app); }
+    };
+    tick(&app);
+    hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    pass(239);
+    assert_eq!(searches(), 0, "before the four minutes were over");
+    pass(1);
+    assert_eq!(searches(), 1);
+    pass(15 * 60 - 1);
+    assert_eq!(searches(), 1, "before the pause of a quarter of an hour was over");
+    pass(1);
+    assert_eq!(searches(), 2);
+    // asleep: what was not watched does not count as silence
+    hands.advance(Duration::from_secs(3600));
+    pass(240);
+    assert_eq!(searches(), 2);
+    pass(1);
+    assert_eq!(searches(), 3);
+    STATE.with(|cell| *cell.borrow_mut() = State::default());
+    crate::clock::follow(fly_paycore_clock::LocalClock::system());
+    Ok(())
+}

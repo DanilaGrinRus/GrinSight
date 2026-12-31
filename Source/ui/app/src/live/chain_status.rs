@@ -99,7 +99,7 @@ pub(super) struct Given {
 
 impl Given {
     pub(super) fn now() -> Self {
-        Given { run: Instant::now(), wall: std::time::SystemTime::now() }
+        Given { run: crate::clock::now(), wall: crate::clock::wall() }
     }
 
     /// Within the hold by both clocks. A wall clock that went back says

@@ -141,7 +141,7 @@ pub(crate) struct HostNote {
 
 impl From<Value> for HostNote {
     fn from(data: Value) -> Self {
-        Self { received: Instant::now(), data, in_opening: true }
+        Self { received: crate::clock::now(), data, in_opening: true }
     }
 }
 
@@ -1257,7 +1257,7 @@ fn finish_invoice(app: &App, asker: Asker, expected: Option<String>, reply: Stri
             match out {
                 Ok(Ok(id)) => {
                     if open { close_sheet(app); }
-                    show_signed_notice(app, id, Instant::now());
+                    show_signed_notice(app, id, crate::clock::now());
                     refresh(app);
                 }
                 Ok(Err(why)) => answer_error(app, open, why),
@@ -1843,9 +1843,9 @@ fn install_rest(app: &App) {
             _ => None,
         };
         // a press of long ago is no first press
-        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(id, _)| id);
+        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| crate::clock::since(*at) < Duration::from_secs(60)).map(|(id, _)| id);
         if final_step.is_some() && asked != final_step {
-            with(|f| f.wait_asked = final_step.map(|id| (id, Instant::now())));
+            with(|f| f.wait_asked = final_step.map(|id| (id, crate::clock::now())));
             app.set_wait_note(tr("Press the same button once more to do it.", "Нажмите ту же кнопку ещё раз, чтобы это сделать.").into());
             return;
         }
@@ -2124,7 +2124,7 @@ fn refresh(app: &App) {
 
 fn show_opening_elapsed(app: &App) {
     if let Some(started) = with(|f| f.opening_started) {
-        app.set_opening_elapsed(span_words(started.elapsed().as_secs()).into());
+        app.set_opening_elapsed(span_words(crate::clock::since(started).as_secs()).into());
     }
 }
 
@@ -2151,7 +2151,7 @@ fn open_after_refresh(app: &App, receipt: Option<Value>) {
         f.open_after_refresh = true;
         f.open_view_ready = false;
         f.open_misses = 0;
-        f.opening_started.get_or_insert_with(Instant::now);
+        f.opening_started.get_or_insert_with(crate::clock::now);
     });
     show_opening_elapsed(app);
     app.set_opening_loading(true);
@@ -2406,7 +2406,7 @@ impl Live {
         app.on_enter(move |password| {
             let Some(app) = weak.upgrade() else { return };
             if app.get_busy() || password.is_empty() { return; }
-            let started = Instant::now();
+            let started = crate::clock::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
             // An unapplied write or a failing settings read blocks the unlock:
@@ -2514,7 +2514,7 @@ impl Live {
                 idle_lock::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
-                let now = Instant::now();
+                let now = crate::clock::now();
                 if app.get_page() == 1 && !app.get_busy()
                     && with(|f| f.synced_after.is_none() && f.refresh == RefreshState::Idle
                         && f.last_chain_refresh.is_none_or(|last| now.saturating_duration_since(last) >= REFRESH))
@@ -2548,7 +2548,7 @@ impl Live {
         let timer = Timer::default();
         timer.start(TimerMode::Repeated, REFRESH, move || {
             let Some(app) = weak.upgrade() else { return };
-            expire_signed_notice(&app, Instant::now(), &[]);
+            expire_signed_notice(&app, crate::clock::now(), &[]);
             #[cfg(target_os = "android")]
             if recover_android_host(&app, &notes) { return; }
             if !matches!(app.get_page(), 1 | 4) {

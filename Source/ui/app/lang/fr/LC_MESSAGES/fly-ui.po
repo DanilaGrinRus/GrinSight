@@ -1130,9 +1130,6 @@ msgstr "Répondre à l'expéditeur"
 msgid "Requesting the full output scan…"
 msgstr "Demande de l’analyse complète des sorties…"
 
-msgid "Rescan old wallet outputs"
-msgstr "Rescanner les anciennes sorties du portefeuille"
-
 msgid "Restart the wallet"
 msgstr "Redémarrer le portefeuille"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "une récompense de bloc qui ne peut pas encore être dépensée"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "Un paiement à votre adresse. Le portefeuille de l’expéditeur attend environ 40 secondes. Voulez-vous vérifier et accepter le paiement ?"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "Un paiement à votre adresse. Le portefeuille de l’expéditeur attend encore {} secondes. Voulez-vous vérifier et accepter le paiement ?"
 
 #. runtime
 msgid "a public node names more work than is verified here"

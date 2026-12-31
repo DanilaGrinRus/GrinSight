@@ -1130,9 +1130,6 @@ msgstr "Gönderene yanıt"
 msgid "Requesting the full output scan…"
 msgstr "Tam çıktı taraması isteniyor…"
 
-msgid "Rescan old wallet outputs"
-msgstr "Eski cüzdan çıktılarını yeniden tara"
-
 msgid "Restart the wallet"
 msgstr "Cüzdanı yeniden başlat"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "henüz harcanamayan blok ödülü"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "adresinize bir ödeme — gönderenin cüzdanı yaklaşık 40 saniye bekler: bakıp kabul edecek misiniz?"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "adresinize bir ödeme — gönderenin cüzdanı {} saniye daha bekler: bakıp kabul edecek misiniz?"
 
 #. runtime
 msgid "a public node names more work than is verified here"

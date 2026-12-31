@@ -156,7 +156,7 @@ pub(crate) fn clean_legacy(args: &Args) {
             .name("clean-updates".into())
             .spawn(move || {
                 for _ in 0..30 {
-                    std::thread::sleep(Duration::from_millis(500));
+                    crate::clock::sleep(Duration::from_millis(500));
                     if clean_finished(&cleanup) {
                         break;
                     }

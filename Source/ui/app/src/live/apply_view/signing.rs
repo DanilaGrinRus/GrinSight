@@ -5,7 +5,7 @@ use super::*;
 /// Whether a block is on its way in; a signature put off until then is made or given up here.
 pub(super) fn step(app: &App, view: &View) -> bool {
     let (coming, soon) = with(|f| {
-        let now = Instant::now();
+        let now = crate::clock::now();
         let coming = new_block(&mut f.tip_seen, &view.sync, now);
         f.block_coming = calm_block(coming, view.signing_wait, settling(&f.tip_seen, &view.sync, now));
         (f.block_coming, signing_soon(&f.tip_seen, &view.sync, now))

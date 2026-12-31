@@ -74,7 +74,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
             app.set_clear_notify(false);
         }
         f.phrase_checks.reconcile(&f.contacts, &view.contacts,
-            app.get_nostr_on() && contact_phrase::has_self_details(app), Instant::now());
+            app.get_nostr_on() && contact_phrase::has_self_details(app), crate::clock::now());
     }
     f.contacts = view.contacts.clone();
     f.links.clone_from(&view.links);

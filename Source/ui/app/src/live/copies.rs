@@ -21,7 +21,7 @@ pub(super) fn stopped() -> bool { STOPPED.load(std::sync::atomic::Ordering::Rela
 
 /// Called at every look at an open wallet; asks seldom.
 pub(super) fn tick(app: &App) {
-    let now = Instant::now();
+    let now = crate::clock::now();
     if app.get_page() == 0 || ASKED.get().is_some_and(|at| now.saturating_duration_since(at) < EVERY) { return; }
     ASKED.set(Some(now));
     refresh(app);

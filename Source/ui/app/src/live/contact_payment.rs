@@ -26,7 +26,7 @@ pub(super) struct Attempt {
 
 impl Attempt {
     pub(super) fn new() -> Self {
-        Self { created: Instant::now(), started_at: super::unix_now(), rejected: false, finished: None }
+        Self { created: crate::clock::now(), started_at: super::unix_now(), rejected: false, finished: None }
     }
 
     fn reattached(seconds: u64, now: Instant, time: u64) -> Self {
@@ -198,7 +198,7 @@ impl Progress {
 }
 
 pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment> {
-    let now = Instant::now();
+    let now = crate::clock::now();
     let mut tracked = std::mem::take(&mut f.contact_payments);
     let mut cards = Vec::new();
     for row in &view.sends {

@@ -10,7 +10,7 @@ use fly_ui_rules::bridges::{rounds, Kind, Memory, Stock};
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 const STOCK: &str = "bridges-auto.txt";
 /// WebTunnel lines only, as versions up to 0.6.7 kept them.
@@ -45,7 +45,7 @@ pub(crate) struct Search {
     aside: Option<Arc<str>>,
 }
 
-pub(crate) fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0) }
+pub(crate) fn now() -> u64 { crate::clock::wall().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0) }
 
 fn text(path: &Path) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;

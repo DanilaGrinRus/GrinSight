@@ -420,7 +420,7 @@ pub(super) fn pump(app: &App) {
         return;
     }
     let Some(client) = client() else { return };
-    let Some(request) = with(|f| f.phrase_checks.next(&f.contacts, Instant::now())) else { return };
+    let Some(request) = with(|f| f.phrase_checks.next(&f.contacts, crate::clock::now())) else { return };
     show_row(app, &request.binding.key);
     let target = request.binding.key.clone();
     let expected = address(&request.binding.address).ok().as_ref().and_then(key_of_address);

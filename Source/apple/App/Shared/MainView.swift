@@ -401,7 +401,7 @@ struct ApprovalRow: View {
 
     private var what: String {
         if case .tor = approval.way {
-            return L("a payment to your address — the sender's wallet waits about 40 seconds: look and accept?")
+            return L("a payment to your address — the sender's wallet waits {} s more: look and accept?", String(approval.left ?? 0))
         }
         return L("sent a payment — look and accept?")
     }

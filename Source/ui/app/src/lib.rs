@@ -29,6 +29,7 @@ use fly_ui_layout as ui;
 #[cfg(test)]
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
+mod clock;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
@@ -1338,7 +1339,7 @@ fn card_name_kept(name: &str) -> Option<&str> {
 fn random_card_name() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
+    hasher.write_u128(crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
     format!("#{:07}", hasher.finish() % 10_000_000)
 }
 
@@ -1886,7 +1887,7 @@ fn run_window(args: &Args) {
         // another program may hold the clipboard for a moment
         for _ in 0..6 {
             if app.invoke_clear_copied_words() { break; }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            crate::clock::sleep(std::time::Duration::from_millis(50));
         }
         app.hide()?;
         result
@@ -1911,7 +1912,7 @@ const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(12);
 /// Ends the process after `grace`, unless it has ended by itself before.
 fn end_within(grace: std::time::Duration) {
     let _ = std::thread::Builder::new().name("close".into()).spawn(move || {
-        std::thread::sleep(grace);
+        crate::clock::sleep(grace);
         std::process::exit(0);
     });
 }

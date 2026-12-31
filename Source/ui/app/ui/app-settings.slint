@@ -105,7 +105,7 @@ export component SyncSheet inherits Sheet {
         }
         Btn {
             row: root.width < 500px ? 1 : 0; col: root.width < 500px ? 0 : 1;
-            text: @tr("Rescan old wallet outputs"); leading-icon: Icons.find;
+            text: @tr("Find coins"); leading-icon: Icons.find;
             wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
             clicked => { root.scan(); }
         }

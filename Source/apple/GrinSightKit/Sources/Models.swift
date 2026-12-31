@@ -236,6 +236,8 @@ public struct Approval: Sendable, Equatable, Identifiable {
     public let slate: String
     /// The key of the contact, for a delivery.
     public let from: String?
+    /// How long the sender still waits, in seconds; only over Tor.
+    public var left: UInt64?
 
     public var id: String {
         switch way {
@@ -244,10 +246,11 @@ public struct Approval: Sendable, Equatable, Identifiable {
         }
     }
 
-    public init(way: Way, slate: String, from: String?) {
+    public init(way: Way, slate: String, from: String?, left: UInt64? = nil) {
         self.way = way
         self.slate = slate
         self.from = from
+        self.left = left
     }
 }
 

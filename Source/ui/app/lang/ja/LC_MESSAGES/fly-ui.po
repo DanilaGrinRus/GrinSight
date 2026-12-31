@@ -1130,9 +1130,6 @@ msgstr "送信者に返信"
 msgid "Requesting the full output scan…"
 msgstr "出力の全スキャンを要求中…"
 
-msgid "Rescan old wallet outputs"
-msgstr "古いウォレット出力を再スキャン"
-
 msgid "Restart the wallet"
 msgstr "ウォレットを再起動"
 
@@ -2190,8 +2187,8 @@ msgid "a block reward that cannot be spent yet"
 msgstr "まだ使えないブロック報酬"
 
 #. runtime
-msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "あなたのアドレスへの支払いです。送金者のウォレットは約 40 秒待ちます。確認して受け取りますか？"
+msgid "a payment to your address — the sender's wallet waits {} s more: look and accept?"
+msgstr "あなたのアドレスへの支払いです。送金者のウォレットはあと {} 秒待ちます。確認して受け取りますか？"
 
 #. runtime
 msgid "a public node names more work than is verified here"
