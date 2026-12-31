@@ -46,11 +46,8 @@ default = []
 test-net = ["qa-tools"]
 # Explicitly enable standalone trials without serving the automated network.
 qa-tools = []
-# Builds the standalone research probe for the node's optional header proofs.
-header-proofs-probe = ["qa-tools"]
-# The proof of the history before the starting point is compiled in, checked
-# when the chain is opened, and what came of it is said in the program's
-# words about itself. A build without it (no default features) is as 0.4.5.
+# The proof of the history before the built-in starting point is compiled in.
+# Only tests use it; no product build does.
 history-proof = ["fly-chain-headers/history-proof"]
 
 [build-dependencies]
@@ -72,10 +69,6 @@ required-features = ["test-net"]
 [[test]]
 name = "old"
 required-features = ["test-net"]
-
-[[test]]
-name = "proofs"
-required-features = ["test-net", "header-proofs-probe"]
 
 [[test]]
 name = "post"

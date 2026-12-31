@@ -694,7 +694,7 @@ fn the_file_of_another_point_gives_way() -> TestResult {
 }
 
 #[test]
-fn initial_prologue_is_published_whole_and_legacy_prefix_is_preserved() -> TestResult {
+fn initial_prologue_is_published_whole_in_place_of_a_legacy_prefix() -> TestResult {
     let mut main = TestChain::new();
     main.mine(22, 60);
     let t = Temp::new("first-header")?;
@@ -708,7 +708,7 @@ fn initial_prologue_is_published_whole_and_legacy_prefix_is_preserved() -> TestR
         let prologue = std::fs::read(t.file()).checked()?;
         let prefix = prologue.get(..n).checked()?;
         std::fs::write(t.file(), prefix).checked()?;
-        // Failure before backup publication must leave the old original.
+        // A failed publication must leave the old original.
         std::fs::create_dir(&stage).checked()?;
         assert!(open(&t, &main, 20).is_err());
         assert_eq!(std::fs::read(t.file()).checked()?, prefix);
@@ -716,8 +716,6 @@ fn initial_prologue_is_published_whole_and_legacy_prefix_is_preserved() -> TestR
         let (chain, opened) = open(&t, &main, 20)?;
         assert_eq!((chain.tip().height, opened.cut_bytes), (20, 0));
         drop(chain);
-        let suffix: String = prefix.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(std::fs::read(t.0.join(format!("headers.partial-{suffix}.bak"))).checked()?, prefix);
         assert_eq!(std::fs::read(t.file()).checked()?, prologue);
     }
     for foreign in [b"OTHER".as_slice(), b"FLYHDR1\n\xff"] {

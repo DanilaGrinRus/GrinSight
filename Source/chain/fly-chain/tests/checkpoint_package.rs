@@ -1,10 +1,10 @@
 //! Boundaries and backwards compatibility of the portable checkpoint format.
 #![cfg(feature = "history-proof")]
-#[path = "../../../test-support/checked_with_errors.rs"]
+#[path = "../../../test-support/checked.rs"]
 mod checked;
-use checked::{Checked, CheckedError, TestResult};
+use checked::{Checked, TestResult};
 
-use fly_chain::{apply_checkpoint, check_exported_pair, pack_checkpoint, pack_profile_checkpoint, preview_checkpoint};
+use fly_chain::{check_exported_pair, pack_checkpoint, pack_profile_checkpoint};
 use fly_chain_headers::{checkpoint::MAX_RECORD_LEN, proof, Net};
 use std::fs;
 use std::io::Write;
@@ -37,13 +37,6 @@ fn single_file_replaces_renaming_and_preserves_the_original_payloads() -> TestRe
     let original = fs::read(&bundle).checked()?;
     assert!(pack_checkpoint(Net::Main, &point, &history, &bundle).is_err());
     assert_eq!(fs::read(&bundle).checked()?, original);
-    for (input, other) in [(point.as_path(), Some(history.as_path())), (bundle.as_path(), None)] {
-        let preview = preview_checkpoint(Net::Main, target.path(), input, other).checked_error()?;
-        assert_eq!(preview.to_string(), "a starting point from a file is not accepted");
-        let apply = apply_checkpoint(Net::Main, target.path(), input, other, "sampled", &verified.identifier())
-            .checked_error()?;
-        assert_eq!(apply.to_string(), preview.to_string());
-    }
     assert_eq!(fs::read_dir(target.path()).checked()?.count(), 0);
     fs::remove_file(&history).checked()?;
     assert!(check_exported_pair(Net::Main, &point).is_err());
@@ -109,13 +102,12 @@ fn legacy_cli_point_commands_refuse_before_reading_or_writing_files() -> TestRes
 
 #[cfg(feature = "test-net")]
 #[test]
-fn cli_identifies_and_installs_a_waypoint_from_another_device() -> TestResult {
+fn cli_verifies_a_later_point_with_the_proof_of_an_earlier_one() -> TestResult {
     use fly_chain_headers::{chain::HeaderChain, testkit::TestChain};
     use fly_chain_state::testkit::Source;
     use std::process::Command;
     let net = Net::Automated;
     let sender = tempdir().checked()?;
-    let recipient = tempdir().checked()?;
     let all = TestChain::from_headers(Source::thin(50).headers());
     let start = all.record(20);
     let (mut chain, _) = HeaderChain::open(sender.path(), net, &start).checked()?;
@@ -127,43 +119,11 @@ fn cli_identifies_and_installs_a_waypoint_from_another_device() -> TestResult {
     fs::write(&history, proof::write(&raw, net).checked()?).checked()?;
     fs::write(&point, chain.record_at(30, 1).checked()?.checked()?).checked()?;
     let bundle = sender.path().join("send-to-second-device.gshp");
-    let expected = pack_checkpoint(net, &point, &history, &bundle).checked()?;
+    pack_checkpoint(net, &point, &history, &bundle).checked()?;
     let tool = env!("CARGO_BIN_EXE_fly-chain");
     let output = Command::new(tool).args(["verify-checkpoint", "automated"]).arg(&bundle).output().checked()?;
     assert!(output.status.success());
     let printed = String::from_utf8(output.stdout).checked()?;
     assert!(printed.contains("height=30") && printed.contains("kind=extended"), "{printed}");
-    let start_path = recipient.path().join(fly_chain::TEST_START_FILE);
-    fs::write(&start_path, &start).checked()?;
-    let preview = || {
-        Command::new(tool)
-            .args(["preview-checkpoint-file", "automated"])
-            .arg(recipient.path())
-            .arg(&bundle)
-            .output()
-    };
-    let receipt = preview().checked()?;
-    assert!(receipt.status.success());
-    assert_eq!(serde_json::from_slice::<serde_json::Value>(&receipt.stdout).checked()?, expected.as_json());
-    let apply = Command::new(tool)
-        .args(["apply-checkpoint-file", "automated"])
-        .arg(recipient.path())
-        .args(["extended", &expected.identifier()])
-        .arg(&bundle)
-        .output()
-        .checked()?;
-    assert!(apply.status.success());
-    assert_eq!(fs::read(&start_path).checked()?, start);
-    assert_eq!(
-        fs::read(recipient.path().join("waypoint-v1/checkpoint.json")).checked()?,
-        fs::read(&point).checked()?
-    );
-    assert!(!recipient.path().join("imported-gshp1-v1").exists());
-    let remove =
-        Command::new(tool).args(["remove-waypoint", "automated"]).arg(recipient.path()).output().checked()?;
-    assert!(remove.status.success());
-    assert!(!recipient.path().join("waypoint-v1").exists());
-    fs::write(start_path, all.record(18)).checked()?;
-    assert_eq!(preview().checked()?.status.code(), Some(4));
     Ok(())
 }

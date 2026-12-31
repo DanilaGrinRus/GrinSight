@@ -5,7 +5,6 @@ use grin_util::ToHex;
 use serde_json::{json, Map, Value};
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::mpsc::SyncSender;
 use std::time::Instant;
 
 fn header_recovery(opened: fly_chain_headers::chain::Opened) -> Option<Value> {
@@ -179,14 +178,6 @@ fn rollback_companion(path: &Path, file: &std::fs::File) {
     }
 }
 
-fn comparison_files(data: &Value) -> Result<(&Path, Option<&Path>), &'static str> {
-    let proof = data.get("proof_path")
-        .filter(|value| !value.is_null())
-        .map(|_| checkpoint_path(data, "proof_path"))
-        .transpose()?;
-    Ok((checkpoint_path(data, "file_path")?, proof))
-}
-
 impl Node {
     pub(super) fn refresh_waypoint(&mut self) {
         let next = self
@@ -251,44 +242,27 @@ impl Node {
         let archive = archive_height(chain.tip().height);
         let transfer = self.transfer_status()?;
         let selected = self.current_view().wallet_status().selected.is_some();
-        let (height, created, kind, reason) = if self.point.autonomous() {
-            let reason = match transfer.get("state").and_then(Value::as_str) {
-                Some("ready") if selected => None,
-                Some("ready") => Some("unconfirmed"),
-                Some("declined") => Some("genesis_declined"),
-                _ => Some("genesis_pending"),
+        let (height, created, export) = if self.point.autonomous() {
+            let export = match transfer.get("state").and_then(Value::as_str) {
+                Some("ready") if selected => Ok("sampled"),
+                Some("ready") => Err("unconfirmed"),
+                Some("declined") => Err("genesis_declined"),
+                _ => Err("genesis_pending"),
             };
             (
                 transfer.get("height").and_then(Value::as_u64),
                 transfer.get("created_at").and_then(Value::as_u64),
-                "sampled",
-                reason,
+                export,
             )
         } else if let Some((height, created)) = self.receipt_point() {
             // Compare the ZeroRisk receipt itself when no local point takes precedence.
-            (Some(height), created, "gszkr", (!selected).then_some("unconfirmed"))
+            (Some(height), created, if selected { Ok("gszkr") } else { Err("unconfirmed") })
         } else {
-            let reason = if !bootstrap::extension_proof_available(
-                chain.net(),
-                &self.profile_root,
-                self.point,
-            ) {
-                Some("no_proof")
-            } else if !selected {
-                Some("unconfirmed")
-            } else if archive
-                .checked_sub(3)
-                .is_none_or(|h| h < chain.start().height())
-            {
-                Some("archive_too_low")
-            } else {
-                None
-            };
             let created = chain
                 .header_at(archive)
                 .map_err(|e| e.to_string())?
                 .and_then(|h| u64::try_from(h.timestamp.timestamp()).ok());
-            (Some(archive), created, "extended", reason)
+            (Some(archive), created, Err("no_proof"))
         };
         let origin = if self.point.autonomous() {
             "genesis"
@@ -298,40 +272,11 @@ impl Node {
             "release"
         };
         Ok(
-            json!({"export_kind":reason.is_none().then_some(kind),"export_reason":reason,"origin":origin,
+            json!({"export_kind":export.ok(),"export_reason":export.err(),"origin":origin,
             "height":height,"created":created,"transfer":transfer,"waypoint":self.waypoint.name(),
             "waypoint_height":self.waypoint.tip().map(|t| t.height),
             "retired_points":self.retired_points.as_ref().map(|p| p.to_string_lossy())}),
         )
-    }
-
-    pub(super) fn start_waypoint_preview(
-        &mut self,
-        data: &Value,
-        reply: &SyncSender<Result<String, String>>,
-    ) -> Result<(), String> {
-        if self.point.autonomous() {
-            return Err("checkpoint is from a different starting point".into());
-        }
-        if self.preview_worker.as_ref().is_some_and(|worker| !worker.is_finished()) {
-            return Err("checkpoint preview already in progress".into());
-        }
-        let (file, proof) = comparison_files(data)?;
-        let file = file.to_path_buf();
-        let proof = proof.map(Path::to_path_buf);
-        let start = self.chain.start().clone();
-        let net = self.chain.net();
-        let reply = reply.clone();
-        // The final apply checks the exact approved files against the live
-        // start again. A preview only needs this immutable snapshot.
-        let worker = std::thread::Builder::new().name("checkpoint-preview".into()).spawn(move || {
-            let result = bootstrap::preview_waypoint(net, &file, proof.as_deref(), &start)
-                .map(|info| info.as_json().to_string())
-                .map_err(|error| error.to_string());
-            let _ = reply.try_send(result);
-        }).map_err(|_| "could not start checkpoint preview")?;
-        self.preview_worker = Some(worker);
-        Ok(())
     }
 
     // Optional, read-only snapshot from the owner thread. No wallet data,
@@ -428,9 +373,6 @@ impl Node {
                         "reason":ranges.reason,
                     }));
                     obj.insert("gpu_point".into(), gpu);
-                    if let Some(sampled) = sampled_history_report(self.point, self.past) {
-                        obj.insert("sampled_history".into(), sampled);
-                    }
                     obj.insert("coinbase_archive_wait".into(), json!(self.archive_wait.as_ref().map(|wait| json!({
                         "earliest_required":wait.earliest_required,"remaining":wait.remaining,"release":wait.release,
                     }))));
@@ -462,10 +404,7 @@ impl Node {
                 {
                     return Err("no ZeroRisk receipt selected".into());
                 }
-                if !self.point.autonomous()
-                    && self.receipt_point().is_none()
-                    && !bootstrap::extension_proof_available(net, &self.profile_root, self.point)
-                {
+                if !self.point.autonomous() && self.receipt_point().is_none() {
                     return Err("no GSHP1 history proof for the active starting point".into());
                 }
                 self.tend_accept(Instant::now());
@@ -483,52 +422,14 @@ impl Node {
                         Err(io::Error::other(crate::feed::POINT_UNSELECTED))
                     }
                 };
-                if !self.point.autonomous() && self.receipt_point().is_some() {
+                if !self.point.autonomous() {
                     return self.export_point(data, destination, before_publish).map(|v| v.to_string());
                 }
-                let published = if self.point.autonomous() {
-                    bootstrap::pack_genesis_on(
-                        net,
-                        &self.profile_root,
-                        &self.chain,
-                        destination,
-                        before_publish,
-                    )
-                } else {
-                    bootstrap::pack_extension(
-                        &self.profile_root,
-                        &self.chain,
-                        Some(expected),
-                        destination,
-                        before_publish,
-                    )
-                }
-                .map_err(|e| e.to_string())?;
+                let published = bootstrap::pack_genesis_on(net, &self.profile_root, &self.chain, destination, before_publish)
+                    .map_err(|e| e.to_string())?;
                 published.as_json()
             }
             Some("import_point") => self.import_point(data)?,
-            Some("install_waypoint") => {
-                if self.point.autonomous() {
-                    return Err("checkpoint is from a different starting point".into());
-                }
-                let (file, proof) = comparison_files(data)?;
-                let id = data
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .ok_or("missing checkpoint identity")?;
-                let target = bootstrap::apply_waypoint(
-                    net,
-                    &self.profile_root,
-                    file,
-                    proof,
-                    id,
-                    self.chain.start(),
-                )
-                .map_err(|e| e.to_string())?;
-                self.waypoint = WaypointState::Waiting(target);
-                self.refresh_waypoint();
-                json!({"kind":"extended","height":target.height,"locked":false,"id":id})
-            }
             Some("ack_retired_points") => {
                 if let Some(path) = &self.retired_points {
                     bootstrap::owned::acknowledge(path).map_err(|e| e.to_string())?;
@@ -585,19 +486,9 @@ fn report_bootstrap(status: &mut Map<String, Value>, view: &View) {
     ]);
 }
 
-fn sampled_history_report(point: crate::PointKind, history: Option<&str>) -> Option<Value> {
-    use fly_chain_headers::proof::{sampled_work_lower_bound_bps, POINTS};
-    if !point.built_in() || history != Some(super::HISTORY_SAMPLED) {
-        return None;
-    }
-    // The sampled marker comes from a successful verification of POINTS answers.
-    let basis_points = sampled_work_lower_bound_bps(POINTS)?;
-    Some(json!({"points": POINTS, "minimum_work_basis_points": basis_points}))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{pending_status, report_bootstrap, sampled_history_report, Tip, View, WaypointState};
+    use super::{pending_status, report_bootstrap, Tip, View, WaypointState};
 
     #[test]
     fn stage_all_proofs_or_leave_existing_files_alone() -> std::io::Result<()> {
@@ -653,19 +544,6 @@ mod tests {
         super::publish_receipts(profile.path(), &single, RELEASE_RECEIPT, None, None, None, || Ok(()))?;
         assert_eq!(fs::read(single)?, RELEASE_RECEIPT);
         Ok(())
-    }
-
-    #[test]
-    fn only_a_verified_built_in_sample_reports_a_work_bound() {
-        use crate::node::{HISTORY_EXTENDED, HISTORY_REFUSED, HISTORY_SAMPLED};
-        use crate::PointKind;
-        let expected = Some(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
-        assert_eq!(sampled_history_report(PointKind::Release, Some(HISTORY_SAMPLED)), expected);
-        assert_eq!(sampled_history_report(PointKind::Own, Some(HISTORY_SAMPLED)), None);
-        assert_eq!(sampled_history_report(PointKind::Genesis, Some(HISTORY_SAMPLED)), None);
-        for history in [None, Some(HISTORY_REFUSED), Some(HISTORY_EXTENDED)] {
-            assert_eq!(sampled_history_report(PointKind::Release, history), None);
-        }
     }
 
     #[test]

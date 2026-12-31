@@ -1,9 +1,9 @@
 //! A wallet IPC client connected to two loopback Grin peers. No checkpoint,
 //! external API, proof provider, private wallet, or relay is configured.
 #![cfg(feature = "test-net")]
-#[path = "../../../test-support/checked_with_errors.rs"]
+#[path = "../../../test-support/checked.rs"]
 mod checked;
-use checked::{Checked, CheckedError, TestResult};
+use checked::{Checked, TestResult};
 
 mod kit;
 
@@ -150,14 +150,9 @@ fn genesis_to_restoration_inputs_keeps_tip_freshness_separate() -> TestResult {
     }
     assert!(!data.0.join("autonomous-headers-v1.bin").exists(), "published export retained full replay");
     drop(chain);
-    let fresh = Temp::new("gs-unmodified-recipient")?;
     let portable_file = recipient.0.join("from-first-wallet.gshp");
     assert_eq!(fly_chain::pack_profile_checkpoint(Net::Automated, &data.0, &portable_file).checked()?, Some(checked));
     assert_eq!(fly_chain::check_exported_pair(Net::Automated, &portable_file).checked()?, checked);
-    let refused = fly_chain::apply_checkpoint(Net::Automated, &fresh.0, &portable_file, None,
-        "sampled", &checked.identifier()).checked_error()?;
-    assert_eq!(refused.to_string(), "a starting point from a file is not accepted");
-    assert_eq!(std::fs::read_dir(&fresh.0).checked()?.count(), 0);
     std::fs::OpenOptions::new().write(true).open(recipient.0.join("history.proof")).checked()?.set_len(40).checked()?;
     assert!(fly_chain::check_exported_pair(Net::Automated, &recipient.0).is_err());
     Ok(())
