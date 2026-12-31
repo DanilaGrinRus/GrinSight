@@ -463,7 +463,6 @@ fn open(app: &App, token: i32) {
         Destination::Group(key) => groups::open_notice(app, &key),
         Destination::Board(id) => {
             let m = app.global::<Marketplace>();
-            m.set_people(false);
             m.set_modules_view(1);
             m.set_modules_open(true);
             if id.is_empty() { m.invoke_pick(4); }

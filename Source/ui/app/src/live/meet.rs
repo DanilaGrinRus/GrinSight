@@ -188,12 +188,34 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     people.on_look(move || { if let Some(app) = weak.upgrade() { marketplace::book_people(&app, false); } });
     let weak = app.as_weak();
+    people.on_ask(move || {
+        let Some(app) = weak.upgrade() else { return };
+        app.global::<crate::ui::People>().set_asking(true);
+        marketplace::book_people(&app, true);
+        // a relay that never answers does not hold the button
+        let back = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
+            if let Some(app) = back.upgrade() { app.global::<crate::ui::People>().set_asking(false); }
+        });
+    });
+    let weak = app.as_weak();
+    people.on_hide(move |id| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.global::<crate::ui::People>().get_found().iter().any(|p| p.id == id) {
+            app.global::<crate::ui::Marketplace>().invoke_board_action("hide".into(), id, false);
+        }
+    });
+    let weak = app.as_weak();
     meet.on_add(move |text| { if let Some(app) = weak.upgrade() { card_ui::add_pasted(&app, &text); } });
     let weak = app.as_weak();
     meet.on_board(move || {
         let Some(app) = weak.upgrade() else { return };
         app.global::<Meet>().invoke_dismiss();
-        address_book::open_board(&app, true);
+        // those of the board stand in the one list of people
+        let people = app.global::<crate::ui::People>();
+        people.set_tab(0);
+        people.set_open(true);
+        people.invoke_ask();
     });
     let weak = app.as_weak();
     meet.on_other(move || {

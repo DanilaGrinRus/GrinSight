@@ -92,11 +92,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let blocked: std::collections::HashSet<_> = app.global::<crate::ui::ChatRequests>()
         .get_blocked_contacts().iter().map(|k| k.to_string()).collect();
     let mut choices = HashMap::new();
-    let mut hidden = std::collections::HashSet::new();
     for row in old.iter() {
-        if row.hidden {
-            hidden.insert(row.key.to_string());
-        }
         if row.mode == 0 || row.peer < 0 {
             continue;
         }
@@ -154,7 +150,6 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             chat_cooling: reach.chat.cooling(now),
             pay_cooling: reach.pay.cooling(now),
             tor_cooling: tor.cooling(now),
-            hidden: hidden.contains(&c.key),
             blocked: blocked.contains(&c.key),
             npub: c.npub.as_str().into(),
             preview: preview.map(|(_, line)| line.as_str()).unwrap_or_default().into(),
@@ -305,16 +300,6 @@ fn tor_enabled(app: &App) -> bool {
 
 pub(super) fn wire(app: &App) {
     crate::people_filter::wire(app);
-    let weak = app.as_weak();
-    app.global::<ContactRoutes>().on_hide(move |key, hidden| {
-        let Some(app) = weak.upgrade() else { return };
-        let routes = app.global::<ContactRoutes>();
-        let mut rows: Vec<_> = routes.get_rows().iter().collect();
-        if let Some(row) = rows.iter_mut().find(|r| r.key == key) {
-            row.hidden = hidden;
-            routes.set_rows(model(rows));
-        }
-    });
     let weak = app.as_weak();
     app.global::<ContactRoutes>().on_payment(move |key, tor| {
         let Some(app) = weak.upgrade() else { return };
@@ -704,11 +689,6 @@ mod tests {
         assert_eq!((g.peer, g.unread), (0, 3));
         assert_eq!(g.address, crate::SAMPLE_ADDRESS);
         wire(&app);
-        routes.invoke_hide(g.key.clone(), true);
-        show(&app, &f, &mut rows);
-        assert!(routes.get_rows().row_data(1).ok_or("hidden")?.hidden);
-        routes.invoke_hide(g.key.clone(), false);
-        assert!(!routes.get_rows().row_data(1).ok_or("restored")?.hidden);
         routes.invoke_prefer(g.key.clone(), 2);
         show(&app, &f, &mut rows);
         assert_eq!(routes.get_rows().row_data(0).ok_or("Nostr")?.mode, 2);

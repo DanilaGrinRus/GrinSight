@@ -1,5 +1,6 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icon, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
-import { People, PeoplePage } from "people.slint";
+import { People } from "book-list.slint";
+import { PeoplePage } from "people.slint";
 import { BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
@@ -1049,20 +1050,6 @@ export component Dashboard inherits Rectangle {
                                     font-size: 16px; font-weight: 700; vertical-alignment: center;
                                     min-width: 0px; horizontal-stretch: 1; overflow: elide; color: Theme.text;
                                 }
-                                for action[i] in [
-                                    { sign: FlowSigns.people, name: @tr("Address book") },
-                                    { sign: FlowSigns.groups, name: Groups.label },
-                                    { sign: Icons.key, name: @tr("My address, key and backup") }
-                                ]: IconBtn {
-                                    sign: action.sign; glyph-size: i == 0 ? 22px : 18px; says: action.name;
-                                    width: 34px; border-color: transparent;
-                                    ink: self.hover || (i == 1 && Groups.unread > 0) ? Theme.accent : Theme.muted;
-                                    paint: self.hover ? Theme.soft : transparent;
-                                    clicked => {
-                                        if i == 1 { Groups.view = 0; Groups.open = true; }
-                                        else { root.open(i == 0 ? 14 : 27); }
-                                    }
-                                }
                                 flow-add-contact := IconBtn {
                                     width: 34px; sign: Icons.plus; says: @tr("Add a contact");
                                     ink: Theme.accent; border-color: Theme.accent.with-alpha(0.26);
@@ -1428,8 +1415,6 @@ export component Dashboard inherits Rectangle {
         }
     }
         if People.open: PeoplePage {
-            has-key: root.identity-made;
-            make-key => { root.make-identity(); }
             x: root.narrow ? 0px : 100px;
             width: root.width - self.x;
             y: 0px;

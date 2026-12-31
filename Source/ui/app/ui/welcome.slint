@@ -414,7 +414,6 @@ export component WelcomeSheet inherits Rectangle {
                                             kind: BtnKind.primary;
                                             enabled: !Marketplace.board-busy && Marketplace.board-wait == "";
                                             clicked => {
-                                                Marketplace.people = true;
                                                 Marketplace.publish-state = "";
                                                 Marketplace.publication-token = "";
                                                 Marketplace.compose-kind = "people";

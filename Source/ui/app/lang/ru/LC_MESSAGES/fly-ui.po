@@ -7129,3 +7129,15 @@ msgstr "У вас две записи этого человека"
 
 msgid "Join them"
 msgstr "Объединить"
+
+msgid "Copy and move contacts"
+msgstr "Копия и перенос контактов"
+
+msgid "Requests and blocked"
+msgstr "Запросы и заблокированные"
+
+msgid "Find by a Goblin name"
+msgstr "Найти по имени Goblin"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "Это можно сделать и позже: «Люди», «Добавить», «Меня можно найти по имени»."

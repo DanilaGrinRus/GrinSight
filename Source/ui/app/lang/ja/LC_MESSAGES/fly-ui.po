@@ -13239,3 +13239,15 @@ msgstr "この人の登録が2件あります"
 
 msgid "Join them"
 msgstr "まとめる"
+
+msgid "Copy and move contacts"
+msgstr "連絡先のコピーと移行"
+
+msgid "Requests and blocked"
+msgstr "リクエストとブロック"
+
+msgid "Find by a Goblin name"
+msgstr "Goblin名で探す"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "後からでもできます：「人々」→「追加」→「名前で私を見つけられるようにする」。"

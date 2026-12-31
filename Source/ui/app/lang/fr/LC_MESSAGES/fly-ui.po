@@ -13239,3 +13239,15 @@ msgstr "Vous avez deux fiches pour cette personne"
 
 msgid "Join them"
 msgstr "Les réunir"
+
+msgid "Copy and move contacts"
+msgstr "Copier et transférer les contacts"
+
+msgid "Requests and blocked"
+msgstr "Demandes et bloqués"
+
+msgid "Find by a Goblin name"
+msgstr "Trouver par un nom Goblin"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "Vous pouvez aussi le faire plus tard : Personnes, Ajouter, « On peut me trouver par mon nom »."

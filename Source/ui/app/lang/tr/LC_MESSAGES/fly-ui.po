@@ -13239,3 +13239,15 @@ msgstr "Bu kişi için iki kaydınız var"
 
 msgid "Join them"
 msgstr "Birleştir"
+
+msgid "Copy and move contacts"
+msgstr "Kişileri yedekle ve taşı"
+
+msgid "Requests and blocked"
+msgstr "İstekler ve engellenenler"
+
+msgid "Find by a Goblin name"
+msgstr "Goblin adıyla bul"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "Bunu sonra da yapabilirsiniz: Kişiler, Ekle, “Beni adımla bulabilirler”."

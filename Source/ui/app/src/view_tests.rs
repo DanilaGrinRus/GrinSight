@@ -476,8 +476,8 @@ fn the_time_of_the_check_is_never_cut_off() -> Result<(), Box<dyn std::error::Er
 /// People who have published their contact are a tab of the board, beside the
 /// listings, and its name fits in every language.
 #[test]
-fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::people_are_a_tab_of_the_board");
+fn the_board_has_no_second_list_of_people() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_board_has_no_second_list_of_people");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_live(true);
@@ -495,16 +495,16 @@ fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
             crate::set_language(&app, language);
             market.invoke_open_service(1);
             crate::keys_tests::draw(&window);
-            let (feed, people) = (tab("feed")?, tab("people")?);
-            assert_eq!((feed.accessible_checked(), people.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
-            assert!(people.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
-            people.invoke_accessible_default_action();
+            let (feed, mine) = (tab("feed")?, tab("mine")?);
+            assert_eq!((feed.accessible_checked(), mine.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
+            assert!(mine.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
+            mine.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            assert!(market.get_people() && market.get_tab() == 1, "{language}/{width}");
-            assert_eq!(tab("people")?.accessible_checked(), Some(true), "{language}/{width}");
+            assert_eq!(market.get_tab(), 2, "{language}/{width}");
+            assert!(tab("people").is_err(), "people stand in one list, not on the board too");
             tab("feed")?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            assert!(!market.get_people(), "{language}/{width}");
+            assert_eq!(market.get_tab(), 1, "{language}/{width}");
         }
         market.set_modules_open(false);
         crate::keys_tests::draw(&window);

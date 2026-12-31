@@ -2741,6 +2741,8 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         app.set_chat_name("Anna".into());
         app.global::<crate::ui::InvoiceFor>().set_by_chat(true);
         screen.paint(width);
+        element(&app, "ChatPage::chat-more")?.invoke_accessible_default_action();
+        screen.paint(width);
         button(&app, "Ask for GRIN")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 4);
@@ -3354,7 +3356,7 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
         market.on_network_center(move |id| target.set(id));
         button.invoke_accessible_default_action();
         assert_eq!(service.get(), 5);
-        assert!(!market.get_modules_open() && market.get_people());
+        assert!(!market.get_modules_open());
         assert!(!market.get_direct_allowed() && market.get_own_contact() != "checking");
         app.hide()?;
     }
@@ -3988,7 +3990,8 @@ fn a_new_contact_begins_with_three_ways_and_the_fields_come_when_asked() -> Resu
         screen.paint(width);
         button(&app, "Find on the board")?.invoke_accessible_default_action();
         assert_eq!((app.get_sheet(), app.get_page()), (0, 1));
-        assert!(market.get_people() && market.get_modules_open(), "the board opens on people");
+        screen.paint(width);
+        assert!(app.global::<crate::ui::People>().get_open() && !market.get_modules_open(), "the people of the board stand in the one list");
         app.hide()?;
     }
     Ok(())
@@ -4043,13 +4046,8 @@ fn an_empty_list_of_people_offers_to_be_found_and_to_look_around() -> Result<(),
         screen.paint(width);
         assert!(button(&app, "Show my contact").is_ok() && button(&app, "Publish my contact").is_err());
         element(&app, "BoardStart::start-browse")?.invoke_accessible_default_action();
-        assert!(market.get_people() && market.get_modules_open());
-        // the page of people says the same instead of an empty list
-        market.set_modules_open(false);
-        app.global::<crate::ui::People>().set_open(true);
         screen.paint(width);
-        let offers = ElementHandle::find_by_element_id(&app, "BoardStart::start-browse").count();
-        assert!(offers >= 2, "{offers} at {width}px");
+        assert!(app.global::<crate::ui::People>().get_open() && !market.get_modules_open(), "one list of people");
         app.hide()?;
     }
     Ok(())

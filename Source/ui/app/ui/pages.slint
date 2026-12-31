@@ -1,7 +1,7 @@
 import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
+import { NoticeStack, NoticeFeed } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { Theme, Device, Settings, Glaux, Find, CopyItself } from "theme.slint";
@@ -693,8 +693,6 @@ export component ChatPage inherits Rectangle {
                 padding-left: root.small ? 6px : 14px;
                 padding-right: root.small ? 8px : 14px;
                 spacing: 8px;
-                // a narrow head is for the name: whom one writes to and pays
-                if !root.apart && !root.small: VerticalLayout { alignment: center; NoticeBell {} }
                 if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
                 VerticalLayout {
                     alignment: center;
@@ -713,18 +711,16 @@ export component ChatPage inherits Rectangle {
                     }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
-                if root.apart || !root.small: VerticalLayout {
+                VerticalLayout {
                     alignment: center;
-                    Btn { kind: tonal; text: @tr("Send GRIN"); clicked => { root.pay(); } }
+                    Btn {
+                        kind: tonal; leading-icon: root.small ? Icons.outgoing-payment : ""; text: root.small ? "GRIN" : @tr("Send GRIN");
+                        accessible-label: @tr("Send GRIN"); clicked => { root.pay(); }
+                    }
                 }
-                if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
-                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
-                if !root.compact && root.phrase >= 0: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
-                if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
-                if !root.apart: VerticalLayout {
-                    alignment: center;
-                    WalletActions { version: root.app-version; compact: root.compact; settings => { root.settings(); } lock => { root.lock(); } }
-                }
+                // whether this is really them: one sign, always in sight
+                if root.phrase >= 0: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
+                VerticalLayout { alignment: center; chat-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
             }
             menu := PopupWindow {
                 x: parent.width - 282px;
@@ -749,22 +745,9 @@ export component ChatPage inherits Rectangle {
                 }
             }
         }
-        if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
-        if root.compact: HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
-            padding-bottom: 5px;
-            spacing: 6px;
-            Rectangle { horizontal-stretch: 1; }
-            if root.small && !root.apart: Btn {
-                size: S; kind: tonal; leading-icon: Icons.outgoing-payment;
-                text: root.width < 420px ? "GRIN" : @tr("Send GRIN");
-                accessible-label: @tr("Send GRIN");
-                clicked => { root.pay(); }
-            }
-            Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-            if root.phrase >= 0: ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
-            if root.apart && !root.side-contacts: Btn {
+        if root.apart && !root.side-contacts && root.people.length > 1: HorizontalLayout {
+            alignment: end; padding-right: 8px; padding-top: 5px; padding-bottom: 5px;
+            Btn {
                 size: S;
                 text: @tr("Contact list");
                 kind: root.picker-open ? BtnKind.tonal : BtnKind.outline;

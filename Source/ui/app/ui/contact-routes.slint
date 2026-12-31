@@ -2,7 +2,7 @@ import { Btn, Muted, Heading } from "parts.slint";
 import { Theme, Lamps } from "theme.slint";
 
 export struct ContactEndpoint {
-    preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
+    preview: string, short-address: string, npub: string, blocked: bool,
     verified: bool, address-verified: bool, fully-verified: bool, partial: bool, level: int, automatic: bool,
     pay-ready: bool, tor-ready: bool,
     pay-stats: string, tor-stats: string, chat-stats: string,
@@ -39,7 +39,6 @@ export global ContactRoutes {
     in-out property <string> join-error;
     public pure function joinable(i: int) -> bool { return i >= 0 && i < self.rows.length && self.rows[i].joins != ""; }
     callback goblin();
-    callback hide(string, bool);
     in-out property <int> book-action;
     public pure function complete(i: int, fallback: bool) -> bool {
         return i >= 0 && i < self.rows.length ? self.rows[i].fully-verified : fallback;

@@ -1,4 +1,4 @@
-import { Divider, Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Icons, IconBtn, Muted } from "parts.slint";
 // The address book in a small window of its own, on a computer: it
 // can be moved beside the main one. Search as in the list of contacts; a
 // press on a name opens the conversation in the main window; «Add» opens
@@ -6,12 +6,14 @@ import { Divider, Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted
 // closes with it, as the conversations in windows of their own do.
 import { PrivacyNotice } from "privacy.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Settings, Find } from "theme.slint";
-import { FlowSigns } from "flow.slint";
+import { Theme, Settings } from "theme.slint";
 import { Field } from "flows.slint";
+import { MenuItem } from "parts.slint";
 import { Contact } from "app-types.slint";
-import { Avatar, ContactState } from "app-cards.slint";
-import { Listing, Marketplace } from "marketplace.slint";
+import { People, BookList, BookHead } from "book-list.slint";
+import { ContactRoutes } from "contact-routes.slint";
+import { Groups } from "groups.slint";
+export { People, ContactRoutes, Groups }
 
 // A contact of this wallet found by its Goblin name (NIP-05)
 export struct GoblinRow {
@@ -30,32 +32,12 @@ export component AddressBookWindow inherits Window {
     callback chat(int);
     callback add();
     callback all();
-    // The group conversations, in the main window
-    callback groups();
+    // a group conversation, in the main window
+    callback group(int);
     callback requests();
-    in property <int> request-count;
-    // The people who published their contact on the board (it left
-    // the board's tabs for here): «Connect» opens the private reply there
-    in property <[Listing]> people;
-    in property <bool> board-ready;
-    in property <bool> board-available;
-    in property <bool> board-writing;
-    in property <string> board-issue;
-    callback hide-author(string);
-    callback hidden-authors();
     in property <bool> board-on;
-    // Why the board cannot take a contact now ("" when it can)
-    in property <string> board-wait;
-    callback connect(string, string);
-    callback publish();
-    callback board();
-    // This wallet's contact stands on the board: no button to publish it
-    in property <bool> own-published;
-    // the relays asked again, while their answer is awaited
-    in property <bool> asking;
-    callback ask();
     property <string> search;
-    // Two parts: ours (contacts and the board), and Goblin's names
+    // 0 the list of people, 1 the names of Goblin
     in-out property <int> section: 0;
     in property <[GoblinRow]> goblins;
     in property <bool> goblin-busy;
@@ -71,7 +53,7 @@ export component AddressBookWindow inherits Window {
     callback goblin-check(int);
     in-out property <string> goblin-query;
     private property <string> last-query;
-    title: @tr("Address book") + " · GrinSight";
+    title: @tr("People") + " · GrinSight";
     icon: @image-url("../images/window.png");
     preferred-width: 464px;
     preferred-height: 700px;
@@ -99,148 +81,25 @@ export component AddressBookWindow inherits Window {
             padding: root.narrow ? 12px : 18px;
             spacing: 12px;
             book-header := HorizontalLayout {
-                spacing: 10px;
-                if !root.narrow: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.muted; } }
-                Text {
-                    text: @tr("Address book"); color: Theme.text; font-size: root.narrow ? 17px : 20px;
-                    font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                if root.section == 0: BookHead {
+                    slim: root.narrow;
+                    more => { menu.show(); }
+                    add => { root.add(); }
                 }
-                Btn { size: S; kind: primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a contact"); clicked => { root.add(); } }
+                if root.section == 1: HorizontalLayout {
+                    spacing: 8px;
+                    book-back := IconBtn { sign: "M 20 12 H 4 L 11 5 M 4 12 L 11 19"; says: @tr("Back"); clicked => { root.section = 0; } }
+                    Text {
+                        text: @tr("Find by a Goblin name"); color: Theme.text; font-size: 17px; font-weight: 700;
+                        vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                    }
+                }
             }
-            Segmented {
-                Segment { row: 0; col: 0; text: @tr("Ours"); selected: root.section == 0; clicked => { root.section = 0; } }
-                Segment { row: 0; col: 1; text: "Goblin" + (root.goblins.length > 0 ? " · " + root.goblins.length : ""); selected: root.section == 1; clicked => { root.section = 1; } }
-            }
-            if root.section == 0: VerticalLayout {
-                spacing: 10px;
+            if root.section == 0: BookList {
                 vertical-stretch: 1;
-                Field { hint: @tr("Find by name"); text <=> root.search; input-height: 42px; vertical-stretch: 0; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Btn { size: S; leading-icon: root.narrow ? "" : FlowSigns.groups; text: @tr("Groups"); clicked => { root.groups(); } }
-                    Btn {
-                        size: S; leading-icon: root.narrow ? "" : Icons.send;
-                        text: @tr("Chat requests") + (root.request-count > 0 ? " · " + root.request-count : "");
-                        kind: root.request-count > 0 ? BtnKind.tonal : BtnKind.outline;
-                        clicked => { root.requests(); }
-                    }
-                }
-                // One scroll area: short contact lists no longer reserve half of the window.
-                ScrollView {
-                    vertical-stretch: 1;
-                    horizontal-scrollbar-policy: always-off;
-                    VerticalLayout {
-                        spacing: 6px;
-                        padding-right: 8px;
-                        alignment: start;
-                        HorizontalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: @tr("My contacts") + " · " + root.contacts.length; color: Theme.text;
-                                font-size: 14px; font-weight: 700; vertical-alignment: center;
-                                horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                            }
-                            Btn { size: S; kind: BtnKind.text; text: @tr("All contacts"); clicked => { root.all(); } }
-                        }
-                        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
-                        for c[i] in root.contacts: Rectangle {
-                            private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
-                            visible: self.matches;
-                            height: self.matches ? 60px : 0px;
-                            border-radius: Theme.corner(12px);
-                            background: row-touch.has-hover ? Theme.veil(0.08) : Theme.card;
-                            accessible-role: button;
-                            accessible-label: c.name;
-                            accessible-action-default => { root.chat(i); }
-                            row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } }
-                            if self.matches: HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                spacing: 12px;
-                                VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
-                                VerticalLayout {
-                                    alignment: center;
-                                    horizontal-stretch: 1;
-                                    min-width: 0px;
-                                    Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; }
-                                    if c.last != "": Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                                    if c.last == "": ContactState { index: i; c: c; show-tick: true; font-size: 12px; min-width: 0px; }
-                                }
-                                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-                            }
-                        }
-
-                        Rectangle { height: 10px; }
-                        Divider {}
-                        HorizontalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: @tr("Find people"); color: Theme.text; font-size: 14px; font-weight: 700;
-                                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                            }
-                            if root.board-on && !root.narrow: Btn {
-                                size: S; kind: BtnKind.text; link-arrow: false; leading-icon: Icons.retry;
-                                text: @tr("Ask the relays again");
-                                enabled: root.board-wait == ""; busy: root.asking; busy-text: @tr("Asking the relays…");
-                                clicked => { root.ask(); }
-                            }
-                            if root.board-on && root.narrow: IconBtn {
-                                sign: Icons.retry; says: @tr("Ask the relays again"); enabled: !root.asking && root.board-wait == "";
-                                clicked => { root.ask(); }
-                            }
-                        }
-                        if root.board-available: Btn {
-                            size: BtnSize.S; leading-icon: Icons.eye-off; text: @tr("Hidden authors");
-                            enabled: !root.board-writing;
-                            clicked => { root.hidden-authors(); }
-                        }
-                        if root.board-issue != "": Muted { text: Marketplace.error-text(root.board-issue); color: Theme.warn; wrap: word-wrap; }
-                        if root.board-on && root.board-wait != "": Muted { text: root.board-wait; }
-                        if !root.board-on: VerticalLayout {
-                            spacing: 8px;
-                            Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); }
-                            Btn { size: S; leading-icon: FlowSigns.board; text: @tr("Board"); clicked => { root.board(); } }
-                        }
-                        if root.board-on && !root.own-published: Btn {
-                            size: S; kind: tonal; leading-icon: Icons.relay;
-                            text: @tr("Publish my contact"); enabled: root.board-wait == "";
-                            clicked => { root.publish(); }
-                        }
-                        if root.board-on && root.people.length == 0 && root.board-wait == "": Muted {
-                            text: root.board-ready ? @tr("No one on the board yet.") : @tr("The board is starting…"); wrap: word-wrap;
-                        }
-                        for p in root.people: Rectangle {
-                            private property <bool> matches: root.search == "" || Find.matches(p.title + " " + p.description, root.search);
-                            visible: self.matches;
-                            height: self.matches ? 62px : 0px;
-                            border-radius: Theme.corner(12px);
-                            background: person-touch.has-hover ? Theme.veil(0.08) : Theme.card;
-                            person-touch := TouchArea { }
-                            if self.matches: HorizontalLayout {
-                                padding: 8px;
-                                spacing: 12px;
-                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.veil(0.08); Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
-                                VerticalLayout {
-                                    alignment: center;
-                                    horizontal-stretch: 1;
-                                    min-width: 0px;
-                                    Text { text: p.own ? p.title + " · " + @tr("you") : p.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                    if p.description != "": Text { text: p.description; color: Theme.muted; font-size: 12px; overflow: elide; wrap: no-wrap; }
-                                }
-                                if !p.own: VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.tonal; text: @tr("Connect"); enabled: root.board-ready; clicked => { root.connect(p.id, p.title); } } }
-                                if !p.own: VerticalLayout { alignment: center; IconBtn {
-                                    sign: Icons.eye-off; says: @tr("Hide this author's listings and contact cards");
-                                    enabled: !root.board-writing; clicked => { root.hide-author(p.id); }
-                                } }
-                            }
-                        }
-                    }
-                }
-                if root.board-on: HorizontalLayout {
-                    spacing: 8px;
-                    Icon { sign: Icons.shield; tint: Theme.muted; }
-                    Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; min-width: 0px; horizontal-stretch: 1; }
-                }
+                contacts: root.contacts; query <=> root.search; board-on: root.board-on;
+                pick(i) => { root.chat(i); }
+                group(i) => { root.group(i); }
             }
             if root.section == 1: VerticalLayout {
                 spacing: 10px;
@@ -330,6 +189,18 @@ export component AddressBookWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+    menu := PopupWindow {
+        x: root.width - 292px; y: 58px; width: 280px;
+        Rectangle {
+            background: Theme.card; border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.frame;
+            VerticalLayout {
+                padding: 6px; spacing: 4px;
+                MenuItem { sign: Icons.find; text: @tr("Find by a Goblin name"); clicked => { root.section = 1; menu.close(); } }
+                MenuItem { sign: Icons.file-text; text: @tr("Copy and move contacts"); clicked => { menu.close(); root.all(); } }
+                MenuItem { sign: Icons.lock; text: @tr("Requests and blocked"); clicked => { menu.close(); root.requests(); } }
             }
         }
     }

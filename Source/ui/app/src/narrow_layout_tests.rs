@@ -116,13 +116,11 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
         app.set_page(1);
         app.set_phone_tab(0);
 
-        for (tab, name) in [(0, "people chats"), (1, "people book")] {
-            people.set_tab(tab);
+        for name in ["people"] {
             people.set_open(true);
             look.at(name, "PeoplePage")?;
             people.set_open(false);
         }
-        people.set_tab(0);
 
         market.invoke_open_service(1);
         for (tab, drawer, name) in [(1, 0, "board feed"), (1, 1, "board filters"), (1, 2, "board settings"), (2, 0, "board mine"),

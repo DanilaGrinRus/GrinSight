@@ -1,5 +1,5 @@
 [package]
-name = "fly-ui-part-mailentry"
+name = "fly-ui-part-face"
 version = "0.1.0"
 edition = "2021"
 publish = false

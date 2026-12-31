@@ -13239,3 +13239,15 @@ msgstr "此人有两条记录"
 
 msgid "Join them"
 msgstr "合并"
+
+msgid "Copy and move contacts"
+msgstr "备份与迁移联系人"
+
+msgid "Requests and blocked"
+msgstr "请求与已屏蔽"
+
+msgid "Find by a Goblin name"
+msgstr "按 Goblin 名称查找"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "以后也可以设置：联系人 → 添加 → “别人可以按名字找到我”。"

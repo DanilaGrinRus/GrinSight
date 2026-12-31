@@ -5,7 +5,7 @@
 //! form for a contact. One such window at most. It goes with the wallet:
 //! locking it or closing the main window closes it, as with the
 //! conversations in windows of their own.
-use crate::ui::{AddressBookWindow, App, ChatRequests, Find, Groups, Marketplace, Settings, Theme};
+use crate::ui::{AddressBookWindow, App, ChatRequests, ContactRoutes, Groups, Marketplace, People, Settings, Theme};
 use slint::Model;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -24,33 +24,37 @@ thread_local! {
     static WATCH: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
-/// What the buttons of the window wait for: Tor, the Nostr relays.
-fn show_board_state(app: &App, w: &AddressBookWindow) {
-    w.set_request_count(i32::try_from(app.global::<ChatRequests>().get_incoming().row_count()).unwrap_or_default());
+/// The window draws the list of the main page: the same people, groups and
+/// those of the board who want to be found.
+fn show_people(app: &App, w: &AddressBookWindow) {
     let m = app.global::<Marketplace>();
-    if !m.get_board_enabled() && w.get_board_on() {
-        READ.with_borrow_mut(Vec::clear);
-        w.set_people(slint::ModelRc::default());
-        w.set_own_published(false);
-    }
     w.set_board_on(m.get_board_enabled());
-    w.set_board_available(m.get_board_available());
-    w.set_board_writing(m.get_board_requesting());
-    w.set_board_issue(m.get_board_error());
-    w.set_board_ready(m.get_board_phase() == "ready" && !m.get_board_busy());
-    w.set_board_wait(m.get_board_wait());
+    let (ours, main) = (w.global::<People>(), app.global::<People>());
+    ours.set_found(main.get_found());
+    ours.set_asking(main.get_asking());
+    let (ours, main) = (w.global::<ContactRoutes>(), app.global::<ContactRoutes>());
+    ours.set_rows(main.get_rows());
+    ours.set_count(main.get_count());
+    let (ours, main) = (w.global::<Groups>(), app.global::<Groups>());
+    ours.set_list(main.get_list());
+    ours.set_previews(main.get_previews());
 }
 
 /// What the window read of the board for itself.
 pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
     READ.with(|read| *read.borrow_mut() = people);
-    refresh(app);
+    app.global::<People>().set_asking(false);
+    tell(app);
+}
+
+fn tell(app: &App) {
     super::find_people::set_people(app, found_people(app).into_iter().filter(|row| !row.own).collect());
+    refresh(app);
 }
 
 pub(super) fn hide_author(app: &App, author: &str) {
     READ.with_borrow_mut(|people| people.retain(|row| row.author != author));
-    refresh(app);
+    tell(app);
 }
 
 pub(super) fn is_open() -> bool { visible_book().is_some() }
@@ -81,15 +85,8 @@ fn only_namesakes_show_the_beginning_of_the_key() {
     assert_eq!(words, ["#aaaaaaaa · hello", "#bbbbbbbb", "hi"]);
 }
 
-/// The people of the board (published contacts), and its state:
-/// those the window read, then those of the board's feed, each once.
-fn show_people(app: &App, w: &AddressBookWindow) {
-    let people = found_people(app);
-    w.set_own_published(people.iter().any(|row| row.own));
-    w.set_people(std::rc::Rc::new(slint::VecModel::from(people)).into());
-    show_board_state(app, w);
-}
-
+/// The people of the board: those read for the list, then those of the
+/// board's feed, each once.
 fn found_people(app: &App) -> Vec<crate::ui::Listing> {
     let m = app.global::<Marketplace>();
     let mut people: Vec<crate::ui::Listing> = READ.with(|read| read.borrow().clone());
@@ -241,16 +238,6 @@ fn begin_add(key: &str) -> bool {
 }
 
 /// The main window's board, in its own window, at the people.
-pub(super) fn open_board(app: &App, people: bool) {
-    // The native modules window is attached to the dashboard.
-    if app.get_page() != 1 { app.set_page(1); }
-    let m = app.global::<Marketplace>();
-    if people { m.set_people(true); m.invoke_choose_scope(false); }
-    m.set_modules_view(1);
-    m.set_modules_open(true);
-    let _ = app.show();
-}
-
 fn people(app: &App) -> slint::ModelRc<crate::ui::Contact> {
     let rows = app.get_contacts();
     match usize::try_from(app.global::<crate::ui::ContactRoutes>().get_count()) {
@@ -283,7 +270,13 @@ pub(crate) fn open(app: &App) -> bool {
     super::idle_lock::watch(window.window());
     crate::glyphs::wire(&window.global());
     sync_look(app, &window);
-    window.global::<Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
+    crate::people_filter::wire_window(&window);
+    let main = app.as_weak();
+    window.global::<People>().on_add(move |id| { if let Some(app) = main.upgrade() { app.global::<People>().invoke_add(id); refresh(&app); } });
+    let main = app.as_weak();
+    window.global::<People>().on_hide(move |id| { if let Some(app) = main.upgrade() { app.global::<People>().invoke_hide(id); } });
+    let main = app.as_weak();
+    window.global::<People>().on_ask(move || { if let Some(app) = main.upgrade() { app.global::<People>().invoke_ask(); refresh(&app); } });
     window.set_contacts(people(app));
     show_people(app, &window);
     // opened by a press, not from inside the refresh: the state can be read here
@@ -374,52 +367,6 @@ pub(crate) fn open(app: &App) -> bool {
             show_goblins(w);
         });
     });
-    let hidden = handoff(app, &window, Child::Board);
-    window.on_hidden_authors(move || {
-        let Some(app) = hidden() else { return };
-        open_board(&app, false);
-        app.global::<Marketplace>().invoke_board_action("hidden".into(), "".into(), false);
-    });
-    let main = app.as_weak();
-    let own = window.as_weak();
-    window.on_hide_author(move |id| {
-        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade().filter(current)) else { return };
-        if w.get_people().iter().any(|p| !p.own && p.id == id) {
-            app.global::<Marketplace>().invoke_board_action("hide".into(), id, false);
-            show_board_state(&app, &w);
-        }
-    });
-    let connect = handoff(app, &window, Child::Board);
-    window.on_connect(move |id, title| {
-        let Some(app) = connect() else { return };
-        open_board(&app, true);
-        app.global::<Marketplace>().invoke_thread_open(id, title);
-    });
-    let publish = handoff(app, &window, Child::Board);
-    window.on_publish(move || {
-        let Some(app) = publish() else { return };
-        open_board(&app, true);
-        app.global::<Marketplace>().invoke_publish_contact();
-    });
-    let main = app.as_weak();
-    // WATCH will pick up even a late reply while the book is open.
-    let own = window.as_weak();
-    window.on_ask(move || {
-        let (Some(app), Some(w)) = (main.upgrade(), own.upgrade()) else { return };
-        if !current(&w) { return; }
-        w.set_asking(true);
-        super::marketplace::book_people(&app, true);
-        let back = w.as_weak();
-        slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
-            let Some(w) = back.upgrade().filter(current) else { return };
-            w.set_asking(false);
-        });
-    });
-    let board = handoff(app, &window, Child::Board);
-    window.on_board(move || {
-        let Some(app) = board() else { return };
-        open_board(&app, false);
-    });
     let chat = handoff(app, &window, Child::Chat);
     window.on_chat(move |index| {
         if let Some(app) = chat() { app.invoke_open_chat(index); }
@@ -442,13 +389,11 @@ pub(crate) fn open(app: &App) -> bool {
         if let Some(app) = requests() { app.global::<ChatRequests>().invoke_show(false); }
     });
     let groups_window = handoff(app, &window, Child::Sheet);
-    window.on_groups(move || {
+    window.on_group(move |index| {
         let Some(app) = groups_window() else { return };
         let groups = app.global::<Groups>();
-        if !groups.get_open() {
-            groups.set_view(0);
-            groups.set_open(true);
-        }
+        groups.set_open(true);
+        groups.invoke_open_group(index);
     });
     let own = window.as_weak();
     window.window().on_close_requested(move || {
@@ -472,7 +417,7 @@ pub(crate) fn open(app: &App) -> bool {
         return_to_book(&app);
         let Some(w) = visible_book() else { return };
         sync_look(&app, &w);
-        show_board_state(&app, &w);
+        show_people(&app, &w);
         // Only read the host cache. The host controls the relay polling interval.
         if crate::clock::since(last_read.get()) >= std::time::Duration::from_secs(6) {
             last_read.set(crate::clock::now());
@@ -524,10 +469,6 @@ pub(super) fn cover(hidden: bool) {
     OPEN.with_borrow(|book| {
         if let Some(window) = book { window.set_private_screen(hidden); }
     });
-}
-
-pub(super) fn comparison_blocked(app: &App) -> bool {
-    occupied(app) || visible_book().is_some()
 }
 
 fn occupied(app: &App) -> bool {
@@ -599,7 +540,7 @@ pub(crate) fn close() {
     set_entries(Vec::new());
     if let Some(w) = OPEN.with(|o| o.borrow_mut().take()) {
         w.set_contacts(slint::ModelRc::default());
-        w.set_people(slint::ModelRc::default());
+        w.global::<People>().set_found(slint::ModelRc::default());
         w.set_goblins(slint::ModelRc::default());
         w.set_goblin_query(Default::default());
         w.set_goblin_note(Default::default());
@@ -755,7 +696,7 @@ mod tests {
             app.set_sheet(0);
             settle();
             assert!(book.window().is_visible(), "add closed on page {page}");
-            book.invoke_groups();
+            book.invoke_group(0);
             assert!(groups.get_open() && app.window().is_visible());
             assert!(!book.window().is_visible());
             groups.set_view(1);
@@ -774,34 +715,26 @@ mod tests {
             assert!(book.window().is_visible());
             assert_eq!(book.get_goblin_query(), "alice");
         }
-        book.invoke_board();
+        // those of the board stand in this window too, and what is pressed goes to the main one
         let market = app.global::<Marketplace>();
-        assert!(market.get_modules_open() && !book.window().is_visible());
-        return_to_book(&app);
-        assert!(!book.window().is_visible());
-        market.set_modules_open(false);
-        return_to_book(&app);
-        assert!(book.window().is_visible());
         market.set_board_available(true);
         market.set_board_enabled(true);
+        super::super::meet::wire(&app);
+        super::super::find_people::wire(&app);
         let key = "b".repeat(64);
         let own = "a".repeat(64);
         set_people(&app, vec![
             crate::ui::Listing { id: key.clone().into(), title: "Alice".into(), ..Default::default() },
             crate::ui::Listing { id: own.clone().into(), title: "Me".into(), own: true, ..Default::default() },
         ]);
+        let found: Vec<_> = book.global::<People>().get_found().iter().map(|p| p.name.to_string()).collect();
+        assert_eq!(found, ["Alice"], "the owner is not offered to themselves");
         let actions = std::rc::Rc::new(RefCell::new(Vec::new()));
         let sent = actions.clone();
         market.on_board_action(move |kind, id, _| sent.borrow_mut().push((kind.to_string(), id.to_string())));
-        book.invoke_hide_author(own.into());
-        book.invoke_hide_author(key.clone().into());
+        book.global::<People>().invoke_hide(own.into());
+        book.global::<People>().invoke_hide(key.clone().into());
         assert_eq!(actions.take(), vec![("hide".to_owned(), key)]);
-        book.invoke_hidden_authors();
-        assert_eq!(actions.take(), vec![("hidden".to_owned(), String::new())]);
-        assert!(market.get_modules_open() && !book.window().is_visible());
-        market.set_modules_open(false);
-        return_to_book(&app);
-        assert!(book.window().is_visible());
         book.invoke_chat(0);
         return_to_book(&app);
         assert!(!book.window().is_visible(), "chat stays in front");
@@ -810,7 +743,7 @@ mod tests {
         groups.invoke_back();
         assert!(!book.window().is_visible(), "no second return");
         book.show()?;
-        book.invoke_groups();
+        book.invoke_group(0);
         super::super::end_session(Some(&app));
         groups.invoke_back();
         assert!(!book.window().is_visible());

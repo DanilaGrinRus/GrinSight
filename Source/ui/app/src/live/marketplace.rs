@@ -481,7 +481,6 @@ fn check_own_contact(app: &App) {
                     } else {
                         m.set_own_contact("no".into());
                         if m.get_board_phase() == "ready" && !m.get_board_busy() {
-                            m.set_people(true);
                             m.set_publish_state("".into());
                             m.set_publication_token("".into());
                             m.set_compose_kind("people".into());
@@ -1584,7 +1583,7 @@ impl Wanted {
 }
 
 // The counter and every display column consume this same ordered model.
-pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
+pub(crate) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_board_icon(icons::render);
     m.on_board_icons(icons::names);
     m.on_valid_price(|price| parse_amount(price.trim()).is_ok_and(|v| v > 0));
@@ -1596,11 +1595,11 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
         .and_then(|at| i32::try_from(at).ok()).unwrap_or(-1));
     m.on_way_of(|tags| way_of(&tags).into());
     m.on_set_way(|tags, way| set_way(&tags, &way).into());
-    m.on_board_rows(|rows, search, place, category, way, people, others, saved, sort| {
-        let wanted = Wanted::new(&search, &place, if people { "" } else { &category });
+    m.on_board_rows(|rows, search, place, category, way, others, saved, sort| {
+        let wanted = Wanted::new(&search, &place, &category);
         let mut visible: Vec<_> = rows.iter().filter(|row| {
-            (saved || others == row.external) && (people == (row.category == "people"))
-                && (people || way.is_empty() || row.way == way) && wanted.fits(row)
+            (saved || others == row.external) && row.category != "people"
+                && (way.is_empty() || row.way == way) && wanted.fits(row)
         }).collect();
         visible.sort_by_cached_key(|row| {
             let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };

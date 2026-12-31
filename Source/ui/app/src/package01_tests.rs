@@ -450,9 +450,9 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     crate::fill_sample(&app);
     app.set_page(1);
     app.set_sheet(14);
-    let rows: Vec<_> = ElementHandle::find_by_element_id(&app, "ContactsSheet::contact-row").collect();
-    assert_eq!(rows.len(), 3);
-    assert!(rows.iter().all(|row| row.size().height >= 60.));
+    crate::keys_tests::paint(&window);
+    assert!(ElementHandle::find_by_element_id(&app, "ContactsSheet::contact-row").next().is_none(), "people are listed in one place");
+    button(&app, "Save the book")?;
     app.hide()?;
     Ok(())
 }
@@ -946,7 +946,8 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_files_path(r"C:\sample\wallet".into());
     app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_guard_path(r"C:\sample\guard".into());
-    for page in [1, 4] {
+    // from a conversation the way to the settings is back to the wallet
+    for page in [1] {
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Security")?.invoke_accessible_default_action();
@@ -1048,7 +1049,8 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
         crate::set_language(&app, language);
         for width in [1280u16, 700, 360] {
             window.set_size(PhysicalSize::new(width.into(), 720));
-            for page in [1, 4] {
+            // a conversation has the person in its head, not the program
+            for page in [1] {
                 app.set_page(page);
                 news.set_version("".into());
                 assert!(ElementHandle::find_by_accessible_label(&app, label).next().is_none());

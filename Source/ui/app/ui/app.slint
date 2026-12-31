@@ -1,6 +1,7 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, IconBtn, MenuItem, OpCancelLine, Choice } from "parts.slint";
-import { People, PaymentMethods, PayRoute } from "people.slint";
-export { People, PeopleFilter, PersonFound } from "people.slint";
+import { PaymentMethods, PayRoute } from "people.slint";
+import { People } from "book-list.slint";
+export { People, PeopleFilter, PersonFound } from "book-list.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
@@ -831,6 +832,8 @@ export component App inherits Window {
     private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
         || (root.page != 1 && root.page != 4)
         || root.sheet == 3 || root.sheet == 5 || root.sheet == 10 || root.sheet == 11 || ConnectionCheck.reviewing;
+    private property <int> people-asked: Marketplace.people-ask;
+    changed people-asked => { Marketplace.modules-open = false; root.page = 1; People.tab = 0; People.open = true; }
     private property <bool> mute-notices: Settings.notices-muted;
     changed mute-notices => { NoticeFeed.mute-changed(); }
     changed alerts-paused => { NoticeFeed.pause(root.alerts-paused); }
@@ -1258,7 +1261,7 @@ export component App inherits Window {
             auto-receive: root.auto-receive;
             leave => { root.leave(); }
             open(n) => {
-                if n == 14 { People.tab = 1; People.open = true; }
+                if n == 14 { People.tab = 0; People.open = true; }
                 else if n == 6 { Meet.show(); }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
                 else if n == 914 && !Device.phone { root.address-book(); }
@@ -1812,15 +1815,10 @@ export component App inherits Window {
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 14: ContactsSheet {
             contacts: root.contacts;
-            needs-signed-invite: root.needs-signed-invite;
             note: root.contacts-note;
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.finish-sheet(); }
-            // on to another place: the window before this one does not come back over it
-            chat(i) => { root.sheet-back = 0; root.finish-sheet(); root.open-chat(ContactRoutes.preferred(i)); }
-            remove(i) => { root.contact-remove(i); }
-            renew(i) => { root.contact-edit(i); }
             remove-all => { root.contacts-remove-all(); }
             add-list(keys, addresses) => { root.contacts-add-list(keys, addresses); }
             book-busy: root.contact-book-busy;
@@ -2268,7 +2266,7 @@ export component App inherits Window {
             inbox: root.contact-v2-inbox;
             review-request(i) => { root.contact-v2-read(i); }
             show-tool(i) => { root.contact-v2-show-tool(i); }
-            board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
+            board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.people-ask += 1; }
             goblin => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
             close => { root.finish-sheet(); }
             add(n, k, a) => { root.contact-add(n, k, a); }

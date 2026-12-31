@@ -56,7 +56,6 @@ shared_fields!(Board {
     board_diag: SharedString => get_board_diag, set_board_diag;
     tor_waiting: bool => get_tor_waiting, set_tor_waiting;
     relays_asked: bool => get_relays_asked, set_relays_asked;
-    people: bool => get_people, set_people;
     compose_kind: SharedString => get_compose_kind, set_compose_kind;
     listing_draft: ListingDraft => get_listing_draft, set_listing_draft;
     compose_form: ListingDraft => get_compose_form, set_compose_form;

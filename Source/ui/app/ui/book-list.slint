@@ -1,0 +1,224 @@
+import { ScrollView } from "std-widgets.slint";
+import { Device, Theme, Money } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys, CountBadge } from "parts.slint";
+import { Field } from "flows.slint";
+import { FlowSigns } from "flow.slint";
+import { Contact } from "app-types.slint";
+import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
+import { Groups, GroupRow } from "groups.slint";
+import { Meet, NewcomerCard, Trust } from "meet.slint";
+
+// The one list of people. The page of the wallet and the window of its own
+// draw the same list: the owner's people first, then those of the board who
+// want to be found.
+
+// somebody on the board who wants to be found; state: "" not asked, "waiting", "asked", "unsent", "added"
+export struct PersonFound { id: string, name: string, words: string, state: string }
+export struct PeopleFilter { any: bool, contacts: [bool], groups: [bool] }
+export global People {
+    pure callback filter-list([Contact], [ContactEndpoint], [GroupRow], int, string) -> PeopleFilter;
+    in-out property <bool> open;
+    // 0 the list and the conversation, 1 the page of one person
+    in-out property <int> tab;
+    in-out property <bool> creating;
+    in-out property <bool> reading;
+    // something of the page stands over its list: Back closes that first
+    in-out property <bool> inside;
+    in-out property <int> back-ask;
+    in-out property <[PersonFound]> found;
+    // the relays are asked again and have not answered yet
+    in-out property <bool> asking;
+    callback look();
+    callback ask();
+    callback add(string);
+    callback hide(string);
+    pure callback matches(PersonFound, string) -> bool;
+    pure callback any-found([PersonFound], string) -> bool;
+    changed open => {
+        if root.open { root.look(); }
+        if !root.open { root.reading = false; root.creating = false; root.inside = false; }
+    }
+}
+
+component Face inherits Rectangle {
+    in property <string> letter;
+    in property <string> sign;
+    width: 38px; height: 38px; border-radius: 19px;
+    background: Theme.veil(0.10);
+    if root.letter != "": Text { text: root.letter; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    if root.letter == "": Icon { sign: root.sign; tint: Theme.muted; size: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+}
+
+component ListRow inherits Rectangle {
+    in property <string> name;
+    in property <string> words;
+    in property <string> when;
+    in property <int> unread;
+    in property <string> letter;
+    in property <string> sign;
+    in property <bool> sure;
+    in property <bool> chosen;
+    in property <bool> warning;
+    in property <bool> show: true;
+    callback pick();
+    visible: root.show;
+    height: root.show ? 62px : 0px;
+    // the gap below belongs to the row: a hidden one leaves none
+    accessible-role: button;
+    accessible-label: root.name + (root.words == "" ? "" : " · " + root.words);
+    accessible-action-default => { if root.show { root.pick(); } }
+    if root.show: Rectangle {
+        height: 56px; y: 0px;
+        border-radius: Theme.corner(12px);
+        background: root.chosen ? Theme.soft : hit.has-hover ? Theme.veil(0.10) : Theme.card;
+        hit := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+        RowKeys { pressed => { root.pick(); } }
+        HorizontalLayout {
+            padding-left: 9px; padding-right: 12px; spacing: 12px;
+            VerticalLayout { alignment: center; Face { letter: root.letter; sign: root.sign; } }
+            VerticalLayout {
+                alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: root.name; color: Theme.text; font-size: 15px; font-weight: root.unread > 0 ? 700 : 500; overflow: elide; min-width: 0px; }
+                    if root.sure: Text { text: "✓"; color: Theme.state-ok; font-size: 13px; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.words != "": Text { text: (root.warning ? Theme.caution : "") + root.words; color: root.warning ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center; spacing: 3px;
+                if root.when != "": Text { text: root.when; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
+                if root.unread > 0: HorizontalLayout { alignment: end; CountBadge { count: root.unread; } }
+            }
+        }
+    }
+}
+
+// One of the board: "Add" gives them the owner's contact, and they answer once.
+component FoundRow inherits Rectangle {
+    in property <PersonFound> who;
+    in property <bool> show: true;
+    visible: root.show;
+    height: root.show ? 62px : 0px;
+    if root.show: Rectangle {
+        height: 56px; y: 0px;
+        border-radius: Theme.corner(12px);
+        background: Theme.card;
+        over := TouchArea { }
+        HorizontalLayout {
+            padding-left: 9px; padding-right: 9px; spacing: 12px;
+            VerticalLayout { alignment: center; Face { sign: Icons.person; } }
+            VerticalLayout {
+                alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                found-name := Text { text: root.who.name; color: Theme.text; font-size: 15px; font-weight: 500; overflow: elide; accessible-role: text; accessible-label: self.text; }
+                if root.who.words != "" || root.who.state != "": Muted {
+                    text: root.who.state == "asked" ? @tr("Asked: waiting for their answer") : root.who.state == "waiting" ? @tr("Will be asked as soon as the board connects")
+                        : root.who.state == "unsent" ? @tr("Your question may not have gone") : root.who.words;
+                    font-size: 13px; overflow: elide;
+                }
+            }
+            // seldom needed: it comes with the pointer
+            if !Device.phone: VerticalLayout {
+                alignment: center;
+                found-hide := IconBtn {
+                    opacity: over.has-hover || self.hover || self.highlighted ? 1 : 0;
+                    border-color: transparent;
+                    sign: Icons.eye-off; says: @tr("Hide this author's listings and contact cards") + ": " + root.who.name;
+                    clicked => { People.hide(root.who.id); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if root.who.state == "" || root.who.state == "unsent": found-add := Btn {
+                    size: S; kind: tonal; text: root.who.state == "unsent" ? @tr("Ask again") : @tr("Add");
+                    accessible-label: self.text + ": " + root.who.name;
+                    clicked => { People.add(root.who.id); }
+                }
+                if root.who.state == "added": Muted { text: @tr("In your list"); font-size: 13px; }
+            }
+        }
+    }
+}
+
+// The head over the list: what it is, the rarely needed, and the one main action.
+export component BookHead inherits HorizontalLayout {
+    in property <bool> slim;
+    callback more();
+    callback add();
+    spacing: 8px;
+    if !root.slim: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.muted; } }
+    Text {
+        text: @tr("People"); color: Theme.text; font-size: root.slim ? 18px : 20px; font-weight: 700;
+        vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+    }
+    VerticalLayout { alignment: center; book-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.more(); } } }
+    VerticalLayout { alignment: center; book-add := Btn { size: S; kind: primary; cell: true; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a person"); clicked => { root.add(); } } }
+}
+
+export component BookList inherits VerticalLayout {
+    in property <[Contact]> contacts;
+    in-out property <string> query;
+    // the person whose conversation or page is open, -1 when none
+    in property <int> current: -1;
+    // the board is on: its people can be asked for again
+    in property <bool> board-on;
+    callback pick(int);
+    callback group(int);
+    callback write(int);
+    private property <PeopleFilter> shown: People.filter-list(root.contacts, ContactRoutes.rows, Groups.list, ContactRoutes.size(root.contacts.length), root.query);
+    private property <int> count: ContactRoutes.size(root.contacts.length) + Groups.list.length;
+    spacing: 10px;
+    book-search := Rectangle {
+        height: 44px; vertical-stretch: 0;
+        border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.frame; background: Theme.bg;
+        HorizontalLayout {
+            padding-left: 12px; padding-right: 2px;
+            VerticalLayout { alignment: center; Icon { sign: Icons.find; tint: Theme.muted; size: 18px; } }
+            Field { seamless: true; input-fill: transparent; hint: @tr("Find a person"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; input-height: 42px; }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1; min-height: 0px;
+        horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+        content-height: max(self.visible-height, list.preferred-height);
+        list := VerticalLayout {
+            y: 0px; width: parent.visible-width; height: self.preferred-height;
+            alignment: start; padding-right: Device.phone ? 0px : 6px;
+            for person in Meet.newcomers: VerticalLayout { padding-bottom: 8px; NewcomerCard { who: person; write(i) => { root.write(i); } } }
+            if root.count == 0: VerticalLayout { padding-top: 6px; padding-bottom: 10px; Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; } }
+            for g[i] in Groups.list: ListRow {
+                show: i < root.shown.groups.length && root.shown.groups[i];
+                name: g.name; words: i < Groups.previews.length && Groups.previews[i] != "" ? Money.display(Groups.previews[i]) : g.members;
+                when: g.when; unread: g.unread; sign: FlowSigns.groups;
+                pick => { root.group(i); }
+            }
+            for c[i] in root.contacts: contact-entry := ListRow {
+                show: i < root.shown.contacts.length && root.shown.contacts[i];
+                name: c.name; letter: c.initial; when: c.time; unread: c.unread;
+                sure: i < ContactRoutes.rows.length && ContactRoutes.rows[i].level >= 2;
+                warning: c.attention;
+                words: c.attention && c.last != "" ? Money.display(c.last)
+                    : i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != "" ? Money.display(ContactRoutes.rows[i].preview)
+                    : i < ContactRoutes.rows.length && ContactRoutes.rows[i].level > 0 ? Trust.name(ContactRoutes.rows[i].level) : "";
+                chosen: root.current >= 0 && (root.current == i || root.current == ContactRoutes.peer(i));
+                pick => { root.pick(i); }
+            }
+            if root.query != "" && root.count > 0 && !root.shown.any && !People.any-found(People.found, root.query): Muted { text: @tr("Nothing found"); }
+            if People.found.length > 0 || root.board-on: HorizontalLayout {
+                padding-top: 10px; padding-bottom: 6px;
+                Heading { text: @tr("Find people"); font-size: 15px; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                if root.board-on: VerticalLayout {
+                    alignment: center;
+                    book-ask := IconBtn { sign: Icons.retry; says: @tr("Ask the relays again"); enabled: !People.asking; clicked => { People.ask(); } }
+                }
+            }
+            if root.board-on && People.found.length == 0: Muted { text: @tr("No one on the board yet."); wrap: word-wrap; }
+            for p in People.found: FoundRow { who: p; show: People.matches(p, root.query); }
+            if People.found.length > 0: Muted {
+                text: @tr("“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later.");
+                wrap: word-wrap; font-size: 12px;
+            }
+        }
+    }
+}

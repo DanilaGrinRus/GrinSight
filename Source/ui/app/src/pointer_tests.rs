@@ -455,23 +455,15 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
         assert_eq!(app.get_sheet(), sheet);
         dismiss(&app, 0)?;
     }
-    click(&app, "Address book")?;
-    assert!(people.get_open());
-    assert_eq!(people.get_tab(), 1);
-    assert!(control(&app, "Back").is_err());
-    click(&app, "Wallet")?;
-    assert_eq!(book.get(), 0);
     tap(&app, by_id(&app, "FlowRail::rail-people")?);
     assert!(people.get_open());
     assert_eq!(people.get_tab(), 0);
+    tap(&app, by_id(&app, "BookHead::book-more")?);
     click(&app, "New group")?;
     assert!(groups.get_open());
     assert!(people.get_creating());
     click(&app, "Cancel")?;
     assert!(!groups.get_open());
-    click(&app, "All contacts")?;
-    assert_eq!(people.get_tab(), 1);
-    assert!(control(&app, "Back").is_err());
     click(&app, "Wallet")?;
     assert!(!people.get_open());
     tap(&app, by_id(&app, "FlowRail::rail-settings")?);

@@ -103,6 +103,8 @@ mod meet;
 mod words_first;
 mod notices;
 mod status;
+#[cfg(test)]
+pub(crate) use marketplace::wire_board_rows;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;

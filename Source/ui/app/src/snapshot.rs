@@ -614,14 +614,11 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed_state("ready".into());
             market.set_feed(feed);
             // The address book of the board and a contact for it
-            market.set_people(true);
-            shot("modules-people")?;
             market.set_compose_kind("people".into());
             market.set_compose(true);
             shot("modules-people-compose")?;
             market.set_compose(false);
             market.set_compose_kind("".into());
-            market.set_people(false);
             market.set_tab(2);
             shot("modules-mine")?;
             market.set_compose(true);
@@ -1914,7 +1911,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         market.set_can_deposit(true);
         market.set_can_withdraw(true);
         sample_market(&market);
-        market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+        market.on_board_rows(|rows, _, _, _, _, _, _, _| rows);
         let shot = |what: &str| {
             for _ in 0..6 {
                 slint::platform::update_timers_and_animations();
@@ -2257,14 +2254,14 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
             // the people: one who has just come, and what is known of each
             let routes = app.global::<ui::ContactRoutes>();
             let rows: Vec<_> = app.get_contacts().iter().enumerate().map(|(i, c)| ui::ContactEndpoint {
-                key: format!("{i:064}").into(), nostr: true, available: true, peer: -1, route: "tor".into(),
+                key: format!("{i:064}").into(), nostr: i != 0, available: true, peer: -1, route: "tor".into(),
                 level: [2, 1, 4, 3, 0][i % 5], address: "grin1sample".into(), preview: c.last, ..Default::default()
             }).collect();
             routes.set_rows(model(rows));
             routes.set_count(-1);
             app.set_auto_on(true);
             meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into(), held: false }]));
-            app.global::<ui::People>().set_tab(1);
+            app.global::<ui::People>().set_tab(0);
             app.global::<ui::People>().set_open(true);
             shot("4-people")?;
             let first = app.get_contacts().row_data(0).ok_or("a contact")?.name;
@@ -2981,7 +2978,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
                 route: "direct".into(), short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
             ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, verified: true, nostr: true, available: true, pay_ready: true, ..Default::default() },
-            ui::ContactEndpoint { key: "coffee".into(), peer: -1, hidden: true, glaux: true, available: false, i2p: true, ..Default::default() },
+            ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
         ];
         crate::people_filter::coverage(&mut endpoints);
@@ -3045,22 +3042,17 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     people.set_tab(0);
                     people.set_open(true);
                     shot("chats")?;
-                    people.set_tab(1);
+                    activate("BookHead::book-more")?;
+                    shot("rare")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    // the contact that has an address alone opens the page of the person
+                    let mut rows: Vec<_> = routes.get_rows().iter().collect();
+                    let before = rows.clone();
+                    for row in &mut rows { row.nostr = false; row.glaux = false; }
+                    routes.set_rows(model(rows));
                     slint::platform::update_timers_and_animations();
-                    let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
-                    activate("PeoplePage::people-filters")?;
-                    shot("filters")?;
-                    let filters: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::filter-option").collect();
-                    assert_eq!(filters.len(), 4);
-                    filters[1].invoke_accessible_default_action();
-                    shot("filtered")?;
-                    activate("PeoplePage::clear-filter")?;
-                    slint::platform::update_timers_and_animations();
-                    activate("PeoplePage::people-book")?;
-                    shot("book")?;
-                    if compact { activate("PeoplePage::book-back")?; }
-                    shot("people")?;
-                    activate("PeoplePage::contact-entry")?;
+                    activate("BookList::contact-entry")?;
+                    routes.set_rows(model(before));
                     shot("contact")?;
                     let mut right = 0.;
                     for id in ["PeoplePage::write-contact","PeoplePage::payment-methods","PeoplePage::request-contact"] {
@@ -3304,6 +3296,32 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{look}-events.bmp")))?;
         app.global::<ui::Activity>().set_open(-1);
     }
+    // the board, drawn like the list of people
+    {
+        let m = app.global::<ui::Marketplace>();
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        crate::live::wire_board_rows(&m);
+        let listing = |id: &str, title: &str, words: &str, category: &str, price: &str, own: bool| ui::Listing {
+            id: id.repeat(64).into(), title: title.into(), description: words.into(), category: category.into(), price: price.into(),
+            place: "Осло".into(), search: title.into(), own, ..Default::default()
+        };
+        m.set_feed(model(vec![
+            listing("1", "Настольная лампа", "Почти новая, самовывоз", "sell", "12", false),
+            listing("2", "Ищу книги по Rust", "Можно на английском", "buy", "", false),
+            listing("3", "Сайт под ключ", "Пишите, обсудим", "services", "150", true),
+        ]));
+        for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+            app.global::<Device>().set_phone(phone);
+            window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+            window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+            m.invoke_open_service(1);
+            m.invoke_pick(1);
+            for _ in 0..8 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-board.bmp")))?;
+            m.set_modules_open(false);
+        }
+    }
     // the detailed page of a computer, and the line that "Find" opens
     app.global::<Device>().set_phone(false);
     window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
@@ -3357,7 +3375,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     market.set_board_phase("starting".into());
     market.set_board_route("tor".into());
     market.set_tor_waiting(true);
-    market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+    market.on_board_rows(|rows, _, _, _, _, _, _, _| rows);
     app.set_page(1);
     market.set_modules_open(true);
     for (phone, look) in [(false, "board-kept"), (true, "phone-board-kept")] {
