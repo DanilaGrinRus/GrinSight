@@ -106,6 +106,7 @@ fly-ui-part-boardlistingsheet = { incremental = false, debug = 0 }
 fly-ui-part-boardthread = { incremental = false, debug = 0 }
 fly-ui-part-chatbox = { incremental = false, debug = 0 }
 fly-ui-part-check = { incremental = false, debug = 0 }
+fly-ui-part-commandrow = { incremental = false, debug = 0 }
 fly-ui-part-connectionchecksheet = { incremental = false, debug = 0 }
 fly-ui-part-contactcardface = { incremental = false, debug = 0 }
 fly-ui-part-contactcheckv2 = { incremental = false, debug = 0 }
@@ -164,6 +165,7 @@ fly-ui-part-boardlistingsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-boardthread = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-check = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-commandrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-connectionchecksheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactcardface = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactcheckv2 = { opt-level = "z", codegen-units = 1 }

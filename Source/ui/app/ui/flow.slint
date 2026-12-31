@@ -1,6 +1,6 @@
 // Desktop navigation, command search and wallet feed.
 import { NoticeBell } from "notice-popups.slint";
-import { Theme, Wallets } from "theme.slint";
+import { Settings, Theme } from "theme.slint";
 import { Btn, BtnKind, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
@@ -94,36 +94,7 @@ export component RailButton inherits Rectangle {
     RowKeys { pressed => { root.clicked(); } }
 }
 
-// A wallet of this computer: its number; the open one is light
-component WalletSquare inherits Rectangle {
-    in property <string> label;
-    in property <string> says;
-    in property <bool> current;
-    in property <bool> testnet;
-    callback clicked;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: root.current ? Theme.text : transparent;
-    border-width: root.current ? 0px : 1px;
-    border-color: touch.has-hover ? Theme.text : Theme.frame-strong;
-    accessible-role: button;
-    accessible-label: root.says;
-    accessible-action-default => { root.clicked(); }
-    RowKeys { pressed => { root.clicked(); } }
-    Text {
-        text: root.label;
-        color: root.current ? Theme.bg : Theme.text;
-        font-size: 15px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    if root.testnet: Rectangle { x: parent.width - 10px; y: 2px; width: 8px; height: 8px; border-radius: 4px; background: Theme.state-busy; }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-// The rail: the logo, the places, the wallets of this computer, settings
+// The rail: the logo and the places. The wallets are under the name of the open one.
 export component FlowRail inherits Rectangle {
     in property <bool> board-news;
     in property <bool> people-shown;
@@ -134,6 +105,7 @@ export component FlowRail inherits Rectangle {
     callback board();
     callback exchange();
     callback settings();
+    callback more();
     width: 100px;
     background: Theme.rail;
     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
@@ -149,32 +121,25 @@ export component FlowRail inherits Rectangle {
         HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
         HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; clicked => { root.people(); } } }
-        if root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
-        if root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
-        HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
+        if Settings.detailed && root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
+        if Settings.detailed && root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
+        if Settings.detailed: HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
+        HorizontalLayout { alignment: center; rail-more := RailButton { sign: Icons.more; says: @tr("More"); news: !Settings.detailed && root.board-news; clicked => { root.more(); } } }
         Rectangle { min-height: 8px; vertical-stretch: 1; }
         HorizontalLayout { alignment: center; NoticeBell {} }
-        // the wallets of this computer: the open one light; another locks this one
-        if Wallets.available: VerticalLayout {
-            spacing: 6px;
-            // 0.5.2B-ref: the numbers said nothing by themselves: they are wallets
-            Text { text: @tr("Wallets"); color: Theme.muted; font-size: 10px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
-            for slot in Wallets.list: HorizontalLayout {
-                alignment: center;
-                if !slot.unavailable: WalletSquare {
-                    label: slot.number;
-                    says: slot.current ? Wallets.title(slot.number) : @tr("Open wallet {}", Wallets.title(slot.number));
-                    current: slot.current;
-                    testnet: slot.testnet;
-                    clicked => { if !slot.current { Commands.ask-switch-wallet(slot.number); } }
-                }
-            }
-            if Wallets.can-add: HorizontalLayout {
-                alignment: center;
-                rail-add-wallet := WalletSquare { label: "+"; says: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); } }
-            }
         }
-        }
+    }
+}
+
+// Two quiet commands at the end of a line: what was copied, and the search
+export component CommandRow inherits HorizontalLayout {
+    callback paste();
+    spacing: 4px;
+    command-paste := Btn { size: S; kind: text; link-arrow: false; text: @tr("Paste"); clicked => { root.paste(); } }
+    command-find := Btn {
+        size: S; kind: text; link-arrow: false; text: @tr("Find");
+        accessible-checkable: true; accessible-checked: Commands.open;
+        clicked => { if Commands.open { Commands.open = false; } else { Commands.focus-ask += 1; } }
     }
 }
 
@@ -184,7 +149,12 @@ export component CommandLine inherits HorizontalLayout {
     private property <int> ask: Commands.focus-ask;
     private property <bool> listed: Commands.open;
     changed listed => { if !root.listed { Commands.picture-note = ""; } }
-    changed ask => { field.focus(); field.set-selection-offsets(1000000, 1000000); Commands.open = true; }
+    changed ask => { Commands.open = true; field.focus(); field.set-selection-offsets(1000000, 1000000); }
+    // The clipboard is read by this press only
+    public function paste() {
+        Commands.picture-note = "";
+        Commands.pasted(taken.take());
+    }
     spacing: 14px;
     Rectangle {
         // A maximum here would also cap the width of the whole feed.
@@ -295,21 +265,6 @@ export component CommandLine inherits HorizontalLayout {
                     says: @tr("QR code from a picture");
                     enabled: !Commands.picture-busy;
                     clicked => { Commands.picture(); }
-                }
-            }
-            // The clipboard is read by this press only
-            VerticalLayout {
-                alignment: center;
-                flow-paste := Btn {
-                    size: S;
-                    // as high as a finger needs: a frame of its own would touch that of the line
-                    kind: root.compact ? BtnKind.text : BtnKind.outline;
-                    link-arrow: false;
-                    text: @tr("Paste");
-                    clicked => {
-                        Commands.picture-note = "";
-                        Commands.pasted(taken.take());
-                    }
                 }
             }
             VerticalLayout {
@@ -433,17 +388,17 @@ export component CommandPanel inherits Rectangle {
 }
 
 // A second press clears this filter. Hover and focus alone never select it.
-component FilterPill inherits IconBtn {
-    framed: true;
-    in property <int> kind;
+component FilterPill inherits Btn {
+    in property <int> part;
     in-out property <int> selection;
-    private property <bool> active: root.selection == root.kind;
-    background: root.active ? Theme.accent : root.highlighted ? Theme.soft : Theme.card;
-    border-color: root.active || root.highlighted ? Theme.accent : Theme.frame;
-    ink: root.active ? Theme.on-accent : transparent;
+    in property <string> says;
+    private property <bool> active: root.selection == root.part;
+    size: S; cell: false; elide-label: true; inset: 10px;
+    kind: root.active ? tonal : outline;
+    text: root.says;
     accessible-checkable: true;
     accessible-checked: root.active;
-    clicked => { root.selection = root.active ? 0 : root.kind; }
+    clicked => { root.selection = root.active ? 0 : root.part; }
 }
 
 // A payment of a contact on its way: four steps as four bars

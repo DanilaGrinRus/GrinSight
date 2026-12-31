@@ -31,7 +31,14 @@ pub(crate) fn coverage(rows: &mut [ContactEndpoint]) {
     }
 }
 
+fn says(person: &crate::ui::PersonFound, query: &str) -> bool {
+    let query = fly_paycore_board_pipe::lower(query.trim());
+    query.is_empty() || [&person.name, &person.words].iter().any(|s| fly_paycore_board_pipe::lower(s).contains(&query))
+}
+
 pub(crate) fn wire(app: &App) {
+    app.global::<People>().on_matches(|person, query| says(&person, &query));
+    app.global::<People>().on_any_found(|people, query| people.iter().any(|person| says(&person, &query)));
     app.global::<People>().on_filter_list(|contacts, routes, groups, count, chats, query, filter| {
         let query = fly_paycore_board_pipe::lower(&query);
         let matches = |s: &str| query.is_empty() || fly_paycore_board_pipe::lower(s).contains(&query);

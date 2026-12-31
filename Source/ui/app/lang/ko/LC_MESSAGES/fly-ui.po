@@ -13077,3 +13077,117 @@ msgstr "저장만"
 
 msgid "Decline this payment?"
 msgstr "이 결제를 거절할까요?"
+
+msgid "Add a person"
+msgstr "사람 추가"
+
+msgid "Send my link"
+msgstr "내 링크 보내기"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "한 사람만 상대의 링크를 열면 됩니다. 서로의 목록에 나타납니다."
+
+msgid "Or paste the link they sent you"
+msgstr "또는 받은 링크를 붙여 넣으세요"
+
+msgid "Find new people on the board"
+msgstr "게시판에서 새로운 사람 찾기"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "이것은 사람이 아니라 지갑 주소입니다. 결제하려면 메인 화면에서 ‘보내기’를 누르세요."
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "사람 링크가 아닙니다. 상대 지갑의 ‘사람 추가’에 있는 링크를 요청하세요."
+
+msgid "sent you {} GRIN"
+msgstr "님이 {} GRIN을 보냈습니다"
+
+msgid "Decline?"
+msgstr "거절할까요?"
+
+msgid "wants to write to you"
+msgstr "님이 메시지를 보내고 싶어 합니다"
+
+msgid "Later: keep it under the bell"
+msgstr "나중에: 종 아이콘으로 보내기"
+
+msgid "{} more"
+msgstr "{}개 더"
+
+msgid "People who want to be found"
+msgstr "찾아 주길 바라는 사람들"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 먼저 이야기하고 나중에 결제하세요."
+
+msgid "Choose a person on the left to write or pay."
+msgstr "왼쪽에서 사람을 선택해 메시지를 보내거나 결제하세요."
+
+msgid "Let people find you"
+msgstr "사람들이 찾을 수 있게"
+
+msgid "Copy, import, blocked"
+msgstr "사본, 가져오기, 차단됨"
+
+msgid "Groups, copy, blocked"
+msgstr "그룹, 사본, 차단됨"
+
+msgid "Save a copy of the wallet"
+msgstr "지갑 사본 저장"
+
+msgid "Show everything"
+msgstr "모두 표시"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "연결, 필터, 코인 및 기타 세부 정보"
+
+msgid "People can find me by name"
+msgstr "이름으로 나를 찾을 수 있게 하기"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "상대가 “{}”을(를) 입력하고 “추가”를 누르면 당신이 수락합니다. 이 이름은 모두에게 보입니다."
+
+msgid "Putting your name on the board…"
+msgstr "게시판에 이름을 올리는 중…"
+
+msgid "Taking your name off the board…"
+msgstr "게시판에서 이름을 내리는 중…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "그러면 링크가 필요 없습니다. 상대가 이름을 입력하고 “추가”를 누르면 당신이 수락합니다."
+
+msgid "Asked: waiting for their answer"
+msgstr "요청함: 답을 기다리는 중"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "게시판이 연결되면 바로 보냅니다"
+
+msgid "Your question may not have gone"
+msgstr "요청이 전달되지 않았을 수 있습니다"
+
+msgid "Ask again"
+msgstr "다시 요청"
+
+msgid "In your list"
+msgstr "목록에 있음"
+
+msgid "Find a person"
+msgstr "사람 찾기"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "“추가”를 누르면 당신의 연락처가 상대에게만 전달됩니다. 이름 뒤에 누가 있는지는 아무도 확인하지 않습니다. 먼저 대화하고 나중에 지불하세요."
+
+msgid "found you by name and wants to add you"
+msgstr "이름으로 당신을 찾아 추가하려고 합니다"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "목록에 있지만 당신의 연락처가 전달되지 않았을 수 있습니다"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "게시판이 받지 않았습니다. 1분 뒤에 다시 시도하세요."
+
+msgid "Choose a name people will know you by."
+msgstr "사람들이 알아볼 이름을 입력하세요."
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "게시판이 아직 연결되지 않았습니다. 1분 뒤에 다시 시도하세요."

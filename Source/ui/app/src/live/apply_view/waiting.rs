@@ -17,9 +17,11 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
     }
     waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
     waits.extend(f.introductions.iter().map(|(id, reply, name)| Wait::Card { id: id.clone(), reply: *reply, name: name.clone() }));
+    waits.extend(f.board_asks.iter().cloned().map(Wait::Ask));
     waits.extend(f.doubts.iter().map(|d| Wait::Doubt {
         id: d.id.clone(), names: d.people.iter().take(3).map(|p| p.name.as_str()).collect::<Vec<_>>().join(" · "),
     }));
+    let words_due = app.global::<crate::ui::WordsFirst>().get_due();
     let rows: Vec<Waiting> = waits
         .iter()
         .map(|w| match w {
@@ -56,6 +58,13 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 action: tr("Look", "Посмотреть").into(),
                 second: "".into(),
             },
+            Wait::Ask(ask) => Waiting {
+                who: ask.name.as_str().into(),
+                what: if ask.again { tr("is in your list, but your contact may not have reached them", "уже в вашем списке, но ваш контакт мог не дойти") }
+                    else { tr("found you by name and wants to add you", "нашёл вас по имени и хочет добавить") }.into(),
+                action: if ask.again { tr("Send again", "Отправить ещё раз") } else { tr("Accept", "Принять") }.into(),
+                second: tr("Decline", "Отклонить").into(),
+            },
             Wait::Doubt { names, .. } => Waiting {
                 who: names.as_str().into(),
                 what: tr("came by one link — which of them is your person?", "пришли по одной ссылке — кто из них ваш человек?").into(),
@@ -78,6 +87,17 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             Wait::Unsent(op) => {
                 let value = view.sends.iter().find(|s| &s.op == op).map_or(0, |s| s.amount);
                 Waiting { who: tr("Payment", "Платёж").into(), what: fill(tr("of {} GRIN is ready, but Tor did not come up and it has not gone to the network — choose what to do", "{} GRIN готов, но Tor не поднялся и в сеть платёж не ушёл — выберите, что делать"), &[&amount(value)]).into(), action: tr("What to do", "Что делать").into(), second: "".into() }
+            }
+            // read from its text: the amount is said, and one press takes it
+            Wait::Incoming(inc) if f.incoming_amounts.get(&inc.id).copied().flatten().is_some() => {
+                let value = f.incoming_amounts.get(&inc.id).copied().flatten().unwrap_or_default();
+                let who = if tor_ask(&inc.id).is_some() { tr("Over Tor, sender unverified", "Через Tor, отправитель не подтверждён").into() }
+                    else { contact_name(&f.contacts, &inc.from).unwrap_or_else(|| tr("Not one of your contacts", "Не из ваших контактов").into()) };
+                Waiting {
+                    who: who.into(), what: fill(tr("sent you {} GRIN", "прислал вам {} GRIN"), &[&amount(value)]).into(),
+                    action: if words_due { tr("Look", "Посмотреть") } else { tr("Accept", "Принять") }.into(),
+                    second: tr("Decline", "Отклонить").into(),
+                }
             }
             // through Tor nobody vouches for the sender, and their wallet
             // waits for the answer in an open connection: said in the row

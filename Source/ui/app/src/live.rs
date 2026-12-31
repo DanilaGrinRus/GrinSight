@@ -98,6 +98,7 @@ mod command_bar;
 mod new_wallet;
 mod groups;
 mod chat_requests;
+mod find_people;
 mod meet;
 mod words_first;
 mod notices;
@@ -258,6 +259,8 @@ enum Wait {
     Unsent(String),
     /// Somebody's signed card, or the answer to the owner's own.
     Card { id: String, reply: bool, name: String },
+    /// Somebody found the owner by name and pressed "Add".
+    Ask(find_people::Ask),
     /// Several people came by a link made for one.
     Doubt { id: String, names: String },
     /// Blocks since the active starting point.
@@ -563,6 +566,10 @@ struct Flow {
     /// The payment whose cancelling or declining was asked for once.
     wait_asked: Option<(String, Instant)>,
     incoming: Vec<Incoming>,
+    /// What each waiting payment brings, read from its text once: `None` while it is read or cannot be.
+    incoming_amounts: HashMap<String, Option<u64>>,
+    /// The payment accepted from the line at the top: its window needs no second press.
+    accept_at_once: Option<String>,
     my_address: String,
     send: Option<SendFlow>,
     send_attempt: Option<SendAttempt>,
@@ -585,6 +592,8 @@ struct Flow {
     card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
     /// Signed cards and replies that wait for the owner: id, a reply, the name on the card.
     introductions: Vec<(String, bool, String)>,
+    /// People who found the owner by name on the board and wait for a word.
+    board_asks: Vec<find_people::Ask>,
     /// Which of the asked links the window waits for.
     meet: u32,
     /// Links made for one that several people came by.
@@ -899,6 +908,7 @@ fn end_session(app: Option<&App>) {
     if let Some(app) = app {
         card_ui::clear_v2(app);
         marketplace::clear(app);
+        find_people::clear(app);
         // The answers of this session are dropped, and with them the end of what it ran.
         app.set_collect_busy(false);
         app.set_return_busy(false);
@@ -1841,6 +1851,7 @@ fn install_rest(app: &App) {
         let final_step = match (&wait, yes) {
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => Some(op.clone()),
             (Wait::Incoming(inc), false) => Some(inc.id.clone()),
+            (Wait::Ask(ask), false) => Some(ask.thread.clone()),
             _ => None,
         };
         // a press of long ago is no first press
@@ -1853,6 +1864,7 @@ fn install_rest(app: &App) {
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
             (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
+            (Wait::Ask(ask), yes) => find_people::answer(&app, ask, yes),
             (Wait::Doubt { id, .. }, _) => meet::ask(&app, &id),
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
@@ -1878,6 +1890,10 @@ fn install_rest(app: &App) {
                 with(|f| f.release = Some(op));
                 app.set_sheet_busy(false);
                 app.set_sheet(11);
+            }
+            (Wait::Incoming(inc), true) if waiting_amount(&inc.id).is_some() && !app.global::<crate::ui::WordsFirst>().get_due() => {
+                with(|f| f.accept_at_once = Some(inc.id.clone()));
+                open_incoming(&app, ReceiveFlow { slate: inc.slate, id: Some(inc.id), tor_slate_id: None });
             }
             (Wait::Incoming(inc), true) => open_incoming(&app, ReceiveFlow { slate: inc.slate, id: Some(inc.id), tor_slate_id: None }),
             (Wait::Incoming(inc), false) => {

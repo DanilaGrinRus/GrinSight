@@ -41,6 +41,30 @@ fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHan
 }
 
 /// The first button or choice with this label.
+/// The owner's own card on a computer: "More", then its line. `false`: not there.
+pub(crate) fn turn_card(app: &App) -> bool {
+    let press = |id: &str| ElementHandle::find_by_element_id(app, id).next().map(|it| it.invoke_accessible_default_action()).is_some();
+    let opened = press("FlowRail::rail-more");
+    slint::platform::update_timers_and_animations();
+    let turned = opened && press("Dashboard::more-card");
+    slint::platform::update_timers_and_animations();
+    turned
+}
+
+/// The network center, as "More" and the setup open it.
+pub(crate) fn open_center(app: &App) {
+    app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
+}
+
+/// A decision that came or went moved the page: for a moment it takes no press.
+pub(crate) fn let_it_settle() {
+    for _ in 0..9 {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    slint::platform::update_timers_and_animations();
+}
+
 pub(crate) fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Checkbox)))
@@ -228,11 +252,12 @@ fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std:
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
     slint::platform::update_timers_and_animations();
-    assert!(button(&app, "First (1)").is_ok());
-    let other = || button(&app, "Open wallet Second (2)");
-    assert!(other().is_err());
+    // the wallets have one place: the menu under the name of the open one
+    assert!(button(&app, "Open wallet Second (2)").is_err());
     wallets.set_list(rows(false));
-    other()?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    assert!(button(&app, "Open wallet Second (2)").is_err());
+    commands.invoke_ask_switch_wallet(2);
     assert_eq!(commands.get_switch_ask(), 2);
     std::fs::write(second.join("profile.json"), b"{")?;
     let left = Rc::new(Cell::new(false));
@@ -438,6 +463,7 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_page(1);
     app.set_app_version("v0.4.8".into());
     app.global::<ReleaseNews>().set_version("0.4.9".into());
@@ -453,13 +479,13 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
                 position: slint::LogicalPosition::new(150., 350.), delta_x: 0., delta_y: -4000.,
             });
         }
-        let control = if width < 760 { by_id(&app, "PhoneMore::help-row")? } else { by_id(&app, "WalletActions::wallet-guide-compact")? };
+        let control = if width < 760 { by_id(&app, "PhoneMore::help-row")? } else { { by_id(&app, "FlowRail::rail-more")?.invoke_accessible_default_action(); slint::platform::update_timers_and_animations(); by_id(&app, "Dashboard::more-help")? } };
         let x = control.absolute_position().x;
         assert!(x >= 0. && x + control.size().width <= f32::from(width));
         if width >= 760 {
             // the settings are in the rail alone; the lock closes the row of the header
             let lock = by_id(&app, "WalletActions::lock-action")?;
-            assert!(x + control.size().width <= lock.absolute_position().x);
+            assert!(lock.absolute_position().x + lock.size().width <= f32::from(width));
             assert_eq!(ElementHandle::find_by_accessible_label(&app, "Settings").filter(|it| it.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)).count(), 1);
         }
         control.invoke_accessible_default_action();
@@ -556,8 +582,8 @@ fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn s
 /// What waits for the owner has its place on the main screen also while it
 /// is empty, with the way to the decisions already made.
 #[test]
-fn the_waiting_tile_is_always_there_and_leads_to_the_decisions() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::the_waiting_tile_is_always_there_and_leads_to_the_decisions");
+fn a_decision_has_one_place_and_its_answers_on_it() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::a_decision_has_one_place_and_its_answers_on_it");
     use i_slint_backend_testing::ElementHandle;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
@@ -565,27 +591,45 @@ fn the_waiting_tile_is_always_there_and_leads_to_the_decisions() -> Result<(), B
     app.set_live(true);
     app.set_page(1);
     app.show()?;
-    let settings = app.global::<crate::ui::Settings>();
+    let done = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    app.on_act({ let done = done.clone(); move |i, yes| done.borrow_mut().push((i, yes)) });
+    let activity = app.global::<crate::ui::Activity>();
+    let people = app.global::<crate::ui::People>();
+    let anna = || crate::model(vec![crate::ui::Waiting {
+        who: "Anna".into(), what: "sent you 5 GRIN".into(), action: "Accept".into(), second: "Decline".into(),
+    }]);
+    let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).find(|e| e.size().height > 1.);
     for width in [360, 1280] {
-        window.set_size(PhysicalSize::new(width, 1600));
-        for order in [[1, 2, 3, 4, 7, 8], [2, 3, 1, 4, 7, 8]] {
-            settings.set_home_tiles(crate::model(order.to_vec()));
-            app.global::<crate::ui::Activity>().set_open(-1);
+        window.set_size(PhysicalSize::new(width, 900));
+        for open in [false, true] {
+            people.set_open(open);
+            activity.set_tucked("".into());
             app.set_waiting(crate::model(Vec::new()));
             crate::keys_tests::draw(&window);
-            assert!(ElementHandle::find_by_accessible_label(&app, "Nothing waits for you.").next().is_some(), "{width} {order:?}");
-            ElementHandle::find_by_accessible_label(&app, "Decisions").next().ok_or("no way to the decisions")?
-                .invoke_accessible_default_action();
-            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 4, "{width} {order:?}");
-            app.global::<crate::ui::Activity>().set_open(-1);
-            app.set_waiting(crate::model(vec![crate::ui::Waiting {
-                who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
-            }]));
+            assert!(seen("Decline").is_none(), "{width} {open}");
+            app.set_waiting(anna());
             crate::keys_tests::draw(&window);
-            ElementHandle::find_by_accessible_label(&app, "Review").next().ok_or("nothing to review")?
-                .invoke_accessible_default_action();
-            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 3, "{width} {order:?}");
+            let bar = seen("sent you 5 GRIN").ok_or("the decision is not shown")?;
+            assert!(bar.absolute_position().y < 140., "{width} {open}: at the top of every page");
+            seen("Accept").ok_or("no yes")?.invoke_accessible_default_action();
+            assert_eq!(done.take(), [(0, true)], "{width} {open}: one press");
+            // a refusal is asked about, and goes only after that
+            seen("Decline").ok_or("no way to refuse")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(done.borrow().is_empty() && seen("Decline?").is_some(), "{width} {open}");
+            seen("Decline").ok_or("no refusal")?.invoke_accessible_default_action();
+            assert_eq!(done.take(), [(0, false), (0, false)], "{width} {open}");
         }
+        people.set_open(false);
+        crate::keys_tests::draw(&window);
+        // put away, it is counted by the bell and comes back from there
+        seen("Later: keep it under the bell").ok_or("no way to put it away")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(seen("sent you 5 GRIN").is_none(), "{width}");
+        seen("Waiting for you · 1").ok_or("the bell does not know")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert_eq!(activity.get_open(), 3, "{width}");
+        activity.set_open(-1);
     }
     app.hide()?;
     Ok(())
@@ -636,11 +680,13 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     app.set_live(true);
     app.set_page(1);
     app.show()?;
+    app.global::<crate::ui::Settings>().set_detailed(true);
     for width in [360u16, 1280] {
         window.set_size(PhysicalSize::new(u32::from(width), 800));
         if width == 360 { by_id(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); }
         for language in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, language);
+            app.global::<crate::ui::Settings>().set_detailed(true);
             let action = by_id(&app, "BalanceTools::scan")?;
             let x = action.absolute_position().x;
             assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");

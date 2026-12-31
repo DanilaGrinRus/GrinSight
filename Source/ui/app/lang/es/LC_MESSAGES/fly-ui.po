@@ -13077,3 +13077,117 @@ msgstr "Solo guardar"
 
 msgid "Decline this payment?"
 msgstr "¿Rechazar este pago?"
+
+msgid "Add a person"
+msgstr "Añadir a una persona"
+
+msgid "Send my link"
+msgstr "Enviar mi enlace"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "Basta con que uno abra el enlace del otro: ambos aparecerán en la lista del otro."
+
+msgid "Or paste the link they sent you"
+msgstr "O pegue el enlace que le enviaron"
+
+msgid "Find new people on the board"
+msgstr "Buscar gente nueva en el tablón"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "Es una dirección de monedero, no una persona. Para pagarle, pulse «Enviar» en la pantalla principal."
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "No es un enlace a una persona. Pida el enlace de «Añadir a una persona» de su monedero."
+
+msgid "sent you {} GRIN"
+msgstr "le envió {} GRIN"
+
+msgid "Decline?"
+msgstr "¿Rechazar?"
+
+msgid "wants to write to you"
+msgstr "quiere escribirle"
+
+msgid "Later: keep it under the bell"
+msgstr "Más tarde: guardar en la campana"
+
+msgid "{} more"
+msgstr "{} más"
+
+msgid "People who want to be found"
+msgstr "Personas que quieren que las encuentren"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "Nadie comprueba quién está detrás de un nombre. Primero hable, luego pague."
+
+msgid "Choose a person on the left to write or pay."
+msgstr "Elija a una persona a la izquierda para escribirle o pagarle."
+
+msgid "Let people find you"
+msgstr "Para que puedan encontrarle"
+
+msgid "Copy, import, blocked"
+msgstr "Copia, importación, bloqueados"
+
+msgid "Groups, copy, blocked"
+msgstr "Grupos, copia, bloqueados"
+
+msgid "Save a copy of the wallet"
+msgstr "Guardar una copia del monedero"
+
+msgid "Show everything"
+msgstr "Mostrar todo"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "Conexión, filtros, monedas y demás detalles"
+
+msgid "People can find me by name"
+msgstr "Me pueden encontrar por el nombre"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "Escriben «{}», pulsan «Añadir» y usted acepta. Este nombre lo ven todos."
+
+msgid "Putting your name on the board…"
+msgstr "Publicando su nombre en el tablón…"
+
+msgid "Taking your name off the board…"
+msgstr "Quitando su nombre del tablón…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "Así no hace falta enlace: escriben su nombre, pulsan «Añadir» y usted acepta."
+
+msgid "Asked: waiting for their answer"
+msgstr "Solicitud enviada: esperando respuesta"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "Se enviará en cuanto el tablón se conecte"
+
+msgid "Your question may not have gone"
+msgstr "Puede que la solicitud no haya llegado"
+
+msgid "Ask again"
+msgstr "Volver a pedir"
+
+msgid "In your list"
+msgstr "En su lista"
+
+msgid "Find a person"
+msgstr "Buscar a una persona"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "«Añadir» le envía su contacto en privado. Nadie comprueba quién está detrás de un nombre: primero hable, luego pague."
+
+msgid "found you by name and wants to add you"
+msgstr "le ha encontrado por el nombre y quiere añadirle"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "está en su lista, pero puede que su contacto no le haya llegado"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "El tablón no lo aceptó. Inténtelo de nuevo en un minuto."
+
+msgid "Choose a name people will know you by."
+msgstr "Elija un nombre por el que le reconozcan."
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "El tablón aún no está conectado. Inténtelo de nuevo en un minuto."

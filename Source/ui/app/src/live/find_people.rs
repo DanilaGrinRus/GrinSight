@@ -1,0 +1,278 @@
+//! Finding a person by name on the board, and being found there. One presses
+//! "Add", the other "Accept": the cards and the conversation behind them are
+//! the host's work, see `board/people.rs` there.
+
+use super::*;
+use crate::ui::{Listing, Marketplace, Meet, People, PersonFound};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A person who pressed "Add" at the owner's name.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Ask {
+    pub(super) listing: String,
+    pub(super) thread: String,
+    message: String,
+    pub(super) name: String,
+    /// Accepted already, but the owner's card may not have gone.
+    pub(super) again: bool,
+}
+
+#[derive(Default)]
+struct Finding {
+    people: Vec<Listing>,
+    /// How far each asked person is, by listing, as the host says.
+    asked: BTreeMap<String, String>,
+    /// Pressed while the board was not ready: asked as soon as it is.
+    wanted: Vec<String>,
+    /// The owner's word to be found, or not, that is not carried out yet.
+    wish: Option<bool>,
+    tried_at: u64,
+    contact: Option<(String, String)>,
+    /// Cards back that were taken, or could not be: not tried twice.
+    taken: BTreeSet<String>,
+    /// What the name is asked for: the listing of a person, or being found.
+    naming: Option<String>,
+}
+
+thread_local! {
+    static FINDING: RefCell<Finding> = RefCell::new(Finding::default());
+}
+
+fn text<'a>(value: &'a Value, key: &str) -> &'a str { value.get(key).and_then(Value::as_str).unwrap_or_default() }
+
+fn id(value: &Value, key: &str) -> Option<String> { hex32(text(value, key)).map(|_| text(value, key).to_owned()) }
+
+fn asks(value: &Value) -> Vec<Ask> {
+    value.get("asks").and_then(Value::as_array).into_iter().flatten().take(16).filter_map(|row| Some(Ask {
+        listing: id(row, "id")?, thread: id(row, "thread")?, message: id(row, "message")?,
+        name: Some(foreign_line(text(row, "name"), 40).text).filter(|name| !name.is_empty())?,
+        again: row.get("again").and_then(Value::as_bool) == Some(true),
+    })).collect()
+}
+
+/// The name people know the owner by; `None` while the wallet's own number stands there.
+fn chosen_name(app: &App) -> Option<String> {
+    let name = app.global::<crate::ui::Settings>().get_card_name();
+    crate::card_name_kept(name.as_str()).filter(|name| !crate::is_random_card_name(name)).map(str::to_owned)
+}
+
+/// What the host says of people, with every status of the board.
+pub(super) fn apply(app: &App, status: &Value) {
+    let people = status.get("people").unwrap_or(&Value::Null);
+    let fresh = asks(people);
+    if with(|f| std::mem::replace(&mut f.board_asks, fresh.clone()) != fresh) { refresh(app); }
+    let answers = FINDING.with_borrow_mut(|f| {
+        f.asked = people.get("asked").and_then(Value::as_array).into_iter().flatten().take(200)
+            .filter_map(|row| Some((id(row, "id")?, text(row, "state").to_owned()))).collect();
+        f.contact = people.get("contact").and_then(|c| Some((id(c, "id")?, text(c, "state").to_owned())));
+        people.get("answers").and_then(Value::as_array).into_iter().flatten().take(16)
+            .filter_map(|row| Some((id(row, "id")?, id(row, "thread")?, id(row, "message")?)))
+            .find(|(_, _, message)| f.taken.insert(message.clone()))
+    });
+    // The owner asked this person, so the answer is taken without another question.
+    if let Some((listing, thread, message)) = answers {
+        call(app, "host.board.accept_card", json!({"id":listing, "thread":thread, "message_id":message}), |app, reply| {
+            if let Ok(reply) = reply { added(app, &reply); }
+        });
+    }
+    carry_out(app);
+    show(app);
+}
+
+pub(super) fn clear(app: &App) {
+    FINDING.with_borrow_mut(|f| *f = Finding::default());
+    with(|f| f.board_asks.clear());
+    show(app);
+}
+
+fn call(app: &App, method: &'static str, params: Value, then: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
+    let Some(client) = client() else { return };
+    spawn(app, move || client.call(method, params, QUICK), move |app, reply| {
+        then(app, reply);
+        marketplace::tick(app);
+    });
+}
+
+fn added(app: &App, reply: &Value) {
+    if reply.get("added").and_then(Value::as_bool) == Some(true) { contact_phrase::after_add(app, text(reply, "key").to_owned()); }
+    refresh(app);
+}
+
+/// The next thing the owner asked for that the board can do now: one at a time.
+fn carry_out(app: &App) {
+    let m = app.global::<Marketplace>();
+    if !m.get_board_enabled() || m.get_board_phase() != "ready" || m.get_board_busy() { return; }
+    let Some(name) = chosen_name(app) else { return };
+    let time = chat::unix_now();
+    enum Next { Ask(String), Publish, Retry(String), Withdraw(String) }
+    let next = FINDING.with_borrow_mut(|f| {
+        if !f.wanted.is_empty() { return Some(Next::Ask(f.wanted.remove(0))); }
+        let state = f.contact.as_ref().map(|(id, state)| (id.clone(), state.clone()));
+        if match (f.wish, &state) {
+            (Some(true), Some((_, state))) => state == "on",
+            (Some(false), None) => true,
+            _ => false,
+        } { f.wish = None; }
+        let wish = f.wish?;
+        // no relay took it: once more, but not in every status
+        if time.saturating_sub(f.tried_at) < 30 { return None; }
+        f.tried_at = time;
+        match (wish, state) {
+            (true, None) => Some(Next::Publish),
+            (true, Some((id, state))) if state == "unsent" => Some(Next::Retry(id)),
+            (false, Some((id, _))) => Some(Next::Withdraw(id)),
+            _ => None,
+        }
+    });
+    match next {
+        Some(Next::Ask(listing)) => {
+            let again = listing.clone();
+            call(app, "host.board.contact_card", json!({"id":listing, "name":name}), move |_, reply| {
+                let busy = matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "board_busy" || name == "board_offline");
+                if busy { FINDING.with_borrow_mut(|f| f.wanted.push(again)); }
+            });
+        }
+        Some(Next::Publish) => {
+            let locale = app.global::<crate::ui::Settings>().get_language();
+            call(app, "host.board.publish", json!({
+                "title":name, "text":name, "category":"people", "price":null, "location":null, "tags":[],
+                "locale":locale.as_str(), "notifications":true,
+            }), told);
+        }
+        Some(Next::Retry(id)) => call(app, "host.board.retry", json!({"id":id}), told),
+        Some(Next::Withdraw(id)) => call(app, "host.board.withdraw", json!({"id":id}), told),
+        None => {}
+    }
+}
+
+/// A refusal that will not pass by itself ends the wish and is said.
+fn told(app: &App, reply: Result<Value, CallError>) {
+    let Err(CallError::Rpc { name, .. }) = &reply else { return };
+    if matches!(name.as_str(), "board_busy" | "board_offline") { return; }
+    FINDING.with_borrow_mut(|f| f.wish = None);
+    app.global::<Meet>().set_error(tr("The board did not take it. Try again in a minute.", "Доска не приняла. Повторите через минуту.").into());
+}
+
+pub(super) fn set_people(app: &App, people: Vec<Listing>) {
+    FINDING.with_borrow_mut(|f| f.people = people);
+    show(app);
+}
+
+fn show(app: &App) {
+    let (rows, findable) = FINDING.with_borrow(|f| {
+        let rows: Vec<PersonFound> = f.people.iter().map(|row| PersonFound {
+            id: row.id.clone(), name: row.title.clone(),
+            words: Some(&row.description).filter(|words| **words != row.title && !words.is_empty()).unwrap_or(&row.place).clone(),
+            state: if f.wanted.iter().any(|id| *id == row.id.as_str()) { "waiting".into() }
+                else { f.asked.get(row.id.as_str()).map_or_else(Default::default, |state| state.as_str().into()) },
+        }).collect();
+        let state = f.contact.as_ref().map_or("", |(_, state)| state.as_str());
+        let findable = match (f.wish, state) {
+            (Some(true), _) => "working",
+            (Some(false), _) | (None, "leaving") => "leaving",
+            (None, "") => "",
+            (None, _) => "on",
+        };
+        (rows, findable)
+    });
+    let people = app.global::<People>();
+    if !people.get_found().iter().eq(rows.iter().cloned()) { people.set_found(crate::model(rows)); }
+    app.global::<Meet>().set_findable(findable.into());
+}
+
+/// The name is needed once, before anybody sees it.
+fn named(app: &App, purpose: &str) -> bool {
+    if chosen_name(app).is_some() { return true; }
+    FINDING.with_borrow_mut(|f| f.naming = Some(purpose.to_owned()));
+    let meet = app.global::<Meet>();
+    meet.set_error(SharedString::new());
+    meet.set_purpose("name".into());
+    meet.set_view(1);
+    meet.set_open(true);
+    false
+}
+
+/// "Done" under the name: it is kept, and what waited for it goes on.
+pub(super) fn name_given(app: &App, name: &str) {
+    let meet = app.global::<Meet>();
+    let Some(name) = crate::card_name_kept(name).filter(|name| !crate::is_random_card_name(name)) else {
+        return meet.set_error(tr("Choose a name people will know you by.", "Укажите имя, по которому вас узнают.").into());
+    };
+    let settings = app.global::<crate::ui::Settings>();
+    settings.set_card_name(name.into());
+    settings.invoke_save();
+    match FINDING.with_borrow_mut(|f| f.naming.take()).as_deref() {
+        Some("") => { meet.set_view(0); find_me(app, true); }
+        Some(listing) => { meet.set_open(false); add(app, listing); }
+        None => meet.set_view(0),
+    }
+}
+
+fn find_me(app: &App, on: bool) {
+    if on && !named(app, "") { return; }
+    app.global::<Meet>().set_error(SharedString::new());
+    FINDING.with_borrow_mut(|f| { f.wish = Some(on); f.tried_at = 0; });
+    carry_out(app);
+    show(app);
+}
+
+fn add(app: &App, listing: &str) {
+    if hex32(listing).is_none() || !named(app, listing) { return; }
+    FINDING.with_borrow_mut(|f| if f.wanted.len() < 16 && !f.wanted.iter().any(|id| id == listing) { f.wanted.push(listing.to_owned()); });
+    show(app);
+    carry_out(app);
+}
+
+/// The owner's answer to somebody who asked.
+pub(super) fn answer(app: &App, ask: Ask, yes: bool) {
+    if !yes {
+        call(app, "host.board.decline_thread", json!({"id":ask.listing, "thread":ask.thread, "confirmed":true}), not_gone);
+        return;
+    }
+    let name = crate::card_name(app);
+    call(app, "host.board.answer_ask", json!({"id":ask.listing, "thread":ask.thread, "message_id":ask.message, "name":name.as_str()}), |app, reply| {
+        if let Ok(reply) = &reply { added(app, reply); }
+        not_gone(app, reply);
+    });
+}
+
+fn not_gone(app: &App, reply: Result<Value, CallError>) {
+    if reply.is_err() {
+        app.set_wait_note(tr("The board is not connected yet. Try again in a minute.", "Доска ещё не подключилась. Повторите через минуту.").into());
+    }
+}
+
+/// A card is asked about at the top of the window: the board does not tell of it once more.
+pub(super) fn is_asked(event: &Value) -> bool {
+    text(event, "kind") == "contact_card" && FINDING.with_borrow(|f| {
+        let listing = text(event, "listing");
+        f.asked.contains_key(listing) || f.contact.as_ref().is_some_and(|(id, _)| id == listing)
+    })
+}
+
+pub(super) fn wire(app: &App) {
+    let people = app.global::<People>();
+    let weak = app.as_weak();
+    people.on_add(move |listing| { if let Some(app) = weak.upgrade() { add(&app, &listing); } });
+    let weak = app.as_weak();
+    app.global::<Meet>().on_find_me(move |on| { if let Some(app) = weak.upgrade() { find_me(&app, on); } });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_whole_questions_are_read() {
+        let (a, b, c) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        let read = asks(&json!({"asks":[
+            {"id":a, "thread":b, "message":c, "name":"Boris", "again":false},
+            {"id":"short", "thread":b, "message":c, "name":"Boris"},
+            {"id":a, "thread":b, "message":c, "name":""},
+        ]}));
+        assert_eq!(read.len(), 1);
+        assert_eq!(read.first().map(|ask| (ask.name.as_str(), ask.again)), Some(("Boris", false)));
+        assert!(asks(&Value::Null).is_empty(), "a host of an earlier version says nothing");
+    }
+}

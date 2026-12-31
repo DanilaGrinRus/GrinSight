@@ -121,6 +121,7 @@ fn stable_id(id: &str) -> bool {
 
 pub(super) fn reply_arrived(app: &App, event: &Value) {
     let listing = field(event, "listing");
+    if super::find_people::is_asked(event) { return; }
     if stable_id(listing) && matches!(app.get_page(), 1 | 4) {
         app.global::<Marketplace>().set_reply_notice(listing.into());
         let peer = field(event, "from");
@@ -275,6 +276,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     };
     let enabled = flag(&reply, "enabled");
+    let people = reply.clone();
     m.set_board_available(
         reply
             .get("available")
@@ -347,6 +349,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         if state == "accepted" { super::deals::published(app); }
     }
     super::notices::publication(app);
+    super::find_people::apply(app, if enabled { &people } else { &Value::Null });
     if !enabled {
         m.set_reply_notice("".into());
         m.set_feed(model(Vec::new()));

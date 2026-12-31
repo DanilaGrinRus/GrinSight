@@ -706,6 +706,7 @@ mod tests {
         for (phone, width) in [(false, 1280), (true, 360)] {
             let app = App::new()?;
             crate::set_language(&app, "en");
+            app.global::<crate::ui::Settings>().set_detailed(true);
             app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
             app.global::<crate::ui::Device>().set_phone(phone);
             app.set_page(1);
@@ -714,7 +715,8 @@ mod tests {
             wire(&app);
             app.show()?;
             window.set_size(slint::PhysicalSize::new(width, 800));
-            ElementHandle::find_by_element_id(&app, if phone { "PhoneBalance::my-details" } else { "Dashboard::flow-details" }).next().checked()?.invoke_accessible_default_action();
+            if phone { ElementHandle::find_by_element_id(&app, "PhoneBalance::my-details").next().checked()?.invoke_accessible_default_action(); }
+            else { assert!(crate::package01_tests::turn_card(&app)); }
             slint::platform::update_timers_and_animations();
             let action = ElementHandle::find_by_accessible_label(&app, "GlauxMail")
                 .find(|e| e.accessible_role() == Some(AccessibleRole::Button)).checked()?;

@@ -18,6 +18,7 @@ fly-ui-part-bearhead = { path = "../part-bearhead" }
 fly-ui-part-bearpeers = { path = "../part-bearpeers" }
 fly-ui-part-bearrelays = { path = "../part-bearrelays" }
 fly-ui-part-chatbox = { path = "../part-chatbox" }
+fly-ui-part-commandrow = { path = "../part-commandrow" }
 fly-ui-part-gszkrpanel = { path = "../part-gszkrpanel" }
 fly-ui-part-linkcard = { path = "../part-linkcard" }
 fly-ui-part-mailentry = { path = "../part-mailentry" }

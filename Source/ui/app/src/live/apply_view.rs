@@ -114,6 +114,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let now = waiting::show(app, f, &view, waits);
         people::show_list(app, f, &mut view, payments, now)
     });
+    super::sheets::read_amounts(app);
     super::till::show(app, &view);
     super::miner::show(app, &view);
     super::deals::show(app, &view);

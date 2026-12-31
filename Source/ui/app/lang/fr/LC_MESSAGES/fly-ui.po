@@ -13077,3 +13077,117 @@ msgstr "Enregistrer seulement"
 
 msgid "Decline this payment?"
 msgstr "Refuser ce paiement ?"
+
+msgid "Add a person"
+msgstr "Ajouter une personne"
+
+msgid "Send my link"
+msgstr "Envoyer mon lien"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "Il suffit que l’un ouvre le lien de l’autre : vous apparaissez chacun dans la liste de l’autre."
+
+msgid "Or paste the link they sent you"
+msgstr "Ou collez le lien reçu"
+
+msgid "Find new people on the board"
+msgstr "Trouver de nouvelles personnes sur le tableau"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "C’est une adresse de portefeuille, pas une personne. Pour la payer, appuyez sur « Envoyer » sur l’écran principal."
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "Ce n’est pas un lien vers une personne. Demandez le lien de « Ajouter une personne » dans son portefeuille."
+
+msgid "sent you {} GRIN"
+msgstr "vous a envoyé {} GRIN"
+
+msgid "Decline?"
+msgstr "Refuser ?"
+
+msgid "wants to write to you"
+msgstr "souhaite vous écrire"
+
+msgid "Later: keep it under the bell"
+msgstr "Plus tard : ranger sous la cloche"
+
+msgid "{} more"
+msgstr "{} de plus"
+
+msgid "People who want to be found"
+msgstr "Personnes qui souhaitent être trouvées"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "Personne ne vérifie qui se cache derrière un nom. Parlez d’abord, payez ensuite."
+
+msgid "Choose a person on the left to write or pay."
+msgstr "Choisissez une personne à gauche pour lui écrire ou la payer."
+
+msgid "Let people find you"
+msgstr "Pour qu’on puisse vous trouver"
+
+msgid "Copy, import, blocked"
+msgstr "Copie, importation, bloqués"
+
+msgid "Groups, copy, blocked"
+msgstr "Groupes, copie, bloqués"
+
+msgid "Save a copy of the wallet"
+msgstr "Enregistrer une copie du portefeuille"
+
+msgid "Show everything"
+msgstr "Tout afficher"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "Connexion, filtres, pièces et autres détails"
+
+msgid "People can find me by name"
+msgstr "On peut me trouver par mon nom"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "On saisit « {} », on appuie sur « Ajouter » et vous acceptez. Ce nom est visible de tous."
+
+msgid "Putting your name on the board…"
+msgstr "Publication de votre nom sur le tableau…"
+
+msgid "Taking your name off the board…"
+msgstr "Retrait de votre nom du tableau…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "Aucun lien n’est alors nécessaire : on saisit votre nom, on appuie sur « Ajouter » et vous acceptez."
+
+msgid "Asked: waiting for their answer"
+msgstr "Demande envoyée : en attente de réponse"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "La demande partira dès que le tableau sera connecté"
+
+msgid "Your question may not have gone"
+msgstr "La demande n’est peut-être pas partie"
+
+msgid "Ask again"
+msgstr "Redemander"
+
+msgid "In your list"
+msgstr "Dans votre liste"
+
+msgid "Find a person"
+msgstr "Trouver une personne"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "« Ajouter » lui envoie votre contact, en privé. Personne ne vérifie qui se cache derrière un nom : parlez d’abord, payez ensuite."
+
+msgid "found you by name and wants to add you"
+msgstr "vous a trouvé par votre nom et souhaite vous ajouter"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "est dans votre liste, mais votre contact ne lui est peut-être pas parvenu"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "Le tableau ne l’a pas accepté. Réessayez dans une minute."
+
+msgid "Choose a name people will know you by."
+msgstr "Choisissez un nom sous lequel on vous reconnaîtra."
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "Le tableau n’est pas encore connecté. Réessayez dans une minute."

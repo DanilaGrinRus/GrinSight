@@ -13077,3 +13077,117 @@ msgstr "仅保存"
 
 msgid "Decline this payment?"
 msgstr "拒绝这笔付款吗？"
+
+msgid "Add a person"
+msgstr "添加联系人"
+
+msgid "Send my link"
+msgstr "发送我的链接"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "只要一方打开对方的链接就够了：你们会出现在彼此的列表中。"
+
+msgid "Or paste the link they sent you"
+msgstr "或粘贴对方发来的链接"
+
+msgid "Find new people on the board"
+msgstr "在公告板上找新朋友"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "这是钱包地址，不是联系人。要付款，请在主屏幕按“发送”。"
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "这不是联系人链接。请对方从其钱包的“添加联系人”中发送链接。"
+
+msgid "sent you {} GRIN"
+msgstr "给您发来 {} GRIN"
+
+msgid "Decline?"
+msgstr "确定拒绝？"
+
+msgid "wants to write to you"
+msgstr "想给您发消息"
+
+msgid "Later: keep it under the bell"
+msgstr "稍后：收进铃铛"
+
+msgid "{} more"
+msgstr "还有 {} 项"
+
+msgid "People who want to be found"
+msgstr "希望被找到的人"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "没有人核实名字背后是谁。先交谈，再付款。"
+
+msgid "Choose a person on the left to write or pay."
+msgstr "在左侧选择联系人即可写信或付款。"
+
+msgid "Let people find you"
+msgstr "让别人能找到您"
+
+msgid "Copy, import, blocked"
+msgstr "副本、导入、已屏蔽"
+
+msgid "Groups, copy, blocked"
+msgstr "群组、副本、已屏蔽"
+
+msgid "Save a copy of the wallet"
+msgstr "保存钱包副本"
+
+msgid "Show everything"
+msgstr "显示全部"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "连接、筛选、币和其他详细信息"
+
+msgid "People can find me by name"
+msgstr "别人可以按名字找到我"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "对方输入“{}”并按“添加”，由您接受。所有人都能看到这个名字。"
+
+msgid "Putting your name on the board…"
+msgstr "正在把您的名字发布到公告板…"
+
+msgid "Taking your name off the board…"
+msgstr "正在从公告板撤下您的名字…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "这样就不需要链接：对方输入您的名字并按“添加”，由您接受。"
+
+msgid "Asked: waiting for their answer"
+msgstr "已发送请求：等待对方回复"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "公告板连接后立即发送"
+
+msgid "Your question may not have gone"
+msgstr "请求可能没有送达"
+
+msgid "Ask again"
+msgstr "再次发送"
+
+msgid "In your list"
+msgstr "已在列表中"
+
+msgid "Find a person"
+msgstr "查找联系人"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "“添加”会把您的联系方式私下发给对方。没有人核实名字背后是谁：先交谈，再付款。"
+
+msgid "found you by name and wants to add you"
+msgstr "按名字找到了您，想添加您"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "已在您的列表中，但您的联系方式可能没有送达"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "公告板没有接受。请一分钟后重试。"
+
+msgid "Choose a name people will know you by."
+msgstr "请填写别人能认出您的名字。"
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "公告板尚未连接。请一分钟后重试。"

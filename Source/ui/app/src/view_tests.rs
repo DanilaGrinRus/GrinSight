@@ -203,15 +203,19 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
         app.set_waiting(crate::model(Vec::new()));
         app.set_verified_good(false);
         crate::keys_tests::draw(&window);
-        assert!(shows("Nothing waits for you.") && !shows("Waiting for you"), "{width}: one line");
         assert!(!shows("in reserve"), "{width}: the reserve waits behind the amount");
-        let still = (place("Send")?, place("Receive")?);
         app.set_waiting(crate::model(vec![crate::ui::Waiting {
             who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
         }]));
         crate::keys_tests::draw(&window);
-        assert!(shows("Waiting for you") && shows("has sent you a payment"));
-        assert_eq!((place("Send")?, place("Receive")?), still, "{width}: a decision moved the buttons");
+        assert!(shows("has sent you a payment"));
+        // the page has moved: nothing can be pressed until the eye catches up
+        let moving = || ElementHandle::find_by_element_id(&app, "Dashboard::moving").next().is_some();
+        assert!(moving(), "{width}");
+        let still = (place("Send")?, place("Receive")?);
+        crate::package01_tests::let_it_settle();
+        crate::keys_tests::draw(&window);
+        assert!(!moving(), "{width}");
         for good in [true, false, true] {
             app.set_verified_good(good);
             crate::keys_tests::draw(&window);
@@ -525,7 +529,6 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
     app.show()?;
     let settings = app.global::<Settings>();
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
-    let cards = || ElementHandle::find_by_element_type_name(&app, "WaitingCard").filter(|card| card.size().width > 1.).collect::<Vec<_>>();
     let handle = || by_id("Dashboard::side-handle").ok_or("no handle");
     for width in [780u32, 1000, 1280, 1920] {
         window.set_size(slint::PhysicalSize::new(width, 900));
@@ -537,9 +540,9 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
             assert!(folded.absolute_position().x + folded.size().width <= width as f32, "{width}");
             let pane = by_id("Dashboard::people-scroll");
             assert!(pane.is_none_or(|pane| pane.size().width < 1.), "{width}: folded");
-            let card = cards().into_iter().find(|card| card.absolute_position().x + card.size().width <= width as f32).ok_or("what waits is out of sight")?;
-            assert!(card.absolute_position().x + card.size().width <= folded.absolute_position().x + 0.5, "{width}: under the handle");
-            assert!(card.absolute_position().y + card.size().height < 900., "{width}");
+            let asked = by_id("DecisionBar::decision-who").filter(|who| who.size().height > 1. && who.accessible_label().as_deref() == Some("Anna"));
+            assert_eq!(asked.is_some(), waiting, "{width}");
+            assert!(asked.is_none_or(|who| who.absolute_position().y < 130.), "{width}: at the top");
             folded.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert!(settings.get_side_open() && std::fs::read_to_string(&path)?.lines().any(|line| line == "side=open"), "{width}: kept");
@@ -548,13 +551,6 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
             crate::keys_tests::draw(&window);
             assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
         }
-        // the contact card needs the right part, and gives it back
-        by_id("Dashboard::flow-details").ok_or("no card button")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: the contact card");
-        handle()?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert_eq!(handle()?.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
         settings.set_detailed(true);
         crate::keys_tests::draw(&window);
         assert!(handle().is_err() && by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: detailed");
@@ -1076,13 +1072,6 @@ fn the_bear_is_seen_in_a_window_of_any_size() -> Result<(), Box<dyn std::error::
             if !inside("SyncScene::idle-bear", None) { missing.push(format!("{width} {amount}: the bear")); }
             scene.set_frozen_act(1);
             run();
-            // the scene in the line above lies on none of its neighbours
-            if let (Some(scene), Some(card)) = (find("SyncScene::picture"), find("Dashboard::flow-details")) {
-                let (at, to, size) = (scene.absolute_position(), card.absolute_position(), card.size());
-                if at.x < to.x + size.width && at.x + 56. > to.x && at.y < to.y + size.height && at.y + 36. > to.y {
-                    missing.push(format!("{width} {amount}: the scene lies on the button"));
-                }
-            }
             // half of its size is the least a scene is drawn at
             if !inside("SyncScene::picture", Some(56.)) { missing.push(format!("{width} {amount}: the scene")); }
         }
@@ -1237,5 +1226,105 @@ fn icons_of_windows_are_never_drawn() -> Result<(), Box<dyn std::error::Error>> 
         }
     }
     assert_eq!(windows, 4, "every window has its icon");
+    Ok(())
+}
+
+/// A name typed in "People", one press, and nothing to write by hand.
+#[test]
+fn a_person_is_found_by_name_and_added_with_one_press() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_person_is_found_by_name_and_added_with_one_press");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    crate::people_filter::wire(&app);
+    app.global::<Settings>().set_detailed(false);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    let people = app.global::<crate::ui::People>();
+    let person = |id: &str, name: &str, state: &str| crate::ui::PersonFound { id: id.into(), name: name.into(), words: "hello".into(), state: state.into() };
+    people.set_found(crate::model(vec![person("1", "Boris", ""), person("2", "Vera", "asked")]));
+    let pressed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = pressed.clone();
+    people.on_add(move |id| seen.borrow_mut().push(id.to_string()));
+    let there = |name: &str| ElementHandle::find_by_accessible_label(&app, name).next().is_some();
+    for width in [360u32, 1280] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        people.set_open(true);
+        crate::keys_tests::draw(&window);
+        assert!(there("Boris") && there("Vera"), "{width}");
+        crate::package01_tests::button(&app, "Add: Boris")?.invoke_accessible_default_action();
+        assert!(!there("Add: Vera"), "{width}: a person is not asked twice");
+        people.set_open(false);
+        crate::keys_tests::draw(&window);
+    }
+    assert_eq!(*pressed.borrow(), ["1", "1"]);
+    let query = |name: &str| people.get_found().iter().filter(|p| people.invoke_matches(p.clone(), name.into())).count();
+    assert_eq!((query(""), query(" bor"), query("VERA"), query("nobody")), (2, 1, 1, 0));
+    // being found is one switch in the window that adds a person
+    let meet = app.global::<crate::ui::Meet>();
+    let word = std::rc::Rc::new(std::cell::Cell::new(None));
+    let heard = word.clone();
+    meet.on_find_me(move |on| heard.set(Some(on)));
+    meet.invoke_show();
+    crate::keys_tests::draw(&window);
+    let switch = |app: &App| ElementHandle::find_by_accessible_label(app, "People can find me by name").next();
+    switch(&app).ok_or("no switch")?.invoke_accessible_default_action();
+    assert_eq!(word.get(), Some(true));
+    meet.set_findable("on".into());
+    crate::keys_tests::draw(&window);
+    let on = switch(&app).ok_or("no switch")?;
+    assert_eq!(on.accessible_checked(), Some(true));
+    on.invoke_accessible_default_action();
+    assert_eq!(word.get(), Some(false));
+    Ok(())
+}
+
+/// Every sign of the main page has one place, and "Find" makes the line come and go.
+#[test]
+fn commands_are_words_and_the_search_opens_by_a_press() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::commands_are_words_and_the_search_opens_by_a_press");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let commands = app.global::<crate::ui::Commands>();
+    let taken = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = taken.clone();
+    commands.on_pasted(move |_| count.set(count.get() + 1));
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let line = |width: u32| by_id(if width < 760 { "Dashboard::phone-command" } else { "Dashboard::flow-command" }).map_or(0., |line| line.size().height);
+    let mut pasted = 0;
+    for (width, detailed) in [(360u32, false), (360, true), (900, false), (900, true), (1280, true)] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        app.global::<Settings>().set_detailed(detailed);
+        crate::keys_tests::draw(&window);
+        assert!(line(width) < 1., "{width}");
+        for name in ["CommandRow::command-paste", "CommandRow::command-find"] {
+            let at = by_id(name).ok_or(name)?;
+            assert!(at.absolute_position().x >= 0. && at.absolute_position().x + at.size().width <= width as f32, "{name} {width}");
+        }
+        by_id("CommandRow::command-paste").ok_or("paste")?.invoke_accessible_default_action();
+        pasted += 1;
+        assert_eq!(taken.get(), pasted, "{width}");
+        by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(commands.get_open() && line(width) >= 40., "{width}");
+        by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(!commands.get_open() && line(width) < 1., "{width}");
+        if width >= 760 {
+            by_id("FlowRail::rail-more").ok_or("more")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            for name in ["Network center", "Problems", "Hide personal data", "Help"] { crate::package01_tests::button(&app, name)?; }
+            crate::package01_tests::button(&app, "Close")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+        }
+    }
     Ok(())
 }

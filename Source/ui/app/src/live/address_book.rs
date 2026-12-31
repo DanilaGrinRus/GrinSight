@@ -45,6 +45,7 @@ fn show_board_state(app: &App, w: &AddressBookWindow) {
 pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
     READ.with(|read| *read.borrow_mut() = people);
     refresh(app);
+    super::find_people::set_people(app, found_people(app).into_iter().filter(|row| !row.own).collect());
 }
 
 pub(super) fn hide_author(app: &App, author: &str) {
@@ -83,6 +84,13 @@ fn only_namesakes_show_the_beginning_of_the_key() {
 /// The people of the board (published contacts), and its state:
 /// those the window read, then those of the board's feed, each once.
 fn show_people(app: &App, w: &AddressBookWindow) {
+    let people = found_people(app);
+    w.set_own_published(people.iter().any(|row| row.own));
+    w.set_people(std::rc::Rc::new(slint::VecModel::from(people)).into());
+    show_board_state(app, w);
+}
+
+fn found_people(app: &App) -> Vec<crate::ui::Listing> {
     let m = app.global::<Marketplace>();
     let mut people: Vec<crate::ui::Listing> = READ.with(|read| read.borrow().clone());
     for row in m.get_feed().iter().filter(|row| !row.external && row.category == "people") {
@@ -98,9 +106,7 @@ fn show_people(app: &App, w: &AddressBookWindow) {
     tell_namesakes_apart(&mut people);
     // the own contact first: it says the publication stands
     people.sort_by_key(|row| !row.own);
-    w.set_own_published(people.iter().any(|row| row.own));
-    w.set_people(std::rc::Rc::new(slint::VecModel::from(people)).into());
-    show_board_state(app, w);
+    people
 }
 
 // Store the NIP-05 handle only in the existing encrypted contact name.
@@ -235,7 +241,7 @@ fn begin_add(key: &str) -> bool {
 }
 
 /// The main window's board, in its own window, at the people.
-fn open_board(app: &App, people: bool) {
+pub(super) fn open_board(app: &App, people: bool) {
     // The native modules window is attached to the dashboard.
     if app.get_page() != 1 { app.set_page(1); }
     let m = app.global::<Marketplace>();

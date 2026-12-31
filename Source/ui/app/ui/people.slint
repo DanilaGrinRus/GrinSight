@@ -12,6 +12,8 @@ import { Meet, NewcomerCard, Trust, TrustChip } from "meet.slint";
 import { NoticeFeed } from "notice-popups.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
+// somebody on the board who wants to be found; state: "" not asked, "waiting", "asked", "unsent", "added"
+export struct PersonFound { id: string, name: string, words: string, state: string }
 export struct PeopleFilter { counts: [int], contacts: [bool], groups: [bool] }
 export global People {
     pure callback filter-list([Contact], [ContactEndpoint], [GroupRow], int, bool, string, int) -> PeopleFilter;
@@ -22,7 +24,14 @@ export global People {
     // something of the page stands over its list: Back closes that first
     in-out property <bool> inside;
     in-out property <int> back-ask;
+    // people of the board who want to be found, shown where no conversation is open
+    in-out property <[PersonFound]> found;
+    callback look();
+    callback add(string);
+    pure callback matches(PersonFound, string) -> bool;
+    pure callback any-found([PersonFound], string) -> bool;
     changed open => {
+        if root.open { root.look(); }
         if !root.open { root.reading = false; root.creating = false; root.inside = false; }
     }
 }
@@ -228,6 +237,37 @@ component BookPart inherits PersonRow {
     accessible-expanded: root.opened;
 }
 
+// One of the board: "Add" gives them the owner's contact, and they answer once.
+component FoundRow inherits Rectangle {
+    in property <PersonFound> who;
+    in property <bool> show: true;
+    visible: self.show;
+    clip: true;
+    height: root.show ? max(56px, line.preferred-height) : 0px;
+    line := HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; padding-top: 6px; padding-bottom: 6px; spacing: 10px;
+        VerticalLayout { alignment: center; Icon { sign: Icons.person; tint: Theme.accent; size: 19px; } }
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+            found-name := Text { text: root.who.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; accessible-role: text; accessible-label: self.text; }
+            if root.who.words != "" || root.who.state != "": Muted {
+                text: root.who.state == "asked" ? @tr("Asked: waiting for their answer") : root.who.state == "waiting" ? @tr("Will be asked as soon as the board connects")
+                    : root.who.state == "unsent" ? @tr("Your question may not have gone") : root.who.words;
+                font-size: 13px; overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.show && (root.who.state == "" || root.who.state == "unsent"): found-add := Btn {
+                size: S; kind: tonal; text: root.who.state == "unsent" ? @tr("Ask again") : @tr("Add");
+                accessible-label: self.text + ": " + root.who.name;
+                clicked => { People.add(root.who.id); }
+            }
+            if root.who.state == "added": Muted { text: @tr("In your list"); font-size: 13px; }
+        }
+    }
+}
+
 component MailEntry inherits PersonRow {
     label: "GlauxMail"; sign: "M 3 5 H 21 V 19 H 3 Z M 3 5 L 12 13 L 21 5"; suffix: "›";
     warning: Glaux.enabled && (Glaux.problem != "" || (Glaux.route != "direct" && Glaux.i2p-failed));
@@ -263,6 +303,8 @@ export component PeoplePage inherits Rectangle {
     callback remove(int);
     private property <string> first;
     private property <string> group-name;
+    // room for the decision that stands at the top of the page
+    in property <length> top-space;
     background: Theme.backdrop;
     clip: true;
     private property <bool> compact: root.width < 760px;
@@ -272,7 +314,7 @@ export component PeoplePage inherits Rectangle {
     private property <bool> filters;
     private property <length> search-bottom;
     private property <PeopleFilter> shown: People.filter-list(root.contacts, ContactRoutes.rows, Groups.list,
-        ContactRoutes.size(root.contacts.length), root.tab == 0, root.query, root.filter);
+        ContactRoutes.size(root.contacts.length), root.tab == 0 && Settings.detailed, root.query, root.filter);
     pure function count(i: int) -> int { return i < root.shown.counts.length ? root.shown.counts[i] : 0; }
     pure function filter-title(i: int) -> string {
         return i == 0 ? @tr("All") : i == 1 ? @tr("Verified contacts") : i == 2 ? @tr("Groups") : @tr("Hidden");
@@ -345,6 +387,7 @@ export component PeoplePage inherits Rectangle {
         root.detail = false; root.selected = -1; root.token = ""; root.adding = false;
         root.filters = false; root.full-address = false; root.menu-open = false; root.picking = false;
         if root.creating && !Groups.busy { Groups.back(); Groups.open = false; People.creating = false; }
+        if !Settings.detailed { People.tab = 0; }
     }
     function write(i: int) {
         People.tab = 0;
@@ -354,6 +397,9 @@ export component PeoplePage inherits Rectangle {
     function book(action: int) {
         ContactRoutes.book-action = action;
         root.open(114);
+    }
+    function show-person(i: int) {
+        People.tab = 1; root.selected = i; root.selected-key = ContactRoutes.rows[i].key; root.detail = true;
     }
     function board() {
         Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false);
@@ -365,22 +411,25 @@ export component PeoplePage inherits Rectangle {
     // empty place may reach its payments and buttons.
     TouchArea { scroll-event(event) => { accept } }
     HorizontalLayout {
+        padding-top: root.top-space;
         if !root.compact || (!root.detail && !root.creating): VerticalLayout {
             width: root.compact ? root.width : min(430px, root.width * 0.4);
             padding: 12px; spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
                 Heading { text: @tr("People"); vertical-alignment: center; horizontal-stretch: 1; }
-                people-book := IconBtn {
+                if Settings.detailed: people-book := IconBtn {
                     sign: Icons.address-book; says: @tr("Address book");
                     clicked => { root.back(); People.tab = 1; root.detail = true; }
                 }
-                if root.compact: people-add := IconBtn {
+                if root.compact && Settings.detailed: people-add := IconBtn {
                     sign: Icons.plus; says: @tr("Add contact"); ink: Theme.accent;
                     clicked => { root.adding = !root.adding; }
                 }
             }
-            HorizontalLayout {
+            // the one thing a newcomer comes here for
+            if !Settings.detailed: add-person := Btn { kind: primary; leading-icon: Icons.plus; text: @tr("Add a person"); clicked => { root.open(6); } }
+            if Settings.detailed: HorizontalLayout {
                 spacing: 4px;
                 for title[i] in [@tr("Conversations"), root.compact ? @tr("Contact list") : @tr("All contacts"), @tr("Requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "")]: Btn {
                     text: title; size: S; kind: root.tab == i ? primary : outline; cell: false; elide-label: true; inset: 4px;
@@ -388,7 +437,7 @@ export component PeoplePage inherits Rectangle {
                     clicked => { root.back(); People.tab = i; }
                 }
             }
-            if !root.compact && Glaux.available: MailEntry {}
+            if !root.compact && Glaux.available && (Settings.detailed || Glaux.enabled): MailEntry {}
             if root.tab != 2: search := Rectangle {
                 init => { root.search-bottom = self.y + self.height + 4px; }
                 changed y => { root.search-bottom = self.y + self.height + 4px; }
@@ -399,8 +448,8 @@ export component PeoplePage inherits Rectangle {
                         alignment: center;
                         Icon { sign: "M 17 10 A 7 7 0 1 1 3 10 A 7 7 0 1 1 17 10 M 15 15 L 21 21"; tint: Theme.muted; size: 18px; }
                     }
-                    Field { seamless: true; input-fill: transparent; hint: @tr("Name, key or address"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; }
-                    people-filters := IconBtn {
+                    Field { seamless: true; input-fill: transparent; hint: Settings.detailed ? @tr("Name, key or address") : @tr("Find a person"); text <=> root.query; horizontal-stretch: 1; min-width: 0px; }
+                    if Settings.detailed: people-filters := IconBtn {
                         border-color: transparent; paint: self.highlighted ? Theme.soft : transparent; sign: Icons.sliders; says: @tr("Filters"); ink: root.filter == 0 ? Theme.text : Theme.accent;
                         clicked => { root.filters = !root.filters; }
                     }
@@ -426,7 +475,7 @@ export component PeoplePage inherits Rectangle {
                         padding: 12px;
                         spacing: 10px;
                         Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; }
-                        if Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
+                        if Settings.detailed && Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
                     }
                     if root.tab != 2 && Meet.newcomers.length > 0: VerticalLayout {
                         padding-bottom: 8px; spacing: 6px;
@@ -453,11 +502,26 @@ export component PeoplePage inherits Rectangle {
                             chosen: root.tab == 1 ? root.valid && root.selected == i : root.talking && (root.current == i || root.current == ContactRoutes.peer(i));
                             pick => {
                                 if !root.creating && i < ContactRoutes.rows.length {
-                                    if root.tab == 0 { root.write(ContactRoutes.preferred(i)); }
+                                    // one with an address alone has no conversation: their page opens
+                                    if root.tab == 0 && (Settings.detailed || ContactRoutes.chat(ContactRoutes.preferred(i))) { root.write(ContactRoutes.preferred(i)); }
+                                    else if root.tab == 0 { root.show-person(i); }
                                     else { root.selected = i; root.selected-key = ContactRoutes.rows[i].key; root.detail = true; }
                                 }
                             }
                         }
+                    }
+                    // those who want to be found: beside the list on a wide screen, unless a name is typed
+                    if !Settings.detailed && root.tab == 0 && (root.compact || root.query != "") && People.any-found(People.found, root.query): VerticalLayout {
+                        padding-top: 10px; spacing: 6px;
+                        Heading { text: @tr("People who want to be found"); font-size: 15px; }
+                        VerticalLayout {
+                            for p in People.found: FoundRow { who: p; show: People.matches(p, root.query); }
+                        }
+                        Muted { text: @tr("“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."); wrap: word-wrap; font-size: 13px; }
+                    }
+                    if root.compact && !Settings.detailed && root.tab == 0: PersonRow {
+                        sign: Icons.more; label: @tr("Groups, copy, blocked"); suffix: "›";
+                        pick => { People.tab = 1; root.detail = true; }
                     }
                     if root.tab == 2: VerticalLayout {
                         Heading { text: @tr("Incoming"); }
@@ -474,26 +538,26 @@ export component PeoplePage inherits Rectangle {
                 }
             }
             if root.tab == 2: Btn { text: @tr("Who can contact me first"); clicked => { ChatRequests.show(false); } }
-            if !root.compact && root.tab != 2: HorizontalLayout {
+            if !root.compact && root.tab != 2 && Settings.detailed: HorizontalLayout {
                 spacing: 6px;
                 Btn { text: @tr("New group"); elide-label: true; enabled: !root.creating;
                     clicked => { root.new-group(); } }
                 Btn { text: @tr("Add contact"); elide-label: true; kind: primary; cell: false; clicked => { root.open(6); } }
             }
-            if root.compact && Glaux.available: MailEntry {}
+            if root.compact && Glaux.available && (Settings.detailed || Glaux.enabled): MailEntry {}
         }
         if !root.compact: Rectangle { width: 1px; background: Theme.line; }
         if !root.compact || root.detail || root.creating: VerticalLayout {
             horizontal-stretch: 1; min-width: 0px; spacing: 8px; padding: 12px;
             if root.compact && !root.creating && !(root.tab == 1 && root.valid): book-back := Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
-            if !root.creating && root.tab == 0 && !root.talking: Muted { text: @tr("Choose a contact"); }
+            if !root.creating && root.tab == 0 && !root.talking && Settings.detailed: Muted { text: @tr("Choose a contact"); }
             if root.talking: VerticalLayout {
                 spacing: 6px;
                 HorizontalLayout {
                     spacing: 6px;
                     Text { text: root.chat-name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-                    Btn { text: @tr("Send GRIN"); kind: outline; size: S; clicked => { root.pay(root.current); } }
-                    if !root.compact: Btn { size: S; text: "↗"; accessible-label: @tr("Open in a separate window"); clicked => { root.apart(root.current); } }
+                    chat-pay := Btn { text: @tr("Send GRIN"); kind: primary; cell: false; size: S; leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.current); } }
+                    if !root.compact && Settings.detailed: Btn { size: S; text: "↗"; accessible-label: @tr("Open in a separate window"); clicked => { root.apart(root.current); } }
                     Btn { size: S; text: "…"; accessible-label: @tr("More"); clicked => { root.menu(root.current); } }
                 }
                 if root.chat-note != "": Muted { text: root.chat-note; overflow: elide; }
@@ -549,6 +613,20 @@ export component PeoplePage inherits Rectangle {
                             Btn { text: @tr("Cancel"); enabled: !Groups.busy; clicked => { root.back(); } }
                             Btn { text: @tr("Send"); kind: primary; enabled: !Groups.busy && Groups.picked >= 2 && root.first != "";
                                 clicked => { Groups.create(root.group-name, root.first); } }
+                        }
+                    }
+                    // the address book stands here, not in a window over everything
+                    if !root.creating && root.tab == 0 && !Settings.detailed: VerticalLayout {
+                        spacing: 10px;
+                        if People.found.length > 0: Heading { text: @tr("People who want to be found"); }
+                        if People.found.length > 0: BookGroup {
+                            for p in People.found: FoundRow { who: p; }
+                        }
+                        if People.found.length > 0: Muted { text: @tr("“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."); wrap: word-wrap; }
+                        if People.found.length == 0: Muted { text: @tr("Choose a person on the left to write or pay."); wrap: word-wrap; }
+                        BookGroup {
+                            BookRow { sign: Icons.relay; label: @tr("New group"); pick => { root.new-group(); } }
+                            book-all := BookRow { sign: Icons.more; label: @tr("Copy, import, blocked"); pick => { People.tab = 1; root.detail = true; } }
                         }
                     }
                     if !root.creating && root.tab == 1 && !root.valid: VerticalLayout {

@@ -13077,3 +13077,117 @@ msgstr "Nur speichern"
 
 msgid "Decline this payment?"
 msgstr "Diese Zahlung ablehnen?"
+
+msgid "Add a person"
+msgstr "Person hinzufügen"
+
+msgid "Send my link"
+msgstr "Meinen Link senden"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "Es genügt, wenn einer den Link des anderen öffnet: Dann stehen Sie beide in der Liste des anderen."
+
+msgid "Or paste the link they sent you"
+msgstr "Oder den erhaltenen Link einfügen"
+
+msgid "Find new people on the board"
+msgstr "Neue Leute am Brett finden"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "Das ist eine Wallet-Adresse, keine Person. Zum Bezahlen drücken Sie auf dem Hauptbildschirm „Senden“."
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "Das ist kein Link zu einer Person. Bitten Sie um den Link aus „Person hinzufügen“ in deren Wallet."
+
+msgid "sent you {} GRIN"
+msgstr "hat Ihnen {} GRIN gesendet"
+
+msgid "Decline?"
+msgstr "Wirklich ablehnen?"
+
+msgid "wants to write to you"
+msgstr "möchte Ihnen schreiben"
+
+msgid "Later: keep it under the bell"
+msgstr "Später: unter die Glocke legen"
+
+msgid "{} more"
+msgstr "{} weitere"
+
+msgid "People who want to be found"
+msgstr "Leute, die gefunden werden möchten"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "Niemand prüft, wer hinter einem Namen steht. Erst reden, dann zahlen."
+
+msgid "Choose a person on the left to write or pay."
+msgstr "Wählen Sie links eine Person, um zu schreiben oder zu zahlen."
+
+msgid "Let people find you"
+msgstr "Damit man Sie findet"
+
+msgid "Copy, import, blocked"
+msgstr "Kopie, Import, Blockierte"
+
+msgid "Groups, copy, blocked"
+msgstr "Gruppen, Kopie, Blockierte"
+
+msgid "Save a copy of the wallet"
+msgstr "Kopie der Wallet speichern"
+
+msgid "Show everything"
+msgstr "Alles anzeigen"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "Verbindung, Filter, Münzen und weitere Details"
+
+msgid "People can find me by name"
+msgstr "Man findet mich über den Namen"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "Man gibt „{}“ ein, drückt „Hinzufügen“, und Sie nehmen an. Diesen Namen sehen alle."
+
+msgid "Putting your name on the board…"
+msgstr "Ihr Name wird am Brett veröffentlicht …"
+
+msgid "Taking your name off the board…"
+msgstr "Ihr Name wird vom Brett genommen …"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "Dann braucht es keinen Link: Man gibt Ihren Namen ein, drückt „Hinzufügen“, und Sie nehmen an."
+
+msgid "Asked: waiting for their answer"
+msgstr "Angefragt: Antwort steht aus"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "Wird angefragt, sobald das Brett verbunden ist"
+
+msgid "Your question may not have gone"
+msgstr "Die Anfrage ist vielleicht nicht angekommen"
+
+msgid "Ask again"
+msgstr "Erneut anfragen"
+
+msgid "In your list"
+msgstr "In Ihrer Liste"
+
+msgid "Find a person"
+msgstr "Person suchen"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "„Hinzufügen“ schickt der Person Ihren Kontakt, vertraulich. Niemand prüft, wer hinter einem Namen steht: erst reden, dann zahlen."
+
+msgid "found you by name and wants to add you"
+msgstr "hat Sie über den Namen gefunden und möchte Sie hinzufügen"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "ist in Ihrer Liste, aber Ihr Kontakt ist vielleicht nicht angekommen"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "Das Brett hat es nicht angenommen. Versuchen Sie es in einer Minute erneut."
+
+msgid "Choose a name people will know you by."
+msgstr "Wählen Sie einen Namen, unter dem man Sie erkennt."
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "Das Brett ist noch nicht verbunden. Versuchen Sie es in einer Minute erneut."

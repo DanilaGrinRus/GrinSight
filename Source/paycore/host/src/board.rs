@@ -469,6 +469,9 @@ pub(super) struct Service {
     queued: Option<(Job, Request)>,
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
+    /// The question being answered: the listing, the person, their card. Not
+    /// kept: after a start the question is simply asked again.
+    answering: Option<(String, String, String)>,
     feed: [Vec<Listing>; 2],
     feeds: feed::Feeds,
     feed_read: [Option<bool>; 2],
@@ -761,7 +764,7 @@ impl Service {
             witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
-            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
+            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None, answering: None,
             feed: [Vec::new(), Vec::new()], feeds, feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time, inbox_empty: 0,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
@@ -980,7 +983,7 @@ impl Service {
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "feed_saved_at": self.feeds.read_at(self.selected_scope),
-            "unseen": self.saved.unseen(),
+            "unseen": self.saved.unseen(), "people": self.people(),
             "diag": {
                 "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
                 "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
@@ -1743,6 +1746,7 @@ impl Service {
             }
             "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
+            "answer_ask" if self.enabled() => self.answer_ask(bridge, &params),
             "accept_card" | "accept_glaux" | "done" if self.enabled() => self.review(bridge, method, &params),
             "hide" if self.enabled() => self.hide(&params),
             "hidden" => Ok(self.hidden_page(page_offset(&params))),
@@ -1998,7 +2002,10 @@ impl Service {
                 }
                 let logged = Chat { id:event_id.clone(),kind:message.kind,text:message.text,incoming:false,
                     created_at:now(),delivery:Some(Delivery::Unknown),retry_envelope:Some(envelope.clone()),reviewed:false,accepted:false,unseen:false };
+                let card = message.kind == MessageKind::ContactCard;
                 if self.append(&id, &thread, logged).is_ok() {
+                    // not saved: the question stays, and is answered again
+                    if card { let _ = self.card_back_goes(&id, &thread); }
                     self.deliver(id, thread, event_id, envelope, ticket, direct_confirmed);
                 } else { self.finish("refused"); }
             }
@@ -2028,6 +2035,7 @@ impl Service {
                     self.pending_done.push_back(outer_id);
                     return None;
                 }
+                let kind = message.kind;
                 let stored = self.append(&listing, &sender, Chat {
                     id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,retry_envelope:None,reviewed:false,accepted:false,unseen:true,
                 });
@@ -2035,7 +2043,7 @@ impl Service {
                     self.pending_done.push_back(outer_id);
                     if notify {
                         return Some(json!({"jsonrpc":"2.0","method":"paycore.event","params":{
-                            "source":"board","event":{"listing":listing}
+                            "source":"board","event":{"listing":listing,"kind":kind}
                         }}).to_string());
                     }
                 }
@@ -2412,5 +2420,6 @@ impl Service {
 
 mod direct_inbox;
 mod feed;
+mod people;
 #[cfg(test)]
 mod tests;

@@ -13077,3 +13077,117 @@ msgstr "保存のみ"
 
 msgid "Decline this payment?"
 msgstr "この支払いを拒否しますか？"
+
+msgid "Add a person"
+msgstr "人を追加"
+
+msgid "Send my link"
+msgstr "自分のリンクを送る"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "どちらか一方が相手のリンクを開けば十分です。お互いの一覧に表示されます。"
+
+msgid "Or paste the link they sent you"
+msgstr "または受け取ったリンクを貼り付ける"
+
+msgid "Find new people on the board"
+msgstr "掲示板で新しい人を探す"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "これはウォレットアドレスで、人ではありません。支払うにはメイン画面の「送る」を押してください。"
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "これは人へのリンクではありません。相手のウォレットの「人を追加」のリンクを送ってもらってください。"
+
+msgid "sent you {} GRIN"
+msgstr "から {} GRIN が届きました"
+
+msgid "Decline?"
+msgstr "拒否しますか？"
+
+msgid "wants to write to you"
+msgstr "があなたにメッセージを送りたがっています"
+
+msgid "Later: keep it under the bell"
+msgstr "あとで：ベルに移す"
+
+msgid "{} more"
+msgstr "ほか {} 件"
+
+msgid "People who want to be found"
+msgstr "見つけてほしい人たち"
+
+msgid "Nobody checks who stands behind a name. Talk first, pay later."
+msgstr "名前の背後に誰がいるかは誰も確認していません。まず話し、支払いはそのあとで。"
+
+msgid "Choose a person on the left to write or pay."
+msgstr "左の一覧から人を選ぶと、メッセージや支払いができます。"
+
+msgid "Let people find you"
+msgstr "見つけてもらえるように"
+
+msgid "Copy, import, blocked"
+msgstr "コピー、インポート、ブロック"
+
+msgid "Groups, copy, blocked"
+msgstr "グループ、コピー、ブロック"
+
+msgid "Save a copy of the wallet"
+msgstr "ウォレットのコピーを保存"
+
+msgid "Show everything"
+msgstr "すべて表示"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "接続、フィルター、コイン、その他の詳細"
+
+msgid "People can find me by name"
+msgstr "名前で私を見つけられるようにする"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "相手が「{}」と入力して「追加」を押し、あなたが承認します。この名前は誰にでも見えます。"
+
+msgid "Putting your name on the board…"
+msgstr "掲示板に名前を載せています…"
+
+msgid "Taking your name off the board…"
+msgstr "掲示板から名前を外しています…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "リンクは不要になります。相手が名前を入力して「追加」を押し、あなたが承認します。"
+
+msgid "Asked: waiting for their answer"
+msgstr "リクエスト済み：返事を待っています"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "掲示板につながり次第、送ります"
+
+msgid "Your question may not have gone"
+msgstr "リクエストが届いていない可能性があります"
+
+msgid "Ask again"
+msgstr "もう一度送る"
+
+msgid "In your list"
+msgstr "リストにいます"
+
+msgid "Find a person"
+msgstr "人を探す"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "「追加」であなたの連絡先が相手だけに送られます。名前の本人確認は誰もしていません。まず話してから支払ってください。"
+
+msgid "found you by name and wants to add you"
+msgstr "名前であなたを見つけ、追加を希望しています"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "リストにいますが、あなたの連絡先が届いていない可能性があります"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "掲示板が受け付けませんでした。1分後にもう一度お試しください。"
+
+msgid "Choose a name people will know you by."
+msgstr "相手に分かる名前を入力してください。"
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "掲示板はまだ接続されていません。1分後にもう一度お試しください。"

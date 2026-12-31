@@ -260,8 +260,38 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
             app.set_sheet_busy(false);
             app.set_sheet_error(SharedString::new());
             app.set_sheet(5);
+            // the amount and the sender stood beside the button that was pressed
+            let at_once = with(|f| f.accept_at_once.take().is_some_and(|id| f.receive.as_ref().and_then(|r| r.id.as_ref()) == Some(&id)));
+            if at_once { app.invoke_incoming_accept(); }
         },
     );
+}
+
+/// The amount of a payment that waits, once it has been read from its text.
+pub(super) fn waiting_amount(id: &str) -> Option<u64> { with(|f| f.incoming_amounts.get(id).copied().flatten()) }
+
+/// Reads the amounts of what came since the last look, one time each.
+pub(super) fn read_amounts(app: &App) {
+    let Some(client) = client() else { return };
+    let new: Vec<(String, String)> = with(|f| {
+        let known: Vec<String> = f.incoming.iter().map(|i| i.id.clone()).collect();
+        f.incoming_amounts.retain(|id, _| known.contains(id));
+        let new: Vec<_> = f.incoming.iter().filter(|i| !f.incoming_amounts.contains_key(&i.id)).map(|i| (i.id.clone(), i.slate.clone())).collect();
+        for (id, _) in &new { f.incoming_amounts.insert(id.clone(), None); }
+        new
+    });
+    if new.is_empty() { return; }
+    spawn(app, move || new.into_iter().map(|(id, slate)| {
+        let read = client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok();
+        let value = read.filter(|r| r.get("stage").and_then(Value::as_str) == Some("S1"))
+            .and_then(|r| r.get("amount")?.as_str()?.parse::<u64>().ok());
+        (id, value)
+    }).collect::<Vec<_>>(), |app, read| {
+        with(|f| for (id, value) in read {
+            if let Some(slot) = f.incoming_amounts.get_mut(&id) { *slot = value; }
+        });
+        refresh(app);
+    });
 }
 
 enum InvoiceRead {

@@ -1,6 +1,6 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icon, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
-import { PrivacyButton, BalanceEye } from "privacy.slint";
+import { BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
@@ -19,17 +19,16 @@ import { Sheet } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard, TorQuestion } from "connection.slint";
 import { Welcome } from "welcome.slint";
-import { Commands, CommandPanel, FlowRail, CommandLine, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
+import { Commands, CommandPanel, FlowRail, CommandLine, CommandRow, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { Marketplace, BoardStart } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
-import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
+import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore, PhoneRow } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ConversationCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
-import { GuideSigns } from "guide-buttons.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
 import { Meet } from "meet.slint";
@@ -37,6 +36,8 @@ import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
 import { WordsFirst } from "words-first.slint";
+import { WalletGuideData } from "wallet-guide.slint";
+import { NoticeFeed } from "notice-popups.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -90,33 +91,90 @@ component SideHandle inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// What waits for the owner, and the way to the decisions already made.
-component WaitingCard inherits Rectangle {
+// What waits for the owner: one place, a card at the top of the page, with the
+// answers on it. Put away, it stays under the bell until something else comes.
+component DecisionBar inherits Rectangle {
+    in property <bool> compact;
     in property <[Waiting]> waiting;
-    callback review();
+    in property <string> note;
+    callback act(int);
+    callback decline(int);
     private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
+    private property <bool> person: root.waiting.length == 0 && ChatRequests.incoming.length > 0;
+    private property <string> who: root.waiting.length > 0 ? root.waiting[0].who : root.person ? ChatRequests.incoming[0].name : "";
+    private property <string> action: root.waiting.length > 0 ? root.waiting[0].action : root.person ? @tr("Accept") : "";
+    private property <string> second: root.waiting.length > 0 ? root.waiting[0].second : root.person ? @tr("Decline") : "";
+    private property <string> key: root.pending + "|" + root.who + "|" + root.action;
+    private property <bool> sure;
+    changed key => { root.sure = false; root.tell(); }
+    changed shown => { root.tell(); }
+    init => { root.tell(); }
+    // the bell counts what was put away and brings it back
+    function tell() { NoticeFeed.tucked = root.pending > 0 && !root.shown ? root.pending : 0; }
+    private property <int> asked: NoticeFeed.ask;
+    changed asked => { Activity.open = 3; }
+    out property <bool> shown: root.pending > 0 && Activity.tucked != root.key;
+    height: root.shown ? body.preferred-height : 0px;
+    visible: root.shown;
+    clip: true;
     background: Theme.card;
-    border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.frame; border-radius: 14px;
-    height: review-box.preferred-height;
-    review-box := VerticalLayout {
-        private property <bool> quiet: root.pending == 0 && !Settings.detailed;
-        padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
-        HorizontalLayout {
-            spacing: 8px;
-            Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-            if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
-            if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+    border-radius: Theme.corner(14px); border-width: 1px; border-color: Theme.accent;
+    TouchArea { }
+    body := HorizontalLayout {
+        padding: 10px; padding-left: 14px; padding-right: 14px; spacing: 10px;
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+            HorizontalLayout {
+                decision-who := Text { horizontal-stretch: 1; min-width: 0px; text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; accessible-role: text; accessible-label: self.text; }
+                if root.compact: Rectangle { width: 40px; }
+            }
+            decision-what := Text {
+                text: root.sure ? @tr("Decline?") : root.note != "" ? root.note
+                    : root.waiting.length > 0 ? Money.display(root.waiting[0].what)
+                    : root.person ? @tr("wants to write to you") + (ChatRequests.incoming[0].message != "" ? ": " + ChatRequests.incoming[0].message : "") : "";
+                color: root.sure ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text;
+            }
+            if root.compact: HorizontalLayout {
+                alignment: start; spacing: 8px; padding-top: 6px;
+                if !root.sure && root.action != "": decision-yes-phone := Btn { size: S; kind: primary; cell: false; text: root.action; clicked => {
+                    if root.person { ChatRequests.act("accept", ChatRequests.incoming[0].token); } else { root.act(0); }
+                } }
+                if !root.sure && root.second != "": decision-no-phone := Btn { size: S; text: root.second; clicked => { root.sure = true; } }
+                if root.sure: decision-sure-phone := Btn { size: S; kind: danger; text: root.second; clicked => {
+                    root.sure = false;
+                    if root.person { ChatRequests.act("decline", ChatRequests.incoming[0].token); }
+                    // the wallet asks for a second press of its own: it has been given above
+                    else { root.decline(0); root.decline(0); }
+                } }
+                if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.sure = false; } }
+                if !root.sure && root.pending > 1: decision-more-phone := Btn { size: S; kind: text; text: @tr("{} more", root.pending - 1); clicked => { Activity.open = 3; } }
+            }
         }
-        if !review-box.quiet: Text {
-            text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
-            color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
+        if !root.compact: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; cell: false; text: root.action; clicked => {
+                    if root.person { ChatRequests.act("accept", ChatRequests.incoming[0].token); } else { root.act(0); }
+                } }
+                if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; clicked => { root.sure = true; } }
+                if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; clicked => {
+                    root.sure = false;
+                    if root.person { ChatRequests.act("decline", ChatRequests.incoming[0].token); }
+                    // the wallet asks for a second press of its own: it has been given above
+                    else { root.decline(0); root.decline(0); }
+                } }
+                if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.sure = false; } }
+                if !root.sure && root.pending > 1: decision-more := Btn { size: S; kind: text; text: @tr("{} more", root.pending - 1); clicked => { Activity.open = 3; } }
+            }
         }
-        if root.pending > 0: HorizontalLayout {
-            spacing: 8px;
-            Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
-            Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
-        }
+        // the place of the sign that puts it away; on a phone it stands in the corner,
+        // so that the answers keep their whole width
+        Rectangle { width: root.compact ? 0px : 40px; }
     }
+    decision-tuck := IconBtn {
+        x: parent.width - self.width - 10px; y: root.compact ? 6px : (parent.height - self.height) / 2;
+        sign: "M 6 15 L 12 9 L 18 15"; says: @tr("Later: keep it under the bell"); clicked => { root.sure = false; Activity.tucked = root.key; } }
 }
 
 component HomeTiles inherits VerticalLayout {
@@ -139,7 +197,6 @@ component HomeTiles inherits VerticalLayout {
     for entry[i] in Settings.home-tiles: VerticalLayout {
         private property <int> tile: root.compact || (i > root.people-slot) == root.after-people ? entry : 0;
         spacing: 0px;
-        if tile == 1 || tile == -1: WaitingCard { waiting: root.waiting; review => { root.review(); } }
         if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
             padding-top: 10px;
             if tile == 3 && Marketplace.board-enabled: ModuleTile {
@@ -449,6 +506,7 @@ export component Dashboard inherits Rectangle {
     callback contact-apart(int);
     callback contact-edit(int);
     callback contact-compare(int);
+    callback act-waiting(int, bool);
     callback peer-check-dismiss(int);
     callback peer-check-compare(int);
     in property <string> apart-note;
@@ -496,17 +554,19 @@ export component Dashboard inherits Rectangle {
     }
     // 0 means no filter. Never keep a filter that has lost its button.
     in-out property <int> flow-kind: 0;
+    // the kinds of the feed are shown while one is chosen
+    private property <bool> feed-choosing;
+    changed flow-kind => { root.feed-choosing = false; }
     private property <bool> board-filter: Marketplace.board-available;
     changed board-filter => { if !root.board-filter && root.flow-kind == 4 { root.flow-kind = 0; } }
 
     Ground { }
     if !root.narrow: feed-pane := Rectangle {
+        y: 0px;
         width: parent.width;
         height: parent.height;
         private property <length> feed-space: root.width - flow-rail.width - root.side-width - root.gutter - root.right-gutter - 1px;
-        // folded, what waits stands beside the money, or under it in a small window
-        private property <bool> beside: root.side-folded && self.feed-space >= 640px;
-        private property <length> money-space: self.feed-space - (self.beside ? 332px : 0px);
+        private property <length> money-space: self.feed-space;
         private property <length> action-width: max(0px, (self.feed-space - 10px) / 2);
         Rectangle {
             x: flow-rail.width;
@@ -529,6 +589,7 @@ export component Dashboard inherits Rectangle {
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
+            more => { root.more = true; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -570,15 +631,6 @@ export component Dashboard inherits Rectangle {
                         HorizontalLayout {
                             padding: 5px;
                             spacing: root.width < 980px ? 4px : 8px;
-                            flow-network := Btn {
-                                inset: root.width < 980px ? 4px : 10px;
-                                size: S;
-                                kind: tonal;
-                                leading-icon: GuideSigns.network;
-                                text: root.width < 900px ? "" : @tr("Network center");
-                                accessible-label: @tr("Network center");
-                                clicked => { root.link-open = true; }
-                            }
                             flow-status := Rectangle {
                                 min-width: 72px;
                                 private property <bool> timed: root.one-good && !Gauge.timing && Gauge.clock != "";
@@ -595,7 +647,12 @@ export component Dashboard inherits Rectangle {
                                 private property <string> status: self.timed
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
-                                accessible-action-default => { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); }
+                                accessible-action-default => { self.look(); }
+                                function look() {
+                                    // one mark for the connection and for what is wrong with it
+                                    if Settings.detailed && (root.active-problems > 0 || root.state-note != "") { root.open(19); }
+                                    else { root.link-open = true; }
+                                }
                                 status-line := HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
@@ -621,11 +678,11 @@ export component Dashboard inherits Rectangle {
                                 }
                                 status-focus := FocusScope {
                                     key-pressed(event) => {
-                                        if event.text == " " || event.text == "\n" { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); return accept; }
+                                        if event.text == " " || event.text == "\n" { flow-status.look(); return accept; }
                                         reject
                                     }
                                 }
-                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); } }
+                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); flow-status.look(); } }
                             }
                         }
                     }
@@ -634,17 +691,12 @@ export component Dashboard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     horizontal-stretch: 0;
-                    VerticalLayout { alignment: center; PrivacyButton { clicked => { root.privacy(); } } }
                     VerticalLayout {
                         alignment: center;
                         WalletActions {
                             version: root.app-version;
                             version-in-header: true;
                             show-settings: false; compact: true;
-                            show-problems: true;
-                            show-help: true;
-                            active-problems: root.active-problems;
-                            problems => { root.open(19); }
                             settings => { root.open(16); }
                             lock => { root.leave(); }
                         }
@@ -661,7 +713,7 @@ export component Dashboard inherits Rectangle {
                     min-width: 0px;
                     padding-left: root.gutter;
                     padding-right: root.right-gutter;
-                    padding-top: 28px;
+                    padding-top: 28px + (decisions.shown ? decisions.height + 8px : 0px);
                     padding-bottom: 20px;
                     spacing: 16px;
                     GridLayout {
@@ -681,19 +733,6 @@ export component Dashboard inherits Rectangle {
                                 spacing: 10px;
                                 Muted { text: @tr("Available"); vertical-alignment: center; }
                                 BalanceEye { width: 32px; }
-                                flow-details := Btn {
-                                    size: S;
-                                    kind: root.phone-details ? tonal : outline;
-                                    leading-icon: Icons.contact-card;
-                                    text: feed-pane.money-space < 370px ? "" : @tr("My contact card");
-                                    accessible-label: @tr("My contact card");
-                                    accessible-checkable: true;
-                                    accessible-checked: root.phone-details;
-                                    clicked => {
-                                        root.phone-details = !root.phone-details;
-                                        if root.phone-details { people-scroll.content-y = 0px; }
-                                    }
-                                }
                                 // a scene with no room beside the amount is played here
                                 flow-above := Rectangle { horizontal-stretch: 1; min-width: 0px; }
                             }
@@ -798,7 +837,8 @@ export component Dashboard inherits Rectangle {
                             // Once the check is done the word in the header says so. The
                             // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
-                                visible: !root.settled || Money.searching;
+                                // in the simple view the header has said the same word already
+                                visible: (!root.settled && (Settings.detailed || Gauge.stage != "" || root.sync-readiness != root.one-word)) || Money.searching;
                                 search-progress: root.search-progress;
                                 verified: root.settled;
                                 status: root.sync-readiness;
@@ -810,12 +850,6 @@ export component Dashboard inherits Rectangle {
                                 clicked => { root.open(22); }
                             }
                         }
-                        if feed-pane.beside: VerticalLayout {
-                            row: 0;
-                            col: 1;
-                            alignment: start;
-                            side-waiting := WaitingCard { width: 320px; waiting: root.waiting; review => { root.incoming-all(); } }
-                        }
                         VerticalLayout {
                             row: 1;
                             col: 0;
@@ -826,11 +860,10 @@ export component Dashboard inherits Rectangle {
                                 alignment: start;
                                 // The two main actions, larger
                                 flow-send := Btn { kind: primary; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
-                                flow-receive := Btn { kind: outline; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                                flow-receive := Btn { kind: outline; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Receive"); leading-icon: Icons.qr; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             }
                         }
                     }
-                    if root.side-folded && !feed-pane.beside: WaitingCard { waiting: root.waiting; review => { root.incoming-all(); } }
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                     if Settings.view-news: ViewNews {}
                     // Keep actions for the owner separate from payments waiting on a peer.
@@ -852,20 +885,33 @@ export component Dashboard inherits Rectangle {
                             if root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    // The line of commands in the middle of the screen, above
-                    // the feed, with the window that teaches it beside it
-                    flow-command := CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
+                    // one quiet line: what the feed shows on the left, two commands on the right
                     HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        Text { text: @tr("Feed"); color: Theme.muted; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                        feed-in := FilterPill { kind: 2; selection <=> root.flow-kind; sign: Icons.incoming-payment; says: @tr("Incoming"); }
-                        feed-out := FilterPill { kind: 1; selection <=> root.flow-kind; sign: Icons.outgoing-payment; says: @tr("Outgoing"); }
-                        feed-contacts := FilterPill { kind: 3; selection <=> root.flow-kind; sign: Icons.person; says: @tr("With contacts"); }
-                        if root.board-filter: feed-board := FilterPill { kind: 4; selection <=> root.flow-kind; sign: FlowSigns.board; says: @tr("Board"); }
+                        spacing: 4px;
+                        if !Settings.detailed: flow-journal := Btn { size: S; kind: text; inset: 0px; text: @tr("All payments"); clicked => { root.open(21); } }
+                        if Settings.detailed: feed-choice := Btn {
+                            size: S; kind: text; link-arrow: false; inset: 0px;
+                            text: @tr("Feed") + " · " + (root.flow-kind == 1 ? @tr("Outgoing") : root.flow-kind == 2 ? @tr("Incoming")
+                                : root.flow-kind == 3 ? @tr("With contacts") : root.flow-kind == 4 ? @tr("Board") : @tr("All"));
+                            leading-icon: root.feed-choosing ? Icons.chevron-up : Icons.chevron-down;
+                            accessible-expandable: true; accessible-expanded: root.feed-choosing;
+                            clicked => { root.feed-choosing = !root.feed-choosing; }
+                        }
                         Rectangle { horizontal-stretch: 1; }
-                        // Every operation, as in Classic
-                        VerticalLayout { alignment: center; flow-journal := Btn { size: S; kind: outline; leading-icon: Icons.file-text; text: feed-pane.feed-space < 420px ? "" : @tr("All payments"); accessible-label: @tr("All payments"); clicked => { root.open(21); } } }
+                        CommandRow { paste => { flow-command.paste(); } }
+                    }
+                    if Settings.detailed && root.feed-choosing: HorizontalLayout {
+                        spacing: 6px; alignment: start;
+                        feed-in := FilterPill { part: 2; selection <=> root.flow-kind; says: @tr("Incoming"); }
+                        feed-out := FilterPill { part: 1; selection <=> root.flow-kind; says: @tr("Outgoing"); }
+                        feed-contacts := FilterPill { part: 3; selection <=> root.flow-kind; says: @tr("With contacts"); }
+                        if root.board-filter: feed-board := FilterPill { part: 4; selection <=> root.flow-kind; says: @tr("Board"); }
+                        feed-journal := Btn { size: S; kind: text; text: @tr("All payments"); clicked => { root.feed-choosing = false; root.open(21); } }
+                    }
+                    // the line itself comes with "Find" and goes with an empty search
+                    flow-command := CommandLine {
+                        compact: root.width < 980px; horizontal-stretch: 1;
+                        visible: Commands.open || Commands.text != ""; height: self.visible ? self.preferred-height : 0px;
                     }
                     flow-feed := ScrollView {
                         private property <int> filter: root.flow-kind;
@@ -940,7 +986,6 @@ export component Dashboard inherits Rectangle {
                                 spacing: 10px;
                                 alignment: start;
                                 Muted { text: @tr("No operations yet"); }
-                                HorizontalLayout { alignment: start; Btn { size: S; kind: tonal; text: @tr("Receive your first payment"); clicked => { InvoiceFor.name = ""; root.open(4); } } }
                             }
                         }
                     }
@@ -1207,6 +1252,7 @@ export component Dashboard inherits Rectangle {
             problems => { root.open(19); }
             lock => { root.leave(); }
         }
+        if decisions.shown: Rectangle { height: decisions.height; }
         if !Device.phone: WalletReleaseLine { version: root.app-version; }
         HorizontalLayout {
             spacing: 8px;
@@ -1214,14 +1260,9 @@ export component Dashboard inherits Rectangle {
                 limit: max(90px, root.width - 84px);
                 text: root.one-word;
                 good: root.one-good;
-                clicked => { root.phone-status = true; }
+                clicked => { if Settings.detailed { root.phone-status = true; } else { root.link-open = true; } }
             }
             Rectangle { horizontal-stretch: 1; }
-            Btn {
-                kind: tonal; size: S; leading-icon: GuideSigns.network; text: "";
-                accessible-label: @tr("Network center");
-                clicked => { root.link-open = true; }
-            }
         }
         if root.profile-notice: ProfileNotices {
             retired-point-path: root.retired-point-path;
@@ -1271,17 +1312,17 @@ export component Dashboard inherits Rectangle {
                             spacing: 8px;
                             // A new wallet has nothing to send: receiving comes first
                             private property <bool> fresh: Settings.first-steps-due && root.ops.length == 0;
-                            if pay-row.fresh: Btn { kind: primary; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            if pay-row.fresh: Btn { kind: primary; size: L; text: @tr("Receive"); leading-icon: Icons.qr; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             Btn { kind: pay-row.fresh ? BtnKind.outline : BtnKind.primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
-                            if !pay-row.fresh: Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            if !pay-row.fresh: Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.qr; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
                         }
                         // A finished check is said once, by the word above the card.
                         // The row stands under the buttons: neither its end nor its return moves them
                         phone-sync-place := BalanceSync {
                             // the row stays one element, so it comes back in place when the check starts again
-                            height: root.settled && !Money.searching ? 0px : 32px;
-                            visible: !root.settled || Money.searching;
+                            height: self.visible ? 32px : 0px;
+                            visible: (!root.settled && (Settings.detailed || Gauge.stage != "" || root.sync-readiness != root.one-word)) || Money.searching;
                             search-progress: root.search-progress;
                             verified: root.settled;
                             status: root.sync-readiness;
@@ -1318,7 +1359,7 @@ export component Dashboard inherits Rectangle {
                     receive => { InvoiceFor.name = ""; root.open(4); }
                     connection => { ConnectionCheck.center-open = true; }
                 }
-                if root.in-main && root.contacts.length == 0 && Marketplace.board-available: Card {
+                if Settings.detailed && root.in-main && root.contacts.length == 0 && Marketplace.board-available: Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
@@ -1334,15 +1375,20 @@ export component Dashboard inherits Rectangle {
                             review => { root.incoming-all(); }
                             open(n) => { root.open(n); }
                         }
-                    CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        compact-journal := Btn { size: S; kind: text; inset: 0px; text: @tr("Payments"); clicked => { root.all-ops(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        CommandRow { paste => { phone-command.paste(); } }
+                    }
+                    phone-command := CommandLine {
+                        compact: true; horizontal-stretch: 1;
+                        visible: Commands.open || Commands.text != ""; height: self.visible ? self.preferred-height : 0px;
+                    }
                     if Commands.open: CommandPanel {
             drop-shadow-blur: 28px;
             drop-shadow-color: Theme.cast-panel;
         }
-                    HorizontalLayout {
-                        Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
-                        compact-journal := Btn { size: S; kind: text; text: @tr("Payments"); clicked => { root.all-ops(); } }
-                    }
                     for i in min(8, root.all-lines.length): VerticalLayout {
                         FeedRow {
                             line: root.all-lines[i];
@@ -1362,8 +1408,9 @@ export component Dashboard inherits Rectangle {
                     connection => { root.link-open = true; }
                     settings => { root.open(16); }
                     problems => { root.open(19); }
+                    privacy => { root.privacy(); }
                 }
-                if root.in-more: RequisitesCard {
+                if root.in-more && Settings.detailed: RequisitesCard {
                     address-groups: root.address-groups;
                     address-full: root.address-full;
                     phrase: root.phrase;
@@ -1387,6 +1434,7 @@ export component Dashboard inherits Rectangle {
             width: root.width - self.x;
             y: 0px;
             height: root.height - (root.compact-nav ? 86px : 0px);
+            top-space: decisions.shown ? decisions.height + 12px : 0px;
             contacts: root.contacts;
             current: root.picked-at-start;
             chat-key: root.chat-key;
@@ -1410,6 +1458,37 @@ export component Dashboard inherits Rectangle {
             compare(i) => { root.contact-compare(i); }
             remove(i) => { root.ask-remove(i); }
         }
+    // A decision is a card of the page, under its header, wherever the owner is
+    decisions := DecisionBar {
+        private property <length> left: root.narrow ? 12px : People.open ? 112px : 100px + root.gutter;
+        x: self.left;
+        y: People.open ? 12px : root.narrow ? 70px : 85px;
+        width: root.narrow || People.open ? root.width - self.left - 12px : root.width - self.left - root.side-width - root.right-gutter - 1px;
+        compact: root.narrow || self.width < 560px;
+        waiting: root.waiting; note: root.wait-note;
+        act(i) => { root.act-waiting(i, true); }
+        decline(i) => { root.act-waiting(i, false); }
+    }
+    // everything that is not needed every day
+    private property <bool> more;
+    private property <bool> detailed: Settings.detailed;
+    changed detailed => { root.more = false; if !root.detailed { root.phone-details = false; root.flow-kind = 0; } }
+    if root.more && !root.narrow: more-sheet := Sheet {
+        title: @tr("More"); card-width: 440px;
+        close => { root.more = false; }
+        VerticalLayout {
+            if !Settings.detailed && (Marketplace.board-available || Marketplace.board-enabled): more-board := PhoneRow { sign: FlowSigns.board; title: @tr("Board"); mark: Marketplace.unseen > 0 ? "" + Marketplace.unseen : ""; clicked => { root.more = false; Marketplace.open-service(1); } }
+            if !Settings.detailed && (Marketplace.exchange-available || Marketplace.exchange-enabled): more-exchange := PhoneRow { sign: FlowSigns.exchange; title: @tr("Markets"); note: "GRIN / BTC · GRIN / USDT"; clicked => { root.more = false; Marketplace.open-service(2); } }
+            if CopyItself.available: PhoneRow { sign: Icons.key; title: @tr("Save a copy of the wallet"); clicked => { root.more = false; root.open(28); } }
+            if !Settings.detailed: more-settings := PhoneRow { sign: Icons.settings; title: @tr("Settings"); clicked => { root.more = false; root.open(16); } }
+            if Settings.detailed: more-card := PhoneRow { sign: Icons.contact-card; title: @tr("My contact card"); clicked => { root.more = false; root.phone-details = !root.phone-details; } }
+            more-center := PhoneRow { sign: Icons.relay; title: @tr("Network center"); clicked => { root.more = false; root.link-open = true; } }
+            more-problems := PhoneRow { sign: Icons.caution; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.more = false; root.open(19); } }
+            more-privacy := PhoneRow { sign: Icons.eye-off; title: @tr("Hide personal data"); clicked => { root.more = false; root.privacy(); } }
+            more-help := PhoneRow { last: Settings.detailed; sign: Icons.help-sign; title: @tr("Help"); clicked => { root.more = false; WalletGuideData.open = true; } }
+            if !Settings.detailed: more-all := PhoneRow { sign: Icons.sliders; title: @tr("Show everything"); note: @tr("Connection, filters, coins and the other details"); last: true; clicked => { root.more = false; Settings.detailed = true; Settings.save(); } }
+        }
+    }
     if root.compact-nav: phone-nav := PhoneNav {
         width: root.width;
         y: root.height - self.height;
@@ -1485,6 +1564,7 @@ export component Dashboard inherits Rectangle {
             clicked => { if ConnectionCheck.searching { ConnectionCheck.open = true; } else { ConnectionCheck.begin(); } }
         }
         if root.center-fix != 0: center-repair := Btn { kind: ConnectionCheck.available && root.tor-on ? outline : primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+        if root.active-problems > 0: center-problems := Btn { text: @tr("Problems") + " · " + root.active-problems; clicked => { root.link-open = false; root.open(19); } }
         center-setup := Btn { text: @tr("Setup step by step"); clicked => { root.set-up(); } }
         center-everything := Btn { text: @tr("All details"); clicked => { root.center-full = true; } }
     }
@@ -1610,4 +1690,11 @@ export component Dashboard inherits Rectangle {
         }
         disable => { ConnectionCheck.tor-menu = false; root.switch-tor(false); }
     }
+    // A decision that comes or goes moves the page. For a moment nothing can be
+    // pressed: a finger on its way to one button must not land on another.
+    private property <bool> asks: decisions.shown;
+    private property <bool> moved;
+    changed asks => { root.moved = true; }
+    Timer { interval: 700ms; running: root.moved; triggered => { root.moved = false; } }
+    if root.moved: moving := TouchArea { width: parent.width; height: parent.height; }
 }

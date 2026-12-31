@@ -1738,7 +1738,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_verified_chip(tr("Synced", "Синхронизирован").into());
             app.set_active_problems(0);
             shot("home-good")?;
-            assert!(label(tr("Everything works", "Всё работает")) && label(tr("Network center", "Центр связи")), "{lang} {width}");
+            assert!(label(tr("Everything works", "Всё работает")), "{lang} {width}");
             // the word opened: what the owner can do, and the four lines it rests on
             app.set_tor_on(true);
             app.set_nostr_on(true);
@@ -3035,13 +3035,12 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                             .invoke_accessible_default_action();
                         Ok(())
                     };
-                    let details = if width < 760 { "PhoneBalance::my-details" } else { "Dashboard::flow-details" };
-                    activate(details)?;
+                    if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     shot("details")?;
                     for id in ["BalanceTools::coins", "BalanceTools::scan"] {
                         assert!(i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id).next().is_some(), "{lang} {width}: {id}");
                     }
-                    activate(details)?;
+                    if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     slint::platform::update_timers_and_animations();
                     people.set_tab(0);
                     people.set_open(true);
@@ -3160,13 +3159,14 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     fill_sample(&app);
     app.set_page(1);
     app.global::<ui::Settings>().set_side_open(true);
+    app.global::<ui::Settings>().set_detailed(true);
     app.global::<ui::WordsFirst>().set_due(true);
     app.global::<Theme>().set_tint(ui::Tint::Aurora);
     app.global::<Device>().set_phone(false);
     window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
     window.set_size(PhysicalSize::new(1920, 1290));
     draw(&window, &dir.join("address-before-words.bmp"))?;
-    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-details").next().ok_or("details")?.invoke_accessible_default_action();
+    if !crate::package01_tests::turn_card(&app) { return Err("details".into()); }
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("address-before-words.bmp"))?;
     // the wallet finds its way to Tor by itself; the choice stands behind "By hand"
@@ -3226,6 +3226,61 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     }
     asked.set_question(false);
     asked.set_due(false);
+    // adding a person, and what waits for the owner, on a computer and on a phone
+    crate::package01_tests::turn_card(&app);
+    app.global::<ui::Settings>().set_detailed(false);
+    app.global::<ui::Settings>().set_side_open(false);
+    app.set_identity_made(true);
+    app.global::<ui::People>().set_found(model(vec![
+        ui::PersonFound { id: "1".into(), name: "Nevermind".into(), words: "grin grin".into(), state: "".into() },
+        ui::PersonFound { id: "2".into(), name: "Вера".into(), words: "Меняю книги на грины".into(), state: "asked".into() },
+    ]));
+    crate::people_filter::wire(&app);
+    app.global::<ui::Marketplace>().set_board_enabled(true);
+    app.global::<ui::Marketplace>().set_board_available(true);
+    let decision = |second: &str| model(vec![
+        ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "прислал вам {} GRIN").replace("{}", "1 000").into(), action: tr("Accept", "Принять").into(), second: second.into() },
+        ui::Waiting { who: "Аня".into(), what: tr("found you by name and wants to add you", "нашёл вас по имени и хочет добавить").into(), action: tr("Look", "Посмотреть").into(), second: "".into() },
+    ]);
+    for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        let settle = || for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
+        app.set_waiting(model(Vec::new()));
+        settle();
+        draw(&window, &dir.join(format!("{look}-home.bmp")))?;
+        app.set_waiting(decision(tr("Decline", "Отклонить")));
+        settle();
+        draw(&window, &dir.join(format!("{look}-home-asks.bmp")))?;
+        app.global::<ui::People>().set_open(true);
+        settle();
+        draw(&window, &dir.join(format!("{look}-people.bmp")))?;
+        app.set_waiting(model(Vec::new()));
+        app.global::<ui::Meet>().invoke_show();
+        settle();
+        draw(&window, &dir.join(format!("{look}-add.bmp")))?;
+        app.global::<ui::Meet>().set_open(false);
+        app.global::<ui::People>().set_open(false);
+        let more = if phone { "PhoneNav::nav-more" } else { "FlowRail::rail-more" };
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, more).next().ok_or("more")?.invoke_accessible_default_action();
+        settle();
+        draw(&window, &dir.join(format!("{look}-more.bmp")))?;
+    }
+    // the detailed page of a computer, and the line that "Find" opens
+    app.global::<Device>().set_phone(false);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+    window.set_size(PhysicalSize::new(1392, 1417));
+    app.global::<ui::Settings>().set_detailed(true);
+    app.global::<ui::Marketplace>().set_exchange_enabled(true);
+    app.set_verified_good(true);
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("detailed-home.bmp"))?;
+    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "CommandRow::command-find").next().ok_or("find")?.invoke_accessible_default_action();
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("detailed-find.bmp"))?;
+    app.global::<ui::Commands>().set_open(false);
+    app.global::<ui::Settings>().set_detailed(true);
     // a payment as a text: the sum, the fee and both ways on one page
     app.set_tor_address(true);
     app.set_send_amount("1.5".into());

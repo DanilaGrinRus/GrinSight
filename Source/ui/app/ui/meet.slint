@@ -2,6 +2,8 @@ import { Btn, BtnSize, BtnKind, Muted, Icon, Icons, IconBtn } from "parts.slint"
 import { Theme, Device, Settings } from "theme.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
+import { Marketplace } from "marketplace.slint";
+import { SwitchRow } from "setting-rows.slint";
 
 // held: payments from this one wait for the answer of the owner
 export struct Newcomer { key: string, name: string, held: bool }
@@ -62,6 +64,13 @@ export global Meet {
     callback give(string, string);
     callback share();
     callback everyone();
+    // what the owner pasted: a link, a card, a key
+    callback add(string);
+    callback board();
+    callback other();
+    // being found by name on the board: "" no, "on", "working", "leaving"
+    in-out property <string> findable;
+    callback find-me(bool);
     callback whose(string);
     callback seen(string);
     // Where the contact with this key is in the list, -1: not there any more
@@ -108,9 +117,13 @@ component Way inherits Rectangle {
 
 export component MeetSheet inherits Sheet {
     private property <string> name: Settings.card-name;
+    private property <string> theirs;
+    // the wallet has no key for messages yet: it is made before a link is given
+    callback prepare();
+    init => { root.prepare(); }
     private property <bool> link-ready: Meet.view == 2 && Meet.link != "";
     title: Meet.view == 1 ? @tr("How should people see you?") : Meet.view == 2 ? @tr("A link for one person")
-        : Meet.view == 3 ? @tr("Show your screen") : Meet.view == 4 ? @tr("Which of them is your person?") : @tr("Share your contact");
+        : Meet.view == 3 ? @tr("Show your screen") : Meet.view == 4 ? @tr("Which of them is your person?") : @tr("Add a person");
     card-width: 460px;
     can-close: !Meet.busy;
     close => { Meet.dismiss(); }
@@ -138,19 +151,50 @@ export component MeetSheet inherits Sheet {
     }
     if Meet.view == 0: VerticalLayout {
         spacing: 8px;
+        Muted { text: @tr("It is enough if one of you opens the other's link: you both appear in each other's list."); wrap: word-wrap; }
         way-link := Way {
-            sign: Icons.send; label: @tr("A link for one person"); note: @tr("Send it in any messenger. It works for 7 days.");
+            sign: Icons.send; label: @tr("Send my link"); note: @tr("Send it in any messenger. It works for 7 days.");
             clicked => { Meet.give("link", ""); }
         }
         way-meeting := Way {
             sign: Icons.qr; label: @tr("Show a QR code in person"); note: @tr("It works for 10 minutes.");
             clicked => { Meet.give("meeting", ""); }
         }
-        way-everyone := Way {
+        HorizontalLayout {
+            spacing: 8px;
+            theirs-field := Field {
+                label: @tr("Or paste the link they sent you");
+                hint: "grinsight:contact…"; plain: true; with-paste: true;
+                text <=> root.theirs; enabled: !Meet.busy; horizontal-stretch: 1;
+                accepted => { if root.theirs != "" { Meet.add(root.theirs); } }
+            }
+            VerticalLayout {
+                alignment: end;
+                way-add := Btn { text: @tr("Add"); kind: BtnKind.tonal; enabled: !Meet.busy && root.theirs != ""; clicked => { Meet.add(root.theirs); } }
+            }
+        }
+        if Marketplace.board-enabled: Rectangle {
+            background: Theme.veil(0.045); border-width: 1px; border-color: Theme.frame; border-radius: Theme.corner(12px); clip: true;
+            way-findable := SwitchRow {
+                sign: Icons.find; title: @tr("People can find me by name");
+                detail: Meet.findable == "on" ? @tr("They type “{}”, press “Add”, and you accept. Everybody can see this name.", Settings.card-name)
+                    : Meet.findable == "working" ? @tr("Putting your name on the board…") : Meet.findable == "leaving" ? @tr("Taking your name off the board…")
+                    : @tr("Then no link is needed: they type your name and press “Add”, and you accept.");
+                on: Meet.findable == "on" || Meet.findable == "working";
+                enabled: !Meet.busy;
+                toggled(v) => { Meet.find-me(v); }
+            }
+        }
+        if Marketplace.board-available && !Marketplace.board-enabled: Btn {
+            size: BtnSize.S; kind: BtnKind.text; text: @tr("Find new people on the board"); clicked => { Meet.board(); }
+        }
+        if Settings.detailed: Btn {
+            size: BtnSize.S; kind: BtnKind.text; text: @tr("Other ways"); clicked => { Meet.other(); }
+        }
+        if Settings.detailed: way-everyone := Way {
             sign: Icons.announce; label: @tr("A card for everyone"); note: @tr("For a website or the board. You let in each person yourself.");
             clicked => { Meet.everyone(); }
         }
-        Muted { text: @tr("Each person needs a link of their own."); wrap: word-wrap; }
     }
     if Meet.view == 1: VerticalLayout {
         spacing: 8px;

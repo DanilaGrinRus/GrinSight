@@ -628,6 +628,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -651,9 +652,16 @@ mod tests {
         let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
         assert!(!has("Всё"));
         let filters = ["Входящие", "Исходящие", "Доска"];
-        let toggle = |label: &str| ElementHandle::find_by_accessible_label(&app, label)
-            .find(|e| e.accessible_checkable() == Some(true))
-            .ok_or_else(|| format!("missing filter {label}"));
+        // the kinds stand behind one word, and are put away once one is chosen
+        let toggle = |label: &str| {
+            let there = || ElementHandle::find_by_accessible_label(&app, label).find(|e| e.accessible_checkable() == Some(true));
+            if there().is_none() {
+                if let Some(choice) = ElementHandle::find_by_element_id(&app, "Dashboard::feed-choice").next() {
+                    if choice.accessible_expanded() != Some(true) { choice.invoke_accessible_default_action(); frames(2); }
+                }
+            }
+            there().ok_or_else(|| format!("missing filter {label}"))
+        };
         for (click, selected) in [("", ""), ("Входящие", "Входящие"), ("Исходящие", "Исходящие"),
                                   ("Исходящие", ""), ("Доска", "Доска"), ("Доска", ""), ("Входящие", "Входящие"), ("Входящие", "")] {
             if !click.is_empty() {
@@ -1099,7 +1107,7 @@ mod tests {
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
         // With problems listed the header says so instead of the time the check took
-        assert!(has("Есть неполадки") && has("Неполадки · 2"));
+        assert!(has("Есть неполадки"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
         assert!(!has("Переписка · 3"));
         capture("quiet.bmp")?;

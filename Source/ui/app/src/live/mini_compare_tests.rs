@@ -9,6 +9,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     wire_more(&app);
     app.set_page(1);
     app.set_live(true);
@@ -42,7 +43,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
         paint();
     }
     // the narrow conversation of Прибор has it under ⋯
-    let more = ElementHandle::find_by_accessible_label(&app, "More").find(|e| e.accessible_role() == Some(AccessibleRole::Button));
+    let more = ElementHandle::find_by_accessible_label(&app, "More").filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).last();
     seen.push(format!("more {}", more.is_some()));
     if let Some(more) = more {
         more.invoke_accessible_default_action();

@@ -25,6 +25,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     crate::glyphs::wire(&app.global());
     crate::live::wire_composer_helpers(&app);
     app.set_page(1);
@@ -1358,6 +1359,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_page(1);
     app.set_app_version("v0.4.9".into());
     app.set_wallet_name("Main".into());
@@ -1376,7 +1378,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     paint();
     // Payments is a feed action, People and More are in the bottom bar.
     // A finished check with nothing in Problems reads "Everything works" on a phone
-    for name in ["Everything works", "Network center", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
+    for name in ["Everything works", "Paste", "Find", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
         let control = button(&app, name)?;
         assert!(inside(&control), "{name} leaves the screen");
         assert!(control.size().height >= 36., "{name} is too small to press");
@@ -1915,6 +1917,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.global::<Device>().set_phone(true);
     app.set_page(1);
     app.set_network("MAINNET".into());

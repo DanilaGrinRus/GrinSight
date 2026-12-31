@@ -230,7 +230,7 @@ fn network_submenus_by_pointer() -> UiResult {
             click(&app, "More")?;
             click(&app, "Connection")?;
         } else {
-            click(&app, "Network center")?;
+            crate::package01_tests::open_center(&app);
         }
         assert!(center.get_center_open());
         click(&app, "Tor bridges")?;
@@ -424,6 +424,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.global::<crate::ui::Settings>().set_side_open(true);
     app.set_page(1);
     app.set_live(true);
@@ -447,7 +448,6 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(1024, 720));
     for (id, sheet) in [
-        ("flow-add-contact", 6),
         ("flow-receive", 4),
         ("flow-send", 1),
     ] {

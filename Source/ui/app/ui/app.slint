@@ -1,6 +1,6 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, IconBtn, MenuItem, OpCancelLine, Choice } from "parts.slint";
 import { People, PaymentMethods, PayRoute } from "people.slint";
-export { People, PeopleFilter } from "people.slint";
+export { People, PeopleFilter, PersonFound } from "people.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
@@ -1242,6 +1242,7 @@ export component App inherits Window {
             contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
             incoming-all => { Activity.open = 3; }
+            act-waiting(i, yes) => { root.act(i, yes); }
             signed-notice: root.signed-notice;
             contacts: root.contacts;
             unread-contacts: root.unread-contacts;
@@ -1258,6 +1259,7 @@ export component App inherits Window {
             leave => { root.leave(); }
             open(n) => {
                 if n == 14 { People.tab = 1; People.open = true; }
+                else if n == 6 { Meet.show(); }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
                 else if n == 914 && !Device.phone { root.address-book(); }
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
@@ -2298,7 +2300,9 @@ export component App inherits Window {
             alias: root.contact-edit-name;
             words-due: WordsFirst.due;
         }
-        if (root.page == 1 || root.page == 4) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet { }
+        if (root.page == 1 || root.page == 4) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
+            prepare => { if !root.identity-made { root.make-identity(); } }
+        }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
         if root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle {

@@ -371,6 +371,7 @@ fn the_network_center_leads_to_the_setup_again() -> Result<(), Box<dyn std::erro
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1500, 900));
     let paint = || { crate::keys_tests::draw(&window); };
@@ -379,7 +380,7 @@ fn the_network_center_leads_to_the_setup_again() -> Result<(), Box<dyn std::erro
     app.set_sheet(0);
         paint();
         // the setup step by step, at once; in «Лента» it is in the network center
-            press(&app, "Network center")?;
+            crate::package01_tests::open_center(&app);
             paint();
         press(&app, "Setup step by step")?;
         assert!(welcome.get_open());

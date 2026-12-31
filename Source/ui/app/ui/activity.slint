@@ -32,6 +32,8 @@ export global Activity {
     // the journal open: -1 none, 0..2 a kind of notice; the center of events:
     // 3 what waits for you, 4 the journal
     in-out property <int> open: -1;
+    // the decision the owner put away into the bell; another one shows again
+    in-out property <string> tucked;
     // a kind of notice opened: its notices are seen, and put in `journal`
     callback seen(int);
     callback act(int);
