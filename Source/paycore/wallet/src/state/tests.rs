@@ -73,7 +73,8 @@ fn dashboard_reads_match_individual_reservations_across_replacements() -> Result
     let draft = DraftRec {
         request_id: None, slate_id: [10; 16], s1_fp: vec![], s1: vec![], s2: vec![],
         key_id: vec![], commit: vec![10; 33], value: 10, excess: vec![], r_height: 1,
-        binding_interrupted: false, created: None, branch: 0, index: 0, abandoned: false,
+        binding_interrupted: false,
+        seen_at: None, created: None, branch: 0, index: 0, abandoned: false,
         key_reused: false, kernel_height: None, bound: false, bound_spent: None,
         invoice: None, legacy_context: (), session_expired: false, armed: None, fin: None,
     };
@@ -166,6 +167,7 @@ fn the_known_block_is_written_with_the_gap() {
         since: Some((5, vec![9; 32])),
         extends: Some(true),
         settled: false,
+        deep: false, recall: false,
     };
     let back = Event::decode(&ev.encode().unwrap()).unwrap();
     assert!(matches!(back, Event::Reanchor { height: 7, since: Some((5, hash)), .. } if hash == vec![9; 32]));
@@ -184,7 +186,7 @@ fn the_known_block_is_written_with_the_gap() {
 /// refused and the wallet would not open.
 #[test]
 fn only_a_new_anchor_event_remembers_what_was_spent() -> Result<(), CoreError> {
-    let anchor = |since| Event::Reanchor { height: 20, hash: vec![20; 32], since, extends: Some(false), settled: false };
+    let anchor = |since| Event::Reanchor { height: 20, hash: vec![20; 32], since, extends: Some(false), settled: false, deep: false, recall: false };
     let mut start = State::new(0);
     start.apply(&Event::Init { account: 0, branch: 7, archive_conflict_undo: true, archive_instances: true })?;
     start.advance(1, &[1; 32], &[], &[], &[], &[])?;
@@ -231,7 +233,8 @@ fn only_a_new_anchor_event_remembers_what_was_spent() -> Result<(), CoreError> {
 }
 
 /// An anchor written before old payments were kept through it: what follows it in
-/// that journal gave the draft up, and must be read the same way.
+/// that journal gave the draft up, and must be read the same way. With the
+/// mark what lies `R_UNDO` below stays; after a branch that was left, `R_SETTLED`.
 #[test]
 fn an_anchor_without_the_mark_forgets_old_payments_too() -> Result<(), CoreError> {
     let far = R_UNDO.saturating_add(10);
@@ -241,18 +244,20 @@ fn an_anchor_without_the_mark_forgets_old_payments_too() -> Result<(), CoreError
     let draft = DraftRec {
         request_id: None, slate_id: [10; 16], s1_fp: vec![], s1: vec![], s2: vec![],
         key_id: vec![], commit: vec![10; 33], value: 10, excess: vec![], r_height: 1,
-        binding_interrupted: false, created: None, branch: 0, index: 0, abandoned: false,
+        binding_interrupted: false,
+        seen_at: None, created: None, branch: 0, index: 0, abandoned: false,
         key_reused: false, kernel_height: Some(2), bound: true, bound_spent: None,
         invoice: None, legacy_context: (), session_expired: false, armed: None, fin: None,
     };
     start.drafts.insert(hex(&draft.slate_id), draft);
-    for settled in [false, true] {
+    for (settled, deep) in [(false, false), (true, false), (true, true)] {
         let mut st = start.clone();
-        let event = Event::Reanchor { height: far.saturating_add(5), hash: vec![2; 32], since: Some((far, vec![1; 32])), extends: Some(false), settled };
+        let event = Event::Reanchor { height: far.saturating_add(5), hash: vec![2; 32], since: Some((far, vec![1; 32])), extends: Some(false), settled, deep, recall: false };
         let written = event.encode()?;
         assert_eq!(written.windows(7).any(|part| part == b"settled"), settled, "the mark is written only when set");
+        assert_eq!(written.windows(4).any(|part| part == b"deep"), deep);
         st.apply(&Event::decode(&written)?)?;
-        assert_eq!(st.apply(&Event::DraftAbandon { slate_id: [10; 16] }).is_ok(), !settled);
+        assert_eq!(st.apply(&Event::DraftAbandon { slate_id: [10; 16] }).is_ok(), !settled || deep);
     }
     Ok(())
 }
@@ -286,6 +291,7 @@ fn out(n: u8, value: u64) -> OutputRec {
         spent: None,
         old: false,
         returned: false,
+        recalled: None,
     }
 }
 
@@ -306,6 +312,7 @@ fn send(op: u8, late: bool, inputs: Vec<Vec<u8>>, amount: u64, fee: u64) -> Send
         fee,
         r_height: 1,
         binding_interrupted: false,
+        seen_at: None,
         replaces: None,
         invoice_return: false,
         branch: 0,

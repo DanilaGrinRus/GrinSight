@@ -18,8 +18,8 @@
 //! the first time something is to be sent, and stays up.
 //!
 //! When Tor cannot be brought up or reaches nobody, nothing is sent any
-//! other way - unless the user agreed that a transaction may then go to a
-//! node directly, from this computer's address. Without that agreement the
+//! other way - unless the user works without Tor: a transaction then goes to
+//! a node directly, from this computer's address. With Tor on the
 //! wallet is told why the transaction did not go, and it is tried again.
 use crate::adapter::Event;
 use crate::greeting;
@@ -28,6 +28,7 @@ use fly_chain_tips::{Asker, Source};
 use grin_core::core::Transaction;
 use grin_p2p::handshake::Handshake;
 use grin_p2p::types::NetAdapter;
+use fly_chain_tor::Circuit;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -74,7 +75,7 @@ pub enum Way {
 const NOBODY: &str = "there is nobody to send it to";
 
 /// What kept a try through Tor from sending. Only [`Cause::Tor`] opens the
-/// direct way the user agreed to. The order is by how much a cause counts
+/// direct way of a user who works without Tor. The order is by how much a cause counts
 /// when the tries of one sending end differently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cause {
@@ -112,9 +113,6 @@ impl Failed {
         Failed { cause: Cause::Held, why: why.into() }
     }
 
-    /// One more try of the same sending ended so. A try this program held
-    /// back outweighs a node's refusal, and that a failure of Tor: the
-    /// direct way is for a sending in which nothing but Tor failed.
     /// The end of a sending in which nothing was tried: there was no node
     /// to try. Tor did not fail, so this does not open the direct way.
     fn untried(self) -> Failed {
@@ -124,6 +122,9 @@ impl Failed {
         self
     }
 
+    /// One more try of the same sending ended so. A try this program held
+    /// back outweighs a node's refusal, and that a failure of Tor: the
+    /// direct way is for a sending in which nothing but Tor failed.
     fn and(mut self, next: Failed) -> Failed {
         if next.cause >= self.cause {
             self = next;
@@ -186,24 +187,6 @@ fn record_stream<T>(
 }
 
 impl Dial {
-    /// Recheck the switch before each destination, including a shared route.
-    fn check_enabled(&mut self, off: &AtomicBool) -> Result<(), String> {
-        if off.load(Ordering::SeqCst) {
-            self.rest();
-            return Err(TOR_DOWN.into());
-        }
-        Ok(())
-    }
-
-    /// Let go of a Tor that runs; the next `open` brings one up again.
-    fn rest(&mut self) {
-        if let Dial::Tor { tor, failures, failed_at, .. } = self {
-            *tor = None;
-            *failures = 0;
-            *failed_at = None;
-        }
-    }
-
     /// Only the automated fixture shares the DNS-free loopback route for
     /// HTTPS and P2P. A test build still uses real Tor on both public chains.
     pub fn of(net: Net, dir: PathBuf, bridges: String, off: bool) -> Dial {
@@ -243,7 +226,7 @@ impl Dial {
                 }
                 stop.check()?;
                 let result = tor.as_ref().ok_or(TOR_DOWN)?
-                    .stream_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped()));
+                    .stream_cancellable(host, port, REACH_WITHIN, Circuit::Own, Some(&|| stop.stopped()));
                 // Keep the chosen bridges. Only this client is retired, and
                 // the next eligible retry still has to go through Tor.
                 record_stream(tor, failures, failed_at, result.as_ref().err().copied());
@@ -259,10 +242,6 @@ impl Dial {
 pub(crate) struct Setup {
     /// How to reach nodes.
     pub dial: Dial,
-    /// The owner's switch (K193): while it is set no Tor is used - a Tor
-    /// that runs is let go, and every try ends as when Tor does not come
-    /// up. It can be set and cleared while the program runs.
-    pub off: Arc<std::sync::atomic::AtomicBool>,
     /// The public nodes and how to authenticate them: the user's own
     /// first.
     pub sources: Vec<Source>,
@@ -464,8 +443,12 @@ fn api_outcome(answer: Result<Vec<u8>, String>, held: bool) -> Result<(), Failed
     pushed(&answer.map_err(Failed::tor)?).map_err(Failed::node)
 }
 
+// Every try goes over a circuit of its own (F8): one exit that saw two
+// payments of this wallet could tell that they belong together.
 fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, Failed> {
-    setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
+    if matches!(setup.dial, Dial::Off) {
+        return Err(Failed::tor(TOR_DOWN));
+    }
     let mut why = Failed::tor(NOBODY);
     // the public nodes, by their API
     if let (Some(asker), Some(body)) = (setup.asker.clone(), push_body(&job.tx, job.fluff)) {
@@ -475,8 +458,6 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
         order.extend(from_turn(listed, job.turn).into_iter().take(TRIES));
         for source in &order {
             stop.check().map_err(Failed::held)?;
-            // the owner's switch: with Tor off there is no other way than the direct one
-            setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
             let route = match &setup.dial { Dial::Routed(route) => Some(route.clone()), _ => None };
             let at = match setup.dial {
                 Dial::Routed(_) => None,
@@ -496,7 +477,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
             let opened = Mutex::new(at);
             let request = asker.clone().with_connector(move |source, within| {
                 let (socket, peer) = if let Some(route) = &route {
-                    route.source(source, within, Some(&|| cancel.stopped()))?
+                    route.source(source, within, Circuit::Own, Some(&|| cancel.stopped()))?
                 } else {
                     opened.lock().ok().and_then(|mut held| held.take())
                         .ok_or_else(|| io::Error::other("the way through Tor is used up"))?
@@ -522,10 +503,8 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
     // the nodes of the network, by their own network code
     for to in stop.destinations(job) {
         stop.check().map_err(Failed::held)?;
-        // the owner's switch, as above
-        setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
         let conn = match &setup.dial {
-            Dial::Routed(route) => route.connect_cancellable(&to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
+            Dial::Routed(route) => route.connect_over(&to, REACH_WITHIN, Circuit::Own, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
             _ => setup.dial.open(&to.ip().to_string(), to.port(), stop)
                 .and_then(|(stream, _)| {
                     stop.check()?;
@@ -632,7 +611,7 @@ mod tests {
 
     fn stem_setup() -> Setup {
         let (handshake, adapter) = greeting::fixture::ours();
-        Setup { dial: Dial::Off, off: Arc::default(), sources: Vec::new(), own: 0, asker: None, handshake: Arc::new(handshake), adapter }
+        Setup { dial: Dial::Off, sources: Vec::new(), own: 0, asker: None, handshake: Arc::new(handshake), adapter }
     }
 
     /// One thread sends all payments: a node that answers a byte at a time
@@ -864,13 +843,7 @@ mod bridge_tests {
     fn automated_posts_use_loopback_for_both_api_and_peers() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let dial = |off| Dial::of(Net::Automated, dir.path().into(), String::new(), off);
-        let mut selected = dial(false);
-        let off = AtomicBool::new(false);
-        assert!(selected.check_enabled(&off).is_ok());
-        off.store(true, Ordering::SeqCst);
-        assert_eq!(selected.check_enabled(&off).err().as_deref(), Some(TOR_DOWN));
-        off.store(false, Ordering::SeqCst);
-        assert!(selected.check_enabled(&off).is_ok());
+        let selected = dial(false);
         let Dial::Routed(route @ crate::net::Route::Loopback) = selected else {
             return Err(io::Error::other("fixture has no loopback route"));
         };
@@ -879,7 +852,7 @@ mod bridge_tests {
         let api = Source::own(&format!("https://localhost:{}", local.port()))
             .ok_or_else(|| io::Error::other("invalid fixture API"))?;
         let wait = Duration::from_secs(1);
-        assert_eq!(route.source(&api, wait, None)?.1, local);
+        assert_eq!(route.source(&api, wait, Circuit::Own, None)?.1, local);
         assert_eq!(route.connect(&local, wait)?.peer_addr()?, local);
         assert!(route.lookup("fixture.invalid", Some(local.port())).is_empty());
         let outside = SocketAddr::from(([192, 0, 2, 1], local.port()));

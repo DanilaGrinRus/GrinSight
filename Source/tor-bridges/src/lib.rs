@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+mod shared_list;
 mod state_dir;
 pub use state_dir::{real_dir, storage};
 pub mod probe;
@@ -176,6 +177,23 @@ impl TorBridges {
         } else {
             ordinary
         }
+    }
+
+    /// To be called before Tor starts in `state` (of [`storage`]). Tor writes
+    /// down each bridge it has used with its settings, and afterwards takes no
+    /// line with the same fingerprint and other settings: a Snowflake or meek
+    /// entrance that has moved would never be dialled. So when the lines are
+    /// not those of the last run, what was written of bridges is dropped. The
+    /// relays that Tor without bridges enters by stay as they are.
+    pub fn settle(&self, state: &Path) -> std::io::Result<()> {
+        if self.lines.is_empty() { return Ok(()); }
+        let mut lines = self.lines.clone();
+        lines.sort_unstable();
+        let lines = lines.join("\n");
+        let used = state.with_file_name("bridges-used");
+        if std::fs::read_to_string(&used).is_ok_and(|last| last == lines) { return Ok(()); }
+        state_dir::forget_bridges(&state.join("state").join("guards.json"))?;
+        std::fs::write(&used, lines)
     }
 
     /// Puts the bridges into `config`. With no bridges nothing changes.
@@ -364,5 +382,32 @@ mod tests {
             let said = e.to_string();
             assert!(!said.is_empty() && !said.contains("192.0.2") && !said.contains("cert="));
         }
+    }
+
+    /// Only the bridges Tor remembers go, and only when the lines have changed.
+    #[test]
+    fn bridges_with_new_settings_are_not_hidden_by_the_ones_tor_remembers() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("grinsight-settle-{}", std::process::id()));
+        std::fs::create_dir_all(&root)?;
+        let (_, state) = storage(&root)?;
+        let guards = state.join("state").join("guards.json");
+        std::fs::create_dir_all(state.join("state"))?;
+        let remembered = r#"{"default":{"guards":[1]},"restricted":{},"bridges":{"guards":[2]}}"#;
+        let has = |what: &str| std::fs::read_to_string(&guards).is_ok_and(|text| text.contains(what));
+        let line = |front: &str| TorBridges::parse(&format!("snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://{front}/")).unwrap_or_default();
+        std::fs::write(&guards, remembered)?;
+        TorBridges::none().settle(&state)?;
+        assert!(has("bridges"), "without bridges nothing is touched");
+        line("old.example").settle(&state)?;
+        assert!(!has("bridges") && has("default"));
+        std::fs::write(&guards, remembered)?;
+        line("old.example").settle(&state)?;
+        assert!(has("bridges"), "the same lines keep what Tor knows");
+        line("new.example").settle(&state)?;
+        assert!(!has("bridges") && has("default"));
+        std::fs::write(&guards, "torn")?;
+        line("old.example").settle(&state)?;
+        assert!(!guards.exists());
+        std::fs::remove_dir_all(&root)
     }
 }

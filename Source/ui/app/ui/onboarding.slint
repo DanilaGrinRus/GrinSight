@@ -1,12 +1,13 @@
-import { Divider, Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
+import { Divider, Btn, BtnKind, BtnSize, Heading, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 // Three cards about Grin for one who does not know it, and the window of
 // choices behind "Connection" on the page of the password. The choices wait
 // for the next unlock of the wallet (live/connection.rs answers the connection
 // question with them).
 
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device } from "theme.slint";
+import { Theme, Device, Pasted } from "theme.slint";
 import { ConnectionCheck, WaysToCheck } from "connection.slint";
+import { WordsFirst } from "words-first.slint";
 
 export global Onboarding {
     in-out property <bool> open;
@@ -80,6 +81,17 @@ export global Onboarding {
         root.step = 3;
         root.open = true;
     }
+    // The one switch of the start page. A wallet that exists takes it at its
+    // next unlock; one that works so already has nothing to take.
+    public function without-tor(on: bool, existing: bool, wallet: int) {
+        root.mode = on ? 1 : root.default-mode;
+        // "Tor is blocked here" belongs to the network, and the switch does not change it
+        root.bridges = ConnectionCheck.blocked;
+        root.sync-now = !root.direct && !root.chain;
+        root.for-wallet = wallet;
+        root.pending = !existing || on != ConnectionCheck.direct-active;
+        root.redo = existing && root.pending;
+    }
     public function cancel-setup() {
         if !root.setup-only { return; }
         root.mode = root.saved-mode;
@@ -147,22 +159,20 @@ component Pick inherits Rectangle {
 component Check inherits Rectangle {
     in property <string> text;
     in property <string> detail;
-    in property <bool> enabled: true;
     in property <bool> checked;
     callback toggled();
     min-height: Device.phone ? 48px : 40px;
     border-radius: Theme.corner(8px);
     border-width: focus.has-focus ? 1px : 0px;
     border-color: Theme.accent;
-    background: touch.has-hover && root.enabled ? Theme.soft : transparent;
-    opacity: root.enabled ? 1 : 0.5;
+    background: touch.has-hover ? Theme.soft : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    accessible-enabled: root.enabled;
+    accessible-enabled: true;
     accessible-label: root.text;
     accessible-description: root.detail;
-    accessible-action-default => { if root.enabled { root.toggled(); } }
+    accessible-action-default => { root.toggled(); }
     HorizontalLayout {
         padding: 6px;
         spacing: 12px;
@@ -187,13 +197,12 @@ component Check inherits Rectangle {
         }
     }
     focus := FocusScope {
-        enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") { root.toggled(); return accept; }
             reject
         }
     }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
 }
 
 component Note inherits Rectangle {
@@ -279,13 +288,9 @@ component Way inherits Rectangle {
 }
 
 export component OnboardingWindow inherits Rectangle {
-    in-out property <bool> testnet;
-    // A wallet exists and was made on its network: no choice of it here
-    in property <bool> fixed-network;
     callback setup-done();
     // the cards, read to the end or left
     callback leave();
-    private property <bool> more;
     private property <bool> advanced;
     private property <bool> can-finish: Onboarding.step != 3 || Onboarding.direct || ConnectionCheck.try-any;
     private property <bool> wide: root.width >= 640px;
@@ -361,7 +366,7 @@ export component OnboardingWindow inherits Rectangle {
                         if Onboarding.card == 0: VerticalLayout {
                             spacing: 14px;
                             Heading { text: @tr("Grin has no addresses"); font-size: 26px; wrap: word-wrap; }
-                            Text { text: @tr("The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
+                            Text { text: @tr("The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
                             if root.wide: HorizontalLayout {
                                 spacing: 12px;
                                 Note { horizontal-stretch: 1; title: @tr("A payment is a conversation"); text: @tr("Two wallets exchange a message and sign one transaction together, so the receiver takes part too."); }
@@ -374,7 +379,7 @@ export component OnboardingWindow inherits Rectangle {
                                 background: Theme.warn-soft;
                                 HorizontalLayout {
                                     padding: 14px;
-                                    Text { text: @tr("The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                                    Text { text: @tr("The words of the wallet are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
                                 }
                             }
                         }
@@ -457,15 +462,6 @@ export component OnboardingWindow inherits Rectangle {
                                 : @tr("blocks wait until Tor is checked: 1–2 minutes");
                             checked: Onboarding.sync-now;
                             toggled => { Onboarding.sync-now = !Onboarding.sync-now; }
-                        }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            alignment: start;
-                            if !root.fixed-network: Btn { text: @tr("More"); kind: BtnKind.text; clicked => { root.more = !root.more; } }
-                            if root.more && !root.fixed-network: Segmented {
-                                Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; clicked => { root.testnet = false; } }
-                                Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; clicked => { root.testnet = true; } }
-                            }
                         }
                     }
                 }
@@ -561,6 +557,7 @@ export component WaysSheet inherits Rectangle {
     in property <bool> has-key;
     in property <int> contacts;
     in property <bool> tor-ready;
+    in property <bool> tor-on: true;
     // 1 send, 2 a Slatepack text, 4 receive, 6 a new contact, 14 contacts
     callback open(int);
     callback make-key();
@@ -610,9 +607,11 @@ export component WaysSheet inherits Rectangle {
                         number: 2;
                         title: @tr("By grin1…");
                         via: "Tor";
-                        ready: root.tor-ready;
-                        state: root.tor-ready ? @tr("Your wallet takes payments to this key over Tor while it is open.")
-                            : @tr("Tor is still connecting; until then payments go as text.");
+                        ready: root.tor-ready && !WordsFirst.due;
+                        state: root.tor-on && WordsFirst.due ? @tr("First write down your words")
+                            : root.tor-ready ? @tr("Your wallet takes payments to this key over Tor while it is open.")
+                            : root.tor-on ? @tr("Tor is still connecting; until then payments go as text.")
+                            : @tr("Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead.");
                         detail: root.address;
                         action: @tr("My key and QR code");
                         act => { root.done(); root.open(4); }
@@ -626,7 +625,7 @@ export component WaysSheet inherits Rectangle {
                         action: @tr("Send");
                         second: @tr("Paste a text");
                         act => { root.done(); root.open(1); }
-                        act-second => { root.done(); root.open(4); }
+                        act-second => { root.done(); Pasted.text-wanted = !WordsFirst.due; root.open(4); }
                     }
                 }
             }

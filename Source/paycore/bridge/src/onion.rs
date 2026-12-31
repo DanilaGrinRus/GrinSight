@@ -68,7 +68,6 @@ struct Ask {
     slate: Vec<u8>,
     slate_id: [u8; 16],
     amount: u64,
-    sender: Option<[u8; 32]>,
     since: Instant,
     /// It holds one of the places of [`ONION_MAX_EXPECTED`].
     expected: bool,
@@ -84,6 +83,8 @@ pub(crate) struct Side {
     payouts: payouts::Payouts,
     /// The exact sums of the open orders of the till; `None`: they cannot be read.
     expected: Option<BTreeSet<u64>>,
+    /// The same for withdrawals the owner ordered from an exchange to this address.
+    withdrawals: BTreeSet<u64>,
     min_amount: u64,
     hold: Duration,
     post_within: Duration,
@@ -99,6 +100,7 @@ impl Default for Side {
             asks: Vec::new(),
             payouts: payouts::Payouts::default(),
             expected: Some(BTreeSet::new()),
+            withdrawals: BTreeSet::new(),
             min_amount: ONION_MIN_AMOUNT,
             hold: ONION_HOLD,
             post_within: ONION_POST_WITHIN,
@@ -238,8 +240,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.expected = sums;
     }
 
-    fn is_contact_address(&self, address: &[u8; 32]) -> bool {
-        self.core.contacts().iter().any(|c| c.address.as_ref() == Some(address))
+    /// Sums an exchange was asked to pay to this address. A payment of one has a
+    /// place of its own as well and is never taken as a payout of a pool.
+    pub fn set_onion_withdrawals(&mut self, sums: BTreeSet<u64>) {
+        self.onion.withdrawals = sums;
     }
 
     pub(crate) fn onion_status(&mut self) -> Value {
@@ -276,11 +280,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "slate": text,
                 "slate_id": hex(&ask.slate_id),
                 "amount": ask.amount.to_string(),
-                // what the payment says about its sender; nobody vouches for it
-                "claimed_sender": ask.sender.map(|a| hex(&a)),
-                "known_sender": false,
-                "claimed_address_in_contacts": ask.sender.is_some_and(|a| self.is_contact_address(&a)),
-                "left_secs": hold.saturating_sub(ask.since.elapsed()).as_secs(),
+                "left_secs": hold.saturating_sub(self.ports.local.since(ask.since)).as_secs(),
             }));
         }
         json!({
@@ -332,7 +332,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.onion.sends.len() >= MAX_FAILED {
             self.onion.sends.retain(|_, sending| matches!(sending, Sending::Posted { .. }));
         }
-        self.onion.sends.insert(*op, Sending::Posted { at: Instant::now(), ticket });
+        self.onion.sends.insert(*op, Sending::Posted { at: self.ports.local.now(), ticket });
         Ok(json!({ "op": hex(op), "state": "posted" }))
     }
 
@@ -377,9 +377,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             stays
         });
         // a payment nobody answered in time: the sender has stopped waiting
+        let clock = self.ports.local.clone();
         let hold = self.onion.hold;
         let (late, waiting): (Vec<Ask>, Vec<Ask>) =
-            std::mem::take(&mut self.onion.asks).into_iter().partition(|ask| ask.since.elapsed() >= hold);
+            std::mem::take(&mut self.onion.asks).into_iter().partition(|ask| clock.since(ask.since) >= hold);
         self.onion.asks = waiting;
         for ask in late {
             if let Some(port) = self.onion.port.as_mut() {
@@ -390,7 +391,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a post whose outcome never came
         let within = self.onion.post_within;
         for (op, sending) in self.onion.sends.iter_mut() {
-            if matches!(sending, Sending::Posted { at, .. } if at.elapsed() >= within) {
+            if matches!(sending, Sending::Posted { at, .. } if clock.since(*at) >= within) {
                 *sending = Sending::Failed(OUTCOME_UNKNOWN.into());
                 events.push(json!({ "kind": "tor_failed", "op": hex(op) }));
             }
@@ -493,7 +494,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // Foreign receive_tx authenticates no sender. Only the owner can
         // approve a direct request, even when its claimed address is saved.
         // One place for each expected sum; a second payment of it takes an ordinary one.
-        let expected = self.onion.expected.as_ref().is_some_and(|sums| sums.contains(&summary.amount))
+        let expected = (self.onion.withdrawals.contains(&summary.amount)
+            || self.onion.expected.as_ref().is_some_and(|sums| sums.contains(&summary.amount)))
             && !self.onion.asks.iter().any(|ask| ask.expected && ask.amount == summary.amount);
         let most = if expected { ONION_MAX_EXPECTED } else { ONION_MAX_ASKS };
         if self.onion.asks.iter().filter(|ask| ask.expected == expected).count() >= most {
@@ -505,8 +507,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             slate,
             slate_id: summary.id,
             amount: summary.amount,
-            sender: summary.sender,
-            since: Instant::now(),
+            since: self.ports.local.now(),
             expected,
         });
         (None, json!({ "kind": "needs_approval", "via": "tor", "id": id, "slate_id": hex(&summary.id) }))
@@ -521,7 +522,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             return Err(CoreError::Refused("the sender no longer waits").into());
         };
         let ask = self.onion.asks.remove(at);
-        if ask.since.elapsed() >= self.onion.hold {
+        if self.ports.local.since(ask.since) >= self.onion.hold {
             if let Some(port) = self.onion.port.as_mut() {
                 port.answer(ask.id, &rpc_err(&ask.rpc_id, "the owner of the wallet did not answer in time"));
             }

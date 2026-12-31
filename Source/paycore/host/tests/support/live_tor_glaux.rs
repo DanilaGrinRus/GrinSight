@@ -326,7 +326,6 @@ fn payment(
                 return Ok(false);
             };
             assert_eq!(ask["amount"], amount.to_string());
-            assert_eq!(ask["known_sender"], false);
             let answer = to.ok(
                 "paycore.onion.accept",
                 json!({"id":ask["id"], "slate_id":ask["slate_id"]}),

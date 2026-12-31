@@ -81,13 +81,19 @@ struct LoginView: View {
                 ErrorLine(text: model.loginError)
                 if model.guardRefused { guardQuestion }
             } else {
-                Text(L("There is no wallet on this computer yet."))
                 ErrorLine(text: model.loginError)
                 HStack {
                     Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
                     Button(L("I have the words")) { model.startRestore() }
                 }
                 .disabled(model.busy)
+                DisclosureGroup(L("More")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(L("Do not use Tor"), isOn: Binding(get: { model.withoutTor }, set: { model.withoutTor = $0 }))
+                        Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."))
+                    }
+                    .padding(.top, 8)
+                }
             }
             Picker(L("Language"), selection: Binding(get: { model.language }, set: { model.save(language: $0) })) {
                 ForEach(Language.allCases) { Text($0.title).tag($0) }
@@ -306,11 +312,7 @@ struct NetworkPicker: View {
     @Binding var network: Network
 
     var body: some View {
-        Picker(L("Network"), selection: $network) {
-            Text(verbatim: "Mainnet").tag(Network.main)
-            Text(verbatim: "Testnet").tag(Network.test)
-        }
-        .pickerStyle(.segmented)
+        Toggle(isOn: Binding(get: { network == .test }, set: { network = $0 ? .test : .main })) { Text(verbatim: "Testnet") }
         if network == .test { Hint(L("Testnet coins have no value: this network is for trying things out.")) }
     }
 }
@@ -325,6 +327,7 @@ struct RestoreView: View {
     @State private var withCopy = false
     @State private var copyPath = ""
     @State private var copyPassword = ""
+    @State private var made = ""
     @State private var error = ""
 
     var body: some View {
@@ -345,6 +348,10 @@ struct RestoreView: View {
             }
             NewPassword(first: $first, second: $second, allowShort: $allowShort)
             NetworkPicker(network: $network)
+            TextField(L("When was the wallet made? (optional)"), text: $made, prompt: Text(L("I do not remember: search everything")))
+                .textFieldStyle(.roundedBorder)
+            if !madeNote.isEmpty { Hint(madeNote) }
+            Hint(L("A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."))
             Toggle(L("I have a transfer file with contacts and messages"), isOn: $withCopy)
             if withCopy {
                 HStack {
@@ -365,6 +372,26 @@ struct RestoreView: View {
         }
     }
 
+    /// The month typed, or why it cannot be taken.
+    private func readMade() throws -> JSONValue {
+        try Rules.call("words.made", ["text": .string(made), "network": .string(network.rawValue), "now": .unsigned(UInt64(Date().timeIntervalSince1970))])
+    }
+
+    private var madeNote: String {
+        do {
+            guard let shown = try readMade()["shown"].string else { return "" }
+            return L("The wallet looks for its coins from {} on, and a month earlier to be sure.", shown)
+        } catch { return refusal(error) }
+    }
+
+    private func refusal(_ error: Error) -> String {
+        switch (error as? RuleError)?.code {
+        case "month_early": return L("Grin did not exist yet then: it began in January 2019.")
+        case "month_late": return L("This month has not come yet.")
+        default: return L("Write a year or a month with a year, for example 2025 or 03.2025.")
+        }
+    }
+
     private func restore() async {
         let (password, again, filePassword) = (taken($first), taken($second), taken($copyPassword))
         let list = words.split(whereSeparator: \.isWhitespace)
@@ -382,10 +409,15 @@ struct RestoreView: View {
             error = L("Choose a local .gst file.")
             return
         }
+        let born: UInt64?
+        do { born = try readMade()["month"].uint } catch {
+            self.error = refusal(error)
+            return
+        }
         error = ""
         do {
             let copy = withCopy ? Wallet.TransferFile(path: copyPath, password: filePassword) : nil
-            try await model.restore(words: secret, password: password, network: network, allowShort: allowShort, copy: copy)
+            try await model.restore(words: secret, password: password, network: network, allowShort: allowShort, copy: copy, born: born)
             words = ""
         } catch {
             self.error = Say.error(error)

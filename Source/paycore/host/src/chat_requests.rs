@@ -7,6 +7,7 @@ mod presentation;
 mod personal;
 mod welcome;
 
+use fly_paycore_clock::LocalClock;
 use crate::{
     bad_params, fail,
     module_file::ModuleFile,
@@ -55,6 +56,8 @@ const MAX_PUT_OFF: usize = 512;
 /// Beyond that the relay keeps them. When there is room again it is asked anew,
 /// at most this often.
 const ASK_AGAIN_EVERY: Duration = Duration::from_secs(60);
+/// How far the clocks of two devices may differ, in seconds.
+const SKEW: u64 = 300;
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
 pub(crate) fn valid_id(s: &str) -> bool {
@@ -359,6 +362,15 @@ impl Saved {
             .position(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty())
     }
 
+    /// Whether a packet is from before the inbox was last closed or its card
+    /// renewed. `since` is this device's clock and `at` the sender's: they may
+    /// differ as much as a packet from the future is let through for
+    /// (`Packet::read`). One let in by its code needs no such look: codes of
+    /// the earlier card are gone. A code that is gone lets nobody in.
+    fn stale(&self, packet: &Packet, admission: &Admission) -> bool {
+        matches!(admission, Admission::Open | Admission::Friend) && packet.at.saturating_add(SKEW) < self.since
+    }
+
     fn crowded(&self) -> bool {
         self.items.len() >= 512 || self.items.iter().filter(|i| i.phase == Phase::Incoming).count() >= 64
     }
@@ -370,11 +382,11 @@ impl Saved {
         let makes_room = self.mode == Mode::Any
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
         self.crowded() && *from != self.owner && !self.blocked.contains(from)
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept
                 && !self.items.iter().any(|i| i.peer == *from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id))
                 && match p.admits(self, net, *from, now) {
                     // one with a code has no other's place to take: it waits for a free one
-                    Some(admission) => !makes_room || !matches!(admission, Admission::Open),
+                    Some(admission) => !self.stale(&p, &admission) && (!makes_room || !matches!(admission, Admission::Open)),
                     None => false,
                 })
     }
@@ -438,7 +450,7 @@ impl Saved {
         // Told before anything else: a full list must not hide that a code made
         // for one is in other hands.
         let another = match p.admits(self, net, from, now) {
-            Some(Admission::Another(index)) if p.at >= self.since => {
+            Some(Admission::Another(index)) => {
                 let card = self.separate.get_mut(index)?;
                 card.personal.as_mut()?.came(from, &name, now);
                 let code = card.handle.clone();
@@ -457,8 +469,7 @@ impl Saved {
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
         let crowded = self.crowded();
-        if p.at < self.since
-            || (crowded && self.mode != Mode::Any)
+        if (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
@@ -467,7 +478,7 @@ impl Saved {
         }
         let admission = match another {
             Some(index) => Admission::Told(index),
-            None => p.admits(self, net, from, now)?,
+            None => p.admits(self, net, from, now).filter(|admission| !self.stale(&p, admission))?,
         };
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
@@ -532,7 +543,7 @@ impl Saved {
         let same = old.packet.id == p.id;
         let admission = p.admits(self, net, from, now)?;
         // Without a new proof the same request is not worth more than before.
-        if p.at < self.since || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
+        if self.stale(&p, &admission) || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
             return None;
         }
         // The earlier one stays as a closed record, or the relay would bring it
@@ -692,6 +703,7 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
+    clock: LocalClock,
     invitation_guard: Option<ModuleFile>,
     identity:Option<Key>,
     file: Option<ModuleFile>,
@@ -711,7 +723,9 @@ pub(super) struct Service {
     /// When a person could last not be taken by itself.
     unwelcome: Option<Instant>,
     /// When the address was last given to those who have the card without it.
-    address_tried: Option<Instant>,
+    address_tried: Option<(Instant, bool)>,
+    /// When the wallet last refused to save one who had accepted.
+    unsaved: Option<Instant>,
 }
 
 impl Service {
@@ -724,6 +738,7 @@ impl Service {
         )
         .ok();
         Self {
+            clock: places.clock.clone(),
             file,
             invitation_guard: crate::session::guard_path(places, &secrets.instance).ok()
                 .and_then(|dir| ModuleFile::new(dir.join("contact-invitations"), &secrets.root,
@@ -741,6 +756,7 @@ impl Service {
             failed: None,
             unwelcome: None,
             address_tried: None,
+            unsaved: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -790,14 +806,17 @@ impl Service {
             self.save(migrated)?;
         }
         let s = self.state()?;
-        if s.items
-            .iter()
-            .any(|i| i.packet.at.saturating_add(TTL) <= now)
-        {
+        // A clock set a week ahead by mistake must not take away what the owner
+        // has not decided on, or what is not sent yet. Such an item goes by the
+        // time the network agrees on; what is finished, by the clock of the device.
+        let agreed = bridge.receipt_time();
+        let over = |i: &Item| {
+            let ends = i.packet.at.saturating_add(TTL);
+            if matches!(i.phase, Phase::Closed | Phase::Accepted) { ends <= now } else { agreed.is_some_and(|time| ends <= time) }
+        };
+        if s.items.iter().any(over) {
             let mut draft = s.clone();
-            draft
-                .items
-                .retain(|i| i.packet.at.saturating_add(TTL) > now);
+            draft.items.retain(|i| !over(i));
             self.save(draft)?;
         }
         Ok(true)
@@ -814,6 +833,14 @@ impl Service {
         {
             return Ok(None);
         }
+        // One who accepted and could not be saved, as with a full address book, is
+        // tried again after a while and not at every step.
+        if requested.is_none() && self.unsaved.is_some_and(|at| self.clock.since(at) < welcome::TRY_AGAIN)
+            && !s.items.iter().any(|i| i.phase == Phase::Approving)
+        {
+            return Ok(None);
+        }
+        let mut unsaved = false;
         let mut added = None;
         let mut draft = s.clone();
         let mut failed = false;
@@ -846,6 +873,8 @@ impl Service {
                     i.phase = Phase::Incoming;
                     changed = true;
                     failed = true;
+                } else {
+                    unsaved = true;
                 }
                 continue;
             };
@@ -860,6 +889,7 @@ impl Service {
             i.packet = i.packet.receipt();
             changed = true;
         }
+        self.unsaved = unsaved.then(|| self.clock.now());
         if changed {
             self.save(draft)?
         }
@@ -986,7 +1016,7 @@ impl Service {
         let index = pending.as_ref().map(|(idx, _)| *idx);
         if let Some(i) = index.and_then(|n| s.items.get(n)) {
             if !self.attempt.as_ref().is_some_and(|(id, _)| id == &i.handle) {
-                self.attempt = Some((i.handle.clone(), Instant::now()));
+                self.attempt = Some((i.handle.clone(), self.clock.now()));
             }
         } else {
             self.attempt = None
@@ -998,7 +1028,7 @@ impl Service {
         // something is being published the listener cannot be closed: next time.
         if self.asks_again() && bridge.invitation_step(false, None).is_ok() {
             self.left_at_relay = false;
-            self.asked_again = Some(Instant::now());
+            self.asked_again = Some(self.clock.now());
         }
         let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
         else {
@@ -1010,7 +1040,7 @@ impl Service {
             || self
                 .attempt
                 .as_ref()
-                .is_some_and(|(_, t)| t.elapsed() >= Duration::from_secs(90))
+                .is_some_and(|(_, t)| self.clock.since(*t) >= Duration::from_secs(90))
         {
             if let Some(n) = index {
                 self.cursor = n.saturating_add(1)
@@ -1059,22 +1089,23 @@ impl Service {
     /// the relay, and there is room again.
     fn asks_again(&self) -> bool {
         self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
-            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY)
+            && self.asked_again.is_none_or(|at| self.clock.since(at) >= ASK_AGAIN_EVERY)
+    }
+
+    /// Once a second, and only after a while where the last step failed.
+    fn rests(&mut self) -> bool {
+        if self.last.is_some_and(|at| self.clock.since(at) < Duration::from_secs(1)) { return true; }
+        self.last = Some(self.clock.now());
+        if self.failed.is_some_and(|at| self.clock.since(at) < AFTER_FAILURE) { return true; }
+        self.failed = None;
+        false
     }
 
     pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {
-        if self
-            .last
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
-        {
-            return;
-        }
-        self.last = Some(Instant::now());
-        if self.failed.is_some_and(|at| at.elapsed() < AFTER_FAILURE) { return; }
-        self.failed = None;
+        if self.rests() { return; }
         if self.step(bridge, now).is_err() {
             // a full disk does not make the wallet connect every second
-            self.failed = Some(Instant::now());
+            self.failed = Some(self.clock.now());
             if self.active {
                 let _ = bridge.invitation_step(false, None);
                 self.active = false;

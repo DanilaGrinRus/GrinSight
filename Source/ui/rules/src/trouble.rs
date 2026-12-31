@@ -45,6 +45,8 @@ pub struct Signs {
     pub keys_used_elsewhere: bool,
     /// A coin that was spent is on the chain again.
     pub coin_returned: bool,
+    /// The wallet's file could not be written.
+    pub storage_stopped: bool,
     /// The copy of contacts and messages has not been renewed for a day.
     pub copy_stopped: bool,
     /// The owner switched it off.
@@ -64,6 +66,10 @@ pub struct Signs {
     pub search: Option<(String, Option<u64>, u64)>,
     /// Connected nodes, and whether they are reached over Tor.
     pub peers: Option<(u64, bool)>,
+    /// This device's clock is wrong, and the chain goes by the time of others.
+    pub clock_wrong: bool,
+    /// A file of the owner's had asked for a stricter check, which is gone.
+    pub stricter_ended: bool,
 }
 
 /// Something the signs can be read from.
@@ -115,6 +121,8 @@ pub enum Kind {
     KeysElsewhere,
     /// A coin that was spent is on the chain again.
     CoinReturned,
+    /// The wallet's file could not be written: it follows nothing until reopened.
+    WalletStorage,
     /// The copy of contacts and messages is not renewed any more.
     CopyStopped,
     /// Tor for the wallet's address does not work.
@@ -143,6 +151,8 @@ pub enum Kind {
     DiskSpace,
     /// This device's clock is far from the time of public nodes.
     ClockFar,
+    /// A stricter check that a file had asked for is no longer there.
+    StricterEnded,
 }
 
 impl Kind {
@@ -206,6 +216,7 @@ impl Kind {
             Self::BranchBudget => "branch_budget",
             Self::KeysElsewhere => "keys_elsewhere",
             Self::CoinReturned => "coin_returned",
+            Self::WalletStorage => "wallet_storage",
             Self::CopyStopped => "copy_stopped",
             Self::AddressTor => "address_tor",
             Self::AddressQuiet => "address_quiet",
@@ -220,6 +231,7 @@ impl Kind {
             Self::SyncStalled => "sync_stalled",
             Self::DiskSpace => "disk_space",
             Self::ClockFar => "clock_far",
+            Self::StricterEnded => "stricter_ended",
         }
     }
 }
@@ -264,7 +276,7 @@ const NOT_CHOSEN: &str = "a network connection has not been selected";
 
 /// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub fn restart_offered(kind: Kind) -> bool {
-    matches!(kind, Kind::NoAnswer | Kind::ChainHeld | Kind::ChainFailing)
+    matches!(kind, Kind::NoAnswer | Kind::ChainHeld | Kind::ChainFailing | Kind::WalletStorage)
 }
 
 /// What is wrong right now.
@@ -276,6 +288,9 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     let mut out = Vec::new();
     if f.legacy_bridges_unreadable {
         out.push(one(Kind::LegacyBridgesUnreadable, ""));
+    }
+    if f.storage_stopped {
+        out.push(one(Kind::WalletStorage, ""));
     }
     if f.history_read == Some(false) {
         out.push(one(Kind::HistoryRead, ""));
@@ -316,8 +331,11 @@ pub fn troubles(f: &Signs) -> Vec<Trouble> {
     if f.no_space {
         out.push(one(Kind::DiskSpace, ""));
     }
-    if clock_far(f) {
+    if clock_far(f) || f.clock_wrong {
         out.push(one(Kind::ClockFar, ""));
+    }
+    if f.stricter_ended {
+        out.push(one(Kind::StricterEnded, ""));
     }
     if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
@@ -487,7 +505,7 @@ impl Journal {
             Kind::AnchorStorage => facts.answered && facts.anchor_failed.is_some(),
             Kind::ArchiveStorage => facts.answered && facts.archive_failed.is_some(),
             Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere | Kind::CoinReturned => facts.answered && facts.wallet_info_answered,
+            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere | Kind::CoinReturned | Kind::WalletStorage => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
@@ -875,9 +893,18 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_clock_the_wallet_gets_by_with_is_named_but_excuses_no_stall() {
+        let wrong = Signs { clock_wrong: true, ..up() };
+        assert_eq!(troubles(&wrong), vec![Trouble { kind: Kind::ClockFar, detail: String::new() }]);
+        assert!(!clock_far(&wrong) && troubles(&up()).is_empty());
+        let ended = Signs { stricter_ended: true, ..up() };
+        assert_eq!(troubles(&ended), vec![Trouble { kind: Kind::StricterEnded, detail: String::new() }]);
+    }
+
+    #[test]
     fn what_only_the_owner_can_mend_is_told_at_once() {
         for kind in [Kind::DiskSpace, Kind::ClockFar, Kind::ChainHeld, Kind::ChainFailing, Kind::DeliveryFailing, Kind::NoChain,
-            Kind::KeysElsewhere, Kind::CoinReturned, Kind::CopyStopped, Kind::TorSend, Kind::NoPeers, Kind::SyncStalled, Kind::AddressQuiet, Kind::PaymentCommand] {
+            Kind::KeysElsewhere, Kind::CoinReturned, Kind::WalletStorage, Kind::CopyStopped, Kind::TorSend, Kind::NoPeers, Kind::SyncStalled, Kind::AddressQuiet, Kind::PaymentCommand] {
             let mut journal = Journal::default();
             journal.note(10, &[Trouble { kind, detail: String::new() }]);
             assert_eq!((journal.active_count(), journal.headline()), (1, Some(kind)));

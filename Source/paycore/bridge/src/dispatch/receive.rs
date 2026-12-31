@@ -11,13 +11,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "slate": self.slate_out(&s2)? }))
     }
 
-    pub(super) fn rpc_receive_auto(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
-        let s1 = self.slate_in(p)?;
-        let min = p.amount_or("min_amount", 0)?;
-        let (s2, _) = self.automatic_reply_with_output(&s1, min)?;
-        Ok(json!({ "slate": self.slate_out(&s2)? }))
-    }
-
     pub(super) fn rpc_receive_set_auto(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let on = match p.0.get("on") {
             Some(Value::Bool(b)) => *b,
@@ -37,7 +30,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .core
             .observe_incoming(&id, state, k_conf)
             .ok_or(CoreError::NotFound)?;
-        Ok(obs.to_json())
+        let mut status = obs.to_json();
+        if let Some(status) = status.as_object_mut() {
+            status.insert("found_settled".into(), self.incoming_found_settled(&id, state, k_conf).into());
+            status.insert("rechecking".into(), self.core.old_search_running().into());
+        }
+        Ok(status)
+    }
+
+    /// Received by another sign than its own record: its block passed while the
+    /// wallet was away and the search found the money, or it came after its
+    /// draft was closed. The history, the till and the exchange go by the same.
+    pub(super) fn incoming_found_settled(&self, id: &[u8; 16], state: fly_paycore_wallet::ChainState, k_conf: u64) -> bool {
+        let found_by = self.core.incoming_found_by(id).filter(|_| self.core.incoming_seen_at(id).is_none());
+        state == fly_paycore_wallet::ChainState::AtTip
+            && (found_by.and_then(|by| self.core.tip_height()?.checked_sub(by))
+                .is_some_and(|above| above.saturating_add(1) >= k_conf)
+                || self.core.incoming_late_settled(id, k_conf))
     }
 
     // K191: the reply made to an incoming payment, again, as it is kept

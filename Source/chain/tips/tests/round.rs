@@ -27,6 +27,13 @@ fn ours(height: u64) -> TestResult<Said> {
     })
 }
 
+/// The program asks at most 24 sources at once, over all surveys of the
+/// process. These tests together ask more, so they take turns.
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 const TIP: u64 = 100;
 
 fn recent() -> TestResult<Vec<Said>> {
@@ -78,6 +85,7 @@ const WITHIN: Duration = Duration::from_secs(20);
 
 #[test]
 fn routed_survey_uses_connector_for_the_whole_tls_quorum() -> TestResult {
+    let _turn = turn();
     use std::net::{SocketAddr, TcpStream};
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 
@@ -102,6 +110,7 @@ fn routed_survey_uses_connector_for_the_whole_tls_quorum() -> TestResult {
 
 #[test]
 fn five_sources_and_a_quorum() -> TestResult {
+    let _turn = turn();
     let servers = [our(TIP)?, our(TIP)?, our(TIP - 1)?, our(TIP)?, our(TIP)?].into_iter().map(|then| serve("localhost", then)).collect::<TestResult<Vec<_>>>()?;
     let ports: Vec<u16> = servers.iter().map(|s| s.at.port()).collect();
     let started = Instant::now();
@@ -133,6 +142,7 @@ fn five_sources_and_a_quorum() -> TestResult {
 
 #[test]
 fn sources_that_are_gone_and_the_two_that_share_a_network() -> TestResult {
+    let _turn = turn();
     // Two of five hang up on everyone; the three that are left answer, and two
     // of them are independent.
     let servers = [our(TIP)?, our(TIP - 3)?, our(TIP)?].into_iter().map(|then| serve("localhost", then)).collect::<TestResult<Vec<_>>>()?;
@@ -187,6 +197,7 @@ fn sources_that_are_gone_and_the_two_that_share_a_network() -> TestResult {
 
 #[test]
 fn what_the_program_cannot_place() -> TestResult {
+    let _turn = turn();
     // A block of another branch at the tip's height, a block further back
     // than the program looks, a block of the program's chain with another
     // work: none is an answer.
@@ -214,6 +225,7 @@ fn what_the_program_cannot_place() -> TestResult {
 
 #[test]
 fn a_claim_of_more_and_the_block_that_settles_it() -> TestResult {
+    let _turn = turn();
     // Four sources confirm; the fifth is one block further.
     let next = Said {
         height: TIP + 1,
@@ -256,6 +268,7 @@ fn a_claim_of_more_and_the_block_that_settles_it() -> TestResult {
 
 #[test]
 fn answers_after_the_deadline() -> TestResult {
+    let _turn = turn();
     // Two sources answer at once, three only after the generation's
     // deadline: their answers are not counted, however right they are.
     let slow = Duration::from_millis(2500);
@@ -292,6 +305,7 @@ fn answers_after_the_deadline() -> TestResult {
 
 #[test]
 fn a_source_with_another_time() -> TestResult {
+    let _turn = turn();
     // Four servers write this computer's time, one is ten minutes ahead.
     let ahead = ours(TIP)?;
     let odd = Then::Tip {
@@ -325,6 +339,7 @@ fn a_source_with_another_time() -> TestResult {
 
 #[test]
 fn a_survey_ends_whoever_is_silent() -> TestResult {
+    let _turn = turn();
     // One source answers; four take the question and never say a word.
     let silent = || serve("localhost", Then::Silence(Duration::from_secs(30)));
     let servers = [serve("localhost", our(TIP)?)?, silent()?, silent()?, silent()?, silent()?];

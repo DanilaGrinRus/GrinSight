@@ -42,6 +42,8 @@ final class FileExports {
     private static final String ASK = "export-request";
     private static final String RESULT = "export-result";
     private static final long MAX_BYTES = 2L * 1024 * 1024;
+    /** A contact book with its conversations: MAX_BOOK in export.rs. */
+    private static final long MAX_BOOK = 40L * 1024 * 1024;
     // Match the verifier's public container sizes. Do not raise the cap for
     // cards, QR images, logs, or an unrecognised extension.
     /** Three sections of at most 3 MiB, their header and checksum. */
@@ -188,7 +190,8 @@ final class FileExports {
             finish("failed");
             return;
         }
-        long limit = transfer ? (64L << 20) + 78 : receipt ? MAX_GSZKR : MAX_BYTES;
+        long limit = transfer ? (64L << 20) + 78 : receipt ? MAX_GSZKR
+                : lines.get(0).equals("grinsight-contacts.txt") ? MAX_BOOK : MAX_BYTES;
         if ((receipt && useReceiptDownloads)
                 || LogDownload.applies(Build.VERSION.SDK_INT, lines.get(0), lines.get(1))) {
             // Only a requested diagnostic or a public receipt goes to Downloads.

@@ -61,6 +61,9 @@ const SESSION_ENDED: &str = "signing session ended; start a new exchange";
 pub const KIND_EVENT: u8 = 0x20;
 /// Reorg depth beyond which the wallet re-anchors (specification: `R_undo`).
 pub const R_UNDO: u64 = 720;
+/// The deepest change of branch the chain layer follows (`MAX_REORG` of its
+/// headers): what lies this far below a position holds on any chain it moves to.
+pub const R_SETTLED: u64 = 1440;
 /// Open receive drafts allowed at once.
 pub const MAX_OPEN_DRAFTS: usize = 16;
 /// Words in the check code of a contact (K199): 66 bits.
@@ -170,9 +173,6 @@ pub struct Advance {
     pub inputs: Vec<Commitment>,
     /// Excess of every kernel in the block.
     pub kernels: Vec<Commitment>,
-    /// Opaque change of the verified state V for this block, stored in the
-    /// same frame (specification 5.6).
-    pub v_delta: Vec<u8>,
 }
 
 impl Advance {
@@ -673,11 +673,9 @@ struct How<'a> {
     /// K195: the outputs the owner chose to pay with, and whether one
     /// marked "not to be spent" among them may be spent this once.
     chosen: Option<(Vec<[u8; 33]>, bool)>,
-    replaces: Option<OpId>,
-    invoice_return: bool,
-    not_a_repeat: bool,
+    /// The payment whose exact inputs this one brings back to the wallet.
+    returns: Option<OpId>,
     proof_to: Option<[u8; 32]>,
-    late: bool,
     seal: Option<Sealer<'a>>,
     pricing: Option<SendPricing>,
     expected: Option<(u64, u64)>,
@@ -763,6 +761,7 @@ mod repeated_commitment {
             spent: None,
             old: false,
             returned: false,
+            recalled: None,
         };
         core.st.outputs.insert(state::hex(&commit.0), rec);
         Ok(())
@@ -781,7 +780,7 @@ mod repeated_commitment {
         assert_eq!(core.refuse_known_commitment(&key, GRIN), Ok(()));
 
         // the same check covers a stateless key
-        let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();
+        let stateless = KeyPath::stateless(0, 1, 2, 3).ok_or("stateless path")?.to_identifier();
         plant(&mut core, &stateless, GRIN)?;
         assert_eq!(core.refuse_known_commitment(&stateless, GRIN), Err(CoreError::RepeatedCommitment));
         assert_eq!(core.refuse_known_commitment(&stateless, 3_000_000_000), Ok(()));
@@ -809,14 +808,12 @@ mod repeated_commitment {
     }
 
     /// Audit item 5: a failed generator of the key ledger reaches the caller
-    /// as `CoreError::Rng`, the same error the stateless path gives.
+    /// as `CoreError::Rng`.
     #[test]
     fn a_failed_generator_is_an_rng_error() {
         assert_eq!(ledger_error(fly_paycore_keys::ledger::LedgerError::Rng), CoreError::Rng);
         let st = fly_paycore_keys::ledger::BranchState::default();
         let refused = st.fresh_branch_with(&[], |_| Err(fly_paycore_keys::ledger::LedgerError::Rng));
         assert_eq!(refused.map_err(ledger_error), Err(CoreError::Rng));
-        let stateless = KeyPath::stateless_with(0, |_| Err(fly_paycore_keys::path::RngError));
-        assert_eq!(stateless.map_err(|_| CoreError::Rng), Err(CoreError::Rng));
     }
 }

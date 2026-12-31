@@ -116,12 +116,12 @@ pub fn outgoing(row: &SendRow, now: u64) -> Option<Way> {
 /// The steps of an ordinary incoming payment. `None` for invoices, for
 /// payments to an exchange and wherever the state asks for a check.
 pub fn incoming(row: &IncomingRow, catching_up: bool) -> Option<Way> {
-    if catching_up || row.invoice || row.orkoswap || row.abandoned || row.key_reused || row.rechecking
+    if (catching_up && !row.settled) || row.invoice || row.orkoswap || row.abandoned || row.key_reused || row.rechecking
         || row.session_expired || row.signature_unknown || row.can_close_signing
     {
         return None;
     }
-    let confirmed = row.status == "confirmed";
+    let confirmed = row.status == "confirmed" || row.settled;
     if row.kernel_height.is_some() && !confirmed && row.status != "preliminary" { return None; }
     let steps = vec![
         step("you_replied", Stand::Done),

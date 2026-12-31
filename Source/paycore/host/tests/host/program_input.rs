@@ -34,6 +34,30 @@ fn product_restore_accepts_a_short_password_only_after_explicit_approval() -> Te
     Ok(())
 }
 
+/// The month of the words is a month of the network's life, and the wallet
+/// says afterwards from where it searches.
+#[test]
+fn a_restore_may_name_the_month_of_the_words() -> TestResult {
+    let t = Temp::new("product-restore-born")?;
+    let mut host = Proc::start(HOST, &t.0, "p", None)?;
+    let phrase = grin_keychain::mnemonic::from_entropy(&[0u8; 32]).checked()?;
+    let with = |born: Value| json!({"password": "a long password", "network": "main", "mnemonic": &phrase, "born": born});
+    for wrong in [json!(202500), json!(202513), json!(201812), json!(2025), json!(209901), json!(0), json!("202503")] {
+        assert_eq!(host.kind("host.profile.restore", with(wrong.clone()))?, "invalid_params", "{wrong}");
+        assert_eq!((*host.status()?.get_or_null("profile")), "none");
+    }
+    host.ok("host.profile.restore", with(json!(202503)))?;
+    host.ok("host.unlock", json!({"password": "a long password"}))?;
+    let search = host.ok("paycore.search.status", json!({}))?;
+    assert_eq!((search.get_or_null("state"), search.get_or_null("from_month")), (&json!("reading"), &json!(202502)));
+    assert_eq!(search.get_or_null("empty"), &json!(true));
+    // everything after all
+    let search = host.ok("paycore.search.start", json!({}))?;
+    assert_eq!(search.get_or_null("from_month"), &Value::Null);
+    assert_eq!(host.end()?, (0, String::new()));
+    Ok(())
+}
+
 /// Lines that are not requests get an error and do no harm; the product
 /// program has no test chain and no test network; a wrong start is refused.
 #[test]
@@ -54,7 +78,7 @@ fn the_product_program_and_bad_input() -> TestResult {
         ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"host.nothing\"}", "method_not_found"),
         ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"host.unlock\",\"params\":[1]}", "invalid_params"),
         ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"host.unlock\",\"params\":{\"password\":5}}", "invalid_params"),
-        ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.balance\"}", "locked"),
+        ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.info\"}", "locked"),
         ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"anything.else\"}", "locked"),
     ] {
         let v = h.raw(line)?;
@@ -77,10 +101,10 @@ fn the_product_program_and_bad_input() -> TestResult {
     assert_eq!((*h.status()?.get_or_null("network")), "test");
     assert_eq!((*h.ok("host.unlock", json!({"password": "product-test-password"}))?.get_or_null("recovered")), false);
     assert_eq!((*h.ok("paycore.info", json!({}))?.get_or_null("tip_height")), Value::Null, "nothing was put on the chain");
-    let b = h.ok("paycore.balance", json!({}))?;
+    let b = h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     assert_eq!((&(*b.get_or_null("spendable")), &(*b.get_or_null("immature"))), (&json!("0"), &json!("0")));
     assert_eq!(h.kind("paycore.chain.sync", json!({}))?, "no_chain", "the product has no chain of its own");
-    assert_eq!((*h.ok("paycore.chain.status", json!({}))?.get_or_null("state")), "unknown");
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("state")), "unknown");
     assert_eq!(h.end()?, (0, String::new()));
     // given a chain program, the product follows that and nothing else
     let chain = Chain::new(&t.0)?;
@@ -89,9 +113,9 @@ fn the_product_program_and_bad_input() -> TestResult {
     assert_eq!(h.status()?.get_or_null("chain").get_or_null("starts"), 0);
     h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     wait_for("the product to follow the chain", || Ok(h.tip()? == Chain::ANCHOR))?;
-    assert_eq!((*h.ok("paycore.chain.status", json!({}))?.get_or_null("state")), "at_tip");
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("state")), "at_tip");
     let told = std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).checked()?;
-    assert!(told.starts_with("network=2\ngenesis=") && told.ends_with("\ndirect_post=0\n"), "{told}");
+    assert!(told.starts_with("network=2\ngenesis=") && told.ends_with(&format!("\npeers={}\n", chain.peer()?)), "{told}");
     assert_eq!(h.end()?, (0, String::new()));
     // Legacy launch arguments cannot authorize the direct route.
     let mut command = host_command(HOST, &t.0, "p");
@@ -118,7 +142,7 @@ fn the_product_program_and_bad_input() -> TestResult {
     assert_eq!(h.status()?.get_or_null("tor_off"), false);
     h.ok("host.connection", json!({"action":"direct","consent":true}))?;
     wait_for("the chain process told that Tor is off", || {
-        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\ndirect_post=1\n")))
+        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\n")))
     })?;
     assert_eq!(h.end()?, (0, String::new()));
     // K193: programs that need Tor may be named with it; they are not
@@ -137,7 +161,7 @@ fn the_product_program_and_bad_input() -> TestResult {
     wait_for("the Tor process of the address", || Ok((*onion(&mut h)?.get_or_null("phase")) == "listening"))?;
     wait_for("the chain process restarted on Tor", || {
         Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told"))
-            .is_ok_and(|told| told.ends_with("\ndirect_post=0\n") && !told.contains("\ntor_off")))
+            .is_ok_and(|told| told.starts_with("network=") && !told.contains("\ntor_off")))
     })?;
     for bad in [json!({}), json!({"off": "yes"}), json!({"off": 1}), json!({"off": true})] {
         assert!(h.call("host.tor", bad.clone())?.is_err(), "{bad}");
@@ -177,7 +201,7 @@ fn the_product_program_and_bad_input() -> TestResult {
         &["--profile", "x", "--chain-peer", "node.example:3414"],
         &["--profile", "x", "--chain", "y", "--chain", "z"],
         &["--profile", "x", "--chain", "y", "--chain-peer"],
-        &["--profile", "x", "--chain-direct-post"],
+        &["--profile", "x", "--nostr-direct-chat"],
     ];
     for args in bad {
         let mut command = Command::new(HOST);

@@ -30,12 +30,10 @@ use prefix::PREFIX;
 pub use transfer::{decline_genesis_transfer, genesis_transfer_status};
 pub use export::check as check_exported_pair;
 pub use export::{CheckpointInfo, CheckpointKind};
-pub use package::{apply_checkpoint, preview_checkpoint};
-pub use waypoint::{archive_waypoint, checkpoint_from_other_start};
-pub(crate) use package::{apply_waypoint, extension_proof_available, pack_extension, pack_genesis_on, preview_waypoint};
-pub(crate) use waypoint::{mark_waypoint_matched, startup_waypoint};
+pub(crate) use package::pack_genesis_on;
+pub(crate) use waypoint::{archive_waypoint, mark_waypoint_matched, startup_waypoint};
 pub use package::{pack_checkpoint, pack_profile_checkpoint};
-use crate::node::unix_now as now;
+use crate::node::network_unix as now;
 use crate::node::{archive_height, SharedView, View};
 use crate::probe::Session;
 use fly_chain_headers::chain::{HeaderChain, Outcome, MAX_BATCH};
@@ -297,8 +295,6 @@ fn replay_at(file: &mut File, net: Net, view: &SharedView, stop: &AtomicBool, cl
     Ok(data)
 }
 
-// A previous build stored a disposable checkpoint hint at an archive slot.
-
 // The active pointer is only local routing metadata. Each chosen generation
 // is independently re-verified; the pointer cannot invent chainwork.
 const ACTIVE: &str = "autonomous-active-v1";
@@ -472,7 +468,8 @@ fn open_error(e: fly_chain_headers::chain::OpenError) -> io::Error {
 }
 
 fn offer_tail(chain: &mut HeaderChain, batch: &[BlockHeader]) -> io::Result<()> {
-    let result = chain.offer(batch, now())?;
+    // Verified before: this device's clock has no say in them any more.
+    let result = chain.offer(batch, u64::MAX)?;
     if result.bad.is_some()
         || result.held
         || !matches!(result.outcome, Outcome::Nothing | Outcome::Extended { .. })
@@ -971,6 +968,8 @@ pub(crate) fn prepare(
     let mut rows = Vec::with_capacity(BATCH);
     let mut ready = None;
     let mut retry = Duration::from_secs(2);
+    // the correction of this device's clock that was tried last
+    let mut corrected = 0i64;
     while ready.is_none() {
         if stop.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
@@ -1116,7 +1115,28 @@ pub(crate) fn prepare(
         }
         if ready.is_none() && !retry_immediately {
             pass.active(false);
-            pass.checking(&data, None, "waiting for a Grin peer with the next headers");
+            let mut note = "waiting for a Grin peer with the next headers";
+            // Headers from the future are more often a clock that is wrong.
+            if std::mem::take(&mut pass.future) && net != Net::Automated {
+                pass.checking(&data, None, "comparing this computer's clock with time servers");
+                match crate::independent::ask_once(route, stop) {
+                    Some(Ok(time)) => {
+                        crate::node::set_network_time(Some(time));
+                        // Tried at once with a new correction, and only then: a peer
+                        // that goes on naming the future waits like any other.
+                        let new = time.skew_ms.abs_diff(corrected) > fly_chain_tips::time::CLOCK_MAX_MS;
+                        corrected = time.skew_ms;
+                        if new {
+                            continue;
+                        }
+                    }
+                    Some(Err(fly_chain_tips::time::Unconfirmed::Clock)) => {
+                        note = "this computer's clock is far from the time of public nodes: check the clock";
+                    }
+                    _ => {}
+                }
+            }
+            pass.checking(&data, None, note);
             for _ in 0..retry.as_secs() {
                 if stop.load(Ordering::Relaxed) {
                     return Err(io::ErrorKind::Interrupted.into());
@@ -1151,8 +1171,7 @@ pub(crate) fn prepare(
 }
 
 #[cfg(test)]
-#[cfg_attr(feature = "test-net", path = "../../../test-support/checked_with_errors.rs")]
-#[cfg_attr(not(feature = "test-net"), path = "../../../test-support/checked.rs")]
+#[path = "../../../test-support/checked.rs"]
 mod checked;
 
 #[cfg(test)]

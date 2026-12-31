@@ -75,9 +75,6 @@ export global Theme {
     out property <color> shade: root.palette.shade;
     out property <color> bg: root.palette.bg;
     out property <color> card: root.palette.card;
-    // the two ends of the page behind the cards, where words lie too
-    out property <color> page-low: root.palette.low;
-    out property <color> page-high: root.palette.high;
     out property <color> line: root.palette.line;
     out property <color> text: root.palette.text;
     out property <color> muted: root.palette.muted;
@@ -348,6 +345,10 @@ export global Money {
     in-out property <string> kept;
     in-out property <string> total;
     in-out property <bool> searching;
+    // The month the search for old money began at, "02.2025"; empty when all of
+    // the chain was searched. Nothing found by such a search says little.
+    in-out property <string> searched-from;
+    in-out property <bool> found-nothing;
     // the wallet is still finding out what it has: the first check, or a search
     in-out property <bool> looking;
     in-out property <bool> has-reserved;
@@ -364,6 +365,8 @@ export global Pasted {
     in-out property <string> address;
     in-out property <string> payment;
     in-out property <string> invite;
+    // «Receive» opens at the page for a payment text
+    in-out property <bool> text-wanted;
     // what a text is by its shape: 0 nothing known, 1 a wallet address, 2 a payment text
     pure callback kind(string) -> int;
 }
@@ -470,12 +473,23 @@ export global Words {
     pure callback joined([string]) -> string;
     // The cells for 12, 18 or 24 words, keeping what was typed
     pure callback resized([string], int) -> [string];
+    // Whether no other cell holds a word
+    pure callback alone([string], int) -> bool;
     // How many words a pasted text has
     pure callback listed(string) -> int;
 }
 
 // A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
+// When the words of a wallet being restored were made: what is older is not
+// searched. Empty: everything is.
+export global WordsMade {
+    in-out property <string> month;
+    // what the month typed leads to, or why it cannot be taken; the network is said
+    pure callback says(string, bool) -> string;
+    pure callback wrong(string, bool) -> bool;
+}
+
 export global CopyIn {
     in property <bool> available: true;
     // the system's window copies the chosen file for the wallet: no path to type

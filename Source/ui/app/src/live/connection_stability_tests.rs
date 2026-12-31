@@ -80,7 +80,7 @@ fn targets(scratch: &Path) -> io::Result<Targets> {
 fn probe_route(targets: &Targets, route: &str) -> Result<Probe, Box<dyn Error>> {
     let line = format!("webtunnel [2001:db8::1]:443 7DD62766BF2052432051D7B7E08A22F7E34A4543 url=https://example.invalid/{route} ver=0.0.1");
     let bridges = tor::file_text(Mode::WebTunnel, &line).map_err(|_| "invalid test recipe")?;
-    let attempt = Attempt { mode: Mode::WebTunnel, seconds: 45 };
+    let attempt = Attempt { seconds: 45, ..Attempt::saved(Mode::WebTunnel) };
     Ok(start_probe(targets.clone(), attempt, bridges.into())?)
 }
 
@@ -91,7 +91,7 @@ fn missing_helper_and_no_download_permission_finish_without_waiting_for_tor() ->
     targets.chain = scratch.path().join("unavailable");
     let probe = probe_route(&targets, "stable")?;
     assert_eq!(probe.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeStart));
-    let attempt = Attempt { mode: Mode::WebTunnel, seconds: 180 };
+    let attempt = Attempt { seconds: 180, ..Attempt::saved(Mode::WebTunnel) };
     let empty = start_probe_with(targets, attempt, Arc::from(""), true)?;
     assert_eq!(empty.reply.recv_timeout(Duration::from_secs(5))?, Err(ProbeError::Download));
     Ok(())

@@ -9,6 +9,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.incoming_row(slate_id, chain, k_conf)
     }
 
+    /// Whether the wallet's file could not be written, as with a full disk. It then
+    /// takes nothing more, not even blocks, until the wallet is opened again.
+    pub fn storage_stopped(&self) -> bool {
+        self.store.stopped()
+    }
+
     /// The original S1 of a prepared operation, for review before signing.
     pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
@@ -108,7 +114,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .unrecorded()
             .into_iter()
-            .map(|o| Unrecorded { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, spent: o.spent,
+            .map(|o| Unrecorded { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, spent: o.spent_in(),
                 automatic: state::automatic_key(&o.key_id) })
             .collect()
     }
@@ -143,7 +149,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// A height inferred from an archived change output only bounds inclusion.
     pub fn send_kernel_height_bound(&self, op: &OpId) -> bool {
-        self.st.sends.get(&state::hex(op)).is_some_and(|s| s.by_search && s.kernel_height.is_some())
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| s.by_search && s.kernel_height.is_some() && s.kernel_height != s.seen_at)
     }
 
     /// Public excess recorded at signing, independent of confirmation or reorg.
@@ -198,15 +204,41 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
     }
 
-    /// Whether a payment that was given up came all the same and lies deep
-    /// enough. Its record is not bound to the output (it was closed), so its
-    /// row stays preliminary; here the output itself is looked at.
+    /// Whether money whose record is not bound to its output lies deep enough:
+    /// a payment that was given up and came all the same, or one that was
+    /// answered before the chain was begun anew and paid after it. The row
+    /// of such a record stays preliminary; here the output itself is looked at.
     pub fn incoming_late_settled(&self, slate_id: &SlateId, k_conf: u64) -> bool {
         let Some(d) = self.st.drafts.get(&state::hex(slate_id)) else { return false };
         let (Some(height), Some(tip)) = (d.kernel_height, self.tip_height()) else { return false };
-        d.abandoned && !d.key_reused && tip.saturating_sub(height).saturating_add(1) >= k_conf
+        !d.key_reused && tip.saturating_sub(height).saturating_add(1) >= k_conf
             && self.st.known_output(&d.commit)
                 .is_some_and(|o| o.key_id == d.key_id && o.value == d.value && o.height == height)
+    }
+
+    /// The block an outgoing payment was read in before the chain was begun anew,
+    /// while the search has not yet said what became of its coins.
+    pub fn send_seen_at(&self, op: &OpId) -> Option<u64> {
+        self.st.sends.get(&state::hex(op))
+            .filter(|s| s.kernel_height.is_none() && s.conflict_height.is_none() && !s.cancelled && self.old_search_running())?.seen_at
+    }
+
+    /// The same for an incoming payment.
+    pub fn incoming_seen_at(&self, slate_id: &SlateId) -> Option<u64> {
+        self.st.drafts.get(&state::hex(slate_id))
+            .filter(|d| d.kernel_height.is_none() && !d.abandoned && !d.key_reused && self.old_search_running())?.seen_at
+    }
+
+    /// Whether an incoming payment was deep enough for "received" by block
+    /// `by`, on the evidence the wallet holds now. A rollback takes that
+    /// evidence away, so what it undid is never said to be received.
+    pub fn incoming_settled_by(&self, slate_id: &SlateId, by: u64, k_conf: u64) -> bool {
+        let Some(d) = self.st.drafts.get(&state::hex(slate_id)) else { return false };
+        let deep = |height: u64| by.checked_sub(height).is_some_and(|above| above.saturating_add(1) >= k_conf);
+        match d.kernel_height {
+            Some(height) => deep(height) && (self.st.bound_spent(d).is_some() || self.incoming_late_settled(slate_id, k_conf)),
+            None => self.st.receipt_found_by(d).is_some_and(deep),
+        }
     }
 
     /// The block by which an incoming payment was in the chain, when its own

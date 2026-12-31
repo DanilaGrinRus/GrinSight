@@ -309,40 +309,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.store.frames_in_generation()
     }
 
-    /// Fold the journal into a snapshot. `v_snapshot` is the caller's opaque
-    /// snapshot of the verified state V at the current tip; with it, the
-    /// per-block changes of V kept so far are dropped. It is written in the
-    /// same atomic step as the wallet state.
-    pub fn checkpoint(&mut self, v_snapshot: Option<Vec<u8>>) -> Result<(), CoreError> {
+    /// Fold the journal into a snapshot.
+    pub fn checkpoint(&mut self) -> Result<(), CoreError> {
         let mut next = self.st.clone();
         next.checkpoint_invoice_arms.append(&mut next.journal_invoice_arms);
-        if let Some(v) = v_snapshot {
-            let tip = next
-                .tip
-                .as_ref()
-                .map(|t| t.0)
-                .ok_or(CoreError::Refused("chain state unknown"))?;
-            next.v_base = Some((tip, v));
-            next.v_deltas.clear();
-        }
         let snap = Zeroizing::new(next.encode()?);
         self.store.checkpoint(&snap)?;
         self.st = next;
         Ok(())
-    }
-
-    /// The stored snapshot of V (with its height) and the per-block changes
-    /// recorded after it, oldest first.
-    #[allow(clippy::type_complexity)]
-    pub fn v_state(&self) -> (Option<(u64, &[u8])>, Vec<(u64, &[u8])>) {
-        (
-            self.st.v_base.as_ref().map(|(h, v)| (*h, v.as_slice())),
-            self.st
-                .v_deltas
-                .iter()
-                .map(|(h, d)| (*h, d.as_slice()))
-                .collect(),
-        )
     }
 
     pub(crate) fn account_id(&self) -> Identifier {

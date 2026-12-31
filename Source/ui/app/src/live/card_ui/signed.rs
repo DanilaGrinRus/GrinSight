@@ -11,7 +11,7 @@ pub(crate) use mail::{check_v2, introductions, open_introduction};
 const PREFIX: &str = "grinsight:contact?v=2&d=";
 
 fn active(app: &App) -> bool {
-    app.get_live() && matches!(app.get_page(), 1 | 4 | 5)
+    app.get_live() && matches!(app.get_page(), 1 | 4)
         && app.get_sheet() == 6 && !app.get_contact_editing()
 }
 
@@ -197,6 +197,7 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
                 app.set_contact_v2_available(available);
                 let msg = match response {
                     Err(CallError::Rpc { code: -32601, .. }) => tr("This build cannot open signed v2 cards.", "Эта сборка не поддерживает подписанные визитки v2."),
+                    Err(e @ (CallError::Timeout | CallError::Gone)) => return sheet_error(app, say(&e)),
                     _ => tr("Could not verify this card. Check the full link and the wallet network.", "Не удалось проверить визитку. Проверьте ссылку целиком и сеть кошелька."),
                 };
                 return sheet_error(app, msg);

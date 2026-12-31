@@ -71,7 +71,7 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
     app.show()?;
     let checked = Rc::new(Cell::new(0));
     let seen = checked.clone();
-    app.on_open_tor(move || seen.set(seen.get() + 1));
+    app.global::<crate::ui::ConnectionCheck>().on_begin(move || seen.set(seen.get() + 1));
     let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
     let press = |text: &str| -> Result<(), Box<dyn std::error::Error>> {
         crate::package01_tests::button(&app, text)?.invoke_accessible_default_action();
@@ -115,7 +115,10 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
         assert!(has("Copy the address") && has("QR code"));
         let before = checked.get();
         press("Check the connection")?;
-        assert_eq!(checked.get(), before + 1);
+        assert_eq!(checked.get(), before + 1, "the check itself starts, not the window of bridges");
+        assert_eq!(app.get_sheet(), 0);
+        app.set_sheet(4);
+        crate::keys_tests::draw(&window);
         for (way, action) in [("Payment text", "Read payment text"), ("Ask for GRIN", "Make an invoice")] {
             press(way)?;
             crate::package01_tests::button(&app, action)?;
@@ -769,6 +772,7 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
     crate::package01_tests::own_process!("view_tests::a_row_of_the_book_fills_the_order");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     app.set_live(true);
     app.set_page(1);
     app.show()?;
@@ -776,9 +780,9 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
     let seen = Rc::new(std::cell::RefCell::new((String::new(), String::new())));
     let form = seen.clone();
     market.on_order_total(move |price, quantity, _| { form.replace((price.into(), quantity.into())); "1".into() });
-    let sent = Rc::new(Cell::new(false));
+    let sent = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     let asked = sent.clone();
-    market.on_exchange_action(move |_, _, _, _| asked.set(true));
+    market.on_exchange_action(move |a, b, c, d| asked.borrow_mut().push(format!("{a} {b} {c} {d}")));
     let level = |price: &str, qty: &str| crate::ui::BookLevel { price: "shown".into(), qty: "cut".into(), order_price: price.into(), order_qty: qty.into(), sum: "1".into(), share: 500 };
     market.set_exchange_available(true);
     market.set_exchange_enabled(true);
@@ -834,7 +838,10 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
         window.set_size(slint::PhysicalSize::new(1280, 1600));
         crate::set_language(&app, "en");
     }
+    assert!(sent.borrow().is_empty(), "a row of the book only fills the form");
+    // one press from the count to the order's review
     press("ExchangeCalculator::calc-order", 0)?;
+    assert_eq!(*sent.borrow(), ["order_prepare GRIN-USDT:buy 0.95 24.562234531"]);
     // 14.814046 at 0.0499 cost 0.7392208954; the other 9.2607791046 buy at 0.95
     filled("0.95", "24.562234531");
     press("ExchangeCalculator::calc-sell", 0)?;
@@ -860,7 +867,12 @@ fn a_row_of_the_book_fills_the_order() -> Result<(), Box<dyn std::error::Error>>
         }
         crate::set_language(&app, "en");
     }
-    assert!(!sent.get(), "a press only fills the form");
+    // an exchange that takes no orders is asked nothing
+    app.global::<crate::ui::Device>().set_phone(false);
+    window.set_size(slint::PhysicalSize::new(1280, 1600));
+    market.set_can_trade(false);
+    press("ExchangeCalculator::calc-order", 0)?;
+    assert_eq!(sent.borrow().len(), 1);
     app.hide()?;
     Ok(())
 }

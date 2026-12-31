@@ -148,7 +148,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let invoices = self.core.pending_invoice_transactions();
         self.posted.retain(|op, _| waiting.contains_key(op));
         self.posted_invoices.retain(|slate, _| invoices.contains_key(slate));
-        let now = Instant::now();
+        let now = self.ports.local.now();
         let ready = |last: Option<&(Instant, Broadcast)>| last.is_none_or(|(at, _)| now.saturating_duration_since(*at) >= self.broadcast_every);
         // one transaction a call: the one handed over longest ago, of
         // either kind; one never handed over comes first
@@ -190,9 +190,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         };
         let tx = waiting.get(&op).ok_or(CoreError::NotFound)?;
         let before = self.posted.get(&op).map(|(_, outcome)| *outcome);
-        // K198: where the owner agreed to the direct way for this payment,
-        // it is said to the chain layer every time - that layer forgets
-        let outcome = if self.core.send_direct(&op) { self.ports.broadcaster.post_tx_direct(tx) } else { self.ports.broadcaster.post_tx(tx) };
+        let outcome = self.ports.broadcaster.post_tx(tx);
         self.posted.insert(op, (now, outcome));
         if before == Some(outcome) {
             return nothing();
@@ -217,6 +215,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if let (Some((height, _)), Some(map)) = (s.since, view.as_object_mut()) {
                     map.insert("since".to_string(), json!(height));
                 }
+                // What is older was never looked for: the month the owner's
+                // date led to, as 202503.
+                if let (Some((month, _)), Some(map)) = (self.core.searched_from(), view.as_object_mut()) {
+                    map.insert("from_month".to_string(), json!(month));
+                    // no coin and no payment was ever met: the date may be wrong
+                    map.insert("empty".to_string(), json!(self.core.never_had_money()));
+                }
                 view
             }
         }
@@ -234,7 +239,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             match ready {
                 Some(false) => continue,
                 Some(true) => {
-                    if let Ok(Some(item)) = self.publish_eligible_operation(&op, Some(&event), self.ports.clock.monotonic_now()) {
+                    if let Ok(Some(item)) = self.publish_eligible_operation(&op, Some(&event), self.ports.local.now()) {
                         events.push(item);
                     }
                     if let Some(m) = self.mailboxes.glaux.as_mut() { m.discard_ready_dial(&event); }
@@ -323,8 +328,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
             }
         }
-        let started = Instant::now();
-        let at = self.ports.clock.monotonic_now();
+        let started = self.ports.local.now();
+        let at = self.ports.local.now();
         retain_pending(&mut self.publish_wait, &pending);
         let due: Vec<_> = pending
             .iter()
@@ -336,7 +341,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let start = self.pump_cursor.checked_rem(due.len()).unwrap_or(0);
         let mut out = Vec::new();
         for op in due.iter().cycle().skip(start).take(turn) {
-            if started.elapsed() >= DELIVERY_SLICE { break; }
+            if self.ports.local.since(started) >= DELIVERY_SLICE { break; }
             if let Some(item) = self.publish_eligible_operation(op, None, at)? { out.push(item); }
         }
         self.pump_cursor = start.wrapping_add(out.len());
@@ -357,7 +362,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .copied()
             .collect();
         for id in &due {
-            if !sent.is_empty() && started.elapsed() >= DELIVERY_SLICE { break; }
+            if !sent.is_empty() && self.ports.local.since(started) >= DELIVERY_SLICE { break; }
             let Some(envelope) = self.core.message_envelope(id) else {
                 continue;
             };
@@ -387,8 +392,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .saturating_sub(out.len())
             .saturating_add(messages.len().saturating_sub(sent.len()));
         out.extend(sent);
-        if started.elapsed() < DELIVERY_SLICE {
-            if let Some(event) = self.publish_contact_phrase(Instant::now(), now) {
+        if self.ports.local.since(started) < DELIVERY_SLICE {
+            if let Some(event) = self.publish_contact_phrase(self.ports.local.now(), now) {
                 out.push(event);
             }
         }
@@ -416,13 +421,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             && self.ports.chain.rangeproofs_authenticated()
         {
             const RETRY: Duration = Duration::from_secs(30);
-            if self.auto_receive_failure.as_ref().is_some_and(|(at, _)| at.elapsed() < RETRY) {
+            if self.auto_receive_failure.as_ref().is_some_and(|(at, _)| self.ports.local.since(*at) < RETRY) {
                 return;
             }
             if let Err(error) = self.core.set_auto_receive(true, true) {
                 let mut failure = Fail::from(error);
                 failure.reason = format!("automatic receive setup failed: {}", failure.reason);
-                self.auto_receive_failure = Some((Instant::now(), failure));
+                self.auto_receive_failure = Some((self.ports.local.now(), failure));
                 self.auto_receive_failure_notice = true;
                 return;
             }
@@ -472,9 +477,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !self.mailboxes.running() {
             return if events.is_empty() { Err(no_mailbox()) } else { Ok(json!({ "events": events })) };
         }
-        let started = self.ports.clock.monotonic_now();
+        let started = self.ports.local.now();
         for _ in 0..MAX_RECEIVE {
-            if self.ports.clock.monotonic_now().saturating_duration_since(started) >= DELIVERY_SLICE { break; }
+            if self.ports.local.since(started) >= DELIVERY_SLICE { break; }
             let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };
@@ -587,7 +592,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if self.blocked_chat.contains(&msg.from) {
                 return dropped("blocked chat");
             }
-            return match self.core.message_received(msg.from, msg.id, body, unix_now()) {
+            return match self.core.message_received(msg.from, msg.id, body, self.ports.local.unix()) {
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),
                 Err(CoreError::Refused(r)) => {
@@ -687,7 +692,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(CoreError::Conflict) => return dropped("request does not match the saved draft"),
                     Err(e) => return Err(e.into()),
                 };
-                let at = self.ports.clock.monotonic_now();
+                let at = self.ports.local.now();
                 let accepted = self.approvals.iter().any(|item| item.id == msg.id
                     && item.fingerprint == fingerprint && item.relay_accepted);
                 if manual && !accepted && !self.resending.iter().any(|(id, _)| *id == msg.id) {
@@ -730,7 +735,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         if !self.core.has_contact(&msg.from) {
                             return dropped("not a contact");
                         }
-                        if !self.auto_reply_budget.take(self.ports.clock.monotonic_now()) {
+                        if !self.auto_reply_budget.take(self.ports.local.now()) {
                             return Ok(("deferred", false, vec![("reason", "auto_receive_busy".into())]));
                         }
                         let addresses = self.delivery_addresses(&msg.from)?;

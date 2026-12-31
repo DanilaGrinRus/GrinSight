@@ -40,10 +40,10 @@ fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHan
         .ok_or_else(|| TestFailure::new(format_args!("missing {role:?} {name:?}")))
 }
 
-/// The first button or radio button with this label.
+/// The first button or choice with this label.
 pub(crate) fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
-        .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Checkbox)))
         .ok_or_else(|| TestFailure::new(format_args!("missing control {name:?}")))
 }
 
@@ -368,34 +368,56 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
     }
-    // The network is chosen among the options of the page, and in the window
-    // of the connection, under «More»
+    // The network is one switch among the options of the page and nowhere
+    // else; it is off, and the page says so when it is on
+    window.set_size(PhysicalSize::new(360, 1600));
+    crate::keys_tests::paint(&window);
+    let switch = |name: &str| ElementHandle::find_by_accessible_label(&app, name)
+        .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox))
+        .ok_or_else(|| TestFailure::new(format_args!("missing switch {name}")));
+    let worthless = "Testnet is for trying things out: its coins are worth nothing.";
+    let said = || ElementHandle::find_by_accessible_label(&app, worthless).count();
+    assert!(!app.get_testnet() && switch("Testnet")?.accessible_checked() == Some(false));
+    let quiet = said();
+    switch("Testnet")?.invoke_accessible_default_action();
+    crate::keys_tests::paint(&window);
+    assert!(app.get_testnet() && switch("Testnet")?.accessible_checked() == Some(true));
+    assert!(said() > quiet, "the page says that the coins are worth nothing");
+    switch("Testnet")?.invoke_accessible_default_action();
     assert!(!app.get_testnet());
-    button(&app, "Testnet")?.invoke_accessible_default_action();
-    assert!(app.get_testnet());
-    app.set_testnet(false);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Mainnet").next().is_none(), "no second name to mix up");
+    // Tor is turned off by one switch, without the window of choices
     let setup = app.global::<crate::ui::Onboarding>();
+    assert!(!setup.get_direct());
+    switch("Do not use Tor")?.invoke_accessible_default_action();
+    crate::keys_tests::paint(&window);
+    assert!(setup.get_direct() && setup.get_pending() && !setup.get_redo() && !setup.get_open());
+    assert_eq!(switch("Do not use Tor")?.accessible_checked(), Some(true));
+    assert!(button(&app, "Connection").is_err() && button(&app, "Tor bridges").is_err(), "nothing about Tor is asked then");
+    switch("Do not use Tor")?.invoke_accessible_default_action();
+    crate::keys_tests::paint(&window);
+    assert!(!setup.get_direct());
+    assert_eq!(setup.get_mode(), setup.get_default_mode());
+    // a wallet that exists takes the switch at its next unlock, and only a change of it
+    setup.invoke_without_tor(true, true, 1);
+    assert!(setup.get_direct() && setup.get_pending() && setup.get_redo());
+    setup.invoke_without_tor(false, true, 1);
+    assert!(!setup.get_direct() && !setup.get_pending() && !setup.get_redo());
+    // "Tor is blocked here" outlives the switch
+    app.global::<crate::ui::ConnectionCheck>().set_blocked(true);
+    app.global::<crate::ui::ConnectionCheck>().set_direct_active(true);
+    setup.invoke_without_tor(false, true, 1);
+    assert!(setup.get_pending() && setup.get_bridges() && !setup.get_direct());
+    app.global::<crate::ui::ConnectionCheck>().set_blocked(false);
+    app.global::<crate::ui::ConnectionCheck>().set_direct_active(false);
+    setup.set_pending(false);
+    setup.set_redo(false);
+    setup.set_bridges(false);
+    window.set_size(PhysicalSize::new(360, 930));
+    crate::keys_tests::paint(&window);
     button(&app, "Connection")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
     assert!(setup.get_open() && setup.get_setup_only() && setup.get_step() == 3, "the window of the connection: open {} only {} step {}", setup.get_open(), setup.get_setup_only(), setup.get_step());
-    // the row of the network is the last of a long page: it is made once it
-    // is drawn, so the page is drawn in a window tall enough to hold it
-    window.set_size(PhysicalSize::new(360, 2400));
-    let draw = || crate::keys_tests::paint(&window);
-    draw();
-    button(&app, "More")?.invoke_accessible_default_action();
-    draw();
-    // the last of each name: the page underneath has its own
-    let half = |name: &str| ElementHandle::find_by_accessible_label(&app, name)
-        .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
-        .last().ok_or_else(|| TestFailure::new(format_args!("missing {name}")));
-    let mainnet = half("Mainnet")?;
-    let testnet = half("Testnet")?;
-    // they are the two halves of one switch now, each a full target for a finger
-    for half in [&mainnet, &testnet] {
-        assert!(half.size().width >= 44. && half.size().height >= 44., "{}x{}", half.size().width, half.size().height);
-    }
-    assert_eq!(mainnet.absolute_position().y, testnet.absolute_position().y);
     setup.set_setup_only(false);
     setup.set_open(false);
     window.set_size(PhysicalSize::new(360, 930));
@@ -635,9 +657,12 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
         }
     });
     app.global::<crate::ui::Settings>().set_detailed(true);
+    let offered = || ElementHandle::find_by_accessible_label(&app, "Find coins").count();
+    let on_the_page = offered();
+    assert!(on_the_page > 0);
     app.set_sheet(16);
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    assert!(button(&app, "Rescan old wallet outputs").is_err());
+    assert_eq!(offered(), on_the_page, "the main page alone has it");
     app.set_sheet(0);
     by_id(&app, "BalanceTools::scan")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
@@ -692,13 +717,16 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     assert!(button(&app, "Save the contact book…").is_err());
     button(&app, "Address book")?;
     // the message key moved here from "Password and words"
+    crate::keys_tests::draw(&window);
     button(&app, "Message key")?.invoke_accessible_default_action();
+    crate::keys_tests::draw(&window);
     assert_eq!(app.get_sheet(), 26);
     assert!(app.get_secret_on_screen());
     button(&app, "Show the message key")?;
     button(&app, "Use this key")?;
     button(&app, "Done")?.invoke_accessible_default_action();
-    assert_eq!(app.get_sheet(), 16);
+    crate::keys_tests::draw(&window);
+    assert_eq!(app.get_sheet(), 16, "back to where it was opened from");
     app.set_sheet(7);
     assert!(button(&app, "Show the message key").is_err());
     app.hide()?;
@@ -872,7 +900,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_files_path(r"C:\sample\wallet".into());
     app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_guard_path(r"C:\sample\guard".into());
-    for page in [1, 4, 5] {
+    for page in [1, 4] {
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Security")?.invoke_accessible_default_action();
@@ -974,7 +1002,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
         crate::set_language(&app, language);
         for width in [1280u16, 700, 360] {
             window.set_size(PhysicalSize::new(width.into(), 720));
-            for page in [1, 4, 5] {
+            for page in [1, 4] {
                 app.set_page(page);
                 news.set_version("".into());
                 assert!(ElementHandle::find_by_accessible_label(&app, label).next().is_none());

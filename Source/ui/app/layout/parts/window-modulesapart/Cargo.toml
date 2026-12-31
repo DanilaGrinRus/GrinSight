@@ -13,15 +13,13 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-boardcompose = { path = "../part-boardcompose" }
+fly-ui-part-boardlistingsheet = { path = "../part-boardlistingsheet" }
 fly-ui-part-boardthread = { path = "../part-boardthread" }
-fly-ui-part-chatpage = { path = "../part-chatpage" }
-fly-ui-part-commandsguide = { path = "../part-commandsguide" }
-fly-ui-part-exchangepanel = { path = "../part-exchangepanel" }
-fly-ui-part-hiddenauthors = { path = "../part-hiddenauthors" }
-fly-ui-part-outputssheet = { path = "../part-outputssheet" }
-fly-ui-part-placepicker = { path = "../part-placepicker" }
-fly-ui-part-renamewalletsheet = { path = "../part-renamewalletsheet" }
+fly-ui-part-contactpreviewv2 = { path = "../part-contactpreviewv2" }
+fly-ui-part-keysheet = { path = "../part-keysheet" }
+fly-ui-part-meetsheet = { path = "../part-meetsheet" }
+fly-ui-part-releasemenu = { path = "../part-releasemenu" }
+fly-ui-part-routeconfirmation = { path = "../part-routeconfirmation" }
+fly-ui-part-securitysheet = { path = "../part-securitysheet" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
-fly-ui-part-togglechip = { path = "../part-togglechip" }
-fly-ui-part-wayssheet = { path = "../part-wayssheet" }
+fly-ui-part-torsheet = { path = "../part-torsheet" }

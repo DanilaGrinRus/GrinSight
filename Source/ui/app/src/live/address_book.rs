@@ -228,7 +228,8 @@ fn people(app: &App) -> slint::ModelRc<crate::ui::Contact> {
 
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
-    if app.get_private_screen() { return false; }
+    // The program has one window on a phone: a second would take its place for good.
+    if app.get_private_screen() || app.global::<crate::ui::Device>().get_phone() { return false; }
     if let Some(child) = PARENT.with_borrow(|p| p.as_ref().map(|(_, child)| *child)) {
         // The board it gave way to has its own window: the book can stand beside it.
         if child != Child::Board || occupied(app) { return true; }
@@ -432,7 +433,7 @@ pub(crate) fn open(app: &App) -> bool {
     OPEN.with(|o| *o.borrow_mut() = Some(window));
     let timer = slint::Timer::default();
     let main = app.as_weak();
-    let last_read = std::cell::Cell::new(std::time::Instant::now());
+    let last_read = std::cell::Cell::new(crate::clock::now());
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), move || {
         let Some(app) = main.upgrade() else { return };
         return_to_book(&app);
@@ -440,8 +441,8 @@ pub(crate) fn open(app: &App) -> bool {
         sync_look(&app, &w);
         show_board_state(&app, &w);
         // Only read the host cache. The host controls the relay polling interval.
-        if last_read.get().elapsed() >= std::time::Duration::from_secs(6) {
-            last_read.set(std::time::Instant::now());
+        if crate::clock::since(last_read.get()) >= std::time::Duration::from_secs(6) {
+            last_read.set(crate::clock::now());
             super::marketplace::book_people(&app, false);
         }
     });
@@ -477,7 +478,7 @@ pub(crate) fn open_goblin(app: &App) {
         if let Some(book) = visible_book() {
             book.set_section(1);
         }
-    } else {
+    } else if !app.global::<crate::ui::Device>().get_phone() {
         app.set_sheet(6);
     }
 }
@@ -497,7 +498,7 @@ pub(super) fn comparison_blocked(app: &App) -> bool {
 }
 
 fn occupied(app: &App) -> bool {
-    app.get_private_screen() || !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0
+    app.get_private_screen() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 0
         || app.global::<crate::ui::NewWallet>().get_open()
         || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open()
 }
@@ -543,7 +544,7 @@ pub(super) fn sheet_changed(app: &App) {
     let main = app.as_weak();
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
         let Some(app) = main.upgrade() else { return };
-        if app.get_sheet() != 0 && matches!(app.get_page(), 1 | 4 | 5) {
+        if app.get_sheet() != 0 && matches!(app.get_page(), 1 | 4) {
             if let Some(w) = visible_book() {
                 if w.hide().is_ok() {
                     PARENT.with(|p| p.replace(Some((w.as_weak(), Child::Sheet))));
@@ -694,7 +695,7 @@ mod tests {
         settle();
         assert!(!book.get_private_screen());
         assert_eq!(book.get_goblin_query(), "alice");
-        for page in [1, 4, 5] {
+        for page in [1, 4] {
             app.set_page(page);
             assert!(book.window().is_visible());
             book.invoke_all();

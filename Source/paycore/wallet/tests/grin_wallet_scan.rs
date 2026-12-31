@@ -135,7 +135,7 @@ fn grin_wallet_finds_every_new_output_in_its_main_account() -> TestResult {
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
     let mut txs = vec![];
     let mut pay = |a: &mut C, b: &mut C, chain: &mut Chain, automatic: bool| -> TestResult {
-        let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+        let p = a.send_prepare(GRIN, 0).checked()?;
         let s2 = if automatic {
             b.set_auto_receive(true, true).checked()?;
             b.receive_stateless_with_output(&p.s1, 0).checked()?.0

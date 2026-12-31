@@ -7,6 +7,7 @@
 //! everything in it, so nothing of the profile is published, received or
 //! signed afterwards.
 use crate::{ports, Bridge};
+use fly_paycore_clock::LocalClock;
 use fly_paycore_store::{Dir, Guard};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
@@ -63,6 +64,7 @@ enum CallReply {
 struct QueuedCall {
     request: Arc<Mutex<Option<Zeroizing<String>>>>,
     started: Instant,
+    clock: LocalClock,
     answer: mpsc::Sender<CallReply>,
 }
 
@@ -70,7 +72,7 @@ impl QueuedCall {
     fn run(self, dispatch: impl FnOnce(Zeroizing<String>) -> CallReply) {
         let request = self.request.lock().unwrap_or_else(|e| e.into_inner()).take();
         let Some(request) = request else { return };
-        let reply = if self.started.elapsed() >= QUEUE_WAIT {
+        let reply = if self.clock.since(self.started) >= QUEUE_WAIT {
             CallReply::Expired
         } else {
             dispatch(request)
@@ -87,14 +89,17 @@ fn handle_call<D: Dir, G: Guard, K: Keychain>(
     if request.len() <= crate::MAX_REQUEST_LEN
         && bridge.mailboxes.nostr.as_mut().is_some_and(|m| m.publication_busy())
         && serde_json::from_str::<Value>(&request).ok().is_some_and(|v| {
-            let field = match v.get("method").and_then(Value::as_str) {
-                Some("paycore.messages.send") => "key",
-                Some("paycore.send.prepare") => "deliver_to",
-                _ => return false,
+            let key = |field: &str| v.get("params").and_then(Value::as_object)
+                .and_then(|p| crate::Params(p).bytes::<32>(field).ok());
+            let to = match v.get("method").and_then(Value::as_str) {
+                Some("paycore.messages.send") => key("key"),
+                Some("paycore.send.prepare") => key("deliver_to"),
+                // the answer to a payment goes back the way it came
+                Some("paycore.delivery.reply" | "paycore.delivery.ack") => return key("id").is_some_and(|id|
+                    !bridge.mailboxes.glaux.as_mut().is_some_and(|m| m.owns_incoming(&id).unwrap_or(false))),
+                _ => None,
             };
-            v.get("params").and_then(Value::as_object)
-                .and_then(|p| crate::Params(p).bytes::<32>(field).ok())
-                .is_some_and(|key| !bridge.mailboxes.glaux_keys.contains(&key))
+            to.is_some_and(|key| !bridge.mailboxes.glaux_keys.contains(&key))
         })
     {
         return CallReply::AwaitPublication(request);
@@ -109,6 +114,8 @@ pub type NostrFactory =
 
 /// Handle of the running worker. Dropping it stops the worker.
 pub struct Runner {
+    // the same clocks the bridge was given
+    clock: LocalClock,
     jobs: mpsc::SyncSender<Job>,
     stopping: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
@@ -315,7 +322,7 @@ impl Runner {
     {
         let tick = tick.max(MIN_TICK);
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING);
-        let (ready, started) = mpsc::channel::<Result<(), String>>();
+        let (ready, started) = mpsc::channel::<Result<LocalClock, String>>();
         let stopping = Arc::new(AtomicBool::new(false));
         let stop_seen = stopping.clone();
         let thread = thread::Builder::new()
@@ -323,7 +330,7 @@ impl Runner {
             .spawn(move || {
                 let (mut bridge, mut services) = match open() {
                     Ok(opened) => {
-                        let _ = ready.send(Ok(()));
+                        let _ = ready.send(Ok(opened.0.local_clock()));
                         opened
                     }
                     Err(e) => {
@@ -331,7 +338,8 @@ impl Runner {
                         return;
                     }
                 };
-                let mut next_round = Instant::now();
+                let clock = bridge.local_clock();
+                let mut next_round = clock.now();
                 let mut chain = ChainSchedule::new(next_round);
                 // jobs other than requests that came in during a round
                 let mut deferred: VecDeque<Job> = VecDeque::new();
@@ -339,9 +347,9 @@ impl Runner {
                     let job = match deferred.pop_front() {
                         Some(job) => Ok(job),
                         None => {
-                            let wait = next_round.min(chain.next).saturating_duration_since(Instant::now());
+                            let wait = next_round.min(chain.next).saturating_duration_since(clock.now());
                             let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
-                            inbox.recv_timeout(wait)
+                            clock.recv_timeout(&inbox, wait)
                         }
                     };
                     // once the profile is being locked nothing more is
@@ -360,7 +368,7 @@ impl Runner {
                             let signal = signal.map(|factory| -> ports::MailboxFactory { factory });
                             let applied = bridge.replace_nostr(factory, signal, still_allowed);
                             let _ = answer.send(applied);
-                            next_round = Instant::now();
+                            next_round = clock.now();
                         }
                         Ok(Job::Network(kept, install, answer)) => {
                             services.pause_network_except(&kept);
@@ -370,7 +378,7 @@ impl Runner {
                                 services.pause_network();
                             }
                             let _ = answer.send(installed);
-                            next_round = Instant::now();
+                            next_round = clock.now();
                         }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => {}
@@ -381,7 +389,7 @@ impl Runner {
                     if stop_seen.load(Ordering::SeqCst) {
                         break;
                     }
-                    let now = Instant::now();
+                    let now = clock.now();
                     if now >= next_round {
                         for event in services.poll(&mut bridge) {
                             on_event(&event);
@@ -424,7 +432,7 @@ impl Runner {
                         // requests of the interface get their turn in
                         // between all the same.
                         let pause = if work.more { MIN_TICK } else { tick };
-                        let now = Instant::now();
+                        let now = clock.now();
                         next_round = now.checked_add(pause).unwrap_or(next_round);
                         chain.after_step(now, next_round, &work);
                     } else if idle && now >= chain.next {
@@ -435,7 +443,7 @@ impl Runner {
                             services.observe(&mut bridge, &note);
                             on_event(&note);
                         }
-                        chain.after_step(Instant::now(), next_round, &work);
+                        chain.after_step(clock.now(), next_round, &work);
                     }
                 }
                 // the bridge, the core, its keys and the transport end here
@@ -444,7 +452,8 @@ impl Runner {
             })
             .map_err(|_| "the worker thread could not be started".to_string())?;
         match started.recv() {
-            Ok(Ok(())) => Ok(Runner {
+            Ok(Ok(clock)) => Ok(Runner {
+                clock,
                 jobs,
                 stopping,
                 thread: Mutex::new(Some(thread)),
@@ -463,13 +472,13 @@ impl Runner {
     /// Handle one JSON-RPC request on the worker, after whatever it is
     /// doing now. May be called from any thread.
     pub fn call(&self, request: &str) -> Result<String, RunnerError> {
-        let started = Instant::now();
+        let started = self.clock.now();
         let mut pending = Zeroizing::new(request.to_string());
         loop {
             let (answer, reply) = mpsc::channel();
             let request = Arc::new(Mutex::new(Some(pending)));
-            self.submit(Job::Call(QueuedCall { request: request.clone(), started, answer }))?;
-            let response = match reply.recv_timeout(QUEUE_WAIT.saturating_sub(started.elapsed())) {
+            self.submit(Job::Call(QueuedCall { request: request.clone(), started, clock: self.clock.clone(), answer }))?;
+            let response = match self.clock.recv_timeout(&reply, QUEUE_WAIT.saturating_sub(self.clock.since(started))) {
                 Ok(response) => response,
                 Err(RecvTimeoutError::Disconnected) => return Err(RunnerError::Stopped),
                 Err(RecvTimeoutError::Timeout) => {
@@ -486,8 +495,8 @@ impl Runner {
                 CallReply::Expired => return Err(RunnerError::Busy),
                 CallReply::AwaitPublication(original) => pending = original,
             }
-            thread::sleep(Duration::from_millis(40));
-            if started.elapsed() >= QUEUE_WAIT { return Err(RunnerError::Busy); }
+            self.clock.sleep(Duration::from_millis(40));
+            if self.clock.since(started) >= QUEUE_WAIT { return Err(RunnerError::Busy); }
         }
     }
 
@@ -626,6 +635,7 @@ mod tests {
         let call = QueuedCall {
             request: Arc::new(Mutex::new(Some(Zeroizing::new(String::new())))),
             started: Instant::now().checked_sub(QUEUE_WAIT).ok_or("clock range")?,
+            clock: LocalClock::system(),
             answer,
         };
         let mut ran = false;

@@ -476,6 +476,8 @@ impl HeaderChain {
         std::fs::create_dir_all(dir).map_err(io_error)?;
         let guard = locked_file(&dir.join(LOCK_NAME), true)?;
         let (mut chain, opened) = Self::open_locked(dir, net, start)?;
+        // Left-over copies are no reason not to open a good file.
+        let _ = chain.remove_partial_backups(dir);
         chain.directory_lock = Some(guard);
         chain.protect_reorg(dir);
         Ok((chain, opened))
@@ -497,13 +499,8 @@ impl HeaderChain {
             if !head.starts_with(&found) {
                 return Err(OpenError::OtherStart);
             }
-            if !found.is_empty() {
-                // Legacy versions wrote the first prologue in place. Archive its
-                // exact surviving bytes before publishing a complete replacement.
-                let suffix: String = found.iter().map(|b| format!("{b:02x}")).collect();
-                let backup = dir.join(format!("headers.partial-{suffix}.bak"));
-                publish_bytes(dir, &backup, &found)?;
-            }
+            // An early version wrote the first prologue in place. What it left is
+            // the beginning of the bytes published here: nothing is lost.
             file = publish_bytes(dir, &path, &head)?;
         } else if found != head {
             if found.get(..9) != head.get(..9) {
@@ -515,6 +512,31 @@ impl HeaderChain {
         let mut chain = Self::on(file, net, start);
         let opened = chain.load(len.max(HEAD_LEN)).map_err(io_error)?;
         Ok((chain, opened))
+    }
+
+    /// Remove the copies of a short prologue kept by earlier versions. The
+    /// file they were made from is open, verified and flushed first.
+    fn remove_partial_backups(&self, dir: &Path) -> io::Result<()> {
+        let mut old = Vec::new();
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let suffix = name.to_str().and_then(|n| n.strip_prefix("headers.partial-")?.strip_suffix(".bak"));
+            if suffix.is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+                && entry.file_type()?.is_file() {
+                old.push(entry.path());
+            }
+        }
+        if old.is_empty() {
+            return Ok(());
+        }
+        self.file.sync_all()?;
+        sync_directory(dir)?;
+        // A copy that cannot be removed now is tried again at the next start.
+        for path in old {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
     }
 
     fn on(file: File, net: Net, start: Start) -> HeaderChain {
@@ -815,17 +837,6 @@ impl HeaderChain {
     /// point. The record says nothing about how final the header is; that
     /// is for the caller to decide.
     pub fn record_at(&self, height: u64, release_time: u64) -> io::Result<Option<Vec<u8>>> {
-        self.tracked_record(height, release_time, self.start.track.clone())
-    }
-
-    /// A waypoint explicitly rooted at this instance's starting header.
-    /// A valid imported Sampled record can itself contain a path to an older
-    /// ancestor; that older ancestor is not the start named by its GSHP1.
-    pub fn waypoint_record_at(&self, height: u64, release_time: u64) -> io::Result<Option<Vec<u8>>> {
-        self.tracked_record(height, release_time, self.start.anchor_track.clone())
-    }
-
-    fn tracked_record(&self, height: u64, release_time: u64, mut track: crate::peaks::Track) -> io::Result<Option<Vec<u8>>> {
         self.net.enter();
         let lowest = height.checked_sub(3).filter(|low| *low >= self.start.height());
         let Some(lowest) = lowest.filter(|_| height <= self.tip.last.height) else {
@@ -844,6 +855,7 @@ impl HeaderChain {
         before_prev.append(&older).map_err(|_| lost())?;
         // K202: the point this chain came from, followed up to S-1, so that
         // the new record carries its path
+        let mut track = self.start.track.clone();
         let mut at = self.start.height().checked_add(1).ok_or_else(lost)?;
         while at < height {
             track.append(&header(Some(at))?).map_err(|_| lost())?;

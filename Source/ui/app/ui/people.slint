@@ -175,8 +175,12 @@ export component PaymentMethods inherits VerticalLayout {
         if root.best == "" { return @tr("Unavailable"); }
         let selected = root.best + " · " + (direct ? @tr("IP may be visible") : root.ready(root.best) ? @tr("Recommended") : @tr("Service not confirmed"))
             + (root.checked(root.best) ? "" : " · " + @tr("Contact not verified"));
-        if (root.best != "Nostr" && root.ready("Nostr")) || (root.best == "GlauxMail" && root.ready("Tor")) {
-            return selected + "\n" + (root.ready("Nostr") ? "Nostr" : "Tor") + " · " + @tr("Recent failure");
+        // a way passed over for another reason, as an unchecked key, has not failed
+        let nostr = root.endpoint("Nostr");
+        let tor = root.endpoint("Tor");
+        if (root.best != "Nostr" && root.ready("Nostr") && nostr >= 0 && ContactRoutes.rows[nostr].pay-cooling)
+            || (root.best == "GlauxMail" && root.ready("Tor") && tor >= 0 && ContactRoutes.rows[tor].tor-cooling) {
+            return selected + "\n" + (root.best != "Nostr" && root.ready("Nostr") && nostr >= 0 && ContactRoutes.rows[nostr].pay-cooling ? "Nostr" : "Tor") + " · " + @tr("Recent failure");
         }
         return selected;
     }
@@ -206,10 +210,8 @@ export component PaymentMethods inherits VerticalLayout {
 
 component BookGroup inherits Rectangle {
     border-width: 1px; border-color: Theme.frame; border-radius: 12px; background: Theme.card;
-    in property <string> heading;
     VerticalLayout {
         padding: 10px;
-        if root.heading != "": Muted { text: root.heading; font-size: 12px; }
         @children
     }
 }
@@ -491,8 +493,8 @@ export component PeoplePage inherits Rectangle {
                     spacing: 6px;
                     Text { text: root.chat-name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
                     Btn { text: @tr("Send GRIN"); kind: outline; size: S; clicked => { root.pay(root.current); } }
-                    if !root.compact: Btn { size: S; text: "↗"; clicked => { root.apart(root.current); } }
-                    Btn { size: S; text: "…"; clicked => { root.menu(root.current); } }
+                    if !root.compact: Btn { size: S; text: "↗"; accessible-label: @tr("Open in a separate window"); clicked => { root.apart(root.current); } }
+                    Btn { size: S; text: "…"; accessible-label: @tr("More"); clicked => { root.menu(root.current); } }
                 }
                 if root.chat-note != "": Muted { text: root.chat-note; overflow: elide; }
                 for payment in root.payments: VerticalLayout {
@@ -515,10 +517,9 @@ export component PeoplePage inherits Rectangle {
                     }
                     changed draft => { root.kept-draft = self.draft; root.kept-key = root.chat-key; }
                     name: root.chat-name; lines: root.lines; busy: root.busy; sent: root.sent; error: root.error;
-                    can-write: root.can-write; draft-key: root.chat-key; flat: true; vertical-stretch: 1;
+                    can-write: root.can-write; draft-key: root.chat-key; vertical-stretch: 1;
                     channel-index: root.current;
                     channel(i) => { root.write(i); }
-                    edit-route => { root.edit(root.current); }
                     send(t) => {
                         root.given = t; root.given-key = root.chat-key;
                         root.kept-draft = "";
@@ -559,14 +560,15 @@ export component PeoplePage inherits Rectangle {
                         BookGroup {
                             BookRow { sign: Icons.plus; label: @tr("Add contact"); detail: @tr("Contact card, key or address"); pick => { root.open(6); } }
                             BookRow { sign: Icons.send; label: @tr("Share your contact"); detail: @tr("A link, a QR code or a card for everyone"); pick => { Meet.show(); } }
-                            BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
+                            // it opens a window of its own, and a phone has one window
+                            if !Device.phone: BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
                             BookRow { sign: Icons.announce; label: @tr("See all published contacts"); detail: @tr("Classifieds"); pick => { root.board(); } }
                         }
                         // Seldom needed: one part is open at a time.
                         BookGroup {
                             book-copy := BookPart { label: @tr("Copy of the book"); opened: root.book-part == 1; pick => { root.book-part = self.opened ? 0 : 1; } }
-                            if root.book-part == 1: BookRow { sign: Icons.incoming-payment; label: @tr("Export book"); detail: @tr("With or without a password"); pick => { root.book(1); } }
-                            if root.book-part == 1: BookRow { sign: Icons.outgoing-payment; label: @tr("Import book"); detail: @tr("File or text"); pick => { root.book(2); } }
+                            if root.book-part == 1: BookRow { sign: Icons.outgoing-payment; label: @tr("Export book"); detail: @tr("With or without a password"); pick => { root.book(1); } }
+                            if root.book-part == 1: BookRow { sign: Icons.incoming-payment; label: @tr("Import book"); detail: @tr("File or text"); pick => { root.book(2); } }
                             if root.book-part == 1 && Marketplace.backup-available: BookRow { sign: Icons.relay; label: @tr("Look for a copy on Nostr"); detail: @tr("Restore missing contacts"); pick => { root.book(0); Marketplace.backup("look", false); } }
                             book-hidden := BookPart { label: @tr("Hidden and blocked"); opened: root.book-part == 2; pick => { root.book-part = self.opened ? 0 : 2; } }
                             if root.book-part == 2: BookRow { sign: Icons.eye-off; label: @tr("Hidden"); detail: @tr("This session"); pick => { root.back(); root.query = ""; root.filter = 3; } }

@@ -191,6 +191,8 @@ final class AppModel {
 
     func choose(_ number: UInt64) async {
         guard phase == .locked, !busy, number != current, let place else { return }
+        // it was said of the wallet that was to be opened, not of this one
+        withoutTor = false
         loginError = ""
         loginNote = ""
         guardRefused = false
@@ -247,6 +249,9 @@ final class AppModel {
             _ = try? Place.passwordMark(.clear, profile: profile)
             loginNote = ""
             let session = Session(wallet: wallet, place: place, profile: profile, status: opened, updates: updates, isNew: made.contains(profile))
+            // said on the first page, before there was a wallet to ask about it
+            session.wantsNoTor = withoutTor
+            withoutTor = false
             self.session = session
             phase = .opening
             if await session.open() {
@@ -389,6 +394,9 @@ final class AppModel {
 
     // ----- a new wallet
 
+    /// The first wallet is to work without Tor: it is not asked how to connect.
+    var withoutTor = false
+
     func startCreate() { if phase == .locked, !hasProfile { loginError = ""; phase = .create } }
     func startRestore() { if phase == .locked, !hasProfile { loginError = ""; phase = .restore } }
 
@@ -416,14 +424,17 @@ final class AppModel {
         made.insert(profile)
         wallets = try? place?.wallets()
         phase = .locked
+        // unlocking wipes its own
+        let again = password.withBytes { SecretBytes(copying: $0) }
         await unlock(password)
+        if phase == .open, let session { session.askAboutWords(password: again) } else { again.wipe() }
     }
 
-    func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?) async throws {
+    func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?, born: UInt64?) async throws {
         guard phase == .restore, let wallet else { throw HostError.gone }
         busy = true
         defer { busy = false }
-        let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy)
+        let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy, born: born)
         hasProfile = true
         made.insert(profile)
         wallets = try? place?.wallets()

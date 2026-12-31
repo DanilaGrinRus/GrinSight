@@ -18,6 +18,7 @@ use fly_paycore_bridge::ports::{
 };
 use fly_paycore_bridge::runner::{ProfileServices, Runner, RunnerError};
 use fly_paycore_bridge::Bridge;
+use fly_paycore_clock::{FakeClock, LocalClock};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::{FileGuard, FsDir, Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
@@ -185,9 +186,6 @@ impl ChainView for View {
             signing_block: None,
         }
     }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
-    }
     fn k_conf(&self) -> u64 {
         3
     }
@@ -204,6 +202,9 @@ impl Temp {
 
 /// Open (or create and fund) the profile `seed` in `base`, on this thread.
 fn open(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>) -> Result<B, String> {
+    open_by(base, seed, relay, gone, LocalClock::system())
+}
+fn open_by(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>, local: LocalClock) -> Result<B, String> {
     global::set_local_chain_type(ChainTypes::AutomatedTesting);
     let kc = ExtKeychain::from_seed(&[seed; 32], true).map_err(|e| format!("{e:?}"))?;
     let dir = FsDir::new(&base.join("wallet")).map_err(|e| e.to_string())?;
@@ -259,6 +260,7 @@ fn open(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>) -> Resu
         Ports {
             broadcaster: Box::new(Net),
             clock: Box::new(Time(base.to_path_buf())),
+            local,
             chain: Box::new(View(base.to_path_buf())),
             codec: Box::new(JsonCodec),
             mailbox: Some(Box::new(Post {
@@ -505,9 +507,12 @@ fn pieces_that_trickle_in_are_read_without_the_pause() -> TestResult {
         Ok(status.get("state").and_then(Value::as_str) == Some("done"))
     })?;
     assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
-    let timing = rpc(&runner, "paycore.chain.timing", json!({}))?.checked()?;
-    assert_eq!((*(*timing.get("pieces").checked()?).get("read").checked()?), json!(12), "{timing}");
-    assert!((*(*timing.get("pieces").checked()?).get("not_ready").checked()?).as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
+    #[cfg(feature = "timing")]
+    {
+        let timing = rpc(&runner, "paycore.chain.timing", json!({}))?.checked()?;
+        assert_eq!((*(*timing.get("pieces").checked()?).get("read").checked()?), json!(12), "{timing}");
+        assert!((*(*timing.get("pieces").checked()?).get("not_ready").checked()?).as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
+    }
     runner.stop();
     Ok(())
 }
@@ -729,7 +734,7 @@ fn a_busy_payment_never_runs_after_the_worker_resumes() -> TestResult {
         assert!(elapsed < Duration::from_secs(10), "the UI would have timed out");
         Ok(())
     })?;
-    let balance = rpc(&runner, "paycore.balance", json!({}))?.checked()?;
+    let balance = rpc(&runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!(balance.get("reserved"), Some(&json!("0")));
     assert_eq!(calls.load(Ordering::SeqCst), 2, "the cancelled call reached the dispatcher");
     Ok(())
@@ -756,7 +761,7 @@ fn requests_are_serialized_and_refused_after_the_lock() -> TestResult {
                     rpc(&a.runner, "paycore.send.cancel", json!({"op": op}))?.checked()?;
                     ops.push(op.clone());
                 }
-                let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+                let bal = rpc(&a.runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
                 let mut sum = 0u64;
                 for field in ["spendable", "reserved", "immature"] {
                     let value: u64 = bal.get(field).and_then(Value::as_str).checked()?.parse().checked()?;
@@ -772,7 +777,7 @@ fn requests_are_serialized_and_refused_after_the_lock() -> TestResult {
         made = made.checked_add(thread.join().checked()??).checked()?;
     }
     assert!(made > 0, "no payment could be prepared at all");
-    let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+    let bal = rpc(&a.runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!((*bal.get("reserved").checked()?), "0");
     let hist = rpc(&a.runner, "paycore.history", json!({}))?.checked()?;
     assert_eq!((*hist.get("sends").checked()?).as_array().checked()?.len(), made);
@@ -941,6 +946,7 @@ fn fresh_ports() -> Ports {
     Ports {
         broadcaster: Box::new(Net),
         clock: Box::new(Time(PathBuf::new())),
+        local: LocalClock::system(),
         chain: Box::new(View(PathBuf::new())),
         codec: Box::new(JsonCodec),
         mailbox: None,
@@ -1048,5 +1054,76 @@ fn a_route_change_stops_only_the_services_it_names() -> TestResult {
     )?;
     assert!(runner.reconfigure_changed(ALL_KEPT, || Ok(())).ok().checked()?.is_ok());
     assert_eq!(take_stops(&stops)?, vec!["all"]);
+    Ok(())
+}
+
+/// Services of a profile that count their rounds and hold the worker up when asked.
+struct Held {
+    rounds: Arc<AtomicU32>,
+    asked: Arc<AtomicU32>,
+    entered: std::sync::mpsc::Sender<()>,
+    go_on: std::sync::mpsc::Receiver<()>,
+}
+impl ProfileServices<B> for Held {
+    fn call(&mut self, _: &mut B, request: &str) -> Option<String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        if request.contains("host.hold") {
+            let _ = self.entered.send(());
+            let _ = self.go_on.recv_timeout(Duration::from_secs(10));
+        }
+        Some(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#.into())
+    }
+    fn poll(&mut self, _: &mut B) -> Vec<String> {
+        self.rounds.fetch_add(1, Ordering::SeqCst);
+        Vec::new()
+    }
+    fn pause_network(&mut self) {}
+}
+
+/// Rounds follow the pause they were given, and a request that could not
+/// start in four seconds is refused and never run afterwards.
+#[test]
+fn the_worker_keeps_its_pause_and_the_end_of_the_queue() -> TestResult {
+    let tmp = Temp::new("worker-waits")?;
+    let (hands, base) = (FakeClock::new(), tmp.0.clone());
+    let (rounds, asked) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+    let (entered, inside) = std::sync::mpsc::channel();
+    let (release, go_on) = std::sync::mpsc::channel();
+    let services = Held { rounds: rounds.clone(), asked: asked.clone(), entered, go_on };
+    let clock = hands.clock();
+    let runner = Arc::new(Runner::start_with_services(
+        move || Ok((open_by(&base, 1, Arc::new(Relay::default()), Arc::new(AtomicBool::new(false)), clock)?, services)),
+        Duration::from_secs(60),
+        Box::new(|_| {}),
+    )?);
+    let seen = |count: u32| wait_for("a round", || Ok(rounds.load(Ordering::SeqCst) == count));
+    seen(1)?;
+    hands.until_waiting(1);
+    hands.advance(Duration::from_secs(59));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rounds.load(Ordering::SeqCst), 1, "a round before its time");
+    hands.advance(Duration::from_secs(1));
+    seen(2)?;
+    hands.until_waiting(1);
+
+    let ask = |method: &str| {
+        let (runner, request) = (runner.clone(), format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}"}}"#));
+        std::thread::spawn(move || runner.call(&request))
+    };
+    let holding = ask("host.hold");
+    inside.recv_timeout(Duration::from_secs(10)).checked()?;
+    let late = ask("host.later");
+    hands.until_waiting(2);
+    hands.advance(Duration::from_millis(3999));
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!late.is_finished(), "refused before its time");
+    hands.advance(Duration::from_millis(1));
+    assert_eq!(late.join().ok().checked()?, Err(RunnerError::Busy));
+    // the one that has begun is waited for, however long it takes
+    assert!(!holding.is_finished());
+    release.send(()).checked()?;
+    assert!(holding.join().ok().checked()?.is_ok());
+    assert!(ask("host.after").join().ok().checked()?.is_ok());
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "the refused request was run all the same");
     Ok(())
 }

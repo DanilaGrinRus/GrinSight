@@ -15,7 +15,7 @@
 //! Nostr runs in a second process started for the unlocked profile and
 //! stopped when it locks ([`transport`]). The optional GlauxMail listener
 //! belongs to the unlocked profile. The chain is a port
-//! ([`ChainPorts`]); until the chain layer is connected the product program
+//! ([`ChainPorts`]) to the program named by `--chain`; without one the wallet
 //! runs with "nothing is known about the chain".
 #![forbid(unsafe_code)]
 #![deny(
@@ -52,13 +52,14 @@ mod app_layout;
 
 pub use session::{HostBridge, HostCore};
 
+use fly_paycore_bridge::chain_port::Mark;
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, Kept};
 use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use fly_paycore_guard_os::Origin;
 use fly_paycore_store::GuardCheck;
 use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
-use fly_paycore_wallet::{Broadcast, ChainState};
+use fly_paycore_wallet::Broadcast;
 use grin_keychain::ExtKeychain;
 use profile::{Network, ProfileError, Secrets};
 use relay_preferences::RelayPreferences;
@@ -143,9 +144,6 @@ impl Clock for NoChain {
     }
 }
 impl ChainView for NoChain {
-    fn chain_state(&self) -> ChainState {
-        ChainState::Unknown
-    }
     fn k_conf(&self) -> u64 {
         10
     }
@@ -155,7 +153,7 @@ impl ChainView for NoChain {
 }
 
 impl Setup {
-    /// The product: no chain layer is connected yet, so nothing is known
+    /// The product. Until `--chain` names the chain program nothing is known
     /// about the chain, nothing is broadcast and no time is confirmed.
     pub fn product() -> Setup {
         Setup {
@@ -224,16 +222,18 @@ struct HostParams {
     /// `host.profile.create`: 12, 18 or 24 words; 24 when not said.
     #[serde(default)]
     word_count: Option<u8>,
+    /// `host.profile.restore`: the month the words were made in, as 202503.
+    /// Not said: everything is searched.
+    #[serde(default)]
+    born: Option<u32>,
     #[serde(default)]
     reset_guard: Option<bool>,
-    /// `host.tor`: Tor off (`true`) or on.
+    /// `host.tor`: refused, see there.
     #[serde(default)]
     off: Option<bool>,
     /// `host.nostr`: use the mailbox with the saved route.
     enabled: Option<bool>,
     route_settings: Option<Value>,
-    checkpoint_path: Option<PathBuf>,
-    proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
     expected_height: Option<u64>,
     confirmed: Option<bool>,
@@ -446,12 +446,8 @@ struct Args {
     onion: Option<PathBuf>,
     /// `--tor-bridges`: the file of Tor bridges the user chose.
     tor_bridges: Option<PathBuf>,
-    /// `--chain-direct-post`: the user agreed that a transaction may be
-    /// sent from this computer's address when Tor fails.
-    direct_post: bool,
     /// `--chain-no-tor`: the user switched Tor off.
     tor_off: bool,
-    direct_chat: bool,
     nostr_off: bool,
     /// `--device-key-stdin`: the first line of the input is not a request
     /// but the device's key for the tail guard (see [`device_key_line`]).
@@ -465,20 +461,14 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut onion = None;
     let mut tor_bridges = None;
     let mut peers = Vec::new();
-    let mut direct_post = false;
     let mut tor_off = false;
-    let mut direct_chat = false;
     let mut nostr_off = false;
     let mut device_key_first = false;
     let mut managed_test_route = false;
     let mut it = args.iter();
     while let Some(name) = it.next() {
         if name == "--chain-direct-post" {
-            direct_post = true;
-            continue;
-        }
-        if name == "--nostr-direct-chat" {
-            direct_chat = true;
+            // the window still says it for an old saved setting; it grants nothing
             continue;
         }
         if name == "--nostr-off" {
@@ -548,14 +538,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         None if peers.is_empty() => None,
         None => return Err("--chain-peer needs --chain".to_string()),
     };
-    if direct_post && chain.is_none() {
-        return Err("--chain-direct-post needs --chain".to_string());
-    }
     if tor_off && chain.is_none() {
         return Err("--chain-no-tor needs --chain".to_string());
-    }
-    if direct_chat && launcher.is_none() {
-        return Err("--nostr-direct-chat needs --transport and --relay".into());
     }
     if nostr_off && launcher.is_none() {
         return Err("--nostr-off needs --transport and --relay".into());
@@ -568,8 +552,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         chain,
         onion: onion.map(PathBuf::from),
         tor_bridges: tor_bridges.map(PathBuf::from),
-        direct_post,
-        direct_chat,
         tor_off,
         nostr_off,
         device_key_first,
@@ -632,6 +614,7 @@ impl Nostr {
         default_relay: String,
         tor: chain::TorSwitch,
         retry: Duration,
+        clock: fly_paycore_clock::LocalClock,
     ) -> Self {
         let default_relays = if default_relay == "wss://relay.floonet.dev" {
             connection::DEFAULT_RELAYS.to_owned()
@@ -650,6 +633,7 @@ impl Nostr {
                 data_dir: String::new(),
                 retry,
                 off: tor,
+                clock,
             },
             default_relays,
             preferences: None,
@@ -657,14 +641,13 @@ impl Nostr {
         }
     }
 
-    fn configure(&mut self, enabled: bool, prefs: Option<RelayPreferences>, startup_direct: bool) {
-        let prefs = prefs.filter(|prefs| !startup_direct || prefs.socks_proxy.is_empty());
+    fn configure(&mut self, enabled: bool, prefs: Option<RelayPreferences>) {
         let defaults = RelayPreferences::default();
         let saved = prefs.as_ref().unwrap_or(&defaults);
         self.launcher.relay = if saved.relay.is_empty() { self.default_relays.clone() } else { saved.relay.clone() };
         self.launcher.chat_relay = if saved.chat_relay.is_empty() { self.default_relays.clone() } else { saved.chat_relay.clone() };
         self.launcher.socks_proxy.clone_from(&saved.socks_proxy);
-        self.launcher.direct_chat = prefs.is_some() && (startup_direct || saved.direct_chat);
+        self.launcher.direct_chat = prefs.is_some() && saved.direct_chat;
         self.launcher.payments_without_tor = saved.payments_without_tor;
         self.launcher.invalid_preferences = prefs.is_none();
         self.preferences = prefs;
@@ -704,6 +687,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     if let Some(file) = args.tor_bridges {
         tor_bridges::set_file(file);
     }
+    let clock = fly_paycore_clock::LocalClock::system();
     // one switch for everything that uses Tor (K189, K193)
     if args.managed_test_route && !setup.allow_automated {
         return Err("managed test route is unavailable in the product".into());
@@ -711,20 +695,18 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     let tor = if setup.allow_automated && !args.managed_test_route {
         chain::tor_switch(args.tor_off)
     } else {
-        chain::TorSet::managed(connection::open(&profile))
+        chain::TorSet::managed(connection::open(&profile), clock.clone())
     };
     let nostr = args.launcher.map(|(program, default_relay)| {
-        let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry);
-        nostr.configure(!args.nostr_off, saved_relay_preferences(&profile), setup.allow_automated && args.direct_chat);
+        let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry, clock.clone());
+        nostr.configure(!args.nostr_off, saved_relay_preferences(&profile));
         nostr
     });
-    let direct_post = setup.allow_automated && args.direct_post;
     let tor_off = tor.clone();
     let chain = args.chain.map(|(program, peers)| chain::ChainProgram {
         program,
         peers,
         retry: setup.transport_retry,
-        direct_post,
         tor_off,
     });
     let onion = args.onion.map(|program| onion::OnionProgram {
@@ -732,6 +714,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         data_dir: String::new(),
         retry: setup.transport_retry,
         off: tor.clone(),
+        clock: clock.clone(),
     });
     Ok(Places {
         profile,
@@ -742,6 +725,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         onion,
         device_key,
         tor,
+        clock,
     })
 }
 
@@ -1027,10 +1011,7 @@ impl Host {
             "onion": { "configured": self.places.onion.is_some() },
             // the owner's switch: with it set nothing here uses Tor
             "tor_off": chain::tor_is_off(&self.places.tor),
-            "direct_post": self.places.tor.way().map_or_else(
-                || self.places.chain.as_ref().is_some_and(|chain| chain.direct_post),
-                |way| way == connection::Way::Direct,
-            ),
+            "direct_post": self.places.tor.way() == Some(connection::Way::Direct),
             // how many Tor bridges the helper processes are given when they start
             "tor_bridges": { "lines": tor_bridges::count(&self.places.tor.bridge_text()), "usable": self.places.tor.bridge_text() != tor_bridges::UNUSABLE },
             "chain": {
@@ -1207,9 +1188,6 @@ impl Host {
         }
         if action == "glaux_resume" {
             return self.resume_glaux_route(current, p.expected_revision.is_some() && p.confirmed == Some(true), revision);
-        }
-        if matches!(action, "board_route" | "exchange_route") {
-            return self.set_module_route(p, action, current, explicit, revision);
         }
         let current = if matches!(action, "nostr_route" | "sync_over_tor") && current.route_profile != connection::RouteProfile::Custom {
             if !explicit { return Err(bad_params("select custom routing before editing individual routes")); }
@@ -1389,19 +1367,6 @@ impl Host {
         self.install_connection(next, revision, false)
     }
 
-    fn set_module_route(
-        &mut self, p: &HostParams, action: &str, current: connection::Route, explicit: bool, revision: u64,
-    ) -> Result<Value, HostFail> {
-        if (action == "board_route" && current.board_choice.is_some())
-            || (action == "exchange_route" && current.exchange_choice.is_some())
-        {
-            return Err(bad_params("use the connection form to change the route"));
-        }
-        let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
-        let next = current.with_module_route(revision, action == "board_route", direct);
-        self.install_connection(next, revision, false)
-    }
-
     fn set_nostr_route(
         &mut self, p: &HostParams, current: connection::Route, nostr_direct_at: Option<u64>, revision: u64,
     ) -> Result<Value, HostFail> {
@@ -1483,6 +1448,7 @@ impl Host {
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
+            if saved.is_err() { connection::withdraw(&path_to_save, &next); }
             // A failed write never authorizes a new route or resumes the old
             // direct route after the user requested a change. Nothing is kept then.
             let (route, kept) = if saved.is_ok() {
@@ -1522,7 +1488,7 @@ impl Host {
             RelayPreferences::from_value(expected).ok().as_ref() != saved.as_ref()
         });
         let mut next = previous.clone();
-        next.configure(enabled && !invalid && !changed, saved, false);
+        next.configure(enabled && !invalid && !changed, saved);
         let replace = previous.enabled != next.enabled
             || (next.enabled && (previous.preferences != next.preferences
                 || previous.launcher.direct_chat != next.launcher.direct_chat));
@@ -1607,6 +1573,7 @@ impl Host {
         let pending = session::creation::UnpublishedProfile::begin(&lease, &self.places, &secrets.instance, &text)
             .map_err(profile_io)?;
         let (places, setup) = (self.places.clone(), self.setup);
+        let from = if restored { search_from(p.born, secrets.network != Network::Main)? } else { None };
         let extra = match self.setup.after_create {
             Some(_) => p.test.clone().unwrap_or(Value::Null),
             None => Value::Null,
@@ -1620,7 +1587,7 @@ impl Host {
         let made = thread::Builder::new()
             .name("paycore-create".into())
             .spawn(move || {
-                session::create(&secrets, &places, &setup, &extra, restored, copy.as_ref(), pending)
+                session::create(&secrets, &places, &setup, &extra, restored, from, copy.as_ref(), pending)
                     .map(|(profile, taken)| (profile, taken, extra))
             })
             .map_err(|_| fail(-32049, "profile_io", "no thread"))?
@@ -1918,7 +1885,6 @@ impl Host {
             "host.previous_chain" => self.previous_chain(),
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
-            "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
             "host.import_point" => self.import_point(&p),
             "host.make_own_point" => self.make_own_point(),
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
@@ -1930,29 +1896,12 @@ impl Host {
             }
             "host.nostr" => self.reconfigure_nostr(&p),
             "host.connection" => self.configure_connection(&p),
-            // K193: the owner's Tor switch, locked or open, without a restart
-            "host.tor" => match (p.off, self.places.chain.is_some()) {
-                (Some(_), _) if self.places.tor.way().is_some() => {
-                    Err(bad_params("use the connection selection to change network routes"))
-                }
-                (Some(off), true) => {
-                    self.places.tor.store(off, std::sync::atomic::Ordering::SeqCst);
-                    Ok(json!({ "off": off }))
-                }
-                (Some(_), false) => Err(bad_params("off: there is no chain program to send without Tor")),
-                (None, _) => Err(bad_params("off: missing")),
-            },
-            // K201: the owner changed the bridges - locked or open, without
-            // a restart of the wallet. The host is told nothing but "now":
-            // the lines are in the file it was named at its start, and each
-            // process that uses Tor is started anew with them.
-            "host.tor.bridges" => {
-                if self.places.tor.way().is_none() {
-                    chain::bridges_changed(&self.places.tor);
-                }
-                let text = tor_bridges::text();
-                Ok(json!({ "lines": tor_bridges::count(&text), "usable": text != tor_bridges::UNUSABLE }))
-            }
+            // the window reads this refusal as "open the connection window"
+            "host.tor" => Err(bad_params(if p.off.is_some() {
+                "use the connection selection to change network routes"
+            } else {
+                "off: missing"
+            })),
             _ => Err(fail(-32601, "method_not_found", "")),
         };
         answer(id, result)
@@ -2277,6 +2226,7 @@ where
                 let reply = match std::str::from_utf8(&buf) {
                     Ok(text) if text.trim().is_empty() => Zeroizing::new(String::new()),
                     Ok(text) => {
+                        #[allow(clippy::disallowed_methods, reason = "only measured, for the log")]
                         let started = std::time::Instant::now();
                         let reply = host.handle(text);
                         note_request(text, started, &reply);
@@ -2439,6 +2389,22 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
         && (new.way == connection::Way::Direct || (old.way.uses_tor() && new.way.uses_tor()))
 }
 
+/// The month this version was made in: today is no earlier, whatever a clock
+/// that went back shows (ADR-093). The window has the same.
+const MADE: u32 = 202_612;
+
+/// Where the search of a restored wallet begins, by the month its owner names:
+/// `None` for the whole chain. A month before the network or after today is a
+/// slip of the pen: searched by it, the wallet would show no money.
+fn search_from(born: Option<u32>, testnet: bool) -> Result<Option<&'static Mark>, HostFail> {
+    let Some(month) = born else { return Ok(None) };
+    let now = connection::timestamp().ok_or_else(|| bad_params("born"))?;
+    if !(1..=12).contains(&(month % 100)) || month < Mark::launch(testnet) || month > Mark::month_of(now).max(MADE) {
+        return Err(bad_params("born"));
+    }
+    Ok(Mark::for_words_of(testnet, month))
+}
+
 /// Which helpers a saved change of the connection leaves running.
 /// A helper is kept only when everything it was started with is the same in
 /// both routes; whatever is in doubt starts it anew, for a helper that is
@@ -2532,7 +2498,7 @@ mod kept_helpers_tests {
 
     /// As `install_connection` decides it: against the route in force.
     fn kept(old: &Route, new: &Route) -> Kept {
-        kept_helpers(old, new, chain::TorSet::managed(old.clone()).keeps_chain(new))
+        kept_helpers(old, new, chain::TorSet::managed(old.clone(), fly_paycore_clock::LocalClock::system()).keeps_chain(new))
     }
 
     fn obfs4() -> std::io::Result<String> {

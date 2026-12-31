@@ -69,13 +69,14 @@ impl Node {
         }
         let opened = match Fetch::open(dir, header.clone(), false) {
             Err(StoreError::Other(height, _)) if over => {
-                let preserved = if self.chain.start().height() > maturity_floor(height) {
-                    Self::preserve_maturity_archive(dir)
+                // It cannot be opened again under this start, and anybody gives it out.
+                let removed = if self.chain.start().height() > maturity_floor(height) {
+                    std::fs::remove_file(dir.join(fly_chain_state::store::FILE_NAME))
                 } else {
                     Ok(())
                 };
-                if let Err(error) = preserved {
-                    self.state_note = Some(format!("the previous archive cannot be preserved ({})", error.kind()));
+                if let Err(error) = removed {
+                    self.state_note = Some(format!("the previous archive cannot be removed ({})", error.kind()));
                     return true;
                 }
                 Fetch::open(dir, header, true)
@@ -224,17 +225,6 @@ impl Node {
         !matches!(self.cached_archive, CachedArchive::Waiting { .. })
     }
 
-    pub(super) fn preserve_maturity_archive(dir: &Path) -> std::io::Result<()> {
-        use fly_chain_state::store::FILE_NAME;
-        let slot = tempfile::Builder::new()
-            .prefix("retired-maturity-state-")
-            .tempdir_in(dir)?;
-        std::fs::rename(dir.join(FILE_NAME), slot.path().join(FILE_NAME))?;
-        let slot = slot.keep();
-        fly_chain_headers::chain::sync_directory(&slot)?;
-        fly_chain_headers::chain::sync_directory(dir)
-    }
-
     pub(super) fn drop_noncanonical_archive(&mut self) {
         if self.fetch.as_ref().is_none_or(|fetch| {
             let header = fetch.header();
@@ -278,13 +268,7 @@ impl Node {
     }
 
     pub(super) fn gpu_basis_ready(&self) -> bool {
-        self.basis_before_range() && self.ranges.ready(&self.chain, self.follow.as_ref())
-    }
-
-    /// Only used for binding a verified M6 and composing the full gate.
-    pub(super) fn basis_before_range(&self) -> bool {
         self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
-            && (self.chain.net() != Net::Main || self.native_status().ready)
             && (!self.gpu_point.required() || self.kernel_status().covers(self.chain.tip().height))
     }
 

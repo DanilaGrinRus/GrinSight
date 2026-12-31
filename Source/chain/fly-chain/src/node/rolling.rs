@@ -153,7 +153,6 @@ impl Node {
     /// reads blocks below `base`.
     fn may_move_to(&self, base: u64) -> bool {
         self.wallet_at.is_none_or(|at| at >= base) && self.trail.at().is_none_or(|tip| tip.height >= base)
-            && self.ranges.may_roll(&self.chain, self.follow.as_ref(), base)
     }
 
     fn drop_rolling(&mut self, now: Instant) {
@@ -206,14 +205,22 @@ impl Node {
                 continue;
             }
             let Ok(Some((old, hash))) = Store::peek(&dir) else { continue };
-            let passed = old < height
-                && matches!(self.chain.header_at(old), Ok(Some(header)) if header.hash() == hash);
+            // below the first header kept nothing can be compared, or built on it
+            let passed = old < height && (old < self.chain.start().height()
+                || matches!(self.chain.header_at(old), Ok(Some(header)) if header.hash() == hash));
             if !passed {
                 continue;
             }
             // the mark first: a directory half emptied is never taken for the one in use
-            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME, local::FILE, local::KERNELS] {
+            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME, local::FILE, local::KERNELS, "compact-v1.bin"] {
                 let _ = std::fs::remove_file(dir.join(name));
+            }
+        }
+        // versions before 0.6.8 set a state aside here, where nobody looked for it
+        for entry in std::fs::read_dir(&self.data_dir).into_iter().flatten().filter_map(Result::ok) {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry.file_name().to_str().is_some_and(|name| name.starts_with("retired-maturity-state-")) {
+                let _ = std::fs::remove_dir_all(entry.path());
             }
         }
     }

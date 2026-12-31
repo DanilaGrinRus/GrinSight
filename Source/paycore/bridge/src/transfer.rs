@@ -39,6 +39,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.core.set_history_checked(self.kernel_history.checked());
     }
 
+    /// The block up to which the wallet answers for what it says of payments.
+    /// At the selected tip that is the tip. While a new block is being added,
+    /// or the chain is caught up with, it is the last block of which this was
+    /// so: a payment received by then stays received. Nothing becomes
+    /// "received" in between, and nothing is signed on the word of it.
+    pub(crate) fn vouched_height(&mut self, state: fly_paycore_wallet::ChainState) -> Option<u64> {
+        let tip = self.core.tip_height()?;
+        if state == fly_paycore_wallet::ChainState::AtTip { self.vouched = Some(tip); }
+        self.vouched.map(|by| by.min(tip))
+    }
+
     pub(crate) fn history_is_current(&self, state: fly_paycore_wallet::ChainState) -> bool {
         self.at_tip
             && state == fly_paycore_wallet::ChainState::AtTip

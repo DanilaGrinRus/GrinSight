@@ -24,6 +24,8 @@ pub(crate) struct GlauxIdentity {
     /// This wallet's own signal key, which no contact may name as its own.
     pub(super) signal: Option<[u8; 32]>,
     pub(super) storage_key: Zeroizing<[u8; 32]>,
+    /// How far this device's clock is off: the other side reads the deadlines too.
+    clock: Arc<fly_paycore_clock::Correction>,
 }
 
 pub(super) struct DerivedKeys {
@@ -69,7 +71,18 @@ impl GlauxIdentity {
             decryption,
             signal: crate::glaux::signal::keys(root).map(|keys| keys.public),
             storage_key: keys.storage,
+            clock: Arc::default(),
         })
+    }
+
+    /// The chain has confirmed the time.
+    pub(crate) fn note_time(&self, confirmed: u64) {
+        self.clock.note(confirmed, now(), std::time::Instant::now());
+    }
+
+    /// The time deadlines are stamped and checked by.
+    pub(crate) fn time(&self) -> u64 {
+        self.clock.time(now(), std::time::Instant::now())
     }
 
     /// The same keys with a list of people of its own.
@@ -187,7 +200,7 @@ impl GlauxIdentity {
         if text.is_empty() {
             return Err(bad());
         }
-        let expires_at = now().saturating_add(LIFETIME);
+        let expires_at = self.time().saturating_add(LIFETIME);
         let cipher = if let Some(route) = self.route(&peer.verify.to_bytes())? {
             if !Self::matches(&route, &peer.encrypt.to_string(), peer.i2p.as_deref()) {
                 return Err(bad());
@@ -236,7 +249,7 @@ impl GlauxIdentity {
         ciphertext: &[u8],
         receipt: bool,
     ) -> io::Result<Opened> {
-        self.open_at(peers, ciphertext, receipt, now())
+        self.open_at(peers, ciphertext, receipt, self.time())
     }
     pub(super) fn open_at(
         &self,

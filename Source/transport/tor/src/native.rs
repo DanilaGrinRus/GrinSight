@@ -138,6 +138,8 @@ impl SharedTor {
             return Err(TorError::Config);
         }
         let (cache, state) = storage_paths(fly_data_root)?;
+        // without it Tor may know a bridge by its earlier settings, no more
+        let _ = chosen.settle(&state);
         let (cache, state) = literal_storage_paths(&cache, &state);
         let mut builder = TorClientConfigBuilder::default();
         builder.address_filter().allow_onion_addrs(true);

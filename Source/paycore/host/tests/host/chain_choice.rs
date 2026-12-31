@@ -1,34 +1,6 @@
 use super::*;
 
 #[test]
-fn genesis_choice_is_written_for_the_unlocked_profile_and_survives_lock() -> TestResult {
-    use fly_paycore_bridge::chain_port::bootstrap;
-    let t = Temp::new("genesis-choice")?;
-    let mut h = Proc::with_chain(HOST_TEST, &t.0, "wallet", None, "empty")?;
-    create(&mut h, "test password", &[])?;
-    assert_eq!(h.kind("paycore.chain.bootstrap_genesis", json!({}))?, "locked");
-    h.ok("host.unlock", json!({"password": "test password"}))?;
-    let profile = t.0.join("wallet");
-    let folder = std::fs::read_dir(&profile).checked()?.flatten()
-        .find(|e| e.file_name().to_string_lossy().starts_with("chain-")).checked()?.path();
-    assert!(!bootstrap::selected(&folder, 3).checked()?);
-    for _ in 0..2 {
-        assert_eq!(h.ok("paycore.chain.bootstrap_genesis", json!({}))?, json!({"scheduled": true}));
-    }
-    h.ok("host.lock", json!({}))?;
-    assert!(bootstrap::selected(&folder, 3).checked()?);
-    assert!(bootstrap::selected(&folder, 1).is_err());
-    assert!(!bootstrap::selected(&profile, 3).checked()?);
-    // The RPC must refuse a damaged choice and preserve the original file.
-    let marker = folder.join("genesis-automated-v1.intent");
-    std::fs::write(&marker, b"damaged").checked()?;
-    h.ok("host.unlock", json!({"password": "test password"}))?;
-    assert_eq!(h.kind("paycore.chain.bootstrap_genesis", json!({}))?, "bootstrap_refused");
-    assert_eq!(std::fs::read(marker).checked()?, b"damaged");
-    Ok(())
-}
-
-#[test]
 fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     let t = Temp::new("previous-chain")?;
     let mut host = Proc::with_chain(HOST_TEST, &t.0, "wallet", None, "empty")?;
@@ -125,15 +97,12 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     assert_eq!(host.kind("host.import_point", json!({}))?, "locked");
     host.ok("host.unlock", json!({"password":"test password"}))?;
     let file = t.0.join("chosen file");
-    let proof = t.0.join("another file");
     std::fs::write(&file, b"unused").checked()?;
-    std::fs::write(&proof, b"unused").checked()?;
     assert_eq!(host.kind("host.export_checkpoint",json!({"file_path":"relative"}))?, "invalid_params");
     let point = t.0.join("base.gszkr");
     std::fs::write(&point, b"placeholder").checked()?;
     let chosen = json!({"file_path":point});
     assert_eq!(host.kind("host.import_point",chosen.clone())?, "checkpoint_import_refused");
-    assert_eq!(host.kind("host.import_checkpoint",chosen.clone())?, "checkpoint_start_import_disabled");
     // a point is given out only by its height
     assert_eq!(host.kind("host.export_checkpoint",chosen)?, "invalid_params");
     assert_eq!(host.kind("host.import_point",json!({"file_path":file}))?, "invalid_params");
@@ -143,9 +112,8 @@ fn checkpoint_comparison_needs_an_open_profile_and_unambiguous_selection() -> Te
     host.ok("host.lock", json!({}))?;
     let before = profile_file_bytes(&profile).checked()?;
     host.ok("host.unlock", json!({"password":"test password"}))?;
-    for params in [json!({"file_path":file}),json!({"checkpoint_path":file,"proof_path":proof})] {
-        assert_eq!(host.kind("host.import_checkpoint",params)?, "checkpoint_start_import_disabled");
-    }
+    assert_eq!(host.kind("host.import_point",json!({"file_path":file}))?, "invalid_params");
+    assert_eq!(host.kind("host.import_point",json!({"file_path":point}))?, "checkpoint_import_refused");
     // a point offered by the caller is not a parameter of the host: refused by its name
     assert_eq!(host.kind("host.make_own_point", json!({"point":{"height":17}}))?, "invalid_params");
     assert_eq!(host.kind("host.make_own_point", json!({}))?, "no_point");
@@ -200,9 +168,7 @@ fn host_keeps_sampled_exports_without_installing_them_as_a_starting_point() -> T
         Some(&json!(height)));
     assert_eq!(wallet.kind("host.export_preserved_checkpoint",json!({"file_path":bundle}))?,
         "checkpoint_export_refused");
-    for params in [json!({"file_path":bundle}),json!({"checkpoint_path":point,"proof_path":proof})] {
-        assert_eq!(wallet.kind("host.import_checkpoint",params)?, "checkpoint_start_import_disabled");
-    }
+    assert_eq!(wallet.kind("host.import_point",json!({"file_path":bundle}))?, "invalid_params");
     assert_eq!(wallet.status()?.get("profile"), Some(&json!("unlocked")));
     assert!(!chain.path().join("imported-gshp1-v1").exists());
     assert!(!chain.path().join("waypoint-v1").exists());

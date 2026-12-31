@@ -32,15 +32,22 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u8 = 3;
+const VERSION: u8 = 5;
 
+/// A helper of an earlier version does not know every request of this one:
+/// the wallet refuses it at the start instead of finding out in the middle.
 #[test]
-fn deposit_address_request_does_not_negotiate_the_old_protocol() {
-    let mut reply = Vec::new();
-    assert!(wire::write_ready(&mut reply, VERSION, MAX_FRAME).is_ok());
-    let mut previous = Vec::new();
-    assert!(wire::write_ready(&mut previous, 2, MAX_FRAME).is_ok());
-    assert_ne!(reply, previous, "v2 has no DepositAddress request");
+fn a_helper_of_another_version_is_refused_at_the_start() {
+    let greeted = |version: u8| {
+        let mut ready = Vec::new();
+        assert!(wire::write_ready(&mut ready, version, MAX_FRAME).is_ok());
+        let started = Link::connect_begin(io::Cursor::new(ready), io::sink(), &mut [0u8; 4], VERSION, Duration::from_secs(5), MAX_FRAME);
+        started.and_then(wire::Starting::wait).is_ok()
+    };
+    assert!(greeted(VERSION));
+    for other in [2, VERSION - 1, VERSION + 1] {
+        assert!(!greeted(other), "{other}");
+    }
 }
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
@@ -159,6 +166,22 @@ pub enum Request {
     WithdrawCancel {
         finish_key: Secret,
     },
+    /// What a withdrawal to an address over Tor would cost, and the account's
+    /// withdrawals so far. Read only.
+    TorWithdrawalQuote {
+        amount: Amount,
+    },
+    /// GRIN to an address, paid by the exchange over Tor. Sent once, never
+    /// repeated; `receive` is what the owner read, and the exchange refuses
+    /// any other figure.
+    TorWithdrawal {
+        amount: Amount,
+        receive: Amount,
+        address: String,
+        totp: Secret,
+    },
+    /// The account's latest GRIN withdrawals.
+    Withdrawals,
     OpenOrders {
         market: String,
     },
@@ -256,6 +279,32 @@ pub enum ErrorCode {
     Rejected,
 }
 
+/// One GRIN withdrawal as the exchange lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WithdrawalRow {
+    pub id: u64,
+    pub amount: Amount,
+    /// Empty when the exchange shows no whole `grin1` address.
+    pub address: String,
+    /// Made with a Slatepack, not to an address.
+    pub by_hand: bool,
+    pub status: WithdrawalStatus,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WithdrawalStatus {
+    Requested,
+    Sending,
+    Sent,
+    /// Not sent; the amount is back at the exchange.
+    Failed,
+    NeedsReview,
+    /// A word this version does not know.
+    Other,
+}
+
 /// Replies never include peer-provided errors. Tokens travel only to the host.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -331,6 +380,17 @@ pub enum Response {
         status: String,
         fee: Amount,
         receive: Amount,
+    },
+    TorWithdrawalQuote {
+        amount: Amount,
+        fee: Amount,
+        receive: Amount,
+        /// The highest number of a withdrawal of this account, of any asset.
+        last_id: u64,
+    },
+    /// Newest first.
+    Withdrawals {
+        rows: Vec<WithdrawalRow>,
     },
     OpenOrders {
         page: OrderPage,

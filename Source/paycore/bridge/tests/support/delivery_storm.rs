@@ -210,7 +210,7 @@ fn pay(case: &Case, window: u64, seed: u64) -> TestResult<End> {
     let base = Instant::now();
     let set_time = |w: &Wallet, t: u64| {
         w.clock.set(Some(START + t));
-        w.monotonic.set(Some(base + Duration::from_secs(t)));
+        w.hands.show(base + Duration::from_secs(t));
     };
     set_time(&a, 0);
     let amount = 2 * GRIN;

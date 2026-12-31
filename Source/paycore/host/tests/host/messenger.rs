@@ -36,7 +36,7 @@ fn invalid_messenger_settings_disable_only_the_messenger() -> TestResult {
     create(&mut h, "local password", &[])?;
     h.ok("host.unlock", json!({"password":"local password"}))?;
     h.ok("paycore.identity.create", json!({}))?;
-    h.ok("paycore.balance", json!({}))?;
+    h.ok("paycore.wallet.chain_status", json!({}))?;
     let st = h.status()?;
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("phase")), "down");
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("direct_chat")), false);
@@ -104,7 +104,8 @@ fn nostr_reconfigures_only_its_mailbox_and_uses_the_saved_policy() -> TestResult
     h.ok("host.nostr", activate)?;
     wait_for("the relay after restoring the Tor route", || Ok(h.phase()? == "ready"))?;
     h.ok("paycore.delivery.pump", json!({"now":true}))?;
-    assert_eq!(h.ok("paycore.send.status", params)?.pointer("/delivery"), Some(&json!("relay_accepted")));
+    // the relay answers in its own time
+    wait_for("the relay to take it", || Ok(h.ok("paycore.send.status", params.clone())?.pointer("/delivery") == Some(&json!("relay_accepted"))))?;
     assert_eq!(h.end()?.0, 0);
     Ok(())
 }

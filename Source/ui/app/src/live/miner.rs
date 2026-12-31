@@ -131,7 +131,8 @@ pub(super) fn show(app: &App, view: &View) {
     if let Some(difficulty) = view.difficulty { show_difficulty(&miner, difficulty); }
     let mut rows: Vec<_> = view.found.iter().filter(|row| row.payout && !row.coinbase).cloned().collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.height));
-    let current = view.history_at_tip.unwrap_or(view.sync.state.as_deref() == Some("at_tip"));
+    // as the lines of payments have it: a block on its way in does not take the totals away
+    let current = with(|f| !f.history_catching_up);
     PAGE.with_borrow_mut(|page| *page = Page { rows, tip: view.history_tip, k_conf: view.k_conf, current });
     paint(app);
 }

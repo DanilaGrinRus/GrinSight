@@ -62,6 +62,8 @@ pub(super) struct View {
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
     pub(super) onion_asks: Vec<(String, String)>,
+    /// How long the sender of each still waits, in seconds.
+    pub(super) onion_left: Vec<(String, u64)>,
     /// The same payments by their number and sum, for the till.
     pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payouts taken by themselves: whether on, from which sum, and whether they can be taken now.
@@ -237,15 +239,6 @@ impl HistoryCache {
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
         }
-        // The cached position is useful, but an old block or expiry is not
-        // evidence after a failed read or a conflicting selection.
-        if !view.history_loaded || view.history_at_tip != Some(true)
-            || view.sync.state.as_deref() != Some("at_tip") || view.sync.selected_height != view.history_tip
-        {
-            for row in &mut view.received {
-                if row.receipt != Receipt::Manual { row.receipt = Receipt::Unknown; }
-            }
-        }
     }
 }
 
@@ -265,6 +258,7 @@ pub(super) fn gather_from(
         view.sync.wallet_info_answered = matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_)));
         view.sync.branch_budget_exceeded = info.get("branch_budget_exceeded").and_then(Value::as_bool).unwrap_or(false);
         view.sync.coin_returned = info.get("coin_returned").and_then(Value::as_bool).unwrap_or(false);
+        view.sync.storage_stopped = info.get("storage_stopped").and_then(Value::as_bool).unwrap_or(false);
         view.sync.keys_used_elsewhere = info.get("keys_used_elsewhere").and_then(Value::as_bool).unwrap_or(false);
         view.sync.auto_receive_error = text(&info, "auto_receive_error")
             .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
@@ -376,6 +370,7 @@ pub(super) fn gather_from(
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(slate)) = (ask.get("id").and_then(Value::as_u64), text(ask, "slate")) {
                     view.onion_asks.push((format!("{TOR_ASK}{id}"), slate));
+                    view.onion_left.push((format!("{TOR_ASK}{id}"), ask.get("left_secs").and_then(Value::as_u64).unwrap_or(0)));
                     if let Some(sum) = ask.get("amount").and_then(Value::as_str).and_then(|sum| sum.parse().ok()) {
                         view.onion_sums.push((id, sum));
                     }
@@ -438,6 +433,8 @@ pub(super) fn gather_from(
             pieces: count("pieces").unwrap_or(0),
             found: count("found").unwrap_or(0),
             gone: count("gone").unwrap_or(0),
+            from: count("from_month").and_then(|month| u32::try_from(month).ok()),
+            empty: s.get("empty").and_then(Value::as_bool).unwrap_or(false),
         });
     }
     // K190: the owner's number of confirmations for "received" is told to
@@ -631,30 +628,27 @@ fn opening_without_legacy_cursors_displays_history_but_cannot_authorize_a_signat
 #[test]
 fn checkpoint_same_height_reorg_does_not_authorize_a_deferred_signature() {
     let wallet = json!((42, [7u8; 32]));
-    let read = |opening, other: Value, pending: bool| {
+    let read = |opening, other: Value| {
         gather_from(None, Some(false), opening, |method, _| Ok(match method {
             "paycore.wallet.chain_status" => json!({
                 "state":"at_tip", "tip_height":42, "selected_height":42, "confirmed_time":1,
                 "signing_wait":null, "verified_cursor":wallet,
                 "balance":{"spendable":"7","reserved":"5","immature":"0","incomplete":false}
             }),
-            "paycore.chain.checkpoint_control" => json!({
-                "verified_cursor":other, "ranges":{"required":pending,"ready":false}
-            }),
+            "paycore.chain.checkpoint_control" => json!({"verified_cursor":other}),
             _ => Value::Null,
         }))
     };
     for view in [
-        read(true, wallet.clone(), false),
-        read(false, json!((42, [8u8; 32])), false),
-        read(false, Value::Null, false),
-        read(false, wallet.clone(), true),
+        read(true, wallet.clone()),
+        read(false, json!((42, [8u8; 32]))),
+        read(false, Value::Null),
     ] {
         assert_eq!(view.sync.state.as_deref(), Some("behind"));
         assert!(view.signing_wait == SigningWait::CatchUp);
         assert_eq!(view.balance, Some((7, 5, 0, false)));
     }
-    let valid = read(false, wallet.clone(), false);
+    let valid = read(false, wallet.clone());
     assert!(valid.signing_wait == SigningWait::Ready);
     assert_eq!(valid.sync.state.as_deref(), Some("at_tip"));
 }

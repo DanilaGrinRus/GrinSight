@@ -66,7 +66,7 @@ fn signs(args: &Value) -> Signs {
         onion_failed: list(onion, "sends").iter().filter(|send| send.get("state").and_then(Value::as_str) == Some("failed")).map(|send| clean(send.get("reason"), 200)).collect(),
         auto_receive_error: clean(info.get("auto_receive_error"), 160),
         wallet_info_answered: matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_))),
-        branch_budget_exceeded: is(info, "/branch_budget_exceeded"), keys_used_elsewhere: is(info, "/keys_used_elsewhere"), coin_returned: is(info, "/coin_returned"),
+        branch_budget_exceeded: is(info, "/branch_budget_exceeded"), keys_used_elsewhere: is(info, "/keys_used_elsewhere"), coin_returned: is(info, "/coin_returned"), storage_stopped: is(info, "/storage_stopped"),
         copy_stopped: is(status, "/copy_stopped"),
         tor_off: is(args, "/tor_off") || route_direct, nostr_off: is(args, "/nostr_off"), legacy_bridges_unreadable: false,
         no_space: space(point).is_some(), verified: count(point, "/genesis_progress/verified"),
@@ -74,6 +74,8 @@ fn signs(args: &Value) -> Signs {
         steps: STEPS.map(|step| point.get("sync_phases")?.get(step)?.get("elapsed_ms")?.as_u64()),
         search: search.get("state").and_then(Value::as_str).map(|state| (state.to_owned(), count(search, "/next"), count(search, "/pieces").unwrap_or(0))),
         peers: point.get("peer_discovery").and_then(|peers| Some((peers.get("connected")?.as_u64()?, peers.get("tor")?.as_bool()?))),
+        clock_wrong: is(point, "/peer_discovery/clock_wrong"),
+        stricter_ended: is(point, "/stricter_check_ended"),
     }
 }
 

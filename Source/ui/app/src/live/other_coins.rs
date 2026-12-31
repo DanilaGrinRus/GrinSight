@@ -16,7 +16,7 @@ thread_local! {
 fn active(app: &App) -> bool {
     app.get_live()
         && app.get_sheet() == 24
-        && matches!(app.get_page(), 1 | 4 | 5)
+        && matches!(app.get_page(), 1 | 4)
         && app.global::<Settings>().get_other_coins_enabled()
 }
 

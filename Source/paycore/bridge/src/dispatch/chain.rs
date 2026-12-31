@@ -32,21 +32,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }))
     }
 
-    pub(super) fn rpc_chain_status(&mut self) -> Result<Value, Fail> {
-        Ok(json!({
-            "state": match self.ports.chain.chain_state() {
-                fly_paycore_wallet::ChainState::AtTip => "at_tip",
-                fly_paycore_wallet::ChainState::Behind => "behind",
-                fly_paycore_wallet::ChainState::Unknown => "unknown",
-            },
-            "k_conf": self.ports.chain.k_conf(),
-            "rangeproofs_authenticated": self.ports.chain.rangeproofs_authenticated(),
-            "selected_height": self.ports.chain.selected_tip().map(|(height, _)| height),
-            "confirmed_time": self.ports.clock.confirmed_time(),
-            "tip_height": self.core.tip_height(),
-        }))
-    }
-
     // K188: a starting point made by the chain layer from the chain
     // it verified; the reason there is none is the layer's own
     pub(super) fn rpc_chain_point(&mut self) -> Result<Value, Fail> {
@@ -74,7 +59,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let finished = self.core.old_search().is_none_or(|search| search.next.is_none());
             let mut report = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
             if request.get("peer_addresses") == Some(&Value::Bool(true)) {
-                report["peer_addresses"] = Value::Bool(true);
+                if let Some(report) = report.as_object_mut() { report.insert("peer_addresses".into(), Value::Bool(true)); }
             }
             status = report;
             &status
@@ -82,12 +67,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
         let receipt = feed.checkpoint_control(&request.to_string()).map_err(|why| fail(-32033, "checkpoint_refused", &why))?;
         serde_json::from_str(&receipt).map_err(|_| fail(-32033, "checkpoint_refused", "invalid chain receipt"))
-    }
-
-    pub(super) fn rpc_chain_bootstrap_genesis(&mut self) -> Result<Value, Fail> {
-        let feed = self.feed.as_mut().ok_or_else(no_chain)?;
-        feed.schedule_genesis().map_err(|why| fail(-32033, "bootstrap_refused", &why))?;
-        Ok(json!({ "scheduled": true }))
     }
 
     // the search for outputs older than the wallet's blocks
@@ -98,7 +77,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     // Where the time of following the chain went since the profile
     // was opened: a measurement for whoever tunes the program, with
-    // nothing of the wallet's contents in it. Milliseconds.
+    // nothing of the wallet's contents in it. Milliseconds. For tests only.
+    #[cfg(feature = "timing")]
     pub(super) fn rpc_chain_timing(&mut self) -> Result<Value, Fail> {
         let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
         let wallet = self.core.timing();

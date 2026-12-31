@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction: room for the largest block.
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 17;
+pub const VERSION: u8 = 19;
 
 // requests
 pub(crate) const STATUS: u8 = 0x01;
@@ -15,8 +15,6 @@ pub(crate) const PROBLEM: u8 = 0x04;
 pub(crate) const OLD: u8 = 0x05;
 pub(crate) const OLD_SINCE: u8 = 0x06;
 pub(crate) const POINT: u8 = 0x07;
-pub(crate) const POST_DIRECT: u8 = 0x08;
-pub(crate) const TOR: u8 = 0x09;
 pub(crate) const CHECKPOINT: u8 = 0x0A;
 pub(crate) const KERNEL: u8 = 0x0B;
 // answers
@@ -30,8 +28,8 @@ pub(crate) const TEXT: u8 = 0x87;
 pub(crate) const NO_PROBLEM: u8 = 0x88;
 pub(crate) const OLD_ARE: u8 = 0x89;
 pub(crate) const REANCHOR_EXTENDING: u8 = 0x8A;
+pub(crate) const REANCHOR_FORKED: u8 = 0x90;
 pub(crate) const POINT_IS: u8 = 0x8B;
-pub(crate) const DONE: u8 = 0x8C;
 pub(crate) const CHECKPOINT_RECEIPT: u8 = 0x8D;
 pub(crate) const KERNEL_IS: u8 = 0x8E;
 pub(crate) const UNKNOWN: u8 = 0x8F;
@@ -51,9 +49,6 @@ pub struct Config {
     pub peers: Vec<String>,
     /// Longest wait for the chain process to report ready, in seconds.
     pub start_timeout_secs: u32,
-    /// The user agreed that a transaction may go to a node directly, from
-    /// this computer's address, when it cannot be sent through Tor.
-    pub direct_post: bool,
     /// The wallet host authenticated a global direct-route consent for this
     /// process. Without this, native wallet traffic uses Tor exclusively.
     pub tor_off: bool,
@@ -95,8 +90,6 @@ impl Config {
         out.extend_from_slice(self.tor_bridges.as_bytes());
         out.push(u8::from(self.tor_off));
         out.push(u8::from(self.sync_over_tor));
-        // the agreement to the direct way stays the last byte
-        out.push(u8::from(self.direct_post));
         (out.len() < MAX_FRAME).then_some(out)
     }
 
@@ -133,11 +126,6 @@ impl Config {
                 _ => return None,
             },
             sync_over_tor: match c.u8()? {
-                0 => false,
-                1 => true,
-                _ => return None,
-            },
-            direct_post: match c.u8()? {
                 0 => false,
                 1 => true,
                 _ => return None,
@@ -267,15 +255,13 @@ pub fn encode_block(b: &BlockFacts) -> Option<Vec<u8>> {
             out.extend_from_slice(c);
         }
     }
-    out.extend_from_slice(&u32::try_from(b.v_delta.len()).ok()?.to_le_bytes());
-    out.extend_from_slice(&b.v_delta);
     (out.len() < MAX_FRAME).then_some(out)
 }
 
 /// Read a block. Counts are checked against the limits of the port before
 /// anything is allocated for them, and every byte must be accounted for.
 pub fn decode_block(payload: &[u8]) -> Option<BlockFacts> {
-    use fly_paycore_chain_port::{MAX_INPUTS, MAX_KERNELS, MAX_OUTPUTS, MAX_PROOF_LEN, MAX_V_DELTA};
+    use fly_paycore_chain_port::{MAX_INPUTS, MAX_KERNELS, MAX_OUTPUTS, MAX_PROOF_LEN};
     let mut c = Cut(payload);
     let height = c.u64()?;
     let hash = c.array()?;
@@ -309,14 +295,12 @@ pub fn decode_block(payload: &[u8]) -> Option<BlockFacts> {
         }
     }
     let [inputs, kernels] = lists;
-    let v_delta = c.bytes(MAX_V_DELTA)?.to_vec();
     c.done().then_some(BlockFacts {
         height,
         hash,
         outputs,
         inputs,
         kernels,
-        v_delta,
     })
 }
 

@@ -38,6 +38,9 @@ jobs:
           sparse-checkout: |
             site
             .github/site-build
+            .github/scripts
+      - name: Test what writes the pages
+        run: python3 -B .github/site-build/test_downloads.py
       - name: Verify signed release and render both download pages
         env:
           GH_TOKEN: ${{ github.token }}

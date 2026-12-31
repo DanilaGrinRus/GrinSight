@@ -303,7 +303,6 @@ export component ContactCardFace inherits Rectangle {
                         : Marketplace.own-contact == "yes" ? @tr("Show my contact")
                         : @tr("Publish my contact");
                     wrap-label: true;
-                    accessible-label: @tr("Publish my contact");
                     enabled: root.link != "" && Marketplace.can-open-publication;
                     clicked => { Marketplace.publish-contact(); }
                 }

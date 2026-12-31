@@ -7,19 +7,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_info(&mut self) -> Result<Value, Fail> {
         Ok(json!({
             "api_version": API_VERSION,
-            "max_request_len": MAX_REQUEST_LEN,
-            "max_slate_len": fly_paycore_wallet::MAX_SLATE_LEN,
-            "max_open_drafts": fly_paycore_wallet::MAX_OPEN_DRAFTS,
-            "draft_ttl_secs": fly_paycore_wallet::DRAFT_TTL_SECS,
-            "r_undo": fly_paycore_wallet::R_UNDO,
             "tip_height": self.core.tip_height(),
             "auto_receive_since": self.core.auto_receive_since(),
             "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
-            // key branches this journal opened, and whether that is above the risk budget
-            "branches": self.core.branches().branches().len(),
+            // whether this journal opened more key branches than the risk budget allows
             "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
             "coin_returned": self.core.coin_returned(),
+            "storage_stopped": self.core.storage_stopped(),
             "words_due": self.core.may_receive().is_err(),
         }))
     }
@@ -103,7 +98,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 {
                     // The inputs are free either way; a reply left behind only takes a place.
                     let _ = self.core.give_up_own_draft(&op, &prepared.s1);
-                    return Err(fail(-32026, "collect_cancelled", "unsigned collection cancelled"));
+                    return Err(fail(-32027, "collect_cancelled", &err.reason));
                 }
                 return Err(err);
             }
@@ -114,6 +109,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_history(&mut self) -> Result<Value, Fail> {
         let basis = self.wallet_basis();
         let history_is_current = self.history_is_current(basis.state);
+        // `settled`, `proved_height` and `uncovered_before` are for showing:
+        // what was so when the wallet last stood at the tip. Whoever acts on a
+        // payment goes by `status` and `state`, which are of this moment.
+        let vouched = self.vouched_height(basis.state);
+        let settled_at = |height: u64| vouched.and_then(|by| by.checked_sub(height)).is_some_and(|above| above.saturating_add(1) >= basis.k_conf);
         let outgoing = self.core.sends_with_reservations();
         let replacements = self.core.active_replacements();
         let sends: Vec<Value> = outgoing
@@ -123,11 +123,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let excess = self.core.send_kernel_excess(&op);
                 let historical = (history_is_current && observed.is_none())
                     .then(|| self.kernel_history.evidence(&op)).flatten();
+                let proved = observed.is_none().then(|| self.kernel_history.evidence(&op)).flatten();
                 let (accepted, rejected, unknown) = if st == SendStatus::Finalized {
                     self.core.broadcast_attempts(&op).unwrap_or_default()
                 } else {
                     (0, 0, 0)
                 };
+                let seen = self.core.send_seen_at(&op).filter(|_| proved.is_none());
                 let mut row = json!({
                     "op": hex(&op),
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
@@ -152,14 +154,20 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "kernel_history_bytes": self.kernel_history.consent(&op),
                     "kernel_history_reading": self.kernel_history.working(&op),
                     "kernel_history_uncovered": history_is_current && observed.is_none() && self.kernel_history.uncovered(&op),
+                    "settled": observed.or(proved.map(|e| e.height)).or(seen).is_some_and(settled_at),
+                    "seen_height": seen,
+                    "proved_height": proved.map(|e| e.height),
+                    "proved_bound": proved.is_some_and(|e| !e.exact),
+                    "uncovered_before": observed.is_none() && self.kernel_history.uncovered(&op),
                     // the payment's own number: an incoming payment
                     // with the same one is this wallet paying itself (K196)
                     "slate_id": self.core.send_slate_id(&op).map(|id| hex(&id)),
-                    // K197: the payment this one replaces, and the
-                    // payment under way that replaces this one
+                    // an old journal may hold the owner's agreement to the direct way
                     "direct": self.core.send_direct(&op),
                     "broadcast_accepted": accepted > 0,
                     "broadcast_pending": unknown > 0 && rejected == 0,
+                    // K197: the payment this one replaces, and the
+                    // payment under way that replaces this one
                     "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
                     "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),
@@ -167,8 +175,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // no reply to it was chosen for signing here
                     "unsigned": self.core.send_unsigned(&op),
                 });
-                if let Some(value) = reserved {
-                    row["reserved"] = Value::String(value.to_string());
+                if let (Some(value), Some(row)) = (reserved, row.as_object_mut()) {
+                    row.insert("reserved".into(), Value::String(value.to_string()));
                 }
                 row
             })
@@ -178,7 +186,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let incoming: Vec<Value> = drafts.into_iter()
             .map(|(id, value, abandoned)| {
                 let evidence = self.core.observe_incoming(&id, basis.state, basis.k_conf);
-                let found_by = self.core.incoming_found_by(&id);
+                let seen = self.core.incoming_seen_at(&id);
+                // the block it was read in says more than one by which it was there
+                let found_by = self.core.incoming_found_by(&id).filter(|_| seen.is_none());
                 let request = self.core.incoming_request(&id);
                 let fee = request.as_deref()
                     .and_then(|s1| fly_paycore_wallet::slate_summary(s1).ok())
@@ -187,6 +197,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 json!({
                     "status": evidence.as_ref().map(|o| o.status),
                     "status_rule": evidence.as_ref().and_then(|o| o.status_rule).map(|r| format!("{r:?}")),
+                    "settled": vouched.is_some_and(|by| self.core.incoming_settled_by(&id, by, basis.k_conf))
+                        || seen.is_some_and(settled_at),
+                    "seen_height": seen,
                     "slate_id": hex(&id),
                     "request_id": self.core.incoming_request_id(&id).map(|req| hex(&req)),
                     "amount": value.to_string(),
@@ -204,10 +217,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // found the money: in the chain by this block, and whether
                     // that is deep enough for "received"
                     "found_by_height": found_by,
-                    "found_settled": found_by.is_some_and(|by| basis.state == fly_paycore_wallet::ChainState::AtTip
-                        && self.core.tip_height().and_then(|tip| tip.checked_sub(by))
-                            .is_some_and(|above| above.saturating_add(1) >= basis.k_conf))
-                        || (basis.state == fly_paycore_wallet::ChainState::AtTip && self.core.incoming_late_settled(&id, basis.k_conf)),
+                    "found_settled": self.incoming_found_settled(&id, basis.state, basis.k_conf),
                     "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                     "made_height": self.core.incoming_made_height(&id),
                     "reply_kept": self.core.incoming_reply(&id).is_some(),
@@ -229,6 +239,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "amount": o.value.to_string(),
                     "height": o.height,
                     "by_search": o.old,
+                    "settled": settled_at(o.height),
                     "coinbase": o.coinbase,
                     "spent_height": o.spent,
                     "automatic": o.automatic,

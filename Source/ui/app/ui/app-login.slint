@@ -1,11 +1,11 @@
-import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, BtnSize, Segmented, Segment, RowKeys } from "parts.slint";
+import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment, RowKeys } from "parts.slint";
 import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
-import { Switch } from "setting-rows.slint";
+import { Switch, SwitchRow } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Session, Wallets, Scene } from "theme.slint";
+import { Theme, Device, Settings, Session, Wallets, Scene, Money } from "theme.slint";
 import { PathLine, WalletPaths } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
@@ -106,14 +106,13 @@ export component ProblemsCard inherits Card {
 export component Toggle inherits Rectangle {
     in-out property <bool> on;
     in property <string> label;
-    in property <bool> enabled: true;
     width: 44px;
     height: Device.phone ? 44px : 26px;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.on;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    accessible-enabled: true;
+    accessible-action-default => { root.toggled(!root.on); }
     accessible-label: root.label;
     Switch {
         width: parent.width;
@@ -127,7 +126,6 @@ export component Toggle inherits Rectangle {
     }
     callback toggled(bool);
     focus := FocusScope {
-        enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" {
                 root.toggled(!root.on);
@@ -137,7 +135,6 @@ export component Toggle inherits Rectangle {
         }
     }
     TouchArea {
-        enabled: root.enabled;
         clicked => { focus.focus(); root.toggled(!root.on); }
     }
 }
@@ -149,8 +146,6 @@ export component RelayOptions inherits VerticalLayout {
     in property <bool> start-open;
     in property <bool> suggest-direct;
     callback dismissed();
-    in property <bool> available: true;
-    in property <bool> enabled: true;
     property <bool> editing: false;
     property <RelayRoute> route: tor;
     property <string> payment-relays;
@@ -158,43 +153,37 @@ export component RelayOptions inherits VerticalLayout {
     property <string> proxy;
     property <bool> payment-choice;
     property <string> loaded-settings;
-    changed available => { if (!root.available) { root.editing = false; } }
     init => { if root.start-open { root.toggle-editor(); } }
     public function toggle-editor() {
-        if (root.available && root.enabled) {
-            if (!root.editing) {
-                root.loaded-settings = Settings.load-relay-route();
-                root.payment-relays = Settings.draft-payment-relay;
-                root.chat-relays = Settings.draft-chat-relay;
-                root.proxy = Settings.draft-chat-proxy;
-                root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
-                root.payment-choice = Settings.draft-payments-without-tor;
-                if !ConnectionCheck.managed && root.suggest-direct && root.route != RelayRoute.direct {
-                    root.route = RelayRoute.direct;
-                    root.payment-choice = false;
-                }
+        if (!root.editing) {
+            root.loaded-settings = Settings.load-relay-route();
+            root.payment-relays = Settings.draft-payment-relay;
+            root.chat-relays = Settings.draft-chat-relay;
+            root.proxy = Settings.draft-chat-proxy;
+            root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
+            root.payment-choice = Settings.draft-payments-without-tor;
+            if !ConnectionCheck.managed && root.suggest-direct && root.route != RelayRoute.direct {
+                root.route = RelayRoute.direct;
+                root.payment-choice = false;
             }
-            root.editing = !root.editing;
         }
+        root.editing = !root.editing;
     }
     spacing: 8px;
     if root.show-button: Btn {
         size: S;
-        enabled: root.enabled;
         text: @tr("Nostr relay settings");
         clicked => { root.toggle-editor(); }
     }
     if root.editing: VerticalLayout {
         spacing: 8px;
         Field {
-            enabled: root.enabled;
             label: @tr("Payment relays");
             help: @tr("Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
             text <=> root.payment-relays;
         }
         Field {
-            enabled: root.enabled;
             label: @tr("Chat relays");
             help: @tr("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
@@ -213,7 +202,6 @@ export component RelayOptions inherits VerticalLayout {
             ]: Segment {
                 row: 0;
                 col: i;
-                enabled: root.enabled;
                 text: item.label;
                 selected: root.route == item.route;
                 horizontal-stretch: 1;
@@ -225,7 +213,7 @@ export component RelayOptions inherits VerticalLayout {
                 }
             }
         }
-        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { enabled: root.enabled; label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
         if !ConnectionCheck.managed && root.route == RelayRoute.direct: Text {
             text: @tr("Direct connections show your IP to the relay.");
             color: Theme.warn;
@@ -241,7 +229,7 @@ export component RelayOptions inherits VerticalLayout {
             Text { text: @tr("Send and receive contact payments over Nostr without Tor"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
             VerticalLayout {
                 alignment: center;
-                Toggle { enabled: root.enabled; label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
+                Toggle { label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
             }
         }
         if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); }
@@ -252,7 +240,7 @@ export component RelayOptions inherits VerticalLayout {
                 kind: primary;
                 size: L;
                 text: @tr("Save");
-                enabled: root.enabled && root.loaded-settings != "";
+                enabled: root.loaded-settings != "";
                 clicked => {
                     if root.loaded-settings != "" && Settings.save-relay-route(
                         root.loaded-settings, root.chat-relays, root.payment-relays,
@@ -263,7 +251,7 @@ export component RelayOptions inherits VerticalLayout {
                     }
                 }
             }
-            Btn { enabled: root.enabled; text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
+            Btn { text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
         }
     }
 }
@@ -279,7 +267,9 @@ export component OptionRow inherits Rectangle {
     // them at the full width of the row - so that a narrow phone has room
     // for both, and nothing is pushed out of the screen
     VerticalLayout {
-        padding: 6px;
+        padding: 8px;
+        padding-left: 14px;
+        padding-right: 14px;
         spacing: 3px;
         HorizontalLayout {
             spacing: 10px;
@@ -301,10 +291,6 @@ export component StorageWarning inherits VerticalLayout {
     in property <string> caption: @tr("Wallet files have shared access");
     in property <string> action: @tr("Check files");
     in property <string> sign: Icons.shield;
-    in property <bool> available: true;
-    // shown as advice, not as a fault
-    in property <bool> calm;
-    private property <color> ink: root.calm ? Theme.text : Theme.warn;
     callback run();
     in property <bool> stacked;
     min-width: 0px;
@@ -314,11 +300,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Icon { sign: root.sign; tint: root.ink; size: 16px; }
+            Icon { sign: root.sign; tint: Theme.text; size: 16px; }
         }
         wide-caption := Text {
             text: root.caption;
-            color: root.ink;
+            color: Theme.text;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;
@@ -329,8 +315,7 @@ export component StorageWarning inherits VerticalLayout {
             Btn {
                 size: S;
                 text: root.action;
-                enabled: root.available;
-                clicked => { if (root.available) { root.run(); } }
+                clicked => { root.run(); }
             }
         }
     }
@@ -338,11 +323,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: start;
-            Icon { sign: root.sign; tint: root.ink; size: 16px; }
+            Icon { sign: root.sign; tint: Theme.text; size: 16px; }
         }
         stacked-caption := Text {
             text: root.caption;
-            color: root.ink;
+            color: Theme.text;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;
@@ -353,8 +338,7 @@ export component StorageWarning inherits VerticalLayout {
         alignment: start;
         Btn {
             text: root.action;
-            enabled: root.available;
-            clicked => { if (root.available) { root.run(); } }
+            clicked => { root.run(); }
         }
     }
 }
@@ -569,6 +553,9 @@ export component Login inherits Rectangle {
     // How Tor is reached, set before unlocking too
     in property <string> tor-way;
     callback tor();
+    // Tor is not used at all: one switch, taken at the next opening
+    in property <bool> without-tor;
+    callback plain(bool);
     // The window of choices of the first start, again
     callback setup();
     // Three cards for one who does not know Grin
@@ -687,7 +674,7 @@ export component Login inherits Rectangle {
             alignment: center;
             spacing: 12px;
             if ReleaseNews.version != "": ReleaseFlag { enabled: !root.busy; }
-            if !root.options-open || root.height >= 650px: HorizontalLayout {
+            if !root.options-open || root.height >= 900px: HorizontalLayout {
                 alignment: center;
                 FlipLogo {
                     width: 72px;
@@ -697,7 +684,7 @@ export component Login inherits Rectangle {
                 }
             }
             // without the logo the bear still needs a place over the name
-            if root.options-open && root.height < 650px: Rectangle { height: 12px; }
+            if root.options-open && root.height < 900px: Rectangle { height: 12px; }
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
@@ -731,16 +718,11 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            if !root.short-options: HorizontalLayout {
-                alignment: center;
-                Muted {
-                    text: root.bear-awake ? @tr("You found the bear’s den!") : @tr("Bear crafts");
-                    accessible-label: self.text;
-                    color: root.bear-awake ? Theme.text : Theme.muted;
-                    font-size: 14px;
-                }
+            // the answer to a turned logo; its place is kept, so nothing jumps
+            if !root.short-options: Rectangle {
+                height: 22px;
+                if root.bear-awake: Muted { text: @tr("You found the bear’s den!"); accessible-label: self.text; color: Theme.text; font-size: 14px; horizontal-alignment: center; }
             }
-            if !root.short-options: Rectangle { height: 8px; }
             if root.live && Wallets.available && Wallets.current-unavailable: Text {
                 text: Wallets.title(Wallets.current) + " · " + @tr("This profile is unavailable");
                 accessible-label: self.text;
@@ -749,10 +731,24 @@ export component Login inherits Rectangle {
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
-            if root.note != "": Text {
+            if root.live && !root.has-profile && !Wallets.current-unavailable && Wallets.list.length > 0: Text {
                 // an empty place beside wallets that exist is not "no wallet on this device"
-                text: root.live && !root.has-profile && !Wallets.current-unavailable && Wallets.list.length > 0 ? @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current) : root.note;
+                text: @tr("Wallet {} is not made yet: create it or restore it from words.", Wallets.current);
                 color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if root.note != "": Text {
+                text: root.note;
+                color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if root.testnet && !root.has-profile: Text {
+                text: @tr("Testnet is for trying things out: its coins are worth nothing.");
+                color: Theme.brand;
                 font-size: 14px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
@@ -827,16 +823,17 @@ export component Login inherits Rectangle {
             // O58: the three buttons stand together above the options, so that
             // restoring is seen without scrolling, whatever the options take
             if !root.has-profile || !root.live: login-restore := Btn { enabled: !root.busy; text: root.has-profile ? (Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words")) : @tr("I have the words"); clicked => { root.restore(); } }
-            if !root.has-profile: HorizontalLayout {
-                alignment: center;
-                login-about := Btn { kind: BtnKind.text; size: BtnSize.S; link-arrow: false; enabled: !root.busy; text: @tr("What is Grin?"); clicked => { root.about(); } }
-            }
             // nothing to choose from while there is no wallet at all
             if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
                 enabled: !root.busy && !root.profile-search-busy;
                 before-switch => { root.clear-login(); }
             }
-            Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : root.has-profile ? @tr("Options") : @tr("More"); clicked => { root.options-open = !root.options-open; } }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                if !root.has-profile: login-about := Btn { kind: BtnKind.text; link-arrow: false; enabled: !root.busy; text: @tr("What is Grin?"); clicked => { root.about(); } }
+                Btn { kind: BtnKind.text; link-arrow: false; enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : root.has-profile ? @tr("Options") : @tr("More"); clicked => { root.options-open = !root.options-open; } }
+            }
             if root.options-open: Card {
                 VerticalLayout {
                     padding: 8px;
@@ -852,40 +849,48 @@ export component Login inherits Rectangle {
                             wrap: word-wrap;
                         }
                     }
-                    if !root.has-profile: OptionRow {
+                    SwitchRow {
                         enabled: !root.busy;
-                        title: @tr("Network");
-                        why: @tr("Testnet is for trying things out: its coins are worth nothing.");
-                        note: root.testnet ? "Testnet" : "Mainnet";
-                        VerticalLayout { alignment: center; login-network := Btn { enabled: !root.busy; text: root.testnet ? "Mainnet" : "Testnet"; clicked => { root.testnet = !root.testnet; } } }
+                        title: @tr("Do not use Tor");
+                        detail: @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
+                        on: root.without-tor;
+                        toggled(on) => { root.plain(on); }
                     }
-                    // The same window of choices as on the first start (Tor,
-                    // bridges, Nostr, how blocks load, and the network while there is
-                    // no wallet); updates left this list
-                    OptionRow {
+                    Divider {}
+                    // How Tor is used and how it is reached, for one who wants more than the switch
+                    if !root.without-tor: OptionRow {
                         enabled: !root.busy;
                         title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock.");
-                        note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 8px;
-                            login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } }
-                            Btn { enabled: !root.busy; text: @tr("Tor bridges"); clicked => { root.tor(); } }
-                        }
+                        note: root.tor-way;
+                        VerticalLayout { alignment: center; login-tor := Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } } }
+                    }
+                    if !root.without-tor: OptionRow {
+                        enabled: !root.busy;
+                        title: @tr("Tor bridges");
+                        VerticalLayout { alignment: center; Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Tor bridges"); clicked => { root.tor(); } } }
                     }
                     // one row and one window for both: they are set together (О34)
                     OptionRow {
                         enabled: !root.busy;
                         title: @tr("Own nodes");
-                        last: true;
+                        last: root.has-profile;
                         why: @tr("Add a node you run to the sources this wallet asks.");
                         note: root.start-point + "\n" + root.own-nodes;
-                        VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Own nodes"); clicked => { root.options(); } } }
+                        VerticalLayout { alignment: center; Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Own nodes"); clicked => { root.options(); } } }
+                    }
+                    // the only place where the network is chosen: off is the real one
+                    if !root.has-profile: SwitchRow {
+                        enabled: !root.busy;
+                        title: "Testnet";
+                        detail: @tr("Testnet is for trying things out: its coins are worth nothing.");
+                        on: root.testnet;
+                        toggled(on) => { root.testnet = on; }
                     }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;
                         Btn {
+                            kind: BtnKind.text;
                             text: @tr("Find profiles");
                             enabled: !root.busy && !root.profile-search-busy;
                             clicked => {
@@ -939,7 +944,8 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            HorizontalLayout { alignment: center; Muted { text: root.version; } }
+            HorizontalLayout { alignment: center; Muted { text: root.version; font-size: 12px; } }
+            HorizontalLayout { alignment: center; Muted { text: @tr("Bear crafts"); accessible-label: self.text; font-size: 12px; } }
         }
     }
 }
@@ -954,7 +960,7 @@ export component OutputScanSheet inherits Sheet {
     in property <string> feedback;
     callback start();
     callback details();
-    title: @tr("Rescan old wallet outputs");
+    title: @tr("Find coins");
     card-width: 540px;
 
     Text {
@@ -966,6 +972,10 @@ export component OutputScanSheet inherits Sheet {
         text: @tr("Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details.");
         wrap: word-wrap;
     }
+    if Money.searched-from != "": Text {
+        text: @tr("Coins were searched from {} on. What is older was not looked at.", Money.searched-from);
+        color: Theme.text; wrap: word-wrap;
+    }
     if root.submitting: Muted { text: @tr("Requesting the full output scan…"); }
     if root.feedback != "": Text { text: root.feedback; color: Theme.warn; wrap: word-wrap; }
     if root.active: HorizontalLayout {
@@ -973,7 +983,8 @@ export component OutputScanSheet inherits Sheet {
         Text { text: @tr("Output scan in progress"); color: Theme.accent; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
         scan-details := Btn { kind: text; text: @tr("Details"); horizontal-stretch: 0; clicked => { root.details(); } }
     }
-    if !root.active: start-scan := Btn {
+    // a wrong date is mended at once, not after its search is over
+    if !root.active || Money.searched-from != "": start-scan := Btn {
         kind: primary;
         size: L;
         text: @tr("Start full output scan");

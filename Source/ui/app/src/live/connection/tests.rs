@@ -388,7 +388,7 @@ fn center_checks_the_selected_webtunnel_and_never_overwrites_it_with_the_reserve
     let app = App::new()?;
     let dir = tempfile::tempdir()?;
     std::fs::create_dir_all(dir.path().join("connection-check"))?;
-    std::fs::write(webtunnel_cache(dir.path()), format!("{WEBTUNNEL}\ncountry=de\n"))?;
+    std::fs::write(dir.path().join("connection-check").join("bridges-auto.txt"), format!("{WEBTUNNEL}\ncountry=de\n"))?;
     with(|f| f.network_settings.path = Some(dir.path().join("ui.txt")));
     bear_transport::wire(&app);
     let view = app.global::<crate::ui::BearTransport>();
@@ -455,7 +455,7 @@ fn webtunnel_reserve_fills_retry_without_replacing_manual_lines() -> Result<(), 
     let app = App::new()?;
     let dir = tempfile::tempdir()?;
     let scratch = dir.path();
-    let cache = webtunnel_cache(scratch);
+    let cache = scratch.join("connection-check").join("bridges-auto.txt");
     std::fs::create_dir_all(scratch.join("connection-check"))?;
     std::fs::write(&cache, format!("{WEBTUNNEL}\ncountry=de\n"))?;
     with(|f| {
@@ -482,9 +482,11 @@ fn webtunnel_reserve_fills_retry_without_replacing_manual_lines() -> Result<(), 
     check.set_webtunnel_busy(false);
     let expired = std::time::SystemTime::now() - Duration::from_secs(4 * 86400);
     std::fs::File::options().write(true).open(&cache)?.set_modified(expired)?;
-    assert_eq!(check.invoke_saved_webtunnel("keep".into()).as_str(), "keep");
-    assert!(!check.get_has_webtunnel());
-    std::fs::write(&cache, format!("{WEBTUNNEL}\n{}", " ".repeat(65536)))?;
+    // old bridges are asked for again when there is a chance, and serve until then
+    assert!(bridge_search::wants_more(&scratch.join("connection-check")));
+    assert_eq!(check.invoke_saved_webtunnel("keep".into()).as_str(), WEBTUNNEL);
+    assert!(check.get_has_webtunnel());
+    std::fs::write(&cache, format!("{WEBTUNNEL}\n{}", " ".repeat(300_000)))?;
     assert!(kept_webtunnel(scratch).is_none());
     let last = scratch.join("connection-check").join("webtunnel-last.txt");
     std::fs::write(last, format!("0 · tor · {WEBTUNNEL}"))?;
@@ -671,35 +673,97 @@ fn success_card_is_visible_until_exactly_ten_seconds() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// What `moat-webtunnel` printed is kept only as good WebTunnel lines.
 #[test]
-fn fetched_webtunnel_lines_are_read_with_their_country() {
-    let out = format!("{WEBTUNNEL}\ncountry=ru\n");
-    assert_eq!(split_webtunnel(&out), Some((WEBTUNNEL.to_owned(), Some("ru".into()))));
-    assert_eq!(split_webtunnel("obfs4 192.0.2.1:443 AAAA cert=x iat-mode=0\ncountry=ru"), None);
-    assert_eq!(split_webtunnel(&format!("{WEBTUNNEL}\ncountry=russia")), Some((WEBTUNNEL.to_owned(), None)));
+fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
+    let all = [true; 5];
+    let planned = |saved, blocked, available, ways| plan(saved, blocked, available, &Search::default(), ways);
+    // a way that appears again has other bridges: only its first turn is looked at
+    let sequence = |saved, blocked, available| {
+        let mut seen = Vec::new();
+        for way in planned(saved, blocked, available, all) { if !seen.contains(&(way.mode, way.seconds)) { seen.push((way.mode, way.seconds)); } }
+        seen
+    };
+    let bridges = [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)];
+    assert_eq!(sequence(None, true, true), bridges);
+    assert_eq!(sequence(None, false, true).split_first(), Some((&(Mode::Direct, 120), &bridges[..])));
+    assert_eq!(sequence(Some(Mode::Direct), true, true), bridges);
+    // the route in use is asked with its own bridges before any the search chose
+    for mode in [Mode::Obfs4, Mode::Snowflake, Mode::WebTunnel, Mode::Meek] {
+        let plan = planned(Some(mode), true, true, all);
+        assert_eq!(plan.front(), Some(&Attempt::saved(mode)));
+        assert!(plan.iter().skip(1).all(|attempt| attempt.source != Source::Saved));
+    }
+    assert_eq!(sequence(None, false, false), [(Mode::Direct, 120)]);
+    assert_eq!(planned(Some(Mode::Own), false, true, all), [Attempt::saved(Mode::Own)]);
+    assert!(sequence(None, true, false).is_empty());
+    // nothing the owner unticked is tried
+    let some = planned(Some(Mode::Meek), false, true, [false, true, false, true, false]);
+    assert!(!some.is_empty() && some.iter().all(|attempt| matches!(attempt.mode, Mode::WebTunnel | Mode::Obfs4)));
+    // the whole search is bounded
+    assert!(planned(None, false, true, all).len() <= 12);
 }
 
 #[test]
-fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
-    let sequence = |saved, blocked, available| plan(saved, blocked, available)
-        .into_iter().map(|way| (way.mode, way.seconds)).collect::<Vec<_>>();
-    assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
-    assert_eq!(sequence(None, true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
-    // The last successful built-in recipe is not a manual override.
-    for mode in [Mode::Direct, Mode::Obfs4, Mode::Snowflake, Mode::WebTunnel, Mode::Meek] {
-        for blocked in [false, true] {
-            assert_eq!(sequence(Some(mode), blocked, true), sequence(None, blocked, true));
-        }
+fn bridges_begin_in_twos_and_bare_tor_alone() -> TestResult {
+    let (_send, mut state) = test_attempt(true, false, false);
+    let check = state.check.as_mut().checked()?;
+    check.search = Some((Search::default(), [true; 5]));
+    check.remaining = plan(None, true, true, &Search::default(), [true; 5]);
+    let start = check.probing.as_ref().checked()?.began;
+    assert!(!check.wants_second(start), "Tor without bridges is given its chance");
+    check.probing.as_mut().checked()?.attempt = Attempt::of(Mode::WebTunnel, Source::Ask);
+    assert!(check.wants_second(start));
+    let recipe: Arc<str> = tor::found_text(Mode::WebTunnel, &[WEBTUNNEL.into()]).unwrap_or_default().into();
+    let (search, _) = check.search.as_mut().checked()?;
+    search.begun(&Source::Saved, &recipe);
+    search.begun(&Source::Saved, &recipe);
+    assert!(!check.wants_second(start), "later ones join only a quiet one");
+    Ok(())
+}
+
+#[test]
+fn the_bridges_the_service_gives_join_a_search_that_is_under_way() -> TestResult {
+    let scratch = tempfile::tempdir().checked()?;
+    let folder = scratch.path().join("connection-check");
+    std::fs::create_dir_all(&folder).checked()?;
+    let given = "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=YXJl iat-mode=0";
+    let (send, mut state) = test_attempt(true, false, false);
+    let check = state.check.as_mut().checked()?;
+    check.targets.scratch = scratch.path().to_path_buf();
+    check.search = Some((Search::default(), [true, true, true, true, false]));
+    check.probing.as_mut().checked()?.attempt = Attempt::of(Mode::WebTunnel, Source::Ask);
+    // the first answer names no WebTunnel bridge at all
+    bridge_search::keep(&folder, &format!("country=tm\nway=obfs4\n{given}\n"), false, write_private).checked()?;
+    check.replan(&Arc::from(""));
+    let first = check.remaining.front().checked()?;
+    assert!(first.mode == Mode::Obfs4 && matches!(&first.source, Source::Pool(recipe) if recipe.contains(given)));
+    assert!(check.remaining.iter().all(|attempt| attempt.source != Source::Ask && attempt.mode != Mode::Meek));
+    let before = check.remaining.len();
+    check.remaining.pop_front();
+    check.replan(&Arc::from(""));
+    assert_eq!(check.remaining.len() + 1, before, "one answer is taken once");
+    drop(send);
+    Ok(())
+}
+
+#[test]
+fn a_silent_bridge_is_remembered_and_a_missing_network_is_not_held_against_it() -> TestResult {
+    let scratch = tempfile::tempdir().checked()?;
+    let folder = scratch.path().join("connection-check");
+    std::fs::create_dir_all(&folder).checked()?;
+    let file = folder.join("bridges-seen.txt");
+    for (trouble, written) in [(Trouble::Offline, false), (Trouble::Clock, false), (Trouble::Filtered, true)] {
+        let (_send, mut state) = test_attempt(true, false, false);
+        let check = state.check.as_mut().checked()?;
+        check.targets.scratch = scratch.path().to_path_buf();
+        let mut probe = check.probing.take().checked()?;
+        probe.bridges = WEBTUNNEL.into();
+        probe.climb.lock().map_err(|_| "lock").checked()?.hear(5, trouble, Instant::now());
+        check.note(&probe, false);
+        assert_eq!(file.exists(), written, "{trouble:?}");
     }
-    let selected = plan(None, false, true).into_iter()
-        .filter(|a| ticked([false, true, false, true, false], a.mode))
-        .map(|a| a.mode).collect::<Vec<_>>();
-    assert_eq!(selected, [Mode::WebTunnel, Mode::Obfs4]);
-    assert_eq!(sequence(None, false, false), [(Mode::Direct, 120)]);
-    assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
-    assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
-    assert!(sequence(None, true, false).is_empty());
+    assert!(!std::fs::read_to_string(&file).checked()?.contains("example"), "no address is written down");
+    Ok(())
 }
 
 #[test]
@@ -899,9 +963,10 @@ fn test_attempt(nostr: bool, cancelled: bool, stopped: bool) -> (mpsc::SyncSende
         revision: Some(4),
         kind: CheckKind::Foreground,
         keep_partial: None,
+        search: None,
         remaining: VecDeque::new(),
         probing: Some(Probe {
-            attempt: Attempt { mode: Mode::Direct, seconds: 60 },
+            attempt: Attempt { seconds: 60, ..Attempt::saved(Mode::Direct) },
             climb: Arc::new(Mutex::new(Climb::new(Instant::now()))),
             early: None,
             priority_only: false,
@@ -1053,7 +1118,7 @@ fn another_way_joins_only_a_quiet_one() -> TestResult {
     let check = state.check.as_mut().checked()?;
     let later = check.probing.as_ref().checked()?.began + Duration::from_secs(40);
     assert!(!check.wants_second(later), "nothing is left to try");
-    check.remaining.push_back(Attempt { mode: Mode::Obfs4, seconds: 60 });
+    check.remaining.push_back(Attempt { seconds: 60, ..Attempt::saved(Mode::Obfs4) });
     assert!(check.wants_second(later) && !check.wants_second(later - Duration::from_secs(20)));
     check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, Trouble::None, later);
     check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(40, Trouble::None, later);
@@ -1191,7 +1256,7 @@ fn a_silent_tor_is_replaced_after_a_while_and_searches_grow_rare() -> TestResult
     let check = state.check.as_mut().checked()?;
     check.kind = CheckKind::Recover;
     check.troubles = vec![Trouble::Offline];
-    check.remaining.push_back(Attempt { mode: Mode::Meek, seconds: 60 });
+    check.remaining.push_back(Attempt { seconds: 60, ..Attempt::saved(Mode::Meek) });
     check.probing.as_ref().checked()?.climb.lock().map_err(|_| "lock").checked()?.hear(0, Trouble::Offline, Instant::now());
     send.send(Ok(Evidence::default())).checked()?;
     assert!(matches!(advance(&mut state), Step::Refresh));
@@ -1231,7 +1296,7 @@ fn stalled_webtunnel_expires_and_late_success_cannot_change_the_route() -> TestR
     for (download, limit) in [(Duration::ZERO, 284), (download_timeout(false), 384), (download_timeout(true), 544)] {
         let (send, mut state) = test_attempt(true, false, false);
         let probe = state.check.as_mut().checked()?.probing.as_mut().checked()?;
-        probe.attempt = Attempt { mode: Mode::WebTunnel, seconds: budget(Mode::WebTunnel) };
+        probe.attempt = Attempt { seconds: budget(Mode::WebTunnel), ..Attempt::saved(Mode::WebTunnel) };
         probe.download_budget = download;
         let token = probe.cancelled.clone();
         assert_eq!(probe.maximum(), Duration::from_secs(limit));
@@ -1285,7 +1350,7 @@ fn a_starred_bridge_cannot_replace_the_pool_but_an_explicit_single_bridge_can() 
 fn a_bridge_program_error_finishes_all_builtin_bridge_attempts_without_activating_a_route() -> TestResult {
     let (send, mut state) = test_attempt(true, false, false);
     let check = state.check.as_mut().checked()?;
-    check.remaining = plan(None, true, true);
+    check.remaining = plan(None, true, true, &Search::default(), [true; 5]);
     send.send(Err(BridgeProgramFailed)).checked()?;
     assert!(matches!(advance(&mut state), Step::Refresh));
     assert!(state.check.is_none() && state.bridge_program_failed);
@@ -1505,5 +1570,57 @@ fn a_first_setup_that_lost_its_check_does_not_stay_checking() -> Result<(), Box<
     assert_eq!(now(), (Some(SetupStage::Running), true, false));
     cancel_checks();
     STATE.with(|cell| *cell.borrow_mut() = State::default());
+    Ok(())
+}
+
+/// The window's own ticks, on clocks the test moves: the other ways are tried
+/// four minutes after Tor fell silent and then ever more rarely; an hour of
+/// sleep and a clock set to anything bring nothing forward.
+#[cfg(feature = "layout-audit")]
+#[test]
+fn the_window_looks_for_another_way_on_time() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("live::connection::tests::the_window_looks_for_another_way_on_time");
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    let hands = fly_paycore_clock::FakeClock::new();
+    crate::clock::follow(hands.clock());
+    app.set_page(1);
+    app.set_sheet(0);
+    app.global::<Settings>().set_tor_search(true);
+    app.global::<ConnectionCheck>().set_try_snowflake(true);
+    let lamps = app.global::<crate::ui::Lamps>();
+    lamps.set_tor_known(true);
+    lamps.set_tor_lost(true);
+    STATE.with(|cell| *cell.borrow_mut() = State {
+        unlocked: true,
+        status: HostStatus::read(&json!({
+            "way":"tor","asked":true,"network":"test","nostr_enabled":false,
+            "temporary_sync":false,"sync_over_tor":false,"revision":4
+        })),
+        ..State::default()
+    });
+    // nothing can be started here: each search that is due ends at once
+    let searches = || STATE.with(|state| state.borrow().watch.failed);
+    let pass = |seconds: u64| {
+        for _ in 0..seconds { hands.advance(Duration::from_secs(1)); tick(&app); }
+    };
+    tick(&app);
+    hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    pass(239);
+    assert_eq!(searches(), 0, "before the four minutes were over");
+    pass(1);
+    assert_eq!(searches(), 1);
+    pass(15 * 60 - 1);
+    assert_eq!(searches(), 1, "before the pause of a quarter of an hour was over");
+    pass(1);
+    assert_eq!(searches(), 2);
+    // asleep: what was not watched does not count as silence
+    hands.advance(Duration::from_secs(3600));
+    pass(240);
+    assert_eq!(searches(), 2);
+    pass(1);
+    assert_eq!(searches(), 3);
+    STATE.with(|cell| *cell.borrow_mut() = State::default());
+    crate::clock::follow(fly_paycore_clock::LocalClock::system());
     Ok(())
 }

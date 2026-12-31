@@ -1,8 +1,9 @@
 //! Ports: what the payment core needs from the outside world. The host
-//! (today the Rust service behind the Flutter app) implements them; the core
+//! process (`fly-paycore-host`) implements them; the core
 //! and the bridge never reach for the network, the clock or the screen
 //! themselves.
 use fly_paycore_wallet::{Broadcast, ChainState};
+pub use fly_paycore_clock::LocalClock;
 pub use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published};
 
 /// Hands a finalized transaction to the network.
@@ -10,23 +11,12 @@ pub trait Broadcaster {
     /// Post the serialized transaction. A timeout or a lost connection is
     /// `Broadcast::Unknown`, never `Rejected`.
     fn post_tx(&mut self, tx: &[u8]) -> Broadcast;
-    /// The same, with the owner's agreement that this one transaction may
-    /// go out from this computer's address if it cannot be sent privately
-    /// (K192). Without a way to say so it is posted as always.
-    fn post_tx_direct(&mut self, tx: &[u8]) -> Broadcast {
-        self.post_tx(tx)
-    }
 }
 
 /// Time the wallet may rely on (specification 7.2: confirmed time).
 pub trait Clock {
     /// Seconds of confirmed time, or `None` while the clock is not confirmed.
     fn confirmed_time(&self) -> Option<u64>;
-
-    /// Local monotonic time for work limits, independent of chain time.
-    fn monotonic_now(&self) -> std::time::Instant {
-        std::time::Instant::now()
-    }
 }
 
 /// Evidence for a payment observation, taken from a single chain snapshot.
@@ -130,19 +120,11 @@ pub trait ChainView {
     fn payment_basis(&self) -> PaymentBasis {
         PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: self.k_conf(), signing_block: None }
     }
-    /// The "state" axis of Level 5 for status rows.
-    fn chain_state(&self) -> ChainState;
     /// Confirmations required for "confirmed".
     fn k_conf(&self) -> u64;
     /// True if range proofs are authenticated against the chain, which
     /// unattended receive requires.
     fn rangeproofs_authenticated(&self) -> bool;
-    /// Tip (height, header hash) of the chain the chain layer has verified
-    /// and selected, or `None` while it cannot vouch for one. This is a
-    /// diagnostic value. Spending signatures use the coherent payment basis.
-    fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
-        None
-    }
 }
 
 /// What a transport needs from the wallet to start: who we are on the
@@ -301,6 +283,9 @@ pub struct Ports {
     pub broadcaster: Box<dyn Broadcaster>,
     /// Confirmed time.
     pub clock: Box<dyn Clock>,
+    /// The clocks of this device: how long something lasts, and the time shown
+    /// with a message. Never what a payment goes by.
+    pub local: LocalClock,
     /// Chain layer.
     pub chain: Box<dyn ChainView>,
     /// Slate text format.

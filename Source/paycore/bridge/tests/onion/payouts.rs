@@ -46,7 +46,7 @@ fn asks(w: &mut Wallet) -> TestResult<Vec<Value>> {
 }
 
 fn total(w: &mut Wallet) -> TestResult<u64> {
-    let got = w.rpc("paycore.balance", json!({}))?.checked()?;
+    let got = w.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     let part = |name: &str| -> TestResult<u64> { Ok(got.get(name).and_then(Value::as_str).checked()?.parse().checked()?) };
     Ok(part("immature")?.checked_add(part("spendable")?).checked()?)
 }
@@ -201,7 +201,7 @@ fn payouts_and_the_contacts_have_separate_switches() -> TestResult {
             }
             // what the contacts are answered with asks for its own switch only
             let text = serde_json::to_string(&renumbered(&slate, n + 100)?).checked()?;
-            assert_eq!(b.rpc("paycore.receive.auto", json!({"slate": text}))?.is_ok(), contacts, "{contacts} {payouts}");
+            assert_eq!(b.b.core().receive_stateless_with_output(text.as_bytes(), 0).is_ok(), contacts, "{contacts} {payouts}");
         }
     }
     Ok(())
@@ -251,6 +251,40 @@ fn the_sum_of_an_open_order_has_a_place_and_is_no_payout() -> TestResult {
     assert_eq!(b.pump()?, vec!["needs_approval", "needs_approval", "needs_approval", "dropped"]);
     assert_eq!(asks(&mut b)?.len(), ONION_MAX_ASKS + ONION_MAX_EXPECTED);
     b.rpc("paycore.onion.accept", approval(&order))?.checked()?;
+    Ok(())
+}
+
+/// The sum of a withdrawal ordered from an exchange (ADR-090): a wallet that
+/// strangers have filled still has a place for it, it is no payout of a pool,
+/// and it may be answered only at a known chain and an unlocked window.
+#[test]
+fn the_sum_of_a_withdrawal_has_a_place_and_waits_for_the_host() -> TestResult {
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+    let World { tor, mut a, mut b, .. } = world()?;
+    let slate = slate_of(&prepare(&mut a, &b.address, GRIN)?)?;
+    b.b.set_onion_withdrawals(BTreeSet::from([9 * GRIN]));
+    for n in 0..4 {
+        connected(&tor, &b, &empty(&slate, n, GRIN)?)?;
+    }
+    assert_eq!(b.pump()?, vec!["needs_approval", "needs_approval", "needs_approval", "dropped"]);
+    switch(&mut b, Some(GRIN))?.checked()?;
+    connected(&tor, &b, &empty(&slate, 10, 9 * GRIN)?)?;
+    connected(&tor, &b, &empty(&slate, 11, 9 * GRIN + 1)?)?;
+    assert_eq!(b.pump()?, vec!["needs_approval", "payout_answered"], "the exact sum alone");
+    assert!(b.b.onion_waiting().any(|(.., sum)| sum == 9 * GRIN));
+    assert!(b.b.withdrawal_may_accept());
+    let tip = b.sel.replace(None);
+    assert!(!b.b.withdrawal_may_accept(), "not without a known chain");
+    b.sel.set(tip);
+    let held = Arc::new(AtomicBool::new(true));
+    b.b.set_payouts_hold(held.clone());
+    assert!(!b.b.withdrawal_may_accept(), "not while the window is locked");
+    held.store(false, Ordering::SeqCst);
+    assert!(b.b.withdrawal_may_accept());
+    // over: a later payment of the sum is one like any other
+    b.b.set_onion_withdrawals(BTreeSet::new());
+    connected(&tor, &b, &empty(&slate, 12, 9 * GRIN)?)?;
+    assert_eq!(b.pump()?, vec!["payout_answered"]);
     Ok(())
 }
 

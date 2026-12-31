@@ -181,7 +181,6 @@ export global ChatRead {
 export component ChatBox inherits VerticalLayout {
     in property <int> channel-index: -1;
     callback channel(int);
-    callback edit-route();
     in property <string> name;
     in property <string> draft-key: root.name;
     in property <[ChatLine]> lines;
@@ -192,8 +191,6 @@ export component ChatBox inherits VerticalLayout {
     in property <bool> peer-check-hint;
     callback peer-check-dismiss();
     callback peer-check-compare();
-    // O75: inside a pane of its own, without a card around the messages
-    in property <bool> flat: false;
     callback send(string);
     in-out property <string> draft;
     private property <string> draft-owner;
@@ -283,10 +280,6 @@ export component ChatBox inherits VerticalLayout {
     spacing: 10px;
     Rectangle {
         vertical-stretch: 1;
-        background: root.flat ? transparent : Theme.card;
-        border-radius: root.flat ? 0px : Theme.corner(18px);
-        border-width: root.flat ? 0px : 1px;
-        border-color: Theme.frame;
         flick := Flickable {
             // placed by hand: the card takes its size from the layout around
             // it, not from the messages inside
@@ -301,7 +294,7 @@ export component ChatBox inherits VerticalLayout {
             content-y: min(0px, self.height - max(list.preferred-height, self.height));
             list := VerticalLayout {
                 width: parent.width;
-                padding: root.flat ? 4px : 12px;
+                padding: 4px;
                 spacing: 8px;
                 alignment: end;
                 if root.lines.length == 0: Muted { text: @tr("No messages yet."); horizontal-alignment: center; font-size: 14px; }
@@ -806,12 +799,10 @@ export component ChatPage inherits Rectangle {
             conversation := ChatBox {
                 channel-index: root.channel-index;
                 channel(i) => { root.channel(i); }
-                edit-route => { root.edit(); }
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
                 can-read: root.side-contacts || !root.picker-open;
-                flat: true;
                 name: root.name;
                 draft-key: root.peer-key;
                 lines: root.lines;
@@ -948,9 +939,7 @@ export component OpsPage inherits Rectangle {
     in property <string> cancel-error;
     in property <bool> stale;
     callback detail(int);
-    in property <bool> embedded: false;
     in property <[OpLine]> ops;
-    in property <string> app-version;
     // confirmations after which an incoming payment is called received (K190)
     in property <int> confirmations: 10;
     callback set-confirmations(int);
@@ -961,8 +950,6 @@ export component OpsPage inherits Rectangle {
     in property <[string]> contacts;
     callback hide();
     callback unhide();
-    callback settings();
-    callback lock();
     // The tiles, and a payment Tor did not take sent again
     in property <string> came;
     in property <string> went;
@@ -976,10 +963,10 @@ export component OpsPage inherits Rectangle {
     private property <string> query;
     private property <bool> hide-asked: false;
     private property <bool> wide: root.width >= 760px;
-    background: root.embedded ? Theme.bg : transparent;
+    background: Theme.bg;
     border-color: Theme.frame;
-    border-width: root.embedded ? 1px : 0px;
-    border-radius: root.embedded ? Theme.corner(18px) : 0px;
+    border-width: 1px;
+    border-radius: Theme.corner(18px);
     pure function seen(op: OpLine) -> bool {
         (root.filter == 0
             || (root.filter == 1 && op.incoming)
@@ -994,7 +981,6 @@ export component OpsPage inherits Rectangle {
             root.who = root.contacts[0];
         }
     }
-    if !root.embedded: Ground { }
     VerticalLayout {
         padding: root.width < 600px ? 10px : 22px;
         spacing: 14px;
@@ -1004,7 +990,6 @@ export component OpsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             height: max(46px, history-title.preferred-height);
-            if !root.embedded: VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
@@ -1024,14 +1009,12 @@ export component OpsPage inherits Rectangle {
                 alignment: center;
                 IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
             }
-            if root.embedded: VerticalLayout {
+            VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
                 history-close := Btn { text: @tr("Close"); size: S; clicked => { root.back(); } }
             }
-            if !root.embedded: VerticalLayout { alignment: center; WalletActions { version: root.app-version; compact: !root.wide; settings => { root.settings(); } lock => { root.lock(); } } }
         }
-        if !root.embedded && !root.wide: WalletReleaseLine { version: root.app-version; }
         if !root.wide: Field { hint: @tr("Name, address, amount, block"); text <=> root.query; }
         if root.hide-asked: Rectangle {
             background: Theme.soft;
@@ -1845,7 +1828,14 @@ export component TorSheet inherits Sheet {
         }
         if next == 4 && root.own == "" { root.own = ConnectionCheck.saved-webtunnel(""); }
     }
-    tor-ways := Segmented {
+    // The wallet looks for a way by itself; a choice is for one who wants it
+    private property <bool> choosing: ConnectionCheck.by-hand || root.mode != 0 || !ConnectionCheck.managed;
+    if !root.choosing: VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        HorizontalLayout { alignment: start; tor-by-hand := Btn { kind: BtnKind.text; text: @tr("By hand"); clicked => { ConnectionCheck.by-hand = true; } } }
+    }
+    if root.choosing: tor-ways := Segmented {
         Segment {
             row: 0; col: 0; colspan: root.split-ways ? 2 : 1;
             text: @tr("Directly"); wrap-label: true; selected: root.mode == 0; clicked => { root.pick-mode(0); }
@@ -1871,7 +1861,7 @@ export component TorSheet inherits Sheet {
             text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
         }
     }
-    Muted {
+    if root.choosing: Muted {
         font-size: 12px;
         text: root.mode == 0 ? @tr("Directly — the ordinary way")
             : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
@@ -1906,7 +1896,7 @@ export component TorSheet inherits Sheet {
             }
         }
         WalletCheckBox {
-            text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
+            text: @tr("If Tor does not open, download bridges without it (reveals IP)");
             enabled: !ConnectionCheck.busy;
             checked <=> ConnectionCheck.allow-bridge-download;
             toggled => { Settings.save(); }
@@ -1933,5 +1923,5 @@ export component TorSheet inherits Sheet {
     if ConnectionCheck.failed("sync"): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
+    if root.choosing: Btn { kind: primary; size: L; enabled: root.mode != 4 || !ConnectionCheck.webtunnel-busy || root.own != ""; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

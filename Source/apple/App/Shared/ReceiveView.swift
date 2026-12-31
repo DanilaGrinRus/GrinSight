@@ -29,7 +29,8 @@ struct ReceiveView: View {
             } else {
                 Hint(L("address unavailable"))
             }
-            state
+            // without an address nothing can be said to wait for a payment
+            if session.address != nil || session.receiving.address != .ready { state }
             HStack {
                 Button(L("Ask for GRIN")) { asking.toggle() }
                 Button(L("Payment text")) { session.sheet = .read("") }

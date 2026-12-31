@@ -29,6 +29,7 @@ struct WordsFirstView: View {
             ErrorLine(text: error)
             if working { ProgressView().controlSize(.small) }
         }
+        .task { if let made = session.takeMadeWith() { await show(made) } }
         .onDisappear { forget() }
     }
 
@@ -68,7 +69,10 @@ struct WordsFirstView: View {
 
     private func show() async {
         guard !typed.isEmpty, !working else { return }
-        let secret = taken($typed)
+        await show(taken($typed))
+    }
+
+    private func show(_ secret: SecretBytes) async {
         working = true
         error = ""
         defer { working = false }

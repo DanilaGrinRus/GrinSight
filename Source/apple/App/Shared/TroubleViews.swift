@@ -36,7 +36,7 @@ extension Say {
         case "chain_held":
             return (L("Another GrinSight process holds the files of the network check"), L("This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time."))
         case "not_sent":
-            return (L("A transaction is not sent yet"), L("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."))
+            return (L("A transaction is not sent yet"), L("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, or switch Tor off — the node then sees your address."))
         case "delivery_down":
             return (L("Message delivery stopped"), L("Payments still go by hand (Slatepack). It is started again by itself; Tor may be blocked on this network."))
         case "delivery_failing":
@@ -51,6 +51,8 @@ extension Say {
             return (L("These words are used in another wallet too"), L("Keys of these words that this wallet did not give out appeared on the chain: another wallet (grin-wallet or a second GrinSight) uses the same words. Do not keep both open at the same time: both may try to spend the same coins, and a payment can fail."))
         case "coin_returned":
             return (L("A coin you had spent is back"), L("A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key."))
+        case "wallet_storage":
+            return (L("The wallet cannot write its file"), L("The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”."))
         case "copy_stopped":
             return (L("The copy of your contacts is not renewed"), L("For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder."))
         case "auto_receive_setup":
@@ -66,7 +68,9 @@ extension Say {
         case "disk_space":
             return (L("Not enough free disk space"), L("The chain check is paused and goes on by itself once space is freed. The wallet deletes nothing."))
         case "clock_far":
-            return (L("The clock of this device looks wrong"), L("Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."))
+            return (L("The clock of this device looks wrong"), L("Set the date, the time and the time zone, or turn on automatic time. Meanwhile the wallet takes the time from independent servers. If too few of them answer, it cannot confirm the chain tip."))
+        case "stricter_ended":
+            return (L("A stricter check of the chain has ended"), L("A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."))
         case "tor_send":
             return (L("A payment did not reach the address over Tor"), L("The money stays reserved. Open “All payments”, show the payment's text and send it over Tor again or pass it by hand; or cancel the payment under “Waiting for you”."))
         default: return (L("A trouble this version does not know"), "")

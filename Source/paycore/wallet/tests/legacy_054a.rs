@@ -62,7 +62,7 @@ fn archive_coinbase_maturity_and_rollback() {
         w.chain_advance(&advance(i)).unwrap();
     }
     assert_eq!(w.balance().immature, 60 * G);
-    assert!(w.send_prepare(G, 0, None, false).is_err());
+    assert!(w.send_prepare(G, 0).is_err());
     w.chain_advance(&advance(WAIT)).unwrap();
     assert_eq!((w.balance().spendable, w.balance().immature), (60 * G, 0));
     w.chain_rollback(A + WAIT - 1).unwrap();
@@ -201,8 +201,9 @@ fn restored_pre_fork_coin_is_spendable_after_restart() {
     let (prep, amount, fee, n) = w.collect_prepare(Some(vec![old.0 .0]), false, 100).unwrap();
     assert_eq!((amount + fee, n), (7 * G, 1));
     let reply = w.receive_draft(&prep.s1, None).unwrap();
+    w.send_hold_reply(&prep.op, &reply).unwrap();
     let txdata = w
-        .send_finalize_if_current(&prep.op, &reply, w.tip(), || true)
+        .send_finalize_held_if_current(&prep.op, w.tip(), || true)
         .unwrap();
     let tx: Transaction = ser::deserialize(
         &mut &txdata.tx[..],
@@ -292,8 +293,9 @@ fn non_default_account_large_gap_before_fork() {
     let (prep, amount, fee, n) = w.collect_prepare(Some(vec![c.0]), false, 100).unwrap();
     assert_eq!((amount + fee, n), (5 * G, 1));
     let reply = w.receive_draft(&prep.s1, None).unwrap();
+    w.send_hold_reply(&prep.op, &reply).unwrap();
     let txdata = w
-        .send_finalize_if_current(&prep.op, &reply, w.tip(), || true)
+        .send_finalize_held_if_current(&prep.op, w.tip(), || true)
         .unwrap();
     let tx: Transaction = ser::deserialize(
         &mut &txdata.tx[..],

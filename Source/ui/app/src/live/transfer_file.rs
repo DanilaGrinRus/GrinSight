@@ -8,7 +8,7 @@ const OVERHEAD: u64 = 62 + 16;
 const LIMIT: u64 = (64 << 20) + OVERHEAD;
 
 fn open(app: &App) -> bool {
-    app.get_sheet() == SHEET && matches!(app.get_page(), 1 | 4 | 5)
+    app.get_sheet() == SHEET && matches!(app.get_page(), 1 | 4)
 }
 
 fn password_note() -> &'static str {

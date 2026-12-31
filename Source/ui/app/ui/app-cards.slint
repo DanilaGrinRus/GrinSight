@@ -1,33 +1,19 @@
-import { FormError, Divider, Card, Btn, Chip, Heading, Muted, Ask, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, CountBadge, Choice } from "parts.slint";
+import { FormError, Divider, Card, Btn, Heading, Muted, Ask, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, CountBadge, Choice } from "parts.slint";
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 import { ContactRoutes } from "contact-routes.slint";
 
 import { ChatRequests } from "request-state.slint";
-import { Groups } from "groups.slint";
-import { ScrollView } from "std-widgets.slint";
 import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
-import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
-import { Marketplace, BackupStatus, ModuleSettings, BoardStart } from "marketplace.slint";
-import { Waiting, Contact, SyncRow } from "app-types.slint";
+import { Marketplace, BackupStatus, BoardStart } from "marketplace.slint";
+import { Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
-import { StatusCell } from "app-status.slint";
 import { Trust } from "meet.slint";
 import { WordsFirst } from "words-first.slint";
-
-component SectionGlyph inherits Rectangle {
-    in property <string> sign;
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-    background: Theme.veil(0.07);
-    Icon { sign: root.sign; size: 18px; tint: Theme.muted; }
-}
-
-
 
 export component RequisitesCard inherits Card {
     in property <bool> public-only;
@@ -42,15 +28,11 @@ export component RequisitesCard inherits Card {
     in property <bool> auto-known;
     in property <bool> auto-on;
     in property <string> auto-receive;
-    in property <bool> narrow;
-    in property <int> address-columns: 6;
     callback make-identity();
     callback show-contact-card();
     callback set-auto(bool);
     // The network settings (Tor bridges and Nostr relays), by the check
     callback network-settings();
-    // The Tor and Nostr lamps open the connection window
-    callback connection();
     // Sync details under Auto-receive, where the card has room for it
     in property <bool> with-sync-link;
     callback open-sync();
@@ -59,12 +41,10 @@ export component RequisitesCard inherits Card {
     in property <bool> embedded;
     callback dismiss();
     property <bool> collapsed: !root.public-only && !root.embedded && Settings.requisites-collapsed;
-    // On a computer the two network statuses share a full row.
-    property <bool> auto-beside: !root.narrow;
     VerticalLayout {
         alignment: LayoutAlignment.start;
-        padding: root.public-only ? 0px : root.narrow ? 14px : 12px;
-        spacing: root.narrow ? 6px : 4px;
+        padding: root.public-only ? 0px : 14px;
+        spacing: 6px;
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
             if root.embedded: Heading { text: @tr("My contact card"); font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
@@ -97,14 +77,27 @@ export component RequisitesCard inherits Card {
             alignment: start;
             show-card := Btn { size: S; kind: BtnKind.tonal; leading-icon: Icons.qr; text: @tr("Show the card and its QR code"); clicked => { root.show-contact-card(); } }
         }
-        AddressLine {
+        // no address before the words are written down: said as it is, with the way there
+        if WordsFirst.due: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                alignment: center;
+                Muted { text: @tr("Wallet address"); wrap: word-wrap; }
+                Text { text: @tr("First write down your words"); color: Theme.text; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+            }
+            VerticalLayout { alignment: center; Btn { size: S; text: @tr("Write down"); clicked => { WordsFirst.asked = true; } } }
+        }
+        if !WordsFirst.due: AddressLine {
             groups: root.address-groups;
             full: root.address-full;
             copyable: root.address-full != "";
             with-qr: true;
             compact-controls: true;
             show-groups: !root.collapsed;
-            per-row: root.address-columns;
+            per-row: 4;
         }
         Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
         HorizontalLayout {
@@ -194,21 +187,16 @@ export component RequisitesCard inherits Card {
             clicked => { root.show-contact-card(); }
         }
         if !root.public-only: Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
-        if !root.public-only && root.narrow: Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        if !root.public-only && !root.collapsed && root.narrow: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
+        if !root.public-only: Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        if !root.public-only && !root.collapsed: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
-            if !root.narrow: VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-            }
             VerticalLayout {
-                horizontal-stretch: root.narrow ? 1 : 0;
+                horizontal-stretch: 1;
                 alignment: center;
                 requisites-check := Btn {
                     size: S;
-                    wrap-label: root.narrow;
+                    wrap-label: true;
                     text: @tr("Check");
                     accessible-label: @tr("Check the connection");
                     enabled: ConnectionCheck.available;
@@ -216,11 +204,11 @@ export component RequisitesCard inherits Card {
                 }
             }
             VerticalLayout {
-                horizontal-stretch: root.narrow ? 1 : 0;
+                horizontal-stretch: 1;
                 alignment: center;
                 requisites-network := Btn {
                     size: S;
-                    wrap-label: root.narrow;
+                    wrap-label: true;
                     text: @tr("Settings");
                     accessible-label: @tr("Network: Tor and Nostr");
                     clicked => { root.network-settings(); }
@@ -230,40 +218,16 @@ export component RequisitesCard inherits Card {
         if !root.public-only: HorizontalLayout {
             spacing: 10px;
             VerticalLayout {
-                horizontal-stretch: root.auto-beside ? 0 : 1;
-                max-width: root.auto-beside ? 170px : 10000px;
+                horizontal-stretch: 1;
                 Text { text: @tr("Auto-receive"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                if !root.auto-beside && !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
+                if !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
             }
-            if root.auto-beside: Rectangle { horizontal-stretch: 1; }
             VerticalLayout {
                 alignment: center;
                 width: 44px;
                 if root.auto-known: Toggle { on: root.auto-on; label: @tr("Auto-receive"); toggled(v) => { root.set-auto(v); } }
             }
         }
-        if !root.public-only && root.auto-beside: HorizontalLayout {
-            spacing: 4px;
-            requisites-tor := StatusCell {
-                flexible: true;
-                horizontal-stretch: 1;
-                height: 28px;
-                label: Lamps.tor == "" ? "Tor" : "Tor · " + Lamps.tor;
-                says: Lamps.tor-hint;
-                tone: Lamps.tor == "" ? 0 : Lamps.tor-tone;
-                clicked => { root.connection(); }
-            }
-            requisites-nostr := StatusCell {
-                flexible: true;
-                horizontal-stretch: 1;
-                height: 28px;
-                label: Lamps.nostr == "" ? "Nostr" : "Nostr · " + Lamps.nostr;
-                says: Lamps.nostr-hint;
-                tone: Lamps.nostr == "" ? 0 : Lamps.nostr-tone;
-                clicked => { root.connection(); }
-            }
-        }
-        if !root.public-only && root.auto-beside && !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; wrap: word-wrap; }
         // Sync details on a line of their own under Auto-receive: in its
         // column they widened it, and the lamps went past the card's edge
         if !root.public-only && root.with-sync-link: HorizontalLayout {
@@ -284,68 +248,6 @@ export component Avatar inherits Rectangle {
     border-radius: root.side / 2;
     background: Theme.line;
     Text { text: root.letter; color: Theme.text; font-size: root.side * 0.4; font-weight: 600; }
-}
-
-// O75: the contacts on a phone: a line each, its time and what is new;
-// "⋯" opens the actions on it from the bottom of the screen.
-export component ContactsCard inherits Card {
-    in property <bool> has-key;
-    callback make-key();
-    in property <[Contact]> contacts;
-    callback open(int);
-    callback chat(int);
-    callback menu(int);
-    VerticalLayout {
-        padding: 16px;
-        spacing: 4px;
-        alignment: start;
-        HorizontalLayout {
-            spacing: 8px;
-            Heading { text: @tr("Your contacts"); font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
-            // Group conversations
-            VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.label; clicked => { Groups.view = 0; Groups.open = true; } } }
-            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
-        }
-        Btn {
-            size: S;
-            text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
-            clicked => { ChatRequests.show(false); }
-        }
-        if root.contacts.length == 0: Muted { text: @tr("Add a person, or let people find you."); font-size: 14px; wrap: word-wrap; }
-        if root.contacts.length == 0 && Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
-        if root.contacts.length == 0: first-person := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
-        for c[i] in root.contacts: Rectangle {
-            visible: i < ContactRoutes.size(root.contacts.length);
-            height: self.visible ? 64px : 0px;
-            clip: true;
-            border-radius: Theme.corner(10px);
-            background: row.has-hover ? Theme.veil(0.07) : transparent;
-            row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { Marketplace.tab = 0; root.chat(i); } }
-            HorizontalLayout {
-                spacing: 10px;
-                padding-left: 6px;
-                VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 42px; } }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    spacing: 2px;
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text { text: ContactRoutes.complete(i, c.checked) ? c.name + " ✓" : c.name; color: Theme.text; font-size: 15px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; horizontal-stretch: 1; }
-                        Text { text: c.time; color: Theme.muted; font-size: 12px; }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
-                        if c.unread > 0: CountBadge { count: c.unread; }
-                    }
-                }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
-            }
-        }
-        if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length); clicked => { root.open(14); } } }
-        if root.contacts.length == 0: HorizontalLayout { alignment: start; Btn { text: @tr("Add a list"); clicked => { root.open(14); } } }
-    }
 }
 
 // O75: what is said of a contact under its name in a conversation.
@@ -417,30 +319,18 @@ export component ConversationCard inherits Card {
     callback peer-check-compare(int);
     callback select-contact(int);
     callback chat-send(string);
-    in property <bool> titled: !Marketplace.board-available;
-    // room left at the top for the tabs on the frame (CommDeck)
     // An empty conversation only needs one line in the feed.
-    in property <bool> compact-empty;
-    private property <bool> quiet: root.compact-empty && !root.selected && root.contacts.length > 0;
-    // The empty dashboard panel has no composer. Leave the address book
-    // visible above the status strip even with recent payments in the list.
+    private property <bool> quiet: !root.selected && root.contacts.length > 0;
     min-height: root.quiet ? 0px : 390px;
     background: root.quiet ? transparent : Theme.card;
     border-width: root.quiet ? 0px : 1px;
     clip: true;
     VerticalLayout {
         spacing: 4px;
-        if root.titled: HorizontalLayout {
-            padding-left: 14px;
-            padding-top: 12px;
-            spacing: 8px;
-            SectionGlyph { sign: FlowSigns.groups; }
-            Heading { text: @tr("Conversation"); font-size: 16px; vertical-alignment: center; }
-        }
         if root.apart-note != "": Text {
             text: Theme.caution + root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap;
         }
-        if !root.selected && !root.quiet: VerticalLayout {
+        if root.contacts.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             padding: root.width < 400px ? 12px : 28px;
@@ -455,31 +345,30 @@ export component ConversationCard inherits Card {
                     Icon { x: 14px; y: 14px; sign: Icons.send; size: 24px; tint: Theme.muted; }
                 }
             }
-            Text { text: root.contacts.length == 0 ? @tr("The conversation will be here") : @tr("Choose a contact"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+            Text { text: @tr("The conversation will be here"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
             Muted {
                 private property <string> route: Lamps.nostr-tone != 1 || Lamps.nostr-route == ""
                     ? (Lamps.nostr != "" ? Lamps.nostr : @tr("Unavailable"))
                     : Lamps.nostr-route == "direct" ? @tr("Direct")
                     : Lamps.nostr-route == "socks5" ? "SOCKS5" : @tr("via Tor");
-                text: (root.contacts.length == 0 ? @tr("Add a person, or let people find you.")
-                    : @tr("Choose a contact to open the conversation.")) + "\nNostr · " + self.route;
+                text: @tr("Add a person, or let people find you.") + "\nNostr · " + self.route;
                 accessible-role: text;
                 accessible-label: self.text;
                 font-size: root.width < 400px ? 13px : 14px;
                 horizontal-alignment: center;
             }
             // An empty place says what to do: be found, look who can be found, or add someone
-            if root.contacts.length == 0 && Marketplace.board-available: HorizontalLayout {
+            if Marketplace.board-available: HorizontalLayout {
                 alignment: center;
                 people-start := BoardStart { width: min(320px, root.width - 32px); has-key: root.has-key; make-key => { root.make-key(); } }
             }
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                if root.contacts.length == 0: first-contact := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
-                if !Device.phone && (root.contacts.length > 0 || (!Marketplace.board-available && root.width >= 400px)): Btn { text: @tr("Address book"); clicked => { root.open(14); } }
+                first-contact := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
+                if !Device.phone && !Marketplace.board-available && root.width >= 400px: Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }
-            if !Device.phone && root.width < 400px && root.contacts.length == 0 && !Marketplace.board-available: HorizontalLayout {
+            if !Device.phone && root.width < 400px && !Marketplace.board-available: HorizontalLayout {
                 alignment: center;
                 narrow-book := Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }
@@ -487,9 +376,9 @@ export component ConversationCard inherits Card {
         if root.selected: Rectangle {
             min-height: 58px;
             HorizontalLayout {
-                padding-left: root.compact-empty ? 12px : 18px;
-                padding-right: root.compact-empty ? 10px : 14px;
-                spacing: root.compact-empty ? 7px : 10px;
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 7px;
                 VerticalLayout { alignment: center; Avatar { letter: root.current.initial; side: 40px; } }
                 Rectangle {
                     horizontal-stretch: 1;
@@ -509,12 +398,12 @@ export component ConversationCard inherits Card {
                             if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
                                 || root.thread-state.note != "": ContactState { index: root.picked; c: root.current; note: root.thread-state.note; }
                         }
-                        if root.compact-empty: VerticalLayout {
+                        VerticalLayout {
                             alignment: center;
                             Icon { sign: "M 5 15 L 12 8 L 19 15"; size: 14px; tint: Theme.muted; }
                         }
                     }
-                    if root.compact-empty: fold-chat-name := Rectangle {
+                    fold-chat-name := Rectangle {
                         border-radius: Theme.corner(8px);
                         background: hit.has-hover || focus.has-focus ? Theme.wash(0.08) : transparent;
                         accessible-role: button;
@@ -537,23 +426,6 @@ export component ConversationCard inherits Card {
                         }
                     }
                 }
-                if !root.compact-empty: VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
-                if !root.compact-empty: VerticalLayout {
-                    alignment: center;
-                    if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
-                    if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
-                }
-                // Below 640px, move secondary actions to the menu to keep the pop-out accessible.
-                if root.width >= 640px && root.current.phrase >= 0: VerticalLayout {
-                    alignment: center;
-                    ContactCheckAction {
-                        phrase: root.current.phrase;
-                        checked: ContactRoutes.complete(root.picked, root.current.checked);
-                        compare => { root.compare(root.picked); }
-                    }
-                }
-                if root.width >= 640px: VerticalLayout { alignment: center; IconBtn { sign: Icons.edit; says: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } } }
-                if root.width >= 640px: VerticalLayout { alignment: center; IconBtn { sign: Icons.trash; says: @tr("Delete the contact"); danger: true; clicked => { root.ask-remove(root.picked); } } }
                 VerticalLayout {
                     alignment: center;
                     IconBtn {
@@ -593,7 +465,7 @@ export component ConversationCard inherits Card {
                 }
             }
         }
-        if root.selected && root.compact-empty: HorizontalLayout {
+        if root.selected: HorizontalLayout {
             padding-left: 12px; padding-right: 12px; padding-bottom: 6px; spacing: 8px;
             Btn { size: S; kind: tonal; leading-icon: Icons.outgoing-payment; text: @tr("Send GRIN"); wrap-label: true; elide-label: true;
                 clicked => { root.pay(root.picked); }
@@ -625,13 +497,11 @@ export component ConversationCard inherits Card {
             ChatBox {
                 channel-index: root.selected ? root.picked : -1;
                 channel(i) => { root.select-contact(i); }
-                edit-route => { root.edit(root.picked); }
                 clip-top: root.clip-top;
                 clip-bottom: root.clip-bottom;
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
-                flat: true;
                 draft-key: root.chat-key;
                 draft <=> root.inline-draft;
                 can-read: !root.choosing-contact;
@@ -652,42 +522,6 @@ export component ConversationCard inherits Card {
                 peer-check-dismiss => { root.peer-check-dismiss(root.picked); }
                 peer-check-compare => { root.peer-check-compare(root.picked); }
                 send(t) => { root.chat-send(t); }
-            }
-            if root.width >= 980px && ContactRoutes.size(root.contacts.length) > 1: Card {
-                width: 202px;
-                horizontal-stretch: 0;
-                VerticalLayout {
-                    padding: 10px;
-                    spacing: 6px;
-                    Heading { text: @tr("Contact list"); font-size: 15px; }
-                    selector := ScrollView {
-                        vertical-stretch: 1;
-                        horizontal-scrollbar-policy: always-off;
-                        content-width: self.visible-width;
-                        content-height: contact-rows.preferred-height;
-                        contact-rows := VerticalLayout {
-                            width: selector.visible-width;
-                            spacing: 4px;
-                            for c[i] in root.contacts: VerticalLayout {
-                              if i < ContactRoutes.size(root.contacts.length): HorizontalLayout {
-                                spacing: 4px;
-                                Btn {
-                                    size: S;
-                                    text: c.name;
-                                    elide-label: true;
-                                    accessible-label: @tr("Contact list") + " · " + c.name;
-                                    kind: i == root.picked ? BtnKind.tonal : BtnKind.outline;
-                                    font-weight: c.unread > 0 ? 700 : 500;
-                                    horizontal-stretch: 1;
-                                    clicked => { root.select-contact(i); }
-                                }
-                                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-                                IconBtn { sign: Icons.edit; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.edit(i); } }
-                              }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1151,10 +985,10 @@ export component ContactsSheet inherits Sheet {
     if root.book-mode == 1: VerticalLayout {
         spacing: 8px;
         Heading { text: @tr("Save the address book"); font-size: 15px; }
-        Choice { text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
-        Choice { text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
+        Choice { accessible-role: checkbox; text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
+        Choice { accessible-role: checkbox; text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
         // The profile to another device: the message key, sealed
-        Choice { text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
+        Choice { accessible-role: checkbox; text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
         if root.book-key: Text { text: Theme.caution + @tr("The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if root.book-key: Field { label: @tr("Wallet password"); password-field: true; text <=> root.book-wallet-password; input-height: 42px; }
         Field {
@@ -1182,7 +1016,7 @@ export component ContactsSheet inherits Sheet {
         Heading { text: @tr("Bring an address book"); font-size: 15px; }
         Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
-        Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
+        Choice { accessible-role: checkbox; text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
         if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."); font-size: 12px; }
         Field { label: @tr("Password of the file, if it has one"); password-field: true; text <=> root.book-password; input-height: 42px; }
         // A sealed book may carry a message key; it is put into this wallet only for its password
@@ -1251,17 +1085,11 @@ export component SyncStage inherits HorizontalLayout {
 
 export component LinkCard inherits Card {
     // Inside the connection window: no card of its own, no heading
-    in property <bool> bare;
-    // In the network center: the tiles in a line each, the settings
-    // of Tor and Nostr as a sign by the switch, the actions above the card
-    in property <bool> compact;
-    background: root.bare ? transparent : Theme.card;
-    border-width: root.bare ? 0px : 1px;
+    background: transparent;
+    border-width: 0px;
     in property <string> readiness;
-    in property <bool> show-return-offer;
     in property <float> search-progress: -1;
     in property <int> stage-columns: 1;
-    in property <bool> show-action-icons;
     in property <length> panel-width;
     out property <length> natural-height: connection-card-layout.preferred-height;
     width: root.panel-width;
@@ -1292,35 +1120,17 @@ export component LinkCard inherits Card {
     private property <length> stage-area-width: root.width - 2 * root.card-padding;
     connection-card-layout := VerticalLayout {
         alignment: start;
-        padding: root.bare ? 0px : root.card-padding;
+        padding: 0px;
         spacing: 10px;
         HorizontalLayout {
             spacing: 6px;
-            if !root.bare: Heading { text: @tr("Connection and synchronisation"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-            if root.bare: Text {
+            Text {
                 text: ConnectionCheck.status;
                 color: Theme.muted;
                 font-size: 12px;
                 vertical-alignment: center;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
-            }
-            if !root.compact: VerticalLayout {
-                alignment: center;
-                Btn {
-                    size: S;
-                    kind: tonal;
-                    text: @tr("Check");
-                    enabled: ConnectionCheck.available;
-                    clicked => { ConnectionCheck.begin(); }
-                }
-            }
-            if !root.compact: VerticalLayout {
-                alignment: center;
-                Ask {
-                    title: @tr("Check the connection");
-                    text: @tr("The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first.");
-                }
             }
             VerticalLayout {
                 alignment: center;
@@ -1331,8 +1141,7 @@ export component LinkCard inherits Card {
                 }
             }
         }
-        if !root.bare && ConnectionCheck.status != "": Muted { text: ConnectionCheck.status; }
-        if root.show-return-offer && ConnectionCheck.offer != "": ConnectionReturnOffer {}
+        if ConnectionCheck.offer != "": ConnectionReturnOffer {}
 
         // Tor and Nostr: a tile each, side by side
         HorizontalLayout {
@@ -1347,7 +1156,7 @@ export component LinkCard inherits Card {
                 accessible-role: groupbox;
                 accessible-label: "Tor · " + Lamps.tor + ". " + Lamps.tor-hint;
                 VerticalLayout {
-                    padding: root.compact ? 10px : 12px;
+                    padding: 10px;
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -1361,7 +1170,7 @@ export component LinkCard inherits Card {
                             Text { text: "Tor"; color: Theme.text; font-size: 16px; font-weight: 700; }
                             Text { text: (Lamps.tor-tone == 2 ? Theme.caution : "") + Lamps.tor; color: Lamps.tor-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                         }
-                        if root.compact && root.tor-on: VerticalLayout { alignment: center; IconBtn { sign: Icons.bridge; says: @tr("Tor bridges"); clicked => { root.bridges(); } } }
+                        if root.tor-on: VerticalLayout { alignment: center; IconBtn { sign: Icons.bridge; says: @tr("Tor bridges"); clicked => { root.bridges(); } } }
                         VerticalLayout { alignment: center; Toggle {
                             on: root.tor-on;
                             label: "Tor";
@@ -1371,16 +1180,8 @@ export component LinkCard inherits Card {
                             }
                         } }
                     }
-                    if !root.compact || Lamps.tor-tone == 2: Text { text: Lamps.tor-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    if Lamps.tor-tone == 2: Text { text: Lamps.tor-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
-                    if root.tor-on && !root.compact: Btn {
-                        size: S;
-                        text: @tr("Tor bridges");
-                        leading-icon: root.show-action-icons ? Icons.bridge : "";
-                        // the two tiles are of one width, whatever their buttons say
-                        preferred-width: 1px;
-                        clicked => { root.bridges(); }
-                    }
                 }
             }
             Rectangle {
@@ -1393,7 +1194,7 @@ export component LinkCard inherits Card {
                 accessible-role: groupbox;
                 accessible-label: "Nostr · " + Lamps.nostr + ". " + Lamps.nostr-hint;
                 VerticalLayout {
-                    padding: root.compact ? 10px : 12px;
+                    padding: 10px;
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -1407,18 +1208,11 @@ export component LinkCard inherits Card {
                             Text { text: "Nostr"; color: Theme.text; font-size: 16px; font-weight: 700; }
                             Text { text: (Lamps.nostr-tone == 2 ? Theme.caution : "") + Lamps.nostr; color: Lamps.nostr-tone == 2 ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                         }
-                        if root.compact: VerticalLayout { alignment: center; IconBtn { sign: Icons.relay; says: @tr("Nostr relays"); clicked => { root.relays(); } } }
+                        VerticalLayout { alignment: center; IconBtn { sign: Icons.relay; says: @tr("Nostr relays"); clicked => { root.relays(); } } }
                         VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; toggled(v) => { root.ask-part = root.ask-part == 2 ? 0 : 2; } } }
                     }
-                    if !root.compact || Lamps.nostr-tone == 2: Text { text: Lamps.nostr-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    if Lamps.nostr-tone == 2: Text { text: Lamps.nostr-hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
-                    if !root.compact: Btn {
-                        size: S;
-                        text: @tr("Nostr relays");
-                        leading-icon: root.show-action-icons ? Icons.relay : "";
-                        preferred-width: 1px;
-                        clicked => { root.relays(); }
-                    }
                 }
             }
         }
@@ -1475,13 +1269,12 @@ export component LinkCard inherits Card {
             border-width: 1px;
             border-color: Theme.frame;
             VerticalLayout {
-                padding: root.compact ? 12px : 14px;
-                spacing: root.compact ? 6px : 8px;
+                padding: 12px;
+                spacing: 6px;
                 HorizontalLayout {
                     spacing: 10px;
                     VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 6px; background: root.ready ? Theme.state-ok : Theme.muted; } }
-                    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.muted; font-size: root.compact ? 16px : 20px; font-weight: 800; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-                    if !root.compact: VerticalLayout { alignment: center; Ask { title: "Tor · Nostr"; text: @tr("Tor and Nostr can be switched on or off while the wallet stays open."); } }
+                    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.muted; font-size: 16px; font-weight: 800; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
                 }
                 if root.search-progress >= 0: search-meter := Rectangle {
                     height: 6px;
@@ -1529,22 +1322,8 @@ export component LinkCard inherits Card {
                 for w in root.rest: Text { text: w; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
             }
         }
-        // the modules, in a tile of their own
-        // Not in the network center: the board and the exchange are on by default
-        if !root.compact && (Marketplace.board-available || Marketplace.exchange-available): Rectangle {
-            border-radius: Theme.corner(14px);
-            background: Theme.card;
-            border-width: 1px;
-            border-color: Theme.frame;
-            VerticalLayout {
-                padding: 12px;
-                ModuleSettings {}
-            }
-        }
     }
 }
-
-
 
 // One fact of a payment in its details
 export component OpFact inherits VerticalLayout {

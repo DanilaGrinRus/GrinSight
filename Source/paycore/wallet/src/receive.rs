@@ -121,6 +121,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             excess: built.excess.to_vec(),
             r_height: tip,
             binding_interrupted: false,
+            seen_at: None,
             created: confirmed_time,
             branch,
             index,

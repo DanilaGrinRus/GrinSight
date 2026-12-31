@@ -1,7 +1,7 @@
 //! The limits of the port, which both sides of it rely on.
 use fly_paycore_chain_port::{
-    plain_problem, BlockFacts, ChainFeed, OldOutputs, OutputFact, Posted, Status, Step, Tip, Unknown, MAX_INPUTS, MAX_KERNELS,
-    MAX_OLD_OUTPUTS, MAX_OUTPUTS, MAX_PROBLEM_LEN, MAX_PROOF_LEN, MAX_V_DELTA,
+    plain_problem, BlockFacts, ChainFeed, Mark, OldOutputs, OutputFact, Posted, Status, Step, Tip, Unknown, MAX_INPUTS, MAX_KERNELS,
+    MAX_OLD_OUTPUTS, MAX_OUTPUTS, MAX_PROBLEM_LEN, MAX_PROOF_LEN,
 };
 
 #[path = "../../../test-support/checked.rs"]
@@ -20,7 +20,6 @@ fn a_block_is_within_limits_or_it_is_not_a_block() -> TestResult {
         outputs: vec![output(MAX_PROOF_LEN); MAX_OUTPUTS],
         inputs: vec![[3; 33]; MAX_INPUTS],
         kernels: vec![[4; 33]; MAX_KERNELS],
-        v_delta: vec![0; MAX_V_DELTA],
     };
     assert!(full.within_limits());
     assert!(BlockFacts::default().within_limits());
@@ -32,9 +31,6 @@ fn a_block_is_within_limits_or_it_is_not_a_block() -> TestResult {
     assert!(!b.within_limits());
     let mut b = full.clone();
     b.kernels.push([4; 33]);
-    assert!(!b.within_limits());
-    let mut b = full.clone();
-    b.v_delta.push(0);
     assert!(!b.within_limits());
     for proof in [0, MAX_PROOF_LEN + 1] {
         let mut b = full.clone();
@@ -184,5 +180,59 @@ fn an_offline_profile_can_rule_out_a_waypoint_only_in_an_accessible_directory() 
     std::fs::remove_file(installed).checked()?;
     std::fs::remove_dir(&root).checked()?;
     assert!(!no_waypoint(&root));
+    Ok(())
+}
+
+/// The choice to verify from genesis is kept for one network, said again it
+/// changes nothing, and a damaged one is refused and left as it is.
+#[test]
+fn the_genesis_choice_is_kept_and_a_damaged_one_is_refused() -> TestResult {
+    use fly_paycore_chain_port::bootstrap::{schedule, selected};
+    let root = std::env::temp_dir().join(format!("grinsight-genesis-choice-{}", std::process::id()));
+    assert!(!selected(&root, 3).checked()?);
+    for _ in 0..2 {
+        schedule(&root, 3).checked()?;
+    }
+    assert!(selected(&root, 3).checked()?);
+    assert!(selected(&root, 1).is_err());
+    let marker = root.join("genesis-automated-v1.intent");
+    std::fs::write(&marker, b"damaged").checked()?;
+    assert!(schedule(&root, 3).is_err());
+    assert_eq!(std::fs::read(&marker).checked()?, b"damaged");
+    std::fs::remove_file(marker).checked()?;
+    std::fs::remove_dir(&root).checked()?;
+    Ok(())
+}
+
+/// A search begins at least a month before the words, never later for earlier
+/// words, and always at a block the chain process knows by its hash.
+#[test]
+fn the_months_lead_to_a_block_a_month_earlier() -> TestResult {
+    let next = |month: u32| if month % 100 == 12 { month + 89 } else { month + 1 };
+    for testnet in [false, true] {
+        let first = Mark::launch(testnet);
+        assert_eq!(Mark::for_words_of(testnet, first), None, "the first month is searched from the beginning");
+        assert_eq!(Mark::for_words_of(testnet, next(first)), None, "and so is the second");
+        let (mut month, mut count) = (next(first), 0);
+        let mut last: Option<&Mark> = None;
+        while month <= 202_701 {
+            month = next(month);
+            let mark = Mark::for_words_of(testnet, month).checked()?;
+            assert!(next(mark.month) <= month, "{month}");
+            assert_eq!(Mark::at(mark.height, &mark.hash), Some(mark));
+            assert_eq!(Mark::at(mark.height + 1, &mark.hash), None);
+            if last.is_some_and(|last| last != mark) || last.is_none() {
+                assert!(last.is_none_or(|last| mark.height > last.height && mark.leaves > last.leaves && mark.month > last.month), "{month}");
+                count += 1;
+            }
+            last = Some(mark);
+        }
+        assert!(count > 90, "{count}");
+        // later than the table: its last block
+        assert_eq!(Mark::for_words_of(testnet, 209_901), last);
+    }
+    for (time, month) in [(0, 197_001), (951_782_400, 200_002), (951_868_800, 200_003), (1_735_689_599, 202_412), (1_735_689_600, 202_501), (1_740_787_199, 202_502)] {
+        assert_eq!(Mark::month_of(time), month, "{time}");
+    }
     Ok(())
 }

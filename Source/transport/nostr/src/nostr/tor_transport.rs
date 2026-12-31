@@ -12,7 +12,10 @@ use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocket
 use tokio_tungstenite::{client_async_tls_with_config, tungstenite::{protocol::{Message as WireMessage, WebSocketConfig}, Error as WireError}};
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
-const MAX_MESSAGE: usize = 256 * 1024;
+// The same as the clients let through on any route. A larger message is an error of
+// the connection: one oversized event of a stranger would end it at every reading,
+// and hide what lies behind that event.
+const MAX_MESSAGE: usize = 1 << 20;
 const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
@@ -90,9 +93,9 @@ pub fn destination(url: &Url, timeout: Duration) -> Result<(&str, u16), Transpor
 
 /// Build the client with the Tor-only transport installed before any relay
 /// is added. Keep SDK default builders away from network-capable app code.
-pub fn client(tor: SharedTor, keys: Keys) -> Client {
+pub(super) fn client(tor: SharedTor, keys: Keys, backlog: std::sync::Arc<super::backlog::Backlog>) -> Client {
     super::contact_session::session_builder(Some(keys))
-        .websocket_transport(TorWebSocketTransport { tor }).build()
+        .websocket_transport(super::backlog::Paced { inner: TorWebSocketTransport { tor }, backlog }).build()
 }
 
 impl WebSocketTransport for TorWebSocketTransport {

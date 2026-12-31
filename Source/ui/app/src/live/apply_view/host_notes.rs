@@ -31,7 +31,7 @@ pub(crate) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
                     payment.rejected = true;
                 }
             }
-            if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4 | 5) {
+            if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4) {
                 f.phrase_checks.event(event, note.received);
             }
             update_approvals(&mut f.incoming, event, chat::unix_now());

@@ -226,7 +226,6 @@ impl World {
             data_dir: data.to_str().checked()?.to_string(),
             peers,
             start_timeout_secs: 30,
-            direct_post: false,
             tor_off: false,
             tor_bridges: String::new(), sync_over_tor: false,
             own_point_digest,
@@ -242,64 +241,54 @@ fn selected(chain: &mut PipeChain, tip: Tip) -> bool {
     chain.status().is_some_and(|s| s.selected == Some(tip))
 }
 
-/// Two independently opened profiles, two loopback P2P sources, and real
-/// sampled proof bytes. The second process keeps the release start installed
-/// even after a heavier competing branch is offered.
+/// A waypoint an earlier version installed: it survives a restart, and a
+/// heavier competing branch that misses it is not selected until the owner
+/// removes it.
 #[test]
-fn another_devices_waypoint_survives_reopen_and_vetoes_a_competing_peer() -> TestResult {
-    use fly_chain_headers::proof;
+fn an_installed_waypoint_survives_reopen_and_vetoes_a_competing_peer() -> TestResult {
+    use fly_chain_headers::{chain::HeaderChain, proof};
     use serde_json::{json, Value};
-    let world = World::new("waypoint-owner")?;
-    let recipient = Temp::new("waypoint-recipient")?;
-    let transfer = Temp::new("waypoint-package")?;
-    let file = transfer.0.join("checkpoint.gshp");
+    let world = World::new("waypoint")?;
+    let work = Temp::new("waypoint-package")?;
     let headers = world.source.read().checked()?.headers();
+    let all = TestChain::from_headers(headers.clone());
     let sample = proof::build(&|height| headers.get(usize::try_from(height).ok()?).cloned(), 14, Net::Automated, proof::POINTS).checked()?;
-    std::fs::write(world.data.0.join("start.history"), proof::write(&sample, Net::Automated).checked()?).checked()?;
-    // Public fixtures shared by the two instances. No profile or cache is copied.
-    for name in [TEST_START_FILE, "start.history", TEST_SOURCES_FILE, TEST_ROOTS_FILE] {
-        std::fs::copy(world.data.0.join(name), recipient.0.join(name)).checked()?;
-    }
-    let control = |pipe: &mut PipeChain, request: Value| -> TestResult<Value> {
-        serde_json::from_str(&pipe.checkpoint_control(&request.to_string()).checked()?).checked()
-    };
-    let mut sender = world.program()?;
-    wait_for("sender reaches a publicly selected tip", || Ok(selected(&mut sender, world.tip(40)?)))?;
-    let exported = control(&mut sender, json!({"action":"export","file_path":file}))?;
-    assert_eq!(exported.get("height").and_then(Value::as_u64), Some(20));
-    assert_eq!(exported.get("kind").and_then(Value::as_str), Some("extended"));
+    let (mut own, _) = HeaderChain::open(&work.0.join("own"), Net::Automated, &all.record(14)).checked()?;
+    own.offer(all.after(14), u64::MAX).checked()?;
+    let waypoint = world.data.0.join("waypoint-v1");
+    std::fs::create_dir(&waypoint).checked()?;
+    std::fs::write(waypoint.join("checkpoint.json"), own.record_at(20, 1).checked()?.checked()?).checked()?;
+    std::fs::write(waypoint.join("history.proof"), proof::write(&sample, Net::Automated).checked()?).checked()?;
     let expected_hash: String = world.tip(20)?.hash.iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(exported.get("hash").and_then(Value::as_str), Some(expected_hash.as_str()));
-    let receipt = fly_chain::check_exported_pair(Net::Automated, &file).checked()?;
-    assert_eq!(receipt.as_json(), exported);
+    let receipt = fly_chain::check_exported_pair(Net::Automated, &waypoint).checked()?;
+    assert_eq!((receipt.kind.name(), receipt.height, receipt.hash), ("extended", 20, world.tip(20)?.hash));
+    let file = work.0.join("checkpoint.gshp");
+    fly_chain::pack_checkpoint(Net::Automated, &waypoint.join("checkpoint.json"), &waypoint.join("history.proof"), &file).checked()?;
     let verified = std::process::Command::new(FLY).args(["verify-checkpoint","automated"]).arg(&file).output().checked()?;
     assert!(verified.status.success());
     let summary = String::from_utf8(verified.stdout).checked()?;
     assert!(summary.contains(&format!("height=20 hash={expected_hash} samples=420 kind=extended")));
-    // A one-byte truncation must be refused independently of the exporter's receipt.
-    let broken = transfer.0.join("truncated.gshp");
+    // A one-byte truncation must be refused.
+    let broken = work.0.join("truncated.gshp");
     let mut bytes = std::fs::read(&file).checked()?;
     bytes.pop().checked()?;
     std::fs::write(&broken, bytes).checked()?;
     let refused = std::process::Command::new(FLY).args(["verify-checkpoint","automated"]).arg(broken).output().checked()?;
     assert!(!refused.status.success());
-    drop(sender);
 
+    let control = |pipe: &mut PipeChain, request: Value| -> TestResult<Value> {
+        serde_json::from_str(&pipe.checkpoint_control(&request.to_string()).checked()?).checked()
+    };
     let other = Node::start(&headers)?;
     let peers = || vec![world.node.addr.to_string(), other.addr.to_string()];
-    let mut wallet = world.program_at(&recipient.0, peers())?;
-    wait_for("recipient reaches its own selected tip", || Ok(selected(&mut wallet, world.tip(40)?)))?;
-    let preview = control(&mut wallet, json!({"action":"preview_waypoint","file_path":file}))?;
-    assert_eq!(preview, exported);
-    assert!(!recipient.0.join("waypoint-v1").exists());
-    let installed = control(&mut wallet, json!({"action":"install_waypoint","file_path":file,"id":exported.get("id")}))?;
-    assert_eq!(installed.get("locked").and_then(Value::as_bool), Some(false));
+    let mut wallet = world.program_at(&world.data.0, peers())?;
+    wait_for("the wallet reaches the selected tip", || Ok(selected(&mut wallet, world.tip(40)?)))?;
     assert_eq!(control(&mut wallet, json!({"action":"status"}))?.get("waypoint").and_then(Value::as_str), Some("matched"));
-    assert!(!recipient.0.join("imported-gshp1-v1").exists());
+    assert!(!world.data.0.join("imported-gshp1-v1").exists());
     drop(wallet);
 
-    let mut wallet = world.program_at(&recipient.0, peers())?;
-    wait_for("reopened recipient selects its matching branch", || Ok(selected(&mut wallet, world.tip(40)?)))?;
+    let mut wallet = world.program_at(&world.data.0, peers())?;
+    wait_for("the reopened wallet selects its matching branch", || Ok(selected(&mut wallet, world.tip(40)?)))?;
     let mut branch = TestChain::from_headers(headers).fork_at(18);
     branch.mine_salted(30, 60, 100);
     other.set(&branch.headers)?;
@@ -307,10 +296,10 @@ fn another_devices_waypoint_survives_reopen_and_vetoes_a_competing_peer() -> Tes
     wait_for("conflicting checked branch blocks wallet selection", || Ok(wallet.status().is_some_and(|s| s.level == Level::WaypointConflict && s.selected.is_none())))?;
     assert!(wallet.problem().is_some_and(|text| text.contains("another device at block 20")));
     assert_eq!(control(&mut wallet, json!({"action":"status"}))?.get("waypoint").and_then(Value::as_str), Some("conflict"));
-    assert!(wallet.checkpoint_control(&json!({"action":"export","file_path":transfer.0.join("conflict.gshp")}).to_string()).is_err());
+    assert!(wallet.checkpoint_control(&json!({"action":"export","file_path":work.0.join("conflict.gshp")}).to_string()).is_err());
     assert_eq!(control(&mut wallet, json!({"action":"remove_waypoint"}))?.get("removed").and_then(Value::as_bool), Some(true));
-    assert!(!recipient.0.join("waypoint-v1").exists());
-    assert!(recipient.0.join("waypoint-v1.previous").is_dir());
+    assert!(!waypoint.exists());
+    assert!(world.data.0.join("waypoint-v1.previous").is_dir());
     Ok(())
 }
 

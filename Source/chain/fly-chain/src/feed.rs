@@ -139,16 +139,6 @@ impl Feed {
         Err(reason)
     }
 
-    /// A finished transaction to the node's thread; `direct`: with the
-    /// owner's agreement to the direct way for this one (K192).
-    fn hand_over(&mut self, tx: &[u8], direct: bool) -> Posted {
-        // no answer in time is "unknown", never "refused"
-        let (reply, answer) = sync_channel(1);
-        if self.events.try_send(Event::Post { tx: tx.to_vec(), direct, reply }).is_err() {
-            return Posted::Unknown;
-        }
-        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(Posted::Unknown)
-    }
     fn ask_old(&mut self, piece: u64, since: Option<Tip>) -> Result<OldOutputs, Unknown> {
         let (reply, answer) = sync_channel(1);
         self.events.try_send(Event::AskOld { piece, since, reply }).map_err(|_| Unknown)?;
@@ -233,7 +223,7 @@ impl ChainFeed for Feed {
         if self.events.try_send(Event::CheckpointControl { request: request.into(), reply }).is_err() {
             return self.unavailable_checkpoint(status, POINT_BUSY);
         }
-        if action == Some("tx_observation") {
+        if matches!(action, Some("tx_observation" | "remove_waypoint" | "ack_retired_points" | "retry_genesis_transfer")) {
             answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| Err(POINT_BUSY.into()))
         } else if status {
             answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| self.unavailable_checkpoint(true, POINT_BUSY))
@@ -251,10 +241,12 @@ impl ChainFeed for Feed {
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
     }
     fn post(&mut self, tx: &[u8]) -> Posted {
-        self.hand_over(tx, false)
-    }
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        self.hand_over(tx, true)
+        // no answer in time is "unknown", never "refused"
+        let (reply, answer) = sync_channel(1);
+        if self.events.try_send(Event::Post { tx: tx.to_vec(), reply }).is_err() {
+            return Posted::Unknown;
+        }
+        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(Posted::Unknown)
     }
     fn problem(&mut self) -> Option<String> {
         Some(plain_problem(&describe(&self.view())))
@@ -269,13 +261,6 @@ impl ChainFeed for Feed {
         let (reply, answer) = sync_channel(1);
         self.events.try_send(Event::AskKernel { query, reply }).map_err(|_| Unknown)?;
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
-    }
-    fn set_tor(&mut self, off: bool) -> bool {
-        let (reply, answer) = sync_channel(1);
-        if self.events.try_send(Event::Tor { off, reply }).is_err() {
-            return false;
-        }
-        answer.recv_timeout(ANSWER_WITHIN).unwrap_or(false)
     }
     fn point(&mut self) -> Result<Vec<u8>, String> {
         let expected = self.view().point_basis()?;
@@ -307,13 +292,12 @@ mod tests {
         let plain = View { ready: true, height: 9, start: 4, ..View::default() };
         let said = describe(&plain);
         assert!(!said.contains("history:"), "{said}");
-        for words in [crate::node::HISTORY_SAMPLED, crate::node::HISTORY_EXTENDED, crate::node::HISTORY_OTHER_POINT, crate::node::HISTORY_REFUSED, crate::node::HISTORY_RECEIPT_GATED] {
-            let with = describe(&View { history: Some(words), ..plain.clone() });
-            assert_eq!(with, format!("{said}; {words}"));
-            assert!(words.starts_with("history: ") && words.len() <= 40);
-        }
+        let words = crate::node::HISTORY_RECEIPT_GATED;
+        let with = describe(&View { history: Some(words), ..plain.clone() });
+        assert_eq!(with, format!("{said}; {words}"));
+        assert!(words.starts_with("history: ") && words.len() <= 40);
         // while the stored headers are still verified, nothing is said of it yet
-        assert_eq!(describe(&View { history: Some(crate::node::HISTORY_SAMPLED), ..View::default() }), "verifying the stored headers");
+        assert_eq!(describe(&View { history: Some(words), ..View::default() }), "verifying the stored headers");
     }
     #[test]
     fn autonomous_status_names_the_checked_work_and_working_point() {
@@ -381,7 +365,7 @@ mod tests {
         let current = Tip { height: 40, hash: [4; 32] };
         let mut view = View {
             selected: true, height: current.height, hash: current.hash,
-            clock: Some(fly_chain_tips::time::Time { at: std::time::Instant::now(), low_ms: clock, high_ms: clock }),
+            clock: Some(fly_chain_tips::time::Time { at: std::time::Instant::now(), low_ms: clock, high_ms: clock, skew_ms: 0 }),
             blocks: Some(BlocksView { at_tip: true, height: current.height, hash: current.hash, ..BlocksView::default() }),
             waypoint: crate::node::WaypointState::Matched(pin),
             ..View::default()
@@ -414,7 +398,7 @@ mod tests {
         let now_ms = crate::node::clock_ms();
         let view = View {
             clock: Some(fly_chain_tips::time::Time {
-                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms,
+                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms, skew_ms: 0,
             }),
             ready: true,
             height: header.0,
@@ -500,9 +484,11 @@ mod tests {
         assert!(began.elapsed() < ANSWER_WITHIN + Duration::from_millis(400), "{:?}", began.elapsed());
         // the change waits for the owner however long it takes
         assert_eq!(feed.checkpoint_control(r#"{"action":"export"}"#), Ok(r#"{"action":"export"}"#.to_string()));
+        // a small change does not: the wallet, and its lock, would stand still
+        assert_eq!(feed.checkpoint_control(r#"{"action":"remove_waypoint"}"#), Ok(r#"{"action":"remove_waypoint"}"#.to_string()));
         // and a status read is answered as before when the owner is there
         assert_eq!(feed.checkpoint_control(r#"{"action":"status"}"#), Ok(r#"{"action":"status"}"#.to_string()));
-        assert_eq!(owner.join().unwrap(), 3);
+        assert_eq!(owner.join().unwrap(), 4);
     }
 
     #[test]
@@ -527,7 +513,7 @@ mod tests {
         let now_ms = crate::node::clock_ms();
         let good = View {
             clock: Some(fly_chain_tips::time::Time {
-                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms,
+                at: std::time::Instant::now(), low_ms: now_ms, high_ms: now_ms, skew_ms: 0,
             }),
             ready: true,
             height: 101,

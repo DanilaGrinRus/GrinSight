@@ -72,7 +72,7 @@ pub(crate) fn phase_summary(value: &serde_json::Value) -> Option<String> {
 /// already have a timestamp because chain checks run concurrently.
 fn step_rows(f: &Facts, steps: &Steps) -> Vec<Row> {
     let names: [&str; STEP_KEYS.len()] = [
-        tr("Connected to a Grin node", "Связь с нодой Grin"),
+        tr("Connected to a Grin node", "Связь с узлом Grin"),
         tr("Headers verified", "Заголовки проверены"),
         tr("Network state collected", "Состояние сети собрано"),
         tr("Blocks up to the tip", "Блоки до вершины"),

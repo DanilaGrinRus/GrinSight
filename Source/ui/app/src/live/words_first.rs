@@ -23,13 +23,59 @@ thread_local! {
     /// Counts what was forgotten: an answer asked for before that comes to
     /// nobody, also when the sheet has been opened again.
     static TURN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The wallet made here and not asked about its words yet.
+    static MADE: RefCell<Option<Made>> = const { RefCell::new(None) };
+}
+
+struct Made {
+    /// Its folder: no other wallet is asked in its place.
+    profile: Option<std::path::PathBuf>,
+    /// What it was made with, until the owner has answered: it is not typed
+    /// twice in a minute. Gone with any opening that did not work.
+    password: Option<Zeroizing<String>>,
+}
+
+fn drop_password() {
+    MADE.with(|made| if let Some(made) = made.borrow_mut().as_mut() { made.password = None; });
+}
+
+/// A wallet did not open: no password waits for the next one.
+pub(super) fn not_opened() { drop_password(); }
+
+/// Whether the open wallet, which stands in `profile`, is the one just made.
+fn just_made(profile: Option<&std::path::PathBuf>) -> bool {
+    MADE.with(|made| made.borrow().as_ref().is_some_and(|made| made.profile.as_ref() == profile))
+}
+
+/// A wallet was made here and opens next.
+pub(super) fn made(profile: Option<std::path::PathBuf>, password: &str) {
+    MADE.with(|made| *made.borrow_mut() = Some(Made { profile, password: Some(Zeroizing::new(password.to_owned())) }));
+}
+
+/// The answer to the question of a new wallet.
+fn answer(app: &App, yes: bool) {
+    let window = app.global::<WordsFirst>();
+    let password = MADE.with(|made| made.borrow_mut().take()).and_then(|made| made.password);
+    if !window.get_question() { return; }
+    window.set_question(false);
+    if !yes { return; }
+    window.set_asked(true);
+    if let Some(password) = password { show(app, &password); }
 }
 
 /// `due` as the wallet says it. Once it is over, nothing of the words stays.
 pub(super) fn apply(app: &App, due: bool) {
     let window = app.global::<WordsFirst>();
+    let mine = just_made(with(|f| f.profile.clone()).as_ref());
+    if !mine {
+        // another wallet is open: the password is not its
+        drop_password();
+    } else if !due {
+        MADE.with(|made| *made.borrow_mut() = None);
+    }
     if window.get_due() == due || (due && DONE.get()) { return; }
     window.set_due(due);
+    window.set_question(due && mine);
     if !due {
         DONE.set(true);
         forget(app);
@@ -38,7 +84,13 @@ pub(super) fn apply(app: &App, due: bool) {
 
 /// The wallet is closed. The next one opened is asked anew.
 pub(super) fn locked(app: &App) {
-    app.global::<WordsFirst>().set_due(false);
+    let window = app.global::<WordsFirst>();
+    // asked and not answered: not asked again. Another wallet made a moment ago
+    // may be the reason this one closes: then its question waits.
+    if window.get_question() { MADE.with(|made| *made.borrow_mut() = None); }
+    if just_made(with(|f| f.profile.clone()).as_ref()) { drop_password(); }
+    window.set_question(false);
+    window.set_due(false);
     DONE.set(false);
     forget(app);
 }
@@ -216,6 +268,8 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     window.on_touch(move |word| { if let Some(app) = weak.upgrade() { touch(&app, &word); } });
     let weak = app.as_weak();
+    window.on_answer(move |yes| { if let Some(app) = weak.upgrade() { answer(&app, yes); } });
+    let weak = app.as_weak();
     window.on_forget(move || { if let Some(app) = weak.upgrade() { forget(&app); } });
     let weak = app.as_weak();
     window.on_copy(move || {
@@ -244,6 +298,71 @@ mod tests {
             assert!(words.iter().any(|w| Some(w.as_str()) == PHRASE.split_whitespace().nth(number - 1)));
         }
         assert!(choice(PHRASE, 0, |_| 0).is_empty() && choice(PHRASE, 13, |_| 0).is_empty() && choice("", 1, |_| 0).is_empty());
+    }
+
+    #[test]
+    fn a_wallet_just_made_is_asked_once_and_no_other_in_its_place() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        wire(&app);
+        let window = app.global::<WordsFirst>();
+        let stand = |name: &str| with(|f| f.profile = Some(name.into()));
+        // (waits to be asked, the password is still kept)
+        let kept = || MADE.with(|made| (made.borrow().is_some(), made.borrow().as_ref().is_some_and(|made| made.password.is_some())));
+        // an older wallet with words still to write is not asked
+        stand("a");
+        apply(&app, true);
+        assert!(!window.get_question());
+        // another one is made from inside: this one closes, the new one is asked
+        made(Some("b".into()), "pw");
+        locked(&app);
+        assert!(!window.get_question() && kept() == (true, true));
+        stand("b");
+        apply(&app, true);
+        assert!(window.get_question());
+        window.invoke_answer(false);
+        assert!(!window.get_question() && !window.get_asked() && kept() == (false, false) && window.get_due());
+        locked(&app);
+        apply(&app, true);
+        assert!(!window.get_question(), "asked once");
+        // yes leads to the words
+        locked(&app);
+        made(Some("b".into()), "pw");
+        apply(&app, true);
+        window.invoke_answer(true);
+        assert!(!window.get_question() && window.get_asked() && kept() == (false, false));
+        // locked with the question open: nothing of it stays
+        locked(&app);
+        made(Some("b".into()), "pw");
+        apply(&app, true);
+        locked(&app);
+        assert!(!window.get_question() && kept() == (false, false));
+        // the new one did not open and the old one is back: it is not asked,
+        // whether its own words are written down or not, and gets no password
+        for due in [true, false] {
+            made(Some("b".into()), "pw");
+            stand("a");
+            apply(&app, due);
+            assert!(!window.get_question() && kept() == (true, false), "{due}");
+            locked(&app);
+        }
+        // the new one opens later, by its password: then it is asked
+        stand("b");
+        apply(&app, true);
+        assert!(window.get_question());
+        locked(&app);
+        // an opening that failed or was called off keeps no password
+        made(Some("b".into()), "pw");
+        not_opened();
+        assert_eq!(kept(), (true, false));
+        made(Some("b".into()), "pw");
+        locked(&app);
+        assert_eq!(kept(), (true, false));
+        // nothing to write down: nothing to ask
+        apply(&app, false);
+        assert!(!window.get_question() && kept() == (false, false));
+        with(|f| f.profile = None);
+        Ok(())
     }
 
     #[test]

@@ -9,6 +9,7 @@ description = "The wallet process: opens a profile by password, runs the payment
 fly-i2p = { path = "../i2p" }
 fly-debug-log = { path = "../../debug-log" }
 fly-paycore-mailbox = { path = "../mailbox" }
+fly-paycore-clock = { path = "../clock" }
 fly-paycore-bridge = { path = "../bridge" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
@@ -86,6 +87,7 @@ path = "../../tools-audit/migration_chain_fixture.rs"
 required-features = ["test-chain"]
 
 [dev-dependencies]
+fly-paycore-clock = { path = "../clock", features = ["fake"] }
 fly-chain-headers = { path = "../../chain/headers", features = ["testkit"] }
 fly-paycore-store = { path = "../store", features = ["sim"] }
 fly-paycore-keys = { path = "../keys" }

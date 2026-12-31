@@ -132,7 +132,7 @@ pub(super) fn update(app: &App, force: bool) {
     let start = with(|f| {
         let state = &mut f.send_fee;
         // Compare against the entire request, including the owner's exact input choice.
-        if !force && state.covers(requested.as_ref(), Instant::now()) {
+        if !force && state.covers(requested.as_ref(), crate::clock::now()) {
             return None;
         }
         let changed = force || requested.is_none() || state.requested != requested;
@@ -191,12 +191,12 @@ fn read(app: &App) {
         let quote = match result {
             Ok(value) => Quote::read(&value, request.entered, request.includes_fee, request.auto_fee),
             Err(error) => {
-                with(|f| f.send_fee.retry_after = Instant::now().checked_add(REFRESH));
+                with(|f| f.send_fee.retry_after = crate::clock::now().checked_add(REFRESH));
                 return clear(app, &say(&error));
             }
         };
         let Some(quote) = quote else {
-            with(|f| f.send_fee.retry_after = Instant::now().checked_add(REFRESH));
+            with(|f| f.send_fee.retry_after = crate::clock::now().checked_add(REFRESH));
             return clear(app, tr("Cannot read the network fee", "Не удалось получить комиссию сети"));
         };
         show(app, request, quote);
@@ -301,7 +301,7 @@ fn fee_edits_invalidate_the_previous_result_without_waiting() -> Result<(), Box<
 fn failed_quote_does_not_stall_an_unchanged_form() {
     let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true, retry: None };
     let changed = Request { entered: 2_000, ..request.clone() };
-    let now = Instant::now();
+    let now = crate::clock::now();
     let retry_after = now.checked_add(REFRESH);
     let mut preview = Preview { requested: Some(request.clone()), retry_after, ..Preview::default() };
     assert!(preview.covers(Some(&request), now));

@@ -563,7 +563,9 @@ fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
 // there is room and not at every step.
 #[test]
 fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
-    let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let (_home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let hands = fly_paycore_clock::FakeClock::new();
+    places.clock = hands.clock();
     let mut service = Service::new(&places, &secrets);
     assert!(!service.asks_again());
     service.left_at_relay = true;
@@ -571,8 +573,34 @@ fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
     assert!(!service.asks_again(), "no room yet");
     service.put_off.pop();
     assert!(service.asks_again() && service.asks_again(), "until the listener was closed");
-    service.asked_again = Some(Instant::now());
+    service.asked_again = Some(hands.clock().now());
     assert!(!service.asks_again(), "not at once");
+    hands.advance(Duration::from_secs(59));
+    assert!(!service.asks_again(), "nor before the minute is over");
+    hands.advance(Duration::from_secs(1));
+    assert!(service.asks_again());
+    Ok(())
+}
+
+/// A step that could not be saved is tried again after ten seconds and not at
+/// every look; otherwise there is a step each second.
+#[test]
+fn a_step_that_was_not_saved_is_tried_again_after_a_while() -> TestResult {
+    let hands = fly_paycore_clock::FakeClock::new();
+    let (_home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    places.clock = hands.clock();
+    let mut service = Service::new(&places, &secrets);
+    assert!(!service.rests());
+    assert!(service.rests(), "twice in one second");
+    service.failed = Some(hands.clock().now());
+    for _ in 0..9 {
+        hands.advance(Duration::from_secs(1));
+        assert!(service.rests(), "too early after the failure");
+    }
+    hands.advance(Duration::from_secs(1));
+    assert!(!service.rests() && service.failed.is_none());
+    hands.advance(Duration::from_secs(1));
+    assert!(!service.rests());
     Ok(())
 }
 
@@ -656,5 +684,32 @@ fn displacement_keeps_decisions_blocks_and_invited_requests() -> TestResult {
     }
     assert!(invite(&mut s, 364, now + 10 * DISPLACE_EVERY)?.is_none());
     assert!((300..364).all(|n| waiting(&s, stranger(n))));
+    Ok(())
+}
+
+/// Requests sent while the inbox was closed stay outside when it is opened to
+/// anyone, those with the code of an earlier card too. One with a code that
+/// lets in is taken by the code alone, and clocks may differ a little.
+#[test]
+fn what_came_to_a_closed_inbox_stays_outside_whatever_code_it_carries() -> TestResult {
+    let (a, b) = ([1; 32], [2; 32]);
+    let gone = "0".repeat(32);
+    for (code, at, since, taken) in [
+        ("", 100, 100 + SKEW + 1, false), (gone.as_str(), 100, 100 + SKEW + 1, false),
+        ("", 100, 100 + SKEW, true), (gone.as_str(), 100, 100 + SKEW, true),
+    ] {
+        let mut s = Saved { owner: b, mode: Mode::Any, since, ..Saved::default() };
+        let mut p = request(code, a, b)?;
+        assert_eq!(p.at, at);
+        if !code.is_empty() { assert!(!p.tag.is_empty()); }
+        p.accept = false;
+        let packet = (a, p.encode().ok().checked()?);
+        assert_eq!(s.waits_for_room(Network::Test, &packet, since), false);
+        assert_eq!(s.receive(Network::Test, packet, since).is_some(), taken, "{code:?} since {since}");
+    }
+    let mut s = Saved { owner: b, epoch: random_id().ok().checked()?, ..Saved::default() };
+    let code = issue_one(&mut s)?;
+    s.since = 100_000;
+    assert!(s.receive(Network::Test, (a, request(&code, a, b)?.encode().ok().checked()?), 100_000).is_some());
     Ok(())
 }

@@ -1,5 +1,5 @@
 use super::*;
-use fly_paycore_exchange_pipe::{Availability, PriceStatus, Reserves, Secret, Side, ONION};
+use fly_paycore_exchange_pipe::{Availability, PriceStatus, Reserves, Secret, Side, WithdrawalStatus, ONION};
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zeroize::Zeroizing;
@@ -405,6 +405,14 @@ impl Api for SignedFixture {
                     "slatepack": TEST_SLATEPACK,
                 })
             }
+            AccountCall::TorWithdrawal { token, amount, receive, address, totp } => {
+                assert_eq!((token.expose(), totp.expose()), (TEST_TOKEN, "123456"));
+                self.posted.push("tor_withdrawal");
+                if self.lost_withdrawal_response { return Err(Failure::Unavailable); }
+                assert!(address.starts_with("grin1"));
+                let fee = amount.checked_sub(receive).ok_or(Failure::InvalidResponse)?;
+                serde_json::json!({"withdrawal_id": 7, "status": "requested", "fee": fee, "receive": receive})
+            }
             AccountCall::WithdrawStart {
                 token,
                 amount,
@@ -443,7 +451,8 @@ impl Api for SignedFixture {
             }
             AccountCall::Withdrawals { token } => {
                 assert_eq!(token.expose(), TEST_TOKEN);
-                serde_json::json!({"offers":[{"slate_id":TEST_SLATE_ID,
+                serde_json::json!({"withdrawals":[{"id":41,"asset":"BTC","amount":"1","address":"bc1q","status":"sent"}],
+                    "offers":[{"slate_id":TEST_SLATE_ID,
                     "amount":"2","time_ms":self.offer_time.saturating_mul(1000)}]})
             }
             AccountCall::WithdrawCancel { token } => {
@@ -1014,7 +1023,7 @@ async fn open_orders_and_own_trades_are_listed_and_an_order_is_cancelled() -> io
         return Err(io::Error::other("trades"));
     };
     let newest = trades.first().ok_or_else(|| io::Error::other("no trade"))?;
-    assert_eq!((newest.time, newest.side, newest.maker), (1_796_200_000, Side::Buy, Some(false)));
+    assert_eq!((newest.time, newest.side), (1_796_200_000, Side::Buy));
     assert_eq!(trades.len(), 2);
     for bad in ["", "7/7", "../x"] {
         assert!(matches!(
@@ -1507,5 +1516,125 @@ async fn an_offer_stamped_by_a_clock_ahead_of_ours_can_still_be_cancelled() -> i
             TEST_SLATE_ID, amount, 1000),
         Ok(false)
     ));
+    Ok(())
+}
+
+/// The public answers of the exchange as they were on 31.12.2026, a new coin
+/// (ZMR, priced in XMR to twelve places) among them.
+#[test]
+fn the_public_answers_of_a_live_day_are_read() {
+    let reply = |body: &str| Reply { date: Some(1_798_674_400), body: Zeroizing::new(body.as_bytes().to_vec()) };
+    let markets = model::markets(&reply(include_str!("live-2026-12-31/markets.json"))).map(|all| all.len());
+    let assets = model::assets(
+        &reply(include_str!("live-2026-12-31/status.json")),
+        &reply(include_str!("live-2026-12-31/fees.json")),
+        &reply(include_str!("live-2026-12-31/reserves_data.json")),
+    ).map(|(assets, _)| assets.get("GRIN").map(|grin| (grin.deposit, grin.withdrawal, grin.min_deposit)));
+    let depths = [include_str!("live-2026-12-31/markets_GRIN-USDT_depth.json"), include_str!("live-2026-12-31/markets_GRIN-BTC_depth.json")]
+        .map(|body| model::depth(&reply(body)).is_ok());
+    let trades = model::market_trades(&reply(include_str!("live-2026-12-31/markets_GRIN-USDT_trades.json")), 1_798_674_400).is_ok();
+    assert_eq!((markets, depths, trades), (Ok(9), [true, true], true));
+    assert_eq!(assets, Ok(Some((Availability::Open, Availability::Open, "1".parse().ok()))));
+}
+
+#[tokio::test]
+async fn a_withdrawal_over_tor_names_what_the_owner_read_and_is_sent_once() -> io::Result<()> {
+    let token = Secret::new("token".into());
+    let totp = Secret::new("123456".into());
+    let address = format!("grin1{}", "q".repeat(58));
+    let body = r#"{"withdrawal_id":12,"status":"requested","fee":"15.02","receive":"4984.98"}"#;
+    let (client, mut server) = tokio::io::duplex(64 * 1024);
+    let served = tokio::spawn(async move {
+        let mut request = vec![0u8; 8192];
+        let mut len = 0;
+        while !request[..len].ends_with(b"}") {
+            let read = server.read(&mut request[len..]).await?;
+            if read == 0 { break; }
+            len += read;
+        }
+        let answer = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        server.write_all(answer.as_bytes()).await?;
+        server.shutdown().await?;
+        request.truncate(len);
+        io::Result::Ok(String::from_utf8_lossy(&request).into_owned())
+    });
+    let call = AccountCall::TorWithdrawal {
+        token: &token, amount: "5000".parse().map_err(io::Error::other)?, receive: "4984.98".parse().map_err(io::Error::other)?,
+        address: &address, totp: &totp,
+    };
+    let reply = crate::account_request_to(client, "orkoswap.io", call).await.map_err(|e| io::Error::other(format!("{e:?}")))?;
+    let made = model::submitted(&reply, "15.02".parse().map_err(io::Error::other)?, "4984.98".parse().map_err(io::Error::other)?)
+        .map_err(|e| io::Error::other(format!("{e:?}")))?;
+    assert_eq!(made.withdrawal_id, 12);
+    let request = served.await??;
+    assert!(request.starts_with("POST /withdrawals HTTP/1.1\r\n"), "{request}");
+    let sent: serde_json::Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap_or_default())?;
+    assert_eq!(sent, serde_json::json!({"asset":"GRIN","amount":"5000","receive":"4984.98","address":address,"totp":"123456"}));
+    Ok(())
+}
+
+#[test]
+fn the_list_of_withdrawals_is_read_for_grin_only() {
+    let to = format!("grin1{}", "q".repeat(58));
+    let reply = |body: String| Reply { date: None, body: Zeroizing::new(body.into_bytes()) };
+    let body = format!(r#"{{"withdrawals":[
+        {{"id":3,"asset":"GRIN","amount":"5","fee":"0.035","address":"slatepack:abc","status":"sent","kernel":null}},
+        {{"id":9,"asset":"BTC","amount":"1","address":"bc1q","status":"sent"}},
+        {{"id":6,"asset":"GRIN","amount":"7","address":"grin1qq...qq","status":"sending"}},
+        {{"id":5,"asset":"GRIN","amount":"7","address":" {}","status":"on its way"}}]}}"#, to.to_uppercase());
+    let rows = model::withdrawals(&reply(body)).map(|(rows, last)|
+        (last, rows.into_iter().map(|row| (row.id, row.address, row.by_hand, row.status)).collect::<Vec<_>>()));
+    assert_eq!(rows, Ok((9, vec![(6, String::new(), false, WithdrawalStatus::Sending), (5, to, false, WithdrawalStatus::Other), (3, String::new(), true, WithdrawalStatus::Sent)])));
+    let twice = r#"{"withdrawals":[{"id":3,"asset":"GRIN","amount":"5","status":"sent"},{"id":3,"asset":"GRIN","amount":"5","status":"failed"}]}"#;
+    assert!(model::withdrawals(&reply(twice.into())).is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_withdrawal_over_tor_is_quoted_then_posted_once_and_a_lost_answer_is_a_doubt() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let sum = |text: &str| text.parse::<Amount>().map_err(io::Error::other);
+    let order = |receive: Amount, address: &str, code: &str| Request::TorWithdrawal {
+        amount: "2".parse().unwrap_or_default(), receive, address: address.into(), totp: secret(code),
+    };
+    let to = format!("grin1{}", "q".repeat(58));
+    // signed out: nothing is posted
+    assert!(matches!(client.handle(order(sum("1.974")?, &to, "123456")).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::SessionExpired }));
+    client.handle(login(false)).await;
+    let quote = client.handle(Request::TorWithdrawalQuote { amount: sum("2")? }).await;
+    assert!(matches!(quote, Response::TorWithdrawalQuote { fee, receive, last_id: 41, .. }
+        if fee == sum("0.026")? && receive == sum("1.974")?));
+    for (receive, address, code) in [("2.1", to.as_str(), "123456"), ("0", &to, "123456"), ("1.974", "grin1short", "123456"), ("1.974", &to, "12345")] {
+        assert!(matches!(client.handle(order(sum(receive)?, address, code)).await,
+            Response::WithdrawalNotStarted { code: ErrorCode::Invalid }));
+    }
+    assert_eq!(client.api.posted, ["login"]);
+    assert!(matches!(client.handle(order(sum("1.974")?, &to, "123456")).await,
+        Response::WithdrawalSubmitted { withdrawal_id: 7, receive, .. } if receive == sum("1.974")?));
+    client.api.lost_withdrawal_response = true;
+    assert!(matches!(client.handle(order(sum("1.974")?, &to, "123456")).await,
+        Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
+    client.api.no_connection = true;
+    assert!(matches!(client.handle(order(sum("1.974")?, &to, "123456")).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Unavailable }));
+    assert_eq!(client.api.posted, ["login", "tor_withdrawal", "tor_withdrawal"]);
+    Ok(())
+}
+
+/// The device's clock may be far off (ADR-093): the times in an answer are
+/// compared with the date of that answer.
+#[test]
+fn a_wrong_clock_of_the_device_hides_neither_the_book_nor_an_open_offer() -> io::Result<()> {
+    let date = 2_000_000;
+    let trades = r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":1999999}]}"#;
+    let offers = r#"{"offers":[{"slate_id":"2e601064-cd99-45fa-b594-aa2ed20300dd","amount":"2","time_ms":1999990000}]}"#;
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    for now in [date - 86_400, date, date + 86_400] {
+        let read = model::market_trades(&reply(trades, Some(date)), now).map_err(|_| io::Error::other("trades"))?;
+        assert_eq!(read.recent.len(), 1);
+        assert_eq!(model::current_offer(&reply(offers, Some(date)), TEST_SLATE_ID, amount, now), Ok(true));
+    }
+    // a trade from the future of the exchange itself is still refused
+    assert!(model::market_trades(&reply(trades, Some(date - 400)), date).is_err());
     Ok(())
 }

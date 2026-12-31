@@ -162,7 +162,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         click(&app, "My contact card")?;
     }
     app.set_verified_chip("In sync".into());
-    for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
+    for (action, sheet) in [("Manage coins", 13), ("Find coins", 22)] {
         click(&app, "In sync")?;
         assert!(app.get_phone_status());
         click(&app, "Details")?;
@@ -278,8 +278,6 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     crate::live::wire_test_send_amounts(&app);
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
-    by_id(&app, "SendSheet::slatepack-way")?.invoke_accessible_default_action();
-    slint::platform::update_timers_and_animations();
     by_id(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
@@ -395,7 +393,7 @@ fn connection_and_bridges_are_separate_login_targets() -> UiResult {
     for (lang, caption) in [("ru", "Мосты Tor"), ("en", "Tor bridges")] {
         crate::set_language(&app, lang);
         app.set_options_open(true);
-        window.set_size(PhysicalSize::new(320, 568));
+        window.set_size(PhysicalSize::new(320, 900));
         let setup = by_id(&app, "Login::login-tor")?;
         let tor = control(&app, caption)?;
         let gap = tor.absolute_position().y - setup.absolute_position().y - setup.size().height;

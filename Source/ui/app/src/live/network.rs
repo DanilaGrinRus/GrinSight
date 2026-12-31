@@ -37,7 +37,7 @@ pub(crate) fn own_notes(app: &App) {
 /// The user's nodes: one `https://` address a line, at most 4.
 pub(super) fn check_nodes(text: &str) -> Result<String, &'static str> {
     crate::own_nodes::check(text).map_err(|bad| match bad {
-        crate::own_nodes::Bad::Many => tr("At most 4 nodes", "Не больше 4 нод"),
+        crate::own_nodes::Bad::Many => tr("At most 4 nodes", "Не больше 4 узлов"),
         crate::own_nodes::Bad::Address => tr("Each line is one address starting with https://", "Каждая строка — один адрес, начинается с https://"),
     })
 }
@@ -411,7 +411,7 @@ pub(super) fn change_network(app: &App, notes: &Notes, change: NetworkChange) {
     let tor_only = with(|f| f.applied_network.as_ref().is_some_and(|old| {
         old.policy.direct == policy.direct && old.policy.nostr_off == policy.nostr_off && old.relay == configuration.relay
     }));
-    if let (NetworkChange::Tor(_), true, true, Some(client)) = (change, tor_only, matches!(app.get_page(), 1 | 4 | 5), client()) {
+    if let (NetworkChange::Tor(_), true, true, Some(client)) = (change, tor_only, matches!(app.get_page(), 1 | 4), client()) {
         app.set_busy(true);
         let notes = notes.clone();
         spawn(app, move || {

@@ -137,6 +137,24 @@ private struct SwitchView: View {
     }
 }
 
+/// Asked once, right after a wallet was made.
+private struct WordsQuestionView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        Panel(title: L("Do you want to write down the words?")) {
+            Text(L("They bring your money back if this device is lost or broken. Until they are written down, the wallet takes no money.")).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(L("No")) { session.sheet = nil }
+                Button(L("Yes")) { session.sheet = .receive }.buttonStyle(.main).keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+        }
+        // closed in any way but "Yes": the password is not kept for later
+        .onDisappear { if session.sheet != .receive { session.takeMadeWith()?.wipe() } }
+    }
+}
+
 /// Nothing is received before the words are written down, whichever way led here.
 private struct ReceiveOrWords: View {
     @Environment(Session.self) private var session
@@ -157,13 +175,14 @@ struct SheetView: View {
         switch sheet {
         case .send(let start): SendView(start: start)
         case .receive: ReceiveOrWords()
+        case .wordsQuestion: WordsQuestionView()
         case .confirm(let op, let reply): ConfirmView(op: op, reply: reply)
         case .passOn(let text): PassOnView(text: text)
         case .incoming(let incoming, let approval): IncomingView(incoming: incoming, approval: approval)
         case .bill(let bill): BillView(bill: bill)
         case .payment(let id): PaymentView(id: id)
         case .release(let need): ReleaseView(need: need)
-        case .read(let text): ReadView(text: text)
+        case .read(let text, let why): ReadView(text: text, why: why)
         case .card(let link, let introduction): CardReview(link: link, introduction: introduction)
         case .plainCard(let card): PlainCardView(card: card)
         case .myCard: MyCardView()
@@ -209,7 +228,7 @@ struct HomeView: View {
                     Button { session.sheet = .send(Session.SendStart()) } label: { Label(L("Send"), systemImage: "arrow.up.right") }
                         .buttonStyle(.main)
                     Button { session.sheet = .receive } label: { Label(L("Receive"), systemImage: "arrow.down.left") }
-                    Button { session.sheet = .read("") } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
+                    Button { Task { await session.openCopied() } } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
                 }
                 .controlSize(.large)
                 TroubleLine()
@@ -305,6 +324,12 @@ struct HomeView: View {
                 }
                 .help(model.concealed ? L("Show balance") : L("Hide balance"))
             }
+            if session.home.foundNothing, let from = session.home.searchedFrom {
+                WorkButton(L("No coins since {}. Search from the beginning", from), prominent: false) {
+                    do { try await session.wallet.searchOldMoney() } catch { session.note = Say.error(error) }
+                    session.refresh()
+                }
+            }
             if let money, money.visible {
                 if !money.current && !session.home.calm, let block = session.home.block {
                     Hint(L("Last recorded at block {}", spaced(block)))
@@ -376,7 +401,7 @@ struct ApprovalRow: View {
 
     private var what: String {
         if case .tor = approval.way {
-            return L("a payment to your address — the sender's wallet waits about 40 seconds: look and accept?")
+            return L("a payment to your address — the sender's wallet waits {} s more: look and accept?", String(approval.left ?? 0))
         }
         return L("sent a payment — look and accept?")
     }

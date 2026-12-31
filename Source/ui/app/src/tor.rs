@@ -15,9 +15,11 @@ pub(crate) const FILE: &str = "tor-bridges.txt";
 pub(crate) const MAX_FILE: usize = 60_000;
 #[path = "../../../tor-bridges/src/wallet_file.rs"]
 mod wallet_file;
+#[path = "../../../tor-bridges/src/shared_list.rs"]
+pub(crate) mod shared_list;
 pub(crate) use wallet_file::{bridge_lines, built_in, starts_slowly};
 pub(crate) use wallet_file::MAX_LINES;
-use wallet_file::{is_built_in, looks_like_a_bridge, HEAD, MAX_LINE};
+use wallet_file::{is_ours, FOUND, looks_like_a_bridge, HEAD, MAX_LINE};
 
 /// The user's choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +140,34 @@ pub(crate) fn file_text(mode: Mode, own: &str) -> Result<String, OwnError> {
     Ok(recipe)
 }
 
+/// The file for bridges the wallet itself chose to try: some of the built-in
+/// ones, or ones the Tor Project gave.
+pub(crate) fn found_text(mode: Mode, lines: &[String]) -> Result<String, OwnError> {
+    if mode == Mode::Direct { return Ok(String::new()); }
+    let lines = check_own(&lines.join("\n"), mode)?;
+    let recipe = format!("{HEAD}{}\n{FOUND}\n{}\n", mode.word(), lines.join("\n"));
+    if recipe.len() > MAX_FILE { return Err(OwnError::ListTooLong); }
+    Ok(recipe)
+}
+
+/// Whether the wallet chose these bridges itself (see [`found_text`]).
+pub(crate) fn found_by_the_wallet(text: &str) -> bool { text.lines().nth(1).map(str::trim) == Some(FOUND) }
+
+/// The recipe at `path` if its bridges are ones the wallet chose itself. They
+/// are no choice of the owner: when they die, other ways are tried.
+pub(crate) fn found_recipe(path: &Path) -> Option<(Mode, String)> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_FILE as u64 { return None; }
+    let text = std::fs::read_to_string(path).ok()?;
+    if !found_by_the_wallet(&text) { return None; }
+    let lines: Vec<String> = bridge_lines(&text).map(str::to_owned).collect();
+    let mode = read_text(&text).0;
+    Some((mode, found_text(mode, &lines).ok()?))
+}
+
+/// The folder in the cache of a check where the Tor of the node probe lives.
+pub(crate) const NODE: &str = "grin";
+
 /// What a file says: the choice, and the user's own lines when it is
 /// theirs. A file with bridges and no first line of ours is the user's own.
 pub(crate) fn read_text(text: &str) -> (Mode, String) {
@@ -150,9 +180,9 @@ pub(crate) fn read_text(text: &str) -> (Mode, String) {
         return (Mode::Direct, String::new());
     }
     match named {
-        Some("obfs4") if is_built_in("obfs4", &lines) => (Mode::Obfs4, String::new()),
-        Some("snowflake") if is_built_in("snowflake", &lines) => (Mode::Snowflake, String::new()),
-        Some("meek") if is_built_in("meek", &lines) => (Mode::Meek, String::new()),
+        Some("obfs4") if is_ours("obfs4", text, &lines) => (Mode::Obfs4, String::new()),
+        Some("snowflake") if is_ours("snowflake", text, &lines) => (Mode::Snowflake, String::new()),
+        Some("meek") if is_ours("meek", text, &lines) => (Mode::Meek, String::new()),
         _ => (Mode::Own, lines.join("\n")),
     }
 }
@@ -298,6 +328,21 @@ mod tests {
         assert_eq!(Mode::of(4), Some(Mode::WebTunnel));
         assert_eq!(Mode::of(6), None);
         assert_eq!(Mode::of(-1), None);
+    }
+
+    #[test]
+    fn bridges_the_wallet_found_keep_the_name_of_their_way() {
+        let one = built_in("obfs4").into_iter().take(1).collect::<Vec<_>>();
+        for (mode, lines) in [(Mode::Obfs4, one), (Mode::Obfs4, vec![OBFS4.to_string()])] {
+            let text = found_text(mode, &lines).unwrap_or_default();
+            assert_eq!(read_text(&text), (mode, String::new()), "{text}");
+            assert_eq!(bridge_lines(&text).collect::<Vec<_>>(), lines);
+        }
+        // a line of another kind among them was not put there by the wallet
+        let mixed = format!("{HEAD}snowflake\n{FOUND}\n{OBFS4}\n");
+        assert_eq!(read_text(&mixed), (Mode::Own, OBFS4.to_string()));
+        assert_eq!(found_text(Mode::Obfs4, &[]), Err(OwnError::Empty));
+        assert_eq!(found_text(Mode::Direct, &[]), Ok(String::new()));
     }
 
     #[test]

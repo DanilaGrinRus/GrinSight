@@ -771,7 +771,7 @@ export component ContactSheet inherits Sheet {
     }
     if !root.editing && root.other-ways: VerticalLayout {
         spacing: 6px;
-        Btn { size: S; enabled: !root.busy; text: @tr("Find by name") + " · Goblin"; clicked => { root.goblin(); } }
+        if !Device.phone: Btn { size: S; enabled: !root.busy; text: @tr("Find by name") + " · Goblin"; clicked => { root.goblin(); } }
         if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
         if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
         if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }

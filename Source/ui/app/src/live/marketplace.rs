@@ -2,7 +2,7 @@ use super::{
     client, hex32, json, publish, spawn, unix_now, App, CallError, Client, ComponentHandle, Value, QUICK,
 };
 use crate::ui::{
-    BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
+    BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, TorDraftView, TorWithdrawalRow, OpenOrderRow,
     OrderDraft, OwnTradeRow, Settings,
 };
 use crate::{fill, model, tr};
@@ -63,6 +63,7 @@ struct State {
     /// Free balance per asset, excluding amounts held by open orders.
     free: BTreeMap<String, String>,
     pending_funding: Option<PendingFunding>,
+    pending_ask: Option<PendingAsk>,
     orders_asked_at: u64,
     balances_asked_at: u64,
     /// Last address book backup status request.
@@ -117,7 +118,7 @@ fn stable_id(id: &str) -> bool {
 
 pub(super) fn reply_arrived(app: &App, event: &Value) {
     let listing = field(event, "listing");
-    if stable_id(listing) && matches!(app.get_page(), 1 | 4 | 5) {
+    if stable_id(listing) && matches!(app.get_page(), 1 | 4) {
         app.global::<Marketplace>().set_reply_notice(listing.into());
         let peer = field(event, "from");
         super::notices::grouped::reply(app, listing, if stable_id(peer) { peer } else { "" });
@@ -217,6 +218,10 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_private_reference" => {
             "board_private_reference"
         }
+        CallError::Rpc { name, .. } if name == "words_first" => "board_words",
+        CallError::Rpc { name, .. } if name == "board_no_key" => "board_no_key",
+        CallError::Rpc { name, .. } if name == "board_glaux_settings" || name == "board_glaux_consent" => "board_glaux",
+        CallError::Rpc { name, .. } if name == "board_direct_relays" => "board_direct_relays",
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
@@ -228,9 +233,19 @@ fn status_code(error: &CallError) -> &'static str {
             "unavailable"
         }
         CallError::Rpc { name, .. } if name == "exchange_order_precision" => "order_precision",
+        CallError::Rpc { name, .. } if name == "exchange_address" => "tor_address",
+        CallError::Rpc { name, .. } if name == "exchange_not_listening" => "tor_not_listening",
+        CallError::Rpc { name, .. } if name == "exchange_words_first" => "tor_words",
+        CallError::Rpc { name, .. } if name == "exchange_chain_behind" => "tor_chain",
+        CallError::Rpc { name, .. } if name == "exchange_tor_same" => "tor_same",
+        CallError::Rpc { name, .. } if name == "exchange_tor_minimum" => "tor_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_tor_many" => "tor_many",
         CallError::Rpc { name, .. } if name == "exchange_order_funds" => "order_funds",
         CallError::Rpc { name, .. } if name == "exchange_order_unavailable" => "order_unavailable",
-        CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" || name == "exchange_withdraw_minimum" => "invalid",
+        CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" => "deposit_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_withdraw_minimum" => "tor_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_offer_expired" || name == "exchange_review_required" => "offer_expired",
+        CallError::Rpc { name, .. } if name == "exchange_deposit_unavailable" || name == "exchange_withdraw_unavailable" => "funding_unavailable",
         CallError::Rpc { .. } => "refused",
         _ => "unavailable",
     }
@@ -270,6 +285,9 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     } else { "loading" };
     m.set_feed_state(feed_state.into());
+    let kept = reply.get("feed_saved_at").and_then(Value::as_u64)
+        .filter(|_| feed_state != "ready" && flag(&reply, "feed_others") == m.get_others());
+    m.set_feed_kept(kept.map(|at| super::chat::when(at, unix_now())).unwrap_or_default().into());
     m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     super::notices::board_unseen(app, m.get_unseen());
@@ -357,7 +375,7 @@ fn board_diag(diag: &Value) -> String {
         let ago = secs.to_string();
         parts.push(match feed.strip_prefix("ok ") {
             Some(count) => fill(tr("last read: {} listings, {} s ago", "последнее чтение: {} объявл., {} с назад"), &[count, &ago]),
-            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &[&ago]),
+            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни один релей не ответил, {} с назад"), &[&ago]),
             None => fill(tr("last read: the board process stopped, {} s ago", "последнее чтение: процесс доски остановился, {} с назад"), &[&ago]),
         });
     }
@@ -656,7 +674,7 @@ fn show_backup(app: &App, value: &Value) {
 
 fn backup_call(app: &App, action: &str, confirmed: bool) {
     let changes = action != "status";
-    if !matches!(app.get_page(), 1 | 4 | 5) || (changes && !app.global::<Marketplace>().get_backup_available()) {
+    if !matches!(app.get_page(), 1 | 4) || (changes && !app.global::<Marketplace>().get_backup_available()) {
         return;
     }
     let request = STATE.with_borrow_mut(|state| {
@@ -688,10 +706,12 @@ fn backup_call(app: &App, action: &str, confirmed: bool) {
 fn contact_update(app: &App, key: &str, accept: bool) {
     let Some(c) = client() else { return };
     let params = json!({ "key": key, "accept": accept });
+    let asker = super::Asker::now(app);
     spawn(
         app,
         move || c.call("host.board.contact_update", params, QUICK),
-        |app, _| {
+        move |app, out| {
+            if let Err(e) = out { super::answer_error(app, asker.is_open(app), super::say(&e)); }
             super::refresh(app);
             load_contact_updates(app);
         },
@@ -952,7 +972,7 @@ fn row_shown(app: &App, listing: &str, thread: &str, id: &str) {
 
 pub(super) fn tick(app: &App) {
     let Some(c) = client() else { return };
-    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
+    if !matches!(app.get_page(), 1 | 4) { return; }
     // The contact book must not wait on board or exchange availability.
     if unix_now().saturating_sub(STATE.with_borrow(|state| state.backup_at)) >= 60 {
         backup_call(app, "status", false);
@@ -1058,8 +1078,13 @@ pub(super) fn clear(app: &App) {
     STATE.with_borrow_mut(|state| *state = State::default());
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
+    // what waited went with the state, and so do its marks
+    m.set_ask_waiting(SharedString::new());
+    m.set_tor_error(SharedString::new());
     m.set_board_available(false);
     m.set_worth_open(false);
+    m.set_board_drawer(0);
+    m.set_people_offer(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
     m.set_hidden_offset(0);
@@ -1628,6 +1653,18 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
     Some(params)
 }
 
+/// A card is sent under the name its owner chose. Without one the name given now
+/// is kept as that choice.
+fn name_the_card(app: &App, given: &str) -> bool {
+    let settings = app.global::<crate::ui::Settings>();
+    if crate::card_name_kept(settings.get_card_name().as_str()).is_none() {
+        let Some(name) = crate::card_name_kept(given) else { return false };
+        settings.set_card_name(name.into());
+        settings.invoke_save();
+    }
+    true
+}
+
 fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
     let m = app.global::<Marketplace>();
     let id = m.get_thread_listing();
@@ -1655,7 +1692,12 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             params.insert("text".into(), value.trim().into());
             "host.board.reply"
         }
+        "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty() && !name_the_card(app, value) => {
+            m.set_board_error("card_name".into());
+            return;
+        }
         "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty()
+            // the name asked for beside the button is the name of the card now
             && crate::card_name_kept(value).is_some_and(|name| name == crate::card_name(app).as_str()) => {
             params.insert("name".into(), value.trim().into());
             "host.board.contact_card"
@@ -1707,7 +1749,7 @@ fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: b
     if matches!(method, "host.exchange.snapshot" | "host.exchange.market")
         && (app.global::<Marketplace>().get_exchange_busy()
             || !STATE.with_borrow_mut(|state| {
-                state.allow_public_read(method, flag(&params, "foreground"), std::time::Instant::now())
+                state.allow_public_read(method, flag(&params, "foreground"), crate::clock::now())
             }))
     {
         return;
@@ -1726,7 +1768,7 @@ fn exchange_work(
         return;
     }
     m.set_exchange_requesting(true);
-    m.set_exchange_error("".into());
+    if !answers_the_owner(m.get_exchange_error().as_str()) { m.set_exchange_error("".into()); }
     spawn(
         app,
         move || call(&c),
@@ -1745,11 +1787,21 @@ fn exchange_work(
                         m.set_exchange_error("funds_kept".into());
                     }
                 }
-                Err(error) => m.set_exchange_error(status_code(&error).into()),
+                // the next reading clears the common line; this one stays by its form
+                Err(error) => match status_code(&error) {
+                    code if code.starts_with("tor_") => m.set_tor_error(code.into()),
+                    code => m.set_exchange_error(code.into()),
+                },
             }
             tick(app);
         },
     );
+}
+
+/// Why something the owner pressed was refused. It stays until the next press:
+/// the page reads the exchange by itself every few seconds.
+fn answers_the_owner(code: &str) -> bool {
+    matches!(code, "deposit_minimum" | "offer_expired" | "funding_unavailable" | "order_precision" | "order_funds" | "order_unavailable" | "invalid" | "refused")
 }
 
 fn safe_exchange_error(code: &str) -> &'static str {
@@ -1836,7 +1888,7 @@ fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
         "withdraw_prepare" if !(m.get_exchange_ready() && m.get_can_withdraw()) => PendingFunding::Withdrawal {
             amount: a.to_owned(),
             code: Zeroizing::new(c.to_owned()),
-            at: std::time::Instant::now(),
+            at: crate::clock::now(),
         },
         _ => return false,
     };
@@ -1846,9 +1898,15 @@ fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
     true
 }
 
+/// The owner left the exchange, or its session ended. A status that could not
+/// be read says nothing of that: what waits then waits on, within its time.
+fn left_exchange(m: &Marketplace<'_>) -> bool {
+    !m.get_signed_in() && (m.get_exchange_ready() || !m.get_exchange_enabled())
+}
+
 fn send_pending_funding(app: &App) {
     let m = app.global::<Marketplace>();
-    if !m.get_signed_in() {
+    if left_exchange(&m) {
         STATE.with_borrow_mut(|state| state.pending_funding = None);
         if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
         return;
@@ -1856,7 +1914,7 @@ fn send_pending_funding(app: &App) {
     // Keep the pending request until exchange_action can accept it.
     let free = m.get_exchange_ready() && !m.get_exchange_busy();
     let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
-        Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
+        Some(PendingFunding::Withdrawal { at, .. }) if crate::clock::since(*at).as_secs() > PENDING_CODE_SECS => {
             state.pending_funding = None;
             Err(())
         }
@@ -1876,6 +1934,82 @@ fn send_pending_funding(app: &App) {
         }
         Ok(None) => {}
     }
+}
+
+/// A request of the owner that goes as soon as the exchange is free.
+struct PendingAsk {
+    action: String,
+    a: String,
+    b: String,
+    c: Zeroizing<String>,
+    at: std::time::Instant,
+}
+
+/// Longer than this nobody waits for what was pressed.
+const PENDING_ASK_SECS: u64 = 60;
+
+/// Whether the host takes this now, and whether it may take it a moment later.
+fn ask_ready(m: &Marketplace<'_>, action: &str) -> Option<(bool, bool)> {
+    let free = m.get_exchange_ready() && !m.get_exchange_busy();
+    Some(match action {
+        "order_prepare" => (free && m.get_can_order(), m.get_can_trade() && !m.get_has_draft() && !matches!(m.get_placed_state().as_str(), "unknown" | "other_account")),
+        // the terms that are asked for already are not asked for twice
+        "tor_withdraw_prepare" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().id.is_empty()),
+        "tor_withdraw_confirm" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().ready),
+        "tor_withdraw_discard" | "tor_withdraw_close" => (free, true),
+        _ => return None,
+    })
+}
+
+/// True when the request was kept, or dropped because it cannot go at all.
+fn keep_ask(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
+    let m = app.global::<Marketplace>();
+    let Some((now, later)) = ask_ready(&m, action) else { return false };
+    // there is one place to wait in, and what was agreed to keeps it; only
+    // the word to drop the terms takes it away
+    if action != "tor_withdraw_discard" && STATE.with_borrow(|state| state.pending_ask.is_some()) { return true; }
+    if action.starts_with("tor_") { m.set_tor_error(SharedString::new()); }
+    if now && later { return false; }
+    let keep = later && m.get_signed_in();
+    if keep {
+        m.set_exchange_error(SharedString::new());
+        m.set_ask_waiting(action.into());
+        STATE.with_borrow_mut(|state| state.pending_ask = Some(PendingAsk {
+            action: action.into(), a: a.into(), b: b.into(), c: Zeroizing::new(c.into()), at: crate::clock::now(),
+        }));
+    } else if action == "tor_withdraw_confirm" {
+        m.set_tor_error("tor_not_sent".into());
+    }
+    true
+}
+
+fn send_pending_ask(app: &App) {
+    let m = app.global::<Marketplace>();
+    let Some((action, age)) = STATE.with_borrow(|state| state.pending_ask.as_ref().map(|ask| (ask.action.clone(), crate::clock::since(ask.at).as_secs()))) else { return };
+    let (now, later) = ask_ready(&m, &action).unwrap_or_default();
+    let old = age > match action.as_str() {
+        "tor_withdraw_confirm" => PENDING_CODE_SECS,
+        // the terms live no longer than this anyway
+        "tor_withdraw_discard" => 600,
+        _ => PENDING_ASK_SECS,
+    };
+    let gone = left_exchange(&m) || old || (m.get_signed_in() && !later);
+    if !gone && !now { return; }
+    let ask = STATE.with_borrow_mut(|state| state.pending_ask.take());
+    m.set_ask_waiting(SharedString::new());
+    if gone {
+        match action.as_str() {
+            "tor_withdraw_confirm" => m.set_tor_error(if old { "tor_code_old" } else { "tor_not_sent" }.into()),
+            "tor_withdraw_prepare" => m.set_tor_error("not_asked".into()),
+            "order_prepare" => m.set_order_error("not_asked".into()),
+            _ => {}
+        }
+        return;
+    }
+    let Some(ask) = ask else { return };
+    // an order written for the pair that was on the screen then
+    if action == "order_prepare" && ask.a.split_once(':').map(|(market, _)| market) != Some(m.get_market_name().as_str()) { return; }
+    exchange_action(app, &ask.action, &ask.a, &ask.b, &ask.c);
 }
 
 const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
@@ -1926,7 +2060,10 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
         m.set_exchange_error("invalid".into());
         return;
     }
-    if keep_funding(app, action, a, b, c) {
+    if !action.is_empty() { m.set_exchange_error(SharedString::new()); }
+    // it may stand under the form of the ordinary withdrawal too
+    if action == "withdraw_prepare" { m.set_tor_error(SharedString::new()); }
+    if keep_funding(app, action, a, b, c) || keep_ask(app, action, a, b, c) {
         return;
     }
     if matches!(action, "deposit_prepare" | "withdraw_prepare") && !m.get_funding_pending().is_empty() {
@@ -1981,6 +2118,27 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
                 },
                 false,
             );
+            return;
+        }
+        "tor_withdraw_prepare" if m.get_can_withdraw() => {
+            let Some(parsed) = parse_amount(a).ok().filter(|sum| *sum > 0) else {
+                m.set_tor_error("invalid".into());
+                return;
+            };
+            ("host.exchange.tor_withdraw_prepare", json!({ "amount": amount(parsed).replace('\u{202f}', ""), "address": b.trim() }))
+        }
+        "tor_withdraw_discard" => ("host.exchange.tor_withdraw_discard", json!({})),
+        // a finished one is removed at once; the page asks about any other
+        "tor_withdraw_close" if (1..=64).contains(&a.len()) && a.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+            ("host.exchange.tor_withdraw_close", json!({ "key": a, "confirmed": true })),
+        "tor_withdraw_confirm" if m.get_tor_draft().ready && a == m.get_tor_draft().id.as_str() => {
+            let code = Zeroizing::new(c.to_owned());
+            if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+                m.set_tor_error("invalid".into());
+                return;
+            }
+            let params = json!({ "draft_id": a });
+            exchange_work(app, move |c| c.call_secret("host.exchange.tor_withdraw_confirm", params, "totp", code.as_str(), QUICK), false);
             return;
         }
         "order_prepare" if m.get_can_trade() && m.get_can_order() => {
@@ -2178,7 +2336,7 @@ fn wire_publication(app: &App, m: &Marketplace<'_>) {
             static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             if m.get_publication_token().is_empty() {
                 let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+                let time = crate::clock::wall().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                 m.set_publication_token(format!("{:x}-{:x}-{serial:x}", time.as_nanos(), std::process::id()).into());
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };

@@ -1,10 +1,10 @@
-# First steps with GrinSight 0.6.7
+# First steps with GrinSight 0.6.8
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.7) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
 ## A copy of contacts and history
 
-**Let the wallet make it by itself.** Open Settings → Recovery → Transfer file, the tab “By itself”, and choose a folder. From then on the wallet renews the copy there when something has changed. Your 24 words open it. A folder of your cloud will do: the file is encrypted.
+**Let the wallet make it by itself.** Open Settings → Recovery → Transfer file, the tab “By itself”, and choose a folder. From then on the wallet renews the copy there when something has changed. Your recovery words open it. A folder of your cloud will do: the file is encrypted.
 
 **Or save a file with a password of its own.** In the same window open “With a password”. Confirm the wallet password and choose a separate password for the `.gst` file. On Android, pick the place in the system file picker.
 
@@ -20,8 +20,8 @@
 
 | Your situation | What to do |
 | --- | --- |
-| This is your first Grin wallet | Create a wallet and choose a password. At your first “Receive” the wallet shows 24 words: record them in order, away from the device. Until then it takes no money. |
-| You have the words for an existing wallet | Restore from your words. Check the network. Use Mainnet for real coins. Testnet is a separate network for testing. |
+| This is your first Grin wallet | Create a wallet and choose a password. Right after that the wallet offers to write down the recovery words: there are 12, 18 or 24. Record them in order, away from the device. You can put it off, but until then the wallet takes no money. |
+| You have the words for an existing wallet | Restore from your words: 12, 18 or 24. If you remember when the wallet was made, name the month: the search starts there and downloads less. Not sure? Leave it empty. Coins older than the month you name appear only after a full search (“Find coins”). Use Mainnet for real coins. Testnet is a separate network for testing. |
 | You only remember the password | The password opens a local profile. Keep your app data and check which profile is selected before reinstalling anything. |
 
 **Keep recovery words private.** Contact verification uses six different words. To receive a payment, share your address or use a delivery method below.
@@ -101,7 +101,7 @@ New wallets enable classifieds. Publishing requires your action. A name on a lis
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.7. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.8. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -124,4 +124,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.6.7.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.8.md#en) · [All documents](README.md)

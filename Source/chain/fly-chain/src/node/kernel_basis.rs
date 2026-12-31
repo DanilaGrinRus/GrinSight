@@ -159,7 +159,7 @@ impl Node {
                 // start is the point's. A block that fails later is not.
                 let wrong = follow.failed_sum_header().is_none()
                     && follow.sum_failure() == Some(fly_chain_state::tally::Failure::Mismatch);
-                if wrong && self.gpu_point.put_aside(&self.chain, super::clock_ms() / 1000) {
+                if wrong && self.gpu_point.put_aside(&self.chain, super::network_unix()) {
                     self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
                 }
                 return;
@@ -185,9 +185,12 @@ impl Node {
                 return;
             }
             self.blocks_retry = None;
+            let live = self.fetch.as_ref().filter(|fetch| !fetch.local_archive).map(|fetch| fetch.directory().to_path_buf());
             if let Some(follow) = self.follow.as_mut() {
                 follow.sum_settled = true;
             }
+            // Only now is the new state certain, and what it follows on is not needed.
+            if let Some(live) = live { self.retire_superseded(&live); }
         }
     }
 

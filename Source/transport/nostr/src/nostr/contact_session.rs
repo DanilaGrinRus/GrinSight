@@ -3,7 +3,7 @@
 //! it. One [`RelayInbox`] per relay serves all contacts of a profile. Storage of
 //! what is sent and received is the caller's.
 //! The mailbox coordinates relays and hands messages to the wallet.
-use std::{collections::VecDeque, time::Duration};
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
 use ::nostr::prelude::{Event, EventId, EventBuilder, Keys, Kind, PublicKey, RelayMessage,
@@ -12,7 +12,8 @@ use futures_util::future::BoxFuture as BoxedFuture;
 use nostr_sdk::client::{ClientBuilder, ClientNotification};
 use nostr_sdk::relay::{Relay, RelayStatus};
 use tokio::sync::broadcast;
-use super::{protocol, tor_transport};
+use nostr_sdk::transport::websocket::DefaultWebsocketTransport;
+use super::{backlog::{Backlog, Paced}, protocol, tor_transport};
 
 mod inbox;
 pub mod invitations;
@@ -48,6 +49,7 @@ pub async fn measure_direct_wss(url: &Url, budget: Duration) -> bool {
     let Ok((host, port)) = tor_transport::destination(url, budget) else { return false };
     if host.trim_end_matches('.').ends_with(".onion") || host.trim_end_matches('.') == "localhost" { return false; }
     tokio::time::timeout(budget, async {
+        #[allow(clippy::disallowed_methods, reason = "the direct way the owner chose, to a relay")]
         let stream = tokio::net::TcpStream::connect((host, port)).await.ok()?;
         tokio_tungstenite::client_async_tls_with_config(url.as_str(), stream, None, None).await.ok()
     }).await.is_ok_and(|v| v.is_some())
@@ -60,7 +62,7 @@ pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 /// What a relay sent and the reader has not taken from the library yet. The
 /// reader takes it at once, so this fills only when the device cannot keep up.
-/// Counted, not weighed: an event takes two places of up to 128 KB each.
+/// Counted, not weighed: what it may hold in all is kept down by [`Backlog`].
 const LIBRARY_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(1024).unwrap();
 /// Ids that were read, of one contact: no fewer than a whole list can hold, or
 /// asking for the list again would bring the first of them back.
@@ -269,7 +271,9 @@ impl RelayInbox {
         if let Some(addr) = proxy {
             builder = builder.proxy(nostr_sdk::proxy::Proxy::all(addr));
         }
-        Self::open(builder.build(), keys, audience, url, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = builder.websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, url, timeout, Some(note)).await
     }
 
     /// Connect through Tor. Contacts must already be authenticated by the
@@ -280,8 +284,9 @@ impl RelayInbox {
         if !valid_timeout(timeout) || audience.includes(&keys.public_key()) { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::open(client, keys, audience, relay, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = tor_transport::client(tor, keys.clone(), backlog.clone());
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, Some(note)).await
     }
 
     #[cfg(feature = "loopback-testing")]
@@ -298,7 +303,9 @@ impl RelayInbox {
     pub async fn connect_loopback(keys: Keys, audience: Audience, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
         let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
-        Self::open(session_builder(None).build(), keys, audience, relay, timeout, None).await
+        let backlog = Arc::<Backlog>::default();
+        let client = session_builder(None).websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, None).await
     }
 
     /// [`RelayInbox::connect_loopback`] with the client built as the
@@ -308,7 +315,9 @@ impl RelayInbox {
     pub async fn connect_loopback_noted(keys: Keys, audience: Audience, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
         let relay = Self::loopback_relay(&keys, &audience, relay, timeout)?;
-        Self::open(session_builder(Some(keys.clone())).build(), keys, audience, relay, timeout, Some(note)).await
+        let backlog = Arc::<Backlog>::default();
+        let client = session_builder(Some(keys.clone())).websocket_transport(Paced { inner: DefaultWebsocketTransport, backlog: backlog.clone() }).build();
+        Self::open_paced(client, backlog, keys, audience, relay, timeout, Some(note)).await
     }
 }
 
@@ -363,7 +372,7 @@ async fn seal_rumor(keys: &Keys, contact: PublicKey, content: String, tags: Vec<
         || delivery_window.as_secs() > MAX_DELIVERY_TTL {
         return Err(SessionError::InvalidInput);
     }
-    let expiry = Timestamp::now().as_secs().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
+    let expiry = super::device_time::now().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
     let rumor = EventBuilder::new(Kind::PrivateDirectMessage, content)
         .tag(Tag::public_key(contact)).tags(tags)
         .tag(Tag::expiration(Timestamp::from_secs(expiry))).finalize_unsigned(keys.public_key());
@@ -396,7 +405,7 @@ mod tests {
     use futures_util::Sink;
     use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
     use tokio::sync::mpsc::{self, UnboundedSender};
-    use super::super::verified_unwrap::unwrap_from_contact;
+    use super::super::verified_unwrap::unwrap_verified_sender;
     use super::inbox::open_message;
     use ::nostr::prelude::ClientMessage;
 
@@ -583,7 +592,8 @@ mod tests {
         assert!(matches!(session.prepare_payment_rumor("not armor", None).await, Err(SessionError::InvalidInput)));
         assert!(matches!(session.prepare_payment_rumor(&format!("{armor} {armor}"), None).await, Err(SessionError::InvalidInput)));
         let prepared = session.prepare_payment_rumor(armor, Some("memo")).await.checked()?;
-        let opened = unwrap_from_contact(&bob, &prepared.event, &alice.public_key()).await.checked()?;
+        let opened = unwrap_verified_sender(&bob, &prepared.event).await.checked()?;
+        assert_eq!(opened.sender, alice.public_key());
         assert_eq!(protocol::extract_slatepack(&opened.rumor.content).as_deref(), Some(armor));
         assert_eq!(protocol::extract_subject(&opened.rumor.tags).as_deref(), Some("memo"));
         assert!(opened.rumor.tags.iter().any(|tag| tag.as_slice().first().map(String::as_str) == Some("goblin")));
@@ -848,7 +858,7 @@ mod tests {
         assert_eq!(seal_payment(&alice, bob.public_key(), FLY_ARMOR, None, Duration::from_secs(8 * 24 * 3600)).await.err(), Some(SessionError::InvalidInput));
 
         // the recipient opens it and sees who sent it
-        let opened = unwrap_from_contact(&bob, &Event::from_json(&json).checked()?, &alice.public_key()).await.checked()?;
+        let opened = unwrap_verified_sender(&bob, &Event::from_json(&json).checked()?).await.checked()?;
         assert_eq!(opened.sender, alice.public_key());
         assert_eq!(protocol::extract_slatepack(&opened.rumor.content).as_deref(), Some(FLY_ARMOR));
         // the deadline travels inside, where only the recipient reads it

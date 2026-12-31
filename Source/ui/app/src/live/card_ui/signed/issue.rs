@@ -88,7 +88,7 @@ fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: 
             presentation::render(app, &value, "issue");
         } else {
             sheet_error(app, tr("Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays.",
-                "Не удалось выпустить визитку. Проверьте время и выбранные каналы. Сократите имя или число реле."));
+                "Не удалось выпустить визитку. Проверьте время и выбранные каналы. Сократите имя или число релеев."));
         }
     });
 }

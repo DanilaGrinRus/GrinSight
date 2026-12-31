@@ -12,7 +12,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // An invitation carries the address, and the words both sides compare are made with it.
         self.core.may_receive()?;
         let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
-        if p.0.contains_key("expected_route") && mailbox.status()["route"] != p.text("expected_route")? {
+        if p.0.contains_key("expected_route") && mailbox.status().get("route").and_then(serde_json::Value::as_str) != Some(p.text("expected_route")?) {
             return Err(bad_params("GlauxMail route changed"));
         }
         mailbox.issue_invite(days)

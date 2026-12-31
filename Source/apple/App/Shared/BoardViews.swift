@@ -70,6 +70,9 @@ struct BoardView: View {
                 } else {
                     head(board)
                     if shelf == .all { finding }
+                    if shelf == .all, !rows.isEmpty, board.keptOthers == others, let kept = board.kept {
+                        Hint(L("Saved listings, {}. The relays have not answered yet.", Words.date(kept, time: true)))
+                    }
                     SideBySide {
                         list(board)
                         if let listing = rows.first(where: { $0.id == chosen }) {
@@ -106,7 +109,8 @@ struct BoardView: View {
             .badge(Int(clamping: row.unseen))
             .tag(row.id)
         }
-        .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(Paint.muted) } }
+        .overlay { if shown.isEmpty { Text(board.phase != "ready" ? L("The board is starting…") : board.read == nil ? L("Loading…")
+            : board.read == false ? L("The relays did not answer: the wallet tries again later.") : L("No listings to show.")).foregroundStyle(Paint.muted) } }
         .frame(minWidth: 240)
     }
 

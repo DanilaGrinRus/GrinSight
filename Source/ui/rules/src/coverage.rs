@@ -37,20 +37,8 @@ pub struct Coverage {
     pub carried: Option<u64>,
     /// The sums match on the chosen block.
     pub sum_valid: bool,
-    /// Why range proofs are not ready, as a code.
-    pub range_reason: String,
-    /// Range proofs are ready or not demanded.
-    pub ranges_ok: bool,
-    /// The block of the range receipt.
+    /// The block the outputs of the point were bound at.
     pub range_receipt: Option<u64>,
-    /// The block range proofs were checked through here.
-    pub range_native: Option<u64>,
-    /// A check from the first block is demanded.
-    pub native_required: bool,
-    /// That check is complete.
-    pub native_ready: bool,
-    /// The block its roots reach.
-    pub roots: Option<u64>,
 }
 
 impl Coverage {
@@ -58,23 +46,16 @@ impl Coverage {
     /// no proof of kernels at all.
     pub fn read(status: &Value) -> Option<Self> {
         let missing = Value::Null;
-        let native = status.get("native_history").unwrap_or(&missing);
         let ranges = status.get("ranges").unwrap_or(&missing);
-        let native_required = native["required"].as_bool() == Some(true);
-        let ranges_required = ranges["required"].as_bool() == Some(true);
-        let extra_policy = native_required || ranges_required;
-        let gpu = status
-            .get("gpu_point")
-            .or_else(|| extra_policy.then_some(&missing))?;
+        let gpu = status.get("gpu_point")?;
         let mandatory = gpu.get("pair_required").and_then(Value::as_bool) == Some(true);
         let m5 = gpu
             .get("m5")
-            .or_else(|| (mandatory || extra_policy).then_some(&missing))?;
+            .or_else(|| mandatory.then_some(&missing))?;
         let phase = m5.get("phase").and_then(Value::as_str).unwrap_or_default();
         let required = mandatory || m5.get("required").and_then(Value::as_bool).unwrap_or(true);
         let pair = m5.get("height").and_then(Value::as_u64);
         if !required
-            && !extra_policy
             && phase == "disabled"
             && gpu.get("proof_height").and_then(Value::as_u64).is_none()
         {
@@ -82,13 +63,7 @@ impl Coverage {
         }
         let hash = m5.get("sum_hash").and_then(Value::as_str);
         Some(Self {
-            range_reason: ranges["reason"].as_str().unwrap_or_default().into(),
-            ranges_ok: !ranges_required || ranges["ready"].as_bool() == Some(true),
             range_receipt: ranges["receipt_height"].as_u64(),
-            range_native: ranges["native_height"].as_u64(),
-            native_required,
-            native_ready: native["complete"].as_bool() == Some(true),
-            roots: native["roots_height"].as_u64(),
             sum: m5.get("sum_height").and_then(Value::as_u64),
             carried: m5.get("carried_excess_height").and_then(Value::as_u64),
             sum_valid: m5.get("sum_status").and_then(Value::as_str) == Some("verified")
@@ -119,14 +94,9 @@ impl Coverage {
         })
     }
 
-    /// Whether headers, kernels and range proofs all reach the chosen tip.
+    /// Whether headers and kernels both reach the chosen tip.
     pub fn paired(&self) -> bool {
-        self.ranges_ok && self.kernel_chain_ready()
-    }
-
-    fn kernel_chain_ready(&self) -> bool {
-        (!self.native_required || self.native_ready)
-            && self.current
+        self.current
             && self.bound
             && self.phase == "ready"
             && self.proof.is_some()
@@ -147,9 +117,7 @@ impl Coverage {
 
     /// Whether nothing demanded is missing at this tip.
     pub fn covers(&self, tip: Option<u64>) -> bool {
-        self.ranges_ok
-            && (!self.native_required || self.native_ready)
-            && (!self.required || (self.paired() && self.selected == tip))
+        !self.required || (self.paired() && self.selected == tip)
     }
 }
 
@@ -164,7 +132,7 @@ mod tests {
             "gpu_point": {"state":"current", "pair_required":true, "pair_height":90, "proof_height":90, "selected_height":100,
                 "m5": {"phase":"ready", "required":true, "height":90, "verified_height":100, "kernels":5, "sum_height":100,
                     "carried_excess_height":100, "sum_status":"verified", "sum_hash":hash, "selected_hash":hash}},
-            "ranges": {"required":true, "ready":true}
+            "ranges": {"receipt_height":90}
         })
     }
 
@@ -181,7 +149,7 @@ mod tests {
         assert_eq!(good.point_export(), Some(90));
         for (at, bad) in [("/gpu_point/state", json!("advancing")), ("/gpu_point/m5/phase", json!("counting")), ("/gpu_point/m5/kernels", json!(0)),
             ("/gpu_point/m5/verified_height", json!(99)), ("/gpu_point/m5/sum_status", json!("mismatch")), ("/gpu_point/m5/selected_hash", json!("cd")),
-            ("/gpu_point/pair_height", json!(91)), ("/ranges/ready", json!(false))] {
+            ("/gpu_point/pair_height", json!(91))] {
             let mut other = whole();
             *other.pointer_mut(at).ok_or("no such field")? = bad;
             let other = Coverage::read(&other).ok_or("nothing read")?;

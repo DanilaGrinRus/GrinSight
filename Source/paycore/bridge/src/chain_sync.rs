@@ -13,8 +13,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // until this call has run to "nothing new", the wallet may be behind
         self.at_tip = false;
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
-        let began = Instant::now();
-        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(began.elapsed());
+        let clock = self.ports.local.clone();
+        let began = clock.now();
+        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(clock.since(began));
         let resuming = self.chain_sync_tail.take();
         let (mut applied, mut rolled_back, mut reanchored, mut unknown) = (0u32, 0u32, false, false);
         let mut left = MAX_CHAIN_STEPS;
@@ -31,14 +32,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             } else {
                 self.core.tip().map(|(height, hash)| Tip { height, hash })
             };
-            let asking = Instant::now();
+            let asking = clock.now();
             let answer = feed.next_in_slice(at, budget);
-            self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
+            self.asked.steps_took = self.asked.steps_took.saturating_add(clock.since(asking));
             if matches!(answer, Ok(None)) {
                 break true;
             }
             self.asked.steps = self.asked.steps.saturating_add(1);
             let step = answer.and_then(|step| step.ok_or(chain_port::Unknown));
+            // steps back that ran out are a branch that was left as well
+            let left_branch = self.awaiting_chain_anchor || matches!(step, Ok(Step::ReanchorForked(_)));
             if self.awaiting_chain_anchor {
                 self.awaiting_chain_anchor = false;
                 if !matches!(step, Ok(Step::Reanchor(_))) {
@@ -60,7 +63,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     let mut advance = Advance {
                         height: block.height,
                         hash: block.hash,
-                        v_delta: block.v_delta.clone(),
                         ..Advance::default()
                     };
                     for o in &block.outputs {
@@ -79,9 +81,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         // query is answered from the feed's verified active archive.
                         // Keep the old state until that archive is actually available.
                         self.awaiting_chain_anchor = true;
+                        self.vouched = self.vouched.map(|by| by.min(to));
                     } else {
                         self.core.chain_rollback(to)?;
-                        self.kernel_history.clear();
+                        self.kernel_history.rolled_back(to);
+                        self.vouched = self.vouched.map(|by| by.min(to));
                         rolled_back = rolled_back.saturating_add(1);
                     }
                 }
@@ -90,8 +94,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     self.kernel_history.clear();
                     reanchored = true;
                 }
-                Ok(Step::Reanchor(tip)) => {
-                    self.core.chain_reanchor(tip.height, tip.hash)?;
+                Ok(Step::Reanchor(tip) | Step::ReanchorForked(tip)) => {
+                    if left_branch {
+                        self.core.chain_reanchor_forked(tip.height, tip.hash)?;
+                        self.vouched = None;
+                    } else {
+                        self.core.chain_reanchor(tip.height, tip.hash)?;
+                    }
                     self.kernel_history.clear();
                     reanchored = true;
                 }
@@ -117,13 +126,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // The chain layer fetches pieces as they are read: while pieces
                 // have been coming, the next one is on its way and is asked for
                 // without the pause; once none has come for a while, it is not.
-                let asking = Instant::now();
+                let asking = clock.now();
                 // A wallet that knew its outputs up to a block says so:
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
                 let since = since.filter(|_| !full).map(|(height, hash)| Tip { height, hash });
                 let answer = feed.old_outputs_in_slice(next, since, budget);
-                self.asked.pieces_took = self.asked.pieces_took.saturating_add(asking.elapsed());
+                self.asked.pieces_took = self.asked.pieces_took.saturating_add(clock.since(asking));
                 let old = match answer {
                     Ok(Some(old)) => old,
                     Ok(None) => {
@@ -132,7 +141,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                     Err(_) => {
                         self.asked.not_ready = self.asked.not_ready.saturating_add(1);
-                        more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
+                        more_old = self.old_read_at.is_some_and(|at| clock.since(at) < self.old_coming_for);
                         break;
                     }
                 };
@@ -167,7 +176,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
                 self.core.old_apply(&piece)?;
                 read = read.saturating_add(1);
-                self.old_read_at = Some(Instant::now());
+                self.old_read_at = Some(clock.now());
                 full = false;
                 if !at_tip {
                     break;
@@ -201,6 +210,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         }
         self.at_tip = at_tip && self.chain_sync_tail.is_none();
+        let state = self.wallet_basis().state;
+        self.vouched_height(state);
         // At the top of the chain with the search over the wallet knows which
         // standard keys m/0/0/n its words were given: from here on new
         // outputs take them (a wallet of 0.5.2B, a restore, a rollback).
@@ -211,14 +222,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.
         if self.core.journal_frames() >= self.fold_after {
-            self.core.checkpoint(None)?;
+            self.core.checkpoint()?;
         }
         let tip_height = self.core.tip_height();
         let changed = applied > 0 || rolled_back > 0 || reanchored;
         let summary = json!({
             "applied": applied,
             "rolled_back": rolled_back,
-            "reanchored": reanchored,
             "tip_height": tip_height,
         });
         let mut events = if changed { vec![summary] } else { Vec::new() };

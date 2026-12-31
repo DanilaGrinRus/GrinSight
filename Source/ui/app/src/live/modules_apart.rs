@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch, TorDraftView, TorWithdrawalRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -52,6 +52,7 @@ shared_fields!(Board {
     publish_state: SharedString => get_publish_state, set_publish_state;
     publication_token: SharedString => get_publication_token, set_publication_token;
     feed_state: SharedString => get_feed_state, set_feed_state;
+    feed_kept: SharedString => get_feed_kept, set_feed_kept;
     board_diag: SharedString => get_board_diag, set_board_diag;
     tor_waiting: bool => get_tor_waiting, set_tor_waiting;
     relays_asked: bool => get_relays_asked, set_relays_asked;
@@ -172,6 +173,8 @@ shared_fields!(Exchange {
     can_trade: bool => get_can_trade, set_can_trade;
     orders_known: bool => get_orders_known, set_orders_known;
     orders: ModelRc<OpenOrderRow> => get_orders, set_orders;
+    tor_withdrawals: ModelRc<TorWithdrawalRow> => get_tor_withdrawals, set_tor_withdrawals;
+    tor_draft: TorDraftView => get_tor_draft, set_tor_draft;
     own_trades_known: bool => get_own_trades_known, set_own_trades_known;
     own_trades: ModelRc<OwnTradeRow> => get_own_trades, set_own_trades;
     exchange_requesting: bool => get_exchange_requesting, set_exchange_requesting;
@@ -210,6 +213,8 @@ shared_fields!(Review {
     can_snapshot: bool => get_can_snapshot, set_can_snapshot;
     can_market: bool => get_can_market, set_can_market;
     exchange_retry: SharedString => get_exchange_retry, set_exchange_retry;
+    ask_waiting: SharedString => get_ask_waiting, set_ask_waiting;
+    tor_error: SharedString => get_tor_error, set_tor_error;
     exchange_review: ModelRc<ExchangeLine> => get_exchange_review, set_exchange_review;
 });
 
@@ -546,7 +551,7 @@ mod tests {
                 }
                 crate::keys_tests::draw(&window);
             }
-            std::thread::sleep(Duration::from_millis(25));
+            crate::clock::sleep(Duration::from_millis(25));
         }
     }
 
@@ -1166,7 +1171,11 @@ mod tests {
         frames(2);
         sync.invoke_accessible_default_action();
         frames(2);
-        press(&app, "Заново найти старые выходы кошелька")?;
+        // the page behind may have a button of the same name; the one in the window over it comes last
+        let inside = ElementHandle::find_by_accessible_label(&app, "Найти монеты")
+            .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button)));
+        let inside: Vec<_> = inside.collect();
+        inside.last().ok_or("find coins")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 22);
         app.set_sheet(0);
         app.set_verified_good(true);
@@ -1206,14 +1215,14 @@ mod tests {
             position: slint::LogicalPosition::new(top.x + 10., top.y + 90.),
             delta_x: 0., delta_y: -3000.,
         });
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let deadline = crate::clock::now() + std::time::Duration::from_secs(3);
         loop {
             frames(1);
             if ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next()
                 .is_some_and(|row| row.absolute_position().y + row.size().height <= bottom + 1.)
             { break; }
-            assert!(std::time::Instant::now() < deadline, "activity must be reachable in a short window");
-            std::thread::sleep(std::time::Duration::from_millis(16));
+            assert!(crate::clock::now() < deadline, "activity must be reachable in a short window");
+            crate::clock::sleep(std::time::Duration::from_millis(16));
         }
         assert!(chat.absolute_position().y < button_y);
         assert_eq!(feed_y, feed.absolute_position().y);
@@ -1531,7 +1540,9 @@ mod tests {
         assert!(!m.get_others());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
+        m.set_feed_kept("12 min ago".into());
         sync();
+        assert_eq!(a.get_feed_kept(), "12 min ago");
         assert_eq!(a.get_board_error(), "busy");
         // a pure helper answers from the main window
         m.on_char_count(|text| i32::try_from(text.chars().count()).unwrap_or(i32::MAX));

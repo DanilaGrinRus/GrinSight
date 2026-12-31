@@ -91,6 +91,8 @@ pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
+#[cfg(test)]
+pub(crate) use wallet_open::wire_words_made;
 mod network;
 mod wallet_open;
 mod host;
@@ -126,7 +128,6 @@ const SLOW: Duration = Duration::from_secs(120);
 /// Signing may wait for the chain process (up to 30 s) before it answers.
 const SIGN: Duration = Duration::from_secs(60);
 const REFRESH: Duration = Duration::from_secs(3);
-/// Shortest password the interface accepts for a new wallet.
 /// Notifications kept between two refreshes; more are dropped (the host
 /// offers an unanswered incoming payment again on the next round).
 const MAX_NOTES: usize = 64;
@@ -140,7 +141,7 @@ pub(crate) struct HostNote {
 
 impl From<Value> for HostNote {
     fn from(data: Value) -> Self {
-        Self { received: Instant::now(), data, in_opening: true }
+        Self { received: crate::clock::now(), data, in_opening: true }
     }
 }
 
@@ -300,7 +301,9 @@ enum Receipt {
     Unknown,
     Waiting,
     Expired,
-    Observed { height: u64, by_search: bool },
+    /// `settled`: received when the wallet last stood at the tip. `checked`:
+    /// it stands there now, and the depth of now may be gone by.
+    Observed { height: u64, by_search: bool, settled: bool, checked: bool },
 }
 
 impl Receipt {
@@ -311,14 +314,15 @@ impl Receipt {
             None => return Self::Unknown,
         }
         if row.get("slate_id").and_then(Value::as_str).is_none_or(str::is_empty) { return Self::Unknown; }
-        match row.get("auto_state").and_then(Value::as_str) {
+        match row.get("auto_state").or_else(|| row.get("auto_last")).and_then(Value::as_str) {
             Some("waiting") => Self::Waiting,
             Some("expired") => Self::Expired,
             Some("observed") => match (
                 row.get("output_height").and_then(Value::as_u64),
                 row.get("by_search").and_then(Value::as_bool),
             ) {
-                (Some(height), Some(by_search)) if height > 0 => Self::Observed { height, by_search },
+                (Some(height), Some(by_search)) if height > 0 => Self::Observed { height, by_search, settled: row.get("settled").and_then(Value::as_bool) == Some(true),
+                    checked: row.get("auto_state").is_some() },
                 _ => Self::Unknown,
             },
             _ => Self::Unknown,
@@ -375,7 +379,7 @@ fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>
 /// for an incoming payment; found by the search, by which block it was in the
 /// chain.
 fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else { tr("no payment record", "без записи о платеже") };
+    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else if row.from.is_some() { tr("accepted by itself", "принят автоматически") } else { tr("no payment record", "без записи о платеже") };
     let (state, tone) = FoundState::in_history(row, tip, k_conf, catching_up);
     let words = match state {
         FoundState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
@@ -610,6 +614,8 @@ struct Flow {
     watch: crate::sync::Watch,
     /// A change of auto-receive was asked and not answered yet.
     auto_pending: bool,
+    /// Why the last change of automatic receiving was refused.
+    auto_refused: Option<String>,
     /// The wallet has a Tor process for payments to an address.
     onion: bool,
     /// The files last offered by "From a file", in the order shown.
@@ -866,6 +872,7 @@ fn end_session(app: Option<&App>) {
         checkpoint::imports::interrupt(app);
     }
     crate::profile_settings::clear(app);
+    payment_request::forget_question();
     SESSION.with(|s| *s.borrow_mut() = Arc::new(()));
     address_book::close();
     FLOW.with(|flow| {
@@ -907,7 +914,10 @@ fn end_session(app: Option<&App>) {
         let connection = app.global::<crate::ui::ConnectionCheck>();
         connection.set_masked(false);
         connection.set_center_open(false);
+        connection.set_tor_menu(false);
         connection.set_back_to_center(false);
+        app.global::<crate::ui::Onboarding>().set_ways_open(false);
+        app.global::<crate::ui::Welcome>().set_open(false);
         connection.set_error(SharedString::new());
         connection.set_error_target(SharedString::new());
         app.global::<crate::ui::Settings>().set_place_error(SharedString::new());
@@ -1199,7 +1209,7 @@ fn sign_doubt_words(why: &str) -> String {
     fill(
         tr(
             "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet.",
-            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
+            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда узел увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
         ),
         &[why],
     )
@@ -1250,7 +1260,7 @@ fn finish_invoice(app: &App, asker: Asker, expected: Option<String>, reply: Stri
             match out {
                 Ok(Ok(id)) => {
                     if open { close_sheet(app); }
-                    show_signed_notice(app, id, Instant::now());
+                    show_signed_notice(app, id, crate::clock::now());
                     refresh(app);
                 }
                 Ok(Err(why)) => answer_error(app, open, why),
@@ -1578,6 +1588,7 @@ fn show_auto(app: &App, setting: Option<bool>) {
         Some(false) => tr("off: you accept each payment", "выключен: каждый платёж принимаете вы"),
         None => tr("auto-receive status unavailable", "состояние автоприёма неизвестно"),
     }.into());
+    if let Some(why) = with(|f| f.auto_refused.clone()) { app.set_auto_receive(why.into()); }
 }
 
 /// The rest of the window's wiring for payments (split from the function
@@ -1744,8 +1755,8 @@ fn install_rest(app: &App) {
                 refresh(app);
             } else if same {
                 let why = tr("Decline was not confirmed. Check the request and retry.", "Отказ не подтверждён. Проверьте запрос и повторите попытку.");
-                if app.get_sheet() == 5 { sheet_error(app, why); }
-                else { app.set_wait_note(why.into()); }
+                let why = match &out { Err(e) => format!("{why} {}", say(e)), Ok(_) => why.to_owned() };
+                answer_error(app, app.get_sheet() == 5, why);
             }
             if same { app.set_sheet_busy(false); }
         });
@@ -1835,9 +1846,9 @@ fn install_rest(app: &App) {
             _ => None,
         };
         // a press of long ago is no first press
-        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(id, _)| id);
+        let asked = with(|f| f.wait_asked.take()).filter(|(_, at)| crate::clock::since(*at) < Duration::from_secs(60)).map(|(id, _)| id);
         if final_step.is_some() && asked != final_step {
-            with(|f| f.wait_asked = final_step.map(|id| (id, Instant::now())));
+            with(|f| f.wait_asked = final_step.map(|id| (id, crate::clock::now())));
             app.set_wait_note(tr("Press the same button once more to do it.", "Нажмите ту же кнопку ещё раз, чтобы это сделать.").into());
             return;
         }
@@ -2034,7 +2045,7 @@ fn reopen_by_hand(app: &App, op: String) {
 fn WAITING_NOTE() -> &'static str {
     tr(
         "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done.",
-        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
+        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда узел увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
     )
 }
 
@@ -2116,7 +2127,7 @@ fn refresh(app: &App) {
 
 fn show_opening_elapsed(app: &App) {
     if let Some(started) = with(|f| f.opening_started) {
-        app.set_opening_elapsed(span_words(started.elapsed().as_secs()).into());
+        app.set_opening_elapsed(span_words(crate::clock::since(started).as_secs()).into());
     }
 }
 
@@ -2143,7 +2154,7 @@ fn open_after_refresh(app: &App, receipt: Option<Value>) {
         f.open_after_refresh = true;
         f.open_view_ready = false;
         f.open_misses = 0;
-        f.opening_started.get_or_insert_with(Instant::now);
+        f.opening_started.get_or_insert_with(crate::clock::now);
     });
     show_opening_elapsed(app);
     app.set_opening_loading(true);
@@ -2211,7 +2222,7 @@ fn read_with_receipt(app: &App, after_action: bool, receipt: Option<Value>) {
             app.invoke_leave();
             app.set_login_error(tr(
                 "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute.",
-                "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные ноды и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
+                "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные узлы и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
             return;
         }
         if first {
@@ -2365,11 +2376,6 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
-            if cfg!(target_os = "android") {
-                note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
-            } else {
-                note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
-            }
         }
         if !unlocked && app.get_has_profile() { password_change::remind(app); }
         wire_create(app);
@@ -2403,7 +2409,7 @@ impl Live {
         app.on_enter(move |password| {
             let Some(app) = weak.upgrade() else { return };
             if app.get_busy() || password.is_empty() { return; }
-            let started = Instant::now();
+            let started = crate::clock::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
             // An unapplied write or a failing settings read blocks the unlock:
@@ -2441,10 +2447,12 @@ impl Live {
                 },
                 move |app, result| {
                     let cancelled = with(|f| std::mem::take(&mut f.opening_cancelled));
+                    if cancelled { words_first::not_opened(); }
                     let (restarted, opened) = match result {
                         Ok(out) => out,
                         Err(error) => {
                             finish_opening(app);
+                            words_first::not_opened();
                             if cancelled {
                                 app.invoke_leave();
                                 return;
@@ -2462,6 +2470,7 @@ impl Live {
                         return;
                     }
                     if !matches!(&opened, Ok(LoginOutcome::Unlocked(_))) {
+                        words_first::not_opened();
                         finish_opening(app);
                     }
                     match opened {
@@ -2508,7 +2517,7 @@ impl Live {
                 idle_lock::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
-                let now = Instant::now();
+                let now = crate::clock::now();
                 if app.get_page() == 1 && !app.get_busy()
                     && with(|f| f.synced_after.is_none() && f.refresh == RefreshState::Idle
                         && f.last_chain_refresh.is_none_or(|last| now.saturating_duration_since(last) >= REFRESH))
@@ -2542,10 +2551,10 @@ impl Live {
         let timer = Timer::default();
         timer.start(TimerMode::Repeated, REFRESH, move || {
             let Some(app) = weak.upgrade() else { return };
-            expire_signed_notice(&app, Instant::now(), &[]);
+            expire_signed_notice(&app, crate::clock::now(), &[]);
             #[cfg(target_os = "android")]
             if recover_android_host(&app, &notes) { return; }
-            if !matches!(app.get_page(), 1 | 4 | 5) {
+            if !matches!(app.get_page(), 1 | 4) {
                 return;
             }
             take_notes(&app, &notes);

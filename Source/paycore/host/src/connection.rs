@@ -352,6 +352,8 @@ impl Route {
         self
     }
 
+    /// A route as versions before the separate service choices saved it.
+    #[cfg(test)]
     pub(crate) fn with_module_route(self, revision: u64, board: bool, direct: bool) -> Self {
         let mut next = self.individual(revision);
         let services = next.services.get_or_insert_with(Services::default);
@@ -514,6 +516,8 @@ pub(crate) fn bridge_start_seconds(text: &str, ordinary: u32) -> u32 {
     }
 }
 
+/// The calendar time of this device, for what is written down or shown.
+#[allow(clippy::disallowed_methods, reason = "the one place of the host that asks for the calendar")]
 pub(crate) fn timestamp() -> Option<u64> {
     SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|elapsed| elapsed.as_secs()).filter(|now| *now > 0)
 }
@@ -623,9 +627,9 @@ fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
         return if label.is_some() { Err(()) } else { Ok((Way::Tor, String::new())) };
     }
     let way = match label {
-        Some("obfs4") if wallet_file::is_built_in("obfs4", &lines) => Way::Obfs4,
-        Some("snowflake") if wallet_file::is_built_in("snowflake", &lines) => Way::Snowflake,
-        Some("meek") if wallet_file::is_built_in("meek", &lines) => Way::Meek,
+        Some("obfs4") if wallet_file::is_ours("obfs4", &text, &lines) => Way::Obfs4,
+        Some("snowflake") if wallet_file::is_ours("snowflake", &text, &lines) => Way::Snowflake,
+        Some("meek") if wallet_file::is_ours("meek", &text, &lines) => Way::Meek,
         Some("webtunnel") if lines.iter().all(|line| wallet_file::is_webtunnel_bridge(line)) => Way::WebTunnel,
         Some("webtunnel") => return Err(()),
         _ => Way::Own,
@@ -651,6 +655,26 @@ pub(crate) fn load(path: &Path) -> Route {
 
 pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
     save_inner(path, route, true)
+}
+
+/// The new route could not be written, and the owner has turned away from
+/// something the old one shows to others. That must not come back with the next
+/// start: the file is emptied, which needs no room on the disk, and the program
+/// asks for a route again. It is not removed: a wallet without this file is
+/// taken for one of an old version, and its settings would be moved over.
+pub(crate) fn withdraw(path: &Path, next: &Route) {
+    let shown = |route: &Route| [
+        route.way != Way::Pending,
+        route.way == Way::Direct,
+        route.way == Way::Tor,
+        route.way != Way::Pending && !route.chain_sync_over_tor(),
+        route.nostr_direct(),
+        route.board_direct(),
+        route.exchange_direct(),
+    ];
+    if shown(&load(path)).into_iter().zip(shown(next)).any(|(old, new)| old && !new) {
+        let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(path);
+    }
 }
 
 fn save_inner(path: &Path, route: &Route, replace: bool) -> io::Result<()> {
@@ -683,7 +707,7 @@ mod tests {
         let check = Checked { at: 10, network: "test".into(), endpoints: [1; 32] };
         let active = Route::tor(Way::Obfs4, bridges, 1, Some(check.clone()))
             .ok_or_else(|| io::Error::other("obfs4 route"))?;
-        let gate = crate::chain::TorSet::managed(active.clone());
+        let gate = crate::chain::TorSet::managed(active.clone(), fly_paycore_clock::LocalClock::system());
         let turn = crate::chain::bridges_turn(&gate);
         let refreshed = Route { revision: 2, checked: Some(Checked { at: 20, ..check.clone() }), ..active.clone() };
         gate.replace_route(refreshed.clone());
@@ -703,6 +727,34 @@ mod tests {
         gate.replace_route(Route::pending(3));
         assert!(!gate.onion_allowed());
         assert_ne!(crate::chain::bridges_turn(&gate), turn);
+        Ok(())
+    }
+
+    #[test]
+    fn a_route_turned_away_from_does_not_come_back_and_starts_no_migration() -> io::Result<()> {
+        let missing = || io::Error::other("route");
+        let tor = |way: Way| Route::tor(way, if way == Way::Tor { String::new() } else { wallet_file::built_in("obfs4").join("\n") }, 1, None);
+        let direct = Route::direct(1, 20, false).ok_or_else(missing)?;
+        let plain = tor(Way::Tor).ok_or_else(missing)?;
+        let bridges = tor(Way::Obfs4).ok_or_else(missing)?;
+        let hidden = plain.with_sync_over_tor(1, true);
+        for (old, next, comes_back) in [
+            (&direct, &plain, false), (&direct, &Route::pending(2), false), (&plain, &Route::pending(2), false),
+            (&plain, &bridges, false), (&plain, &hidden, false),
+            (&hidden, &plain, true), (&bridges, &plain, true), (&plain, &plain, true),
+        ] {
+            // the first wallet of a program, with a wallet in it
+            let home = tempfile::tempdir()?;
+            let profile = home.path().join("profile");
+            std::fs::create_dir(&profile)?;
+            std::fs::write(profile.join(crate::profile::FILE), b"{}")?;
+            assert!(crate::profile::exists(&profile) && uses_app_layout(&profile));
+            let path = path(&profile).ok_or_else(missing)?;
+            save(&path, old)?;
+            withdraw(&path, next);
+            let after = open(&profile);
+            if comes_back { assert_eq!(&after, old); } else { assert_eq!(after.way, Way::Pending, "{old:?} -> {next:?}"); }
+        }
         Ok(())
     }
 

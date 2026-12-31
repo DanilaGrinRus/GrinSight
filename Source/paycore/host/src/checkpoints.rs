@@ -91,7 +91,7 @@ pub(super) fn local_import_path(path: &Path) -> bool {
 
 fn import_request(p: &HostParams) -> Result<Value, HostFail> {
     let invalid = || bad_params("select a .gszkr file");
-    if p.expected_height.is_some() || p.checkpoint_path.is_some() || p.proof_path.is_some() {
+    if p.expected_height.is_some() {
         return Err(invalid());
     }
     let file = p.file_path.as_deref().filter(|p| extension(p, "gszkr")).ok_or_else(invalid)?;
@@ -113,7 +113,7 @@ fn hex_digest(text: &str) -> bool {
     profile::is_lower_hex(text, 64)
 }
 
-pub(super) fn file_start_disabled() -> HostFail {
+fn file_start_disabled() -> HostFail {
     fail(-32033, "checkpoint_start_import_disabled", "a starting point from a file is not accepted")
 }
 
@@ -129,11 +129,7 @@ fn export_destination(p: &HostParams) -> Result<&PathBuf, HostFail> {
         .file_path
         .as_ref()
         .ok_or_else(|| bad_params("select a destination"))?;
-    if !local_import_path(file)
-        || file.file_name().is_none()
-        || p.checkpoint_path.is_some()
-        || p.proof_path.is_some()
-    {
+    if !local_import_path(file) || file.file_name().is_none() {
         return Err(bad_params("select a destination"));
     }
     // a height goes with the point in force and only with it
@@ -271,10 +267,6 @@ impl Host {
                 fail(-32033, kind, "")
             } else if detail.contains("a starting point from a file is not accepted") {
                 file_start_disabled()
-            } else if message.contains("different starting point")
-                || detail.contains("different starting point")
-            {
-                fail(-32033, "checkpoint_different_start", "")
             } else {
                 fail(-32033, "checkpoint_control_refused", "")
             }

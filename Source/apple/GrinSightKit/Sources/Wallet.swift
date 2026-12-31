@@ -75,8 +75,10 @@ public struct Wallet: Sendable {
         }
     }
 
-    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?) async throws -> JSONValue {
+    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?, born: UInt64? = nil) async throws -> JSONValue {
         var params: [String: JSONValue] = ["network": .string(network.rawValue), "allow_short_password": .bool(allowShort)]
+        // what is older than the words is not searched
+        if let born { params["born"] = .unsigned(born) }
         guard let copy else {
             return try await host.call("host.profile.restore", .object(params),
                                        secrets: [Secret("password", password), Secret("mnemonic", words)], wait: .slow)
@@ -213,7 +215,7 @@ public struct Wallet: Sendable {
             look.onion = Part(.object(fields))
             look.asks = onion["asks"].array.compactMap { ask in
                 guard let id = ask["id"].uint, let slate = ask["slate"].filled else { return nil }
-                return Approval(way: .tor(id), slate: slate, from: nil)
+                return Approval(way: .tor(id), slate: slate, from: nil, left: ask["left_secs"].uint)
             }
             look.waiting = .array(onion["asks"].array.compactMap { ask in
                 guard let id = ask["id"].uint, let sum = ask["amount"].filled else { return nil }
@@ -1013,6 +1015,12 @@ public struct Wallet: Sendable {
         public let route: String
         public let directAllowed: Bool
         public let unseen: UInt64
+        /// When the listings shown were read, while no relay has answered.
+        public let kept: Date?
+        /// The part of the board `kept` is about.
+        public let keptOthers: Bool
+        /// Whether a relay has answered for the listings shown; `nil`: none was asked yet.
+        public let read: Bool?
 
         /// What a publication or a reply tells the wallet about the route: a
         /// direct one was agreed to. `nil`: it cannot be sent now.
@@ -1028,7 +1036,9 @@ public struct Wallet: Sendable {
     public func board() async throws -> Board {
         let status = try await host.call("host.board.status")
         return Board(available: status["available"].bool ?? true, enabled: status["enabled"].isTrue, phase: status["phase"].string ?? "unavailable",
-                     route: status["route"].string ?? "offline", directAllowed: status["direct_allowed"].isTrue, unseen: status["unseen"].uint ?? 0)
+                     route: status["route"].string ?? "offline", directAllowed: status["direct_allowed"].isTrue, unseen: status["unseen"].uint ?? 0,
+                     kept: status["feed_read"].isTrue ? nil : status["feed_saved_at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                     keptOthers: status["feed_others"].isTrue, read: status["feed_read"].bool)
     }
 
     /// `direct`: the owner read that relays see the address of this computer.

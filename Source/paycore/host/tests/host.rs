@@ -291,7 +291,7 @@ impl Proc {
         Ok(self.ok("paycore.info", json!({}))?.get_or_null("tip_height").clone())
     }
     fn spendable(&mut self) -> TestResult<String> {
-        Ok(self.ok("paycore.balance", json!({}))?.get_or_null("spendable").as_str().checked()?.to_string())
+        Ok(self.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable").as_str().checked()?.to_string())
     }
     fn spawn(mut command: Command) -> TestResult<Proc> {
         let mut child = command
@@ -644,7 +644,7 @@ fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Opti
     assert!(a.call("paycore.send.prepare", json!({"amount":GRIN.to_string(),"auto_finalize":true}))?.is_err());
 
     chain.set("selected", None)?;
-    assert!((*a.ok("paycore.chain.status", json!({}))?.get_or_null("selected_height")).is_null());
+    assert!((*a.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("selected_height")).is_null());
     let payment = a.ok("paycore.send.prepare", json!({
         "amount":GRIN.to_string(), "deliver_to":key_b, "proof_to":address_b, "auto_finalize":true
     }))?;

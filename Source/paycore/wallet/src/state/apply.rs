@@ -77,7 +77,10 @@ impl State {
             Event::ResetLegacyChainEvidence => self.apply_reset_legacy_chain_evidence(),
             Event::EnableArchiveConflictUndo => self.apply_enable_archive_conflict_undo(),
             Event::EnableArchiveInstances => self.apply_enable_archive_instances(),
-            Event::Reanchor { height, hash, since, extends, settled } => self.apply_reanchor(height, hash, since, extends, *settled),
+            Event::Reanchor { height, hash, since, extends, settled, deep, recall } => {
+                let settled = settled.then_some(if *deep { R_SETTLED } else { R_UNDO });
+                self.apply_reanchor(height, hash, since, extends, settled, *recall && !*deep)
+            }
             Event::Advance {
                 height,
                 hash,
@@ -88,6 +91,7 @@ impl State {
             } => self.advance(*height, hash, found, spent, kernels, v_delta),
             Event::Rollback { height } => self.rollback(*height),
             Event::OldSearch {} => self.apply_old_search(),
+            Event::OldSearchFrom(born) => self.apply_old_search_from(born),
             Event::Old {
                 piece,
                 last,

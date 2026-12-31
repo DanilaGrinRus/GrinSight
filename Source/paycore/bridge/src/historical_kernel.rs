@@ -42,6 +42,15 @@ impl History {
         self.proved.clear();
     }
 
+    /// A few blocks were undone, down to `to`. What was found in the blocks
+    /// below stands: they did not change. Blocks above are read by the wallet
+    /// itself, so a search that ended stays ended too. Only a search under way
+    /// begins again: its place was named for another tip.
+    pub fn rolled_back(&mut self, to: u64) {
+        self.reading.clear();
+        self.proved.retain(|_, found| found.height <= to);
+    }
+
     pub fn evidence(&self, op: &Op) -> Option<Evidence> {
         self.proved.get(op).copied()
     }
@@ -225,6 +234,19 @@ mod tests {
         assert!(!history.ruled_out(&SECOND));
         assert_eq!(read(&mut history, Ok(page(1, Coverage::Complete, false))), Some(true));
         assert!(history.ruled_out(&FIRST));
+    }
+
+    #[test]
+    fn a_block_undone_at_the_top_forgets_only_what_it_undid() {
+        let mut history = History::default();
+        history.proved.insert(FIRST, Evidence { height: 40, exact: true });
+        history.proved.insert(SECOND, Evidence { height: 60, exact: true });
+        history.absent.insert([3; 16]);
+        history.uncovered.insert([4; 16]);
+        history.rolled_back(59);
+        assert_eq!(history.evidence(&FIRST).map(|e| e.height), Some(40));
+        assert!(history.evidence(&SECOND).is_none());
+        assert!(history.ruled_out(&[3; 16]) && history.uncovered(&[4; 16]));
     }
 
     #[test]

@@ -13,9 +13,9 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-bear = { path = "../part-bear" }
-fly-ui-part-communicationtabs = { path = "../part-communicationtabs" }
-fly-ui-part-perchedbear = { path = "../part-perchedbear" }
-fly-ui-part-placepicker = { path = "../part-placepicker" }
-fly-ui-part-rowkeys = { path = "../part-rowkeys" }
-fly-ui-part-togglechip = { path = "../part-togglechip" }
+fly-ui-part-onboardingwindow = { path = "../part-onboardingwindow" }
+fly-ui-part-pathline = { path = "../part-pathline" }
+fly-ui-part-releasemenu = { path = "../part-releasemenu" }
+fly-ui-part-sheetheader = { path = "../part-sheetheader" }
+fly-ui-part-snowscene = { path = "../part-snowscene" }
+fly-ui-part-walletnamebutton = { path = "../part-walletnamebutton" }

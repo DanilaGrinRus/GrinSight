@@ -1,7 +1,7 @@
 use super::*;
 use fly_paycore_chain_port::OutputFact;
 use grin_core::core::hash::Hash;
-use std::io;
+use std::{io, time::Instant};
 
 /// The outputs of a `.gsrpoint` file. Its receipt is of RISC Zero 3.1.0 and is
 /// not looked at: only the outputs next to it are of use to the tests.
@@ -11,39 +11,6 @@ pub(in crate::node::range_history) fn outputs_of(file: &[u8]) -> Continuation {
     let body = end + 4 + word(end);
     let state = file[12 + 8 + 184..12 + 8 + 328].try_into().unwrap();
     Continuation::from_authenticated(state, &file[end + 4..body], &file[body..]).unwrap()
-}
-
-#[test]
-fn every_order_requires_actual_coverage() {
-    for native in [false, true] {
-        assert!(permitted(Policy::Optional, None, 8, native));
-        assert!(!permitted(Policy::Damaged, Some(8), 8, native));
-        assert!(!permitted(Policy::Required, None, 8, native));
-        assert_eq!(permitted(Policy::Native, Some(8), 8, native), native);
-        assert!(!permitted(Policy::Required, Some(7), 8, native));
-        assert!(permitted(Policy::Required, Some(8), 8, native));
-        // R > A can only be supplied by bind *after* L reaches R.
-        assert!(permitted(Policy::Required, Some(9), 8, native));
-    }
-}
-
-#[test]
-fn a_damaged_policy_never_downgrades() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
-    let root = dir.path();
-    let open = Ranges::open(root);
-    assert_eq!(open.policy, Policy::Optional);
-    assert!(open.current.is_none() && open.bound.is_none());
-    let config = root.join("range-policy-v1.txt");
-    std::fs::write(&config, b"requi")?;
-    assert_eq!(Ranges::open(root).policy, Policy::Damaged);
-    std::fs::write(&config, b"required")?;
-    assert_eq!(Ranges::open(root).policy, Policy::Required);
-    std::fs::write(root.join("range-policy-v1.lock"), b"bad")?;
-    assert_eq!(Ranges::open(root).policy, Policy::Damaged);
-    std::fs::write(&config, b"optional")?;
-    assert_eq!(Ranges::open(root).policy, Policy::Damaged);
-    Ok(())
 }
 
 /// The outputs change with the point and are bound anew each time.
@@ -352,27 +319,16 @@ fn public_m6_native_h1() -> Result<(), Box<dyn std::error::Error>> {
 pub(in crate::node) fn check_release_import(chain: &HeaderChain, follow: &Follow) {
     let point = Boundary::unproved();
     let r = point.header().height;
-    let mut old = Old::new();
-    for required in [false, true] {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        if required {
-            std::fs::write(root.join("range-policy-v1.txt"), "required").unwrap();
-        }
-        // twice: nothing about the outputs is kept over a restart
-        for _ in 0..2 {
-            let mut ranges = Ranges::open(root);
-            assert_eq!(ranges.ready(chain, Some(follow)), !required);
-            ranges.follow_point(Some(&point));
-            assert_eq!(ranges.status(chain, Some(follow)).receipt_height, None);
-            ranges.tick(chain, follow, &mut old, Instant::now());
-            assert_eq!(ranges.status(chain, Some(follow)).receipt_height, Some(r));
-            assert!(ranges.ready(chain, Some(follow)));
-            assert!(ranges.may_roll(chain, Some(follow), r));
-            assert_eq!(ranges.may_roll(chain, Some(follow), r + 1), !required);
-            ranges.follow_point(None);
-            assert_eq!(ranges.ready(chain, Some(follow)), !required);
-        }
+    // twice: nothing about the outputs is kept over a restart
+    let temp = tempfile::tempdir().unwrap();
+    for _ in 0..2 {
+        let mut ranges = Ranges::open(temp.path());
+        ranges.follow_point(Some(&point));
+        assert_eq!(ranges.status(chain, Some(follow)).receipt_height, None);
+        ranges.tick(chain, follow);
+        assert_eq!(ranges.status(chain, Some(follow)).receipt_height, Some(r));
+        ranges.follow_point(None);
+        assert_eq!(ranges.status(chain, Some(follow)).receipt_height, None);
     }
     let candidate = Candidate::of(&point);
     assert_eq!(candidate.tip, tip(&chain.header_at(r).unwrap().unwrap()));

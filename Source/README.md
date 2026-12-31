@@ -12,6 +12,7 @@
 | `tor-bridges/` | Мосты Tor для трёх клиентов: строки пользователя, проверка и место в настройке Arti |
 | `transport/` | Транспорт сообщений (Nostr через Tor) и адаптер `mailbox-nostr`; изменения описаны в `transport/README.md` |
 | `ui/` | Интерфейс на Slint (`app`), канал к хосту (`host-link`), безопасное отображение чужих строк и сумм (`safe-display`), пропатченный рендерер (`patched`) |
+| `apple/` | Окно Mac на SwiftUI (`App`), его связь с хостом (`GrinSightKit`) и общие с окном Slint правила (`core-ffi`) |
 | `update/` | Проверка подписанных выпусков |
 | `android/` | Java-часть и ресурсы приложения Android |
 | `installer/` | Установщик Windows (`grinsight.iss`) и переносной запускатель |

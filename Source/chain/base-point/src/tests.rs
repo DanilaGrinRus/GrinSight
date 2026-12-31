@@ -1,7 +1,6 @@
-//! There is no finished `base.gszkr` yet, so nothing here shows an honest
-//! point being accepted. The receipt of the point is the one part that is
-//! missing: the journal below is put together from the real Mainnet files of
-//! block 4,149,868, and everything after the receipt is checked on it.
+//! Everything after the receipt of a point, on a journal put together from the
+//! real Mainnet files of block 4,149,868. An honest point with its receipt is
+//! accepted in `tests/forged.rs`, on the `base.gszkr` that travels with the program.
 use super::{testkit::*, *};
 use risc0_zkvm::{FakeReceipt, InnerReceipt, Receipt, ReceiptClaim};
 

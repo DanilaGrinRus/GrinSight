@@ -523,7 +523,7 @@ pub(super) fn wire(app: &App) {
     window.on_add_member(move |npub| {
         let Some(app) = weak.upgrade() else { return };
         let w = app.global::<crate::ui::Groups>();
-        if !matches!(app.get_page(), 1 | 4 | 5) || !matches!(app.get_sheet(), 0 | 14)
+        if !matches!(app.get_page(), 1 | 4) || !matches!(app.get_sheet(), 0 | 14)
             || app.get_sheet_busy() || !w.get_open() || w.get_view() != 4 || w.get_busy() { return; }
         let Some(own) = own_key(&app) else { return };
         let Some(id) = OPEN.with(|o| o.borrow().clone()) else { return };

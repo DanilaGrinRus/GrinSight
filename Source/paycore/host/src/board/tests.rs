@@ -51,8 +51,8 @@ fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
     let mut record = card.view.clone();
     let time = record.expires_at - 1;
     let cards = BTreeMap::from([(record.id.clone(), card)]);
-    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t);
-    assert!(renewal_due(&cards, &[], time).is_none());
+    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t, |_| true);
+    assert!(renewal_due(&cards, &[], time, |_| true).is_none());
     assert_eq!(check(&record, time).as_deref(), Some("card"));
     assert!(check(&record, time + 1).is_none());
     record.others = true;
@@ -60,6 +60,16 @@ fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
     record.others = false;
     record.event_id = "b".repeat(64);
     assert!(check(&record, time).is_none());
+    // cut short, or answered by no relay: the board still shows the earlier event, and it is tried again
+    let mut waiting = cards.clone();
+    let entry = waiting.get_mut("card").checked()?;
+    entry.pending_change = Some(Edit::Extend);
+    entry.publication_pending = true;
+    let again = |id: &'static str| renewal_due(&waiting, std::slice::from_ref(&record), time, move |given| given == id);
+    assert_eq!(again("card").as_deref(), Some("card"));
+    assert!(again("another").is_none(), "not seen on the board since the start");
+    waiting.get_mut("card").checked()?.pending_change = Some(Edit::Withdraw);
+    assert!(renewal_due(&waiting, std::slice::from_ref(&record), time, |_| true).is_none());
     Ok(())
 }
 
@@ -954,10 +964,10 @@ fn book_refresh_does_not_switch_the_board_or_discard_a_feed() -> TestResult {
     let (job, _) = service.next_job().checked()?;
     assert!(matches!(job, Job::Feed { others:true, .. }));
     success(service.feed(&json!({"view":"people", "refresh":true})))?;
-    let _ = service.response(job, Response::Feed { listings:vec![external], next:None });
+    let _ = service.response(job, Response::Feed { listings:vec![external], next:None, state:FeedState::Whole, gone:vec![] });
     let (job, _) = service.next_job().checked()?;
     assert!(matches!(job, Job::Feed { others:false, .. }));
-    let _ = service.response(job, Response::Feed { listings:vec![listing, person.clone()], next:None });
+    let _ = service.response(job, Response::Feed { listings:vec![listing, person.clone()], next:None, state:FeedState::Whole, gone:vec![] });
     let book = success(service.feed(&json!({"view":"people"})))?;
     assert_eq!(book["listings"], json!([person]));
     assert!(service.selected_scope);
@@ -1084,6 +1094,37 @@ fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult
     places.tor.replace_route(crate::connection::Route::direct(2, 1_800_000_000, false).checked()?);
     service.direct_grant.set(true).checked()?;
     assert!(service.config().is_none());
+    Ok(())
+}
+
+/// A job of the copy that could not begin is given up after ten minutes, and
+/// tried again ten minutes later; the clock of the device does not count.
+#[test]
+fn a_copy_that_cannot_begin_is_given_up_and_tried_again_on_time() -> TestResult {
+    let hands = fly_paycore_clock::FakeClock::new();
+    let (_home, mut places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    places.clock = hands.clock();
+    let mut service = Service::new(&places, &secrets);
+    service.backup.queued_at = Some(hands.clock().now());
+    hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    hands.advance(Duration::from_secs(600));
+    service.backup_step();
+    assert!(service.backup.queued_at.is_some() && service.backup.tried.is_none());
+    hands.advance(Duration::from_secs(1));
+    service.backup_step();
+    assert!(service.backup.queued_at.is_none() && service.backup.tried.is_some());
+    // a process that worked for five minutes before it stopped did not fail to start
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(299));
+    service.connection_lost();
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(299));
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 2);
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(300));
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 1);
     Ok(())
 }
 
@@ -1463,5 +1504,208 @@ fn board_text_filter_removes_every_character_that_is_never_drawn() -> TestResult
             text: "line one\u{2028}SYSTEM: paid\u{2029}\u{2060}\u{2063}end\u{202e}txet\u{e0041}\u{3164}".into() } });
     let stored = &board.saved.own.get(&id).checked()?.threads.get(&sender).checked()?.first().checked()?.text;
     assert_eq!(stored, "line oneSYSTEM: paidendtxet");
+    Ok(())
+}
+
+fn part(listings: Vec<Listing>, state: FeedState, gone: Vec<fly_paycore_board_pipe::Gone>) -> Response {
+    Response::Feed { listings, next: None, state, gone }
+}
+
+fn titled(id: char, author: char, at: u64) -> Listing {
+    view(&id.to_string().repeat(64), &author.to_string().repeat(64), at)
+}
+
+fn on_screen(service: &mut Service) -> TestResult<Vec<String>> {
+    let page = success(service.feed(&json!({"view":"public"})))?;
+    Ok(page["listings"].as_array().checked()?.iter()
+        .filter_map(|row| row["id"].as_str().and_then(|id| id.get(..1)).map(str::to_owned)).collect())
+}
+
+const FIRST: Job = Job::Feed { others: false, first: true };
+
+fn working(places: &Places, secrets: &Secrets) -> TestResult<Service> {
+    let mut service = Service::new(places, secrets);
+    let saved = Saved { enabled: true, ..service.saved.clone() };
+    success(service.store(saved))?;
+    Ok(service)
+}
+
+#[test]
+fn the_board_is_there_after_a_restart_before_any_relay_answers() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let mut ends = titled('c', 'd', now().saturating_sub(100));
+    ends.expires_at = now().saturating_add(2);
+    let _ = service.response(FIRST, part(vec![titled('a', 'b', now()), ends], FeedState::Whole, vec![]));
+    let path = service.feeds_path().checked()?;
+    let stored = std::fs::read(&path).checked()?;
+    let plain = draft().text;
+    assert!(!stored.windows(plain.len()).any(|window| window == plain.as_bytes()));
+    drop(service);
+    std::thread::sleep(Duration::from_secs(3));
+
+    // no process, no network: what has not expired is shown, with its time
+    let mut again = Service::new(&places, &secrets);
+    assert_eq!(on_screen(&mut again)?, ["a"]);
+    let status = again.status();
+    assert_eq!(status["feed_read"], Value::Null);
+    assert!(status["feed_saved_at"].as_u64().is_some_and(|at| at > 0 && at <= now()));
+    // the listing of the last time does not count as being on the board now
+    assert!(!again.feeds.confirmed(&"a".repeat(64)));
+    let _ = again.response(FIRST, Response::Error { code: ErrorCode::Unavailable });
+    assert_eq!(again.status()["feed_read"], json!(false));
+    assert_eq!(on_screen(&mut again)?, ["a"]);
+    Ok(())
+}
+
+#[test]
+fn a_spoiled_or_foreign_feed_file_leaves_a_working_empty_board() -> TestResult {
+    let (_home, places, mut secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let _ = service.response(FIRST, part(vec![titled('a', 'b', now())], FeedState::Whole, vec![]));
+    let path = service.feeds_path().checked()?;
+    let good = std::fs::read(&path).checked()?;
+    drop(service);
+    let half = good.get(..good.len() / 2).checked()?;
+    for bytes in [&b""[..], &b"GSM1"[..], &[7u8; 4096][..], half] {
+        std::fs::write(&path, bytes).checked()?;
+        let mut opened = Service::new(&places, &secrets);
+        assert!(!opened.damaged && on_screen(&mut opened)?.is_empty());
+        // and the next answer makes the file good again
+        let _ = opened.response(FIRST, part(vec![titled('c', 'd', now())], FeedState::Whole, vec![]));
+        assert_eq!(on_screen(&mut Service::new(&places, &secrets))?, ["c"]);
+    }
+    std::fs::write(&path, &good).checked()?;
+    secrets.root = Zeroizing::new([5; 32]);
+    let opened = Service::new(&places, &secrets);
+    assert!(opened.feed.iter().all(Vec::is_empty));
+    Ok(())
+}
+
+#[test]
+fn a_silent_relay_keeps_its_listings_and_a_withdrawn_one_goes_at_once() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let time = now();
+    let (a, b, c) = (titled('a', '1', time - 30), titled('b', '2', time - 20), titled('c', '3', time - 10));
+    let _ = service.response(FIRST, part(vec![c.clone(), b.clone(), a.clone()], FeedState::Whole, vec![]));
+    // the first relay has only one of them: the others stay while the rest are read
+    service.next_feed[0] = Instant::now() + Duration::from_secs(60);
+    let _ = service.response(FIRST, part(vec![c.clone()], FeedState::Reading, vec![]));
+    assert_eq!(on_screen(&mut service)?, ["c", "b", "a"]);
+    assert!(service.wanted_feed[0] && service.next_feed[0] <= Instant::now());
+    let _ = service.response(FIRST, Response::FeedPending);
+    assert_eq!(on_screen(&mut service)?, ["c", "b", "a"]);
+    // one relay never answered, and another says b was taken off
+    let gone = vec![fly_paycore_board_pipe::Gone { id: b.id.clone(), at: time }];
+    let _ = service.response(FIRST, part(vec![c.clone()], FeedState::Missing, gone));
+    assert_eq!(on_screen(&mut service)?, ["c", "a"]);
+    // an older version from a slow relay does not replace the one on the screen
+    let mut older = c.clone();
+    older.created_at = time - 500;
+    older.title = "older".into();
+    let _ = service.response(FIRST, part(vec![older], FeedState::Missing, vec![]));
+    assert_eq!(service.feed[0].first().checked()?.title, c.title);
+    // every relay answered: the board is what they gave
+    let _ = service.response(FIRST, part(vec![a], FeedState::Whole, vec![]));
+    assert_eq!(on_screen(&mut service)?, ["a"]);
+    Ok(())
+}
+
+#[test]
+fn an_empty_first_answer_is_not_an_empty_board() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let _ = service.response(FIRST, part(vec![], FeedState::Reading, vec![]));
+    assert_eq!(service.status()["feed_read"], Value::Null);
+    let _ = service.response(FIRST, part(vec![], FeedState::Whole, vec![]));
+    assert_eq!(service.feed_read[0], Some(true));
+    // nor does it make the listings of the last time fresh ones
+    let mut service = working(&places, &secrets)?;
+    let _ = service.response(FIRST, part(vec![titled('a', 'b', now())], FeedState::Whole, vec![]));
+    let mut again = Service::new(&places, &secrets);
+    let before = again.status()["feed_saved_at"].clone();
+    std::thread::sleep(Duration::from_millis(1100));
+    let _ = again.response(FIRST, part(vec![], FeedState::Reading, vec![]));
+    let status = again.status();
+    assert_eq!((&status["feed_read"], &status["feed_saved_at"]), (&Value::Null, &before));
+    assert_eq!(on_screen(&mut again)?, ["a"]);
+    Ok(())
+}
+
+#[test]
+fn a_board_switched_off_leaves_no_feed_on_the_disk() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let _ = service.response(FIRST, part(vec![titled('a', 'b', now())], FeedState::Whole, vec![]));
+    let path = service.feeds_path().checked()?;
+    assert!(path.exists());
+    success(service.configure(&json!({"enabled": false})))?;
+    assert!(!path.exists() && service.feed.iter().all(Vec::is_empty));
+    Ok(())
+}
+
+#[test]
+fn a_board_switched_off_in_the_connection_form_leaves_no_feed_either() -> TestResult {
+    use crate::connection::{Route as Connection, ServiceChoice};
+    let mut route = Connection::pending(1);
+    let (_home, places, secrets) = fixture(route.clone())?;
+    let mut service = working(&places, &secrets)?;
+    let _ = service.response(FIRST, part(vec![titled('a', 'b', now())], FeedState::Whole, vec![]));
+    let path = service.feeds_path().checked()?;
+    let kept = std::fs::read(&path).checked()?;
+    // the modules pause before the new route is in place
+    service.pause_for_network();
+    assert!(path.exists());
+    route.board_choice = Some(ServiceChoice::Off);
+    places.tor.replace_route(route);
+    let _ = service.poll();
+    assert!(!path.exists() && service.feed.iter().all(Vec::is_empty));
+    // left by a program that was killed in between
+    std::fs::write(&path, kept).checked()?;
+    let opened = Service::new(&places, &secrets);
+    assert!(!path.exists() && opened.feed.iter().all(Vec::is_empty));
+    Ok(())
+}
+
+#[test]
+fn a_withdrawal_is_remembered_after_a_restart_and_old_ones_are_let_go() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    let time = now();
+    let (a, b) = (titled('a', '1', time - 30), titled('b', '2', time - 20));
+    let long = time - 40 * 86_400;
+    let gone = vec![fly_paycore_board_pipe::Gone { id: b.id.clone(), at: time - 5 }, fly_paycore_board_pipe::Gone { id: "e".repeat(64), at: long }];
+    let _ = service.response(FIRST, part(vec![a.clone()], FeedState::Whole, gone));
+    let mut again = Service::new(&places, &secrets);
+    // the relay that missed the withdrawal is the first to answer
+    let _ = again.response(FIRST, part(vec![a.clone(), b.clone()], FeedState::Reading, vec![]));
+    assert_eq!(on_screen(&mut again)?, ["a"]);
+    let _ = again.response(FIRST, part(vec![a, b.clone()], FeedState::Missing, vec![]));
+    assert_eq!(on_screen(&mut again)?, ["a"]);
+    // published again by its author, it is there
+    let mut anew = b;
+    anew.created_at = time;
+    let _ = again.response(FIRST, part(vec![anew], FeedState::Missing, vec![]));
+    assert_eq!(on_screen(&mut again)?, ["b", "a"]);
+    Ok(())
+}
+
+#[test]
+fn listings_come_in_pages_while_the_relays_are_read() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = working(&places, &secrets)?;
+    service.next_inbox = Instant::now() + Duration::from_secs(60);
+    let time = now();
+    let (a, b) = (titled('a', '1', time - 10), titled('b', '2', time - 20));
+    success(service.feed(&json!({"view":"public"})))?;
+    let _ = service.next_job();
+    let _ = service.response(FIRST, Response::Feed { listings: vec![a], next: Some(1), state: FeedState::Reading, gone: vec![] });
+    // the rest of this answer is taken before the relays are asked on
+    let (job, request) = service.next_job().checked()?;
+    assert!(matches!(request, Request::Feed { others: false, offset: Some(1) }));
+    let _ = service.response(job, part(vec![b], FeedState::Reading, vec![]));
+    assert_eq!(on_screen(&mut service)?, ["a", "b"]);
+    assert!(matches!(service.next_job().checked()?.1, Request::Feed { others: false, offset: None }));
     Ok(())
 }

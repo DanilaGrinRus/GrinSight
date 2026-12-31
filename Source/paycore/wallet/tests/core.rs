@@ -273,7 +273,7 @@ fn send_to_grin_wallet_both_receive_modes() -> TestResult {
             mut core,
         } = funded(1, &[5 * GRIN, 3 * GRIN])?;
         assert_eq!(core.balance().spendable, 8 * GRIN);
-        let p = core.send_prepare(2 * GRIN, 0, None, false).checked()?;
+        let p = core.send_prepare(2 * GRIN, 0).checked()?;
         assert_eq!(core.send_status(&p.op), Some(SendStatus::Prepared));
         let bal = core.balance();
         assert!(bal.reserved > 0 && bal.spendable + bal.reserved == 8 * GRIN);
@@ -308,7 +308,7 @@ fn second_s2_is_refused_and_replay_does_not_sign() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let mut other = lw(2, chain.height)?;
     let s1 = from_json(&p.s1)?;
     let a = to_json(
@@ -344,7 +344,7 @@ fn second_s2_is_refused_and_replay_does_not_sign() -> TestResult {
 #[test]
 fn concurrent_duplicate_finalizations_share_one_signer_and_one_result() -> TestResult {
     let Setup { mut core, chain, .. } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let reply = lw_s2(&mut lw(2, chain.height)?, &p.s1)?;
     let core = std::sync::Mutex::new(core);
     let ready = std::sync::Barrier::new(2);
@@ -365,47 +365,41 @@ fn concurrent_duplicate_finalizations_share_one_signer_and_one_result() -> TestR
 
 #[test]
 fn matching_restored_files_cannot_resume_send_or_invoice_signing() -> TestResult {
-    for late in [false, true] {
-        let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
-        let mut other = funded(2, &[5 * GRIN])?.core;
-        let payment = if late {
-            core.send_prepare_late(GRIN, 0, None).checked()?
-        } else {
-            core.send_prepare(GRIN, 0, None, false).checked()?
-        };
-        let s2 = other.receive_draft(&payment.s1, None).checked()?;
-        let (slate_id, i1) = core.invoice_issue(GRIN, None).checked()?;
-        let (_, i2) = other.invoice_pay(&i1, GRIN).checked()?;
-        core.checkpoint(None).checked()?;
-        let image = sim.disk_image();
-        let guard = sim.guard_value();
-        let reserve = core.balance().reserved;
+    let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+    let mut other = funded(2, &[5 * GRIN])?.core;
+    let payment = core.send_prepare(GRIN, 0).checked()?;
+    let s2 = other.receive_draft(&payment.s1, None).checked()?;
+    let (slate_id, i1) = core.invoice_issue(GRIN, None).checked()?;
+    let (_, i2) = other.invoice_pay(&i1, GRIN).checked()?;
+    core.checkpoint().checked()?;
+    let image = sim.disk_image();
+    let guard = sim.guard_value();
+    let reserve = core.balance().reserved;
 
-        // A store checkpoint in the live session does not discard either capability.
-        let tx = core.send_finalize(&payment.op, &s2).checked()?;
-        let invoice_tx = core.invoice_finalize(&slate_id, &i2).checked()?;
-        assert_eq!(core.signatures_made(), 2);
-        drop(core);
-        let (mut reopened, _) = open(&sim, 1)?;
-        assert_eq!(reopened.send_finalize(&payment.op, &s2).checked()?, tx);
-        assert_eq!(reopened.invoice_finalize(&slate_id, &i2).checked()?, invoice_tx);
-        assert_eq!(reopened.signatures_made(), 0);
-        drop(reopened);
+    // A store checkpoint in the live session does not discard either capability.
+    let tx = core.send_finalize(&payment.op, &s2).checked()?;
+    let invoice_tx = core.invoice_finalize(&slate_id, &i2).checked()?;
+    assert_eq!(core.signatures_made(), 2);
+    drop(core);
+    let (mut reopened, _) = open(&sim, 1)?;
+    assert_eq!(reopened.send_finalize(&payment.op, &s2).checked()?, tx);
+    assert_eq!(reopened.invoice_finalize(&slate_id, &i2).checked()?, invoice_tx);
+    assert_eq!(reopened.signatures_made(), 0);
+    drop(reopened);
 
-        sim.restore_disk(&image);
-        sim.set_guard_value(guard);
-        let (mut restored, report) = open(&sim, 1)?;
-        assert_eq!(report.guard, GuardCheck::Match);
-        assert!(restored.send_session_expired(&payment.op));
-        assert!(restored.invoice_session_expired(&slate_id));
-        let tail = restored.journal_tail();
-        assert!(matches!(restored.send_finalize(&payment.op, &s2), Err(CoreError::Refused(_))));
-        assert!(matches!(restored.invoice_finalize(&slate_id, &i2), Err(CoreError::Refused(_))));
-        assert!(restored.send_cancel(&payment.op).is_err());
-        assert_eq!(restored.signatures_made(), 0);
-        assert_eq!(restored.journal_tail(), tail);
-        assert_eq!(restored.balance().reserved, reserve);
-    }
+    sim.restore_disk(&image);
+    sim.set_guard_value(guard);
+    let (mut restored, report) = open(&sim, 1)?;
+    assert_eq!(report.guard, GuardCheck::Match);
+    assert!(restored.send_session_expired(&payment.op));
+    assert!(restored.invoice_session_expired(&slate_id));
+    let tail = restored.journal_tail();
+    assert!(matches!(restored.send_finalize(&payment.op, &s2), Err(CoreError::Refused(_))));
+    assert!(matches!(restored.invoice_finalize(&slate_id, &i2), Err(CoreError::Refused(_))));
+    assert!(restored.send_cancel(&payment.op).is_err());
+    assert_eq!(restored.signatures_made(), 0);
+    assert_eq!(restored.journal_tail(), tail);
+    assert_eq!(restored.balance().reserved, reserve);
     Ok(())
 }
 
@@ -413,7 +407,7 @@ fn matching_restored_files_cannot_resume_send_or_invoice_signing() -> TestResult
 fn active_send_and_invoice_serialize_no_signer_and_legacy_context_is_ignored() -> TestResult {
     use fly_paycore_store::Store;
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let (slate_id, i1) = core.invoice_issue(GRIN, None).checked()?;
     let mut other = funded(2, &[5 * GRIN])?.core;
     let s2 = other.receive_draft(&p.s1, None).checked()?;
@@ -421,7 +415,7 @@ fn active_send_and_invoice_serialize_no_signer_and_legacy_context_is_ignored() -
     let events = Sim::new();
     events.restore_disk(&sim.disk_image());
     events.set_guard_value(sim.guard_value());
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     for kind in ["Prepared", "Draft"] {
         let record = journal_event(&events, kind)?.checked()?;
@@ -457,7 +451,7 @@ fn proven_unsigned_survives_explicit_release_and_checkpoint_on_both_key_paths() 
         if standard {
             core.standard_keys_from(100).checked()?;
         }
-        let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+        let op = core.send_prepare(GRIN, 0).checked()?.op;
         assert!(!core.send_proven_unsigned(&op));
         drop(core);
         let (mut core, _) = open(&sim, 1)?;
@@ -467,7 +461,7 @@ fn proven_unsigned_survives_explicit_release_and_checkpoint_on_both_key_paths() 
         core.send_release_locked(&op).checked()?;
         assert_eq!(core.send_status(&op), Some(SendStatus::Released));
         assert!(core.send_proven_unsigned(&op));
-        core.checkpoint(None).checked()?;
+        core.checkpoint().checked()?;
         drop(core);
         let (core, _) = open(&sim, 1)?;
         assert!(core.send_proven_unsigned(&op));
@@ -479,7 +473,7 @@ fn proven_unsigned_survives_explicit_release_and_checkpoint_on_both_key_paths() 
 #[test]
 fn proven_unsigned_is_revoked_by_recovery_before_release() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
-    let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+    let op = core.send_prepare(GRIN, 0).checked()?.op;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert!(core.send_proven_unsigned(&op));
@@ -500,10 +494,10 @@ fn proven_unsigned_is_revoked_by_recovery_before_release() -> TestResult {
 fn proven_unsigned_cannot_be_inferred_from_a_legacy_expired_session_snapshot() -> TestResult {
     use fly_paycore_store::Store;
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
-    let op = core.send_prepare(GRIN, 0, None, false).checked()?.op;
+    let op = core.send_prepare(GRIN, 0).checked()?.op;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let mut disk = Store::open(sim.dir(), sim.guard(), &root(), id()).checked()?;
     let mut snapshot: serde_json::Value = serde_json::from_slice(disk.snapshot.as_ref().checked()?).checked()?;
@@ -527,10 +521,10 @@ fn cancel_releases_inputs_and_blocks_signing() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     assert_eq!(core.balance().spendable, 0);
     assert!(matches!(
-        core.send_prepare(GRIN, 0, None, false),
+        core.send_prepare(GRIN, 0),
         Err(CoreError::InsufficientFunds)
     ));
     core.send_cancel(&p.op).checked()?;
@@ -547,7 +541,7 @@ fn cancel_releases_inputs_and_blocks_signing() -> TestResult {
     ));
     assert_eq!(core.signatures_made(), 0);
     // the released input can be used again, on the next change path
-    let q = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let q = core.send_prepare(GRIN, 0).checked()?;
     let s2 = to_json(
         &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&q.s1)?, None, None, false)
             .checked()?,
@@ -563,7 +557,7 @@ fn malformed_and_mismatched_s2_are_rejected_before_arming() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let q = {
         // a second operation to borrow a foreign S2 from
         let Setup {
@@ -571,7 +565,7 @@ fn malformed_and_mismatched_s2_are_rejected_before_arming() -> TestResult {
             chain: c2,
             core: mut other_core,
         } = funded(3, &[5 * GRIN])?;
-        let q = other_core.send_prepare(GRIN, 0, None, false).checked()?;
+        let q = other_core.send_prepare(GRIN, 0).checked()?;
         let mut other = lw(2, c2.height)?;
         to_json(
             &foreign::receive_tx_stateless(
@@ -649,7 +643,7 @@ fn crash_at_every_operation_of_finalize() -> TestResult {
                     chain,
                     mut core,
                 } = funded(1, &[5 * GRIN])?;
-                let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+                let p = core.send_prepare(GRIN, 0).checked()?;
                 let mut other = lw(2, chain.height)?;
                 let s2 = to_json(
                     &foreign::receive_tx_stateless(
@@ -750,9 +744,9 @@ fn rollback_locks_prepared_operations() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN, 4 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     // a payment cancelled before the copy was taken: cancelled it stays
-    let gone = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let gone = core.send_prepare(GRIN, 0).checked()?;
     core.send_cancel(&gone.op).checked()?;
     let old_branch = core.branches().current().checked()?;
     let backup = sim.disk_image();
@@ -787,7 +781,7 @@ fn rollback_locks_prepared_operations() -> TestResult {
     );
     assert_ne!(core.branches().current().checked()?, old_branch);
     // a new operation works and uses the new branch
-    let q = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let q = core.send_prepare(GRIN, 0).checked()?;
     let s2 = to_json(
         &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&q.s1)?, None, None, false)
             .checked()?,
@@ -857,49 +851,25 @@ fn rollback_locks_prepared_operations() -> TestResult {
     Ok(())
 }
 
-/// K3, K17: another transaction spends one input of a signed payment.
-/// K196: the standing word to take small outputs along is for a new,
-/// ordinary payment: a payment locked late reserves nothing and its fee
-/// is reckoned as before, and the replacement of a contested payment
-/// spends what it has to and no more.
+/// K196: the standing word to take small outputs along: an ordinary payment
+/// takes them, and without it they stay where they are.
 #[test]
-fn small_outputs_go_only_with_an_ordinary_payment() -> TestResult {
+fn small_outputs_go_along_only_when_the_owner_said_so() -> TestResult {
     let small = |core: &C| core.outputs().into_iter().find(|o| o.value == GRIN / 10).map(|o| o.reserved);
-    let fee_of = |core: &C, op: &OpId| core.sends().into_iter().find(|s| s.0 == *op).map(|s| s.3);
-
     let Setup { mut core, .. } = funded(1, &[5 * GRIN, GRIN / 10])?;
-    let plain = core.send_prepare_late(GRIN, 0, None).checked()?;
-    let plain_fee = fee_of(&core, &plain.op);
+    let plain = core.send_prepare(GRIN, 0).checked()?;
+    assert_eq!(small(&core), Some(false));
     core.send_cancel(&plain.op).checked()?;
     core.set_gather(8);
-    let late = core.send_prepare_late(GRIN, 0, None).checked()?;
-    assert_eq!(fee_of(&core, &late.op), plain_fee);
-    assert_eq!(small(&core), Some(false));
-    core.send_cancel(&late.op).checked()?;
-    let ordinary = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let ordinary = core.send_prepare(GRIN, 0).checked()?;
     assert_eq!(small(&core), Some(true), "an ordinary payment does take it");
     core.send_cancel(&ordinary.op).checked()?;
-
-    let Setup { mut chain, mut core, .. } = funded(1, &[2 * GRIN, 2 * GRIN, 5 * GRIN, GRIN / 10])?;
-    let p = core.send_prepare(6 * GRIN, 0, None, false).checked()?;
-    let mut other = lw(2, chain.height)?;
-    let s2 = to_json(&foreign::receive_tx_stateless(&mut other.w, None, &from_json(&p.s1)?, None, None, false).checked()?)?;
-    let fin = core.send_finalize(&p.op, &s2).checked()?;
-    let tx: Transaction = ser::deserialize(&mut &fin.tx[..], ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
-    let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-    let mut a = Advance { inputs: vec![(*ins.get(0).checked()?).commitment()], ..Advance::default() };
-    chain.block(&mut a)?;
-    core.chain_advance(&a).checked()?;
-    assert_eq!(core.send_status(&p.op), Some(SendStatus::Contested));
-    assert_eq!(small(&core), Some(false));
-    core.set_gather(8);
-    core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
-    assert_eq!(small(&core), Some(false));
     Ok(())
 }
 
+/// K3, K17: another transaction spends one input of a signed payment.
 #[test]
-fn contested_operation_replacement_and_death() -> TestResult {
+fn contested_operation_and_death() -> TestResult {
     let Setup {
         sim,
         mut chain,
@@ -908,7 +878,7 @@ fn contested_operation_replacement_and_death() -> TestResult {
     let funds = core.unspent();
     // the two 2-grin outputs are needed together for 3 grin... the largest is
     // picked first, so drain it into a pending operation's sibling instead
-    let p = core.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(6 * GRIN, 0).checked()?;
     let mut other = lw(2, chain.height)?;
     let s2 = to_json(
         &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&p.s1)?, None, None, false)
@@ -939,54 +909,10 @@ fn contested_operation_replacement_and_death() -> TestResult {
         "the other inputs stay reserved"
     );
 
-    // paying again is refused unless it is a replacement or explicitly not a repeat
-    assert!(matches!(
-        core.send_prepare(GRIN / 2, 0, None, false),
-        Err(CoreError::Refused(_))
-    ));
-    let spare = core.balance().spendable;
-    if spare > GRIN {
-        let unrelated = core.send_prepare(GRIN / 2, 0, None, true).checked()?;
-        core.send_cancel(&unrelated.op).checked()?;
-    }
-    // a replacement given up before signing makes room for another
-    let given_up = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
-    core.send_cancel(&given_up.op).checked()?;
-    let r = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
-    let s2r = to_json(
-        &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&r.s1)?, None, None, false)
-            .checked()?,
-    )?;
-    let finr = core.send_finalize(&r.op, &s2r).checked()?;
-    let txr: Transaction = ser::deserialize(
-        &mut &finr.tx[..],
-        ser::ProtocolVersion::local(),
-        ser::DeserializationMode::default(),
-    )
-    .checked()?;
-    let insr: Vec<grin_core::core::transaction::CommitWrapper> = txr.inputs().into();
-    // the first replacement is signed: a second one need not share an input with it
+    // paying again is refused: it could be a repeat, and nothing is written
     let tail = core.journal_tail();
-    assert!(matches!(
-        core.send_prepare(GRIN / 2, 0, Some(p.op), false),
-        Err(CoreError::Refused("this payment is already being replaced"))
-    ));
-    assert_eq!(core.journal_tail(), tail, "nothing was reserved or written");
-    let shared = insr
-        .iter()
-        .filter(|c| ins.iter().any(|d| d.commitment() == c.commitment()))
-        .count();
-    assert!(
-        shared >= 1,
-        "the replacement must spend an input of the contested payment"
-    );
-    assert!(
-        matches!(
-            core.send_prepare(GRIN / 2, 0, Some(r.op), false),
-            Err(CoreError::Refused(_))
-        ),
-        "only a contested operation can be replaced"
-    );
+    assert!(matches!(core.send_prepare(GRIN / 2, 0), Err(CoreError::Refused(_))));
+    assert_eq!(core.journal_tail(), tail);
 
     // a reorg removes the foreign spend: the reserve is back in the same event
     core.chain_rollback(chain.height - 1).checked()?;
@@ -1242,7 +1168,7 @@ fn draft_limit_expiry_and_late_arrival() -> TestResult {
         Some(Row::S8)
     );
     // state survives a checkpoint and a restart
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (core, _) = open(&sim, 5)?;
     assert_eq!(
@@ -1283,7 +1209,7 @@ fn reanchor_between_draft_and_inclusion_prevents_binding() -> TestResult {
 /// K195: the owner's mark "not to be spent" is kept in the wallet's file:
 /// it is there after the wallet is opened again, and the wallet's own
 /// choice of inputs passes the marked output by in an ordinary payment (the
-/// late lock, paying an invoice and gathering are not tried here). After a
+/// paying an invoice and gathering are not tried here). After a
 /// gap in the blocks only this is checked: the output is gone and the mark
 /// can be taken off; that the mark comes back with the output is not.
 /// An output that is not there cannot be marked.
@@ -1300,7 +1226,7 @@ fn the_mark_not_to_be_spent_is_durable() -> TestResult {
     assert_eq!(sim.ops(), ops, "a refused mark writes nothing");
     assert!(core.output_keep(&[9; 33], false).is_ok(), "taking a mark off what has none is nothing");
     // the wallet's own choice, the ordinary way
-    assert!(matches!(core.send_prepare(4 * GRIN, 0, None, false), Err(CoreError::InsufficientFunds)));
+    assert!(matches!(core.send_prepare(4 * GRIN, 0), Err(CoreError::InsufficientFunds)));
     drop(core);
     // opened again
     let (mut core, _) = open(&sim, 7)?;
@@ -1314,43 +1240,6 @@ fn the_mark_not_to_be_spent_is_durable() -> TestResult {
     let (mut core, _) = open(&sim, 7)?;
     core.output_keep(&five, false).checked()?;
     assert_eq!(core.balance().kept, 0);
-    Ok(())
-}
-
-/// K198: the owner's agreement to the direct way for one payment is
-/// written with that payment: it is there after the wallet is opened
-/// again, it is for that payment alone, and only a signed payment that is
-/// in no block takes it.
-#[test]
-fn the_agreement_to_the_direct_way_is_durable() -> TestResult {
-    let Setup { sim, chain, mut core } = funded(7, &[5 * GRIN, 3 * GRIN])?;
-    let mut other = lw(2, chain.height)?;
-    let mut pay = |core: &mut C| -> TestResult<_> {
-        let p = core.send_prepare(GRIN, 0, None, false).checked()?;
-        let response =
-            foreign::receive_tx_stateless(&mut other.w, None, &from_json(&p.s1)?, None, None, false)
-                .checked()?;
-        let s2 = to_json(&response)?;
-        core.send_finalize(&p.op, &s2).checked()?;
-        Ok(p.op)
-    };
-    let unsigned = core.send_prepare(GRIN, 0, None, false).checked()?;
-    let ops = sim.ops();
-    assert!(matches!(core.send_agree_direct(&unsigned.op), Err(CoreError::Refused("only a signed payment that is in no block takes the direct way"))));
-    assert!(matches!(core.send_agree_direct(&[9; 16]), Err(CoreError::NotFound)));
-    assert_eq!(sim.ops(), ops, "a refusal writes nothing");
-    core.send_cancel(&unsigned.op).checked()?;
-    let first = pay(&mut core)?;
-    assert!(!core.send_direct(&first));
-    core.send_agree_direct(&first).checked()?;
-    let ops = sim.ops();
-    core.send_agree_direct(&first).checked()?;
-    assert_eq!(sim.ops(), ops, "agreed already: nothing is written");
-    let second = pay(&mut core)?;
-    assert_eq!((core.send_direct(&first), core.send_direct(&second), core.send_direct(&[9; 16])), (true, false, false));
-    drop(core);
-    let (core, _) = open(&sim, 7)?;
-    assert_eq!((core.send_direct(&first), core.send_direct(&second)), (true, false));
     Ok(())
 }
 
@@ -1444,7 +1333,7 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
     let path = classify(&Identifier::from_bytes(&found.key_id.to_bytes())).checked()?;
     assert!(matches!(path, KeyPath::Legacy { account: 0, .. }) && path.is_automatic());
     // and can be spent
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let mut other = lw(2, chain.height)?;
     let s2 =
         to_json(&foreign::receive_tx(&mut other.w, None, &from_json(&p.s1)?, None, false).checked()?)?;
@@ -1466,7 +1355,7 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
     let pmmr_position = |leaf: u64| grin_core::core::pmmr::insertion_to_pmmr_index(leaf - 1) + 1;
 
     receiver.set_auto_receive(true, true).checked()?;
-    let incoming = sender.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let incoming = sender.send_prepare(2 * GRIN, 0).checked()?;
     let (reply, _) = receiver.receive_stateless_with_output(&incoming.s1, 0).checked()?;
     let incoming = sender.send_finalize(&incoming.op, &reply).checked()?;
     let mut first = chain.advance_of(&incoming.tx)?;
@@ -1478,7 +1367,7 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
     assert_eq!(value, 2 * GRIN);
     let first_position = first.outputs.iter().find(|out| out.0 == Commitment(commit)).checked()?.2;
 
-    let spend = receiver.send_prepare(GRIN, 0, None, false).checked()?;
+    let spend = receiver.send_prepare(GRIN, 0).checked()?;
     let mut payee = lw(7, chain.height)?;
     let reply = lw_s2(&mut payee, &spend.s1)?;
     let signed_spend = receiver.send_finalize(&spend.op, &reply).checked()?;
@@ -1529,7 +1418,7 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
     assert_eq!(receiver.send_result(&spend.op), Some(signed_spend));
     let before = receiver.journal_tail();
     assert!(matches!(
-        receiver.send_prepare(GRIN, 0, None, false),
+        receiver.send_prepare(GRIN, 0),
         Err(CoreError::InsufficientFunds)
     ));
     assert!(matches!(
@@ -1538,7 +1427,7 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
     ));
     assert_eq!(receiver.journal_tail(), before);
 
-    receiver.checkpoint(None).checked()?;
+    receiver.checkpoint().checked()?;
     drop(receiver);
     let saved = fly_paycore_store::Store::open(receiver_disk.dir(), receiver_disk.guard(), &root(), id()).checked()?;
     let snapshot: serde_json::Value = serde_json::from_slice(&saved.snapshot.checked()?).checked()?;
@@ -1558,7 +1447,7 @@ fn rollback_of_a_confirmed_stateless_spend_restores_the_reserve_and_removes_chan
     chain.fund(&mut [&mut sender, &mut receiver], 6, &[6 * GRIN])?;
     receiver.set_auto_receive(true, true).checked()?;
 
-    let incoming = sender.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let incoming = sender.send_prepare(2 * GRIN, 0).checked()?;
     let (reply, _) = receiver.receive_stateless_with_output(&incoming.s1, 0).checked()?;
     let incoming = sender.send_finalize(&incoming.op, &reply).checked()?;
     chain.mine(&mut [&mut receiver], &incoming.tx)?;
@@ -1567,7 +1456,7 @@ fn rollback_of_a_confirmed_stateless_spend_restores_the_reserve_and_removes_chan
     let [(input, input_value)] = receiver.unspent().try_into().checked()?;
     assert_eq!(input_value, 2 * GRIN);
 
-    let spend = receiver.send_prepare(GRIN, 0, None, false).checked()?;
+    let spend = receiver.send_prepare(GRIN, 0).checked()?;
     let mut payee = lw(7, chain.height)?;
     let reply = lw_s2(&mut payee, &spend.s1)?;
     let signed = receiver.send_finalize(&spend.op, &reply).checked()?;
@@ -1640,7 +1529,7 @@ fn core_to_core_and_replay_equivalence() -> TestResult {
     b.chain_advance(&skip).checked()?;
     chain.empty(&mut [&mut a, &mut b], 1)?;
 
-    let p = a.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(2 * GRIN, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
@@ -1670,8 +1559,8 @@ fn core_to_core_and_replay_equivalence() -> TestResult {
     let (mut b, _) = open(&sb, 2)?;
     assert_eq!(snapshot(&a, Some(&p.op)), before_a);
     assert_eq!(snapshot(&b, None), before_b);
-    a.checkpoint(None).checked()?;
-    b.checkpoint(None).checked()?;
+    a.checkpoint().checked()?;
+    b.checkpoint().checked()?;
     drop(a);
     drop(b);
     let (a, _) = open(&sa, 1)?;
@@ -1697,21 +1586,21 @@ fn blocks_must_extend_the_tip_and_ttl_is_enforced() -> TestResult {
     ));
     assert!(
         matches!(
-            core.send_prepare(GRIN, chain.height, None, false),
+            core.send_prepare(GRIN, chain.height),
             Err(CoreError::Refused(_))
         ),
         "ttl already reached"
     );
     assert!(matches!(
-        core.send_prepare(0, 0, None, false),
+        core.send_prepare(0, 0),
         Err(CoreError::Refused(_))
     ));
     assert!(matches!(
-        core.send_prepare(50 * GRIN, 0, None, false),
+        core.send_prepare(50 * GRIN, 0),
         Err(CoreError::InsufficientFunds)
     ));
     let p = core
-        .send_prepare(GRIN, chain.height + 2, None, false)
+        .send_prepare(GRIN, chain.height + 2)
         .checked()?;
     let mut other = lw(2, chain.height)?;
     let s2 = to_json(
@@ -1727,56 +1616,39 @@ fn blocks_must_extend_the_tip_and_ttl_is_enforced() -> TestResult {
     Ok(())
 }
 
-/// The opaque state V travels in the same frames as the wallet facts: its
-/// per-block changes survive a restart, are dropped by a rollback together
-/// with the blocks, and are replaced by a snapshot at a checkpoint.
+/// An old journal may hold opaque chain data in the frames of its blocks. It
+/// is read, carried through a checkpoint, and dropped by a rollback together
+/// with its block. New blocks bring none.
 #[test]
-fn v_changes_share_the_frames_of_the_blocks() -> TestResult {
+fn old_chain_data_in_a_block_frame_is_still_read() -> TestResult {
+    use fly_paycore_store::Store;
+    use fly_paycore_wallet::KIND_EVENT;
     net();
     let sim = Sim::new();
     let mut core = create(&sim, 1)?;
-    for h in 1..=5u64 {
-        let a = Advance {
-            height: h,
-            hash: [u8::try_from(h).checked()?; 32],
-            v_delta: vec![u8::try_from(h).checked()?; 3],
-            ..Advance::default()
-        };
-        core.chain_advance(&a).checked()?;
+    for h in 1..=3u8 {
+        core.chain_advance(&Advance { height: u64::from(h), hash: [h; 32], ..Advance::default() }).checked()?;
     }
-    let deltas = |c: &C| {
-        c.v_state()
-            .1
-            .iter()
-            .map(|(h, d)| (*h, d.to_vec()))
-            .collect::<Vec<_>>()
+    drop(core);
+    let mut disk = Store::open(sim.dir(), sim.guard(), &root(), id()).checked()?;
+    let block = serde_json::json!({"Advance": {"height": 4, "hash": vec![4u8; 32], "found": [], "spent": [], "kernels": [], "v_delta": [9, 9]}});
+    disk.store.commit_sealed(KIND_EVENT, &serde_json::to_vec(&block).checked()?).checked()?;
+    drop(disk);
+    let deltas = |c: &C| -> TestResult<serde_json::Value> {
+        Ok(serde_json::from_slice::<serde_json::Value>(&c.state_bytes().checked()?).checked()?["v_deltas"].clone())
     };
-    assert_eq!(deltas(&core).len(), 5);
-    core.chain_rollback(3).checked()?;
-    assert_eq!(
-        deltas(&core),
-        vec![(1, vec![1; 3]), (2, vec![2; 3]), (3, vec![3; 3])]
-    );
+    let (mut core, report) = open(&sim, 1)?;
+    assert!(!report.recovered);
+    assert_eq!(core.tip_height(), Some(4));
+    assert_eq!(deltas(&core)?, serde_json::json!([[4, [9, 9]]]));
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
-    assert_eq!(deltas(&core).len(), 3);
-    assert!(core.v_state().0.is_none());
-    core.checkpoint(Some(b"V at 3".to_vec())).checked()?;
-    let a = Advance {
-        height: 4,
-        hash: [44; 32],
-        v_delta: vec![9],
-        ..Advance::default()
-    };
-    core.chain_advance(&a).checked()?;
-    drop(core);
-    let (mut core, _) = open(&sim, 1)?;
-    assert_eq!(core.v_state().0, Some((3, &b"V at 3"[..])));
-    assert_eq!(deltas(&core), vec![(4, vec![9])]);
-    // a rollback below the snapshot of V needs the previous snapshot: refused here
-    assert!(matches!(core.chain_rollback(2), Err(CoreError::Refused(_))));
+    assert_eq!(deltas(&core)?, serde_json::json!([[4, [9, 9]]]));
     core.chain_rollback(3).checked()?;
-    assert!(deltas(&core).is_empty());
+    assert_eq!(deltas(&core)?, serde_json::json!([]));
+    core.chain_advance(&Advance { height: 4, hash: [44; 32], ..Advance::default() }).checked()?;
+    assert_eq!(deltas(&core)?, serde_json::json!([]));
     Ok(())
 }
 
@@ -1877,7 +1749,7 @@ fn broadcast_outcomes_are_recorded_and_never_resign() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     assert!(matches!(
         core.send_broadcast_result(&p.op, Broadcast::Unknown),
         Err(CoreError::Refused(_))
@@ -2154,190 +2026,66 @@ fn lw_s2(other: &mut Lw, s1: &[u8]) -> TestResult<Vec<u8>> {
     to_json(&foreign::receive_tx(&mut other.w, None, &from_json(s1)?, None, false).checked()?)
 }
 
-/// Late lock: S1 reserves nothing; inputs, change and the change path are
-/// chosen at finalize and are durable before the signature.
+/// An old journal may hold a payment that reserved nothing when it was made
+/// (late lock). It is read, is never signed, and the owner can give it up.
 #[test]
-fn late_lock_reserves_only_when_arming() -> TestResult {
-    let Setup {
-        sim,
-        mut chain,
-        mut core,
-    } = funded(1, &[5 * GRIN, 3 * GRIN])?;
-    let late = core.send_prepare_late(2 * GRIN, 0, None).checked()?;
-    let bal = core.balance();
-    assert_eq!((bal.spendable, bal.reserved), (8 * GRIN, 0));
-    assert_eq!(
-        core.branches().peek().map(|p| p.1),
-        Some(0),
-        "no path issued yet"
-    );
-    let s1 = from_json(&late.s1)?;
-    assert!(s1.tx.as_ref().map(|t| t.inputs().len()).unwrap_or(0) == 0);
-    let mut other = lw(2, chain.height)?;
-    let s2 = lw_s2(&mut other, &late.s1)?;
-
-    // an ordinary send in between takes the larger output
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
-    let mut third = lw(3, chain.height)?;
-    let fin1 = core
-        .send_finalize(&p.op, &lw_s2(&mut third, &p.s1)?)
-        .checked()?;
-
-    let fin2 = core.send_finalize(&late.op, &s2).checked()?;
-    assert_eq!(core.signatures_made(), 2);
-    assert_eq!(core.send_status(&late.op), Some(SendStatus::Finalized));
-    // the same reply again: stored result, no new signature, also after reopening
-    assert_eq!(core.send_finalize(&late.op, &s2).checked()?.tx, fin2.tx);
+fn an_old_late_locked_payment_is_read_and_never_signed() -> TestResult {
+    use fly_paycore_store::Store;
+    use fly_paycore_wallet::KIND_EVENT;
+    use serde_json::json;
+    let Setup { sim: template, mut core, chain } = funded(1, &[5 * GRIN])?;
+    let payment = core.send_prepare(GRIN, 0).checked()?;
+    let s2 = lw_s2(&mut lw(2, chain.height)?, &payment.s1)?;
     drop(core);
-    let (mut core, _) = open(&sim, 1)?;
-    assert_eq!(core.send_finalize(&late.op, &s2).checked()?.tx, fin2.tx);
-    assert_eq!(core.signatures_made(), 0);
+    let mut late = journal_event(&template, "Prepared")?.checked()?;
+    late["late"] = json!(true);
+    late["inputs"] = json!([]);
+    late["change"] = json!(null);
+    late["branch"] = json!(0);
+    late["index"] = json!(0);
 
-    chain.mine(&mut [&mut core], &fin1.tx)?;
-    chain.mine(&mut [&mut core], &fin2.tx)?;
-    assert_eq!(core.send_status(&late.op), Some(SendStatus::Confirmed));
-    let bal = core.balance();
-    assert_eq!(bal.reserved, 0);
-    let fees = 8 * GRIN - 3 * GRIN - bal.spendable;
-    assert!(fees > 0 && fees < GRIN / 5, "fees {fees}");
-    // the late change sits on the standard key drawn for the arming frame
-    let mut change = vec![];
-    for output in chain::parse(&fin2.tx)?.outputs() {
-        if let Some(found) = fly_paycore_keys::scan::rewind(&kc(1)?, output.commitment(), output.proof).checked()? {
-            change.push(found.path.checked()?);
-        }
-    }
-    assert!(matches!(change.as_slice(), [path] if path.is_drawn()), "{change:?}");
+    let Setup { sim, core, .. } = funded(1, &[5 * GRIN])?;
+    drop(core);
+    let mut disk = Store::open(sim.dir(), sim.guard(), &root(), id()).checked()?;
+    disk.store.commit_sealed(KIND_EVENT, &serde_json::to_vec(&json!({"Prepared": late})).checked()?).checked()?;
+    drop(disk);
+    let (mut core, report) = open(&sim, 1)?;
+    assert!(!report.recovered);
+    assert_eq!(core.send_status(&payment.op), Some(SendStatus::Prepared));
+    assert!(core.send_session_expired(&payment.op));
+    assert_eq!(core.balance().reserved, 0);
+    assert!(matches!(core.send_finalize(&payment.op, &s2), Err(CoreError::Refused(_))));
+    assert_eq!(core.signatures_made(), 0);
+    core.send_release_locked(&payment.op).checked()?;
+    assert_eq!(core.balance().spendable, 5 * GRIN);
     Ok(())
 }
 
-/// Late lock when the money is gone or the fee fixed in S1 no longer pays:
-/// refused before anything is armed or signed, and the operation can be
-/// cancelled.
+/// The owner's agreement to the direct way that an old journal holds for one
+/// signed payment is read and shown, also after a checkpoint.
 #[test]
-fn late_lock_refuses_without_signing() -> TestResult {
-    // the funds were spent meanwhile
-    let Setup {
-        sim: _sim,
-        chain,
-        mut core,
-    } = funded(1, &[5 * GRIN])?;
-    let late = core.send_prepare_late(2 * GRIN, 0, None).checked()?;
-    let mut other = lw(2, chain.height)?;
-    let s2 = lw_s2(&mut other, &late.s1)?;
-    let p = core.send_prepare(4 * GRIN, 0, None, false).checked()?;
-    assert_eq!(
-        core.send_finalize(&late.op, &s2).checked_error()?,
-        CoreError::InsufficientFunds
-    );
-    assert_eq!(core.send_status(&late.op), Some(SendStatus::Prepared));
-    assert_eq!(core.signatures_made(), 0);
-    // a second, different reply is still acceptable later: nothing was chosen
-    core.send_cancel(&p.op).checked()?;
-    core.send_finalize(&late.op, &s2).checked()?;
-    assert_eq!(core.signatures_made(), 1);
-
-    // the fee was fixed for one input; later only many small outputs remain
-    let Setup {
-        sim: _sim2,
-        mut chain,
-        mut core,
-    } = funded(4, &[5 * GRIN])?;
-    let late = core.send_prepare_late(2 * GRIN, 0, None).checked()?;
-    let mut other = lw(2, chain.height)?;
-    let s2 = lw_s2(&mut other, &late.s1)?;
-    chain.fund(&mut [&mut core], 4, &[GRIN, GRIN, GRIN, GRIN])?;
-    let p = core.send_prepare(4 * GRIN, 0, None, false).checked()?;
-    let mut third = lw(3, chain.height)?;
-    core.send_finalize(&p.op, &lw_s2(&mut third, &p.s1)?)
-        .checked()?;
-    let signs = core.signatures_made();
-    assert!(matches!(
-        core.send_finalize(&late.op, &s2),
-        Err(CoreError::Refused(_))
-    ));
-    assert_eq!(core.signatures_made(), signs);
-    assert_eq!(core.send_status(&late.op), Some(SendStatus::Prepared));
-    assert_eq!(core.balance().reserved, 5 * GRIN);
-    core.send_cancel(&late.op).checked()?;
-    assert!(matches!(
-        core.send_finalize(&late.op, &s2),
-        Err(CoreError::Refused(_))
-    ));
-    Ok(())
-}
-
-/// Late lock under power loss: either nothing was chosen (no reserve, the
-/// reply can be finalized again) or the arming frame survived (reserve and
-/// path are there, the outcome is unknown or stored). Never two signatures.
-#[test]
-fn crash_at_every_operation_of_late_finalize() -> TestResult {
-    net();
-    let mut outcomes = std::collections::BTreeMap::new();
-    for probe in 0..12u64 {
-        for after in [false, true] {
-            for data in [DataLoss::LoseAll, DataLoss::KeepAll, DataLoss::Torn(40)] {
-                let Setup {
-                    sim,
-                    chain,
-                    mut core,
-                } = funded(1, &[5 * GRIN])?;
-                let p = core.send_prepare_late(GRIN, 0, None).checked()?;
-                let mut other = lw(2, chain.height)?;
-                let s2 = lw_s2(&mut other, &p.s1)?;
-                let n = sim.ops() + probe;
-                sim.set_fault(Some(if after {
-                    Fault::CrashAfter(n)
-                } else {
-                    Fault::CrashBefore(n)
-                }));
-                let first = core.send_finalize(&p.op, &s2);
-                let signs_before = core.signatures_made();
-                let crashed = sim.crashed();
-                drop(core);
-                if !crashed {
-                    assert!(first.is_ok());
-                    continue;
-                }
-                assert!(first.is_err());
-                sim.reboot(Reboot {
-                    data,
-                    keep_dir_changes: true,
-                });
-                let (mut core, report) = open(&sim, 1)?;
-                assert!(!report.recovered, "probe {probe}: {:?}", report.guard);
-                let status = core.send_status(&p.op).checked()?;
-                let bal = core.balance();
-                let second = core.send_finalize(&p.op, &s2);
-                assert!(signs_before + core.signatures_made() <= 1);
-                match status {
-                    SendStatus::Prepared => {
-                        assert_eq!(signs_before, 0);
-                        assert_eq!(bal.reserved, 0, "no reserve without the arming frame");
-                        assert!(core.send_session_expired(&p.op));
-                        assert!(matches!(second, Err(CoreError::Refused(_))));
-                        assert_eq!(core.signatures_made(), 0);
-                    }
-                    SendStatus::Unknown => {
-                        assert_eq!(second.checked_error()?, CoreError::UnknownOutcome);
-                        assert_eq!(core.signatures_made(), 0);
-                        assert_eq!(bal.reserved, 5 * GRIN, "reserve must stay");
-                        // the change path was issued with the arming frame
-                        assert_eq!(core.branches().peek().map(|p| p.1), Some(1));
-                    }
-                    SendStatus::Finalized => {
-                        second.checked()?;
-                        assert_eq!(core.signatures_made(), 0);
-                        assert_eq!(bal.reserved, 5 * GRIN);
-                    }
-                    other => return Err(TestFailure::new(format_args!("unexpected status {other:?}"))),
-                }
-                *outcomes.entry(format!("{status:?}")).or_insert(0u32) += 1;
-            }
-        }
-    }
-    println!("late finalize crash matrix: {outcomes:?}");
-    assert_eq!(outcomes.len(), 3, "{outcomes:?}");
+fn an_old_agreement_to_the_direct_way_is_still_read() -> TestResult {
+    use fly_paycore_store::Store;
+    use fly_paycore_wallet::KIND_EVENT;
+    let Setup { sim, mut core, chain } = funded(1, &[5 * GRIN, 3 * GRIN])?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
+    core.send_finalize(&p.op, &lw_s2(&mut lw(2, chain.height)?, &p.s1)?).checked()?;
+    let other = core.send_prepare(GRIN, 0).checked()?;
+    assert!(!core.send_direct(&p.op));
+    drop(core);
+    let mut disk = Store::open(sim.dir(), sim.guard(), &root(), id()).checked()?;
+    let event = serde_json::json!({"Direct": {"op": p.op}});
+    disk.store.commit_sealed(KIND_EVENT, &serde_json::to_vec(&event).checked()?).checked()?;
+    drop(disk);
+    let (mut core, report) = open(&sim, 1)?;
+    assert!(!report.recovered);
+    assert!(core.send_direct(&p.op));
+    core.checkpoint().checked()?;
+    drop(core);
+    let (core, _) = open(&sim, 1)?;
+    assert_eq!((core.send_direct(&p.op), core.send_direct(&other.op)), (true, false), "for that payment alone");
+    assert_eq!(core.send_status(&p.op), Some(SendStatus::Finalized));
+    assert_eq!(core.pending_transactions().len(), 1);
     Ok(())
 }
 
@@ -2363,7 +2111,7 @@ fn observations_follow_reorg_crash_and_restart() -> TestResult {
         mut chain,
         mut core,
     } = funded(1, &[2 * GRIN, 2 * GRIN, 5 * GRIN])?;
-    let p = core.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(6 * GRIN, 0).checked()?;
     no_binary(&core.observe_send(&p.op).checked()?)?;
     let mut other = lw(2, chain.height)?;
     let fin = core
@@ -2546,7 +2294,7 @@ fn damaged_slates_never_panic_or_leave_traces() -> TestResult {
     let mut other = lw(2, chain.height)?;
     let mut stuck = 0u32;
     for round in 0..200 {
-        let p = match core.send_prepare(GRIN / 100, 0, None, false) {
+        let p = match core.send_prepare(GRIN / 100, 0) {
             Ok(p) => p,
             Err(CoreError::InsufficientFunds) if round > 50 => break,
             Err(e) => return Err(TestFailure::new(format_args!("round {round}: {e:?} {:?}", core.balance()))),
@@ -2681,7 +2429,7 @@ fn counterparty_half_is_checked_before_arming() -> TestResult {
         chain,
         mut core,
     } = funded(1, &[5 * GRIN])?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let mut other = lw(2, chain.height)?;
     let good = lw_s2(&mut other, &p.s1)?;
     let edit = |f: &dyn Fn(&mut serde_json::Value) -> TestResult| -> TestResult<Vec<u8>> {
@@ -2792,10 +2540,9 @@ fn prepare_delivery(
     core: &mut C,
     seal: &mut Sealing,
     amount: u64,
-    late: bool,
 ) -> TestResult<Result<fly_paycore_wallet::Prepared, CoreError>> {
     ready(core)?;
-    Ok(core.send_prepare_delivery(amount, 0, None, late, CONTACT, &mut |s1| seal.seal(s1)))
+    Ok(core.send_prepare_delivery(amount, 0, None, CONTACT, &mut |s1| seal.seal(s1)))
 }
 
 /// The envelope becomes durable in the same frame as the operation and its
@@ -2826,7 +2573,7 @@ fn envelope_operation_and_reserve_share_one_frame() -> TestResult {
                 } else {
                     Fault::CrashBefore(n)
                 }));
-                let first = prepare_delivery(&mut core, &mut seal, GRIN, false)?;
+                let first = prepare_delivery(&mut core, &mut seal, GRIN)?;
                 // what the transport could have read before the machine died
                 let published = first
                     .as_ref()
@@ -2913,17 +2660,17 @@ fn unusable_envelopes_leave_no_trace() -> TestResult {
         }),
     ];
     for mut f in bad {
-        let r = core.send_prepare_delivery(GRIN, 0, None, false, CONTACT, &mut *f);
+        let r = core.send_prepare_delivery(GRIN, 0, None, CONTACT, &mut *f);
         assert!(matches!(r, Err(CoreError::Refused(_))), "{r:?}");
         assert_eq!(sim.ops(), ops, "a refused prepare wrote something");
         assert_eq!(core.balance().reserved, 0);
         assert!(core.sends().is_empty());
     }
     let mut seal = Sealing::new(1);
-    let first = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+    let first = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
     let reserved = core.balance().reserved;
     let ops = sim.ops();
-    let again = prepare_delivery(&mut core, &mut seal, GRIN, false)?;
+    let again = prepare_delivery(&mut core, &mut seal, GRIN)?;
     assert_eq!(again.checked_error()?, CoreError::Conflict);
     assert_eq!(sim.ops(), ops);
     assert_eq!(core.balance().reserved, reserved);
@@ -2942,7 +2689,7 @@ fn delivery_notes_touch_neither_money_nor_signing() -> TestResult {
         mut core,
     } = funded(1, &[5 * GRIN, 3 * GRIN, 2 * GRIN])?;
     let mut seal = Sealing::new(1);
-    let p = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+    let p = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
     let before = core.balance();
     let env = core.delivery_envelope(&p.op).checked()?;
 
@@ -2991,7 +2738,7 @@ fn delivery_notes_touch_neither_money_nor_signing() -> TestResult {
 
     // cancelled: nothing more is published
     let mut seal2 = Sealing::new(2);
-    let c = prepare_delivery(&mut core, &mut seal2, GRIN, false)?.checked()?;
+    let c = prepare_delivery(&mut core, &mut seal2, GRIN)?.checked()?;
     assert!(core.delivery_envelope(&c.op).is_some());
     core.send_cancel(&c.op).checked()?;
     assert!(core.delivery_envelope(&c.op).is_none());
@@ -2999,7 +2746,7 @@ fn delivery_notes_touch_neither_money_nor_signing() -> TestResult {
 
     // answered: nothing more is published
     let mut seal3 = Sealing::new(3);
-    let a = prepare_delivery(&mut core, &mut seal3, GRIN, false)?.checked()?;
+    let a = prepare_delivery(&mut core, &mut seal3, GRIN)?.checked()?;
     let mut other = lw(3, chain.height)?;
     core.send_finalize(&a.op, &lw_s2(&mut other, &a.s1)?).checked()?;
     assert!(core.delivery_envelope(&a.op).is_none());
@@ -3009,7 +2756,7 @@ fn delivery_notes_touch_neither_money_nor_signing() -> TestResult {
     let mut seal4 = Sealing::new(4);
     let ttl = chain.height + 2;
     let t = core
-        .send_prepare_delivery(GRIN / 2, ttl, None, false, CONTACT, &mut |s| seal4.seal(s))
+        .send_prepare_delivery(GRIN / 2, ttl, None, CONTACT, &mut |s| seal4.seal(s))
         .checked()?;
     chain.empty(&mut [&mut core], 1)?;
     assert!(core.delivery_envelope(&t.op).is_some());
@@ -3018,7 +2765,7 @@ fn delivery_notes_touch_neither_money_nor_signing() -> TestResult {
 
     // an operation prepared by hand has no delivery to note
     core.send_cancel(&t.op).checked()?;
-    let m = core.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    let m = core.send_prepare(GRIN / 2, 0).checked()?;
     assert_eq!(core.delivery_status(&m.op), None);
     assert!(matches!(
         core.delivery_note(&m.op, DeliveryNote::RelayAccepted),
@@ -3041,7 +2788,7 @@ fn reply_is_matched_by_slate_and_contact() -> TestResult {
         mut core,
     } = funded(1, &[5 * GRIN, 3 * GRIN, 2 * GRIN])?;
     let mut seal = Sealing::new(1);
-    let p = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+    let p = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
     let mut other = lw(2, chain.height)?;
     let s2 = lw_s2(&mut other, &p.s1)?;
     let ops = sim.ops();
@@ -3081,7 +2828,7 @@ fn reply_is_matched_by_slate_and_contact() -> TestResult {
 
     // a cancelled operation accepts no reply
     let mut seal2 = Sealing::new(2);
-    let c = prepare_delivery(&mut core, &mut seal2, GRIN, false)?.checked()?;
+    let c = prepare_delivery(&mut core, &mut seal2, GRIN)?.checked()?;
     let mut third = lw(6, chain.height)?;
     let s2c = lw_s2(&mut third, &c.s1)?;
     core.send_cancel(&c.op).checked()?;
@@ -3091,7 +2838,7 @@ fn reply_is_matched_by_slate_and_contact() -> TestResult {
     ));
 
     // A mailbox cannot claim a manual S1. Explicit review/import still works.
-    let m = core.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    let m = core.send_prepare(GRIN / 2, 0).checked()?;
     let mut fourth = lw(7, chain.height)?;
     let s2m = lw_s2(&mut fourth, &m.s1)?;
     assert!(matches!(core.send_find_for_reply(&s2m, &[0x55; 32]), Err(CoreError::Refused(_))));
@@ -3106,54 +2853,53 @@ fn reply_is_matched_by_slate_and_contact() -> TestResult {
 /// and that tip is written into the arming frame.
 #[test]
 fn signing_is_bound_to_the_selected_tip() -> TestResult {
-    for late in [false, true] {
-        let Setup {
-            sim,
-            mut chain,
-            mut core,
-        } = funded(1, &[5 * GRIN, 3 * GRIN])?;
-        let mut seal = Sealing::new(1);
-        let p = prepare_delivery(&mut core, &mut seal, GRIN, late)?.checked()?;
-        let mut other = lw(2, chain.height)?;
-        let s2 = lw_s2(&mut other, &p.s1)?;
-        let tip = |c: &Chain| {
-            let h = fixture_hash(c.height);
-            (c.height, h)
-        };
-        let good = tip(&chain);
-        let ops = sim.ops();
-        let reserved = core.balance().reserved;
-        // a tip the wallet has not reached, one it has left, and a fork at its height
-        let mut fork = good;
-        fork.1[7] ^= 1;
-        for sel in [(good.0 + 1, good.1), (good.0 - 1, good.1), fork] {
-            assert!(matches!(
-                core.send_finalize_if_current(&p.op, &s2, Some(sel), || true),
-                Err(CoreError::Refused(_))
-            ));
-        }
-        assert_eq!(sim.ops(), ops, "a refused signing wrote something");
-        assert_eq!(core.signatures_made(), 0);
-        assert_eq!(core.send_status(&p.op), Some(SendStatus::Prepared));
-        assert_eq!(core.balance().reserved, reserved);
-        assert_eq!(core.armed_at(&p.op), None);
-
-        let fin = core.send_finalize_if_current(&p.op, &s2, Some(good), || true).checked()?;
-        assert_eq!(core.signatures_made(), 1);
-        assert_eq!(core.armed_at(&p.op), Some((good.0, good.1.to_vec())));
-
-        // the record survives a restart; a repeat returns the stored result
-        // without signing even though the chain has moved on
-        chain.empty(&mut [&mut core], 2)?;
-        drop(core);
-        let (mut core, _) = open(&sim, 1)?;
-        assert_eq!(core.armed_at(&p.op), Some((good.0, good.1.to_vec())));
-        let again = core.send_finalize_if_current(&p.op, &s2, Some(good), || true).checked()?;
-        assert_eq!(again.tx, fin.tx);
-        assert_eq!(core.signatures_made(), 0);
-        chain.mine(&mut [&mut core], &fin.tx)?;
-        assert_eq!(core.send_status(&p.op), Some(SendStatus::Confirmed));
+    let Setup {
+        sim,
+        mut chain,
+        mut core,
+    } = funded(1, &[5 * GRIN, 3 * GRIN])?;
+    let mut seal = Sealing::new(1);
+    let p = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
+    let mut other = lw(2, chain.height)?;
+    let s2 = lw_s2(&mut other, &p.s1)?;
+    let tip = |c: &Chain| {
+        let h = fixture_hash(c.height);
+        (c.height, h)
+    };
+    let good = tip(&chain);
+    core.send_hold_reply(&p.op, &s2).checked()?;
+    let ops = sim.ops();
+    let reserved = core.balance().reserved;
+    // a tip the wallet has not reached, one it has left, and a fork at its height
+    let mut fork = good;
+    fork.1[7] ^= 1;
+    for sel in [(good.0 + 1, good.1), (good.0 - 1, good.1), fork] {
+        assert!(matches!(
+            core.send_finalize_held_if_current(&p.op, Some(sel), || true),
+            Err(CoreError::Refused(_))
+        ));
     }
+    assert_eq!(sim.ops(), ops, "a refused signing wrote something");
+    assert_eq!(core.signatures_made(), 0);
+    assert_eq!(core.send_status(&p.op), Some(SendStatus::Prepared));
+    assert_eq!(core.balance().reserved, reserved);
+    assert_eq!(core.armed_at(&p.op), None);
+
+    let fin = core.send_finalize_held_if_current(&p.op, Some(good), || true).checked()?;
+    assert_eq!(core.signatures_made(), 1);
+    assert_eq!(core.armed_at(&p.op), Some((good.0, good.1.to_vec())));
+
+    // the record survives a restart; a repeat returns the stored result
+    // without signing even though the chain has moved on
+    chain.empty(&mut [&mut core], 2)?;
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert_eq!(core.armed_at(&p.op), Some((good.0, good.1.to_vec())));
+    let again = core.send_finalize_held_if_current(&p.op, Some(good), || true).checked()?;
+    assert_eq!(again.tx, fin.tx);
+    assert_eq!(core.signatures_made(), 0);
+    chain.mine(&mut [&mut core], &fin.tx)?;
+    assert_eq!(core.send_status(&p.op), Some(SendStatus::Confirmed));
     Ok(())
 }
 
@@ -3161,35 +2907,40 @@ fn signing_is_bound_to_the_selected_tip() -> TestResult {
 /// by another transaction.
 #[test]
 fn spent_input_blocks_arming() -> TestResult {
-    let Setup {
-        sim,
-        mut chain,
-        mut core,
-    } = funded(1, &[5 * GRIN])?;
-    let funds = core.unspent();
-    let mut seal = Sealing::new(1);
-    let p = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
-    let mut other = lw(2, chain.height)?;
-    let s2 = lw_s2(&mut other, &p.s1)?;
-    let mut a = Advance {
-        inputs: vec![Commitment((*funds.get(0).checked()?).0)],
-        ..Advance::default()
-    };
-    chain.block(&mut a)?;
-    core.chain_advance(&a).checked()?;
-    assert_eq!(core.send_status(&p.op), Some(SendStatus::Contested));
-    assert!(core.delivery_envelope(&p.op).is_none());
-    let ops = sim.ops();
-    let h = fixture_hash(chain.height);
-    for r in [
-        core.send_finalize(&p.op, &s2),
-        core.send_finalize_if_current(&p.op, &s2, Some((chain.height, h)), || true),
-    ] {
+    for held in [false, true] {
+        let Setup {
+            sim,
+            mut chain,
+            mut core,
+        } = funded(1, &[5 * GRIN])?;
+        let funds = core.unspent();
+        let mut seal = Sealing::new(1);
+        let p = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
+        let mut other = lw(2, chain.height)?;
+        let s2 = lw_s2(&mut other, &p.s1)?;
+        if held {
+            core.send_hold_reply(&p.op, &s2).checked()?;
+        }
+        let mut a = Advance {
+            inputs: vec![Commitment((*funds.get(0).checked()?).0)],
+            ..Advance::default()
+        };
+        chain.block(&mut a)?;
+        core.chain_advance(&a).checked()?;
+        assert_eq!(core.send_status(&p.op), Some(SendStatus::Contested));
+        assert!(core.delivery_envelope(&p.op).is_none());
+        let ops = sim.ops();
+        let h = fixture_hash(chain.height);
+        let r = if held {
+            core.send_finalize_held_if_current(&p.op, Some((chain.height, h)), || true)
+        } else {
+            core.send_finalize(&p.op, &s2)
+        };
         assert!(matches!(r, Err(CoreError::Refused(_))), "{r:?}");
+        assert_eq!(sim.ops(), ops);
+        assert_eq!(core.signatures_made(), 0);
+        assert_eq!(core.armed_at(&p.op), None);
     }
-    assert_eq!(sim.ops(), ops);
-    assert_eq!(core.signatures_made(), 0);
-    assert_eq!(core.armed_at(&p.op), None);
     Ok(())
 }
 
@@ -3207,9 +2958,9 @@ fn held_reply_waits_for_the_decision() -> TestResult {
         (c.height, h)
     };
     let mut seal = Sealing::new(1);
-    let a = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+    let a = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
     let mut seal = Sealing::new(2);
-    let b = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+    let b = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
     assert_eq!(core.delivery_contacts(), vec![CONTACT]);
     let mut other = lw(2, chain.height)?;
     let s2a = lw_s2(&mut other, &a.s1)?;
@@ -3285,7 +3036,7 @@ fn held_reply_waits_for_the_decision() -> TestResult {
     let mut seal = Sealing::new(3);
     let ttl = chain.height + 1;
     let t = core
-        .send_prepare_delivery(GRIN / 2, ttl, None, false, CONTACT, &mut |s| seal.seal(s))
+        .send_prepare_delivery(GRIN / 2, ttl, None, CONTACT, &mut |s| seal.seal(s))
         .checked()?;
     let s2t = lw_s2(&mut lw(4, chain.height)?, &t.s1)?;
     chain.empty(&mut [&mut core], 1)?;
@@ -3297,7 +3048,7 @@ fn held_reply_waits_for_the_decision() -> TestResult {
     let funds = core.unspent();
     let mut seal = Sealing::new(4);
     let half = core.balance().spendable / 2;
-    let c = prepare_delivery(&mut core, &mut seal, half, false)?.checked()?;
+    let c = prepare_delivery(&mut core, &mut seal, half)?.checked()?;
     let s2c = lw_s2(&mut lw(5, chain.height)?, &c.s1)?;
     let mut adv = Advance {
         inputs: funds.iter().map(|f| Commitment(f.0)).collect(),
@@ -3339,20 +3090,18 @@ fn wait_before_signing(core: &mut C, op: &OpId, s2: &[u8]) -> TestResult {
     Ok(())
 }
 
-fn interrupted_send_case(late: bool, resume: bool) -> TestResult {
+fn interrupted_send_case(resume: bool) -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
     let mut receiver = funded(2, &[GRIN])?.core;
-    let send = if late {
-        core.send_prepare_late(GRIN, 0, None)
-    } else {
-        core.send_prepare(GRIN, 0, None, false)
-    }.checked()?;
+    let send = core.send_prepare(GRIN, 0).checked()?;
     let s2 = receiver.receive_draft(&send.s1, None).checked()?;
     if resume {
         wait_before_signing(&mut core, &send.op, &s2)?;
+    } else {
+        core.send_hold_reply(&send.op, &s2).checked()?;
     }
     // Sim counts append, sync and guard for each sealed frame. Lose Final
-    // after signing, with Armed/ArmedLate already durable on every path.
+    // after signing, with Armed already durable on every path.
     sim.set_fault(Some(Fault::CrashBefore(sim.ops() + if resume { 0 } else { 3 })));
     let first = if resume {
         core.send_finalize_held_if_current(&send.op, core.tip(), || true)
@@ -3385,7 +3134,7 @@ fn interrupted_send_case(late: bool, resume: bool) -> TestResult {
     assert!(core.send_close_interrupted(&send.op).is_err());
     assert!(core.send_finalize(&send.op, &s2).is_err());
     assert_eq!(core.signatures_made(), 0);
-    let next = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let next = core.send_prepare(GRIN, 0).checked()?;
     assert_ne!(send.op, next.op);
     assert_fresh_exchange(&send.s1, &next.s1)?;
     let reply = receiver.receive_draft(&next.s1, None).checked()?;
@@ -3397,17 +3146,12 @@ fn interrupted_send_case(late: bool, resume: bool) -> TestResult {
 
 #[test]
 fn interrupted_signing_normal_send() -> TestResult {
-    interrupted_send_case(false, false)
-}
-
-#[test]
-fn interrupted_signing_late_lock() -> TestResult {
-    interrupted_send_case(true, false)
+    interrupted_send_case(false)
 }
 
 #[test]
 fn interrupted_signing_resumed_after_chain_change() -> TestResult {
-    interrupted_send_case(true, true)
+    interrupted_send_case(true)
 }
 
 #[test]
@@ -3430,7 +3174,7 @@ fn interrupted_signing_invoice_issuer_can_close_and_issue_again() -> TestResult 
     assert!(core.pending_invoice_transactions().is_empty());
     assert!(core.invoice_can_close_interrupted(&id));
     assert!(core.draft_abandon(&id).is_err());
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert!(core.invoice_can_close_interrupted(&id));
@@ -3457,8 +3201,9 @@ fn interrupted_signing_invoice_issuer_can_close_and_issue_again() -> TestResult 
 fn interrupted_signing_failed_guard_after_final_recovers_the_result() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
     let mut other = funded(2, &[5 * GRIN])?.core;
-    let send = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let send = core.send_prepare(GRIN, 0).checked()?;
     let s2 = other.receive_draft(&send.s1, None).checked()?;
+    core.send_hold_reply(&send.op, &s2).checked()?;
     sim.set_fault(Some(Fault::Fail(sim.ops() + 5)));
     assert!(core.send_finalize(&send.op, &s2).is_err());
     assert!(core.send_result(&send.op).is_none());
@@ -3491,7 +3236,7 @@ fn interrupted_signing_failed_guard_after_final_recovers_the_result() -> TestRes
 #[test]
 fn interrupted_signing_rollback_of_an_arm_is_not_a_crash() -> TestResult {
     let Setup { sim, mut core, mut chain } = funded(1, &[5 * GRIN])?;
-    let send = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let send = core.send_prepare(GRIN, 0).checked()?;
     let s2 = funded(2, &[GRIN])?.core.receive_draft(&send.s1, None).checked()?;
     wait_before_signing(&mut core, &send.op, &s2)?;
     let image = sim.disk_image();
@@ -3504,13 +3249,12 @@ fn interrupted_signing_rollback_of_an_arm_is_not_a_crash() -> TestResult {
     assert_eq!(report.guard, GuardCheck::RolledBack);
     assert!(core.send_close_interrupted(&send.op).is_err());
     assert!(core.send_can_return_interrupted(&send.op));
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert!(core.send_close_interrupted(&send.op).is_err());
     assert!(core.send_can_return_interrupted(&send.op));
     assert!(core.send_release_locked(&send.op).is_err());
-    assert!(core.send_prepare(GRIN, 0, Some(send.op), false).is_err());
     let (inputs, amount, fee) = core.invoice_return_plan(&send.op).checked()?;
     assert_eq!(inputs.len(), 1);
     assert_eq!(amount + fee, 5 * GRIN);
@@ -3556,7 +3300,7 @@ fn interrupted_signing_rollback_of_an_arm_is_not_a_crash() -> TestResult {
 #[test]
 fn interrupted_signing_failed_close_keeps_reserve_and_cannot_sign_again() -> TestResult {
     let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
-    let send = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let send = core.send_prepare(GRIN, 0).checked()?;
     let s2 = funded(2, &[GRIN])?.core.receive_draft(&send.s1, None).checked()?;
     wait_before_signing(&mut core, &send.op, &s2)?;
     drop(core);
@@ -3587,10 +3331,10 @@ fn interrupted_signing_local_return_only_resumes_its_own_reply() -> TestResult {
     let mut checks = [true, false].into_iter();
     assert!(core.invoice_return_if_current(&parent, (amount, fee), tip, || checks.next() == Some(true)).is_err());
     assert!(core.incomings().iter().all(|(_, _, abandoned)| *abandoned));
-    assert!(core.send_replaced_by(&parent).is_none());
+    assert!(core.active_replacements().is_empty());
     let mut checks = [true, true, false].into_iter();
     assert!(core.invoice_return_if_current(&parent, (amount, fee), tip, || checks.next() == Some(true)).is_err());
-    let child = core.send_replaced_by(&parent).checked()?;
+    let child = *core.active_replacements().get(&parent).checked()?;
     let id = core.send_slate_id(&child).checked()?;
     assert!(core.send_waiting_for_chain(&child));
     assert!(core.prepared_s1(&child).is_err());
@@ -3598,7 +3342,6 @@ fn interrupted_signing_local_return_only_resumes_its_own_reply() -> TestResult {
     assert!(core.incoming_request(&id).is_none());
     assert!(core.incoming_reply(&id).is_none());
     assert!(core.send_hold_reply(&child, &i1).is_err());
-    assert!(core.send_finalize_if_current(&child, &i1, tip, || true).is_err());
     assert!(!core.send_can_close_interrupted(&child));
     assert!(!core.send_can_return_interrupted(&child));
     core.send_finalize_held_if_current(&child, tip, || true).checked()?;
@@ -3625,7 +3368,7 @@ fn interrupted_signing_missing_guard_does_not_clear_an_armed_invoice() -> TestRe
     assert_eq!(report.guard, GuardCheck::Missing);
     assert!(core.invoice_signature_unknown(&id));
     assert!(core.invoice_close_interrupted(&id).is_err());
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert!(core.invoice_close_interrupted(&id).is_err());
@@ -3685,10 +3428,10 @@ fn interrupted_signing_final_invoice_keeps_its_result_without_using_a_draft_slot
 
 #[test]
 fn a_chain_change_after_arming_can_resume_only_the_original_reply_in_the_live_session() -> TestResult {
-    for (late, reopen) in [(false, false), (true, false), (true, true)] {
+    for reopen in [false, true] {
         let Setup { sim, mut chain, mut core } = funded(1, &[5 * GRIN, 3 * GRIN])?;
         let mut seal = Sealing::new(1);
-        let send = prepare_delivery(&mut core, &mut seal, GRIN, late)?.checked()?;
+        let send = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
         let selected = core.tip().checked()?;
         let s2 = lw_s2(&mut lw(2, selected.0)?, &send.s1)?;
         core.send_hold_reply(&send.op, &s2).checked()?;
@@ -3784,7 +3527,7 @@ fn crash_while_holding_a_reply() -> TestResult {
                     mut core,
                 } = funded(1, &[5 * GRIN])?;
                 let mut seal = Sealing::new(1);
-                let p = prepare_delivery(&mut core, &mut seal, GRIN, false)?.checked()?;
+                let p = prepare_delivery(&mut core, &mut seal, GRIN)?.checked()?;
                 let s2 = lw_s2(&mut lw(2, chain.height)?, &p.s1)?;
                 let n = sim.ops() + probe;
                 sim.set_fault(Some(if after {
@@ -3910,7 +3653,7 @@ fn slatepack_text_carries_a_payment_both_ways() -> TestResult {
     let ops = sim.ops();
 
     // plain: our S1 out, read by Grin; Grin's S2 back, read by us
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let text = fly_paycore_wallet::slatepack_encode(&p.s1).checked()?;
     assert!(text.starts_with("BEGINSLATEPACK.") && text.trim_end().ends_with("ENDSLATEPACK."));
     assert!(text.len() < 4096, "an S1 of {} characters", text.len());
@@ -3927,7 +3670,7 @@ fn slatepack_text_carries_a_payment_both_ways() -> TestResult {
     assert_eq!(core.send_status(&p.op), Some(SendStatus::Confirmed));
 
     // encrypted for us: opened; encrypted for someone else: refused
-    let q = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let q = core.send_prepare(GRIN, 0).checked()?;
     let s2 = lw_s2(&mut lw(3, chain.height)?, &q.s1)?;
     let for_us = grin_pack(&s2, Some(ours))?;
     assert!(grin_unpack(&for_us, None)?.is_none(), "the pack is not encrypted");
@@ -3942,7 +3685,7 @@ fn slatepack_text_carries_a_payment_both_ways() -> TestResult {
     core.send_finalize(&q.op, &opened).checked()?;
 
     // encrypted by us for them: only they can read it, and it names no one else
-    let r = core.send_prepare(GRIN / 2, 0, None, false).checked()?;
+    let r = core.send_prepare(GRIN / 2, 0).checked()?;
     let sealed = fly_paycore_wallet::slatepack_encode_between(&r.s1, core.receive_address().checked()?, theirs).checked()?;
     assert!(grin_unpack(&sealed, None)?.is_none());
     assert!(matches!(
@@ -3993,7 +3736,7 @@ fn damaged_slatepack_text_never_panics() -> TestResult {
         mut core,
     } = funded(1, &[5 * GRIN])?;
     let ours = core.receive_address().checked()?;
-    let p = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = core.send_prepare(GRIN, 0).checked()?;
     let s2 = lw_s2(&mut lw(2, chain.height)?, &p.s1)?;
     let plain = grin_pack(&s2, None)?;
     let sealed = grin_pack(&s2, Some(ours))?;
@@ -4066,7 +3809,7 @@ fn chat_introduction_needs_a_separate_check_for_auto_receive() -> TestResult {
     assert!(!core.contact_allows_auto_receive(&key));
     assert!(core.contact_add_from_request(key, "Overwrite", None).is_err());
     core.contact_set(key, "Bob 2", Some(addr)).checked()?;
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert!(!core.contact_allows_auto_receive(&key));
@@ -4160,7 +3903,7 @@ fn glaux_contacts_persist_and_cannot_be_retyped() -> TestResult {
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     assert_eq!(core.contacts(), contacts);
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     assert_eq!(open(&sim, 1)?.0.contacts(), contacts);
     Ok(())
@@ -4200,7 +3943,7 @@ fn contact_link_keeps_both_transports_history_and_trust_across_restart() -> Test
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     check(&core)?;
-    core.checkpoint(None).checked()?;
+    core.checkpoint().checked()?;
     drop(core);
     let (mut core, _) = open(&sim, 1)?;
     check(&core)?;
@@ -4277,10 +4020,10 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
     core.contact_set_glaux(key, "Bob", "authenticated invite", None).checked()?;
     assert!(core.identity().is_none());
     let mut chat = Sealing::new(7);
-    let id = core.send_with_group_choice(key, "hello", 8, false, &mut |text| chat.seal(text.as_bytes())).checked()?;
+    let id = core.send_group_copy(key, "hello", 8, false, Vec::new(), &mut |text| chat.seal(text.as_bytes())).checked()?;
     assert!(core.message_received(key, [9;32], "hi", 10).checked()?);
     let mut delivery = Sealing::new(11);
-    let p = core.send_prepare_delivery(GRIN, 0, None, false, key, &mut |s| delivery.seal(s)).checked()?;
+    let p = core.send_prepare_delivery(GRIN, 0, None, key, &mut |s| delivery.seal(s)).checked()?;
     assert_eq!(core.delivery_envelope(&p.op).checked()?.event_id, [11;32]);
     drop(core);
     let (core, _) = open(&sim, 1)?;
@@ -4312,7 +4055,7 @@ fn group_choice_survives_clear_trim_restart_and_identity_change() -> TestResult 
     let first = wire("01", "", &[a, b, c]);
     let changed = wire("02", "changed", &[a, b]);
     for (peer, id, text) in [(b, 201, &first), (c, 202, &first), (b, 203, &changed)] {
-        let event = wallet.send_with_group_choice(peer, text, 1, true, &mut |s| Sealing::new(id).seal(s.as_bytes())).checked()?;
+        let event = wallet.send_group_copy(peer, text, 1, true, Vec::new(), &mut |s| Sealing::new(id).seal(s.as_bytes())).checked()?;
         let rev = wallet.conversation_revision(&peer);
         wallet.message_note(&event, true).checked()?;
         assert_ne!(wallet.conversation_revision(&peer), rev);
@@ -4331,19 +4074,19 @@ fn group_choice_survives_clear_trim_restart_and_identity_change() -> TestResult 
     drop(wallet);
     let (mut wallet, _) = open(&sim, 1)?;
     assert_eq!(wallet.group_choices(), saved);
-    wallet.checkpoint(None).checked()?;
+    wallet.checkpoint().checked()?;
     drop(wallet);
     let (mut wallet, _) = open(&sim, 1)?;
     assert_eq!(wallet.group_choices(), saved);
     let mut seal = Sealing::new(205);
-    assert!(wallet.send_with_group_choice(c, &first, 4, false, &mut |s| seal.seal(s.as_bytes())).is_err());
+    assert!(wallet.send_group_copy(c, &first, 4, false, Vec::new(), &mut |s| seal.seal(s.as_bytes())).is_err());
     assert_eq!(seal.calls, 0);
     wallet.identity_create(true).checked()?;
     assert_eq!(wallet.group_choices(), serde_json::json!({}));
     wallet.identity_import(&local, true).checked()?;
     assert_eq!(wallet.group_choices(), saved);
     let left = wire("03", "left", &[a, b]);
-    wallet.send_with_group_choice(b, &left, 5, true, &mut |s| seal.seal(s.as_bytes())).checked()?;
+    wallet.send_group_copy(b, &left, 5, true, Vec::new(), &mut |s| seal.seal(s.as_bytes())).checked()?;
     wallet.conversation_clear(b).checked()?;
     drop(wallet);
     let (wallet, _) = open(&sim, 1)?;
@@ -4420,7 +4163,7 @@ fn transport_identity_and_contacts() -> TestResult {
     // nothing travels by itself before there is an identity and a contact
     let mut seal = Sealing::new(1);
     let ops = sim.ops();
-    let r = core.send_prepare_delivery(GRIN, 0, None, false, CONTACT, &mut |s| seal.seal(s));
+    let r = core.send_prepare_delivery(GRIN, 0, None, CONTACT, &mut |s| seal.seal(s));
     assert_eq!(r.checked_error()?, CoreError::Refused("the wallet has no transport identity"));
     assert_eq!((core.identity(), core.identity_secret().is_some()), (None, false));
     assert_eq!(core.transport_store_key().map(|k| *k), None);
@@ -4432,7 +4175,7 @@ fn transport_identity_and_contacts() -> TestResult {
     assert_ne!(*secret, [0u8; 32]);
     let store_key = core.transport_store_key().checked()?;
     assert!(*store_key != *secret && *store_key != first);
-    let r = core.send_prepare_delivery(GRIN, 0, None, false, CONTACT, &mut |s| seal.seal(s));
+    let r = core.send_prepare_delivery(GRIN, 0, None, CONTACT, &mut |s| seal.seal(s));
     assert_eq!(r.checked_error()?, CoreError::Refused("the recipient is not a contact"));
     assert_eq!(core.balance().reserved, 0);
     assert_eq!(seal.calls, 0, "the transport was asked to seal for a stranger");
@@ -4519,7 +4262,7 @@ fn transport_identity_and_contacts() -> TestResult {
 
     // a delivered payment pins its contact and the identity until it is closed
     let p = core
-        .send_prepare_delivery(GRIN, 0, None, false, bob, &mut |s| seal.seal(s))
+        .send_prepare_delivery(GRIN, 0, None, bob, &mut |s| seal.seal(s))
         .checked()?;
     assert_eq!(seal.calls, 1);
     assert!(matches!(core.contact_remove(&bob), Err(CoreError::Refused(_))));
@@ -4529,7 +4272,7 @@ fn transport_identity_and_contacts() -> TestResult {
     core.send_cancel(&p.op).checked()?;
     core.contact_remove(&bob).checked()?;
     let mut seal2 = Sealing::new(2);
-    let r = core.send_prepare_delivery(GRIN, 0, None, false, bob, &mut |s| seal2.seal(s));
+    let r = core.send_prepare_delivery(GRIN, 0, None, bob, &mut |s| seal2.seal(s));
     assert_eq!(r.checked_error()?, CoreError::Refused("the recipient is not a contact"));
     core.identity_create(true).checked()?;
 
@@ -4570,7 +4313,7 @@ fn old_interrupted_invoice_returns_end_on_open_and_keep_the_signed_invoice_reser
     // Old versions recorded that same pair of frames with an invoice parent.
     let Setup { sim: template, mut core, .. } = funded(1, &[5 * GRIN])?;
     let fee = grin_core::libtx::tx_fee(1, 1, 1);
-    let payment = core.send_prepare(5 * GRIN - fee, 0, None, false).checked()?;
+    let payment = core.send_prepare(5 * GRIN - fee, 0).checked()?;
     let reply = core.receive_draft(&payment.s1, None).checked()?;
     drop(core);
     let mut prepared = journal_event(&template, "Prepared")?.checked()?;
@@ -4601,7 +4344,7 @@ fn old_interrupted_invoice_returns_end_on_open_and_keep_the_signed_invoice_reser
         assert!(core.incomings().iter().all(|(_, _, abandoned)| *abandoned));
         assert!(core.send_finalize(&payment.op, &reply).is_err());
         assert_eq!(core.invoice_pay(&i1, GRIN).checked()?, (parent, i2.clone()));
-        assert_eq!(core.send_replaced_by(&parent), None);
+        assert!(core.active_replacements().is_empty());
         assert_eq!(core.send_status(&parent), Some(SendStatus::Finalized));
         assert_eq!(core.balance().reserved, 5 * GRIN);
         assert_eq!(core.signatures_made(), 0);
@@ -4639,7 +4382,7 @@ fn an_authenticated_request_answer_still_has_to_pay_the_right_amount_and_address
         format!("{ANSWER_PREFIX}{text}:{}:{}", hex(&signer.sign(&digest).to_bytes()), hex(s1))
     };
     let original = issuer.journal_tail();
-    let no_proof = payer.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    let no_proof = payer.send_prepare(2 * GRIN, 0).checked()?;
     assert!(issuer.request_receive(&wrap(&no_proof.s1), None).is_err());
     payer.send_cancel(&no_proof.op).checked()?;
     let wrong_amount = payer.send_prepare_with_proof(GRIN, 0, issuer_key).checked()?;
@@ -4735,20 +4478,15 @@ fn invoice_payment_waits_for_wallet_search() -> TestResult {
 
 #[test]
 fn a_new_sender_signature_waits_for_wallet_search() -> TestResult {
-    for late in [false, true] {
-        let mut payer = funded(1, &[9 * GRIN])?.core;
-        let mut payee = funded(2, &[GRIN])?.core;
-        let payment = if late {
-            payer.send_prepare_late(GRIN, 0, None)
-        } else {
-            payer.send_prepare(GRIN, 0, None, false)
-        }.checked()?;
-        let s2 = payee.receive_draft(&payment.s1, None).checked()?;
-        payer.old_search_start().checked()?;
-        let before = (payer.journal_tail(), payer.balance(), payer.signatures_made());
-        assert!(matches!(payer.send_finalize(&payment.op, &s2), Err(CoreError::Refused(_))));
-        assert_eq!((payer.journal_tail(), payer.balance(), payer.signatures_made()), before);
-    }
+    let mut payer = funded(1, &[9 * GRIN])?.core;
+    let mut payee = funded(2, &[GRIN])?.core;
+    let payment = payer.send_prepare(GRIN, 0).checked()?;
+    let s2 = payee.receive_draft(&payment.s1, None).checked()?;
+    payer.send_hold_reply(&payment.op, &s2).checked()?;
+    payer.old_search_start().checked()?;
+    let before = (payer.journal_tail(), payer.balance(), payer.signatures_made());
+    assert!(matches!(payer.send_finalize(&payment.op, &s2), Err(CoreError::Refused(_))));
+    assert_eq!((payer.journal_tail(), payer.balance(), payer.signatures_made()), before);
     Ok(())
 }
 
@@ -4981,7 +4719,6 @@ fn paid_invoice_return_survives_reopen_and_switches_winner_on_undo() -> TestResu
     let mut issuer = funded(2, &[GRIN])?.core;
     let (id, i1) = issuer.invoice_issue(GRIN, None).checked()?;
     let (parent, i2) = core.invoice_pay(&i1, GRIN).checked()?;
-    assert!(core.send_prepare(GRIN, 0, Some(parent), false).is_err());
     let (inputs, amount, fee) = core.invoice_return_plan(&parent).checked()?;
     assert_eq!(inputs.len(), 1);
     assert_eq!(amount + fee, 5 * GRIN);
@@ -5101,8 +4838,8 @@ fn state_size_per_payment() -> TestResult {
         let mut slate = 0;
         for n in 1..=payments {
             let p = match envelope {
-                None => a.send_prepare(GRIN, 0, None, false).checked()?,
-                Some(size) => a.send_prepare_delivery(GRIN, 0, None, false, CONTACT, &mut |s1| {
+                None => a.send_prepare(GRIN, 0).checked()?,
+                Some(size) => a.send_prepare_delivery(GRIN, 0, None, CONTACT, &mut |s1| {
                     let mut event_id = [0u8; 32];
                     let (head, _) = event_id.split_at_mut(4);
                     head.copy_from_slice(&n.to_le_bytes());

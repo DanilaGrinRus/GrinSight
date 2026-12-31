@@ -1,5 +1,7 @@
 # GrinSight 0.5.4A · проверка цепи и восстановление / Chain checks and recovery
 
+> С 0.6.8 файлы `range-policy-v1.*`, `native-policy-v1.txt`, `native-individual-v1.txt`, `native-required-v1` и `compact-v1.*` не читаются и удаляются при запуске (`node/strict.rs`). Кто включал более строгую проверку, неделю видит об этом сообщение. Переменных `GRINSIGHT_M6_CONTROL` и `GRINSIGHT_GENESIS_PREFETCH_PEERS` больше нет.
+>
 > С 0.6.7 файлы `range-pending-v1.*` и комплект `bundled-4149868` не читаются: выходы берутся из точки, см. [ADR-076](ADR-076-base-point.ru.md). Настройки `range-policy-v1.txt` и `native-policy-v1.txt` действуют.
 >
 > Since 0.6.7 `range-pending-v1.*` and `bundled-4149868` are not read. The range and native policies still apply.
@@ -45,9 +47,9 @@ See [the verification contract](ADR-054A-history-sums.ru.md).
 
 A dash during verification means the available balance is unknown. An earlier amount is labelled with its block height. Existing reservations and locks remain in the journal. Provisional history prevents input reservation. With locally checked history, a manual draft can still be prepared during a quorum outage. Signing and submission require current authorization.
 
-В ответе `paycore.balance` и поле `balance` метода `paycore.wallet.chain_status` признак `current` относится к моменту запроса. `as_of_height` указывает высоту локальной записи. Значение `false` не отменяет резерв. При сопоставлении ответов `paycore.wallet.chain_status` и `paycore.chain.checkpoint_control` с действием `status` требуется одинаковая пара `verified_cursor` из высоты и 32 байтов хеша. Поля `current`, `incomplete`, `signing_wait` и проверка при подписании остаются самостоятельными ограничениями.
+В поле `balance` метода `paycore.wallet.chain_status` признак `current` относится к моменту запроса. Высоту локальной записи указывает `tip_height` того же ответа. Значение `false` не отменяет резерв. При сопоставлении ответов `paycore.wallet.chain_status` и `paycore.chain.checkpoint_control` с действием `status` требуется одинаковая пара `verified_cursor` из высоты и 32 байтов хеша. Поля `current`, `incomplete`, `signing_wait` и проверка при подписании остаются самостоятельными ограничениями.
 
-The balance API now includes `current` and `as_of_height`. Treat a stale amount as historical. A matching `verified_cursor` in the wallet and checkpoint status replies identifies a common height and block hash. It does not replace the wallet search, signing or submission checks.
+The `balance` field of `paycore.wallet.chain_status` includes `current`; the height is `tip_height` of the same reply. Treat a stale amount as historical. A matching `verified_cursor` in the wallet and checkpoint status replies identifies a common height and block hash. It does not replace the wallet search, signing or submission checks.
 
 ## Статус локальной проверки 15.12.2026
 

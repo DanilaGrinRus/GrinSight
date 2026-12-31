@@ -21,8 +21,7 @@ pub const MAX_SUMS_BYTES: usize = 64 * 1024;
 pub const MAX_SIGNATURE_BYTES: usize = 64;
 pub const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 
-// The owner fills this in before building a release that can verify updates.
-// The raw 32-byte Ed25519 key, the last 32 bytes of its DER form.
+// The owner's key for the signature of a release: the raw 32-byte Ed25519 key, the last 32 bytes of its DER form.
 const UPDATE_SIGNING_PUBLIC_KEY_HEX: Option<&str> =
     Some("a58e7e2953b6c71c0cfa27e82d0f6193c18b49efa78f8948ab13cba5cc3d0160");
 
@@ -550,10 +549,6 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.0. A Mac with Apple silicon takes the package built for it and
-    /// falls back to the one built for both processors; a Mac with an Intel
-    /// processor takes its own package or the one for both, and a release with
-    /// neither is said to be for another machine, not to lack the package.
     #[test]
     fn linux_editions_cannot_substitute_for_each_other() -> TestResult {
         let key = public_key()?;
@@ -576,6 +571,10 @@ mod tests {
         Ok(())
     }
 
+    /// 0.5.0. A Mac with Apple silicon takes the package built for it and
+    /// falls back to the one built for both processors; a Mac with an Intel
+    /// processor takes its own package or the one for both, and a release with
+    /// neither is said to be for another machine, not to lack the package.
     #[test]
     fn the_mac_package_follows_the_processor() -> TestResult {
         let key = public_key()?;

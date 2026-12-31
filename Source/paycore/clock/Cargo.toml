@@ -1,0 +1,12 @@
+[package]
+name = "fly-paycore-clock"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The clocks of this device, handed to the code that waits: real ones, and ones a test moves"
+
+[features]
+# Clocks that go only when a test moves them. Never part of a product build.
+fake = []
+
+[workspace]

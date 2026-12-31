@@ -25,7 +25,7 @@ use fly_nostr::nostr::contact_session::{
 use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 pub use fly_nostr::nostr::contact_session::{Audience, RelayInbox};
-use ::nostr::prelude::{Event, EventId, Keys, PublicKey, Timestamp};
+use ::nostr::prelude::{Event, EventId, Keys, PublicKey};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -289,7 +289,7 @@ pub fn relays_of(config: &fly_paycore_mailbox_pipe::Config) -> Result<Vec<String
 }
 
 fn now() -> u64 {
-    Timestamp::now().as_secs()
+    fly_nostr::nostr::device_time::now()
 }
 
 /// The publications of `all` side by side, the answers in order. Once one
@@ -947,6 +947,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
 
     fn note_reply_expiry_time(&mut self, time: u64) {
         self.confirmed_reply_time = self.confirmed_reply_time.max(time);
+        fly_nostr::nostr::device_time::note(time);
     }
 
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {

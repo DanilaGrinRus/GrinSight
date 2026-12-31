@@ -40,7 +40,7 @@ struct WalletCommands: Commands {
             Button(L("Receive")) { model.session?.sheet = .receive }
                 .keyboardShortcut("r")
                 .disabled(isBusy)
-            Button(L("Paste a text")) { model.session?.sheet = .read(Platform.pasted() ?? "") }
+            Button(L("Paste a text")) { Task { await model.session?.openCopied() } }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
                 .disabled(isBusy)
             Button(L("Find or do")) { model.session?.sheet = .commands }

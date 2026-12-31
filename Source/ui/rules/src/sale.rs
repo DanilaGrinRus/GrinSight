@@ -110,6 +110,7 @@ impl Order {
         if row.status == "confirmed" || row.found_settled { return Standing::Paid(height); }
         match confirmations(Some(height), tip) {
             Some(have) if have < k_conf => Standing::Gaining(have, k_conf),
+            Some(_) if row.unjudged => Standing::Gaining(k_conf, k_conf),
             _ => Standing::Checking,
         }
     }
@@ -205,6 +206,10 @@ impl Deal {
         } else {
             let Some(row) = incoming.iter().find(|row| &row.slate_id == payment) else { return Standing::Reading };
             if let (None, Some(by)) = (row.kernel_height, row.found_by) { return if row.found_settled { Standing::PaidBy(by) } else { Standing::Checking }; }
+            if let (true, false, Some(_)) = (row.unjudged, row.settled, row.kernel_height) {
+                // the block that makes it enough is read and not yet checked
+                return confirmations(row.kernel_height, tip).map_or(Standing::Checking, |have| Standing::Gaining(have.min(k_conf), k_conf));
+            }
             (row.kernel_height, row.abandoned || row.key_reused || row.session_expired)
         };
         let Some(height) = height else { return if failed { Standing::Failed } else { Standing::OnItsWay } };

@@ -112,6 +112,72 @@ fn exact_fresh_witness_and_time_are_both_required() -> std::io::Result<()> {
 }
 
 #[test]
+fn a_wrong_clock_does_not_stop_the_wallet_when_three_operators_name_the_time() -> std::io::Result<()> {
+    let now = Instant::now();
+    let h = history();
+    let right = facts(&h, now);
+    let two = samples(now);
+    let three: Vec<Stamp> = two.iter().copied().chain(two.first().map(|s| Stamp { source: 5, ..*s })).collect();
+    for clock_ms in [right.clock_ms + 3 * 3_600_000, right.clock_ms - 3 * 3_600_000] {
+        let dir = tempfile::tempdir()?;
+        let mut a = Accept::open(no_api(), dir.path());
+        a.witness = Witness::Matched(TIP);
+        let f = Facts { clock_ms, ..facts(&h, now) };
+        assert!(!a.observe_clock(&two, "nts", now, clock_ms));
+        a.tend(&f);
+        assert_eq!((a.selected(), a.time_trouble), (None, Some(Unconfirmed::Clock)));
+        assert!(a.observe_clock(&three, "nts+https", now, clock_ms));
+        a.tend(&f);
+        assert_eq!(a.selected(), Some(TIP));
+        assert!(a.confirmed_time(now, clock_ms).is_some_and(|time| time.abs_diff(UNIX) <= 2));
+        assert!(a.clock_evidence().is_some_and(|time| time.corrected(clock_ms).abs_diff(right.clock_ms) <= 2000));
+        // a later round of two that name the same time takes nothing away,
+        // one of two that name another does
+        let other = two.map(|s| Stamp { date: s.date + 600, ..s });
+        assert!(!a.observe_clock(&two, "nts", now, clock_ms));
+        a.tend(&f);
+        assert_eq!(a.selected(), Some(TIP));
+        assert!(!a.observe_clock(&other, "nts", now, clock_ms));
+        a.tend(&f);
+        assert!(a.selected().is_none() && a.clock_evidence().is_none());
+        assert!(a.observe_clock(&three, "nts+https", now, clock_ms));
+        // the owner sets the clock: what was confirmed is asked for anew
+        a.tend(&facts(&h, now));
+        assert!(a.selected().is_none() && a.clock_evidence().is_none());
+        assert!(a.observe_clock(&two, "nts", now, right.clock_ms));
+        a.tend(&facts(&h, now));
+        assert_eq!(a.selected(), Some(TIP));
+    }
+    Ok(())
+}
+
+/// Three operators name a time a year ahead of a clock that is right. What
+/// they said holds while they say it; it does not close the wallet for a year.
+#[test]
+fn one_false_time_of_three_operators_is_not_kept_for_good() -> std::io::Result<()> {
+    let now = Instant::now();
+    let h = history();
+    let f = facts(&h, now);
+    let dir = tempfile::tempdir()?;
+    let mut a = Accept::open(no_api(), dir.path());
+    a.witness = Witness::Matched(TIP);
+    let honest = samples(now);
+    let ahead: Vec<Stamp> = [0, 4, 5].map(|source| Stamp { source, date: UNIX + 365 * 86_400, sent: now, got: now }).to_vec();
+    assert!(a.observe_clock(&ahead, "nts+https", now, f.clock_ms));
+    a.tend(&f);
+    assert!(a.observe_clock(&honest, "nts", now, f.clock_ms));
+    a.tend(&f);
+    assert_eq!(a.selected(), Some(TIP));
+    drop(a);
+    let mut a = Accept::open(no_api(), dir.path());
+    a.witness = Witness::Matched(TIP);
+    assert!(a.observe_clock(&honest, "nts", now, f.clock_ms), "after a restart too");
+    a.tend(&f);
+    assert_eq!(a.selected(), Some(TIP));
+    Ok(())
+}
+
+#[test]
 fn time_floor_survives_restart_and_corrupt_memory_fails_closed() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;
     let now = Instant::now();

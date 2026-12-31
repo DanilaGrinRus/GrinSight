@@ -190,11 +190,14 @@ export component BearBridges inherits VerticalLayout {
     private property <[string]> lines: BearTransport.bridge-list(root.mode, BearTransport.own);
     function use-request() {
         if root.requested >= 0 {
+            ConnectionCheck.by-hand = true;
             root.pick(root.requested);
             root.requested = -1;
         }
     }
     changed requested => { root.use-request(); }
+    // The wallet looks for a way by itself; bridges of one's own and a chosen way are for one who asks
+    private property <bool> choosing: ConnectionCheck.by-hand || root.mode != 0 || !ConnectionCheck.managed;
     HorizontalLayout {
         spacing: 10px;
         SectionLabel { text: @tr("Tor bridges"); font-size: 18px; }
@@ -202,7 +205,12 @@ export component BearBridges inherits VerticalLayout {
         Rectangle { horizontal-stretch: 1; }
         ServiceToggle { name: "Tor"; on: root.on; enabled: !ConnectionCheck.busy; toggle => { root.change-power(); } }
     }
-    GridLayout {
+    if !root.choosing: VerticalLayout {
+        spacing: 10px;
+        Text { text: @tr("The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        HorizontalLayout { alignment: start; Btn { kind: text; text: @tr("By hand"); clicked => { ConnectionCheck.by-hand = true; } } }
+    }
+    if root.choosing: GridLayout {
         spacing: root.wide ? 22px : 10px;
         VerticalLayout {
             row: 0; col: 0; spacing: 8px;
@@ -310,7 +318,7 @@ export component BearBridges inherits VerticalLayout {
                     if ConnectionCheck.has-webtunnel: Btn { row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; wrap-label: true; elide-label: true; size: S; text: @tr("Use saved bridges"); clicked => { BearTransport.own = ConnectionCheck.saved-webtunnel(BearTransport.own); } }
                 }
                 if ConnectionCheck.webtunnel-note != "": Muted { text: ConnectionCheck.webtunnel-note; }
-                WalletCheckBox { text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"); enabled: !ConnectionCheck.busy; checked <=> ConnectionCheck.allow-bridge-download; toggled => { Settings.save(); } }
+                WalletCheckBox { text: @tr("If Tor does not open, download bridges without it (reveals IP)"); enabled: !ConnectionCheck.busy; checked <=> ConnectionCheck.allow-bridge-download; toggled => { Settings.save(); } }
             }
             if root.mode != 4 || root.lines.length == 0: Muted { text: root.mode == 0 ? @tr("Connect directly to Tor")
                 : root.mode == 4 ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
@@ -348,7 +356,8 @@ export component BearBridges inherits VerticalLayout {
         check-method := Btn { wrap-label: true; leading-icon: Icons.retry;
             kind: primary; text: ConnectionCheck.managed ? @tr("Check Tor") : @tr("Save");
             enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && (root.mode != 4 || root.lines.length > 0 || !ConnectionCheck.webtunnel-busy) && (root.mode == 0 || BearTransport.helper);
-            clicked => { BearTransport.apply-bridges(root.mode, BearTransport.own); }
+            // without a choice of the owner the whole search is made
+            clicked => { if root.choosing { BearTransport.apply-bridges(root.mode, BearTransport.own); } else { ConnectionCheck.begin(); } }
         }
     }
 }

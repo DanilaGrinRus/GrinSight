@@ -32,7 +32,7 @@ fn transfer_keeps_linked_contacts_group_messages_and_marks_without_envelopes() -
         .checked()?;
     core.contact_link(CONTACT, glaux, address, address, true)
         .checked()?;
-    core.message_archive(CONTACT, [3; 32], false, "archived", 100)
+    core.archive_with_exit(CONTACT, [3; 32], false, "archived", 100, false)
         .checked()?;
     let group = format!(
         "grinsight-group 1 {}",
@@ -42,13 +42,13 @@ fn transfer_keeps_linked_contacts_group_messages_and_marks_without_envelopes() -
         })
     );
     let sent = core
-        .send_with_group_choice(CONTACT, &group, 110, true, &mut |s| {
+        .send_group_copy(CONTACT, &group, 110, true, Vec::new(), &mut |s| {
             Sealing::new(4).seal(s.as_bytes())
         })
         .checked()?;
     core.message_note(&sent, true).checked()?;
     let pending = core
-        .send_with_group_choice(glaux, "testing", 120, false, &mut |s| {
+        .send_group_copy(glaux, "testing", 120, false, Vec::new(), &mut |s| {
             Sealing::new(5).seal(s.as_bytes())
         })
         .checked()?;
@@ -150,7 +150,7 @@ fn transfer_refuses_signed_invoice_until_mined_and_omits_cancelled_operation() -
         ..
     } = funded(1, &[5 * GRIN])?;
     let mut peer = funded(2, &[])?.core;
-    let manual = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let manual = core.send_prepare(GRIN, 0).checked()?;
     core.send_cancel(&manual.op).checked()?;
     assert!(snapshot(&core)?.payments.is_empty());
     let (id, i1) = peer.invoice_issue(GRIN, Some(200)).checked()?;
@@ -190,9 +190,9 @@ fn transfer_manual_and_deleted_payee_are_archived_without_making_up_an_address()
         } = funded(1, &[5 * GRIN])?;
         let mut peer = funded(2, &[])?.core;
         let request = if use_contact {
-            prepare_delivery(&mut core, &mut Sealing::new(1), GRIN, false)?.checked()?
+            prepare_delivery(&mut core, &mut Sealing::new(1), GRIN)?.checked()?
         } else {
-            core.send_prepare(GRIN, 0, None, false).checked()?
+            core.send_prepare(GRIN, 0).checked()?
         };
         let reply = peer.receive_draft(&request.s1, None).checked()?;
         let fin = core.send_finalize(&request.op, &reply).checked()?;
@@ -215,7 +215,7 @@ fn transfer_changes_name_what_an_earlier_copy_does_not_have() -> TestResult {
     let Setup { mut core, mut chain, .. } = funded(1, &[4 * GRIN])?;
     let mut peer = funded(2, &[])?.core;
     core.contact_set(CONTACT, "Bob", None).checked()?;
-    core.message_archive(CONTACT, [3; 32], false, "first", 100).checked()?;
+    core.archive_with_exit(CONTACT, [3; 32], false, "first", 100, false).checked()?;
     let copy = snapshot(&core)?;
     let before = core.journal_tail();
     assert_eq!(core.transfer_changes(&copy), Some(Changes::default()));
@@ -225,16 +225,16 @@ fn transfer_changes_name_what_an_earlier_copy_does_not_have() -> TestResult {
     // a contact and a message: both are named
     let other = ed25519_dalek::SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes();
     core.contact_set_glaux(other, "Ann", "test invite", None).checked()?;
-    core.message_archive(CONTACT, [4; 32], true, "second", 110).checked()?;
+    core.archive_with_exit(CONTACT, [4; 32], true, "second", 110, false).checked()?;
     core.contact_set(CONTACT, "Bob B.", None).checked()?;
     let mut expected = Changes { contacts: 1, messages: 1, edited: 1, ..Changes::default() };
     assert_eq!(core.transfer_changes(&copy), Some(expected));
 
     // an unfinished payment refuses a new copy, and is still a change
-    let cancelled = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let cancelled = core.send_prepare(GRIN, 0).checked()?;
     core.send_cancel(&cancelled.op).checked()?;
     assert_eq!(core.transfer_changes(&copy), Some(expected));
-    let request = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let request = core.send_prepare(GRIN, 0).checked()?;
     refused(&core, "payment", &request.op);
     expected.payments = 1;
     assert_eq!(core.transfer_changes(&copy), Some(expected));
@@ -263,10 +263,10 @@ fn transfer_restores_only_an_empty_wallet_of_the_same_words() -> TestResult {
     core.identity_create(false).checked()?;
     core.contact_set(CONTACT, "Bob", None).checked()?;
     let waiting = core
-        .send_with_group_choice(CONTACT, "not sent yet", 120, false, &mut |s| Sealing::new(5).seal(s.as_bytes()))
+        .send_group_copy(CONTACT, "not sent yet", 120, false, Vec::new(), &mut |s| Sealing::new(5).seal(s.as_bytes()))
         .checked()?;
     // this wallet is paid, so that its copy holds an incoming payment
-    let request = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let request = core.send_prepare(GRIN, 0).checked()?;
     let reply = peer.receive_draft(&request.s1, Some(123)).checked()?;
     let fin = core.send_finalize(&request.op, &reply).checked()?;
     chain.mine(&mut [&mut core, &mut peer], &fin.tx)?;

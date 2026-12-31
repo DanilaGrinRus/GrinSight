@@ -153,6 +153,9 @@ impl ExchangeSnapshot {
         if let Some(sent) = &src.pending_order {
             return Err(order_reason(sent.exchange_id.as_deref()));
         }
+        if src.by_tor.iter().any(|one| one.holds_transfer(now())) {
+            return Err("exchange:active".into());
+        }
         let movement = src.movement.as_ref().map(Movement::try_from).transpose()?;
         // Older files have a map without an order. Match Saved::remember's
         // deterministic fallback only for these, never discard a partial list.

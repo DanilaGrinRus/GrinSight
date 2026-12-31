@@ -3,22 +3,19 @@ use super::*;
 #[test]
 fn peer_work_distinguishes_current_download_from_the_last_recovery() {
     let report = serde_json::json!({"work":"blocks","eligible":3,"recovery":"pibd","reason":"stalled"});
-    assert_eq!(peer_work(&report, true), ("Получаем блоки · 3 подходящих источника".into(),
-        "Ответ задержался. Сегмент PIBD получен от другого узла.".into()));
-    assert_eq!(peer_work(&report, false), ("Downloading blocks · 3 eligible sources".into(),
+    assert_eq!(peer_work(&report), ("Downloading blocks · suitable sources: 3".into(),
         "Response delayed. PIBD segment received from another peer.".into()));
     let report = serde_json::json!({"work":"m5","eligible":1,"recovery":"headers","reason":"timeout"});
-    assert_eq!(peer_work(&report, false).0, "Downloading transaction kernels · 1 eligible source");
-    assert_eq!(peer_work(&report, true).1, "Пир не ответил вовремя. Заголовки получены от другого узла.");
+    assert_eq!(peer_work(&report), ("Downloading transaction kernels · suitable sources: 1".into(),
+        "The peer did not respond in time. Headers received from another peer.".into()));
     let report = serde_json::json!({"work":"idle","eligible":0,"recovery":"m5","reason":"invalid"});
-    assert_eq!(peer_work(&report, true), ("Нет активных загрузок".into(),
-        "Ответ не прошёл проверку. Ядра транзакций получены от другого узла.".into()));
-    for missing in [serde_json::json!({}), serde_json::json!({"work":"unknown.example","recovery":"unknown.example"})] {
-        assert_eq!(peer_work(&missing, false), (String::new(), String::new()));
+    assert_eq!(peer_work(&report), ("No active downloads".into(),
+        "Response failed verification. Transaction kernels received from another peer.".into()));
+    for missing in [serde_json::json!({}), serde_json::json!({"work":"unknown.example","eligible":2,"recovery":"unknown.example"})] {
+        assert_eq!(peer_work(&missing), (String::new(), String::new()));
     }
     let report = serde_json::json!({"work":"pibd","eligible":12,"recovery":"blocks","reason":"private.example"});
-    assert_eq!(peer_work(&report, true).0, "Получаем сегменты PIBD · 12 подходящих источников");
-    assert_eq!(peer_work(&report, false).1, "Block received from another peer.");
+    assert_eq!(peer_work(&report).1, "Block received from another peer.");
 }
 
 fn part(phase: &str) -> Part {
@@ -57,7 +54,7 @@ fn at_tip() -> Facts {
         status_answered: true,
         confirmed_time: Some(1_795_490_000),
         k_conf: Some(10),
-        search: Some(Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
+        search: Some(Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1, ..Default::default() }),
         ..Facts::default()
     }
 }
@@ -175,20 +172,6 @@ fn genesis_details_show_disk_shortfall_and_progress_without_a_paused_eta() {
     assert_eq!(value(&rows(&facts), "Paused for disk space").value, "Need about 0.83 GB, 0.82 GB free");
 }
 
-#[test]
-fn checkpoint_origin_and_archived_damage_are_visible_without_promoting_trust() {
-    let mut facts = at_tip();
-    for (phrase, expected, tone) in [
-        ("starting point you gave this program", "Legacy user checkpoint.", 0),
-        ("release starting point after damaged GSHP1 import was archived", "Damaged imported checkpoint archived.", 2),
-    ] {
-        facts.chain.problem = format!("headers verified to 100 from a {phrase} (60)");
-        let entry = value(&rows(&facts), "Starting point");
-        assert!(entry.value.starts_with(expected), "{}", entry.value);
-        assert_eq!(entry.tone, tone);
-    }
-}
-
 /// O67: the distance from the starting point is read from the chain
 /// process's own words, and what is said about a new point goes by it.
 #[cfg(not(target_os = "android"))]
@@ -219,7 +202,6 @@ fn maturity_details_say_how_long_to_wait_and_show_a_wallet_error() {
 /// The line about the history before the starting point.
 #[test]
 fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() -> crate::checked::TestResult {
-    use crate::checked::Checked;
     let says = |text: &str| Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: text.into(), ..Part::default() }, ..Facts::default() };
     let plain = "headers verified to 4121046 from a release starting point (4115520); blocks applied to the tip, 4121046; the tip is confirmed by public nodes";
     assert_eq!(history_row(&says(plain)), None, "a build without the proof has no such line");
@@ -232,12 +214,6 @@ fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() ->
     assert_eq!(line("locally saved"), None);
     let short = says("headers verified to 90 from a locally saved point: headers checked from network genesis (88)");
     assert_eq!(history_row(&short).map(|r| (r.value,r.tone)), line("locally saved after sequential verification from genesis"));
-    let imported = "headers verified to 4122005 from an imported starting point: GSHP1 sample verified for this checkpoint (4122000)";
-    for suffix in ["", "; history: sampled", "; history: sam"] {
-        let entry = history_row(&says(&format!("{imported}{suffix}"))).checked()?;
-        assert_eq!(entry.tone, 1);
-        assert!(entry.value.starts_with("Imported checkpoint at block ") && entry.value.contains("GSHP1"));
-    }
     assert_eq!(line("sampled to the program's point"), Some(("checked by sampling its work up to the program's point; from there checked by the wallet that made your point".to_string(), 1)));
     assert_eq!(line("not proved for this point"), Some(("not checked: the proof in the program is for another starting point".to_string(), 0)));
     assert_eq!(line("the proof did not pass"), Some(("not checked: the proof in the program did not pass".to_string(), 2)));
@@ -258,49 +234,6 @@ fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() ->
     Ok(())
 }
 
-
-#[cfg(feature = "layout-audit")]
-#[test]
-fn sampled_history_wording_uses_the_reported_count_and_bound_in_each_language() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::checked::Checked;
-    if !crate::package01_tests::in_layout_test_process(
-        "sync::tests::sampled_history_wording_uses_the_reported_count_and_bound_in_each_language",
-    )? {
-        return Ok(());
-    }
-    let ready = |sample: serde_json::Value| Facts {
-        answered: true,
-        chain: part("ready"),
-        checkpoint: crate::live::checkpoint::Summary::read(&serde_json::json!({"sampled_history": sample})),
-        ..Facts::default()
-    };
-    for invalid in [
-        serde_json::Value::Null,
-        serde_json::json!({"points": 420}),
-        serde_json::json!({"points": 0, "minimum_work_basis_points": 8_095}),
-        serde_json::json!({"points": 420, "minimum_work_basis_points": 10_000}),
-    ] {
-        assert_eq!(history_row(&ready(invalid)), None);
-    }
-    let sample = ready(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
-    let mut words = std::collections::BTreeSet::new();
-    for (locale, bound) in [
-        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"), ("tr", "80,95"), ("es", "80,95"),
-        ("ja", "80.95"), ("ko", "80.95"), ("zh", "80.95"),
-    ] {
-        crate::language::set(locale);
-        let entry = history_row(&sample).checked()?;
-        assert_eq!(entry.tone, 1);
-        assert!(entry.value.contains("420") && entry.value.contains(bound), "{locale}: {}", entry.value);
-        assert!(words.insert(entry.value), "{locale}: duplicate wording");
-    }
-    crate::language::set("en");
-    let changed = ready(serde_json::json!({"points": 422, "minimum_work_basis_points": 8_103}));
-    let updated = history_row(&changed).checked()?;
-    assert!(updated.value.contains("422") && updated.value.contains("81.03%"));
-    assert_eq!(history_row(&Facts { answered: false, ..changed }), None);
-    Ok(())
-}
 
 #[test]
 fn autonomous_history_details_do_not_grant_freshness_or_read_a_truncated_number() {
@@ -459,7 +392,7 @@ fn catching_up_says_how_much_is_left() {
     let mut f = at_tip();
     f.state = Some("behind".into());
     f.wallet_height = Some(4_120_000);
-    f.search = Some(Search { state: "reading".into(), next: Some(120), pieces: 310, found: 2, gone: 0 });
+    f.search = Some(Search { state: "reading".into(), next: Some(120), pieces: 310, found: 2, gone: 0, ..Default::default() });
     let rows = rows(&f);
     assert_eq!(value(&rows, "Wallet").value, "block 4 120 000 of 4 120 281 · 281 left");
     assert_eq!(value(&rows, "Search for old money").value, "part 120 of 310 · found 2");
@@ -528,6 +461,9 @@ fn too_many_key_branches_are_a_trouble() {
     f.keys_used_elsewhere = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
+    let full = Facts { storage_stopped: true, keys_used_elsewhere: false, ..f.clone() };
+    assert!(troubles(&full).iter().any(|t| t.kind == Kind::WalletStorage));
+    assert!(words(Kind::WalletStorage).1.contains("Restart the wallet"));
     f.keys_used_elsewhere = false;
     f.coin_returned = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::CoinReturned, detail: String::new() }]);
@@ -872,11 +808,11 @@ fn the_state_of_tor_is_explicit() {
     f.transport = Part::default();
     assert_eq!(tor_lines(&f, false).0 .0, "Tor for messages: not set up — payments go by hand");
     let mut f = at_tip();
-    f.chain.problem = "a transaction is not sent: Tor: no route; tried again, never from this computer's address without your agreement; headers verified to 10 from a release starting point (5)".into();
+    f.chain.problem = "a transaction is not sent: Tor: no route; tried again, never from this computer's address; headers verified to 10 from a release starting point (5)".into();
     assert_eq!(tor_lines(&f, false).1, "Tor for transactions: the last sending failed, trying again — see Problems");
     assert_eq!(
         troubles(&f),
-        vec![Trouble { kind: Kind::NotSent, detail: "Tor: no route; tried again, never from this computer's address without your agreement".into() }]
+        vec![Trouble { kind: Kind::NotSent, detail: "Tor: no route; tried again, never from this computer's address".into() }]
     );
     let (messages, transactions) = tor_lines(&Facts::default(), false);
     assert!(!messages.1);

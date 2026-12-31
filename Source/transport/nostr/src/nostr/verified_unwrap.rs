@@ -4,28 +4,15 @@
 
 #[cfg(test)]
 use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
-use ::nostr::prelude::{nip44, UnwrappedGift, Event, Keys, Kind, PublicKey, UnsignedEvent};
+use ::nostr::prelude::{nip44, UnwrappedGift, Event, Keys, Kind, UnsignedEvent};
 use zeroize::Zeroizing;
 
 // Local resource policy, not a Nostr protocol limit. Parsing an Event from an
 // untrusted frame must be bounded separately before this function is called.
 const MAX_CONTENT_BYTES: usize = super::protocol::MAX_WRAP_CONTENT;
 
-/// Verify the outer event and pin the decrypted sender to a trusted contact.
-/// Caller supplies the authenticated sender key; discovery is not trust.
-pub async fn unwrap_from_contact(
-    keys: &Keys,
-    event: &Event,
-    expected_sender: &PublicKey,
-) -> Result<UnwrappedGift, &'static str> {
-    let message = unwrap_verified_sender(keys, event).await?;
-    if message.sender != *expected_sender {
-        return Err("unexpected sender");
-    }
-    Ok(message)
-}
-
-/// Verify and decrypt a request from an as-yet unknown sender. The returned
+/// Verify the outer event and decrypt a message from a sender the caller
+/// still has to compare with its contacts. The returned
 /// key authenticates only this message, not a person, a payment address or
 /// authorization to sign. A caller must impose frame limits, rate limits,
 /// replay policy, wallet policy and user-facing status separately.
@@ -94,7 +81,7 @@ mod tests {
             let message = unwrap_verified_sender(&bob, &event).await.checked()?;
             assert_eq!(message.sender, alice.public_key());
             assert_eq!(message.rumor.pubkey, alice.public_key());
-            assert!(unwrap_from_contact(&bob, &event, &mallory.public_key()).await.is_err());
+            assert!(unwrap_verified_sender(&bob, &event).await.is_ok_and(|message| message.sender != mallory.public_key()));
             assert!(unwrap_verified_sender(&mallory, &event).await.is_err());
             let mut modified = event;
             modified.created_at = ::nostr::prelude::Timestamp::from_secs(0);
@@ -109,9 +96,9 @@ mod tests {
         let bob = Keys::generate();
         let other = Keys::generate();
         let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
-        assert!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.is_ok());
-        assert!(unwrap_from_contact(&bob, &event, &other.public_key()).await.is_err());
-        assert!(unwrap_from_contact(&other, &event, &alice.public_key()).await.is_err());
+        assert!(unwrap_verified_sender(&bob, &event).await.is_ok_and(|message| message.sender == alice.public_key()));
+        assert!(unwrap_verified_sender(&bob, &event).await.is_ok_and(|message| message.sender != other.public_key()));
+        assert!(unwrap_verified_sender(&other, &event).await.is_err());
         Ok(())
     }
 
@@ -121,9 +108,9 @@ mod tests {
         let bob = Keys::generate();
         let mut event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         event.created_at = ::nostr::prelude::Timestamp::from_secs(0);
-        assert_eq!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.err(), Some("invalid outer signature"));
+        assert_eq!(unwrap_verified_sender(&bob, &event).await.err(), Some("invalid outer signature"));
         event.content = "A".repeat(MAX_CONTENT_BYTES + 1);
-        assert_eq!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.err(), Some("invalid gift wrap"));
+        assert_eq!(unwrap_verified_sender(&bob, &event).await.err(), Some("invalid gift wrap"));
         Ok(())
     }
 
@@ -136,8 +123,8 @@ mod tests {
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
             .tag(Tag::public_key(bob.public_key())).finalize_unsigned(alice.public_key());
         let event = GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice).await.checked()?;
-        assert!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.is_ok());
-        assert!(unwrap_from_contact(&bob, &event, &other.public_key()).await.is_err());
+        assert!(unwrap_verified_sender(&bob, &event).await.is_ok_and(|message| message.sender == alice.public_key()));
+        assert!(unwrap_verified_sender(&bob, &event).await.is_ok_and(|message| message.sender != other.public_key()));
         Ok(())
     }
 
@@ -148,11 +135,11 @@ mod tests {
         let wrong_kind = super::super::wrapv3::wrap_kind(
             &alice, &bob.public_key(), Kind::TextNote, "synthetic".into(), vec![]
         ).checked()?;
-        assert_eq!(unwrap_from_contact(&bob, &wrong_kind, &alice.public_key()).await.err(), Some("invalid message content"));
+        assert_eq!(unwrap_verified_sender(&bob, &wrong_kind).await.err(), Some("invalid message content"));
         let oversized = super::super::wrapv3::wrap(
             &alice, &bob.public_key(), "a".repeat(super::super::protocol::MAX_RUMOR_CONTENT + 1), vec![]
         ).checked()?;
-        assert!(unwrap_from_contact(&bob, &oversized, &alice.public_key()).await.is_err());
+        assert!(unwrap_verified_sender(&bob, &oversized).await.is_err());
         Ok(())
     }
 }

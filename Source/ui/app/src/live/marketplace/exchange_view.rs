@@ -340,7 +340,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     let funding = value.get("funding").unwrap_or(&Value::Null);
     m.set_funding_reason(
         match field(funding, "reason") {
-            reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
+            reason @ ("operation" | "other_account" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
             | "withdrawal_closed") if signed_in => reason,
             _ => "",
         }
@@ -350,6 +350,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     m.set_can_orders(signed_in && flag(actions, "orders"));
     m.set_can_trade(signed_in && flag(actions, "trade"));
     show_trading(app, value, signed_in);
+    show_tor_withdrawals(&m, value.get("by_tor").filter(|_| signed_in));
     m.set_can_confirm_order(signed_in && flag(actions, "confirm_order"));
     m.set_can_confirm_withdraw(
         reviewed && field(operation, "kind") == "withdrawal" && flag(actions, "confirm_withdraw"),
@@ -527,6 +528,58 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     show_market(app);
     // A request that waited for the exchange goes now, if it can
     send_pending_funding(app);
+    send_pending_ask(app);
+}
+
+/// A `grin1` address as the host gives it; anything else is not shown.
+fn grin_address(text: &str) -> Option<&str> {
+    (text.len() == 63 && text.starts_with("grin1") && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())).then_some(text)
+}
+
+fn show_tor_withdrawals(m: &Marketplace<'_>, value: Option<&Value>) {
+    let draft = value.and_then(|v| v.get("draft")).and_then(|draft| {
+        let sum = |name| safe_decimal(field(draft, name)).unwrap_or_default();
+        let (fee, receive) = (sum("fee"), sum("receive"));
+        Some(TorDraftView {
+            id: Some(field(draft, "draft_id")).filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))?.into(),
+            amount: safe_decimal(field(draft, "amount"))?.into(),
+            address: grin_address(field(draft, "address"))?.into(),
+            own: flag(draft, "own"),
+            ready: flag(draft, "ready") && !fee.is_empty() && !receive.is_empty(),
+            fee: fee.into(),
+            receive: receive.into(),
+        })
+    });
+    m.set_tor_draft(draft.unwrap_or_default());
+    // the host says it until the next one is prepared
+    if let Some(code) = match value.map(|v| field(v, "said")) {
+        Some("code") => Some("tor_code"),
+        Some("refused") => Some("tor_refused"),
+        Some("session") => Some("session_expired"),
+        Some("not_sent") => Some("tor_not_sent"),
+        Some("no_terms") => Some("tor_no_terms"),
+        _ => None,
+    } {
+        m.set_tor_error(code.into());
+    }
+    let rows = value.and_then(|v| v.get("list")).and_then(Value::as_array).into_iter().flatten().take(12).filter_map(|one| {
+        Some(TorWithdrawalRow {
+            key: Some(field(one, "key")).filter(|key| (1..=64).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric()))?.into(),
+            awaited: flag(one, "awaited"),
+            other: flag(one, "other"),
+            over: flag(one, "over"),
+            closable: flag(one, "closable"),
+            receive: safe_decimal(field(one, "receive"))?.into(),
+            address: grin_address(field(one, "address"))?.into(),
+            own: flag(one, "own"),
+            stand: match field(one, "stand") {
+                word @ ("requested" | "sending" | "needs_review" | "sent" | "failed" | "absent") => word,
+                _ => "unknown",
+            }.into(),
+            answered: flag(one, "answered"),
+        })
+    }).collect::<Vec<_>>();
+    m.set_tor_withdrawals(model(rows));
 }
 
 fn pair(value: &str) -> Option<(&str, &str)> {
@@ -577,6 +630,7 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
         match placed.map(|placed| field(placed, "state")) {
             Some("placed") => "placed",
             Some("unknown") => "unknown",
+            Some("other_account") => "other_account",
             Some("absent") => "absent",
             Some("closed_unproved") => "closed",
             Some("rejected") => "rejected",

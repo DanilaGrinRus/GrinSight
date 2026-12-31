@@ -5,7 +5,7 @@ use super::*;
 
 impl State {
     pub(super) fn apply_reset_legacy_chain_evidence(&mut self) -> Result<(), CoreError> {
-        self.discard_chain_evidence(false, false);
+        self.discard_chain_evidence(false, None, false);
         self.legacy_chain_evidence = false;
         self.tip = None;
         self.old = Some(OldSearch::start());
@@ -67,7 +67,8 @@ impl State {
         hash: &Vec<u8>,
         since: &Option<(u64, Vec<u8>)>,
         extends: &Option<bool>,
-        settled: bool,
+        settled: Option<u64>,
+        recall: bool,
     ) -> Result<(), CoreError> {
         // Blocks the wallet never saw lie between its position and
         // the new one: what it holds may have been spent there and
@@ -77,9 +78,9 @@ impl State {
         if self.tip.is_some() {
             match extends {
                 Some(false) => {
-                    self.discard_chain_evidence(since.is_some(), settled);
+                    self.discard_chain_evidence(since.is_some(), settled, recall);
                     self.legacy_chain_evidence = false;
-                    self.old = Some(OldSearch::start());
+                    self.old = Some(OldSearch::start_since(self.born.as_ref().map(Born::since)));
                 }
                 Some(true) => {
                     self.begin_archive_search(since.clone());
@@ -103,7 +104,19 @@ impl State {
         Ok(())
     }
 
+    pub(super) fn apply_old_search_from(&mut self, born: &Born) -> Result<(), CoreError> {
+        // Only a wallet that has seen nothing yet can be told where to begin:
+        // later the same words would put known outputs out of its sight.
+        if self.tip.is_some() || self.old.is_some() || born.hash.len() != 32 {
+            return Err(CoreError::Refused("a search from a date begins a restored wallet"));
+        }
+        self.born = Some(born.clone());
+        self.begin_archive_search(Some(born.since()));
+        Ok(())
+    }
+
     pub(super) fn apply_old_search(&mut self) -> Result<(), CoreError> {
+        self.born = None;
         self.begin_archive_search(None);
         Ok(())
     }

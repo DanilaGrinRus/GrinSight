@@ -23,7 +23,7 @@ pub(crate) mod bulk_peers;
 pub use bootstrap::check_exported_pair;
 pub use bootstrap::{decline_genesis_transfer, genesis_transfer_status};
 pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};
-pub use bootstrap::{apply_checkpoint, archive_waypoint, checkpoint_from_other_start, preview_checkpoint, CheckpointInfo, CheckpointKind};
+pub use bootstrap::{CheckpointInfo, CheckpointKind};
 pub mod feed;
 mod files;
 pub mod follow;
@@ -54,7 +54,7 @@ pub(crate) fn invalid_because(why: impl Into<String>) -> std::io::Error {
 }
 
 /// Version advertised to peers over Tor. Must match the UI version.
-pub const GRINSIGHT_VERSION: &str = "0.6.7";
+pub const GRINSIGHT_VERSION: &str = "0.6.8";
 
 /// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {
@@ -255,10 +255,8 @@ pub fn starting_point(net: Net, data_dir: &Path) -> Result<Point, String> {
 /// How the user wants transactions sent.
 #[derive(Clone, Debug, Default)]
 pub struct Sending {
-    /// The user agreed that a transaction Tor fails to send goes out from
-    /// this computer's address.
-    pub direct_post: bool,
-    /// The user switched Tor off (K189).
+    /// The user switched Tor off (K189): transactions go out from this
+    /// computer's address.
     pub tor_off: bool,
     /// Tor bridges the user chose, one a line; empty for none.
     pub tor_bridges: String,
@@ -341,7 +339,6 @@ fn start_with(
         record: point.record,
         point: point.kind,
         retired_points,
-        direct_post: !route_fixed && sending.direct_post,
         tor_off: sending.tor_off,
         roll_after: sending.roll_after,
         tor_bridges: sending.tor_bridges,

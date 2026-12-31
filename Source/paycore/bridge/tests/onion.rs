@@ -16,6 +16,7 @@ use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, GlauxControl, Incoming, JsonCodec, Kept, Mailbox, PaymentBasis, Ports, Published,
 };
 use fly_paycore_bridge::{Bridge, ONION_MAX_ASKS, ONION_MIN_AMOUNT};
+use fly_paycore_clock::{FakeClock, LocalClock};
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
@@ -131,24 +132,18 @@ struct View(Selected);
 impl ChainView for View {
     fn payment_basis(&self) -> PaymentBasis {
         PaymentBasis {
-            state: self.chain_state(),
-            selected: self.selected_tip(),
+            state: ChainState::AtTip,
+            selected: self.0.get(),
             confirmed_time: Time.confirmed_time(),
             k_conf: self.k_conf(),
             signing_block: None,
         }
-    }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
     }
     fn k_conf(&self) -> u64 {
         3
     }
     fn rangeproofs_authenticated(&self) -> bool {
         true
-    }
-    fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
-        self.0.get()
     }
     fn payout_receive_allowed(&self) -> bool {
         self.0.get().is_some()
@@ -160,6 +155,8 @@ struct Wallet {
     sim: Sim,
     address: [u8; 32],
     sel: Selected,
+    /// The clocks of this device stand until a test moves them.
+    hands: FakeClock,
 }
 impl Wallet {
     fn new(seed: u8, tor: &Rc<RefCell<Tor>>) -> TestResult<Wallet> {
@@ -168,9 +165,11 @@ impl Wallet {
         let identity = Identity { network: 2, genesis: [7; 32], instance: [seed; 16] };
         let core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), identity, kc(seed)?, 0, 3).checked()?;
         let sel = Rc::new(Cell::new(None));
+        let hands = FakeClock::new();
         let ports = Ports {
             broadcaster: Box::new(Net),
             clock: Box::new(Time),
+            local: hands.clock(),
             chain: Box::new(View(sel.clone())),
             codec: Box::new(JsonCodec),
             mailbox: None,
@@ -179,7 +178,7 @@ impl Wallet {
         let address = b.core().receive_address().checked()?;
         tor.borrow_mut().events.insert(address, VecDeque::new());
         b.set_onion(Box::new(Wire { me: address, tor: tor.clone() }));
-        Ok(Wallet { b, sim, address, sel })
+        Ok(Wallet { b, sim, address, sel, hands })
     }
     fn apply(&mut self, a: &Advance) -> TestResult {
         self.b.core_mut().chain_advance(a).checked()?;
@@ -348,8 +347,6 @@ fn a_payment_travels_to_an_address_and_waits_for_both_users() -> TestResult {
     let asked = b.status()?;
     assert_eq!((*asked.get("asks").checked()?).as_array().checked()?.len(), 1);
     assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("amount").checked()?), GRIN.to_string());
-    assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("claimed_sender").checked()?), hex(&a.address));
-    assert_eq!((*(*(*asked.get("asks").checked()?).get(0).checked()?).get("known_sender").checked()?), false);
     assert!(tor.borrow().answers.is_empty());
     assert!(a.pump()?.is_empty());
 
@@ -377,7 +374,7 @@ fn a_payment_travels_to_an_address_and_waits_for_both_users() -> TestResult {
     assert!(!(*fin.get("payment_proof").checked()?).is_null());
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
     assert_eq!((*send_state(&mut a, p.get("op").checked()?)?.get("state").checked()?), "confirmed");
-    let got = b.rpc("paycore.balance", json!({}))?.checked()?;
+    let got = b.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!((*got.get("immature").checked()?).as_str().checked()?.parse::<u64>().checked()? + (*got.get("spendable").checked()?).as_str().checked()?.parse::<u64>().checked()?, GRIN);
     Ok(())
 }
@@ -419,6 +416,7 @@ fn without_tor_the_methods_say_so() -> TestResult {
     let ports = Ports {
         broadcaster: Box::new(Net),
         clock: Box::new(Time),
+        local: LocalClock::system(),
         chain: Box::new(View(Rc::new(Cell::new(None)))),
         codec: Box::new(JsonCodec),
         mailbox: None,
@@ -458,7 +456,7 @@ fn ed25519_public(secret: &[u8; 32]) -> [u8; 32] {
     ed25519_dalek::SigningKey::from_bytes(secret).verifying_key().to_bytes()
 }
 
-/// A saved address is a display hint. Direct Foreign requests always need approval.
+/// The address a payment names is not vouched for. Direct Foreign requests always need approval.
 #[test]
 fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> TestResult {
     let World { tor, mut a, mut b, mut chain } = world()?;
@@ -469,8 +467,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let before = (b.signatures(), b.sim.ops());
     assert_eq!(b.pump()?, vec!["needs_approval"]);
     let ask = (*(*b.status()?.get("asks").checked()?).get(0).checked()?).clone();
-    assert_eq!((*ask.get("claimed_address_in_contacts").checked()?), true);
-    assert_eq!((*ask.get("known_sender").checked()?), false);
     assert_eq!((b.signatures(), b.sim.ops()), before);
     assert!(tor.borrow().answers.is_empty());
     b.rpc("paycore.onion.accept", approval(&ask))?.checked()?;
@@ -498,8 +494,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let p = prepare(&mut a, &b.address, GRIN)?;
     a.rpc("paycore.onion.send", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
     assert_eq!(b.pump()?, vec!["needs_approval"]);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("claimed_address_in_contacts").checked()?), true);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("known_sender").checked()?), false);
     assert_eq!(b.signatures(), signed);
 
     // a payment that names no sender at all is nobody's: asked
@@ -510,7 +504,6 @@ fn direct_payments_require_approval_even_when_the_claimed_address_is_saved() -> 
     let plain = a.rpc("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.checked()?;
     arrive(&tor2, &b, &receive_tx(&slate_of(&plain)?))?;
     assert_eq!(b.pump()?, vec!["needs_approval"]);
-    assert_eq!((*(*(*b.status()?.get("asks").checked()?).get(0).checked()?).get("claimed_sender").checked()?), Value::Null);
     assert_eq!(b.signatures(), signed);
     drop(tor);
     Ok(())
@@ -897,6 +890,33 @@ fn a_late_tor_failure_cannot_take_the_place_of_a_retry() -> TestResult {
     Ok(())
 }
 
+/// Both waits of a payment through Tor by the product's own terms: the
+/// owner is waited for forty seconds, the outcome of a post three minutes.
+#[test]
+fn the_waits_of_a_payment_through_tor_end_to_the_second() -> TestResult {
+    let World { mut a, mut b, .. } = world()?;
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    b.hands.advance(Duration::from_secs(39));
+    // whoever sets the clock of the device neither ends the wait nor prolongs it
+    b.hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    assert!(b.pump()?.is_empty(), "given up too early");
+    assert_eq!(b.status()?["asks"][0]["left_secs"], 1);
+    a.hands.advance(Duration::from_secs(179));
+    assert!(a.pump()?.is_empty(), "the outcome was given up too early");
+    assert_eq!(a.status()?["sends"][0]["state"], "posted");
+    a.hands.advance(Duration::from_secs(1));
+    assert_eq!(a.pump()?, vec!["tor_failed"]);
+    let sends = a.status()?;
+    assert!(sends["sends"][0]["reason"].as_str().checked()?.starts_with("Tor gave no outcome"));
+    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
+    b.hands.advance(Duration::from_secs(1));
+    assert_eq!(b.pump()?, vec!["ask_expired"]);
+    assert_eq!(b.signatures(), 0);
+    Ok(())
+}
+
 /// K157: a post that got no answer is "not known", never "not received":
 /// the payment stays prepared, the money reserved, and the user decides.
 #[test]
@@ -920,7 +940,7 @@ fn a_post_without_an_outcome_leaves_the_payment_as_it_was() -> TestResult {
         let mine = status.get("sends").and_then(Value::as_array).checked()?.iter()
             .find(|row| row.get("op") == Some(op)).checked()?;
     assert_eq!(mine["reason"], "Tor gave no outcome; whether the wallet at this address got the payment is not known");
-    let balance = a.rpc("paycore.balance", json!({}))?.checked()?;
+    let balance = a.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_ne!((*balance.get("reserved").checked()?), "0");
     // the answer that comes after all is not taken for one that is waited for
     let id = match tor.borrow_mut().events.get_mut(&b.address).checked()?.pop_front() {

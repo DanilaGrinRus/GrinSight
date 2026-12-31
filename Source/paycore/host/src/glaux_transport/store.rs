@@ -23,7 +23,16 @@ fn sync_dir(dir: &Path) -> io::Result<()> {
         dir
     })?
     .sync_all()?;
-    #[cfg(not(unix))]
+    // Windows flushes a folder only through a handle that may write to it
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        OpenOptions::new().read(true).write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(if dir.as_os_str().is_empty() { Path::new(".") } else { dir })?
+            .sync_all()?;
+    }
+    #[cfg(not(any(windows, unix)))]
     let _ = dir;
     Ok(())
 }

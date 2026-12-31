@@ -17,7 +17,6 @@ pub(crate) struct Summary {
     transfer_reason: String,
     restarted: bool,
     waypoint: Option<(String, u64)>,
-    sampled_history: Option<(u32, u16)>,
     /// The block of the point in force on the selected chain.
     gpu_proof: Option<u64>,
     coverage: Option<coverage::Coverage>,
@@ -91,11 +90,6 @@ impl Kind {
 
 impl Summary {
     pub(crate) fn read(v: &Value) -> Self {
-        let sampled_history = v.get("sampled_history").and_then(|sample| {
-            let points = u32::try_from(sample.get("points")?.as_u64()?).ok()?;
-            let bound = u16::try_from(sample.get("minimum_work_basis_points")?.as_u64()?).ok()?;
-            (points > 0 && (1..10_000).contains(&bound)).then_some((points, bound))
-        });
         let reason = v
             .get("export_reason")
             .and_then(Value::as_str)
@@ -157,7 +151,6 @@ impl Summary {
                 .unwrap_or_default()
                 .into(),
             restarted: v.pointer("/transfer/restarted").and_then(Value::as_bool).unwrap_or(false),
-            sampled_history,
             gpu_proof: v.pointer("/gpu_point/proof_height").and_then(Value::as_u64)
                 .filter(|_| v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("current")),
         }
@@ -177,16 +170,6 @@ impl Summary {
             "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block.",
             "Заголовки от первого блока до блока {} покрыты доказательством с нулевым разглашением (RISC Zero). Кошелёк проверил его на этом устройстве, и его цепь проходит через этот блок.",
         ), &[&height]), 1))
-    }
-
-    pub(crate) fn sampled_history_words(&self) -> Option<String> {
-        let (points, bound) = self.sampled_history?;
-        let whole = bound.checked_div(100)?.to_string();
-        let decimals = bound.checked_rem(100)?;
-        Some(fill(tr(
-            "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW.",
-            "История проверена выборкой из {} точек. При допущениях выборки не менее {},{} % заявленной работы подкреплено корректным PoW.",
-        ), &[&crate::sync::spaced(u64::from(points)), &whole, &format!("{decimals:02}")]))
     }
 
     // The checkpoint file is no longer offered in Settings; the
@@ -256,10 +239,6 @@ impl Summary {
             "no_proof" => tr(
                 "This network has no built-in history proof for export.",
                 "Для этой сети в сборке нет доказательства истории для экспорта.",
-            ),
-            "archive_too_low" => tr(
-                "The archive has not advanced beyond this profile’s starting point.",
-                "Архив ещё не продвинулся дальше стартовой точки этого профиля.",
             ),
             "no_matching_pair" => tr(
                 "No published checkpoint belongs to the active chain.",
@@ -467,17 +446,11 @@ mod tests {
             (json!({"stage":"inactive","reason":"m6_waiting_archive"}), "Not verified", None),
         ] {
             let mut status = status.clone();
-            status["ranges"] = json!({"required":false,"ready":true,"receipt_height":null,"local_m6":local});
+            status["ranges"] = json!({"receipt_height":null,"local_m6":local});
             let rows = Summary::read(&status).rows();
             let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.as_str());
             assert_eq!(value("Range proof at block"), Some(proof));
             assert_eq!(value("Outputs newer than the proof"), newer);
-        }
-        for (field, bad) in [("ranges", json!({"required":true,"ready":false,"receipt_height":null})),
-            ("native_history", json!({"required":true,"complete":false,"roots_height":1604}))] {
-            let mut pending = status.clone();
-            pending[field] = bad;
-            assert!(!Summary::read(&pending).kernels_cover(Some(4169710)), "{field}");
         }
         for (phase, reason, message) in [("checking", "m5_segments", "Checking archive segments"),
             ("waiting", "waiting_headers", "Waiting for headers"),

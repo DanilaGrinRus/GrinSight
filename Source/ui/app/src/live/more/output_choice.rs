@@ -13,6 +13,7 @@ pub(super) fn wire(app: &App) {
         }
         app.set_sheet_error(SharedString::new());
         let kept = commit.clone();
+        let asker = Asker::now(&app);
         spawn(&app, move || client.call("paycore.outputs.keep", json!({ "commit": commit, "on": on }), QUICK), move |app, out| match out {
             Ok(_) => {
                 if on && app.get_sheet() == 13 {
@@ -21,7 +22,7 @@ pub(super) fn wire(app: &App) {
                 }
                 refresh(app);
             }
-            Err(err) => app.set_sheet_error(say(&err).into()),
+            Err(err) => answer_error(app, asker.is_open(app), say(&err)),
         });
     });
     let for_gather = app.as_weak();
@@ -82,9 +83,9 @@ pub(super) fn wire(app: &App) {
             app.set_collect_busy(false);
             match out {
                 Ok(_) => app.set_collect_done(tr("You confirmed. The outputs are held until the payment is in a block; it has its line in the payments.", "Вы подтвердили. Выходы заняты, пока платёж не попадёт в блок; у него своя строка в платежах.").into()),
-                Err(CallError::Rpc { name, .. }) if name == "collect_cancelled" => sheet_error(app, tr(
-                    "The collection was cancelled before you confirmed it. The outputs are available again.",
-                    "Сбор отменён до подтверждения. Выходы снова доступны.")),
+                Err(CallError::Rpc { name, message, .. }) if name == "collect_cancelled" => sheet_error(app, format!("{} {}", tr(
+                    "The outputs were not collected and are available again.",
+                    "Выходы не собраны и снова доступны."), messages::refused(&message))),
                 Err(err) => sheet_error(app, format!("{} {}", say(&err), tr(
                     "Check payment history and reserved outputs before trying again.",
                     "Перед повтором проверьте историю платежей и резерв."))),

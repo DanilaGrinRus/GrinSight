@@ -295,7 +295,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     let main = app.as_weak();
     window.on_peer_check_compare(move || {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&checker)) else { return };
-        if matches!(app.get_page(), 1 | 4 | 5) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
             app.invoke_contact_edit(index);
             app.invoke_contact_code_ask();
             let _ = app.show();
@@ -342,7 +342,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
 
 /// Selects a contact by stable key even if the visible list was refreshed.
 fn choose(app: &App, id: &Arc<()>, key: &str) {
-    if !matches!(app.get_page(), 1 | 4 | 5) || key_of(id).as_deref() == Some(key) {
+    if !matches!(app.get_page(), 1 | 4) || key_of(id).as_deref() == Some(key) {
         return;
     }
     let Some(contact) = with(|f| f.contacts.iter().find(|c| c.key == key).cloned()) else { return };

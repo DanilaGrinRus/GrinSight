@@ -67,12 +67,18 @@ for name in $linked; do
 done
 
 build rules apple/core-ffi
+s=$SECONDS
+(cd apple/core-ffi && cargo test --offline --jobs "$(python3 "$ROOT/tools-release/build-jobs.py" core)" --locked -q --target "$target" --lib)
+say "the rules passed their tests in $((SECONDS - s)) s"
 RELEASE="$CARGO_TARGET_DIR/$target/release"
 swift_package() { # build|test, configuration
   xcrun swift "$1" -c "$2" --package-path "$ROOT/apple" --scratch-path "$CARGO_TARGET_DIR/swift-$2" --arch "$arch" \
     -Xswiftc -warnings-as-errors -Xswiftc -file-prefix-map -Xswiftc "$ROOT=/build/grinsight" \
     -Xlinker "$RELEASE/libgrinsight_core_ffi.a"
 }
+# SwiftPM does not see that the library given to the linker has changed: what an
+# earlier run linked would be packed with its old rules
+rm -rf "$CARGO_TARGET_DIR/swift-debug" "$CARGO_TARGET_DIR/swift-release"
 LOG="$CARGO_TARGET_DIR/swift-window.log"
 : > "$LOG"
 say "window: $(xcrun swift --version 2>/dev/null | head -1)"

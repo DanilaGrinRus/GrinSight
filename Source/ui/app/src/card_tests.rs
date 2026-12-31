@@ -70,7 +70,8 @@ fn problems_button(app: &App) -> TestResult<ElementHandle> {
         app.set_phone_tab(3);
         return element(app, "PhoneMore::problems-row");
     }
-    element(app, "WalletActions::problems-button")
+    // with nothing wrong it is a sign alone, like its neighbours
+    element(app, "WalletActions::problems-button").or_else(|_| element(app, "WalletActions::no-problems"))
 }
 
 fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
@@ -804,6 +805,42 @@ fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry()
     Ok(())
 }
 
+/// Before the words are written down there is no address to show. The window
+/// says that, with the way to the words, and does not call it ready.
+#[test]
+fn a_held_back_address_leads_to_the_words() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_held_back_address_leads_to_the_words");
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    crate::fill_sample(&app);
+    app.global::<crate::ui::Settings>().set_side_open(true);
+    app.set_tor_on(true);
+    app.set_addr_good(true);
+    app.set_addr_tone(1);
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_managed(true);
+    check.set_uses_tor(true);
+    let words = app.global::<crate::ui::WordsFirst>();
+    const FIRST: &str = "First write down your words";
+    screen.paint(1280);
+    element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    let address = || element(&app, "AddressLine::address-list").is_ok() || element(&app, "AddressLine::address-preview").is_ok();
+    assert!(address());
+    assert!(ElementHandle::find_by_accessible_label(&app, FIRST).next().is_none());
+    words.set_due(true);
+    screen.paint(1280);
+    assert!(!address());
+    assert!(ElementHandle::find_by_accessible_label(&app, FIRST).next().is_some());
+    button(&app, "Write down")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 4);
+    assert!(!words.get_asked());
+    app.hide()?;
+    Ok(())
+}
+
 #[test]
 fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("card_tests::the_phone_wallet_shares_both_public_details_from_the_balance");
@@ -1526,7 +1563,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
             tone: 1, show: false, cancel: false, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
             ..Default::default()
         }]));
-        app.set_page(5);
+        app.set_sheet(21);
         screen.paint(width);
         let ops = element(&app, "OpsPage::ops-scroll")?;
         let rows = element(&app, "OpsPage::col")?;
@@ -1736,7 +1773,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         app.set_storage_shared(true);
         app.set_short_password(true);
         assert!(app.global::<Settings>().get_requisites_collapsed());
-        app.set_verified("Можно пользоваться. Публичные ноды подтвердили вершину. От входа до вершины: 9 с.".into());
+        app.set_verified("Можно пользоваться. Публичные узлы подтвердили вершину. От входа до вершины: 9 с.".into());
         app.set_verified_good(true);
         app.set_sync_stages(crate::model(["Заголовки блоков", "Состояние сети", "Блоки", "Вершина", "Кошелёк"].into_iter().map(|label| crate::ui::SyncRow {
             label: label.into(), value: "проверено до 4 126 668".into(), tone: 1,
@@ -1967,7 +2004,7 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
             ("Заголовки блоков", "проверены до 4 126 725"),
             ("Состояние сети", "собрано и проверено"),
             ("Блоки", "до вершины, 4 126 725"),
-            ("Вершина", "ждём подтверждения вершины публичными нодами"),
+            ("Вершина", "ждём подтверждения вершины публичными узлами"),
             ("Кошелёк", "на вершине, блок 4 126 725"),
             ("Поиск давних денег", "часть 1 696 из 4 597 · найдено 0"),
         ].into_iter().map(|(label, value)| crate::ui::SyncRow {
@@ -2309,14 +2346,14 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         tools.set_route("Tor".into());
         tools.set_phase("Dandelion++  ·  Stem 1  →  Fluff 0".into());
         tools.set_summary(".onion  1/2".into());
-        let work = |ru| {
+        let work = || {
             let (task, last) = sync::peer_work(&serde_json::json!({
                 "work":"pibd","eligible":3,"recovery":"pibd","reason":"stalled"
-            }), ru);
+            }));
             tools.set_work(task.into());
             tools.set_recovery(last.into());
         };
-        work(false);
+        work();
         let revealed = Rc::new(Cell::new(None));
         let first = revealed.clone();
         app.on_peer_refresh(move |_, reveal| first.set(Some(reveal)));
@@ -2332,6 +2369,17 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             screen.paint(width);
             assert_eq!(settings.absolute_position().y, header_y);
             if tab == 1 {
+                // Without a choice the wallet finds a way by itself, and the list opens
+                // when it is asked for. A way that is chosen is shown at once.
+                let chosen = editor.get_mode();
+                assert_ne!(chosen, 0);
+                assert!(button(&app, "By hand").is_err());
+                editor.set_mode(0);
+                screen.paint(width);
+                assert!(button(&app, "By hand").is_ok());
+                assert!(button(&app, "obfs4").is_err());
+                editor.set_mode(chosen);
+                screen.paint(width);
                 let weak = app.as_weak();
                 editor.on_choose_bridge(move |i| {
                     if let Some(app) = weak.upgrade() {
@@ -2357,7 +2405,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             if tab == 3 {
                 assert_eq!(revealed.get(), Some(false));
                 assert!(button(&app, ".onion  1/2").is_err());
-                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · 3 eligible sources").next().is_some());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · suitable sources: 3").next().is_some());
                 assert!(ElementHandle::find_by_accessible_label(&app, "Response delayed. PIBD segment received from another peer.").next().is_some());
                 button(&app, "Show addresses")?.invoke_accessible_default_action();
                 screen.paint(width);
@@ -2390,7 +2438,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             }
             if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
                 crate::set_language(&app, "ru");
-                work(true);
+                work();
                 screen.paint(width);
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-{tab}.bmp")))?;
                 if tab == 0 {
@@ -2405,7 +2453,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                     theme.set_tint(previous);
                 }
                 crate::set_language(&app, "en");
-                work(false);
+                work();
                 screen.paint(width);
             }
             if tab == 3 {
@@ -2501,8 +2549,6 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
             assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x + 1.);
         }
         element(&app, "SendSheet::route-hand")?.invoke_accessible_default_action();
-        screen.paint(width);
-        button(&app, "Next")?.invoke_accessible_default_action();
         screen.paint(width);
         assert!(element(&app, "SendSheet::flow-outputs").is_err());
         element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
@@ -2695,7 +2741,8 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
         screen.paint(width);
         // the person is known already: nothing stands between them and the amount
         element(&app, "SendSheet::send-amount-field")?;
-        button(&app, "Next: check")?;
+        element(&app, "SendSheet::send-check")?;
+        element(&app, "SendSheet::copy-slatepack")?;
         assert!(element(&app, "SendSheet::route-bar").is_err());
         element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -2910,6 +2957,10 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
     // Switching from custom obfs4 must not carry that draft into WebTunnel.
     check.set_has_webtunnel(true);
     check.on_saved_webtunnel(|_| "webtunnel saved".into());
+    // the ways are shown to one who asks for them
+    assert!(element(&app, "TorSheet::custom-mode").is_err());
+    element(&app, "TorSheet::tor-by-hand")?.invoke_accessible_default_action();
+    screen.paint(1280);
     element(&app, "TorSheet::custom-mode")?.invoke_accessible_default_action();
     app.set_tor_own_text("obfs4 draft".into());
     element(&app, "TorSheet::tunnel-mode")?.invoke_accessible_default_action();
@@ -3112,7 +3163,9 @@ fn all_payments_open_the_filtered_record_and_its_identifiers() -> Result<(), Box
             ..Default::default()
         };
         app.set_all_ops(crate::model(vec![found, send]));
-        if width == 360 { app.set_page(5); } else { app.set_sheet(21); }
+        // over a conversation: the main screen has a feed with the same lines
+        app.set_page(4);
+        app.set_sheet(21);
         screen.paint(width);
         button(&app, "Outgoing")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -3168,7 +3221,9 @@ fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<
             line("Bo", "+6", true, "9 December", "Bo", false),
         ]));
         app.set_op_contacts(crate::model(vec!["Ana".into(), "Bo".into()]));
-        app.set_page(5);
+        // over a conversation: the main screen has a feed with the same days
+        app.set_page(4);
+        app.set_sheet(21);
         screen.paint(width);
         // the days over the lines, from the top: each day once, over a line of its own
         let days = |app: &App| -> Vec<(String, String)> {

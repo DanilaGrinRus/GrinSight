@@ -195,6 +195,25 @@ pub fn public(ip: IpAddr) -> bool {
     }
 }
 
+/// Which circuits a stream may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Circuit {
+    /// One that other streams of this client use too.
+    Shared,
+    /// One of its own: its exit cannot tell what else came from this wallet.
+    Own,
+}
+
+impl Circuit {
+    fn preferences(self) -> arti_client::StreamPrefs {
+        let mut preferences = arti_client::StreamPrefs::new();
+        if self == Circuit::Own {
+            preferences.new_isolation_group();
+        }
+        preferences
+    }
+}
+
 /// One embedded Tor client with a runtime of its own. Made once per data
 /// directory; whoever makes it makes sure there is only one.
 pub struct Tor {
@@ -263,6 +282,8 @@ impl Tor {
             return Err(TorError::Setup);
         }
         let (cache, state) = storage(data_dir)?;
+        // without it Tor may know a bridge by its earlier settings, no more
+        let _ = bridges.settle(&state);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("fly-chain-tor")
@@ -328,7 +349,7 @@ impl Tor {
     /// Dial through Tor and return the caller's already-paired local socket.
     /// The transient listener is closed before the caller receives the socket.
     pub fn stream(&self, host: &str, port: u16, within: Duration) -> Result<std::net::TcpStream, TorError> {
-        let stream = self.stream_cancellable(host, port, within, None);
+        let stream = self.stream_cancellable(host, port, within, Circuit::Shared, None);
         if let Err(error) = &stream {
             fly_debug_log::dlog!(Tor, Debug, "chain's Tor: no stream: {error}");
         }
@@ -336,13 +357,13 @@ impl Tor {
     }
 
     /// Open a paired stream with cancellation while dialing.
-    pub fn stream_cancellable(&self, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> Result<std::net::TcpStream, TorError> {
+    pub fn stream_cancellable(&self, host: &str, port: u16, within: Duration, circuit: Circuit, cancelled: Option<&dyn Fn() -> bool>) -> Result<std::net::TcpStream, TorError> {
         let within = bounded(within)?;
         let target = destination(host, port)?;
         let client = self.client.clone();
         let socket = self.runtime.block_on(cancellable(cancelled, async move {
             tokio::time::timeout(within, async move {
-                let mut stream = client.connect((target.as_str(), port)).await
+                let mut stream = client.connect_with_prefs((target.as_str(), port), &circuit.preferences()).await
                     .map_err(|e| TorError::Connect(e.kind()))?;
                 let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await
                     .map_err(|_| TorError::Local)?;
@@ -386,6 +407,14 @@ mod tests {
         assert_eq!(result, Err(TorError::Cancelled));
         assert!(!TorError::Cancelled.can_restart_client());
         Ok(())
+    }
+
+    #[test]
+    fn a_circuit_of_its_own_is_never_shared_with_another_stream() {
+        let said = |circuit: Circuit| format!("{:?}", circuit.preferences());
+        assert_eq!(said(Circuit::Shared), format!("{:?}", arti_client::StreamPrefs::new()));
+        assert_ne!(said(Circuit::Own), said(Circuit::Shared));
+        assert_ne!(said(Circuit::Own), said(Circuit::Own), "two streams got one isolation");
     }
 
     #[test]

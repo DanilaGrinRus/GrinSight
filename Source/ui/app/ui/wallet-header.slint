@@ -1,5 +1,5 @@
 import { Device, Settings, Theme } from "theme.slint";
-import { Btn, BtnSize, Muted, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
+import { Btn, BtnSize, Muted, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
@@ -35,7 +35,6 @@ export global ReleaseNews {
     in property <bool> opening-link;
     in-out property <bool> link-error;
     in-out property <bool> menu-open;
-    in property <bool> previous-install-failed;
     callback enable(bool);
     callback dismiss();
     callback open-link(int);
@@ -62,18 +61,8 @@ component VersionTag inherits Muted {
     accessible-label: root.text;
 }
 
-component CompactAction inherits Btn {
-    in property <string> sign;
-    min-width: 44px;
-    max-width: 44px;
-    Icon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        sign: root.sign;
-        tint: root.foreground;
-        size: 19px;
-    }
-}
+// The signs at the right of the header are one kind of button, of one size.
+component CompactAction inherits IconBtn { }
 
 export component WalletActions inherits HorizontalLayout {
     in property <string> version;
@@ -106,7 +95,7 @@ export component WalletActions inherits HorizontalLayout {
     }
     if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
     if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
-    if root.show-problems && !Device.phone: problems-button := Btn {
+    if root.show-problems && !Device.phone && !(root.compact && root.active-problems == 0): problems-button := Btn {
         private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
         text: root.compact ? (root.active-problems > 0 ? "" + root.active-problems : "") : @tr("Problems") + self.count;
         accessible-label: @tr("Problems") + self.count;
@@ -115,8 +104,14 @@ export component WalletActions inherits HorizontalLayout {
         size: BtnSize.S;
         leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
+        min-height: root.compact ? 40px : 36px;
         min-width: root.compact ? max(44px, self.preferred-width) : self.preferred-width;
         horizontal-stretch: 0;
+        clicked => { root.problems(); }
+    }
+    if root.show-problems && !Device.phone && root.compact && root.active-problems == 0: no-problems := IconBtn {
+        sign: Icons.caution;
+        says: @tr("Problems");
         clicked => { root.problems(); }
     }
     if root.show-problems && Device.phone: phone-problems-button := IconBtn {
@@ -145,14 +140,14 @@ export component WalletActions inherits HorizontalLayout {
     }
     if root.show-help && !Device.phone: wallet-guide-compact := CompactAction {
         sign: root.help-sign;
-        accessible-label: @tr("Help");
+        says: @tr("Help");
         clicked => { WalletGuideData.open = true; }
     }
     if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
-    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
-    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
+    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; says: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }
@@ -194,7 +189,6 @@ export component CopyLink inherits IconBtn {
 // The wallet asks for the newest version once it is synced; this
 // switch turns the question off. It is on unless it was switched off.
 export component ReleaseOption inherits HorizontalLayout {
-    in property <bool> enabled: true;
     spacing: 8px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -205,7 +199,6 @@ export component ReleaseOption inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         release-check := ToggleChip {
-            enabled: root.enabled;
             text: ReleaseNews.enabled ? @tr("On") : @tr("Off");
             selected: ReleaseNews.enabled;
             accessible-label: @tr("Check for new versions after sync");
@@ -284,11 +277,6 @@ export component UpdateSheet inherits Sheet {
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
     if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.failure; wrap: word-wrap; }
     if ReleaseNews.available: ReleaseOption { }
-    if ReleaseNews.previous-install-failed: Muted {
-        text: @tr("The installer could not complete the update.");
-        color: Theme.failure;
-        wrap: word-wrap;
-    }
     if root.available && !ReleaseNews.can-download: VerticalLayout {
         spacing: 8px;
         Muted {

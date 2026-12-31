@@ -24,7 +24,7 @@ struct ConnectionChoice: View {
                 option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), prominent: false) {
                     await session.choose(.offline)
                 }
-                DisclosureGroup(L("What to check")) { WaysView().padding(.top, 8) }
+                DisclosureGroup(L("By hand")) { WaysView().padding(.top, 8) }
                 ErrorLine(text: error)
             }
             .frame(maxWidth: 560, alignment: .leading)
@@ -149,8 +149,14 @@ struct ConnectionView: View {
                 if session.connection?.isPending != true || session.connection?.asked == true {
                     Button(L("Check the connection")) { session.tor.check(setup: session.connection?.isPending == true) }
                         .disabled(session.tor.isRunning || session.tor.options.ways.isEmpty)
-                    DisclosureGroup(L("What to check")) { WaysView().padding(.top, 8) }
-                    BridgesView()
+                    Hint(L("The wallet finds a way to Tor by itself: without bridges, and through bridges for your country where Tor is blocked."))
+                    DisclosureGroup(L("By hand"), isExpanded: Binding(get: { session.tor.byHand }, set: { session.tor.byHand = $0 })) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            WaysView()
+                            BridgesView()
+                        }
+                        .padding(.top, 8)
+                    }
                 }
             }
             if let connection = session.connection, !connection.isPending {
@@ -173,6 +179,7 @@ struct ConnectionView: View {
             }
             Section(L("Search for old money")) {
                 Hint(L("Looks through the chain for coins of these words that this wallet does not know yet."))
+                if let searchedFrom = session.home.searchedFrom { Text(L("Coins were searched from {} on. What is older was not looked at.", searchedFrom)) }
                 WorkButton(L("Try again"), prominent: false) {
                     do {
                         try await session.wallet.searchOldMoney()

@@ -28,6 +28,7 @@ pub(super) fn say(err: &CallError) -> String {
             "profile_busy" => profile_io_words("locked"),
             "busy_other_copy" => tr("The wallet is open in another copy of GrinSight, possibly an older version. Close it and try again.", "Кошелёк открыт в другой копии GrinSight, возможно прежней версии. Закройте её и повторите").into(),
             "new_password_too_short" => new_password_minimum().into(),
+            "storage" => tr("The wallet could not write its file. Free some disk space and open the wallet again.", "Кошелёк не смог записать свой файл. Освободите место на диске и откройте кошелёк заново.").into(),
             "locked" => tr("The wallet is locked", "Кошелёк закрыт").into(),
             // the main screen accepts the payment of an order through the till
             "till_not_accepted" => tr("The payment was not accepted. Ask the buyer to send it again.", "Платёж не принят. Попросите покупателя отправить его ещё раз.").into(),
@@ -181,23 +182,19 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "signing session ended; start a new exchange" => tr("The exchange for this payment was cut short. Check the original payment before starting a new Slatepack.", "Обмен по этому платежу прервался. Проверьте исходный платёж перед новым обменом Slatepack."),
         "the search for old outputs is not over" => tr(
             "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final.",
-            "Кошелёк ещё ищет в цепи ваши давние деньги (см. «Связь» → «Поиск давних денег»). Отправка откроется, когда поиск закончится: до тех пор баланс не окончательный.",
+            "Кошелёк ещё ищет в цепи ваши давние деньги (см. «Связь» → «Поиск старых монет»). Отправка откроется, когда поиск закончится: до тех пор баланс не окончательный.",
         ),
         "chain state unknown" => tr(
             "The wallet has not taken its first block yet. Wait until the main screen says “Verified”.",
             "Кошелёк ещё не принял первый блок. Дождитесь слова «Проверено» на главном экране.",
         ),
-        "a contested operation exists: replace it or confirm this is not a repeat" => tr(
+        "a contested operation exists: wait until its outcome is known" => tr(
             "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours.",
             "Один из прежних платежей оспорен. Если он есть в «Ждут вас», решите там, что с ним делать. Если нет, отправка откроется сама примерно через 12 часов.",
         ),
         "the invoice needs too many small outputs" => tr(
             "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay.",
             "Для этого счёта понадобилось бы слишком много мелких монет сразу. Сначала соберите их в одну («Управлять монетами»), потом оплатите.",
-        ),
-        "this payment is already being replaced" => tr(
-            "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it.",
-            "Этот платёж уже заменяется другим. Дождитесь его исхода или отмените его, пока кошелёк это ещё позволяет.",
         ),
         "unattended receive is off" => tr("Auto-receive is off", "Автоприём выключен"),
         "the chosen outputs do not cover the amount and its fee" => tr("The chosen outputs do not cover the amount and its fee: choose more, or let the wallet choose", "Выбранных выходов не хватает на сумму и комиссию: выберите ещё или отдайте выбор кошельку"),

@@ -7,6 +7,7 @@ description = "Adapter between the payment core and everything outside it: JSON-
 
 [dependencies]
 fly-debug-log = { path = "../../debug-log" }
+fly-paycore-clock = { path = "../clock" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
 fly-paycore-mailbox = { path = "../mailbox" }
@@ -22,7 +23,9 @@ zeroize = "1"
 
 [features]
 # Builds a stand-in transport process for the two-process test.
-stub = ["fly-paycore-mailbox-pipe/stub", "fly-paycore-chain-pipe/stub", "fly-paycore-onion-pipe/stub"]
+stub = ["timing", "fly-paycore-mailbox-pipe/stub", "fly-paycore-chain-pipe/stub", "fly-paycore-onion-pipe/stub"]
+# `paycore.chain.timing`, for tests and measurements only.
+timing = []
 
 [[bin]]
 name = "bridge-mailbox-stub"
@@ -30,6 +33,7 @@ path = "src/bin/bridge-mailbox-stub.rs"
 required-features = ["stub"]
 
 [dev-dependencies]
+fly-paycore-clock = { path = "../clock", features = ["fake"] }
 fly-paycore-store = { path = "../store", features = ["sim"] }
 fly-paycore-keys = { path = "../keys" }
 grin_core = { path = "../../vendor/grin/core" }

@@ -114,5 +114,5 @@ pub fn within(rows: &[FoundRow], tip: Option<u64>, days: u64) -> u64 {
 
 /// Whether a payout is final as far as the wallet has read.
 pub fn settled(row: &FoundRow, tip: Option<u64>, k_conf: u64, current: bool) -> bool {
-    row.by_search || current && confirmations(Some(row.height), tip).is_some_and(|have| have >= k_conf)
+    row.by_search || row.settled.unwrap_or_else(|| current && confirmations(Some(row.height), tip).is_some_and(|have| have >= k_conf))
 }

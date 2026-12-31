@@ -73,9 +73,6 @@ impl Node {
                     if fetch.local_archive {
                         return super::rolling::read_local(&dir, &header).map(|(state, _)| state).map_err(BlocksError::Io);
                     }
-                    if let Some(state) = super::compact_transfer::cached(&dir, &header) {
-                        return Ok(state);
-                    }
                     // A disk error after handing over the state consumed it.
                     // Re-verify the local archive only once the blocks file is locked.
                     let (store, _) = Store::open(&dir, header.clone()).map_err(|e| match e {
@@ -273,6 +270,11 @@ impl Node {
             if known == since && on_chain == Some(since.hash) && applied >= since.height {
                 return Some(leaves);
             }
+        }
+        // A chain followed from its starting point has no headers below it. The
+        // block a restored wallet begins at comes with the program (ADR-088).
+        if let Some(mark) = fly_paycore_chain_port::Mark::at(since.height, &since.hash).filter(|_| applied >= since.height) {
+            return on_chain.is_none_or(|hash| hash == since.hash).then_some(mark.leaves);
         }
         let leaves = crate::old::leaves_after(since, on_chain, applied, || self.chain.header_at(since.height).ok().flatten())?;
         self.old_since = Some((since, leaves));

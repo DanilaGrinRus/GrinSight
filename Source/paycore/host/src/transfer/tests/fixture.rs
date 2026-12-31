@@ -70,7 +70,7 @@ pub(super) fn seed(c: &mut HostCore, keys: &ExtKeychain, _: &Value) -> Result<()
         .map_err(failed)?;
     c.contact_link(key, glaux, Some(address), Some(address), true)
         .map_err(failed)?;
-    c.message_archive(key, [13; 32], false, "архив", 99)
+    c.archive_with_exit(key, [13; 32], false, "архив", 99, false)
         .map_err(failed)?;
     let group = format!(
         "grinsight-group 1 {}",
@@ -80,7 +80,7 @@ pub(super) fn seed(c: &mut HostCore, keys: &ExtKeychain, _: &Value) -> Result<()
         })
     );
     let msg = c
-        .send_with_group_choice(key, &group, 102, true, &mut |_| {
+        .send_group_copy(key, &group, 102, true, Vec::new(), &mut |_| {
             Ok(Envelope {
                 event_id: [5; 32],
                 bytes: b"excluded-group-envelope".to_vec(),
@@ -92,7 +92,7 @@ pub(super) fn seed(c: &mut HostCore, keys: &ExtKeychain, _: &Value) -> Result<()
     let mut position = 4u64;
     for h in 3..=5u8 {
         let send = match h {
-            3 => c.send_prepare_delivery(100_000_000, 0, Some(address), false, key, &mut |_| {
+            3 => c.send_prepare_delivery(100_000_000, 0, Some(address), key, &mut |_| {
                 Ok(Envelope {
                     event_id: [6; 32],
                     bytes: b"excluded-payment-envelope".to_vec(),
@@ -100,12 +100,13 @@ pub(super) fn seed(c: &mut HostCore, keys: &ExtKeychain, _: &Value) -> Result<()
                 })
             }),
             4 => c.send_prepare_with_proof(200_000_000, 0, address),
-            _ => c.send_prepare(300_000_000, 0, None, false),
+            _ => c.send_prepare(300_000_000, 0),
         }
         .map_err(failed)?;
         let reply = peer.receive_draft(&send.s1, Some(130)).map_err(failed)?;
+        c.send_hold_reply(&send.op, &reply).map_err(failed)?;
         let signed = c
-            .send_finalize_if_current(&send.op, &reply, c.tip(), || true)
+            .send_finalize_held_if_current(&send.op, c.tip(), || true)
             .map_err(failed)?;
         let tx: Transaction = ser::deserialize(
             &mut signed.tx.as_slice(),

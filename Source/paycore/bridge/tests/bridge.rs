@@ -8,10 +8,11 @@ use chain::{kc, Chain};
 
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, Ports};
 use fly_paycore_bridge::{Bridge, MAX_REQUEST_LEN};
+use fly_paycore_clock::FakeClock;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
-use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
+use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core, CoreError};
 use grin_core::core::transaction::Transaction;
 use grin_core::global::{self, ChainTypes};
 use grin_core::libtx::proof::{self, ProofBuilder};
@@ -33,11 +34,6 @@ impl Broadcaster for Net {
         self.posted.borrow_mut().push(tx.to_vec());
         *self.answer.borrow()
     }
-    // with the owner's agreement to the direct way: marked, for the test to tell
-    fn post_tx_direct(&mut self, tx: &[u8]) -> Broadcast {
-        self.posted.borrow_mut().push([b"direct:".as_slice(), tx].concat());
-        *self.answer.borrow()
-    }
 }
 struct Time(Option<u64>);
 impl Clock for Time {
@@ -48,22 +44,7 @@ impl Clock for Time {
 type TipRef = Rc<RefCell<Option<(u64, [u8; 32])>>>;
 /// The last field: after how many looks the chain process selects another block.
 struct View(bool, TipRef, Rc<Cell<Option<u32>>>);
-impl ChainView for View {
-    fn payment_basis(&self) -> fly_paycore_bridge::ports::PaymentBasis {
-        fly_paycore_bridge::ports::PaymentBasis {
-            state: self.chain_state(),
-            selected: self.selected_tip(),
-            confirmed_time: Some(1_000),
-            k_conf: self.k_conf(),
-            signing_block: None,
-        }
-    }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
-    }
-    fn k_conf(&self) -> u64 {
-        3
-    }
+impl View {
     fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
         if let Some(looks) = self.2.get() {
             self.2.set(looks.checked_sub(1));
@@ -72,6 +53,20 @@ impl ChainView for View {
             }
         }
         *self.1.borrow()
+    }
+}
+impl ChainView for View {
+    fn payment_basis(&self) -> fly_paycore_bridge::ports::PaymentBasis {
+        fly_paycore_bridge::ports::PaymentBasis {
+            state: ChainState::AtTip,
+            selected: self.selected_tip(),
+            confirmed_time: Some(1_000),
+            k_conf: self.k_conf(),
+            signing_block: None,
+        }
+    }
+    fn k_conf(&self) -> u64 {
+        3
     }
     fn rangeproofs_authenticated(&self) -> bool {
         self.0
@@ -84,6 +79,7 @@ struct Wallet {
     answer: Rc<RefCell<Broadcast>>,
     selected: TipRef,
     tip_moves: Rc<Cell<Option<u32>>>,
+    hands: FakeClock,
     _sim: Sim,
 }
 
@@ -119,6 +115,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
     let answer = Rc::new(RefCell::new(Broadcast::Accepted));
     let selected = TipRef::default();
     let tip_moves = Rc::new(Cell::new(None));
+    let hands = FakeClock::new();
     let ports = Ports {
         broadcaster: Box::new(Net {
             posted: posted.clone(),
@@ -126,6 +123,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         }),
         clock: Box::new(Time(Some(1_000))),
         chain: Box::new(View(rp_authenticated, selected.clone(), tip_moves.clone())),
+        local: hands.clock(),
         codec: Box::new(JsonCodec),
         mailbox: None,
     };
@@ -135,6 +133,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         answer,
         selected,
         tip_moves,
+        hands,
         _sim: sim,
     })
 }
@@ -222,10 +221,10 @@ fn fee_preferences_match_slate_payment_proof_and_both_histories() -> TestResult 
                 "amount_includes_fee": amount_includes_fee,
                 "auto_fee": auto_fee,
             });
-            let funds = rpc(&mut sender, "paycore.balance", json!({}))?.checked()?;
+            let funds = rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
             let writes = sender._sim.ops();
             let quote = rpc(&mut sender, "paycore.send.quote", args.clone())?.checked()?;
-            assert_eq!(rpc(&mut sender, "paycore.balance", json!({}))?.checked()?, funds);
+            assert_eq!(rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), funds);
             assert_eq!(sender._sim.ops(), writes, "a quote must never reserve or write");
             assert_eq!(fee_fixture_number(&quote, "entered")?, entered);
             let fee = fee_fixture_number(&quote, "fee")?;
@@ -293,9 +292,9 @@ fn fee_preferences_match_slate_payment_proof_and_both_histories() -> TestResult 
                 assert_eq!(fee_fixture_number(row, "amount")?, received);
                 assert_eq!(fee_fixture_number(row, "fee")?, fee);
             }
-            let available = rpc(&mut sender, "paycore.balance", json!({}))?.checked()?;
+            let available = rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
             assert_eq!(fee_fixture_number(&available, "spendable")?, (8 * GRIN).checked_sub(debit).checked()?);
-            let available = rpc(&mut receiver, "paycore.balance", json!({}))?.checked()?;
+            let available = rpc(&mut receiver, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
             assert_eq!(fee_fixture_number(&available, "spendable")?, received);
         }
     }
@@ -307,7 +306,7 @@ fn auto_fee_only_reduces_an_unaffordable_input() -> TestResult {
     for (pool, inputs) in [(8 * GRIN, 2), (3 * GRIN, 1)] {
         let (mut sender, _receiver, _chain) = pair()?;
         let chosen = if inputs == 1 { Some(fee_fixture_input(&mut sender, pool)?) } else { None };
-        let before = rpc(&mut sender, "paycore.balance", json!({}))?.checked()?;
+        let before = rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
         let writes = sender._sim.ops();
         let minimum = grin_core::libtx::tx_fee(inputs, 1, 1);
         let max_received = pool.checked_sub(minimum).checked()?;
@@ -325,7 +324,7 @@ fn auto_fee_only_reduces_an_unaffordable_input() -> TestResult {
                 let shortfall: u64 = refused.pointer("/data/reason").and_then(Value::as_str).checked()?.parse().checked()?;
                 assert!(shortfall > 0);
             }
-            assert_eq!(rpc(&mut sender, "paycore.balance", json!({}))?.checked()?, before);
+            assert_eq!(rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), before);
             assert_eq!(sender._sim.ops(), writes);
             args.as_object_mut().checked()?.insert("auto_fee".into(), json!(true));
             let quote = rpc(&mut sender, "paycore.send.quote", args)?.checked()?;
@@ -343,7 +342,7 @@ fn auto_fee_only_reduces_an_unaffordable_input() -> TestResult {
             let refused = rpc(&mut sender, method, zero_received.clone())?.checked_error()?;
             assert_eq!(kind(&refused)?, "fee_consumes_amount");
         }
-        assert_eq!(rpc(&mut sender, "paycore.balance", json!({}))?.checked()?, before);
+        assert_eq!(rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), before);
         assert_eq!(sender._sim.ops(), writes);
     }
     Ok(())
@@ -362,7 +361,7 @@ fn priced_prepare_refuses_a_stale_fee_before_holding_any_more_outputs() -> TestR
     let input = fee_fixture_input(&mut sender, 5 * GRIN)?;
     rpc(&mut sender, "paycore.send.prepare", json!({"amount": GRIN.to_string(), "inputs":[input]}))?.checked()?;
     let writes = sender._sim.ops();
-    let before = rpc(&mut sender, "paycore.balance", json!({}))?.checked()?;
+    let before = rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     let changed = rpc(&mut sender, "paycore.send.quote", args.clone())?.checked()?;
     assert_eq!(fee_fixture_number(&changed, "fee")?, grin_core::libtx::tx_fee(2, 2, 1));
     let priced = |quote: &Value| -> TestResult<Value> {
@@ -374,7 +373,7 @@ fn priced_prepare_refuses_a_stale_fee_before_holding_any_more_outputs() -> TestR
     };
     let refused = rpc(&mut sender, "paycore.send.prepare", priced(&quote)?)?.checked_error()?;
     assert_eq!(kind(&refused)?, "send_quote_changed");
-    assert_eq!(rpc(&mut sender, "paycore.balance", json!({}))?.checked()?, before);
+    assert_eq!(rpc(&mut sender, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), before);
     assert_eq!(sender._sim.ops(), writes);
     let prepared = rpc(&mut sender, "paycore.send.prepare", priced(&changed)?)?.checked()?;
     let reviewed = rpc(&mut sender, "paycore.send.review", json!({"op":prepared.get("op").checked()?}))?.checked()?;
@@ -536,8 +535,7 @@ fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: Kerne
     *a.selected.borrow_mut() = Some((tip.height, tip.hash));
     let assert_blocked = |wallet: &mut Wallet| -> TestResult {
         rpc(wallet, "paycore.send.pump", json!({}))?.checked()?;
-        assert!(rpc(wallet, "paycore.send.broadcast", json!({"op": op_field, "direct": true}))?.is_err());
-        assert!(!wallet.b.core().send_direct(&op));
+        assert!(rpc(wallet, "paycore.send.broadcast", json!({"op": op_field}))?.is_err());
         assert!(wallet.posted.borrow().is_empty());
         Ok(())
     };
@@ -619,6 +617,11 @@ fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: Kerne
     *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
     assert_ne!(status.get("state").and_then(Value::as_str), Some("confirmed"));
+    let shown = rpc(&mut a, "paycore.history", json!({}))?.checked()?;
+    // a cancelled draft may be listed too, in the order of random ids
+    let shown = shown.get("sends").and_then(Value::as_array).checked()?.iter().find(|row| row.get("op") == Some(&json!(op_field))).checked()?;
+    assert_eq!((shown.get("proved_height"), shown.get("proved_bound")), (Some(&json!(17)), Some(&json!(false))),
+        "what was proved is still shown");
     assert!(next_payment(&mut a)?.is_err(), "without a current history it is contested again");
     if spare {
         // COIN-3: R_UNDO blocks later the core counts it as dead. Only the
@@ -655,6 +658,49 @@ fn check_archive_publication(reanchor: bool, unspent: Option<u64>, search: Kerne
     Ok(())
 }
 
+/// A new block does not make a received payment uncertain, and nothing
+/// becomes received before the block is checked.
+#[test]
+fn a_new_block_keeps_what_was_received_and_grants_nothing_new() -> TestResult {
+    let (mut a, mut b, mut chain) = pair()?;
+    let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p.get("slate")}))?.checked()?;
+    let fin = rpc(&mut a, "paycore.send.finalize", json!({"op": p.get("op"), "slate": s2.get("slate")}))?.checked()?;
+    let tx = unhex(fin.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&tx, &mut [&mut a, &mut b])?;
+    // the status to act on, whether it is shown as received, and the block of the payment
+    let told = |w: &mut Wallet| -> TestResult<(Value, Value, Value)> {
+        let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+        let row = history.pointer("/incoming/0").checked()?;
+        Ok((row["status"].clone(), row["settled"].clone(), row["kernel_height"].clone()))
+    };
+    let at = json!(b.b.core().tip_height());
+    chain.empty(1, &mut [&mut a, &mut b])?;
+    assert_eq!(told(&mut b)?, (json!("preliminary"), json!(false), at.clone()), "two of three");
+    // the third block: read, but not yet known to be the tip the network has chosen
+    let (height, _) = b.b.core().tip().checked()?;
+    let next = height.saturating_add(1);
+    *b.selected.borrow_mut() = Some((next, [0x31; 32]));
+    b.b.core_mut().chain_advance(&Advance { height: next, hash: [0x32; 32], ..Advance::default() }).checked()?;
+    assert_eq!(told(&mut b)?, (json!("preliminary"), json!(false), at.clone()), "nothing is granted before the check");
+    *b.selected.borrow_mut() = Some((next, [0x32; 32]));
+    assert_eq!(told(&mut b)?, (json!("confirmed"), json!(true), at.clone()));
+    // the fourth is on its way, and the fifth, and then the tip is not known at all
+    for selected in [Some((next + 1, [0x33; 32])), Some((next + 2, [0x34; 32])), None] {
+        *b.selected.borrow_mut() = selected;
+        assert_eq!(told(&mut b)?, (json!("preliminary"), json!(true), at.clone()), "{selected:?}");
+    }
+    // another number of confirmations is judged by the same block
+    rpc(&mut b, "paycore.settings.confirmations", json!({"count": 4}))?.checked()?;
+    assert_eq!(told(&mut b)?.1, json!(false));
+    rpc(&mut b, "paycore.settings.confirmations", json!({"count": 3}))?.checked()?;
+    // the block of the payment itself is undone: that is no longer received
+    b.b.core_mut().chain_rollback(at.as_u64().checked()?.saturating_sub(1)).checked()?;
+    let (_, settled, kernel) = told(&mut b)?;
+    assert_eq!((settled, kernel), (json!(false), Value::Null));
+    Ok(())
+}
+
 /// COIN-4: the history says by which block a payment came whose own block
 /// the wallet missed, and when that is deep enough.
 #[test]
@@ -685,16 +731,20 @@ fn a_receipt_found_by_the_search_is_told_with_an_upper_bound() -> TestResult {
     assert_eq!(told(&mut b)?, (Some(10), Some(false)), "not at the selected tip");
     *b.selected.borrow_mut() = Some((12, [12; 32]));
     assert_eq!(told(&mut b)?, (Some(10), Some(true)), "three confirmations at least");
+    // the exchange asks for one payment, and hears the same
+    let id = rpc(&mut b, "paycore.history", json!({}))?.checked()?.pointer("/incoming/0/slate_id").checked()?.clone();
+    let status = rpc(&mut b, "paycore.receive.status", json!({"slate_id":id}))?.checked()?;
+    assert_eq!((status.get("found_settled"), status.get("rechecking")), (Some(&json!(true)), Some(&json!(false))));
     Ok(())
 }
 
-/// A whole payment, an invoice and a late-locked payment between two
-/// wallets, with nothing but JSON-RPC between the "UI" and the core.
+/// A whole payment, an invoice and a payment received without a record,
+/// between two wallets, with nothing but JSON-RPC between the "UI" and the core.
 #[test]
 fn payments_through_json_only() -> TestResult {
     let (mut a, mut b, mut chain) = pair()?;
     assert_eq!(
-        (*rpc(&mut a, "paycore.balance", json!({}))?.checked()?.get("spendable").checked()?),
+        (*rpc(&mut a, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("spendable").checked()?),
         "8000000000"
     );
     let info = rpc(&mut a, "paycore.info", json!({}))?.checked()?;
@@ -753,30 +803,11 @@ fn payments_through_json_only() -> TestResult {
     let tx = unhex((*fin.get("tx").checked()?).as_str().checked()?)?;
     assert_eq!(*a.posted.borrow(), vec![tx.clone(), tx.clone()]);
     assert_eq!(a.b.core().signatures_made(), 1);
-    // K192: the agreement to the direct way goes with this one payment and
-    // only when it is given; the same stored bytes, nothing signed again
-    assert_eq!((*rpc(&mut a, "paycore.send.broadcast", json!({"op": (*p.get("op").checked()?), "direct": true}))?.checked()?.get("outcome").checked()?), "accepted");
-    assert_eq!(a.posted.borrow().last(), Some(&[b"direct:".as_slice(), &tx].concat()));
-    // K198: the agreement was written with the payment and holds for every
-    // later sending of it, asked for by hand or done by the handler
-    assert_eq!((*rpc(&mut a, "paycore.history", json!({}))?.checked()?.get("sends").checked()?).as_array().checked()?.iter().find(|row| row.get("op") == p.get("op")).checked()?["direct"], true);
-    let w0 = a._sim.ops();
-    assert_eq!((*rpc(&mut a, "paycore.send.broadcast", json!({"op": (*p.get("op").checked()?), "direct": false}))?.checked()?.get("outcome").checked()?), "accepted");
-    assert_eq!(a.posted.borrow().last(), Some(&[b"direct:".as_slice(), &tx].concat()));
-    a.posted.borrow_mut().pop();
-    let w1 = a._sim.ops();
-    rpc(&mut a, "paycore.send.broadcast", json!({"op": (*p.get("op").checked()?), "direct": true}))?.checked()?;
-    a.posted.borrow_mut().pop();
-    assert_eq!(a._sim.ops() - w1, w1 - w0, "said again, the agreement itself is not written again");
-    a.posted.borrow_mut().push(tx.clone());
-    assert_eq!(kind(&rpc(&mut a, "paycore.send.broadcast", json!({"op": (*p.get("op").checked()?), "direct": "yes"}))?.checked_error()?)?, "invalid_params");
-    assert_eq!((a.posted.borrow().len(), a.b.core().signatures_made()), (4, 1));
-    a.posted.borrow_mut().truncate(2);
     let st = rpc(&mut a, "paycore.send.status", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
     assert_eq!((*st.get("state").checked()?), "finalized");
     assert_eq!(
         (*st.get("broadcasts").checked()?),
-        json!({"accepted": 4, "rejected": 0, "unknown": 1})
+        json!({"accepted": 1, "rejected": 0, "unknown": 1})
     );
 
     let incoming = (*(*rpc(&mut b, "paycore.history", json!({}))?.checked()?.get("incoming").checked()?).get(0).checked()?).clone();
@@ -799,7 +830,7 @@ fn payments_through_json_only() -> TestResult {
         (Some("confirmed"), Some("S8"))
     );
     assert_eq!(
-        (*rpc(&mut b, "paycore.balance", json!({}))?.checked()?.get("spendable").checked()?),
+        (*rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("spendable").checked()?),
         "2000000000"
     );
 
@@ -814,11 +845,11 @@ fn payments_through_json_only() -> TestResult {
     assert_eq!((tip - kernel + 1, (*h.get("k_conf").checked()?).as_u64()), (3, Some(3)));
     let sent = (*(*rpc(&mut a, "paycore.history", json!({}))?.checked()?.get("sends").checked()?).get(0).checked()?).clone();
     assert_eq!(((*sent.get("kernel_height").checked()?).as_u64(), (*sent.get("signed").checked()?).as_bool()), (Some(kernel), Some(true)));
-    let balance = rpc(&mut b, "paycore.balance", json!({}))?.checked()?;
+    let balance = rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!(rpc(&mut b, "paycore.settings.confirmations", json!({"count": 4}))?.checked()?, json!({"k_conf": 4}));
     let h = rpc(&mut b, "paycore.history", json!({}))?.checked()?;
     assert_eq!(((*h.get("k_conf").checked()?).as_u64(), (*(*(*h.get("incoming").checked()?).get(0).checked()?).get("status").checked()?).as_str(), (*(*(*h.get("incoming").checked()?).get(0).checked()?).get("status_rule").checked()?).as_str()), (Some(4), Some("preliminary"), Some("S6")));
-    assert_eq!(rpc(&mut b, "paycore.balance", json!({}))?.checked()?, balance);
+    assert_eq!(rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), balance);
     for count in [0u64, 1001] {
         assert_eq!(kind(&rpc(&mut b, "paycore.settings.confirmations", json!({"count": count}))?.checked_error()?)?, "invalid_params", "{count}");
     }
@@ -836,14 +867,14 @@ fn payments_through_json_only() -> TestResult {
     assert_eq!((*rpc(&mut b, "paycore.receive.request", json!({"slate_id": sid}))?.checked()?.get("slate").checked()?), (*p.get("slate").checked()?));
     assert_eq!(b._sim.ops(), ops);
     assert_eq!(kind(&rpc(&mut b, "paycore.receive.request", json!({"slate_id": "00".repeat(16)}))?.checked_error()?)?, "not_found");
-    assert_eq!(rpc(&mut b, "paycore.balance", json!({}))?.checked()?, balance);
+    assert_eq!(rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone(), balance);
 
     // A change of selected branch precedes the wallet's next sync step.
     let applied = b.b.core().tip().checked()?;
     *b.selected.borrow_mut() = Some((applied.0, [0x61; 32]));
     let displayed = rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?;
     assert_eq!((*displayed.get("state").checked()?), "behind");
-    assert_eq!((*displayed.get("balance").checked()?), rpc(&mut b, "paycore.balance", json!({}))?.checked()?);
+    assert_eq!((*displayed.get("balance").checked()?), rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone());
     assert_eq!((*displayed.get("tip_height").checked()?), (*displayed.get("selected_height").checked()?));
     let changed = rpc(&mut b, "paycore.receive.status", json!({"slate_id": sid}))?.checked()?;
     assert_eq!((*changed.get("status_rule").checked()?), "S2");
@@ -852,6 +883,7 @@ fn payments_through_json_only() -> TestResult {
     let row = history.pointer("/incoming/0").checked()?;
     assert_eq!(row["status_rule"], "S2");
     assert_eq!(row["status"], "preliminary");
+    assert_eq!(row["settled"], true, "it was received at the last checked block, and is shown so");
     *b.selected.borrow_mut() = Some(applied);
     assert_eq!((*rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?.get("state").checked()?), "at_tip");
 
@@ -926,26 +958,15 @@ fn payments_through_json_only() -> TestResult {
         "confirmed"
     );
 
-    // late lock, received without a draft (auto receive)
+    // received without a draft (auto receive)
     assert!(rpc(&mut b, "paycore.receive.set_auto", json!({"on": true}))?.is_ok());
-    let late = rpc(
-        &mut a,
-        "paycore.send.prepare",
-        json!({"amount": GRIN / 2, "late": true}),
-    )?
-    .checked()?;
-    let reserved = (*rpc(&mut a, "paycore.balance", json!({}))?.checked()?.get("reserved").checked()?).clone();
-    assert_eq!(reserved, "0");
-    let s2 = rpc(
-        &mut b,
-        "paycore.receive.auto",
-        json!({"slate": (*late.get("slate").checked()?), "min_amount": 1000}),
-    )?
-    .checked()?;
+    let third = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN / 2}))?.checked()?;
+    let s1 = third["slate"].as_str().checked()?;
+    let (s2, _) = b.b.core().receive_stateless_with_output(s1.as_bytes(), 1000).checked()?;
     let fin = rpc(
         &mut a,
         "paycore.send.finalize",
-        json!({"op": (*late.get("op").checked()?), "slate": (*s2.get("slate").checked()?)}),
+        json!({"op": third["op"], "slate": String::from_utf8(s2).checked()?}),
     )?
     .checked()?;
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
@@ -997,7 +1018,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
         Ok(reply.get("outputs").and_then(Value::as_array).checked()?.clone())
     };
     let balance = |w: &mut Wallet| -> TestResult<_> {
-        let balance = rpc(w, "paycore.balance", json!({}))?.checked()?;
+        let balance = rpc(w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
         Ok((balance.get("spendable").and_then(Value::as_str).checked()?.to_owned(), balance.get("reserved").and_then(Value::as_str).checked()?.to_owned(), balance.get("kept").and_then(Value::as_str).checked()?.to_owned()))
     };
     let s = |x: &str| x.to_string();
@@ -1045,7 +1066,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     assert_eq!(refused(&mut a, json!({"inputs": [three, three]}))?, "an output is chosen twice");
     assert_eq!(refused(&mut a, json!({"inputs": [foreign]}))?, "a chosen output is not an unspent output of this wallet");
     assert_eq!((*(*rpc(&mut a, "paycore.send.prepare", json!({"amount": 3 * GRIN, "inputs": [three]}))?.checked_error()?.get("data").checked()?).get("reason").checked()?), "the chosen outputs do not cover the amount and its fee");
-    for bad in [json!({"inputs": "all"}), json!({"inputs": ["zz"]}), json!({"inputs": [three], "late": true}), json!({"inputs": [three], "not_a_repeat": true}), json!({"spend_kept": true}), json!({"inputs": [three], "spend_kept": 1})] {
+    for bad in [json!({"inputs": "all"}), json!({"inputs": ["zz"]}), json!({"spend_kept": true}), json!({"inputs": [three], "spend_kept": 1})] {
         assert_eq!(kind(&prepare(&mut a, bad.clone())?.checked_error()?)?, "invalid_params", "{bad}");
     }
     assert_eq!(balance(&mut a)?, (s("3000000000"), s("0"), s("5000000000")), "nothing was reserved by a refusal");
@@ -1079,16 +1100,6 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     assert_eq!(balance(&mut a)?.2, "0");
     let ok = rpc(&mut a, "paycore.send.prepare", json!({"amount": 4 * GRIN}))?.checked()?;
     rpc(&mut a, "paycore.send.cancel", json!({"op": (*ok.get("op").checked()?)}))?.checked()?;
-    // a late lock chooses its inputs when it is signed: a mark set in
-    // between is honoured then, and nothing is signed
-    let late = rpc(&mut a, "paycore.send.prepare", json!({"amount": 4 * GRIN, "late": true}))?.checked()?;
-    assert!(history_reserves(&mut a)?.iter().all(|&amount| amount == 0));
-    rpc(&mut a, "paycore.outputs.keep", json!({"commit": five, "on": true}))?.checked()?;
-    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": (*late.get("slate").checked()?)}))?.checked()?;
-    let signed = a.b.core().signatures_made();
-    let e = rpc(&mut a, "paycore.send.finalize", json!({"op": (*late.get("op").checked()?), "slate": (*s2.get("slate").checked()?)}))?.checked_error()?;
-    assert_eq!(kind(&e)?, "insufficient_funds");
-    assert_eq!(a.b.core().signatures_made(), signed);
     Ok(())
 }
 
@@ -1224,7 +1235,7 @@ fn outputs_are_collected_into_one() -> TestResult {
         Ok(reply.get("outputs").and_then(Value::as_array).checked()?.clone())
     };
     let balance = |w: &mut Wallet| -> TestResult<_> {
-        let balance = rpc(w, "paycore.balance", json!({}))?.checked()?;
+        let balance = rpc(w, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
         Ok((balance.get("spendable").and_then(Value::as_str).checked()?.to_owned(), balance.get("reserved").and_then(Value::as_str).checked()?.to_owned()))
     };
     let reason = |e: &Value| e.pointer("/data/reason").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -1393,7 +1404,7 @@ fn small_outputs_travel_with_a_payment() -> TestResult {
     let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
     let fin = rpc(&mut a, "paycore.send.finalize", json!({"op": (*p.get("op").checked()?), "slate": (*s2.get("slate").checked()?)}))?.checked()?;
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
-    assert_eq!((*rpc(&mut b, "paycore.balance", json!({}))?.checked()?.get("spendable").checked()?), s(GRIN), "the amount paid is the amount asked");
+    assert_eq!((*rpc(&mut b, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("spendable").checked()?), s(GRIN), "the amount paid is the amount asked");
     let outs = (*rpc(&mut a, "paycore.outputs.list", json!({}))?.checked()?.get("outputs").checked()?).as_array().checked()?.clone();
     let now = outs.iter().map(|output| output.get("amount").and_then(Value::as_str).checked())
         .collect::<TestResult<Vec<_>>>()?;
@@ -1495,7 +1506,6 @@ fn a_signed_send_cannot_be_recalled_or_replaced_while_unconfirmed() -> TestResul
         assert_eq!((error["code"].as_i64(), kind(&error)?), (Some(-32601), "method_not_found"));
     }
     assert!(rpc(&mut a, "paycore.send.cancel", json!({"op": op}))?.is_err());
-    assert!(rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN, "replaces": op}))?.is_err());
     let listed = rpc(&mut a, "paycore.outputs.list", json!({}))?.checked()?;
     let held = listed["outputs"].as_array().checked()?.iter().find(|o| o["state"] == "reserved").checked()?;
     let quote = rpc(&mut a, "paycore.send.quote", json!({"amount": GRIN, "inputs": [held["commit"]]}))?.checked_error()?;
@@ -1518,8 +1528,9 @@ fn collecting_without_a_receive_slot_cancels_only_the_unsigned_self_payment() ->
     let signatures = a.b.core().signatures_made();
     let err = rpc(&mut a, "paycore.outputs.collect", json!({"quote": quote}))?.checked_error()?;
     assert_eq!(kind(&err)?, "collect_cancelled");
+    assert!(err.to_string().contains("too many open drafts"), "the reason is told: {err}");
     assert_eq!(a.b.core().signatures_made(), signatures);
-    assert_eq!(rpc(&mut a, "paycore.balance", json!({}))?.checked()?.get("reserved"), Some(&json!("0")));
+    assert_eq!(rpc(&mut a, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone().get("reserved"), Some(&json!("0")));
     assert!(a.posted.borrow().is_empty());
     let again = rpc(&mut a, "paycore.outputs.collect", json!({"plan": true}))?.checked()?;
     assert_eq!(again, quote);
@@ -1569,7 +1580,7 @@ fn a_failed_collecting_is_an_ordinary_payment() -> TestResult {
             break;
         }
         assert_eq!(kind(&out.checked_error()?)?, "storage");
-        let b = rpc(&mut a, "paycore.balance", json!({}))?.checked()?;
+        let b = rpc(&mut a, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
         let h = rpc(&mut a, "paycore.history", json!({}))?.checked()?;
         let sends = (*h.get("sends").checked()?).as_array().checked()?;
         if (*b.get("reserved").checked()?) == "0" {
@@ -1626,6 +1637,8 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     };
     let (op1, tx1) = pay(&mut a, &mut b, "2000000000")?;
     let pump = |w: &mut Wallet| -> TestResult<Value> {
+        // rounds follow one another, never at the same moment
+        w.hands.advance(std::time::Duration::from_millis(1));
         Ok(rpc(w, "paycore.send.pump", json!({}))?.checked()?.get("broadcast").checked()?.clone())
     };
     let counts = |w: &mut Wallet, op: &Value| -> TestResult<Value> {
@@ -1642,7 +1655,7 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     assert!(a.posted.borrow().is_empty());
 
     // A stale manual window cannot bypass the pump's catch-up gate.
-    assert_eq!(kind(&rpc(&mut a, "paycore.send.broadcast", json!({"op":op1, "direct":true}))?.checked_error()?)?, "refused");
+    assert_eq!(kind(&rpc(&mut a, "paycore.send.broadcast", json!({"op":op1}))?.checked_error()?)?, "refused");
     assert!(a.posted.borrow().is_empty());
 
     // at the tip: handed over, and the outcome reported and written
@@ -1653,6 +1666,15 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     // not again before its time
     assert_eq!(pump(&mut a)?, json!([]));
     assert_eq!(a.posted.borrow().len(), 1);
+    // to the second: the clock of the device, set to anything, does not count
+    a.hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    a.hands.advance(std::time::Duration::from_millis(29_997));
+    a.hands.set_wall(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), 1, "handed over again too early");
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), 2, "not handed over when its time had come");
+    a.posted.borrow_mut().pop();
     // when its time has come: handed over again, and the same outcome is not written again
     a.b.set_broadcast_every(std::time::Duration::ZERO);
     for _ in 0..3 {
@@ -1680,17 +1702,6 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
         pump(&mut a)?;
     }
     assert_eq!(*a.posted.borrow(), vec![tx2.clone(), tx1.clone(), tx2.clone(), tx1.clone(), tx2.clone()]);
-
-    // K198: the handler says the owner's agreement to the direct way with
-    // the payment it was given for, every time, and with no other
-    rpc(&mut a, "paycore.send.broadcast", json!({"op": op2, "direct": true}))?.checked()?;
-    a.posted.borrow_mut().clear();
-    for _ in 0..4 {
-        pump(&mut a)?;
-    }
-    let direct2 = [b"direct:".as_slice(), &tx2].concat();
-    assert_eq!(*a.posted.borrow(), vec![tx1.clone(), direct2.clone(), tx1.clone(), direct2.clone()]);
-    let tx2 = direct2;
 
     // in the chain: no more
     chain.mine(&tx1, &mut [&mut a, &mut b])?;
@@ -1727,6 +1738,8 @@ fn the_transaction_of_an_invoice_is_handed_over_by_who_issued_it() -> TestResult
     let fin = rpc(&mut b, "paycore.invoice.finalize", json!({"slate_id": (*issued.get("slate_id").checked()?), "slate": (*paid.get("slate").checked()?)}))?.checked()?;
     let tx = unhex((*fin.get("tx").checked()?).as_str().checked()?)?;
     let pump = |w: &mut Wallet| -> TestResult<Value> {
+        // rounds follow one another, never at the same moment
+        w.hands.advance(std::time::Duration::from_millis(1));
         Ok(rpc(w, "paycore.send.pump", json!({}))?.checked()?.get("broadcast").checked()?.clone())
     };
     for w in [&mut a, &mut b] {
@@ -1822,15 +1835,6 @@ fn errors_are_structured() -> TestResult {
         e(rpc(
             &mut a,
             "paycore.send.prepare",
-            json!({"amount": 1, "late": "yes"})
-        )?)?
-        .0,
-        -32602
-    );
-    assert_eq!(
-        e(rpc(
-            &mut a,
-            "paycore.send.prepare",
             json!({"amount": 1, "proof_to": "abcd"})
         )?)?
         .0,
@@ -1881,10 +1885,7 @@ fn errors_are_structured() -> TestResult {
         e(rpc(&mut c, "paycore.receive.set_auto", json!({"on": true}))?)?.1,
         "refused"
     );
-    assert_eq!(
-        e(rpc(&mut b, "paycore.receive.auto", json!({"slate": "{}"}))?)?.1,
-        "refused"
-    );
+    assert!(matches!(b.b.core().receive_stateless_with_output(b"{}", 0), Err(CoreError::Refused(_))));
 
     // a second, different reply and a cancel after signing
     let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
@@ -1951,21 +1952,21 @@ fn malformed_requests_never_panic() -> TestResult {
         ("{", -32700),
         ("[]", -32600),
         (
-            "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.balance\"}]",
+            "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.info\"}]",
             -32600,
         ),
         (
-            "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"paycore.balance\"}",
+            "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"paycore.info\"}",
             -32600,
         ),
         ("{\"jsonrpc\":\"2.0\",\"id\":1}", -32600),
         (
-            "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"paycore.balance\"}",
+            "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"paycore.info\"}",
             -32600,
         ),
         ("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":7}", -32600),
         (
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.balance\",\"params\":[1]}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.info\",\"params\":[1]}",
             -32602,
         ),
     ] {
@@ -1973,14 +1974,14 @@ fn malformed_requests_never_panic() -> TestResult {
         assert_eq!((*(*v.get("error").checked()?).get("code").checked()?), code, "{req}");
     }
     let big = format!(
-        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.balance\",\"params\":{{\"x\":\"{}\"}}}}",
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"paycore.info\",\"params\":{{\"x\":\"{}\"}}}}",
         "a".repeat(MAX_REQUEST_LEN)
     );
     let v: Value = serde_json::from_str(&a.b.call(&big)).checked()?;
     assert_eq!((*(*v.get("error").checked()?).get("code").checked()?), -32600);
     // a notification is executed and not answered
     assert_eq!(
-        a.b.call("{\"jsonrpc\":\"2.0\",\"method\":\"paycore.balance\"}"),
+        a.b.call("{\"jsonrpc\":\"2.0\",\"method\":\"paycore.info\"}"),
         ""
     );
 
@@ -1996,7 +1997,7 @@ fn malformed_requests_never_panic() -> TestResult {
         json!({"jsonrpc":"2.0","id":1,"method":"paycore.send.finalize","params":{"op":(*p.get("op").checked()?),"slate":(*s2.get("slate").checked()?)}}).to_string(),
         json!({"jsonrpc":"2.0","id":1,"method":"paycore.receive.draft","params":{"slate":(*p.get("slate").checked()?)}}).to_string(),
         json!({"jsonrpc":"2.0","id":1,"method":"paycore.invoice.pay","params":{"slate":(*p.get("slate").checked()?),"max_amount":"5"}}).to_string(),
-        json!({"jsonrpc":"2.0","id":1,"method":"paycore.send.prepare","params":{"amount":"0","late":true,"proof_to":"00"}}).to_string(),
+        json!({"jsonrpc":"2.0","id":1,"method":"paycore.send.prepare","params":{"amount":"0","proof_to":"00"}}).to_string(),
     ];
     let mut rng = Xs(0x2545_F491_4F6C_DD1D);
     let mut errors = 0u32;

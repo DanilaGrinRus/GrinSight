@@ -240,9 +240,14 @@ fn all_tor_survives_direct_and_does_not_restore_revoked_module_grants() -> TestR
     let mut host = open(&tmp, true)?;
     tor(&mut host)?;
     edit(&mut host, json!({"action":"nostr_route","nostr_direct":true}))?;
-    for module in MODULES {
-        edit(&mut host, json!({"action":format!("{module}_route"),"enabled":true}))?;
-    }
+    assert_eq!(host.end()?.0, 0);
+    // Versions before the separate service choices saved a direct wish this way.
+    let path = tmp.0.join("p").join("connection-route.json");
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&path).checked()?).checked()?;
+    old["services"] = json!({"board":"address","exchange":"address","glaux_paused":false});
+    std::fs::write(&path, serde_json::to_vec(&old).checked()?).checked()?;
+    let mut host = open(&tmp, false)?;
+    assert_eq!(host.ok("host.connection", json!({}))?["board_wants_direct"], true);
     let all = (1u8 << MODULES.len()) - 1;
     for grants in 0..=all {
         configure_legacy_grants(&mut host, grants)?;

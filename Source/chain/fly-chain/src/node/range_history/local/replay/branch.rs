@@ -88,15 +88,7 @@ pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified:
     assert_eq!(stage(&ranges, &chain, &follow), "inactive");
     ranges.local_tick(&chain, &follow, None, &mut old);
     assert!(ranges.local.run.is_none());
-    for policy in [Policy::Native, Policy::Required, Policy::Damaged] {
-        ranges.policy = policy;
-        ranges.local.run = Some(start(&follow));
-        assert_eq!(stage(&ranges, &chain, &follow), "inactive");
-        ranges.local_tick(&chain, &follow, None, &mut old);
-        assert!(ranges.local.run.is_none());
-    }
-    // Repeat the actual worker and cache checks after returning to Optional.
-    ranges.policy = Policy::Optional;
+    // Repeat the actual worker and cache checks.
     let mut retry = Run::start(home.path(), snap.clone(), p, &chain, &follow).unwrap();
     for proof in proofs {
         let raw = ser_vec(proof, ProtocolVersion::local()).unwrap();
@@ -122,5 +114,5 @@ pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified:
     );
     assert_eq!(stage(&ranges, &chain, &follow), "verified");
     assert!(ranges.bound.is_none());
-    println!("M6 rollback prefixes R-1 and A-1 invalidated, valid through {}, generation and policy rechecked", prefix.tip().height);
+    println!("M6 rollback prefixes R-1 and A-1 invalidated, valid through {}, generation rechecked", prefix.tip().height);
 }

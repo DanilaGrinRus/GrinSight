@@ -44,7 +44,6 @@ extension Place {
         ])
     }
 
-    /// The wallet closes or its route changes: a question under way is dropped.
     /// The package of a release: downloaded and checked only when the owner
     /// asks. The owner installs it.
     public enum Download: Sendable, Equatable {
@@ -145,12 +144,12 @@ public enum TorCheck {
         public init() {}
     }
 
-    public static func start(_ place: Place, profile: String, connection: Connection, network: Network, options: Options, choice: Choice?, torUp: Bool) throws {
+    public static func start(_ place: Place, profile: String, connection: Connection, network: Network, options: Options, choice: Choice?, torUp: Bool, recover: Bool) throws {
         guard let chain = place.program("--chain") else { throw RuleError("no_chain") }
         var args: [String: JSONValue] = [
             "first": .string(place.first), "profile": .string(profile), "chain": .string(chain), "transport": JSONValue(place.program("--transport")),
             "status": connection.raw, "network": .string(network.rawValue), "bridges": .bool(place.program("--onion") != nil),
-            "blocked": .bool(options.blocked), "ways": .array(options.ways.map { .string($0.rawValue) }), "download": .bool(options.download), "tor_up": .bool(torUp),
+            "blocked": .bool(options.blocked), "ways": .array(options.ways.map { .string($0.rawValue) }), "download": .bool(options.download), "tor_up": .bool(torUp), "recover": .bool(recover),
         ]
         if let choice { args["choice"] = ["way": .string(choice.way.rawValue), "lines": .string(choice.lines)] }
         _ = try Rules.call("tor.start", .object(args))
@@ -182,6 +181,13 @@ public enum TorCheck {
         case "failed": return .failed(read["why"].string ?? "internal")
         default: return .none
         }
+    }
+
+    /// Tor works: asks through it for bridges for the day it is blocked, in the
+    /// background and no more than once a day.
+    public static func reserve(_ place: Place, connection: Connection, network: Network) {
+        guard let chain = place.program("--chain") else { return }
+        _ = try? Rules.call("tor.reserve", ["first": .string(place.first), "chain": .string(chain), "status": connection.raw, "network": .string(network.rawValue)])
     }
 
     public static func skip() { _ = try? Rules.call("tor.skip") }

@@ -3,9 +3,9 @@ import { Till } from "till.slint";
 import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
-import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
+import { Theme, Tint, Device, Settings, Glaux, Help, Lamps } from "theme.slint";
 import { WalletPaths } from "pages.slint";
-import { WalletCheckBox, Sheet, TextBox } from "flows.slint";
+import { Sheet } from "flows.slint";
 import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
 import { ConnectionCheck } from "connection.slint";
@@ -105,7 +105,7 @@ export component SyncSheet inherits Sheet {
         }
         Btn {
             row: root.width < 500px ? 1 : 0; col: root.width < 500px ? 0 : 1;
-            text: @tr("Rescan old wallet outputs"); leading-icon: Icons.find;
+            text: @tr("Find coins"); leading-icon: Icons.find;
             wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
             clicked => { root.scan(); }
         }
@@ -313,9 +313,11 @@ export enum SettingsCategory { appearance, security, network, payments, recovery
 enum SimplePage { list, colour, tiles, updates }
 
 export component SettingsSheet inherits Sheet {
-    in property <bool> wallet-page;
     in property <bool> auto-on;
     in property <bool> auto-known;
+    // what the wallet says of it, or why the last change was refused
+    in property <string> auto-receive;
+    callback set-auto(bool);
     callback open(int);
     callback network-center();
     callback check-access();
@@ -665,7 +667,7 @@ export component SettingsSheet inherits Sheet {
                     if ConnectionCheck.available: SwitchRow {
                         sign: Icons.bridge;
                         title: @tr("Start with bridges where Tor is blocked");
-                        detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
+                        detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own.");
                         on: ConnectionCheck.blocked;
                         toggled(v) => { ConnectionCheck.choose(v, false); }
                     }
@@ -682,6 +684,17 @@ export component SettingsSheet inherits Sheet {
             // ── Payments
             if root.full && root.category == SettingsCategory.payments: VerticalLayout {
                 spacing: 16px;
+                RowGroup {
+                    caption: @tr("Receiving");
+                    SwitchRow {
+                        sign: RowSigns.receive;
+                        title: @tr("Auto-receive");
+                        detail: root.auto-receive;
+                        enabled: root.auto-known;
+                        on: root.auto-on;
+                        toggled(v) => { root.set-auto(v); }
+                    }
+                }
                 RowGroup {
                     caption: @tr("Sending");
                     send-by-hand := SwitchRow {

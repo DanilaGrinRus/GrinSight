@@ -6,12 +6,16 @@ import json
 import os
 import re
 import struct
+import sys
 import tempfile
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+# the check of the owner's signature is the one of the download page
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "site-build"))
+import build
 from telethon import TelegramClient, functions, types
 from telethon.tl.tlobject import TLObject
 from telethon.sessions import MemorySession
@@ -139,7 +143,12 @@ async def main():
         if not os.getenv(key):
             raise SystemExit("Missing Actions secret: " + key)
     release = stable_release()
+    # Nothing is announced that the owner has not signed.
+    _, signed = build.verified(release)
     release["assets"] = album_assets(release["assets"])
+    for asset in release["assets"]:
+        if asset["digest"] != "sha256:" + signed.get(asset["name"], ("", 0))[0]:
+            raise ValueError("Not covered by the owner's signature: " + asset["name"])
     if not release["assets"]:
         raise ValueError("No Telegram album assets found in this release")
     rid = release["id"]

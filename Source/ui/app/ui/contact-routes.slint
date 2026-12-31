@@ -28,6 +28,8 @@ export global ContactRoutes {
     }
     // The send sheet consumes this once, even if the key is no longer present.
     in-out property <string> pending-tor;
+    // the contact a text by hand was chosen for, on its way to "Send"
+    in-out property <string> pending-text;
     callback payment(string, bool);
     callback prefer(string, int);
     callback goblin();
@@ -97,9 +99,6 @@ export global ContactRoutes {
     }
     public pure function address(i: int) -> string {
         return i >= 0 && i < self.rows.length ? self.rows[i].address : "";
-    }
-    public pure function badge(i: int) -> string {
-        return i >= 0 && i < self.rows.length && self.rows[i].unread > 0 ? " · " + self.rows[i].unread : "";
     }
     in property <[LinkChoice]> choices;
     in property <string> editing-name;

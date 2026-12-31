@@ -123,22 +123,15 @@ if ($code -notmatch 'MissingPath\(Destination\) or\s+\(DirExists\(Destination\) 
     throw 'The installer lost the destination or shortcut ownership check.'
 }
 $normalLaunch = 'Filename: "{app}\GrinSight.exe"; Description: "{cm:LaunchProgram,GrinSight}"; Flags: nowait postinstall skipifsilent'
-$updateLaunch = 'Filename: "{app}\GrinSight.exe"; Flags: nowait skipifnotsilent; Check: IsUpdate'
 $run = Read-Section $current 'Run'
-if (-not $run.Contains($normalLaunch) -or -not $run.Contains($updateLaunch)) {
-    throw 'The silent update and interactive installation must have separate launch rules.'
+if (-not $run.Contains($normalLaunch) -or $run -match 'skipifnotsilent') {
+    throw 'Only an interactive installation offers to start the program.'
 }
-$inPlace = $preflight.IndexOf('if IsUpdate and (not InPlace) then')
-if ($inPlace -lt 0 -or $code -notmatch "ParamStr\(Index\), '/UPDATE'") {
-    throw 'The silent update may only install over the verified existing installation.'
+if ($code -match "'/UPDATE'|--update-failed") {
+    throw 'The wallet no longer installs its own updates; setup must not start it by itself.'
 }
-$restart = $code.Substring($code.IndexOf('procedure DeinitializeSetup;'))
-if ($code -notmatch 'if IsUpdate and ReadPreviousInstall\(OldDir, Uninstaller\) then\s+begin\s+UpdateDirectory := OldDir;' -or
-    $code -notmatch 'if CurStep = ssDone then\s+begin\s+UpdateCompleted := True;\s+RetirePreviousUninstaller;' -or
-    $restart -notmatch "if UpdateCompleted or \(UpdateDirectory = ''\) then" -or
-    $restart -notmatch 'if not SamePath\(Previous, UpdateDirectory\) then' -or
-    $restart -notmatch "Exec\(ProgramFile, '--update-failed', Previous, SW_SHOWNORMAL, ewNoWait, ResultCode\)") {
-    throw 'A failed silent update must reopen only the previously verified installation.'
+if ($code -notmatch 'if CurStep = ssDone then\s+begin\s+RetirePreviousUninstaller;') {
+    throw 'The previous uninstaller may be retired only after the installation is complete.'
 }
 $cleanup = $code.Substring($code.IndexOf('procedure RemoveTransferredDesktopShortcut('))
 if ($cleanup -notmatch 'SamePath\(ProgramDir, RemoveBackslashUnlessRoot\(RegisteredDir\)\) and HasInstallMarker\(ProgramDir\)' -or
@@ -152,9 +145,9 @@ if ($cleanup -notmatch 'SamePath\(ProgramDir, RemoveBackslashUnlessRoot\(Registe
 }
 # A clean installation touches the data folders only when the owner
 # chose it in an interactive setup; deleting asks once more, No by default.
-$install = $code.Substring($step, $code.IndexOf('procedure DeinitializeSetup;') - $step)
-if ($code -notmatch 'if WizardSilent or IsUpdate or \(OldDataPage = nil\) or \(OldDataPage.SelectedValueIndex = 0\) then\s+Exit;' -or
-    $code -notmatch 'if \(not WizardSilent\) and \(not IsUpdate\) and \(Found <> ''''\) then' -or
+$install = $code.Substring($step, $code.IndexOf('procedure RemoveTransferredDesktopShortcut(') - $step)
+if ($code -notmatch 'if WizardSilent or \(OldDataPage = nil\) or \(OldDataPage.SelectedValueIndex = 0\) then\s+Exit;' -or
+    $code -notmatch 'if \(not WizardSilent\) and \(Found <> ''''\) then' -or
     $code -notmatch 'MsgBox\(CustomMessage\(''OldDataDeleteWarning''\), mbCriticalError, MB_YESNO or MB_DEFBUTTON2\) = IDYES' -or
     $install -notmatch 'RaiseException\(CustomMessage\(''UnownedInstallDirectory''\)\);\s+\{[^}]*\}\s+if not CleanOldData then' -or
     [regex]::Matches($code, '\bCleanOldData\b').Count -ne 2) {
@@ -175,7 +168,7 @@ foreach ($language in $languages) {
     }
 }
 if ($CurrentOnly) {
-    Write-Output 'PASS: current uninstall, installer ownership and silent update contracts.'
+    Write-Output 'PASS: current uninstall, installer ownership and interactive installation contracts.'
 } else {
-    Write-Output 'PASS: prior/current uninstall, installer ownership and silent update contracts.'
+    Write-Output 'PASS: prior/current uninstall, installer ownership and interactive installation contracts.'
 }

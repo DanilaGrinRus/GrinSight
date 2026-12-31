@@ -1,5 +1,6 @@
 //! Local delivery observations. Never sign, initiate a request or grant a route.
 //! One sample per operation, including retries and late replies.
+use fly_paycore_clock::LocalClock;
 use super::{HostBridge, Places, Secrets};
 use crate::module_file::ModuleFile;
 use hex::FromHex;
@@ -90,17 +91,20 @@ pub(super) struct Reach {
     writing: Option<JoinHandle<bool>>,
     next_save: Option<Instant>,
     samples: Samples,
+    clock: LocalClock,
 }
 
 impl Reach {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         let directory = crate::senders::directory(&places.profile, &secrets.instance).join("reach-v1");
-        Self::open(directory, &secrets.root)
+        let mut reach = Self::open(directory, &secrets.root);
+        reach.clock = places.clock.clone();
+        reach
     }
 
     fn open(directory: std::path::PathBuf, root: &[u8; 32]) -> Self {
         let file = ModuleFile::new(directory, root, DOMAIN, MAX_FILE).ok().map(Arc::new);
-        Self { file, loaded: false, dirty: false, writing: None, next_save: None, samples: Samples::new() }
+        Self { file, loaded: false, dirty: false, writing: None, next_save: None, samples: Samples::new(), clock: LocalClock::system() }
     }
 
     fn load(&mut self) {
@@ -125,10 +129,10 @@ impl Reach {
         if self.writing.as_ref().is_some_and(|w| !w.is_finished()) { return; }
         self.join();
         let Some(file) = &self.file else { return };
-        if !self.dirty || self.next_save.is_some_and(|next| next > Instant::now()) { return; }
+        if !self.dirty || self.next_save.is_some_and(|next| next > self.clock.now()) { return; }
         let file = Arc::clone(file);
         let data = self.samples.clone();
-        self.next_save = Instant::now().checked_add(Duration::from_secs(2));
+        self.next_save = self.clock.now().checked_add(Duration::from_secs(2));
         self.writing = std::thread::Builder::new().name("contact-reach".into())
             .spawn(move || file.save(&data).is_ok()).ok();
         self.dirty = self.writing.is_none();
@@ -144,7 +148,7 @@ impl Reach {
             if row.route == Route::Tor && route == row.route && row.target == target
                 && row.clock.is_none() && !row.result.is_some_and(|out| out.ok)
             {
-                row.clock = Some(Instant::now());
+                row.clock = Some(self.clock.now());
                 row.started = now;
                 self.dirty = true;
             }
@@ -155,7 +159,7 @@ impl Reach {
         self.samples.retain(|s| now.saturating_sub(s.result.map_or(s.started, |o| o.at)) <= WINDOW);
         if self.samples.len() >= KEEP { self.samples.pop_front(); }
         self.samples.push_back(Observation {
-            id: id.into(), route, target, started: now, clock: Some(Instant::now()),
+            id: id.into(), route, target, started: now, clock: Some(self.clock.now()),
             result: None, attempted: false,
         });
         self.dirty = true;
@@ -194,7 +198,7 @@ impl Reach {
         };
         if !ok && row.result.is_some() && row.clock.is_none() { return; }
         // A wall-clock estimate after a restart would include offline time.
-        let ms = row.clock.take().and_then(|t| u64::try_from(t.elapsed().as_millis()).ok());
+        let ms = row.clock.take().and_then(|t| u64::try_from(self.clock.since(t).as_millis()).ok());
         row.result = Some(Outcome { ok, at: now, ms });
         self.dirty = true;
     }

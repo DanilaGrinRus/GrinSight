@@ -3,7 +3,7 @@
 pub(super) mod gap;
 #[cfg(test)]
 pub(in crate::node) use gap::{verified_public_archive, verified_public_sums};
-use super::{archive_height, native_history, Node};
+use super::{archive_height, Node};
 use crate::{old::ASKED_WITHIN, schedule::Schedule};
 use fly_chain_headers::{chain::HeaderChain, hash_bytes};
 use fly_paycore_chain_port::{
@@ -184,26 +184,50 @@ pub(super) struct GapStatus {
     pub(super) reason: &'static str,
 }
 
+/// The parts of the kernel history of one archive lie in `<height>-<hash>`.
+fn archive_folder(name: &str) -> Option<u64> {
+    let (height, hash) = name.split_once('-')?;
+    (hash.len() == 64 && hash.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))).then(|| height.parse().ok()).flatten()
+}
+
+/// Remove what nobody can read any more: the parts of archives below `from`,
+/// and, with `pair`, the folders of earlier comparison points. Everything here
+/// can be fetched and proved again; a name of another shape is left alone.
+fn sweep(root: &Path, from: u64, pair: Option<&str>) {
+    let Ok(entries) = fs::read_dir(root) else { return };
+    let mut gone = 0usize;
+    for entry in entries.filter_map(Result::ok) {
+        // a link to a folder elsewhere is not a folder of this cache
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) { continue; }
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let old = archive_folder(name).is_some_and(|height| height < from)
+            || pair.is_some_and(|pair| name != pair
+                && name.strip_prefix(gap::FOLDER).is_some_and(|key| archive_folder(&format!("0-{key}")).is_some()));
+        // one that is still being read stays until the next time
+        if old && fs::remove_dir_all(entry.path()).is_ok() { gone = gone.saturating_add(1); }
+    }
+    if gone > 0 { fly_debug_log::dlog!(Chain, Info, "kernel cache: {gone} old folders removed"); }
+}
+
 pub(super) struct HistoryKernels {
+    /// For which first block and comparison point the cache was last swept.
+    swept: Option<(u64, String)>,
     payments: Requests,
     gap: Option<Gap>,
-    pub(super) native: native_history::Native,
-    pub(super) native_requests: Requests,
 }
 
 impl HistoryKernels {
     pub(super) fn new(root: &Path) -> Self {
         Self {
+            swept: None,
             payments: Requests::new(root.join("kernel-history-v1")),
             gap: None,
-            native: native_history::Native::new(root),
-            native_requests: Requests::new(native_history::cache(root).join("segments")),
         }
     }
 
     pub(super) fn active(&self, now: Instant) -> bool {
         self.payments.active(now)
-            || self.native_requests.active(now)
             || self
                 .gap
                 .as_ref()
@@ -211,14 +235,12 @@ impl HistoryKernels {
     }
 
     pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
-        self.native_requests.schedule.out_to(addr)
-            .saturating_add(self.payments.schedule.out_to(addr))
+        self.payments.schedule.out_to(addr)
             .saturating_add(self.gap.as_ref().map_or(0, |gap| gap.requests.schedule.out_to(addr)))
     }
 
     pub(super) fn renew_deadlines(&mut self, now: Instant) {
         self.payments.schedule.restart_waits(now);
-        self.native_requests.schedule.restart_waits(now);
         if let Some(gap) = &mut self.gap {
             gap.requests.schedule.restart_waits(now);
         }
@@ -226,7 +248,6 @@ impl HistoryKernels {
 
     pub(super) fn forget(&mut self, addr: SocketAddr) {
         self.payments.schedule.forget(addr);
-        self.native_requests.schedule.forget(addr);
         if let Some(gap) = &mut self.gap {
             gap.requests.schedule.forget(addr);
         }
@@ -561,9 +582,6 @@ impl Node {
             .history_kernels
             .payments
             .read_on_branch(&self.chain, &archive, index, follow.base(), interval.before)
-            .or_else(|| self.history_kernels.native_requests.read_on_branch(
-                &self.chain, &archive, index, follow.base(), interval.before,
-            ))
             .or_else(|| {
                 let gap = self.history_kernels.gap.as_ref()?;
                 // Reuse a bootstrap proof only under the exact checked
@@ -615,12 +633,11 @@ impl Node {
 
     pub(super) fn tend_kernel_history(&mut self, now: Instant) {
         self.tend_m5_gap(now);
-        self.tend_native_history(now);
+        self.sweep_kernel_history();
         self.history_kernels
             .payments
             .invalidate_unverified(&self.chain);
         let mut expired = self.history_kernels.payments.schedule.expire(now);
-        expired.extend(self.history_kernels.native_requests.schedule.expire(now));
         if let Some(gap) = &mut self.history_kernels.gap {
             expired.extend(gap.requests.schedule.expire(now));
         }
@@ -631,8 +648,6 @@ impl Node {
         peers.retain(|addr| self.bulk_available(*addr, now));
         let plan = match &mut self.history_kernels.gap {
             Some(gap) if !gap.status().ready => gap.requests.plan(now, &peers),
-            _ if self.history_kernels.native_requests.active(now) =>
-                self.history_kernels.native_requests.plan(now, &peers),
             _ => self.history_kernels.payments.plan(now, &peers),
         };
         for (addr, block, id) in plan {
@@ -646,6 +661,23 @@ impl Node {
                 self.note_bulk_request(addr);
             }
         }
+    }
+
+    /// Parts proved for an archive below the first followed block serve no new
+    /// search (`read_on_branch`), and the first block only moves up. Done once
+    /// for each such move, and not while a search is asking for parts.
+    fn sweep_kernel_history(&mut self) {
+        let Some(base) = self.follow.as_ref().map(|follow| follow.base()) else { return };
+        if self.history_kernels.payments.wanted.is_some() || self.history_kernels.gap.as_ref().is_some_and(|gap| !gap.status().ready) { return; }
+        let archive = self.history_kernels.gap.as_ref().map_or(u64::MAX, |gap| gap.place());
+        // without a point in use, as on the test network, nothing is said of folders of points
+        let pair = self.active_boundary().map(|pair| gap::folder(pair.header())).unwrap_or_default();
+        let from = base.min(archive_height(self.chain.tip().height)).min(archive);
+        if self.history_kernels.swept.as_ref().is_some_and(|(at, of)| *at == from && *of == pair) { return; }
+        let kernels = &self.history_kernels;
+        sweep(&kernels.payments.root, from, (!pair.is_empty()).then_some(pair.as_str()));
+        if !pair.is_empty() { sweep(&kernels.payments.root.join(&pair), from, None); }
+        self.history_kernels.swept = Some((from, pair));
     }
 
     pub(super) fn arrived_kernel_history(
@@ -668,20 +700,10 @@ impl Node {
                 gap.pause_for_disk(Instant::now());
             }
             outcome
-        } else if self.history_kernels.native_requests.awaits(from, hash, segment.id().idx) {
-            let bytes = crate::schedule::payload_bytes(&segment);
-            let outcome = self.history_kernels.native_requests.arrived(from, hash, segment);
-            let failed = matches!(outcome, Arrival::Storage);
-            self.history_kernels.native.received(bytes, failed);
-            if failed {
-                self.history_kernels.native_requests.cancel();
-            }
-            outcome
         } else {
             self.history_kernels.payments.arrived(from, hash, segment)
         };
         let rescued = self.history_kernels.payments.schedule.take_recovery()
-            .or_else(|| self.history_kernels.native_requests.schedule.take_recovery())
             .or_else(|| self.history_kernels.gap.as_mut()?.requests.schedule.take_recovery());
         if let Some(reason) = rescued {
             self.peer_swap.recovered("m5", reason);
@@ -747,6 +769,24 @@ mod tests {
         assert!(!bounded.includes(last_in_zero));
         assert!(bounded.includes(pos(capacity)));
         assert!(!bounded.includes(before));
+        Ok(())
+    }
+
+    #[test]
+    fn only_parts_nobody_can_read_are_removed() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (a, b) = ("a".repeat(64), "b".repeat(64));
+        let gap = |key: &str| format!("{}{key}", gap::FOLDER);
+        let make = |name: &str| fs::create_dir_all(dir.path().join(name)).and_then(|()| fs::write(dir.path().join(name).join("0.kernel"), b"part"));
+        let kept = [format!("100-{a}"), format!("200-{b}"), gap(&a), "native-main-v1".into(), "50-notahash".into(), "m5-main-mine".into(), "50".into()];
+        let old = [format!("99-{a}"), format!("0-{b}"), gap(&b)];
+        for name in kept.iter().chain(&old) { make(name).checked()?; }
+        fs::write(dir.path().join(format!("1-{a}")), b"a file, not a folder").checked()?;
+        sweep(dir.path(), 100, Some(&gap(&a)));
+        for name in &kept { assert!(dir.path().join(name).join("0.kernel").is_file(), "{name}"); }
+        for name in &old { assert!(!dir.path().join(name).exists(), "{name}"); }
+        assert!(dir.path().join(format!("1-{a}")).is_file());
+        sweep(&dir.path().join("missing"), 100, None);
         Ok(())
     }
 

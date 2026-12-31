@@ -47,7 +47,7 @@ fn overdue(now: (Instant, SystemTime)) -> bool {
     }
 }
 
-fn clocks() -> (Instant, SystemTime) { (Instant::now(), SystemTime::now()) }
+fn clocks() -> (Instant, SystemTime) { (crate::clock::now(), crate::clock::wall()) }
 
 /// Somebody is here. `false`: too late, the window is about to lock, and what
 /// was pressed must not reach it. A computer woken from sleep comes here first.
@@ -202,7 +202,7 @@ mod tests {
         }
         // the time without use begins when the wallet is open, not before
         let open = later(start, 4000);
-        for page in [1, 4, 5] {
+        for page in [1, 4] {
             app.set_page(page);
             left.set(0);
             tick_at(&app, open);

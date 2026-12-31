@@ -1,6 +1,7 @@
 //! Nonblocking Nostr helper lifecycle. The core gets a mailbox immediately.
 //! Until the helper is ready, delivery stays busy and stored replies are
 //! unknown. Restart only after the previous process has released its files.
+use fly_paycore_clock::LocalClock;
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
 use crate::chain::update;
@@ -46,6 +47,8 @@ pub struct Launcher {
     pub retry: Duration,
     /// Current Nostr route, or the legacy Tor switch if no route is configured.
     pub off: crate::chain::TorSwitch,
+    /// The clocks the pauses go by.
+    pub clock: LocalClock,
 }
 
 impl Launcher {
@@ -112,6 +115,7 @@ pub const TOR_OFF: &str = "Tor is switched off";
 
 /// The `Mailbox` the host gives the bridge.
 pub struct HostMailbox {
+    clock: LocalClock,
     launcher: Launcher,
     config: Config,
     contacts_pending: bool,
@@ -148,10 +152,11 @@ impl HostMailbox {
         };
         update(&report, |r| *r = Report::default());
         let mut mailbox = HostMailbox {
+            clock: launcher.clock.clone(),
             launcher: launcher.clone(),
             config,
             contacts_pending: false,
-            stage: Stage::Down(Instant::now()),
+            stage: Stage::Down(launcher.clock.now()),
             report,
             turn: 0,
             failures: 0,
@@ -227,7 +232,7 @@ impl HostMailbox {
 
     /// The helper did not start, or stopped by itself.
     fn fail(&mut self, why: String) {
-        if self.ready_since.is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+        if self.ready_since.is_some_and(|since| self.clock.since(since) >= crate::chain::STEADY) {
             self.failures = 0;
         }
         self.failures = self.failures.saturating_add(1);
@@ -238,7 +243,7 @@ impl HostMailbox {
 
     fn down(&mut self, why: String) {
         self.ready_since = None;
-        self.stage = Stage::Down(Instant::now());
+        self.stage = Stage::Down(self.clock.now());
         update(&self.report, |r| {
             r.phase = Phase::Down;
             r.error = Some(why.chars().take(200).collect());
@@ -257,7 +262,7 @@ impl HostMailbox {
             (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
                 && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
                 // Drop the old helper before opening its files on the new route.
-                self.stage = Stage::Down(Instant::now());
+                self.stage = Stage::Down(self.clock.now());
                 // A new route is a new start: earlier failures do not count against it.
                 self.failures = 0;
                 self.ready_since = None;
@@ -273,7 +278,7 @@ impl HostMailbox {
                 Some(Ok(mut mailbox)) => {
                     mailbox.split_publications();
                     self.stage = Stage::Ready(mailbox);
-                    self.ready_since = Some(Instant::now());
+                    self.ready_since = Some(self.clock.now());
                     if !self.contacts_pending {
                         update(&self.report, |r| r.phase = Phase::Ready);
                     }
@@ -287,7 +292,7 @@ impl HostMailbox {
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= crate::chain::pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
+                if self.clock.since(*since) >= crate::chain::pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -508,6 +513,41 @@ mod tests {
     use crate::checked::{Checked, TestResult};
     use zeroize::Zeroizing;
 
+    /// The program that carries messages, started again by the same rule.
+    #[test]
+    fn a_fallen_transport_is_replaced_after_its_pause_and_not_before() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let launcher = Launcher {
+            clock: hands.clock(),
+            program: std::env::temp_dir().join("no-such-transport-program"),
+            direct_chat: false,
+            payments_without_tor: false,
+            socks_proxy: String::new(),
+            invalid_preferences: false,
+            relay: "wss://relay.example".into(),
+            chat_relay: String::new(),
+            data_dir: String::new(),
+            retry: Duration::from_secs(30),
+            off: crate::chain::TorSwitch::default(),
+        };
+        let spec = TransportSpec {
+            identity_secret: Zeroizing::new([1; 32]),
+            identity_public: [2; 32],
+            store_key: Zeroizing::new([3; 32]),
+            contacts: vec![[4; 32]],
+        };
+        let mut mailbox = HostMailbox::start(&launcher, &spec, SharedReport::default());
+        for (failures, pause) in (1..).zip([30, 60, 120, 120]) {
+            hands.advance(Duration::from_secs(pause - 1));
+            assert!(mailbox.live().is_none());
+            assert_eq!(mailbox.failures, failures, "before the {pause} seconds were over");
+            hands.advance(Duration::from_secs(1));
+            assert!(mailbox.live().is_none());
+            assert_eq!(mailbox.failures, failures + 1, "after {pause} seconds");
+        }
+        Ok(())
+    }
+
     /// With no transport to ask, every answer is the cautious one. Above
     /// all "there is no stored reply" is never said: the core would build
     /// a second reply to a payment it may have answered already.
@@ -515,6 +555,7 @@ mod tests {
     fn a_transport_that_is_not_there_is_never_spoken_for() -> TestResult {
         let report = SharedReport::default();
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             direct_chat: false,
             payments_without_tor: false,
@@ -564,14 +605,18 @@ mod tests {
         Ok(())
     }
 
-    /// K193: with Tor switched off the transport, which speaks through Tor
-    /// only, is not started and that is said; switched on, it is started
-    /// at once; switched off again, it is let go at once.
+    /// With no connection chosen the transport is not started and that is
+    /// said; with a Tor route chosen, it is started at once; without a
+    /// connection again, it is let go at once.
     #[test]
-    fn the_transport_follows_the_tor_switch() -> TestResult {
+    fn the_transport_follows_the_connection() -> TestResult {
+        const NO_ROUTE: &str = "a network connection has not been selected";
+        const BRIDGE: &str = "obfs4 192.0.2.1:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0";
+        use crate::connection::Route;
         let report = SharedReport::default();
-        let off = crate::chain::tor_switch(true);
+        let off = crate::chain::TorSet::managed(Route::pending(0), fly_paycore_clock::LocalClock::system());
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             direct_chat: false,
             payments_without_tor: false,
@@ -591,11 +636,11 @@ mod tests {
         };
         let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
         let error = |r: &SharedReport| r.lock().map(|report| report.error.clone()).checked();
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "not even tried");
+        assert_eq!(error(&report)?.as_deref(), Some(NO_ROUTE), "not even tried");
         assert!(mailbox.invitation_step(true, Some(([4; 32], "gs-invite-v1:{}".into()))).is_err());
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(error(&report)?.as_deref(), Some(NO_ROUTE), "nor retried");
+        off.replace_route(Route::tor(Way::Tor, String::new(), 1, None).checked()?);
         // A pending onion bootstrap must not delay the Nostr launch.
         assert!(!off.tor_up());
         assert!(mailbox.next_incoming().is_none());
@@ -606,28 +651,20 @@ mod tests {
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried at once");
         // K201: changed bridges start it anew at once, without the pause
         // between tries; unchanged, the pause is kept
-        assert_eq!(mailbox.turn, 0);
+        let turn = mailbox.turn;
         assert!(mailbox.next_incoming().is_none());
         assert!(matches!(mailbox.stage, Stage::Down(_)), "waits for the next try");
-        crate::chain::bridges_changed(&off);
+        off.replace_route(Route::tor(Way::Obfs4, BRIDGE.into(), 2, None).checked()?);
         assert!(!off.tor_up(), "new bridges: Tor has to come up again");
         off.set_tor_up(true);
         update(&report, |r| r.error = None);
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(mailbox.turn, 1);
+        assert!(mailbox.turn > turn);
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried again at once");
-        off.store(true, std::sync::atomic::Ordering::SeqCst);
+        let turn = mailbox.turn;
+        off.replace_route(Route::pending_answered(3));
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF));
-        // with Tor off nothing is started for a change of the bridges; the
-        // lines are read when it is switched on
-        crate::chain::bridges_changed(&off);
-        assert!(mailbox.next_incoming().is_none());
-        assert_eq!((mailbox.turn, error(&report)?.as_deref()), (1, Some(TOR_OFF)));
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
-        off.set_tor_up(true);
-        assert!(mailbox.next_incoming().is_none());
-        assert_eq!(mailbox.turn, 2);
+        assert_eq!((mailbox.turn, error(&report)?.as_deref()), (turn, Some(NO_ROUTE)));
 
         // Both Nostr channels follow their own grant, even while onion is starting.
         let mut tor = crate::connection::Route::tor(Way::Tor, String::new(), 3, None).checked()?;
@@ -665,9 +702,10 @@ mod tests {
         let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
             nostr: true, onion: true, board: true, exchange: true };
         let tor = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
-        let off = crate::chain::TorSet::managed(tor.clone());
+        let off = crate::chain::TorSet::managed(tor.clone(), fly_paycore_clock::LocalClock::system());
         let report = SharedReport::default();
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             relay: "wss://relay.example".to_string(),
             chat_relay: "wss://relay.example".to_string(),

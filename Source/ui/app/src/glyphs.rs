@@ -1,7 +1,7 @@
 //! Icons as pictures. Some graphics drivers lose the small outlines Skia sends
 //! them, while pictures arrive: draw the outline here, on the processor.
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, fmt::Write as _};
 use zeno::{Cap, Fill, Mask, Stroke, Style, Transform};
 
 const MAX_SIDE: u32 = 1024;
@@ -68,17 +68,41 @@ fn cell(width: f32, height: f32, tip: f32, line: f32, side: bool) -> Image {
     })
 }
 
-/// Six corners, a point at each side. A line lies wholly inside the shape.
+/// How far from a corner its rounding begins, at most.
+const SOFT: f32 = 5.;
+/// How much of the line is left at the lower edge: the light falls from above.
+const LIT: f32 = 0.45;
+
+/// Six corners, a point at each side, each a little rounded. A line lies wholly
+/// inside the shape and fades downwards.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a share of a byte
 fn draw_cell(wide: u32, high: u32, tip: f32, line: f32) -> SharedPixelBuffer<Rgba8Pixel> {
     let (w, h) = (wide as f32, high as f32);
     let (tip, d) = (tip.min(w / 2.), line / 2.);
     // how far the slanted sides move along the width when the shape shrinks by d
     let side = d * (tip * tip + h * h / 4.).sqrt() * 2. / h;
     let corner = tip * (1. - 2. * d / h) + side;
-    let path = format!("M {corner} {d} L {} {d} L {} {} L {} {} L {corner} {} L {side} {} Z",
-        w - corner, w - side, h / 2., w - corner, h - d, h - d, h / 2.);
+    let points = [(corner, d), (w - corner, d), (w - side, h / 2.), (w - corner, h - d), (corner, h - d), (side, h / 2.)];
+    let toward = |(x, y): (f32, f32), (to_x, to_y): (f32, f32)| {
+        let long = (to_x - x).hypot(to_y - y).max(f32::EPSILON);
+        let part = SOFT.min(h * 0.1).min(long / 2.) / long;
+        (x + (to_x - x) * part, y + (to_y - y) * part)
+    };
+    let mut path = String::new();
+    let around = points.iter().cycle().skip(5).zip(points.iter()).zip(points.iter().cycle().skip(1));
+    for (n, ((before, at), after)) in around.enumerate() {
+        let ((x, y), (to_x, to_y)) = (toward(*at, *before), toward(*at, *after));
+        let _ = write!(path, "{} {x} {y} Q {} {} {to_x} {to_y} ", if n == 0 { 'M' } else { 'L' }, at.0, at.1);
+    }
+    path.push('Z');
     let style: Style = if line > 0. { Stroke::new(line).into() } else { Fill::NonZero.into() };
-    let (alpha, _) = Mask::new(path.as_str()).style(style).size(wide, high).render();
+    let (mut alpha, _) = Mask::new(path.as_str()).style(style).size(wide, high).render();
+    if line > 0. {
+        for (row, y) in alpha.chunks_mut(wide as usize).zip(0u16..) {
+            let left = 1. - (1. - LIT) * f32::from(y) / h;
+            for a in row { *a = (f32::from(*a) * left) as u8; }
+        }
+    }
     white(wide, high, alpha)
 }
 
@@ -165,9 +189,11 @@ mod tests {
             for (x, y) in [(0, 0), (right, 0), (0, bottom), (right, bottom)] { assert_eq!(at(&full, x, y), 0); }
             for (x, y) in [(2, middle), (right - 2, middle), (wide as usize / 2, 0), (wide as usize / 2, bottom)] { assert!(at(&full, x, y) > 200, "{wide} {x} {y}"); }
             let edge = draw_cell(wide, high, high as f32 * 0.2887, 2.);
-            assert!(at(&edge, wide as usize / 2, 0) > 200 && at(&edge, wide as usize / 2, bottom) > 200);
+            // the line is brightest above and still seen below
+            let (above, below) = (at(&edge, wide as usize / 2, 0), at(&edge, wide as usize / 2, bottom));
+            assert!(above > 200 && (90..160).contains(&below), "{above} {below}");
             assert_eq!(at(&edge, wide as usize / 2, middle), 0);
-            assert!(at(&edge, 2, middle) > 100 && at(&edge, right - 2, middle) > 100);
+            assert!(at(&edge, 2, middle) > 80 && at(&edge, right - 2, middle) > 80);
         }
         for (w, h, tip, line) in [(0., 44., 12., 0.), (44., 0., 12., 0.), (f32::NAN, 44., 12., 1.), (90., 44., f32::NAN, 1.), (90., 44., 12., 44.)] {
             assert_eq!(cell(w, h, tip, line, false).size().width, 0);

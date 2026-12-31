@@ -5,7 +5,7 @@ use fly_ui_rules::asks::{self, Stand};
 
 /// Seconds of this computer's clock, for showing times only.
 pub(crate) fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    crate::clock::wall().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// Audit 30 A4: a message the wallet was asked to send and did not answer
@@ -158,23 +158,25 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, k_conf: u64, now: u64
 }
 
 fn automatic_status(receipt: Receipt, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, bool) {
-    if !catching_up && k_conf > 0 && tip.is_some() {
+    if k_conf > 0 && tip.is_some() {
         match receipt {
             Receipt::Waiting => return (tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили.").into(), false),
             Receipt::Expired => return (tr("No payment received in seven days.", "За семь дней платёж не поступил.").into(), false),
-            Receipt::Observed { height, by_search } => {
+            Receipt::Observed { height, by_search, settled, checked } => {
                 if let Some(have) = confirmations(Some(height), tip) {
+                    // nothing new becomes received before the block is checked
+                    let received = settled || (checked && !catching_up && have >= k_conf);
                     if by_search {
                         // Recovery provides an upper bound, not an exact block.
                         let row = FoundRow { height, by_search, ..Default::default() };
-                        return (found_words(&row, tip, k_conf, false).0, have >= k_conf);
+                        return (found_words(&row, tip, k_conf, false).0, received);
                     }
-                    let state = if have >= k_conf {
+                    let state = if received {
                         fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)])
                     } else {
-                        fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)])
+                        fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have.min(k_conf)), &crate::sync::spaced(k_conf)])
                     };
-                    return (state, have >= k_conf);
+                    return (state, received);
                 }
             }
             Receipt::Unknown | Receipt::Manual => {}
@@ -222,9 +224,9 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
         out.entry(got.from.clone()).or_default().push(Plaque {
             id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
-            confirmed: !catching_up && !got.slate_id.is_empty() && row.is_some_and(|r| {
-                r.value == got.value && (r.status == "confirmed" && confirmations(r.kernel_height, tip).is_some()
-                    || r.found_settled)
+            confirmed: !got.slate_id.is_empty() && row.is_some_and(|r| {
+                r.value == got.value && (r.settled || !catching_up && (r.status == "confirmed" && confirmations(r.kernel_height, tip).is_some()
+                    || r.found_settled))
             }),
         });
     }

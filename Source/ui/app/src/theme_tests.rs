@@ -25,7 +25,11 @@ fn words_read_on_every_surface() -> Result<(), Box<dyn std::error::Error>> {
     let mut poor = Vec::new();
     for tint in [Tint::Aurora, Tint::Forest, Tint::Day, Tint::Honey] {
         theme.set_tint(tint);
-        let mut surfaces = vec![("bg", theme.get_bg()), ("card", theme.get_card()), ("low", theme.get_page_low()), ("high", theme.get_page_high())];
+        // the two ends of the page behind the cards, where words lie too
+        let slint::Brush::LinearGradient(page) = theme.get_backdrop() else { return Err("the page is a gradient".into()) };
+        let ends: Vec<_> = page.stops().map(|stop| stop.color).collect();
+        let (Some(low), Some(high)) = (ends.first(), ends.last()) else { return Err("a gradient with no colours".into()) };
+        let mut surfaces = vec![("bg", theme.get_bg()), ("card", theme.get_card()), ("low", *low), ("high", *high)];
         // the light theme fills its buttons and chosen rows with one warm colour
         if tint == Tint::Day { surfaces.push(("button", theme.get_button_fill())); }
         let words = [

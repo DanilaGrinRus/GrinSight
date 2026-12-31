@@ -102,7 +102,7 @@ impl GlauxControl for Post {
 fn both_mailboxes_share_the_new_reply_budget_and_keep_deferred_requests() -> TestResult {
     let World { relay, mut a, mut b, .. } = world(true)?;
     let now = Instant::now();
-    b.monotonic.set(Some(now));
+    b.hands.show(now);
     let send = prepare(&mut a, 2, GRIN)?;
     let s1 = (*send.get("slate").checked()?).as_str().checked()?;
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
@@ -165,9 +165,9 @@ fn both_mailboxes_share_the_new_reply_budget_and_keep_deferred_requests() -> Tes
     assert_eq!(nostr_done + glaux_done, 9);
     assert!(b.kinds()?.iter().any(|kind| kind == "deferred"));
     assert_eq!(done(&b), (nostr_done, glaux_done));
-    b.monotonic.set(Some(now + Duration::from_millis(250)));
+    b.hands.show(now + Duration::from_millis(250));
     assert_eq!(b.kinds()?.iter().filter(|kind| kind.as_str() == "payment_answered").count(), 1);
-    b.monotonic.set(Some(now + Duration::from_secs(2)));
+    b.hands.show(now + Duration::from_secs(2));
     b.kinds()?;
     assert_eq!(done(&b), (8, 6));
     assert_eq!(b.post.0.borrow().seals, 7);
@@ -252,7 +252,7 @@ fn queued(chat: bool) -> TestResult<(Wallet, Rc<RefCell<DialState>>)> {
 }
 
 fn pump(a: &mut Wallet, at: Instant, now: bool) -> TestResult<Option<String>> {
-    a.monotonic.set(Some(at));
+    a.hands.show(at);
     let response = a.rpc("paycore.delivery.pump", json!({"now":now}))?.checked()?;
     let published = response.get("published").and_then(Value::as_array).checked()?;
     assert!(published.len() <= 1);

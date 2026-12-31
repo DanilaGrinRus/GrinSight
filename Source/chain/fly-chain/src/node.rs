@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use fly_chain_tips::time::Time;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book;
@@ -41,9 +42,8 @@ mod network_return;
 mod base;
 mod historical_runs;
 mod kernel_history;
-mod native_history;
 mod range_history;
-mod compact_transfer;
+mod strict;
 mod kernel_basis;
 mod checkpoints;
 mod gpu_archive;
@@ -165,9 +165,6 @@ pub struct Settings {
     pub(crate) retired_points: Option<PathBuf>,
     /// Whom to ask whether the tip is the network's.
     pub tips: crate::accept::Setup,
-    /// The user agreed that a transaction Tor fails to send goes out from
-    /// this computer's address.
-    pub direct_post: bool,
     /// The user switched Tor off (K189): none is brought up, and a
     /// transaction goes out over this program's own connections.
     pub tor_off: bool,
@@ -346,6 +343,25 @@ pub(crate) fn clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The time independent operators confirmed last. It is kept whole: whoever
+/// reads it sees for itself whether it still holds.
+static NETWORK_TIME: Mutex<Option<Time>> = Mutex::new(None);
+
+pub(crate) fn set_network_time(time: Option<Time>) {
+    *NETWORK_TIME.lock().unwrap_or_else(|p| p.into_inner()) = time;
+}
+
+/// The time for the rule on headers from the future, in seconds: this
+/// computer's clock, put right by what independent operators say (ADR-093).
+pub(crate) fn network_unix() -> u64 {
+    let time = *NETWORK_TIME.lock().unwrap_or_else(|p| p.into_inner());
+    put_right(time, Instant::now(), clock_ms()) / 1000
+}
+
+fn put_right(time: Option<Time>, now: Instant, wall_ms: u64) -> u64 {
+    time.filter(|time| time.at(now, wall_ms).is_some()).map_or(wall_ms, |time| time.corrected(wall_ms))
 }
 
 pub(crate) fn unix_now() -> u64 {
@@ -642,7 +658,6 @@ struct Node {
     /// Profile root, also used when a local genesis tail has its own cache.
     profile_root: PathBuf,
     retired_points: Option<PathBuf>,
-    preview_worker: Option<thread::JoinHandle<()>>,
     waypoint: WaypointState,
     fork_probe: Option<(SocketAddr, ForkProbe)>,
     /// When the connections were last looked over (`adapter::heard_clock`).
@@ -656,8 +671,6 @@ struct Node {
     past: Option<&'static str>,
     /// Where transactions to be sent through Tor are handed over.
     sender: Option<crate::send::Worker>,
-    /// The owner's switch, shared with the thread that sends through Tor.
-    tor_off: Arc<AtomicBool>,
     route: crate::net::Route,
     route_fixed: bool,
     /// How the last transaction went out.
@@ -728,7 +741,8 @@ struct Node {
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
     ranges: range_history::Ranges,
-    compact: compact_transfer::Session,
+    /// The stricter check this wallet had has ended, and its owner is told.
+    stricter_ended: bool,
     history_kernels: kernel_history::HistoryKernels,
     /// The block a wallet last named as the one it knew its outputs up
     /// to, with the number of leaves of the output MMR after it.
@@ -832,43 +846,12 @@ pub(crate) fn addresses_on(net: Net, peers: &[String], route: &crate::net::Route
     all
 }
 
-/// What this build knows of the history before the starting point of
-/// `chain`, in the words the program says of itself; nothing in a build
-/// without the proof of history. The check takes under a second.
-#[cfg(feature = "history-proof")]
-fn past_words(chain: &HeaderChain) -> Option<&'static str> {
-    use fly_chain_headers::proof::{history_of, History, Refused};
-    match history_of(chain.start()) {
-        History::Sampled(_) => Some(HISTORY_SAMPLED),
-        History::Extended(_) => Some(HISTORY_EXTENDED),
-        // a network the program carries no proof for: nothing is said, as before
-        History::Unproved => None,
-        // the proof with the program is for the point the program carries;
-        // a point that does not carry it has none
-        History::Refused(Refused::Point) => Some(HISTORY_OTHER_POINT),
-        History::Refused(_) => Some(HISTORY_REFUSED),
-    }
-}
-
-#[cfg(not(feature = "history-proof"))]
-fn past_words(_chain: &HeaderChain) -> Option<&'static str> {
-    None
-}
-
-/// The history before the starting point answered for every point of its work.
-pub const HISTORY_SAMPLED: &str = "history: sampled";
 /// The selected chain must reach the header proved by the ZeroRisk receipt
-/// before the wallet gets a tip; the sampled proof is not checked.
+/// before the wallet gets a tip.
 pub const HISTORY_RECEIPT_GATED: &str = "history: gated by ZeroRisk receipt";
 
-/// What the status says of the history before the start. `sampled` runs the
-/// GSHP1 check and is called only when nothing stronger covers the start.
-fn past_for(
-    point: crate::PointKind,
-    autonomous: bool,
-    receipt_gates: bool,
-    sampled: impl FnOnce() -> Option<&'static str>,
-) -> Option<&'static str> {
+/// What the status says of the history before the start.
+fn past_for(point: crate::PointKind, autonomous: bool, receipt_gates: bool) -> Option<&'static str> {
     if point == crate::PointKind::ZeroRisk {
         Some("history: recursive receipt from network genesis")
     } else if autonomous {
@@ -880,17 +863,9 @@ fn past_for(
     } else if receipt_gates && point.built_in() {
         Some(HISTORY_RECEIPT_GATED)
     } else {
-        sampled()
+        None
     }
 }
-/// K202: the history up to the program's point answered by sampling; from
-/// there to the point in use the wallet that made it vouches.
-pub const HISTORY_EXTENDED: &str = "history: sampled to the program's point";
-/// The program's proof is for another starting point than the one in use.
-pub const HISTORY_OTHER_POINT: &str = "history: not proved for this point";
-/// The program's proof did not pass.
-pub const HISTORY_REFUSED: &str = "history: the proof did not pass";
-
 #[derive(Default)]
 struct StartMode {
     automatic: bool,
@@ -932,7 +907,7 @@ pub fn run(
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
-        let Some((reason, exclusions, tor_off)) = run_generation(
+        let Some((reason, exclusions)) = run_generation(
             settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox,
             retired, &mode,
             #[cfg(test)]
@@ -944,12 +919,11 @@ pub fn run(
             // Prefer the challenger but preserve names across DNS outages.
             Restart::Challenge(peer) => settings.peers = challenge_peers(settings.net, &configured, peer),
         }
-        settings.tor_off = tor_off;
         retired = exclusions;
     }
 }
 
-fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &SharedView,
+fn wait_start_event(inbox: &Receiver<Event>, view: &SharedView,
     waiting_reason: &str, timeout: Duration) -> bool {
     match inbox.recv_timeout(timeout) {
         Ok(Event::Ask { reply, .. }) => {
@@ -977,12 +951,6 @@ fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &Sha
             let status = if crate::post::read(&tx).is_ok() { Posted::Unknown } else { Posted::Rejected };
             let _ = reply.try_send(status);
         }
-        Ok(Event::Tor { off, reply }) => {
-            if !settings.route_fixed {
-                settings.tor_off = off;
-            }
-            let _ = reply.try_send(settings.tor_off == off);
-        }
         Err(RecvTimeoutError::Disconnected) => {
             return false;
         }
@@ -1000,7 +968,7 @@ fn run_generation(
     retired: Vec<Candidate>,
     mode: &StartMode,
     #[cfg(test)] inspect: Option<&mut dyn FnMut(&mut Node)>,
-) -> Option<(Restart, Vec<Candidate>, bool)> {
+) -> Option<(Restart, Vec<Candidate>)> {
     let automatic = mode.automatic;
     let phase_start = Instant::now();
     let net = settings.net;
@@ -1032,7 +1000,7 @@ fn run_generation(
         while !stop.load(Ordering::Relaxed) {
             let remaining = RETRY_FIRST.saturating_sub(started.elapsed());
             if remaining.is_zero() { break; }
-            if !wait_start_event(inbox, &mut settings, &view, &reason, TICK.min(remaining)) {
+            if !wait_start_event(inbox, &view, &reason, TICK.min(remaining)) {
                 return None;
             }
         }
@@ -1089,7 +1057,7 @@ fn run_generation(
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
-            if !wait_start_event(inbox, &mut settings, &view, "verifying headers from genesis", TICK) {
+            if !wait_start_event(inbox, &view, "verifying headers from genesis", TICK) {
                 stop.store(true, Ordering::Relaxed);
                 let _ = worker.join();
                 return None;
@@ -1116,7 +1084,7 @@ fn run_generation(
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = View { problem: Some(reason.clone()), gpu_basis_pending: true, ..opening.clone() };
                 let started = Instant::now();
                 while started.elapsed() < RETRY_FIRST {
-                    if stop.load(Ordering::Relaxed) || !wait_start_event(inbox, &mut settings, &view, &reason, TICK) { return None; }
+                    if stop.load(Ordering::Relaxed) || !wait_start_event(inbox, &view, &reason, TICK) { return None; }
                 }
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
             }
@@ -1154,7 +1122,6 @@ fn run_generation(
     let genesis = Hash::from_vec(&net.genesis_hash());
     let (names, default_port) = seed_names(net, &settings.peers);
     let handshake = Arc::new(crate::handshake(genesis));
-    let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
     let book = book::Book::open_scope(
         &cache, net, settings.route.is_tor(), &names,
         automatic || (cfg!(feature = "test-net") && net == Net::Automated),
@@ -1171,13 +1138,11 @@ fn run_generation(
         sources.rotate_right(tips.own);
         crate::send::start(
             crate::send::Setup {
-                // the switch decides while the program runs; the way itself is always there
                 dial: if settings.route.is_tor() {
                     crate::send::Dial::Routed(settings.route.clone())
                 } else {
-                    crate::send::Dial::of(net, settings.data_dir.clone(), settings.tor_bridges.clone(), false)
+                    crate::send::Dial::of(net, settings.data_dir.clone(), settings.tor_bridges.clone(), settings.tor_off)
                 },
-                off: tor_off.clone(),
                 sources,
                 own: tips.own,
                 asker: tips.asker,
@@ -1187,7 +1152,7 @@ fn run_generation(
             events.clone(), stop.clone(), discovery.origin.clone(),
         )
     };
-    let past = past_for(settings.point, autonomous.is_some(), gpu_point.required(), || past_words(&chain));
+    let past = past_for(settings.point, autonomous.is_some(), gpu_point.required());
     let waypoint = match crate::bootstrap::startup_waypoint(net, &settings.data_dir, &settings.record) {
         Ok(tip) => WaypointState::from(tip),
         Err(e) => {
@@ -1214,7 +1179,6 @@ fn run_generation(
         transfer_view,
         profile_root: settings.data_dir.clone(),
         retired_points: settings.retired_points,
-        preview_worker: None,
         waypoint,
         fork_probe: None,
         house_kept: crate::adapter::heard_clock(),
@@ -1279,12 +1243,11 @@ fn run_generation(
         rotation_note: None,
         old: Old::for_profile(&cache),
         ranges: range_history::Ranges::open(&cache),
-        compact: compact_transfer::Session::new(&cache),
+        stricter_ended: strict::retire(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
         // with Tor switched off the direct way is the only one, and the user chose it
-        outbox: Outbox::with_tor(settings.direct_post, settings.tor_off),
-        tor_off,
+        outbox: Outbox::new(settings.tor_off),
         route: settings.route,
         route_fixed: settings.route_fixed,
         trail: Trail::default(),
@@ -1297,7 +1260,7 @@ fn run_generation(
     };
     // the starting point and its files are open: from here the node talks to the network
     node.stages.point_opened(Instant::now());
-    node.gpu_point.advance(&node.chain, clock_ms() / 1000);
+    node.gpu_point.advance(&node.chain, network_unix());
     node.refresh_waypoint();
     node.publish();
     // Only automatic direct wallets may reconnect while we replay. The
@@ -1429,7 +1392,7 @@ fn run_generation(
                     link.peer.stop("checking a competing branch");
                 }
                 return match challenge {
-                    Ok(()) => Some((Restart::Challenge(from), node.restart_candidates(), node.tor_off.load(Ordering::Relaxed))),
+                    Ok(()) => Some((Restart::Challenge(from), node.restart_candidates())),
                     Err(e) => {
                         view.lock().unwrap_or_else(|p| p.into_inner()).failed =
                             Some(format!("could not start branch verification: {e}"));
@@ -1529,19 +1492,13 @@ mod tests {
     }
 
     #[test]
-    fn an_active_receipt_skips_the_sampled_check() {
+    fn the_history_before_the_start_is_named_by_its_strongest_source() {
         use crate::PointKind::*;
-        // the GSHP1 check must not run where the receipt or a stronger source covers the start
-        let ran = std::cell::Cell::new(false);
-        let never = || { ran.set(true); None };
-        assert_eq!(past_for(Release, false, true, never), Some(HISTORY_RECEIPT_GATED));
-        assert_eq!(past_for(ReleaseAfterRetirement, false, true, never), Some(HISTORY_RECEIPT_GATED));
-        // stronger sources still win
-        assert_eq!(past_for(Genesis, true, true, never), Some("history: sequentially verified from network genesis"));
-        assert!(!ran.get(), "GSHP1 was checked");
-        // without an active anchor the old path is kept
-        assert_eq!(past_for(Release, false, false, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
-        assert_eq!(past_for(Own, false, true, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+        assert_eq!(past_for(Release, false, true), Some(HISTORY_RECEIPT_GATED));
+        assert_eq!(past_for(ReleaseAfterRetirement, false, true), Some(HISTORY_RECEIPT_GATED));
+        assert_eq!(past_for(Genesis, true, true), Some("history: sequentially verified from network genesis"));
+        assert_eq!(past_for(Release, false, false), None);
+        assert_eq!(past_for(Own, false, true), None);
     }
 
     #[test]
@@ -1651,6 +1608,27 @@ mod tests {
     }
 
     #[test]
+    fn a_fresh_header_is_not_from_the_future_when_it_is_the_clock_that_is_slow() {
+        use fly_chain_headers::rules::ahead_of;
+        const HOURS: u64 = 3 * 3600;
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::Mainnet);
+        let at = Instant::now();
+        let real = 1_800_000_000_u64;
+        let mut header = grin_core::core::BlockHeader::default();
+        header.timestamp = chrono::DateTime::from_timestamp(real as i64, 0).unwrap();
+        let slow = (real - HOURS) * 1000;
+        let time = Time { low_ms: real * 1000, high_ms: real * 1000, at, skew_ms: -(HOURS as i64) * 1000 };
+        assert!(ahead_of(&header, put_right(None, at, slow) / 1000));
+        assert_eq!(put_right(Some(time), at, slow), real * 1000);
+        assert!(!ahead_of(&header, put_right(Some(time), at, slow) / 1000));
+        // The clock is set right, or the time has run out: the correction is gone at once.
+        assert_eq!(put_right(Some(time), at, real * 1000), real * 1000);
+        let late = fly_chain_tips::time::KEPT_FOR + Duration::from_secs(1);
+        let then = slow + late.as_millis() as u64;
+        assert_eq!(put_right(Some(time), at + late, then), then);
+    }
+
+    #[test]
     fn stalled_publisher_cannot_extend_peer_evidence_with_a_valid_clock() {
         use fly_chain_tips::time::Time;
         let at = Instant::now();
@@ -1658,7 +1636,7 @@ mod tests {
         let end = at + Duration::from_secs(90);
         let mut view = View {
             selected: true,
-            clock: Some(Time { low_ms: ms, high_ms: ms, at }),
+            clock: Some(Time { low_ms: ms, high_ms: ms, at, skew_ms: 0 }),
             peer_deadline: Some(end),
             ..View::default()
         };
@@ -1676,7 +1654,7 @@ mod tests {
         let ms = 1_000_000;
         let view = View {
             selected: true,
-            clock: Some(Time { low_ms: ms, high_ms: ms, at }),
+            clock: Some(Time { low_ms: ms, high_ms: ms, at, skew_ms: 0 }),
             ..View::default()
         };
         assert!(view.selection_at(at, ms).0);

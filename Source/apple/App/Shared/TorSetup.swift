@@ -23,6 +23,10 @@ final class TorSetup {
     /// stops it or chooses to stay offline. It outlives the program.
     private(set) var looking = false
 
+    /// The choice of a way and bridges of one's own are shown only when asked for.
+    var byHand = false
+
+    @ObservationIgnored private var reserved = false
     @ObservationIgnored private weak var session: Session?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var lookedAt: ContinuousClock.Instant?
@@ -68,7 +72,12 @@ final class TorSetup {
         // bridges of the owner's own stay
         guard !connection.isDirect, connection.way != TorWay.own.rawValue else { return worked() }
         switch session.receiving.address {
-        case .ready: return worked()
+        case .ready:
+            if !reserved {
+                reserved = true
+                TorCheck.reserve(session.place, connection: connection, network: session.network)
+            }
+            return worked()
         case .connecting, .failed: break
         // one answer that did not come says nothing about Tor
         default: return
@@ -77,7 +86,7 @@ final class TorSetup {
         lostSince = since
         guard now - since >= .seconds(5 * 60), rested, !options.ways.isEmpty else { return }
         notBefore = now + .seconds(60)
-        check(setup: false)
+        check(setup: false, recover: true)
     }
 
     /// Tor answers, or is not asked: what was said of it before is over.
@@ -137,7 +146,8 @@ final class TorSetup {
     var startsPlain: Bool { session.map { TorCheck.startsPlain(options, profile: $0.profile) } ?? false }
 
     /// `choice`: only this way; otherwise the ticked ones in turn.
-    func check(setup: Bool, choice: TorCheck.Choice? = nil) {
+    /// `recover`: nobody asked for it, Tor has been silent for minutes.
+    func check(setup: Bool, choice: TorCheck.Choice? = nil, recover: Bool = false) {
         guard let session, let connection = session.connection, !applying else { return }
         loop?.cancel()
         error = ""
@@ -145,7 +155,7 @@ final class TorSetup {
         if connection.isPending { keep(looking: true) }
         do {
             try TorCheck.start(session.place, profile: session.profile, connection: connection, network: session.network, options: options,
-                               choice: choice, torUp: session.receiving.address == .ready)
+                               choice: choice, torUp: session.receiving.address == .ready, recover: recover)
         } catch {
             state = .failed((error as? RuleError)?.code ?? "internal")
             rest()
@@ -353,8 +363,8 @@ struct BridgeDownload: View {
 
     var body: some View {
         let tor = session.tor
-        Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
-        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
+        Toggle(L("If Tor does not open, download bridges without it (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
+        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP.")) }
     }
 }
 
@@ -501,7 +511,7 @@ struct SetupCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
+        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP.")) }
         if open {
             TorCheckView()
             if tor.options.ways.contains(.webtunnel) { BridgeDownload() }
@@ -514,7 +524,10 @@ struct SetupCard: View {
         Hint(L("The wallet keeps trying by itself. Payments to an address wait for Tor."))
         HStack {
             WorkButton(L("Keep looking")) { await tor.keepLooking() }
-            Button(L("Paste your own bridge")) { session.page = .connection }
+            Button(L("Paste your own bridge")) {
+                tor.byHand = true
+                session.page = .connection
+            }
             WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
         }
         Hint(L("Without Tor, nodes and relays see your IP, and payments to an address do not arrive.") + " " + Say.servicesToo)

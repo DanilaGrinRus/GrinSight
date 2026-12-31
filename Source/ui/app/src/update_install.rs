@@ -1,12 +1,9 @@
-//! Recognize older release layouts and validate portable startup.
+//! Which package of a release belongs to this copy of the program.
 use crate::Args;
-#[cfg(target_os = "linux")]
-use fly_update::version;
 #[cfg(any(windows, target_os = "linux"))]
 use std::{
-    ffi::OsString,
-    fs::{self, File, Metadata, OpenOptions},
-    io::{self, Read},
+    fs::{self, Metadata},
+    io,
     path::{Component, Path, PathBuf},
 };
 
@@ -14,7 +11,7 @@ pub(crate) enum Target {
     #[cfg(windows)]
     WindowsSetup,
     #[cfg(windows)]
-    WindowsPortable { launcher: PathBuf },
+    WindowsPortable,
     #[cfg(target_os = "linux")]
     LinuxTar { program: PathBuf },
     #[cfg(target_os = "linux")]
@@ -88,7 +85,7 @@ pub(crate) fn target(args: &Args) -> Option<Target> {
         {
             return None;
         }
-        Some(Target::WindowsPortable { launcher })
+        Some(Target::WindowsPortable)
     }
     #[cfg(target_os = "linux")]
     {
@@ -176,161 +173,35 @@ fn plain_file(path: &Path) -> io::Result<Metadata> {
     Ok(metadata)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-fn open_readonly(path: &Path) -> io::Result<File> {
+#[cfg(target_os = "linux")]
+fn open_readonly(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     plain_file(path)?;
-    let mut options = OpenOptions::new();
+    let mut options = fs::OpenOptions::new();
     options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-        options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
-    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
     let file = options.open(path)?;
     // the path was checked above; what was opened must still be a file
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("expected a plain update file"));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        let meta = file.metadata()?;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(io::Error::other("expected a plain update file"));
-        }
-    }
     Ok(file)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn read_small(path: &Path) -> io::Result<String> {
+    use io::Read;
     let mut text = String::new();
     open_readonly(path)?.take(96).read_to_string(&mut text)?;
     Ok(text)
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name: OsString = path.as_os_str().into();
-    name.push(suffix);
-    name.into()
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn sync_parent(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    File::open(
-        path.parent()
-            .ok_or_else(|| io::Error::other("missing directory"))?,
-    )?
-    .sync_all()?;
-    #[cfg(not(unix))]
-    let _ = path;
-    Ok(())
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn remove_optional(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => sync_parent(path),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn portable_lock(program: &Path) -> io::Result<File> {
-    let path = with_suffix(program, ".update-lock");
-    match path.symlink_metadata() {
-        Ok(_) => {
-            plain_file(&path)?;
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
-    lock.try_lock().map_err(io::Error::other)?;
-    Ok(lock)
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) fn await_update_parent(mut input: impl io::Read) -> bool {
-    matches!(input.read(&mut [0]), Ok(0))
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn clear_portable_backups(program: &Path, paths: impl IntoIterator<Item = PathBuf>) {
-    let receipt = with_suffix(program, ".update-receipt");
-    if !receipt.is_file() {
-        return;
-    }
-    let Ok(_lock) = portable_lock(program) else {
-        return;
-    };
-    if !read_small(&receipt).is_ok_and(|version| version == crate::APP_VERSION) {
-        return;
-    }
-    for path in paths {
-        let backup = with_suffix(&path, ".old");
-        match plain_file(&backup) {
-            Ok(_) if remove_optional(&backup).is_ok() => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            _ => return, // next startup can retry, retaining the receipt
-        }
-    }
-    let _ = remove_optional(&receipt);
-}
-
-/// Refuse startup of a tar bundle that could contain a partial update.
-#[cfg(target_os = "linux")]
-pub(crate) fn check_portable_startup() -> io::Result<()> {
-    let program = std::env::current_exe()?;
-    if !linux::unpacked_program(&program) {
-        return Ok(());
-    }
-    linux::check_startup(&program)
-}
-
-pub(crate) fn finish_startup(args: &Args) {
-    match target(args) {
-        #[cfg(windows)]
-        Some(Target::WindowsPortable { launcher, .. }) => {
-            clear_portable_backups(&launcher, [launcher.clone()])
-        }
-        #[cfg(target_os = "linux")]
-        Some(Target::LinuxTar { program }) => {
-            let Some(base) = linux::archive_root(&program) else {
-                return;
-            };
-            clear_portable_backups(
-                &program,
-                linux::FILES
-                    .into_iter()
-                    .chain([linux::EXCHANGE])
-                    .map(|name| base.join(name)),
-            );
-        }
-        _ => {}
-    }
 }
 
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
 
-    pub(super) const EXCHANGE: &str = "lib/grinsight-wallet/bin/grinsight-exchange";
-    pub(super) const FILES: [&str; 16] = [
+    const FILES: [&str; 16] = [
         "lib/grinsight-wallet/grinsight",
         "lib/grinsight-wallet/bin/grinsight-host",
         "lib/grinsight-wallet/bin/grinsight-chain",
@@ -350,7 +221,7 @@ mod linux {
     ];
     const ROOT: &str = "usr";
 
-    pub(super) fn archive_root(program: &Path) -> Option<&Path> {
+    fn archive_root(program: &Path) -> Option<&Path> {
         program
             .ancestors()
             .nth(3)
@@ -373,143 +244,5 @@ mod linux {
         FILES
             .into_iter()
             .try_for_each(|name| plain_file(&base.join(name)).map(|_| ()))
-    }
-
-    pub(super) fn check_startup(program: &Path) -> io::Result<()> {
-        let receipt = with_suffix(program, ".update-receipt");
-        let rollback = with_suffix(program, ".update-rollback");
-        if matches!(receipt.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
-            && matches!(rollback.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
-        {
-            return Ok(());
-        }
-        let _lock = portable_lock(program)?;
-        match rollback.symlink_metadata() {
-            Ok(_) => return Err(io::Error::other("portable rollback marker found")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        let receipt_version = match read_small(&receipt) {
-            Ok(record) => record,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
-        };
-        // These markers describe progress. They do not authenticate .old
-        // files and cannot authorize their promotion or execution.
-        match (version(&receipt_version), version(crate::APP_VERSION)) {
-            (Some(receipt), Some(current)) if receipt <= current => bundle(program),
-            _ => Err(io::Error::other("portable update may be incomplete")),
-        }
-    }
-
-    #[cfg(test)]
-    fn startup_fixture(base: &Path) -> io::Result<(PathBuf, PathBuf)> {
-        let program = base.join("lib/grinsight-wallet/grinsight");
-        let profile = base.join("lib/grinsight-wallet/data/profile");
-        let profile_parent = profile
-            .parent()
-            .ok_or_else(|| io::Error::other("no profile parent"))?;
-        fs::create_dir_all(profile_parent)?;
-        fs::write(&profile, b"untouched")?;
-        for name in FILES {
-            let target = base.join(name);
-            let parent = target
-                .parent()
-                .ok_or_else(|| io::Error::other("no package parent"))?;
-            fs::create_dir_all(parent)?;
-            fs::write(&target, b"failed release")?;
-            fs::write(with_suffix(&target, ".old"), name.as_bytes())?;
-        }
-        Ok((program, profile))
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn portable_startup_does_not_promote_unverified_backups() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, profile) = startup_fixture(&base)?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        let rollback = with_suffix(&program, ".update-rollback");
-
-        assert!(check_startup(&program).is_ok());
-        fs::write(&receipt, "999.0.0")?;
-        assert!(check_startup(&program).is_err());
-        fs::write(&receipt, crate::APP_VERSION)?;
-        assert!(check_startup(&program).is_ok());
-        fs::write(&rollback, crate::APP_VERSION)?;
-        assert!(check_startup(&program).is_err());
-
-        for name in FILES {
-            let target = base.join(name);
-            assert_eq!(fs::read(&target)?, b"failed release");
-            assert_eq!(fs::read(with_suffix(&target, ".old"))?, name.as_bytes());
-        }
-        assert_eq!(fs::read(&profile)?, b"untouched");
-        assert!(receipt.exists());
-        assert!(rollback.exists());
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn incomplete_portable_bundle_requires_a_verified_reinstall() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, _) = startup_fixture(&base)?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        fs::write(&receipt, crate::APP_VERSION.as_bytes())?;
-        let helper = base.join("lib/grinsight-wallet/bin/grinsight-host");
-        fs::remove_file(&helper)?;
-
-        assert!(check_startup(&program).is_err());
-        assert!(!helper.exists());
-        assert!(with_suffix(&helper, ".old").is_file());
-        assert_eq!(fs::read(&program)?, b"failed release");
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn successful_linux_startup_cleans_only_the_backup() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, profile) = startup_fixture(&base)?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        fs::write(&receipt, crate::APP_VERSION)?;
-        clear_portable_backups(&program, FILES.into_iter().map(|name| base.join(name)));
-        assert!(!receipt.exists());
-        for name in FILES {
-            let target = base.join(name);
-            assert_eq!(fs::read(&target)?, b"failed release");
-            assert!(!with_suffix(&target, ".old").exists());
-        }
-        assert_eq!(fs::read(&profile)?, b"untouched");
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn new_linux_window_waits_for_the_old_hosts_pipe() -> io::Result<()> {
-        use std::os::unix::net::UnixStream;
-        use std::time::Duration;
-
-        let (parent, child) = UnixStream::pair()?;
-        child.set_read_timeout(Some(Duration::from_secs(2)))?;
-        let (reader, started) = std::sync::mpsc::channel();
-        let (result, released) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = reader.send(());
-            let _ = result.send(await_update_parent(child));
-        });
-        started
-            .recv_timeout(Duration::from_secs(1))
-            .map_err(io::Error::other)?;
-        assert!(released.try_recv().is_err());
-        drop(parent);
-        assert!(released
-            .recv_timeout(Duration::from_secs(2))
-            .map_err(io::Error::other)?);
-        Ok(())
     }
 }

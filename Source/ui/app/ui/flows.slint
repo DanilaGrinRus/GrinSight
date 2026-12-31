@@ -1,6 +1,6 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself, WordsMade } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -286,6 +286,9 @@ export component TextBox inherits VerticalLayout {
     in property <bool> with-files: false;
     // the text to pass on can be shown as a QR code
     in property <bool> with-qr: false;
+    // the press that opened this text asked to copy it
+    in property <bool> copy-first: false;
+    init => { if root.copy-first && root.read-only && root.text != "" { root.copy-text(); } }
     property <bool> as-qr: false;
     property <string> file-note;
     property <[string]> files;
@@ -632,6 +635,7 @@ component SheetFooter inherits VerticalLayout {
     in property <bool> footer-cancel-danger;
     in property <bool> footer-enabled;
     in property <bool> footer-busy;
+    in property <string> footer-busy-text: @tr("Confirming…");
     in property <bool> footer-hold;
     callback footer-action();
     callback footer-cancelled();
@@ -648,7 +652,7 @@ component SheetFooter inherits VerticalLayout {
         detail: root.footer-total;
         enabled: root.footer-enabled;
         busy: root.footer-busy;
-        busy-text: @tr("Confirming…");
+        busy-text: root.footer-busy-text;
         hold-to-activate: root.footer-hold;
         clicked => { root.footer-action(); }
     }
@@ -692,6 +696,7 @@ export component Sheet inherits Rectangle {
     in property <bool> footer-cancel-danger: true;
     in property <bool> footer-enabled: true;
     in property <bool> footer-busy;
+    in property <string> footer-busy-text: @tr("Confirming…");
     in property <bool> footer-hold;
     callback footer-action();
     callback footer-cancelled();
@@ -779,6 +784,7 @@ export component Sheet inherits Rectangle {
             footer-cancel-danger: root.footer-cancel-danger;
             footer-enabled: root.footer-enabled;
             footer-busy: root.footer-busy;
+            footer-busy-text: root.footer-busy-text;
             footer-hold: root.footer-hold;
             footer-action => { root.footer-action(); }
             footer-cancelled => { root.footer-cancelled(); }
@@ -1152,9 +1158,10 @@ export component WordGrid inherits VerticalLayout {
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
             put(text) => {
-                // A whole list of another length sets the number of words by itself
+                // A whole list of another length sets the number of words by itself,
+                // unless it is the other half of a list already begun
                 let listed = Words.listed(text);
-                if (listed == 12 || listed == 18 || listed == 24) && listed != root.count {
+                if (listed == 12 || listed == 18 || listed == 24) && listed != root.count && Words.alone(root.cells, i) {
                     root.count = listed;
                     root.cells = Words.spread(Words.resized(root.cells, listed), 0, text);
                 } else {
@@ -1241,9 +1248,7 @@ export component RestorePage inherits Rectangle {
             }
             if root.own-keys && root.entered.length < root.count: WordSlot {
                 label: @tr("Word No. ") + (root.entered.length + 1);
-                hint: @tr("word");
                 text: root.typing;
-                active: true;
             }
             if root.own-keys && root.entered.length < root.count: WordPad {
                 enabled: !root.busy;
@@ -1284,6 +1289,19 @@ export component RestorePage inherits Rectangle {
                 password: root.pw1;
                 enabled: !root.busy;
                 checked <=> root.allow-short-password;
+            }
+            words-made := Field {
+                label: @tr("When was the wallet made? (optional)");
+                help: @tr("A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty.");
+                hint: @tr("I do not remember: search everything");
+                plain: true;
+                enabled: !root.busy;
+                text <=> WordsMade.month;
+            }
+            if WordsMade.month != "": words-made-note := Muted {
+                text: (WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.caution : "") + WordsMade.says(WordsMade.month, root.testnet);
+                color: WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.warn : Theme.muted;
+                font-size: 12px; wrap: word-wrap;
             }
             if CopyIn.available: WalletCheckBox {
                 text: @tr("I also have a transfer file (.gst)");

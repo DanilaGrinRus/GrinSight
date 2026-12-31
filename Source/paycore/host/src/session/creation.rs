@@ -287,7 +287,9 @@ fn quarantine(marker: &Path) -> io::Result<()> {
     sync_parent(marker)
 }
 
+/// For the log of the program and for tests; no window waits for it.
 fn event(result: &str) -> String {
+    fly_debug_log::dlog!(Host, Info, "an interrupted creation of a wallet: {result}");
     serde_json::json!({
         "jsonrpc": "2.0",
         "method": "host.creation_recovery",
@@ -353,6 +355,7 @@ pub(crate) fn checkpoint(_extra: &serde_json::Value, _phase: &str) {
         });
         println!("{note}");
         let _ = std::io::stdout().flush();
+        #[allow(clippy::disallowed_methods, reason = "a test kills this process here")]
         std::thread::sleep(std::time::Duration::from_secs(60));
     }
 }

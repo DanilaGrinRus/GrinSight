@@ -1,5 +1,5 @@
 //! Wallet state and the single function that changes it.
-use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_UNDO};
+use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_SETTLED, R_UNDO};
 use fly_paycore_keys::ledger::BranchState;
 use fly_paycore_keys::path::{classify, KeyPath};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,11 @@ pub(crate) struct OutputRec {
     /// Written only when it is so: earlier versions read all other journals.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returned: bool,
+    /// Read in a block before the chain was begun anew at a later starting
+    /// point: its height is the block it came in, and this the block it was
+    /// spent in, or 0. For the history; no evidence of where it is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recalled: Option<u64>,
 }
 
 /// The search for the wallet's outputs that are older than its blocks
@@ -225,6 +230,11 @@ pub(crate) struct SendRec {
     /// height is one by which the operation was in it.
     #[serde(default)]
     pub by_search: bool,
+    /// The block its kernel was read in, from before the chain was begun anew
+    /// at a later starting point. No evidence by itself: once the search has
+    /// shown that its inputs are gone, it says which payment took them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<u64>,
     /// Cancelled while locked after a detected rollback: the reserve was
     /// released at the user's word, but the journal that was lost may have
     /// held a signature of this payment. It is not called cancelled.
@@ -291,6 +301,11 @@ pub(crate) struct DraftRec {
     /// takes its commitment's place in the live index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound_spent: Option<u64>,
+    /// The block its money was read in, from before the chain was begun anew at
+    /// a later starting point. Money that is spent since is not found by the
+    /// search of unspent outputs, and it came all the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<u64>,
     /// For an invoice we issued: the I1 handed out.
     #[serde(default)]
     pub invoice: Option<Vec<u8>>,
@@ -485,11 +500,20 @@ pub(crate) enum Event {
         /// Absent in older journals, before the chain layer attested ancestry.
         #[serde(default)]
         extends: Option<bool>,
-        /// With `extends: false`: what lies `R_UNDO` below the position left
+        /// With `extends: false`: what lies deep below the position left
         /// behind stays confirmed. Absent in journals written before that: what
         /// follows such an event there counts on everything being forgotten.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         settled: bool,
+        /// With `settled`: the wallet stood on a branch that was left, and only
+        /// what lies `R_SETTLED` below stays, not `R_UNDO`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
+        /// With `settled` and without `deep`: payments that lay `R_SEEN` below
+        /// the position left behind are remembered as seen there. Absent in
+        /// journals written before that, which are read as they were written.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recall: bool,
     },
     ResetLegacyChainEvidence,
     /// Switch an existing journal to reversible archive conflict observations.
@@ -497,6 +521,10 @@ pub(crate) enum Event {
     EnableArchiveInstances,
     /// Start the search for old outputs, from the first piece.
     OldSearch {},
+    /// The same for a wallet whose owner says when its words were made: what
+    /// is older than this block is not searched (ADR-088). Written only when a
+    /// date was given; versions before 0.6.8 cannot open such a journal.
+    OldSearchFrom(Born),
     /// One piece of the old outputs, read while the wallet stood at the
     /// block `at_height`, `at_hash`.
     Old {
@@ -589,6 +617,7 @@ impl Event {
             Event::EnableArchiveConflictUndo => "enable_archive_conflict_undo",
             Event::EnableArchiveInstances => "enable_archive_instances",
             Event::OldSearch { .. } => "old_search",
+            Event::OldSearchFrom(..) => "old_search_from",
             Event::Old { .. } => "old",
             Event::AutoReceive { .. } => "auto_receive",
             Event::Keep { .. } => "keep",
@@ -733,10 +762,10 @@ pub(crate) struct State {
     /// again by the search and is still marked.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub kept: std::collections::BTreeSet<String>,
-    /// Opaque snapshot of the verified state V taken at the last checkpoint,
-    /// with the height it describes.
+    /// Opaque chain data an old journal may hold, with the height it
+    /// describes. Not written any more; kept readable.
     pub v_base: Option<(u64, Vec<u8>)>,
-    /// Opaque per-block changes of V since `v_base`, with their heights.
+    /// The same by block, with their heights.
     pub v_deltas: Vec<(u64, Vec<u8>)>,
     /// The transport identity under which contacts see this wallet.
     #[serde(default)]
@@ -750,6 +779,11 @@ pub(crate) struct State {
     /// The search for old outputs: asked for, under way or over.
     #[serde(default)]
     pub old: Option<OldSearch>,
+    /// The block before which the owner says the words were not in use. Outputs
+    /// older than it were never looked for, whatever the search has finished.
+    /// A search for everything takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born: Option<Born>,
     /// Text messages by contact key (hex), oldest first (K120–K122).
     #[serde(default)]
     pub conversations: Conversations,
@@ -894,6 +928,23 @@ mod branch_serde {
         let bytes = Vec::<u8>::deserialize(d)?;
         BranchState::decode(&bytes).map_err(|_| serde::de::Error::custom("branch state"))
     }
+}
+
+/// Where the owner's date led to: the first block of a month.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Born {
+    /// As 202502.
+    pub month: u32,
+    pub height: u64,
+    pub hash: Vec<u8>,
+    /// A coin of the wallet was met since, wherever it is now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub met: bool,
+}
+
+impl Born {
+    fn since(&self) -> (u64, Vec<u8>) { (self.height, self.hash.clone()) }
 }
 
 impl OldSearch {

@@ -19,7 +19,7 @@ fn open(mut host: Proc, height: u64) -> TestResult<Proc> {
 /// What the owner sees of money, history, contacts and messages.
 fn seen(host: &mut Proc, friend: &Value) -> TestResult<Value> {
     Ok(json!({
-        "balance": host.ok("paycore.balance", json!({}))?,
+        "balance": host.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone(),
         "history": host.ok("paycore.history", json!({}))?,
         "contacts": host.ok("paycore.contacts.list", json!({}))?,
         "messages": host.ok("paycore.messages.list", json!({"key": friend}))?,
@@ -121,7 +121,7 @@ fn upgrade_keeps_money_history_contacts_and_messages_through_crashes() -> TestRe
     // but only at the owner's word, as before: the other side may have replied
     assert_eq!(a.kind("paycore.send.cancel", json!({"op": open_op}))?, "refused");
     a.ok("paycore.send.cancel", json!({"op": open_op, "release_locked": true}))?;
-    assert_eq!(a.ok("paycore.balance", json!({}))?["reserved"], "0");
+    assert_eq!(a.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"], "0");
     wait_for("both transports", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
     pay(&mut a, &key_b, &mut chain, 14)?;
     wait_for("the money of b", || Ok(b.spendable()? == (2 * GRIN).to_string()))?;

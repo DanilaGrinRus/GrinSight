@@ -77,8 +77,9 @@ pub(super) fn wire(app: &App) {
         let value = match parse_amount(&typed) { Ok(n) => n, Err(e) => return sheet_error(&app, amount_error(e)) };
         let Some(client) = client() else { return };
         app.set_sheet_busy(true);
+        let asker = Asker::now(&app);
         spawn(&app, move || client.call("paycore.request.issue", json!({"amount": value.to_string(), "payer": payer}), QUICK), move |app, out| {
-            if app.get_sheet() != 4 || app.global::<crate::ui::InvoiceFor>().get_contact_key().as_str() != key { return; }
+            if !asker.is_open(app) || app.global::<crate::ui::InvoiceFor>().get_contact_key().as_str() != key { return; }
             let result = match out { Ok(v) => v, Err(e) => return sheet_error(app, error(&e)) };
             let Some(request) = result.get("request").and_then(Value::as_str).filter(|v| is_request(v)) else {
                 return sheet_error(app, malformed());
@@ -354,8 +355,18 @@ pub(super) fn answer(app: &App, key: String, link: &str, said: &'static str) {
 }
 
 thread_local! {
-    /// The request whose second Pay is on the owner's word.
-    static ASKED_TWICE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// The request whose second Pay is on the owner's word, and since when.
+    static ASKED_TWICE: std::cell::RefCell<Option<(String, std::time::Instant)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A minute later, or after the wallet was locked, the question is asked anew.
+pub(super) fn forget_question() {
+    ASKED_TWICE.set(None);
+}
+
+fn said_twice(word: &str) -> bool {
+    ASKED_TWICE.replace(Some((word.to_owned(), crate::clock::now())))
+        .is_some_and(|(asked, at)| asked == word && crate::clock::since(at) < Duration::from_secs(60))
 }
 
 /// Whether the wallet has a payment of this sum that the conversation cannot
@@ -380,11 +391,11 @@ pub(super) fn pay(app: &App, key: &str, link: &str) -> &'static str {
     let Some(ask) = read_ask(link) else { return "" };
     if app.get_sheet() != 0 || app.get_sheet_busy() { return ""; }
     let word = format!("{key} {}", ask.id);
-    if paid_another_way(key, ask.value) && ASKED_TWICE.replace(Some(word.clone())).as_ref() != Some(&word) {
+    if paid_another_way(key, ask.value) && !said_twice(&word) {
         return tr("The wallet already has a payment of this sum. If it was for this request, do not pay again. If not, press Pay once more.",
             "В кошельке уже есть платёж на эту сумму. Если он за этот запрос, второй раз не платите. Если нет, нажмите «Оплатить» ещё раз.");
     }
-    ASKED_TWICE.set(None);
+    forget_question();
     let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok()) else { return "" };
     app.set_page(1);
     app.invoke_contact_pay(index);
@@ -567,11 +578,11 @@ mod ask_tests {
         assert_eq!(status(std::slice::from_ref(&row), false), [(5, "Matching transfer confirmed".to_string(), false)]);
         // Even an identical draft cannot certify an unrelated automatic reply.
         for receipt in [Receipt::Unknown, Receipt::Waiting, Receipt::Expired,
-            Receipt::Observed { height: 99, by_search: false }]
+            Receipt::Observed { height: 99, by_search: false, settled: false, checked: true }]
         {
             assert_eq!(receipt_status(receipt, std::slice::from_ref(&row), false), review);
         }
-        let observed = Receipt::Observed { height: 90, by_search: false };
+        let observed = Receipt::Observed { height: 90, by_search: false, settled: false, checked: true };
         assert_eq!(receipt_status(observed, &[], true), review);
         assert_eq!(receipt_status(observed, &[], false), [(5, "Matching transfer confirmed".to_string(), false)]);
         row.kernel_height = None;

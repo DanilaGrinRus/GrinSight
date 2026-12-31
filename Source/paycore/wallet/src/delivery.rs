@@ -14,13 +14,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         amount: u64,
         ttl_cutoff_height: u64,
         proof_to: Option<[u8; 32]>,
-        late: bool,
         contact: [u8; 32],
         seal: &mut dyn FnMut(&[u8]) -> Result<Envelope, String>,
     ) -> Result<Prepared, CoreError> {
-        if late && self.contested() {
-            return Err(CoreError::Refused("a contested operation exists"));
-        }
         // before a slate exists or the transport is asked for anything
         self.st.outbound_contact(&contact, "the recipient is not a contact")?;
         self.prepare(
@@ -28,7 +24,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             ttl_cutoff_height,
             How {
                 proof_to,
-                late,
                 seal: Some((contact, seal)),
                 ..How::default()
             },
@@ -462,25 +457,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         out
     }
 
-    /// Accept the recipient's S2, sign once and return the transaction.
+    /// Sign with the recipient's S2 once and return the transaction.
     ///
     /// A repeat of the very same S2 after success returns the stored result
     /// without signing. A different S2 is refused. If an earlier attempt
     /// stopped between choosing S2 and recording a result, the outcome is
     /// unknown and nothing is signed.
-    pub fn send_finalize_if_current(
-        &mut self,
-        op: &OpId,
-        s2: &[u8],
-        selected: Option<(u64, [u8; 32])>,
-        still_current: impl FnMut() -> bool,
-    ) -> Result<Finalized, CoreError> {
-        if self.st.sends.get(&state::hex(op)).is_some_and(|s| s.invoice_return) {
-            return Err(CoreError::Refused("a return is local to this wallet"));
-        }
-        self.finalize_chosen_if_current(op, s2, selected, still_current)
-    }
-
     pub(crate) fn finalize_chosen_if_current(
         &mut self,
         op: &OpId,
@@ -534,18 +516,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         // everything that can be checked without the nonce, before arming
         let proof = slates::check_s2(&self.keychain, &rec.s1, s2)?;
         let mut check = || Self::require_current(&mut still_current);
-        let (sealed, rec) = if resuming {
-            (self.deferred_arms.remove(op).ok_or(CoreError::UnknownOutcome)?, rec)
-        } else if rec.late {
-            self.arm_late(op, &rec, s2, &mut check)?
+        let sealed = if resuming {
+            self.deferred_arms.remove(op).ok_or(CoreError::UnknownOutcome)?
         } else {
             check()?;
-            let sealed = self.commit_sealed(Event::Armed {
+            self.commit_sealed(Event::Armed {
                 op: *op,
                 s2: s2.to_vec(),
                 sel: self.st.tip.clone(),
-            })?;
-            (sealed, rec)
+            })?
         };
         let context = self.send_contexts.remove(op).ok_or(CoreError::UnknownOutcome)?;
         let mut fin = self.sign(sealed, &rec, context, s2, check)?;
@@ -558,54 +537,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             proof,
         })?;
         Ok(fin)
-    }
-
-    /// Late lock: choose the reserve and the change path and make them
-    /// durable together with the choice of S2.
-    pub(crate) fn arm_late(
-        &mut self,
-        op: &OpId,
-        rec: &SendRec,
-        s2: &[u8],
-        before_arm: impl FnOnce() -> Result<(), CoreError>,
-    ) -> Result<(Sealed, SendRec), CoreError> {
-        if self.contested() {
-            return Err(CoreError::Refused("a contested operation exists"));
-        }
-        let picked = self
-            .st
-            .select_inputs_fixed_fee(rec.amount, rec.fee, self.maturity)?;
-        let (branch, index, change_path) = self.next_key_path()?;
-        let change = if picked.change > 0 {
-            let id = change_path.to_identifier();
-            let commit = self
-                .keychain
-                .commit(picked.change, &id, SwitchCommitmentType::Regular)
-                .map_err(|_| CoreError::Build)?;
-            if self.st.commitment_known(&commit.0) {
-                return Err(CoreError::RepeatedCommitment);
-            }
-            Some((id.to_bytes().to_vec(), picked.change, commit.0.to_vec()))
-        } else {
-            None
-        };
-        before_arm()?;
-        let sealed = self.commit_sealed(Event::ArmedLate {
-            op: *op,
-            s2: s2.to_vec(),
-            inputs: picked.inputs.iter().map(|i| i.commit.clone()).collect(),
-            change,
-            branch,
-            index,
-            sel: self.st.tip.clone(),
-        })?;
-        let rec = self
-            .st
-            .sends
-            .get(&state::hex(op))
-            .ok_or(CoreError::Corrupt)?
-            .clone();
-        Ok((sealed, rec))
     }
 
     /// The only place a sender signature is made. It cannot be called without
@@ -636,7 +567,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             &inputs,
             rec.change.as_ref(),
             s2,
-            rec.late,
             || {
                 before_nonce()?;
                 *signatures = signatures.saturating_add(1);

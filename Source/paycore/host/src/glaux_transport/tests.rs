@@ -836,12 +836,13 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     // The TCP listener and UDP hub need the same port. A free TCP
     // port can already have a UDP owner, especially during parallel tests.
     fn dual_port() -> TestResult<SocketAddr> {
-        for _ in 0..32 {
+        for _ in 0..4096 {
             let tcp = TcpListener::bind("127.0.0.1:0").checked()?;
             let addr = tcp.local_addr().checked()?;
             match std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, addr.port())) {
                 Ok(_) => return Ok(addr),
-                // Windows also keeps ranges of ports for itself (WSL, Hyper-V)
+                // Windows also keeps ranges of ports for itself (WSL, Hyper-V),
+                // hundreds in a row, and hands free ones out in order
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied) => continue,
                 Err(e) => return Err(TestFailure::new(e)),
             }
@@ -1131,5 +1132,28 @@ fn silent_i2p_streams_of_a_stranger_leave_a_place_for_a_contact() -> TestResult 
     assert_eq!(receiver.next_incoming().checked()?.id, message.event_id);
     assert!(started.elapsed() < i2p::FIRST, "delivered while the silent streams were still held");
     drop(held);
+    Ok(())
+}
+
+/// Two devices whose clocks are hours off, each in its own direction: what one
+/// seals the other opens, by the time the chain confirmed to both (ADR-093).
+#[test]
+fn mail_between_two_wrong_clocks_is_not_past_its_deadline() -> TestResult {
+    let (a, b) = (identity(35)?, identity(36)?);
+    let addr = "127.0.0.1:12345".parse().checked()?;
+    let recipient = checked_contact(&a, &peer(&b, addr)).checked()?;
+    let peers = Contacts::from([(a.key(), checked_contact(&b, &peer(&a, addr)).checked()?)]);
+    let right = now() + 3 * 3600;
+    a.note_time(right);
+    let sealed = a.data(&recipient, "hello").checked()?;
+    assert!(sealed.expires_at.abs_diff(right + crypto::LIFETIME) < 60);
+    let wire = sealed.bytes.get(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC.len() + 32..).checked()?;
+    // this device has not heard the time and takes it for one from the future
+    assert!(b.open(&peers, wire, false).is_err());
+    b.note_time(right);
+    assert!(b.open(&peers, wire, false).is_ok());
+    // the other way round
+    b.note_time(right - 6 * 3600);
+    assert!(b.open(&peers, wire, false).is_err());
     Ok(())
 }

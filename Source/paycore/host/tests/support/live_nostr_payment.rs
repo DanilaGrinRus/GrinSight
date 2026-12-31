@@ -54,7 +54,7 @@ fn two_one_time_contacts_pay_through_an_arti_relay() -> TestResult {
     }
     println!("PASS Tor on, direct and SOCKS5 off, payment outside Tor disabled in both wallets");
     chain.set("selected", None)?;
-    assert!(a.ok("paycore.chain.status", json!({}))?.get_or_null("selected_height").is_null());
+    assert!(a.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("selected_height").is_null());
     let started = a.ok("paycore.send.prepare", json!({"amount":GRIN.to_string(),"deliver_to":key_b,
         "proof_to":addr_b,"auto_finalize":true}))?;
     let op = json!({"op":started.get_or_null("op")});

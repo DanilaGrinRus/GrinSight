@@ -50,7 +50,7 @@ def run(host, mailbox, relay):
             root.mkdir()
             env = dict(os.environ, LOCALAPPDATA=str(root), APPDATA=str(root))
             wallet = stack.enter_context(Host(host, None, root, env, extra_args=(
-                "--transport", mailbox, "--relay", relay, "--nostr-direct-chat")))
+                "--transport", mailbox, "--relay", relay)))
             password = secrets.token_urlsafe()
             profiles.append((root, env, password))
             wallet.call("host.profile.create", {"network": "test", "password": password})

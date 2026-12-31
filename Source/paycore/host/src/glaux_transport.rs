@@ -1,6 +1,7 @@
 //! Opt-in GlauxMail transport over I2P streams, direct TCP, or punched UDP.
 //! The wallet journals the outgoing sealed envelope. A receiver acknowledges only
 //! after storing the authenticated ciphertext; processing and confirmation are separate.
+#![allow(clippy::disallowed_methods, reason = "sockets of its own: their deadlines are those of the real network")]
 mod admission;
 mod crypto;
 mod i2p;
@@ -340,7 +341,7 @@ impl Shared {
         let mut buffer = [0u8; 256];
         while !self.closing.load(Ordering::Acquire) {
             if Instant::now() >= next {
-                if let Some(call) = lan::own_address().and_then(|ip| lan::beacon(&self.me, ip, port, now())) {
+                if let Some(call) = lan::own_address().and_then(|ip| lan::beacon(&self.me, ip, port, self.me.time())) {
                     let _ = socket.send_to(&call, lan::target(group_port));
                 }
                 next = Instant::now().checked_add(lan::EVERY).unwrap_or_else(Instant::now);
@@ -351,7 +352,7 @@ impl Shared {
             }
             let Ok((size, from)) = socket.recv_from(&mut buffer) else { continue };
             let Some(call) = buffer.get(..size) else { continue };
-            let found = self.peers.read().ok().and_then(|peers| lan::read(call, from, &peers, now()));
+            let found = self.peers.read().ok().and_then(|peers| lan::read(call, from, &peers, self.me.time()));
             if let Some((key, address)) = found {
                 if let Ok(mut nearby) = self.nearby.lock() {
                     // A contact newly heard hears this wallet back at once.
@@ -806,7 +807,7 @@ impl GlauxMailbox {
             }
             // A slow dial can cross the expiry boundary, including for S2
             // and chat. Never hold the inbox mutex during network I/O.
-            if e.expires_at <= now() || shared.inbox()?.terminal_expiry(e.expires_at)? {
+            if e.expires_at <= shared.me.time() || shared.inbox()?.terminal_expiry(e.expires_at)? {
                 return Err(io::ErrorKind::TimedOut.into());
             }
             ready.connection.send(cipher)?;
@@ -913,7 +914,7 @@ impl GlauxMailbox {
         if let Some(result) = self.poll_receipt(&e.event_id) {
             return result;
         }
-        if let Some(result) = self.delivery_window(e.expires_at, now()) {
+        if let Some(result) = self.delivery_window(e.expires_at, self.shared.me.time()) {
             self.discard_ready_dial(&e.event_id);
             return result;
         }

@@ -11,7 +11,7 @@ pub(super) fn outgoing(
 ) -> Phase {
     match row.state.as_str() {
         "cancelled" => Phase::Cancelled,
-        "confirmed" if catching_up => Phase::Syncing,
+        "confirmed" if catching_up && !row.settled => Phase::Syncing,
         "confirmed" => Phase::Recorded,
         _ if row.kernel_history_uncovered || row.replaced_by.is_some() => Phase::Review,
         "prepared" if row.session_expired || row.locked => Phase::Review,
@@ -38,7 +38,7 @@ pub(super) fn outgoing(
 
 pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Phase {
     if row.in_chain() {
-        return if catching_up {
+        return if catching_up && !row.settled {
             Phase::Syncing
         } else if row.status == "confirmed" || row.found_settled {
             Phase::Recorded

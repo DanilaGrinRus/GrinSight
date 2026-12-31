@@ -175,7 +175,7 @@ impl<'a, T: PMMRIndexHashable> Pieces<'a, T> {
     }
 }
 
-// Canonical digest shared with the independent native control run. Iterate
+// Canonical digest of the set of outputs. Iterate
 // the complete archive bitmap in lockstep to reject gaps and permutations.
 fn digest(state: &State, live: &Bitmap) -> Result<String, &'static str> {
     let end = state.header.output_mmr_count();
@@ -196,6 +196,7 @@ fn digest(state: &State, live: &Bitmap) -> Result<String, &'static str> {
     Ok(digest.into_hash().to_hex())
 }
 
+#[cfg(test)]
 pub(super) fn output_set(state: &State) -> Result<String, &'static str> {
     digest(
         state,

@@ -1,6 +1,7 @@
 import { Divider, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
 import { Theme, Lamps, Files, Glaux } from "theme.slint";
 import { ConnectionCheck } from "connection.slint";
+import { WordsFirst } from "words-first.slint";
 import { Marketplace } from "marketplace.slint";
 import { LogRow } from "app-types.slint";
 import { WalletCheckBox } from "flows.slint";
@@ -265,8 +266,11 @@ export component BearMap inherits Rectangle {
         : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
     private property <string> chat-route: ConnectionCheck.pending ? "" : Lamps.nostr-configured;
-    private property <bool> address-ready: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
+    private property <bool> address-up: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
+    // the service answers, but takes no money before the words are written down
+    private property <bool> address-ready: address-up && !WordsFirst.due;
     private property <string> address-status: !ConnectionCheck.uses-tor || root.addr-tone == 0 ? @tr("Off") : ConnectionCheck.pending ? @tr("Not checked")
+        : address-up && WordsFirst.due ? @tr("First write down your words")
         : address-ready ? (root.masked || root.address == "" ? @tr("Listening") : root.address)
         : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
     private property <bool> sync-ready: !ConnectionCheck.chain-pending && root.ready && Lamps.chain-verified;
@@ -282,7 +286,7 @@ export component BearMap inherits Rectangle {
         source: @image-url("../images/dot.png");
         horizontal-tiling: repeat; vertical-tiling: repeat; opacity: 0.64;
     }
-    for route[i] in ["Tor", "Direct"]: Rectangle {
+    for route[i] in ["Tor", @tr("Direct")]: Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height;
         property <length> mid: i == 0 ? root.ty : root.dy;
         property <color> ink: i == 0 ? root.violet : root.aqua;
@@ -331,7 +335,7 @@ export component BearMap inherits Rectangle {
             property <bool> changeable: (((i == 1 || i == 3) && ConnectionCheck.uses-tor) || (i == 2 && Marketplace.exchange-available) || (i == 5 && Marketplace.board-available))
                 && !ConnectionCheck.pending && !ConnectionCheck.busy
                 && (i != 2 || !Marketplace.exchange-busy) && (i != 5 || !Marketplace.board-busy);
-            property <string> route-label: item.route == "i2p" ? "I2P" : item.route == "mixed" ? "I2P + IP" : item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
+            property <string> route-label: item.route == "i2p" ? "I2P" : item.route == "mixed" ? "I2P + IP" : item.route == "tor" ? "Tor" : item.route == "direct" ? @tr("Direct") : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.highlight = row.via-tor ? 0 : item.route == "direct" || item.route == "lan" ? 1 : -1; root.inspect(i); } }
             HorizontalLayout {
                 padding-left: root.small ? 7px : 14px; padding-right: root.small ? 6px : 12px; spacing: root.small ? 4px : 12px;
@@ -377,8 +381,8 @@ export component BearMap inherits Rectangle {
                     }
                     VerticalLayout {
                         alignment: center;
-                        Btn { width: 62px; size: S; inset: 4px; text: "Direct";
-                            accessible-label: item.title + " · Direct"; kind: row.route-label == "Direct" ? tonal : outline;
+                        Btn { width: 62px; size: S; inset: 4px; elide-label: true; text: @tr("Direct");
+                            accessible-label: item.title + " · " + @tr("Direct"); kind: item.route == "direct" ? tonal : outline;
                             clicked => { root.choose(i, true); }
                         }
                     }

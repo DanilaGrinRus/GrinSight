@@ -5,7 +5,8 @@
 //! such time, with the two moments it was written between, is an interval
 //! the true time lies in if that operator's clock is right. The time is
 //! *confirmed* when the intervals of independent operators agree, are not
-//! too wide and the computer's own clock is not far from them. What comes
+//! too wide and either the computer's own clock is not far from them or a
+//! third independent time server says the same (ADR-093). What comes
 //! out is itself an interval, and whatever depends on the time has to hold
 //! for the whole of it.
 //!
@@ -24,7 +25,9 @@ pub const RTT_MAX: Duration = Duration::from_secs(30);
 /// together can be: two intervals of at most 31 s, at most 30 s apart.
 pub const APART_MAX_MS: u64 = 30_000;
 
-/// The computer's clock may not be further than this from the interval.
+/// A computer's clock further than this from the interval is wrong: it is no
+/// witness of the time, and a third operator has to stand in for it. Once the
+/// time is confirmed the clock may not move further than this against it.
 pub const CLOCK_MAX_MS: u64 = 300_000;
 
 /// A confirmed time is used no longer than this before it is confirmed
@@ -52,7 +55,8 @@ pub enum Unconfirmed {
     TooFew,
     /// Two sources name times further apart than is allowed.
     Disagree,
-    /// The computer's clock is far from the time the sources name.
+    /// The computer's clock is far from the time the sources name, and fewer
+    /// than three independent sources name it.
     Clock,
     /// The time lies wholly before a time that was confirmed earlier.
     Before,
@@ -68,12 +72,16 @@ pub struct Time {
     pub high_ms: u64,
     /// The moment the two bounds are for.
     pub at: Instant,
+    /// How far ahead of the time the computer's clock was then, in
+    /// milliseconds; zero for a clock that is right.
+    pub skew_ms: i64,
 }
 
 /// Confirms the time from the stamps of one generation. `at` is a moment
 /// not before any of the answers; `clock_ms` is the computer's clock at
 /// that moment; `floor_ms` is the lower bound of the last time confirmed
-/// before, or zero.
+/// before, or zero. These sources also name the tip, so they never outvote
+/// the computer's clock: with a wrong one the time stays unconfirmed.
 pub fn confirm(
     stamps: &[Stamp],
     sources: &[Source],
@@ -81,19 +89,20 @@ pub fn confirm(
     clock_ms: u64,
     floor_ms: u64,
 ) -> Result<Time, Unconfirmed> {
-    confirm_by(stamps, at, clock_ms, floor_ms, |first, second| {
+    confirm_by(stamps, at, clock_ms, floor_ms, false, |first, second| {
         matches!((sources.get(first), sources.get(second)), (Some(a), Some(b)) if a.independent_of(b))
     })
 }
 
 /// Each source index is a fixed operator identity, shared across transports.
 /// The caller authenticates the servers before admitting their samples.
+/// Three of them outvote a computer's clock that is far from their time.
 pub fn confirm_operators(stamps: &[Stamp], at: Instant, clock_ms: u64, floor_ms: u64) -> Result<Time, Unconfirmed> {
-    confirm_by(stamps, at, clock_ms, floor_ms, |a,b| a != b)
+    confirm_by(stamps, at, clock_ms, floor_ms, true, |a,b| a != b)
 }
 
 fn confirm_by(
-    stamps: &[Stamp], at: Instant, clock_ms: u64, floor_ms: u64,
+    stamps: &[Stamp], at: Instant, clock_ms: u64, floor_ms: u64, outvote: bool,
     distinct: impl Fn(usize, usize) -> bool,
 ) -> Result<Time, Unconfirmed> {
     // What each stamp says the time is at `at`.
@@ -115,13 +124,17 @@ fn confirm_by(
             .saturating_add(1);
         spans.push((stamp.source, low, high));
     }
-    let mut independent = false;
+    // Whether two, and whether three, are independent of one another.
+    let (mut pair, mut three) = (false, false);
     for (place, (first, ..)) in spans.iter().enumerate() {
-        for (second, ..) in spans.iter().skip(place.saturating_add(1)) {
-            independent |= distinct(*first, *second);
+        let rest = spans.get(place.saturating_add(1)..).unwrap_or_default();
+        for (next, (second, ..)) in rest.iter().enumerate().filter(|(_, (second, ..))| distinct(*first, *second)) {
+            pair = true;
+            three |= rest.iter().skip(next.saturating_add(1))
+                .any(|(third, ..)| distinct(*first, *third) && distinct(*second, *third));
         }
     }
-    if !independent {
+    if !pair {
         return Err(Unconfirmed::TooFew);
     }
     for (place, (_, low_a, high_a)) in spans.iter().enumerate() {
@@ -134,7 +147,8 @@ fn confirm_by(
     }
     let low = spans.iter().map(|(_, low, _)| *low).min().unwrap_or(0);
     let high = spans.iter().map(|(_, _, high)| *high).max().unwrap_or(0);
-    if away(clock_ms, low, high) > CLOCK_MAX_MS {
+    let wrong = away(clock_ms, low, high) > CLOCK_MAX_MS;
+    if wrong && !(outvote && three) {
         return Err(Unconfirmed::Clock);
     }
     if high < floor_ms {
@@ -144,13 +158,22 @@ fn confirm_by(
         low_ms: low,
         high_ms: high,
         at,
+        skew_ms: if wrong { ahead(clock_ms, low.midpoint(high)) } else { 0 },
     })
 }
 
 impl Time {
+    /// The lower bound that is kept for good, past which no later time may
+    /// go back. Where the operators outvoted the device's clock it is never
+    /// ahead of that clock: they may be believed for some hours, but one false
+    /// time of theirs must not close the wallet until that day comes.
+    pub fn floor_ms(&self, clock_ms: u64) -> u64 {
+        if self.skew_ms == 0 { self.low_ms } else { self.low_ms.min(clock_ms) }
+    }
+
     /// The bounds of the time at the moment `now`, or nothing if the time
     /// can no longer be relied on: it was confirmed too long ago, or the
-    /// computer's clock (`clock_ms` at `now`) has since moved away from
+    /// computer's clock (`clock_ms` at `now`) has since moved against
     /// it, as it does when the clock is set or the computer has slept.
     pub fn at(&self, now: Instant, clock_ms: u64) -> Option<(u64, u64)> {
         let passed = now.saturating_duration_since(self.at);
@@ -162,11 +185,22 @@ impl Time {
         let drift = passed.checked_div(10_000).unwrap_or(0).saturating_add(1);
         let low = self.low_ms.saturating_add(passed).saturating_sub(drift);
         let high = self.high_ms.saturating_add(passed).saturating_add(drift);
-        if away(clock_ms, low, high) > CLOCK_MAX_MS {
+        if away(self.corrected(clock_ms), low, high) > CLOCK_MAX_MS {
             return None;
         }
         Some((low, high))
     }
+
+    /// What the computer's clock would say if it were right.
+    pub fn corrected(&self, clock_ms: u64) -> u64 {
+        clock_ms.saturating_add_signed(self.skew_ms.saturating_neg())
+    }
+}
+
+/// How far `clock` is ahead of `time`; negative if it is behind.
+fn ahead(clock: u64, time: u64) -> i64 {
+    let by = |from: u64, to: u64| i64::try_from(from.saturating_sub(to)).unwrap_or(i64::MAX);
+    if clock >= time { by(clock, time) } else { by(time, clock).saturating_neg() }
 }
 
 /// How far `point` lies outside `low..=high`.
@@ -355,12 +389,46 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_clock_needs_a_third_operator_and_is_then_only_watched_for_jumps() {
+        const HOURS: u64 = 3 * 3_600_000;
+        let t = At::new();
+        let at = t.ms(1000);
+        let confirm = |stamps: &[Stamp], clock: u64, floor: u64| confirm_operators(stamps, at, clock, floor);
+        let two = [t.stamp(0, 0, 0, 100), t.stamp(1, 0, 0, 100)];
+        // One operator asked in two ways is one witness, not two.
+        let paired = [t.stamp(0, 0, 0, 100), t.stamp(2, 0, 0, 100), t.stamp(2, 0, 50, 100)];
+        let three = [t.stamp(0, 0, 0, 100), t.stamp(1, 0, 0, 100), t.stamp(2, 0, 0, 100)];
+        let split = [t.stamp(0, 0, 0, 100), t.stamp(1, 0, 0, 100), t.stamp(2, 90, 0, 100)];
+        let right = confirm(&three, CLOCK, 0).unwrap();
+        assert_eq!(right.skew_ms, 0);
+        for wrong in [CLOCK + HOURS, CLOCK - HOURS] {
+            assert_eq!(confirm(&two, wrong, 0).err(), Some(Unconfirmed::Clock));
+            assert_eq!(confirm(&paired, wrong, 0).err(), Some(Unconfirmed::Clock));
+            assert_eq!(confirm(&split, wrong, 0).err(), Some(Unconfirmed::Disagree));
+            assert_eq!(confirm(&three, wrong, CLOCK + 2002).err(), Some(Unconfirmed::Before));
+            // The sources that name the tip do not outvote the clock.
+            assert_eq!(super::confirm(&three, &list(), at, wrong, 0).err(), Some(Unconfirmed::Clock));
+            let time = confirm(&three, wrong, 0).unwrap();
+            // The clock changes nothing in the time itself.
+            assert_eq!((time.low_ms, time.high_ms), (right.low_ms, right.high_ms));
+            assert!(time.corrected(wrong).abs_diff(CLOCK) <= 2001);
+            let later = |ms: u64| at + Duration::from_millis(ms);
+            assert_eq!(time.at(later(60_000), wrong + 60_000), right.at(later(60_000), CLOCK + 60_000));
+            // Put right, or moved on by a sleep: the time is asked for anew.
+            assert_eq!(time.at(later(60_000), CLOCK + 60_000), None);
+            assert_eq!(time.at(later(60_000), wrong + 460_000), None);
+            assert_eq!(time.at(at + KEPT_FOR + Duration::from_millis(1), wrong + 6 * 3_600_000), None);
+        }
+    }
+
+    #[test]
     fn a_confirmed_time_goes_on_with_the_clock_that_has_no_way_back() {
         let start = Instant::now();
         let time = Time {
             low_ms: CLOCK,
             high_ms: CLOCK + 1000,
             at: start,
+            skew_ms: 0,
         };
         assert_eq!(time.at(start, CLOCK), Some((CLOCK - 1, CLOCK + 1001)));
         // An hour on: an hour later, wider by what a clock may drift.

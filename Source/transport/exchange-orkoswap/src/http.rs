@@ -98,6 +98,13 @@ pub enum AccountCall<'a> {
         finish_key: &'a Secret,
         slatepack: &'a Secret,
     },
+    TorWithdrawal {
+        token: &'a Secret,
+        amount: Amount,
+        receive: Amount,
+        address: &'a str,
+        totp: &'a Secret,
+    },
     Withdrawals {
         token: &'a Secret,
     },
@@ -199,6 +206,7 @@ impl DirectApi {
         let name = rustls::pki_types::ServerName::try_from(DIRECT_HOST)
             .map_err(|_| Failure::Unavailable)?;
         tokio::time::timeout(CONNECTION_BUDGET, async {
+            #[allow(clippy::disallowed_methods, reason = "the direct way the owner chose, to the exchange alone")]
             let plain = tokio::net::TcpStream::connect((DIRECT_HOST, 443))
                 .await
                 .map_err(|_| Failure::Unavailable)?;
@@ -367,6 +375,10 @@ pub async fn account_request_to(
             )
             .await
         }
+        AccountCall::TorWithdrawal { token, amount, receive, address, totp } => {
+            // a plain refusal means that no withdrawal was made
+            post(stream, host, "/withdrawals", token, &TorWithdrawal { asset: "GRIN", amount, receive, address, totp }, true).await
+        }
         AccountCall::Withdrawals { token } => {
             request_wire(stream, host, "GET", "/withdrawals", Some(token), None, false).await
         }
@@ -384,6 +396,15 @@ struct Slatepack<'a> {
 #[derive(Serialize)]
 struct Withdrawal<'a> {
     amount: Amount,
+    totp: &'a Secret,
+}
+
+#[derive(Serialize)]
+struct TorWithdrawal<'a> {
+    asset: &'static str,
+    amount: Amount,
+    receive: Amount,
+    address: &'a str,
     totp: &'a Secret,
 }
 

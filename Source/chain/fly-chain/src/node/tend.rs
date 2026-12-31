@@ -59,7 +59,7 @@ impl Node {
                 self.old.serve_at(&header, follow.live());
             }
         }
-        self.ranges.tick(&self.chain, follow, &mut self.old, now);
+        self.ranges.tick(&self.chain, follow);
         self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
         self.ranges.local.serve_at(archive_height(self.chain.tip().height));
         if self.ranges.local.needs_gap() {
@@ -148,7 +148,7 @@ impl Node {
                         let parted = self.trail.back_to(|height| chain.hash_at(height));
                         self.outbox.taken_back(parted);
                     }
-                    Ok(Step::Reanchor(tip) | Step::ReanchorExtending(tip)) => {
+                    Ok(Step::Reanchor(tip) | Step::ReanchorExtending(tip) | Step::ReanchorForked(tip)) => {
                         // the blocks kept begin above everything looked at
                         if self.trail.at().is_some() {
                             self.outbox.taken_back(None);
@@ -269,7 +269,6 @@ impl Node {
         if !self.tend_cached_archive(now) {
             return;
         }
-        self.maintain_compact_share();
         self.leave_out_of_reach(now);
         if let Some(fetch) = self.fetch.as_mut() {
             fetch.retry_write(now);
@@ -305,7 +304,6 @@ impl Node {
         }
         // whoever has left too much unanswered is left before anything
         // more is asked
-        if self.tend_compact() { return; }
         let Some(fetch) = self.fetch.as_mut().filter(|fetch| !fetch.complete()) else {
             return;
         };
@@ -347,7 +345,7 @@ impl Node {
     }
 
     pub(super) fn keep_house(&mut self, now: Instant) {
-        self.gpu_point.advance(&self.chain, clock_ms() / 1000);
+        self.gpu_point.advance(&self.chain, network_unix());
         self.ranges.follow_point(self.gpu_point.boundary(&self.chain));
         self.tend_exchange(now);
         // A local queue overflow cancels the affected request without

@@ -11,6 +11,8 @@ final class Session {
     enum Sheet: Identifiable, Equatable {
         case send(SendStart)
         case receive
+        /// Asked once, when a new wallet opens for the first time.
+        case wordsQuestion
         /// Look at a payment and confirm it. `reply` is the recipient's text.
         case confirm(op: String, reply: String?)
         case passOn(PassOn)
@@ -18,7 +20,8 @@ final class Session {
         case bill(Wallet.Bill)
         case payment(String)
         case release(Need)
-        case read(String)
+        /// `why`: what is said of an empty one.
+        case read(String, why: String = "")
         /// A signed card: a link, or one that came as a request.
         case card(String, Requests.Introduction?)
         case plainCard(PlainCard)
@@ -49,6 +52,7 @@ final class Session {
             switch self {
             case .send(let start): return "send:" + start.id.uuidString
             case .receive: return "receive"
+            case .wordsQuestion: return "words"
             case .confirm(let op, _): return "confirm:" + op
             case .passOn(let text): return "pass:" + text.id.uuidString
             case .incoming(let incoming, let approval): return "in:" + (approval?.id ?? incoming.slateID ?? "text")
@@ -190,6 +194,8 @@ final class Session {
 
     /// It was made or restored since this window started.
     @ObservationIgnored let isNew: Bool
+    /// "Do not use Tor", said on the first page.
+    @ObservationIgnored var wantsNoTor = false
 
     init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates, isNew: Bool) {
         self.isNew = isNew
@@ -223,7 +229,11 @@ final class Session {
                 // Nobody is asked how to connect: the usual way is taken, and
                 // it can be changed at any time.
                 // A wallet made beside one that works all through Tor does the same.
-                if isNew, connection?.isPending == true, connection?.asked == false {
+                // The owner's word comes first, and if it cannot be saved the
+                // question stays open: Tor is not taken in its place.
+                if wantsNoTor {
+                    if connection?.isPending == true { _ = await choose(.direct) }
+                } else if isNew, connection?.isPending == true, connection?.asked == false {
                     if settings["tor_everything"] == "on" { _ = await prove(everything: true) } else { _ = await choose(.torForPayments) }
                 }
                 if ended { return false }
@@ -250,6 +260,23 @@ final class Session {
     }
 
     func refresh() { poked = true }
+
+    /// The password this wallet was made with a moment ago, for the one who
+    /// writes the words down right away. Wiped when used or with the session.
+    @ObservationIgnored private var madeWith: SecretBytes?
+
+    /// A wallet that has just been made. "No" is a choice: the first steps and
+    /// "Receive" lead to the words later.
+    func askAboutWords(password: SecretBytes) {
+        guard wordsDue, sheet == nil else { return password.wipe() }
+        madeWith = password
+        sheet = .wordsQuestion
+    }
+
+    func takeMadeWith() -> SecretBytes? {
+        defer { madeWith = nil }
+        return madeWith
+    }
 
     /// Three words came back: from now on money is received.
     func wordsWritten() {
@@ -465,6 +492,7 @@ final class Session {
     /// The end of the session: nothing read after this is shown.
     func end() {
         ended = true
+        takeMadeWith()?.wipe()
         loop?.cancel()
         tor.end()
         Place.stopNews()
@@ -499,6 +527,32 @@ final class Session {
     var unreadTotal: Int { Int(clamping: unread.values.reduce(0, +)) }
 
     // ----- the texts somebody gave
+
+    /// "Paste a text" pressed: what was copied opens at once. A text whose
+    /// reading signs or answers something waits in the window for "Next";
+    /// what is no text of Grin may be a password and is not shown.
+    func openCopied() async {
+        let text = Platform.pasted() ?? ""
+        note = ""
+        let (kind, pack) = Rules.recognise(text)
+        switch kind {
+        case .address, .card, .mailInvite: await open(text: text)
+        case .requestReply: sheet = .read(text)
+        case .payment:
+            // An invoice, and a text the wallet could not read just now, wait for "Next".
+            var waits = false
+            if !pack.hasPrefix("GRINSIGHT-REQUEST-1:") {
+                let read = try? await wallet.read(slate: pack, from: nil)
+                waits = read == nil || read?.stage == "I2"
+            }
+            guard sheet == nil else { return }
+            if waits { sheet = .read(text) } else { await open(text: text) }
+        default:
+            sheet = .read("", why: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? L("Nothing is copied yet. Copy a payment text or an address first.")
+                : L("What you copied is not an address, a card or a payment of Grin."))
+        }
+    }
 
     /// Reads a pasted text and opens the window it belongs to.
     func open(text: String) async {

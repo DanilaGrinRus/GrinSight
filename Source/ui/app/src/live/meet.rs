@@ -20,7 +20,8 @@ fn trouble(state: &str) -> &'static str {
         "time" => tr("The wallet is still checking the time on the Grin network. Try again in a minute.",
             "Кошелёк ещё сверяет время по сети Grin. Повторите через минуту."),
         "full" => tr("There are too many open links. Wait for one to be used.", "Открытых ссылок слишком много. Подождите, пока одну используют."),
-        _ => tr("Could not make a link. Check Nostr in the connection settings.", "Не удалось создать ссылку. Проверьте Nostr в настройках связи."),
+        "nostr" => tr("Could not make a link. Check Nostr in the connection settings.", "Не удалось создать ссылку. Проверьте Nostr в настройках связи."),
+        _ => tr("Could not make a link. Try again in a minute.", "Не удалось создать ссылку. Повторите через минуту."),
     }
 }
 
@@ -46,14 +47,14 @@ fn give(app: &App, purpose: &str, name: &str) {
         if with(|f| f.meet) != ticket { return; }
         meet.set_busy(false);
         if !meet.get_open() { return; }
-        let answer = answer.unwrap_or(Value::Null);
+        let answer = match answer { Ok(answer) => answer, Err(e) => return meet.set_error(say(&e).into()) };
         match answer.get("state").and_then(Value::as_str).unwrap_or_default() {
             "ready" => {
                 let Some(link) = link(&answer) else { return meet.set_error(trouble("").into()) };
                 meet.set_copied(false);
                 meet.set_link(link.into());
                 let lasts = answer.get("lasts").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
-                with(|f| f.meet_until = std::time::SystemTime::now().checked_add(Duration::from_secs(lasts.into())));
+                with(|f| f.meet_until = crate::clock::wall().checked_add(Duration::from_secs(lasts.into())));
                 meet.set_left(i32::try_from(lasts).unwrap_or(0));
                 meet.set_view(if meeting { 3 } else { 2 });
             }
@@ -170,7 +171,7 @@ pub(super) fn wire(app: &App) {
     meet.on_seen(move |key| { if let Some(app) = weak.upgrade() { seen(&app, &key); } });
     // By the clock: a computer that slept does not show a code past its time.
     meet.on_tick(|| with(|f| f.meet_until).map_or(0, |until| {
-        let left = until.duration_since(std::time::SystemTime::now()).unwrap_or_default().as_secs();
+        let left = until.duration_since(crate::clock::wall()).unwrap_or_default().as_secs();
         i32::try_from(left).unwrap_or(0)
     }));
     // The link leaves the window with it: what was shown is not kept.

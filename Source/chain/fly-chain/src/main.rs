@@ -31,9 +31,6 @@
 //! release point needs two operators on different networks to name it and
 //! nobody to name another; its record and its origin are written to
 //! `<network>.json` and `<network>.origin.json`, to be compiled in.
-//!
-//! The optional `header-proofs-probe` feature adds the standalone
-//! `proofs` diagnostic. The wallet does not use this diagnostic.
 #![forbid(unsafe_code)]
 mod release_check;
 mod moat_fetch;
@@ -72,7 +69,7 @@ fn pipe() -> ExitCode {
     let mut watch = None;
     let served = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), |config: Config| {
         let net = Net::from_tag(config.network).ok_or("a network this program does not know")?;
-        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
+        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
         // A worker that panicked would leave its last view to be told for
         // ever: this program ends, and the wallet process starts it again.
         let stopping = stop.clone();
@@ -102,12 +99,6 @@ struct Trial {
     seconds: u64,
     /// Quarter seconds for which "caught up" must hold before it is believed.
     steady: u32,
-    /// How many times each request for header proofs is made.
-    #[cfg(feature = "header-proofs-probe")]
-    rounds: u32,
-    /// How many heights to draw over the whole history instead; 0: none.
-    #[cfg(feature = "header-proofs-probe")]
-    sample: usize,
     /// How many nodes to try segments of other heights on.
     nodes: usize,
     traffic: bool,
@@ -119,16 +110,16 @@ struct Trial {
     /// archive header must be above the state, and the run goes on until
     /// the new state is in use.
     roll_after: Option<u64>,
+    /// Reading the old outputs: the month the wallet says its words were made in.
+    born: Option<u32>,
 }
 
 #[cfg(feature = "qa-tools")]
 fn trial_args(args: &[String]) -> Result<Trial, String> {
     let (mut net, mut data, mut peers, mut seconds, mut steady, mut nodes) = (None, None, Vec::new(), 600u64, 20u32, 2usize);
-    #[cfg(feature = "header-proofs-probe")]
-    let (mut rounds, mut sample) = (5u32, 0usize);
     let mut traffic = false;
     let (mut wallet, mut tor) = (false, false);
-    let mut roll_after = None;
+    let (mut roll_after, mut born) = (None, None);
     let mut it = args.iter();
     while let Some(name) = it.next() {
         let value = it.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -143,12 +134,9 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
             "--sync" if value == "tor" => (wallet, tor) = (true, true),
             "--sync" if value == "direct" => tor = false,
             "--roll-after" => roll_after = Some(value.parse().ok().filter(|n| *n > 0).ok_or("--roll-after is a number of blocks")?),
+            "--born" => born = Some(value.parse().map_err(|_| "--born is a month, as 202503".to_string())?),
             "--steady" => steady = value.parse().map_err(|_| "--steady is a number".to_string())?,
             "--nodes" => nodes = value.parse().ok().filter(|n| (1..=8).contains(n)).ok_or("--nodes is a number from 1 to 8")?,
-            #[cfg(feature = "header-proofs-probe")]
-            "--rounds" => rounds = value.parse().ok().filter(|n| (1..=100).contains(n)).ok_or("--rounds is a number from 1 to 100")?,
-            #[cfg(feature = "header-proofs-probe")]
-            "--sample" => sample = value.parse().ok().filter(|n| (1..=20_000).contains(n)).ok_or("--sample is a number from 1 to 20000")?,
             _ => return Err(format!("unknown argument {name}")),
         }
     }
@@ -158,15 +146,12 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
         peers,
         seconds,
         steady,
-        #[cfg(feature = "header-proofs-probe")]
-        rounds,
-        #[cfg(feature = "header-proofs-probe")]
-        sample,
         nodes,
         traffic,
         wallet,
         tor,
         roll_after,
+        born,
     })
 }
 
@@ -368,7 +353,12 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             let mut finished = None;
             let round = Instant::now();
             while round.elapsed() < Duration::from_millis(200) {
-                let Ok(piece) = feed.old_outputs(old.next) else {
+                let from = trial.born.and_then(|month| fly_paycore_chain_port::Mark::for_words_of(trial.net == Net::Test, month));
+                let answer = match from {
+                    Some(mark) => feed.old_outputs_since(old.next, fly_paycore_chain_port::Tip { height: mark.height, hash: mark.hash }),
+                    None => feed.old_outputs(old.next),
+                };
+                let Ok(piece) = answer else {
                     break;
                 };
                 old.pieces = piece.pieces;
@@ -442,278 +432,9 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     ExitCode::from(code)
 }
 
-/// One kind of request for header proofs: what it is called and the
-/// heights it asks for.
-#[cfg(feature = "header-proofs-probe")]
-struct Kind {
-    name: &'static str,
-    heights: Vec<u64>,
-}
-
 #[cfg(feature = "qa-tools")]
 fn millis(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
-}
-
-/// Follow the headers, then ask each named node for header proofs.
-#[cfg(feature = "header-proofs-probe")]
-fn run_proofs(args: &[String]) -> ExitCode {
-    use fly_chain::probe::{check, helper_on_whole, sample, spread, with_predecessors, Checked, Session};
-    use fly_chain_headers::chain::HeaderChain;
-    use grin_core::core::hash::{Hash, Hashed};
-    use std::net::ToSocketAddrs;
-    let trial = match trial_args(args) {
-        Ok(trial) if !trial.peers.is_empty() => trial,
-        Ok(_) => {
-            eprintln!("fly-chain: proofs needs --peer: the nodes to ask");
-            return ExitCode::from(2);
-        }
-        Err(why) => {
-            eprintln!("fly-chain: {why}");
-            return ExitCode::from(2);
-        }
-    };
-    // the headers first: the anchor is a header this program has verified
-    let synced = run_trial(args, Goal::Headers);
-    if synced != ExitCode::SUCCESS {
-        return synced;
-    }
-    let chain = fly_chain::starting_point(trial.net, &trial.data)
-        .and_then(|point| HeaderChain::open(&trial.data, trial.net, &point.record).map_err(|_| "the header file cannot be opened".to_string()));
-    let chain = match chain {
-        Ok((chain, _)) => chain,
-        Err(why) => {
-            println!("failed: {why}");
-            return ExitCode::from(3);
-        }
-    };
-    let (start, tip) = (chain.start().height(), chain.tip());
-    let known = |height: u64| chain.header_at(height).ok().flatten();
-    // a little below the tip, so that a node a few blocks behind has it
-    let Some(anchor) = known(tip.height.saturating_sub(20).max(start)) else {
-        println!("failed: no anchor");
-        return ExitCode::from(3);
-    };
-    // where headers of the fifth version begin: the full check is for those
-    let (mut low, mut high) = (0u64, start);
-    while low < high {
-        let mid = low.saturating_add(high.saturating_sub(low) / 2);
-        if grin_core::consensus::header_version(mid) >= grin_core::core::HeaderVersion(5) {
-            high = mid;
-        } else {
-            low = mid.saturating_add(1);
-        }
-    }
-    let hf4 = low;
-    println!("anchor: height={} hash={}; this program has verified {}..={}; headers of version 5 from {hf4}", anchor.height, anchor.hash().to_hex(), start, tip.height);
-    let mut kinds: Vec<Kind> = Vec::new();
-    let mut add = |name: &'static str, tops: Vec<u64>| {
-        if let Some(heights) = with_predecessors(&tops) {
-            kinds.push(Kind { name, heights });
-        }
-    };
-    add("one-old", spread(hf4, start, 1));
-    add("many-old", spread(hf4, start, 21));
-    add("one-verified", spread(start, anchor.height, 1));
-    add("many-verified", spread(start, anchor.height, 21));
-    add("before-hf4", spread(hf4 / 2, hf4, 1).into_iter().take(1).collect());
-    let wait = Duration::from_secs(20);
-    let mut failed = false;
-    // The sample: heights over the whole history below the anchor, the
-    // same ones for every node. Drawn evenly; this measures what proofs
-    // for so many headers cost, and is not a rule for what to ask.
-    let tops = if trial.sample > 0 {
-        // good enough for a measurement, and no new dependency: the keys of
-        // a hasher the standard library seeds from the system
-        let seeded = std::collections::hash_map::RandomState::new();
-        let mut draws = 0u64;
-        let tops = sample(1, anchor.height, trial.sample, || {
-            use std::hash::BuildHasher;
-            draws = draws.wrapping_add(1);
-            seeded.hash_one(draws)
-        });
-        println!(
-            "sample: drawn={} from 1..{}, each with its two predecessors; below version 5: {}; requests of up to 21 of them",
-            tops.len(),
-            anchor.height,
-            tops.iter().filter(|top| **top < hf4).count()
-        );
-        tops
-    } else {
-        Vec::new()
-    };
-    for peer in &trial.peers {
-        let Some(addr) = peer.to_socket_addrs().ok().and_then(|mut found| found.next()) else {
-            println!("node: {peer} - the address does not resolve");
-            failed = true;
-            continue;
-        };
-        // A node takes one connection from an address, and it lets go of
-        // a closed one only when it next tidies its list of peers. The
-        // connection this program followed the headers on has just been
-        // closed: tried again for a minute and a half.
-        let mut tried = Session::connect(addr, trial.net.genesis_hash(), tip.total_work, tip.height);
-        let mut waited = 0u32;
-        while tried.is_err() && waited < 18 {
-            if waited == 0 {
-                println!("node: {peer} - not let in yet (a node keeps the connection just closed for a while); trying for 90 s");
-            }
-            waited = waited.saturating_add(1);
-            std::thread::sleep(Duration::from_secs(5));
-            tried = Session::connect(addr, trial.net.genesis_hash(), tip.total_work, tip.height);
-        }
-        let mut session = match tried {
-            Ok(session) => session,
-            Err(why) => {
-                println!("node: {peer} - {why}");
-                failed = true;
-                continue;
-            }
-        };
-        println!(
-            "node: {peer} agent=\"{}\" header_proofs={} connected_ms={:.0}",
-            session.user_agent,
-            if session.serves_proofs() { "yes" } else { "no" },
-            millis(session.connected_in)
-        );
-        if !session.serves_proofs() {
-            // an older node ignores the request: nothing to measure
-            continue;
-        }
-        if trial.sample > 0 {
-            let began = Instant::now();
-            let (mut took, mut bytes, mut asked, mut answered, mut heights, mut check_ms) = (Vec::new(), 0u64, 0u32, 0u32, 0usize, 0.0f64);
-            let (mut sum, mut trouble) = (Checked::default(), String::new());
-            for request in tops.chunks(21) {
-                let Some(with) = with_predecessors(request) else {
-                    continue;
-                };
-                asked = asked.saturating_add(1);
-                heights = heights.saturating_add(with.len());
-                match session.ask(anchor.hash(), &with, wait) {
-                    Ok(Some(answer)) => {
-                        answered = answered.saturating_add(1);
-                        bytes = bytes.saturating_add(answer.bytes);
-                        took.push(millis(answer.took));
-                        let checking = Instant::now();
-                        match check(&anchor, &answer.proofs, &with, known) {
-                            Ok(c) => {
-                                sum.members = sum.members.saturating_add(c.members);
-                                sum.pow = sum.pow.saturating_add(c.pow);
-                                sum.full = sum.full.saturating_add(c.full);
-                                sum.before_hf4 = sum.before_hf4.saturating_add(c.before_hf4);
-                                sum.same = sum.same.saturating_add(c.same);
-                            }
-                            Err(why) => {
-                                failed = true;
-                                trouble = format!(" REFUSED: {why}");
-                            }
-                        }
-                        check_ms += millis(checking.elapsed());
-                    }
-                    Ok(None) => {
-                        failed = true;
-                        trouble = " a request was not answered".to_string();
-                    }
-                    Err(why) => {
-                        failed = true;
-                        trouble = format!(" the session ended: {why}");
-                        break;
-                    }
-                }
-            }
-            took.sort_by(f64::total_cmp);
-            let at = |i: usize| took.get(i).copied().unwrap_or(0.0);
-            println!(
-                "sample: node={peer} sampled={} heights={heights} requests={asked} answered={answered}/{asked} bytes={bytes} seconds={:.1} answer_ms_median={:.1} answer_ms_max={:.1} check_ms_total={check_ms:.1} members={} pow={} full={} before_hf4={} same_as_verified={}{trouble}",
-                tops.len(),
-                began.elapsed().as_secs_f64(),
-                at(took.len() / 2),
-                at(took.len().saturating_sub(1)),
-                sum.members,
-                sum.pow,
-                sum.full,
-                sum.before_hf4,
-                sum.same,
-            );
-            continue;
-        }
-        for kind in &kinds {
-            let (mut took, mut verify, mut bytes, mut answered) = (Vec::new(), Vec::new(), 0u64, 0u32);
-            let (mut verdict, mut whole) = (String::new(), String::new());
-            for _ in 0..trial.rounds {
-                match session.ask(anchor.hash(), &kind.heights, wait) {
-                    Ok(Some(answer)) => {
-                        answered = answered.saturating_add(1);
-                        bytes = answer.bytes;
-                        took.push(millis(answer.took));
-                        let began = Instant::now();
-                        verdict = match check(&anchor, &answer.proofs, &kind.heights, known) {
-                            Ok(c) => format!("members={} pow={} full={} before_hf4={} same_as_verified={}", c.members, c.pow, c.full, c.before_hf4, c.same),
-                            Err(why) => {
-                                failed = true;
-                                format!("REFUSED: {why}")
-                            }
-                        };
-                        verify.push(millis(began.elapsed()));
-                        whole = match helper_on_whole(&anchor, &answer.proofs) {
-                            Ok(()) => "ok".to_string(),
-                            Err(why) => why,
-                        };
-                    }
-                    Ok(None) => {}
-                    Err(why) => {
-                        verdict = format!("the session ended: {why}");
-                        failed = true;
-                        break;
-                    }
-                }
-            }
-            took.sort_by(f64::total_cmp);
-            verify.sort_by(f64::total_cmp);
-            let at = |v: &Vec<f64>, i: usize| v.get(i).copied().unwrap_or(0.0);
-            println!(
-                "proofs: node={peer} kind={} heights={} answered={answered}/{} bytes={bytes} ms_min={:.1} ms_median={:.1} ms_max={:.1} check_ms={:.1} {verdict}",
-                kind.name,
-                kind.heights.len(),
-                trial.rounds,
-                at(&took, 0),
-                at(&took, took.len() / 2),
-                at(&took, took.len().saturating_sub(1)),
-                at(&verify, verify.len() / 2),
-            );
-            if !whole.is_empty() {
-                println!("proofs: node={peer} kind={} the node's own helper on the whole answer, nothing trusted beforehand: {whole}", kind.name);
-            }
-        }
-        // a request the node cannot answer is ignored, and the next one is served all the same
-        let nowhere = Hash::from_vec(&[0x5a; 32]);
-        let ignored = match kinds.first() {
-            Some(kind) => session.ask(nowhere, &kind.heights, Duration::from_secs(3)),
-            None => Ok(None),
-        };
-        let after = match (&ignored, kinds.first()) {
-            (Ok(None), Some(kind)) => match session.ask(anchor.hash(), &kind.heights, wait) {
-                Ok(Some(_)) => "served",
-                Ok(None) => "not answered",
-                Err(_) => "the session ended",
-            },
-            _ => "not tried",
-        };
-        println!(
-            "proofs: node={peer} kind=unknown-anchor {}; the request after it: {after}",
-            match ignored {
-                Ok(None) => "ignored (no answer in 3 s)".to_string(),
-                Ok(Some(_)) => "ANSWERED".to_string(),
-                Err(why) => format!("the session ended: {why}"),
-            }
-        );
-    }
-    if failed {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
-    }
 }
 
 /// Collect the state as usual, then ask nodes for segments of the output
@@ -1177,18 +898,6 @@ fn run_tor(args: &[String]) -> ExitCode {
     }
 }
 
-#[cfg(feature = "header-proofs-probe")]
-const PROOFS_HELP: &str = "fly-chain proofs --network main|test --data <directory> --peer host:port... [--rounds N] [--sample N]";
-
-#[cfg(all(feature = "qa-tools", not(feature = "header-proofs-probe")))]
-const PROOFS_HELP: &str = "Проба доказательств заголовков отложена и не входит в эту сборку (собрать с --features header-proofs-probe)";
-
-#[cfg(all(feature = "qa-tools", not(feature = "header-proofs-probe")))]
-fn run_proofs(_: &[String]) -> ExitCode {
-    eprintln!("{PROOFS_HELP}");
-    ExitCode::from(2)
-}
-
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     fly_debug_log::dlog!(Chain, Info, "started: {}, version {}", args.first().map_or("the wallet's chain process", String::as_str), env!("CARGO_PKG_VERSION"));
@@ -1204,7 +913,7 @@ fn main() -> ExitCode {
         }
         Some("release-update") => release_check::download::run(&args),
         Some("verify-update") => release_check::update::verify_local(&args),
-        Some("moat-webtunnel") => moat_fetch::run(&args),
+        Some("moat-bridges") => moat_fetch::run(&args),
         Some("nip05") => nip05_fetch::run(&args),
         Some("latest-stable-release") => {
             let Some((state, bridges, direct)) = release_check::chosen_route(&args) else { return ExitCode::from(2) };
@@ -1240,31 +949,21 @@ fn main() -> ExitCode {
                 Err(error) => { eprintln!("probe-node: {error}"); ExitCode::from(3) }
             }
         }
-        Some(command @ ("pack-checkpoint" | "preview-checkpoint-file" | "apply-checkpoint-file" | "remove-waypoint")) => {
+        Some("pack-checkpoint") => {
             let Some(net) = args.get(1).and_then(|name| net_arg(name, cfg!(feature = "test-net"))) else {
                 eprintln!("expected main or test");
                 return ExitCode::from(2);
             };
-            let result = match (command, args.get(2..).unwrap_or_default()) {
-                ("preview-checkpoint-file", [dir, file]) =>
-                    fly_chain::preview_checkpoint(net, dir.as_ref(), file.as_ref(), None),
-                ("apply-checkpoint-file", [dir, kind, id, file]) =>
-                    fly_chain::apply_checkpoint(net, dir.as_ref(), file.as_ref(), None, kind, id),
-                ("remove-waypoint", [dir]) => return match fly_chain::archive_waypoint(dir.as_ref()) {
-                    Ok(()) => { println!("{{\"removed\":true}}"); ExitCode::SUCCESS }
-                    Err(e) => { eprintln!("could not archive waypoint: {e}"); ExitCode::FAILURE }
-                },
-                ("pack-checkpoint", [point, proof, dest]) =>
-                    fly_chain::pack_checkpoint(net, point.as_ref(), proof.as_ref(), dest.as_ref()),
-                _ => { eprintln!("incorrect arguments to {command}"); return ExitCode::from(2); }
+            let Some([point, proof, dest]) = args.get(2..) else {
+                eprintln!("incorrect arguments to pack-checkpoint");
+                return ExitCode::from(2);
             };
-            match result {
+            match fly_chain::pack_checkpoint(net, point.as_ref(), proof.as_ref(), dest.as_ref()) {
                 Ok(pass) => {
                     println!("{}", pass.as_json());
                     ExitCode::SUCCESS
                 }
-                Err(e) if fly_chain::checkpoint_from_other_start(&e) => { eprintln!("{e}"); ExitCode::from(4) }
-                Err(e) => { eprintln!("{command} failed: {e}"); ExitCode::FAILURE }
+                Err(e) => { eprintln!("pack-checkpoint failed: {e}"); ExitCode::FAILURE }
             }
         }
         Some("verify-checkpoint") => {
@@ -1298,8 +997,6 @@ fn main() -> ExitCode {
         #[cfg(feature = "qa-tools")]
         Some("segments") => run_segments(args.get(1..).unwrap_or(&[])),
         #[cfg(feature = "qa-tools")]
-        Some("proofs") => run_proofs(args.get(1..).unwrap_or(&[])),
-        #[cfg(feature = "qa-tools")]
         Some("point") => run_point(args.get(1..).unwrap_or(&[])),
         #[cfg(feature = "qa-tools")]
         Some("tor") => run_tor(args.get(1..).unwrap_or(&[])),
@@ -1311,7 +1008,6 @@ fn main() -> ExitCode {
         #[cfg(feature = "qa-tools")]
         Some(_) => {
             eprintln!("fly-chain: started without arguments by the wallet process, or as: fly-chain headers|state|blocks|old|select|segments|point|tor --network main|test --data <directory> [--peer host:port]... [--seconds N]");
-            eprintln!("{PROOFS_HELP}");
             ExitCode::from(2)
         }
     }

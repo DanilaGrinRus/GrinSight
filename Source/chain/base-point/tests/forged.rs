@@ -5,8 +5,8 @@ use flate2::{write::ZlibEncoder, Compression};
 use sha2::{Digest, Sha256};
 use std::{fs, io::{Read, Write}, path::Path};
 
-fn built_in() -> Option<Vec<u8>> {
-    fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fly-chain/point/base.gszkr")).ok()
+fn built_in() -> Vec<u8> {
+    fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fly-chain/point/base.gszkr")).expect("the point of the wallet is part of the tree")
 }
 
 fn parts(file: &[u8]) -> [Vec<u8>; 3] {
@@ -46,7 +46,7 @@ fn replaced(part: &[u8], from: &[u8], to: &[u8]) -> (Vec<u8>, usize) {
 
 #[test]
 fn a_forged_point_with_right_checksums_is_rejected() {
-    let Some(good) = built_in() else { return };
+    let good = built_in();
     let whole = parts(&good);
     let point = BasePoint::open(&file(&good, &whole)).expect("packed anew and not changed");
     let mut forged = Vec::new();

@@ -15,6 +15,8 @@ pub(super) struct Pass<'a> {
     optional_migration: bool,
     metrics: Option<Arc<Metrics>>,
     sizes: Sizes,
+    /// A header was left because it is ahead of the time known here.
+    pub(super) future: bool,
 }
 
 impl<'a> Pass<'a> {
@@ -30,6 +32,7 @@ impl<'a> Pass<'a> {
             optional_migration: false,
             metrics: None,
             sizes: Sizes::default(),
+            future: false,
         }
     }
 
@@ -47,7 +50,9 @@ impl<'a> Pass<'a> {
         target: Option<u64>,
     ) -> io::Result<bool> {
         for checked in replay.verifier.precheck(batch) {
-            if replay.push_checked(&checked, super::now(), 0).is_err() {
+            let now = super::now();
+            if replay.push_checked(&checked, now, 0).is_err() {
+                self.future |= fly_chain_headers::rules::ahead_of(checked.header(), now);
                 return Ok(false);
             }
             let header = checked.header();

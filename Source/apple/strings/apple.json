@@ -299,6 +299,16 @@
     "tr": "Yazışmak ve kişilerden ödeme almak için bir mesaj anahtarı oluşturun.",
     "zh": "创建消息密钥，即可与人通信并接收联系人的付款。"
   },
+  "Delete the contact": {
+    "de": "Den Kontakt löschen",
+    "es": "Eliminar el contacto",
+    "fr": "Supprimer le contact",
+    "ja": "連絡先を削除",
+    "ko": "연락처 삭제",
+    "ru": "Удалить контакт",
+    "tr": "Kişiyi sil",
+    "zh": "删除联系人"
+  },
   "Direction": {
     "de": "Richtung",
     "es": "Dirección",
@@ -2008,5 +2018,95 @@
     "ru": "ваш ход",
     "tr": "sıra sizde",
     "zh": "轮到您"
+  },
+  "GlauxMail is not set up. Check it in Connection.": {
+    "ru": "GlauxMail не настроен. Проверьте его на странице «Связь».",
+    "de": "GlauxMail ist nicht eingerichtet. Prüfen Sie es unter „Verbindung“.",
+    "fr": "GlauxMail n’est pas configuré. Vérifiez-le dans « Connexion ».",
+    "zh": "GlauxMail 尚未设置。请在“连接”中检查。",
+    "ko": "GlauxMail이 설정되지 않았습니다. “연결”에서 확인하세요.",
+    "ja": "GlauxMail が設定されていません。「接続」で確認してください。",
+    "tr": "GlauxMail ayarlanmamış. “Bağlantı” bölümünde denetleyin.",
+    "es": "GlauxMail no está configurado. Revísalo en “Conexión”."
+  },
+  "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet.": {
+    "ru": "GrinSight сам не майнит и не запускает майнеры. Этот раздел принимает то, что вам платит пул. Включите его: «Настройки» → «Для майнеров». «Пулы» показывают настройки 2Miners, Grinium, lepool и G2Pool, «Программы» подсказывают, чем майнить, «Доход» оценивает, что останется после оплаты электричества. Пул ждёт ответа меньше минуты: включите «Автоприём выплат» и держите кошелёк открытым. Для этого нужен пароль, и после каждого входа включать надо заново. Одновременно работает что-то одно: выплаты майнера или касса. Не запускайте майнеры на компьютере с кошельком.",
+    "de": "GrinSight schürft nicht und startet keine Miner. Dieser Bereich nimmt an, was Ihnen ein Mining-Pool auszahlt. Schalten Sie ihn unter „Einstellungen“ → „Für Miner“ ein. „Pools“ zeigt die Einstellungen von 2Miners, Grinium, lepool und G2Pool, „Programme“ sagt, womit man schürft, „Ertrag“ schätzt, was nach den Stromkosten übrig bleibt. Ein Pool wartet weniger als eine Minute auf eine Antwort: Schalten Sie „Auszahlungen automatisch annehmen“ ein und lassen Sie die Wallet geöffnet. Dafür ist Ihr Passwort nötig, und nach jeder Anmeldung müssen Sie es erneut einschalten. Es kann immer nur eines aktiv sein: Miner-Auszahlungen oder die Kasse. Starten Sie keine Miner auf dem Computer mit Ihrer Wallet.",
+    "fr": "GrinSight ne mine pas et ne lance pas de mineurs. Cette section reçoit ce qu’un pool de minage vous verse. Activez-la dans « Paramètres » → « Pour les mineurs ». « Pools » montre les réglages de 2Miners, Grinium, lepool et G2Pool, « Programmes » indique avec quoi miner, « Revenus » estime ce qui reste après l’électricité. Un pool attend une réponse moins d’une minute : activez « Accepter les versements automatiquement » et gardez le portefeuille ouvert. Votre mot de passe est nécessaire et il faut l’activer de nouveau après chaque connexion. Un seul peut être actif à la fois : les versements de minage ou la caisse. Ne lancez pas de mineurs sur l’ordinateur où se trouve votre portefeuille.",
+    "zh": "GrinSight 不挖矿，也不启动挖矿软件。这里用于接收矿池付给你的款项。请在“设置”→“矿工专用”中开启。“矿池”显示 2Miners、Grinium、lepool 和 G2Pool 的设置，“挖矿软件”说明用什么挖矿，“收益”估算扣除电费后的剩余。矿池等待应答不到一分钟：请开启“自动接收打款”并保持钱包打开。这需要输入密码，并且每次登录后都要重新开启。矿池打款和收银台同一时间只能开启一个。不要在存放钱包的电脑上运行挖矿软件。",
+    "ko": "GrinSight는 채굴하지 않으며 채굴 프로그램도 실행하지 않습니다. 이 기능은 채굴 풀이 지급하는 금액을 받습니다. “설정” → “채굴자용”에서 켜세요. “풀”에는 2Miners, Grinium, lepool, G2Pool의 설정이 있고, “채굴 프로그램”은 무엇으로 채굴할지 알려 주며, “수익”은 전기료를 뺀 금액을 추정합니다. 풀은 응답을 1분도 기다리지 않습니다. “지급금 자동 수락”을 켜고 지갑을 열어 두세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다. 채굴 지급금과 계산대 중 한 번에 하나만 켤 수 있습니다. 지갑이 있는 컴퓨터에서 채굴 프로그램을 실행하지 마세요.",
+    "ja": "GrinSight はマイニングを行わず、マイニングソフトも起動しません。ここではマイニングプールからの報酬を受け取ります。「設定」→「マイニングする人向け」で有効にします。「プール」には 2Miners、Grinium、lepool、G2Pool の設定、「マイニングソフト」には使う機器やソフトの説明があり、「収益」では電気代を引いた残りの目安が分かります。プールが応答を待つのは 1 分未満です。「報酬を自動で受け取る」を有効にし、ウォレットを開いたままにしてください。パスワードが必要で、ログインのたびに改めて有効にする必要があります。同時に有効にできるのは、マイニング報酬かレジのどちらか一つです。ウォレットのあるコンピューターでマイニングソフトを動かさないでください。",
+    "tr": "GrinSight madencilik yapmaz ve madencilik programı başlatmaz. Bu bölüm, bir madencilik havuzunun size ödediğini alır. “Ayarlar” → “Madenciler için” bölümünden açın. “Havuzlar” 2Miners, Grinium, lepool ve G2Pool ayarlarını, “Programlar” neyle madencilik yapılacağını gösterir; “Gelir” elektrikten sonra kalanı tahmin eder. Havuz yanıtı bir dakikadan az bekler: “Ödemeleri otomatik kabul et” seçeneğini açın ve cüzdanı açık tutun. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir. Aynı anda yalnızca biri açık olabilir: madenci ödemeleri veya kasa. Cüzdanınızın bulunduğu bilgisayarda madencilik programı çalıştırmayın.",
+    "es": "GrinSight no mina ni inicia mineros. Esta sección recibe lo que te paga un pool de minería. Actívala en “Ajustes” → “Para mineros”. “Pools” muestra la configuración de 2Miners, Grinium, lepool y G2Pool, “Programas” indica con qué minar, “Ingresos” estima lo que queda tras pagar la electricidad. Un pool espera la respuesta menos de un minuto: activa “Aceptar cobros automáticamente” y mantén el monedero abierto. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión. Solo puede estar activo uno a la vez: los cobros de minería o la caja. No ejecutes mineros en el ordenador donde está tu monedero."
+  },
+  "Open Connection to try Tor bridges.": {
+    "ru": "Откройте «Связь», чтобы попробовать мосты Tor.",
+    "de": "Öffnen Sie „Verbindung“, um Tor-Brücken auszuprobieren.",
+    "fr": "Ouvrez Connexion pour essayer les ponts Tor.",
+    "zh": "打开“连接”尝试 Tor 网桥。",
+    "ko": "연결을 열어 Tor 브리지를 시도하세요.",
+    "ja": "「接続」を開いて Tor ブリッジを試してください。",
+    "tr": "Tor köprülerini denemek için Bağlantı’yı açın.",
+    "es": "Abre Conexión para probar los puentes de Tor."
+  },
+  "OrkoSwap holds your funds while you trade. This is not an atomic swap. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw.": {
+    "ru": "Пока вы торгуете, средства хранит OrkoSwap. Это не атомарный обмен. Нажмите «Зарегистрироваться», скопируйте адрес и откройте его в Tor Browser. Подтвердите почту, включите 2FA и вернитесь в кошелёк. После входа можно торговать, пополнять счёт и выводить средства.",
+    "de": "Während des Handels verwahrt OrkoSwap Ihr Guthaben. Dies ist kein atomarer Tausch. „Registrieren“ zeigt die Adresse für den Tor Browser. Bestätigen Sie dort Ihre E-Mail und aktivieren Sie 2FA. Melden Sie sich dann hier zum Handeln, Ein- und Auszahlen an.",
+    "fr": "OrkoSwap conserve les fonds pendant les échanges. Ce n’est pas un échange atomique. « S’inscrire » affiche l’adresse à ouvrir dans Tor Browser. Confirmez votre e-mail et activez la 2FA sur ce site, puis connectez-vous ici pour négocier, déposer ou retirer des fonds.",
+    "zh": "交易期间由 OrkoSwap 保管资金。这不是原子交换。点击“注册”查看地址并在 Tor Browser 中打开。确认邮箱并启用 2FA 后，返回此处登录即可交易、充值或提现。",
+    "ko": "거래 중 자금은 OrkoSwap에서 보관합니다. 원자 교환이 아닙니다. ‘회원 가입’에서 표시된 주소를 Tor Browser로 열고 이메일 인증 후 2FA를 켜세요. 여기로 돌아와 로그인하면 거래 및 입출금이 가능합니다.",
+    "ja": "取引中の資金は OrkoSwap が保管します。アトミックスワップではありません。「新規登録」で表示されるアドレスを Tor Browser で開き、メール認証と 2FA の設定を行います。ここに戻ってログインすると取引や入出金ができます。",
+    "tr": "Alım satım yaparken paranızı OrkoSwap tutar. Bu bir atomik takas değildir. “Kaydol”, Tor Browser’da açacağınız adresi gösterir. Orada e-postanızı doğrulayıp 2FA’yı açın, sonra alım satım yapmak, para yatırmak veya çekmek için buradan giriş yapın.",
+    "es": "OrkoSwap guarda tus fondos mientras operas. Esto no es un intercambio atómico. “Registrarse” muestra la dirección que debes abrir en Tor Browser. Confirma allí tu correo y activa la 2FA; después inicia sesión aquí para operar, depositar o retirar."
+  },
+  "Payment {} was already prepared. Check All payments before starting another one.": {
+    "ru": "Платёж {} уже подготовлен. Проверьте «Все операции», прежде чем начинать другой.",
+    "de": "Zahlung {} wurde bereits vorbereitet. Prüfen Sie „Alle Zahlungen“, bevor Sie eine neue beginnen.",
+    "fr": "Le paiement {} était déjà préparé. Vérifiez « Tous les paiements » avant d’en commencer un autre.",
+    "zh": "付款 {} 已准备好。开始新付款前请查看“所有付款”。",
+    "ko": "결제 {}은(는) 이미 준비되었습니다. 새로 시작하기 전에 “모든 결제”를 확인하세요.",
+    "ja": "支払い {} はすでに準備されています。別の支払いを始める前に「すべての支払い」を確認してください。",
+    "tr": "{} ödemesi zaten hazırlanmış. Yenisini başlatmadan önce “Tüm ödemeler” bölümüne bakın.",
+    "es": "El pago {} ya estaba preparado. Revisa “Todos los pagos” antes de empezar otro."
+  },
+  "The payment result is unknown. Check All payments before sending again.": {
+    "ru": "Результат платежа неизвестен. Проверьте «Все операции», прежде чем отправлять снова.",
+    "de": "Das Ergebnis der Zahlung ist unbekannt. Prüfen Sie „Alle Zahlungen“, bevor Sie erneut senden.",
+    "fr": "Le résultat du paiement est inconnu. Vérifiez « Tous les paiements » avant d’envoyer à nouveau.",
+    "zh": "付款结果未知。再次发送前请查看“所有付款”。",
+    "ko": "결제 결과를 알 수 없습니다. 다시 보내기 전에 “모든 결제”를 확인하세요.",
+    "ja": "支払いの結果は不明です。もう一度送る前に「すべての支払い」を確認してください。",
+    "tr": "Ödemenin sonucu bilinmiyor. Yeniden göndermeden önce “Tüm ödemeler” bölümüne bakın.",
+    "es": "Se desconoce el resultado del pago. Revisa “Todos los pagos” antes de enviar de nuevo."
+  },
+  "The point of sale is for sellers. Turn it on in Settings → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in.": {
+    "ru": "Касса нужна продавцам. Включите её: «Настройки» → «Для продавцов». Введите сумму и покажите покупателю экран с QR-кодом. Покупатель платит из кошелька Grin с Tor и отправляет ровно эту сумму: по ней касса различает заказы. Когда платёж придёт, нажмите «Принять»: кошелёк покупателя ждёт около 40 секунд. Отдавайте товар, когда у заказа появится «Оплачен»: это слово видно только после подтверждений в цепи. Чтобы не нажимать каждый раз, включите «Принимать без нажатия…». Для этого нужен пароль, и после каждого входа включать надо заново.",
+    "de": "Die Kasse ist für Verkäufer. Schalten Sie sie unter „Einstellungen“ → „Für Verkäufer“ ein. Geben Sie den Betrag ein und zeigen Sie dem Käufer den Bildschirm mit dem QR-Code. Der Käufer zahlt aus einer Grin-Wallet mit Tor und sendet genau diesen Betrag: Daran unterscheidet die Kasse die Bestellungen. Wenn die Zahlung eintrifft, tippen Sie auf „Annehmen“: Die Wallet des Käufers wartet etwa 40 Sekunden. Geben Sie die Ware heraus, sobald bei der Bestellung „Bezahlt“ steht; das erscheint erst nach Bestätigungen in der Kette. Um nicht jedes Mal zu tippen, schalten Sie „Ohne Tippen annehmen…“ ein. Dafür ist Ihr Passwort nötig, und nach jeder Anmeldung müssen Sie es erneut einschalten.",
+    "fr": "La caisse est destinée aux vendeurs. Activez-la dans « Paramètres » → « Pour les vendeurs ». Saisissez le montant et montrez à l’acheteur l’écran avec le code QR. L’acheteur paie depuis un portefeuille Grin avec Tor et envoie exactement ce montant : c’est ainsi que la caisse distingue les commandes. Quand le paiement arrive, appuyez sur « Accepter » : le portefeuille de l’acheteur attend environ 40 secondes. Remettez la marchandise quand la commande indique qu’elle est payée ; cela n’apparaît qu’après des confirmations dans la chaîne. Pour ne pas appuyer à chaque fois, activez « Accepter sans appuyer… ». Votre mot de passe est nécessaire et il faut l’activer de nouveau après chaque connexion.",
+    "zh": "收银台供卖家使用。请在“设置”→“面向卖家”中开启。输入金额，向买家展示带二维码的屏幕。买家用支持 Tor 的 Grin 钱包付款，并准确发送该金额：收银台靠金额区分订单。付款到达后点击“接受”：买家的钱包大约等待 40 秒。订单显示“已付款”后再交付商品，该字样只在链上确认后才会出现。如果不想每次点击，请开启“免点按收款…”。这需要输入密码，并且每次登录后都要重新开启。",
+    "ko": "계산대는 판매자를 위한 기능입니다. “설정” → “판매자용”에서 켜세요. 금액을 입력하고 QR 코드 화면을 구매자에게 보여 주세요. 구매자는 Tor를 지원하는 Grin 지갑에서 정확히 그 금액을 보냅니다. 계산대는 금액으로 주문을 구별합니다. 결제가 도착하면 “수락”을 누르세요. 구매자의 지갑은 약 40초 동안 기다립니다. 주문에 “결제됨”이 표시되면 상품을 건네세요. 이 표시는 체인에서 승인된 뒤에만 나타납니다. 매번 누르지 않으려면 “누르지 않고 수락…”을 켜세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다.",
+    "ja": "レジは販売者向けの機能です。「設定」→「販売者向け」で有効にします。金額を入力し、QR コードの画面を購入者に見せてください。購入者は Tor に対応した Grin ウォレットから、ちょうどその金額を送ります。レジは金額で注文を区別します。支払いが届いたら「承認」を押してください。購入者のウォレットは約 40 秒待ちます。注文に「支払い済み」と表示されたら商品を渡してください。この表示はチェーンで承認された後にだけ出ます。毎回押したくない場合は「押さずに受け取る…」を有効にします。パスワードが必要で、ログインのたびに改めて有効にする必要があります。",
+    "tr": "Kasa satıcılar içindir. “Ayarlar” → “Satıcılar için” bölümünden açın. Tutarı girin ve müşteriye QR kodlu ekranı gösterin. Müşteri Tor destekli bir Grin cüzdanından öder ve tam bu tutarı gönderir: kasa siparişleri buna göre ayırır. Ödeme gelince “Kabul et” düğmesine basın: müşterinin cüzdanı yaklaşık 40 saniye bekler. Malı, siparişte “Ödendi” yazınca teslim edin; bu yalnızca zincirdeki onaylardan sonra görünür. Her seferinde basmamak için “Basmadan kabul et…” seçeneğini açın. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir.",
+    "es": "La caja es para vendedores. Actívala en “Ajustes” → “Para vendedores”. Escribe el importe y muestra al comprador la pantalla con el código QR. El comprador paga desde un monedero Grin con Tor y envía exactamente ese importe: así distingue la caja los pedidos. Cuando llegue el pago, pulsa “Aceptar”: el monedero del comprador espera unos 40 segundos. Entrega la mercancía cuando el pedido diga “Pagado”, que solo aparece tras las confirmaciones en la cadena. Para no pulsar cada vez, activa “Aceptar sin pulsar…”. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión."
+  },
+  "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. By hand makes the payment a text you pass on yourself.": {
+    "ru": "Способ кошелёк выбирает сам: контакту обычно через Nostr, на адрес grin1 через Tor. Для Tor кошелёк получателя должен быть открыт, а через Nostr платёж ждёт получателя до 7 дней. «Вручную» превращает платёж в текст, который вы передаёте сами.",
+    "de": "Die Wallet wählt den Weg selbst: an einen Kontakt meist über Nostr, an eine grin1-Adresse über Tor. Bei Tor muss die Wallet des Empfängers geöffnet sein; über Nostr wartet eine Zahlung bis zu 7 Tage auf den Empfänger. „Manuell“ macht die Zahlung zu einem Text, den Sie selbst weitergeben.",
+    "fr": "Le portefeuille choisit lui-même la voie : vers un contact, en général par Nostr ; vers une adresse grin1, par Tor. Avec Tor, le portefeuille du destinataire doit être ouvert ; par Nostr, un paiement attend le destinataire jusqu’à 7 jours. « Manuellement » fait du paiement un texte que vous transmettez vous-même.",
+    "zh": "钱包会自动选择方式：付给联系人通常走 Nostr，付到 grin1 地址走 Tor。使用 Tor 时收款方的钱包必须打开；通过 Nostr，付款最多等待收款方 7 天。“手动”会把付款变成需要你自己转交的文本。",
+    "ko": "전달 방식은 지갑이 스스로 고릅니다. 연락처에는 보통 Nostr, grin1 주소에는 Tor를 씁니다. Tor를 쓰려면 받는 사람의 지갑이 열려 있어야 하고, Nostr에서는 결제가 받는 사람을 최대 7일까지 기다립니다. “수동”은 결제를 직접 넘겨줄 텍스트로 만듭니다.",
+    "ja": "方法はウォレットが自動で選びます。連絡先へは通常 Nostr、grin1 アドレスへは Tor です。Tor では受取人のウォレットが開いている必要があります。Nostr では支払いが受取人を最長 7 日間待ちます。「手動」では支払いが自分で渡すテキストになります。",
+    "tr": "Yolu cüzdan kendisi seçer: bir kişiye genellikle Nostr, grin1 adresine Tor üzerinden. Tor için alıcının cüzdanı açık olmalıdır; Nostr üzerinden ödeme alıcıyı 7 güne kadar bekler. “Elle”, ödemeyi kendiniz ileteceğiniz bir metne dönüştürür.",
+    "es": "El monedero elige la vía por sí mismo: a un contacto normalmente por Nostr, a una dirección grin1 por Tor. Con Tor, el monedero del destinatario debe estar abierto; por Nostr, un pago espera al destinatario hasta 7 días. “Manual” convierte el pago en un texto que pasas tú."
+  },
+  "The word at the top of the main screen says it. “Verified”: the wallet has checked the chain to the newest block. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for.": {
+    "ru": "Это видно по слову вверху главного экрана. «Проверено»: кошелёк проверил цепь до последнего блока. Пока цепь ещё проверяется, подождите: баланс может измениться, а отправка откроется на последнем блоке. «Детали синхронизации» показывают каждый этап и чего ждёт кошелёк.",
+    "de": "Das sagt das Wort oben auf dem Hauptbildschirm. „Geprüft“: Die Wallet hat die Kette bis zum neuesten Block geprüft. Solange die Kette noch geprüft wird, warten Sie: Der Kontostand kann sich noch ändern, und Senden wird beim neuesten Block möglich. Die Synchronisierungsdetails zeigen jeden Schritt und worauf die Wallet wartet.",
+    "fr": "Le mot en haut de l’écran principal l’indique. « Vérifié » : le portefeuille a vérifié la chaîne jusqu’au bloc le plus récent. Tant que la chaîne est en cours de vérification, patientez : le solde peut encore changer et l’envoi s’ouvre au bloc le plus récent. Les détails de la synchronisation montrent chaque étape et ce que le portefeuille attend.",
+    "zh": "主屏幕顶部的文字会告诉你。“已验证”：钱包已将链验证到最新区块。链仍在验证时请稍候：余额仍可能变化，到达最新区块后才可发送。“同步详情”显示每个阶段以及钱包正在等待什么。",
+    "ko": "메인 화면 위쪽의 표시가 알려 줍니다. “확인됨”: 지갑이 최신 블록까지 체인을 검증했습니다. 체인을 검증하는 동안에는 기다려 주세요. 잔액이 아직 바뀔 수 있고, 보내기는 최신 블록에 도달하면 열립니다. “동기화 세부 정보”에서 각 단계와 지갑이 무엇을 기다리는지 볼 수 있습니다.",
+    "ja": "メイン画面上部の表示でわかります。「確認済み」は、ウォレットが最新ブロックまでチェーンを検証したことを示します。チェーンの検証中は待ってください。残高はまだ変わることがあり、送金は最新ブロックに達すると可能になります。「同期の詳細」では各段階とウォレットが何を待っているかが分かります。",
+    "tr": "Bunu ana ekranın üstündeki sözcük gösterir. “Doğrulandı”: cüzdan zinciri en yeni bloğa kadar denetledi. Zincir hâlâ denetlenirken bekleyin: bakiye değişebilir, gönderme en yeni bloğa ulaşınca açılır. “Eşitleme ayrıntıları” her aşamayı ve cüzdanın neyi beklediğini gösterir.",
+    "es": "Lo dice la palabra en la parte superior de la pantalla principal. “Verificado”: el monedero ha comprobado la cadena hasta el bloque más reciente. Mientras la cadena aún se comprueba, espera: el saldo todavía puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
   }
 }

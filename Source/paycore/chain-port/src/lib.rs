@@ -33,8 +33,6 @@ pub const MAX_OUTPUTS: usize = 2_000;
 pub const MAX_INPUTS: usize = 40_000;
 /// Most kernels one block can hold (a kernel weighs 3).
 pub const MAX_KERNELS: usize = 13_400;
-/// Largest change of the verified state carried with one block.
-pub const MAX_V_DELTA: usize = 1024 * 1024;
 /// Largest transaction handed over for broadcast.
 pub const MAX_TX_LEN: usize = 2 * 1024 * 1024;
 /// Longest text a chain layer may report as its problem.
@@ -75,8 +73,6 @@ pub struct BlockFacts {
     pub inputs: Vec<[u8; COMMIT_LEN]>,
     /// Excess of every kernel in the block.
     pub kernels: Vec<[u8; COMMIT_LEN]>,
-    /// Opaque change of the verified state for this block.
-    pub v_delta: Vec<u8>,
 }
 
 impl BlockFacts {
@@ -85,7 +81,6 @@ impl BlockFacts {
         self.outputs.len() <= MAX_OUTPUTS
             && self.inputs.len() <= MAX_INPUTS
             && self.kernels.len() <= MAX_KERNELS
-            && self.v_delta.len() <= MAX_V_DELTA
             && self.outputs.iter().all(|o| !o.proof.is_empty() && o.proof.len() <= MAX_PROOF_LEN)
     }
 }
@@ -109,6 +104,10 @@ pub enum Step {
     /// The archive is above the requested wallet tip and the chain process
     /// verified that the exact previous (height, hash) is on its prefix.
     ReanchorExtending(Tip),
+    /// Start over from this block, and the followed chain has another block at
+    /// the wallet's height: the wallet stood on a branch that was left.
+    /// [`Step::Reanchor`] says only that its block is not known.
+    ReanchorForked(Tip),
 }
 
 /// How far the chain layer is.
@@ -167,6 +166,60 @@ pub enum Posted {
 /// The chain layer could not answer. It is not "nothing new".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unknown;
+
+mod months;
+
+/// The first block of a month, by which a restored wallet leaves out what is
+/// older than its words (ADR-088). A fact about the chain that comes with the
+/// program; nothing is verified by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    /// Year and month, as 202503. Months go by UTC and the times of headers.
+    pub month: u32,
+    /// Height of the block.
+    pub height: u64,
+    /// Outputs ever created up to and with this block.
+    pub leaves: u64,
+    /// Its header hash.
+    pub hash: [u8; 32],
+}
+
+fn month_before(month: u32) -> u32 {
+    if month % 100 == 1 { month.saturating_sub(89) } else { month.saturating_sub(1) }
+}
+
+impl Mark {
+    fn all(testnet: bool) -> &'static [Mark] { if testnet { months::TEST } else { months::MAIN } }
+
+    /// The month the network began in.
+    pub fn launch(testnet: bool) -> u32 { Self::all(testnet).first().map_or(0, |first| month_before(first.month)) }
+
+    /// The month of a Unix time, as 202503.
+    pub fn month_of(time: u64) -> u32 {
+        // days from 1 March of the year 0, by the calendar's cycles of 400 years
+        let days = (time / 86_400).saturating_add(719_468);
+        let (era, day) = (days / 146_097, days % 146_097);
+        let year = day.saturating_sub(day / 1_460).saturating_add(day / 36_524).saturating_sub(day / 146_096) / 365;
+        let of_year = day.saturating_sub(year.saturating_mul(365).saturating_add(year / 4).saturating_sub(year / 100));
+        let from_march = of_year.saturating_mul(5).saturating_add(2) / 153;
+        let month = if from_march < 10 { from_march.saturating_add(3) } else { from_march.saturating_sub(9) };
+        let year = era.saturating_mul(400).saturating_add(year).saturating_add(u64::from(month <= 2));
+        u32::try_from(year.saturating_mul(100).saturating_add(month)).unwrap_or(u32::MAX)
+    }
+
+    /// Where the search begins for words made in `month`: a whole month
+    /// earlier, for the clocks of miners and the memory of the owner. `None`:
+    /// at the beginning of the chain.
+    pub fn for_words_of(testnet: bool, month: u32) -> Option<&'static Mark> {
+        let before = month_before(month);
+        Self::all(testnet).iter().rev().find(|mark| mark.month <= before)
+    }
+
+    /// The mark that is this very block.
+    pub fn at(height: u64, hash: &[u8; 32]) -> Option<&'static Mark> {
+        months::MAIN.iter().chain(months::TEST).find(|mark| mark.height == height && mark.hash == *hash)
+    }
+}
 
 /// Most outputs in one piece of the old outputs.
 pub const MAX_OLD_OUTPUTS: usize = 2_048;
@@ -264,20 +317,6 @@ pub trait ChainFeed {
     }
     /// Hand a finished transaction to the network.
     fn post(&mut self, tx: &[u8]) -> Posted;
-    /// The same, with the owner's agreement that this one transaction may
-    /// go out from this computer's address if it cannot be sent privately
-    /// (K192). A layer that knows no such difference hands it over as
-    /// always - never less privately than `post`.
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        self.post(tx)
-    }
-    /// The owner switched Tor off (`true`) or back on while the layer runs
-    /// (K193). True when the layer took it up; a layer that has no such
-    /// switch says false, and nothing is assumed about how it sends.
-    fn set_tor(&mut self, off: bool) -> bool {
-        let _ = off;
-        false
-    }
     /// Why the layer is not getting on, in words for the user; `None` when
     /// nothing is known to be wrong. A description to show, never a fact.
     fn problem(&mut self) -> Option<String> {
@@ -313,11 +352,6 @@ pub trait ChainFeed {
     /// record is at most [`MAX_POINT_LEN`] long.
     fn point(&mut self) -> Result<Vec<u8>, String> {
         Err("this chain layer makes no starting points".to_string())
-    }
-
-    /// Persist this profile's explicit choice to start verification from genesis on restart.
-    fn schedule_genesis(&mut self) -> Result<(), String> {
-        Err("this chain layer cannot schedule a genesis verification".to_string())
     }
 }
 

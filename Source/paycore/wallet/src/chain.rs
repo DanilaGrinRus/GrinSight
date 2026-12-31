@@ -15,6 +15,11 @@ fn check_archive_rows(rows: impl IntoIterator<Item = ([u8; 33], u64)>) -> Result
     Ok(())
 }
 
+/// Standard keys left out by a wallet that did not search the whole chain. New
+/// keys are random and none of these: the count only tells whether the same
+/// words are in use elsewhere.
+const UNSEEN_KEYS: u32 = 8_000;
+
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Number of signatures made by this process (for tests of invariant K1).
     pub fn signatures_made(&self) -> u64 {
@@ -119,7 +124,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             found,
             spent: a.inputs.iter().map(|c| c.0.to_vec()).collect(),
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
-            v_delta: a.v_delta.clone(),
+            v_delta: Vec::new(),
         })?;
         self.keys_elsewhere |= strange;
         self.after_outputs_found()
@@ -191,7 +196,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Ok(false);
         }
         let highest = self.st.highest_standard_index().max(self.st.highest_recorded_standard_index());
-        let next = fly_paycore_keys::ledger::legacy_after_search(highest);
+        let mut next = fly_paycore_keys::ledger::legacy_after_search(highest);
+        // The date may be wrong, and keys used before it were not seen
+        if self.st.born.is_some() {
+            next = next.saturating_add(UNSEEN_KEYS).min(fly_paycore_keys::ledger::LEGACY_RESERVED);
+        }
         self.commit_sealed(Event::LegacyCounter { next })?;
         Ok(true)
     }
@@ -238,7 +247,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn chain_reanchor(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
         fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height}");
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true,
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true, deep: false, recall: true,
+        })
+    }
+
+    /// The same when the chain layer has another block where the wallet stood.
+    /// What was mined less than [`R_SETTLED`](crate::R_SETTLED) below may have been
+    /// on the branch that was left, and is not confirmed until it is met again.
+    pub fn chain_reanchor_forked(&mut self, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
+        fly_debug_log::dlog!(Wallet, Info, "chain: new anchor at {height} after a change of branch");
+        self.commit_plain(Event::Reanchor {
+            height, hash: hash.to_vec(), since: self.st.tip.clone(), extends: Some(false), settled: true, deep: true, recall: false,
         })
     }
 
@@ -249,7 +268,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("archive does not extend the previous position"));
         }
         self.commit_plain(Event::Reanchor {
-            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true), settled: false,
+            height, hash: hash.to_vec(), since: self.st.known_up_to(), extends: Some(true), settled: false, deep: false, recall: false,
         })
     }
 
@@ -260,6 +279,25 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// whenever the user asks.
     pub fn old_search_start(&mut self) -> Result<(), CoreError> {
         self.commit_plain(Event::OldSearch {})
+    }
+
+    /// The first search of a restored wallet whose words were not in use before
+    /// this block: what was full by then comes without range proofs and is not
+    /// fetched from anybody (ADR-088). [`Core::old_search_start`] looks at it later.
+    pub fn old_search_start_from(&mut self, month: u32, height: u64, hash: [u8; 32]) -> Result<(), CoreError> {
+        self.commit_plain(Event::OldSearchFrom(state::Born { month, height, hash: hash.to_vec(), met: false }))
+    }
+
+    /// The month (as 202502) and the block below which no output was ever
+    /// looked for, if there is one.
+    pub fn searched_from(&self) -> Option<(u32, u64)> {
+        self.st.born.as_ref().map(|born| (born.month, born.height))
+    }
+
+    /// Whether a wallet searched from a date has met no coin of its own, in the
+    /// search or in the blocks: the sign that the date may be wrong.
+    pub fn never_had_money(&self) -> bool {
+        self.st.born.as_ref().is_some_and(|born| !born.met)
     }
 
     /// Where the search stands; `None` if none was ever asked for.

@@ -1,5 +1,5 @@
 //! A board conversation may pass a contact card only as an explicit message.
-use crate::board::{contact_names, hash_bytes, never_drawn, tag_room, taken_by_another, through_bridge};
+use crate::board::{contact_names, hash_bytes, never_drawn, module_error, tag_room, taken_by_another, through_bridge};
 use crate::profile::Network;
 use crate::session::HostBridge;
 use crate::{bad_params, HostFail};
@@ -150,7 +150,7 @@ pub(super) fn make_card(
     let key = identity
         .get("npub")
         .and_then(Value::as_str)
-        .ok_or_else(|| bad_params("create a messaging key first"))?;
+        .ok_or_else(|| module_error("board_no_key"))?;
     let address = through_bridge(bridge, "paycore.address", json!({}))?;
     let address = address
         .get("address")

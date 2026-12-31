@@ -82,9 +82,10 @@ async fn goblin_and_fly_exchange_v2_and_v3_payment_messages() -> TestResult {
     let goblin_event = goblin_wrapv3::wrap(&legacy_goblin, &legacy_fly, goblin_text,
         goblin_protocol::build_rumor_tags(Some("test"))).checked()?;
     let goblin_event = ::nostr::event::Event::from_json(goblin_event.as_json()).checked()?;
-    let opened = verified_unwrap::unwrap_from_contact(&fly, &goblin_event, &goblin.public_key()).await.checked()?;
+    let opened = verified_unwrap::unwrap_verified_sender(&fly, &goblin_event).await.checked()?;
+    assert_eq!(opened.sender, goblin.public_key());
     assert_eq!(fly_protocol::extract_slatepack(&opened.rumor.content).as_deref(), Some(armor));
-    assert!(verified_unwrap::unwrap_from_contact(&fly, &goblin_event, &outsider.public_key()).await.is_err());
+    assert!(verified_unwrap::unwrap_verified_sender(&fly, &goblin_event).await.is_ok_and(|message| message.sender != outsider.public_key()));
 
     let fly_text = fly_protocol::build_payment_content(armor);
     let rumor = EventBuilder::new(Kind::PrivateDirectMessage, fly_text.clone())

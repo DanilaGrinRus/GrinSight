@@ -43,6 +43,10 @@ pub(crate) fn read_whole(path: &Path, limit: usize) -> io::Result<Option<Vec<u8>
 /// Write `bytes` aside, sync them, and publish them as `name` in `root`.
 /// Without `replace` a name that is already taken is an error.
 pub(crate) fn store(root: &Path, name: impl AsRef<Path>, bytes: &[u8], replace: bool) -> io::Result<()> {
+    // The last step renames through the plain interface of Windows, which ends at
+    // 260 characters. The resolved form of the folder has no such limit.
+    #[cfg(windows)]
+    let root = &fs::canonicalize(root)?;
     let mut tmp = tempfile::NamedTempFile::new_in(root)?;
     tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
@@ -52,4 +56,24 @@ pub(crate) fn store(root: &Path, name: impl AsRef<Path>, bytes: &[u8], replace: 
         tmp.persist_noclobber(root.join(name))?;
     }
     fly_chain_headers::chain::sync_directory(root)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_file_is_published_in_a_folder_of_any_depth() -> std::io::Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut deep = home.path().canonicalize()?;
+        while deep.as_os_str().len() < 300 { deep.push("a-folder-with-a-rather-long-name"); }
+        std::fs::create_dir_all(&deep)?;
+        // as a program is given it, without the prefix of the resolved form
+        let plain = std::path::PathBuf::from(deep.to_string_lossy().trim_start_matches(r"\\?\"));
+        let name = format!("{}.gszkr", "a".repeat(64));
+        super::store(&plain, &name, b"point", false)?;
+        assert_eq!(std::fs::read(deep.join(&name))?, b"point");
+        assert!(super::store(&plain, &name, b"other", false).is_err());
+        super::store(&plain, &name, b"newer", true)?;
+        assert_eq!(std::fs::read(deep.join(&name))?, b"newer");
+        Ok(())
+    }
 }

@@ -21,7 +21,6 @@ fn config() -> Config {
         data_dir: "/var/lib/fly/chain".into(),
         peers: vec!["203.0.113.5:13414".into(), "node.example:3413".into()],
         start_timeout_secs: 2,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(),
         sync_over_tor: false,
@@ -43,7 +42,6 @@ fn block(height: u64, fill: u8, outputs: usize) -> BlockFacts {
             .collect(),
         inputs: vec![[8; 33], [9; 33]],
         kernels: vec![[7; 33]],
-        v_delta: vec![1, 2, 3],
     }
 }
 fn full_status() -> Status {
@@ -68,8 +66,6 @@ struct Script {
     problems: Vec<Option<String>>,
     old: Vec<Result<OldOutputs, Unknown>>,
     points: Vec<Result<Vec<u8>, String>>,
-    /// What the layer says to each turn of the Tor switch.
-    switches: Vec<bool>,
 }
 fn old(outputs: usize, next: Option<u64>, pieces: u64) -> OldOutputs {
     OldOutputs {
@@ -110,15 +106,6 @@ impl ChainFeed for Script {
     fn post(&mut self, tx: &[u8]) -> Posted {
         let Some(first) = tx.first() else { return Posted::Unknown };
         self.record(format!("post {} {first}", tx.len()));
-        self.posts.remove(0)
-    }
-    fn set_tor(&mut self, off: bool) -> bool {
-        self.record(format!("tor {}", if off { "off" } else { "on" }));
-        self.switches.remove(0)
-    }
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        let Some(first) = tx.first() else { return Posted::Unknown };
-        self.record(format!("post-direct {} {first}", tx.len()));
         self.posts.remove(0)
     }
     fn problem(&mut self) -> Option<String> {
@@ -176,12 +163,12 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
                     Ok(Step::Rollback { to: 99 }),
                     Err(Unknown),
                     Ok(Step::Reanchor(tip(5, 5))),
+                    Ok(Step::ReanchorForked(tip(5, 6))),
                 ],
                 posts: vec![Posted::Accepted, Posted::Rejected, Posted::Unknown],
                 problems: vec![Some(format!("peer said: no\n\u{1b}[31mway\u{7} \u{e9}{}", "x".repeat(500))), Some(String::new()), None],
                 old: Vec::new(),
                 points: Vec::new(),
-                switches: Vec::new(),
             })
         })
     });
@@ -199,6 +186,7 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
     assert_eq!(c.next(Some(tip(99, 9))), Err(Unknown));
     assert!(c.alive(), "\"unknown\" is an answer, not a failure of the pipe");
     assert_eq!(c.next(Some(tip(99, 9))), Ok(Step::Reanchor(tip(5, 5))));
+    assert_eq!(c.next(Some(tip(99, 9))), Ok(Step::ReanchorForked(tip(5, 6))));
 
     let tx = vec![0x42; 70_000];
     assert_eq!(c.post(&tx), Posted::Accepted);
@@ -219,7 +207,7 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
     let asked = asked.lock().checked()?;
     assert_eq!(
         asked.iter().filter(|a| a.starts_with("next")).cloned().collect::<Vec<_>>(),
-        ["next None", "next Some((100, 1))", "next Some((101, 3))", "next Some((101, 3))", "next Some((99, 9))", "next Some((99, 9))"]
+        ["next None", "next Some((100, 1))", "next Some((101, 3))", "next Some((101, 3))", "next Some((99, 9))", "next Some((99, 9))", "next Some((99, 9))"]
     );
     assert_eq!(asked.iter().filter(|a| a.starts_with("post")).count(), 3, "refused locally, never sent");
     Ok(())
@@ -352,10 +340,10 @@ fn the_wire_form_is_exact_and_bounded() -> TestResult {
     let mut other = c.encode().checked()?;
     *other.first_mut().checked()? = VERSION + 1;
     assert_eq!(Config::decode(&other), None);
-    // the user's agreement to the direct way is its last byte: yes, no, or nothing
-    let agreed = Config { direct_post: true, ..c.clone() };
-    let bytes = agreed.encode().checked()?;
-    assert_eq!(Config::decode(&bytes), Some(agreed));
+    // syncing through Tor too is its last byte: yes, no, or nothing
+    let synced = Config { sync_over_tor: true, ..c.clone() };
+    let bytes = synced.encode().checked()?;
+    assert_eq!(Config::decode(&bytes), Some(synced));
     assert_eq!((bytes.last(), c.encode().checked()?.last()), (Some(&1), Some(&0)));
     let mut odd = bytes.clone();
     *odd.last_mut().checked()? = 2;
@@ -364,20 +352,11 @@ fn the_wire_form_is_exact_and_bounded() -> TestResult {
     let mut longer = bytes.clone();
     longer.push(0);
     assert_eq!(Config::decode(&longer), None);
-    // syncing through Tor too is the byte before it: yes or no, nothing else
-    let synced = Config { sync_over_tor: true, ..c.clone() };
-    let bytes = synced.encode().checked()?;
-    assert_eq!(Config::decode(&bytes), Some(synced));
-    let at = bytes.len() - 2;
-    assert_eq!((*bytes.get(at).checked()?, *c.encode().checked()?.get(at).checked()?), (1, 0));
-    let mut odd = bytes.clone();
-    *odd.get_mut(at).checked()? = 2;
-    assert_eq!(Config::decode(&odd), None, "sync through Tor: neither yes nor no");
-    // Tor switched off (K189) is the byte before that: yes or no, nothing else
+    // Tor switched off (K189) is the byte before it: yes or no, nothing else
     let off = Config { tor_off: true, ..c.clone() };
     let bytes = off.encode().checked()?;
     assert_eq!(Config::decode(&bytes), Some(off));
-    let at = bytes.len() - 3;
+    let at = bytes.len() - 2;
     assert_eq!((*bytes.get(at).checked()?, *c.encode().checked()?.get(at).checked()?), (1, 0));
     let mut odd = bytes.clone();
     *odd.get_mut(at).checked()? = 2;
@@ -581,119 +560,6 @@ fn old_outputs_cross_and_come_back() -> TestResult {
     drop(c);
     server.join().checked()?.checked()?;
     assert_eq!(*asked.lock().checked()?, ["old 0", "old 7", "old 8", "old 4611", "old 9"]);
-    Ok(())
-}
-
-/// K193: the owner's Tor switch crosses the pipe as it was turned, and
-/// "taken up" comes back only from a layer that said so: a layer without
-/// the switch, silence and an answer to another question are all "no".
-#[test]
-fn the_tor_switch_crosses_as_it_was_turned() -> TestResult {
-    let e = ends()?;
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let asked2 = asked.clone();
-    let (mut sr, mut sw) = (e.server_reads, e.server_writes);
-    let server = std::thread::spawn(move || {
-        serve(&mut sr, &mut sw, move |_c: Config| {
-            Ok(Script {
-                asked: asked2,
-                switches: vec![true, true, false],
-                ..Script::default()
-            })
-        })
-    });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
-    assert!(c.set_tor(true));
-    assert!(c.set_tor(false));
-    assert!(!c.set_tor(true), "the layer did not take it up");
-    assert!(c.alive());
-    drop(c);
-    server.join().checked()?.checked()?;
-    assert_eq!(*asked.lock().checked()?, ["tor off", "tor on", "tor off"]);
-
-    // a layer that has no switch says so
-    struct Plain;
-    impl ChainFeed for Plain {
-        fn status(&mut self) -> Option<Status> {
-            None
-        }
-        fn next(&mut self, _at: Option<Tip>) -> Result<Step, Unknown> {
-            Err(Unknown)
-        }
-        fn post(&mut self, _tx: &[u8]) -> Posted {
-            Posted::Unknown
-        }
-    }
-    assert!(!Plain.set_tor(true));
-    // silence, and an answer to another question
-    let mut c = raw_peer(vec![], true)?;
-    assert!(!c.set_tor(true));
-    let mut c = raw_peer(vec![frame(0x88, &[])?], false)?;
-    assert!(!c.set_tor(true));
-    assert!(!c.alive());
-    // the answer "taken up" carries nothing
-    let mut c = raw_peer(vec![frame(0x8C, &[1])?], false)?;
-    assert!(!c.set_tor(false));
-    assert!(!c.alive());
-    Ok(())
-}
-
-/// K192: the owner's agreement to the direct way for one transaction
-/// crosses the pipe with that transaction and with no other; the answer
-/// comes back as for any transaction; a layer that knows no such
-/// difference posts it as always; silence is "unknown".
-#[test]
-fn the_agreement_to_the_direct_way_crosses_with_its_transaction() -> TestResult {
-    let e = ends()?;
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let asked2 = asked.clone();
-    let (mut sr, mut sw) = (e.server_reads, e.server_writes);
-    let server = std::thread::spawn(move || {
-        serve(&mut sr, &mut sw, move |_c: Config| {
-            Ok(Script {
-                asked: asked2,
-                posts: vec![Posted::Unknown, Posted::Accepted, Posted::Rejected, Posted::Unknown],
-                ..Script::default()
-            })
-        })
-    });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
-    assert_eq!(c.post(&[7, 1]), Posted::Unknown);
-    assert_eq!(c.post_direct(&[7, 1]), Posted::Accepted);
-    assert_eq!(c.post_direct(&[8, 1, 2]), Posted::Rejected);
-    assert_eq!(c.post(&[8, 1, 2]), Posted::Unknown);
-    // nothing is sent for what cannot be a transaction
-    assert_eq!(c.post_direct(&[]), Posted::Unknown);
-    assert!(c.alive());
-    drop(c);
-    server.join().checked()?.checked()?;
-    assert_eq!(*asked.lock().checked()?, ["post 2 7", "post-direct 2 7", "post-direct 3 8", "post 3 8"]);
-
-    // a layer that knows no such difference: the transaction is posted as always
-    struct Plain(Arc<Mutex<Vec<u8>>>);
-    impl ChainFeed for Plain {
-        fn status(&mut self) -> Option<Status> {
-            None
-        }
-        fn next(&mut self, _at: Option<Tip>) -> Result<Step, Unknown> {
-            Err(Unknown)
-        }
-        fn post(&mut self, tx: &[u8]) -> Posted {
-            let log = self.0.lock();
-            assert!(log.is_ok(), "fixture direct-post log poisoned");
-            if let Ok(mut log) = log { log.extend_from_slice(tx); }
-            Posted::Accepted
-        }
-    }
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    assert_eq!(Plain(seen.clone()).post_direct(&[5, 6]), Posted::Accepted);
-    assert_eq!(*seen.lock().checked()?, [5, 6]);
-    // silence, and an answer to another question
-    let mut c = raw_peer(vec![], true)?;
-    assert_eq!(c.post_direct(&[1]), Posted::Unknown);
-    let mut c = raw_peer(vec![frame(0x88, &[])?], false)?;
-    assert_eq!(c.post_direct(&[1]), Posted::Unknown);
-    assert!(!c.alive());
     Ok(())
 }
 
@@ -1031,7 +897,6 @@ fn the_server_stops_on_requests_it_does_not_understand() -> TestResult {
         ("a position with a tail", frame(0x02, &[0, 1])?),
         ("no position at all", frame(0x02, &[])?),
         ("an empty transaction", frame(0x03, &[])?),
-        ("an empty transaction with the agreement", frame(0x08, &[])?),
         ("a piece without a number", frame(0x05, &[])?),
         ("a piece number cut short", frame(0x05, &[1; 7])?),
         ("a piece number with a tail", frame(0x05, &[0; 9])?),

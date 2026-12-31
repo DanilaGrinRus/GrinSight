@@ -7,7 +7,9 @@ use fly_paycore_bridge::{Proof, Proofs, Proven};
 
 const MAX_PROVED: usize = 512;
 /// A person who cannot be taken now is tried again, but not every second.
-const TRY_AGAIN: Duration = Duration::from_secs(30);
+pub(super) const TRY_AGAIN: Duration = Duration::from_secs(30);
+/// After a refusal: right after a start the time may not be confirmed yet.
+const TRY_SOON: Duration = Duration::from_secs(5);
 /// How many are told of the address in one step.
 const TELL_AT_ONCE: usize = 8;
 
@@ -232,7 +234,7 @@ impl Service {
         if self.failed.is_some() || self.saved.is_none() || self.note_mismatches(bridge, now).is_err() {
             return;
         }
-        if self.unwelcome.is_some_and(|at| at.elapsed() < TRY_AGAIN) { return; }
+        if self.unwelcome.is_some_and(|at| self.clock.since(at) < TRY_AGAIN) { return; }
         let Some(state) = &self.saved else { return };
         // A contact the owner has removed is not proved when it comes back.
         // Neither is one on hold whose code was revoked with the question about it.
@@ -255,7 +257,7 @@ impl Service {
             // One who cannot be taken does not keep the others waiting.
             if let Err(error) = self.take(bridge, access, item, now) {
                 if friend && error.reason == NOT_ONLY_THE_ADDRESS && self.leave_to_the_owner(&handle).is_ok() { continue; }
-                self.unwelcome = Some(Instant::now());
+                self.unwelcome = Some(self.clock.now());
             }
         }
         let _ = self.apply(bridge);
@@ -275,12 +277,12 @@ impl Service {
         let Some(state) = &self.saved else { return };
         if (!state.address_due && state.address_for.is_empty()) || self.failed.is_some()
             || bridge.core().may_receive().is_err() || !access.open()
-            || self.address_tried.is_some_and(|at| at.elapsed() < TRY_AGAIN)
+            || self.address_tried.is_some_and(|(at, told)| self.clock.since(at) < if told { TRY_AGAIN } else { TRY_SOON })
         {
             return;
         }
-        self.address_tried = Some(Instant::now());
-        let _ = self.tell(bridge, access, now);
+        let told = self.tell(bridge, access, now).is_ok();
+        self.address_tried = Some((self.clock.now(), told));
     }
 
     fn tell(&mut self, bridge: &mut HostBridge, access: &Access, now: u64) -> Result<(), HostFail> {

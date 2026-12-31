@@ -106,7 +106,6 @@ fn facts(block: &Block, before: &BlockHeader) -> Option<BlockFacts> {
         outputs,
         inputs: inputs.iter().map(|input| input.commitment().0).collect(),
         kernels: block.kernels().iter().map(|kernel| kernel.excess.0).collect(),
-        v_delta: Vec::new(),
     };
     facts.within_limits().then_some(facts)
 }
@@ -163,10 +162,6 @@ impl Follow {
     }
 
     pub(crate) fn generation(&self) -> u64 { self.generation }
-
-    pub(crate) fn native_block(&mut self, height: u64) -> std::io::Result<Option<Block>> {
-        self.blocks.read(height)
-    }
 
     pub(crate) fn durable(&self) -> bool { self.blocks.durable() && !self.file_trouble() }
 
@@ -458,10 +453,11 @@ impl Follow {
         };
         let ours = self.header().height;
         if at.height < anchor.height {
-            return Ok(if chain.hash_at(at.height) == Some(at.hash) {
-                Step::ReanchorExtending(anchor)
-            } else {
-                Step::Reanchor(anchor)
+            return Ok(match chain.hash_at(at.height) {
+                Some(hash) if hash == at.hash => Step::ReanchorExtending(anchor),
+                Some(_) => Step::ReanchorForked(anchor),
+                // the chain begins above it, as it does in a newer program
+                None => Step::Reanchor(anchor),
             });
         }
         if at.height > ours {
@@ -473,7 +469,7 @@ impl Follow {
                         CursorRecovery::Shared { ancestor, .. } if ancestor.height >= anchor.height => {
                             Step::Rollback { to: ancestor.height }
                         }
-                        _ => Step::Reanchor(anchor),
+                        _ => Step::ReanchorForked(anchor),
                     });
                 }
             }
@@ -492,7 +488,7 @@ impl Follow {
         if compacted.as_ref().map(hash_bytes).or_else(|| chain.hash_at(at.height)) != Some(at.hash) {
             return Ok(match at.height.checked_sub(1) {
                 Some(to) if at.height > anchor.height => Step::Rollback { to },
-                _ => Step::Reanchor(anchor),
+                _ => Step::ReanchorForked(anchor),
             });
         }
         if at.height == ours {
@@ -708,7 +704,7 @@ mod tests {
         assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, current)), Err(Unknown));
         assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(current, displaced)), Err(Unknown));
         assert_eq!(follow.step_with_recovery(Some(wallet), &chain, false, archive(wallet, displaced)), Err(Unknown));
-        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, displaced)), Ok(Step::Reanchor(current)));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, displaced)), Ok(Step::ReanchorForked(current)));
         Ok(())
     }
 

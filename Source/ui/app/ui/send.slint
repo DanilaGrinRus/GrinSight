@@ -140,16 +140,9 @@ export component SendSheet inherits Sheet {
     // The person and the way are known: on to the amount.
     function take(i: int, tor: bool) {
         root.opening-key = tor ? ContactRoutes.rows[i].key : "";
-        root.advance = root.to != i;
+        root.text-for = "";
         root.choose-contact(i);
         root.over-tor = tor;
-        if !root.advance { root.go-on(); }
-    }
-    private property <bool> advance;
-    // the text was chosen by its own line: the change of the way does not lead back to the first step
-    private property <bool> as-text;
-    function go-on() {
-        if root.stepped && root.selected-delivery && !root.check-code-mismatch { root.step = 2; }
     }
     in-out property <string> picker-query;
     callback close-picker();
@@ -166,6 +159,10 @@ export component SendSheet inherits Sheet {
     private property <string> saved-address: ContactRoutes.address(root.to);
     private property <bool> over-tor: false;
     private property <string> opening-key;
+    // "Manual text" was chosen for this person: the wallet delivers nothing itself
+    private property <string> text-for;
+    private property <bool> by-text: root.contact-chosen && root.text-for != "" && root.to < ContactRoutes.rows.length
+        && ContactRoutes.rows[root.to].key == root.text-for;
     init => {
         if Pasted.address != "" {
             root.address = Pasted.address;
@@ -173,13 +170,14 @@ export component SendSheet inherits Sheet {
         }
         root.opening-key = ContactRoutes.pending-tor;
         ContactRoutes.pending-tor = "";
+        root.text-for = ContactRoutes.pending-text;
+        ContactRoutes.pending-text = "";
         if root.opening-key != "" && !root.retrying && root.to >= 0 && root.to < ContactRoutes.rows.length
             && ContactRoutes.rows[root.to].key == root.opening-key {
             root.over-tor = true;
         }
-        if root.to >= 0 { root.go-on(); }
     }
-    private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
+    private property <string> contact-channel: root.by-hand || root.by-text ? @tr("By hand") : root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
     private property <bool> nostr-direct: root.contact-chosen && !root.over-tor && !root.contact-glaux && Lamps.nostr-payment-route == "direct";
     // Who learns this device's IP address from this payment, in one line; empty when nobody does
     private property <string> ip-line: root.nostr-direct ? @tr("The relay sees your IP address.")
@@ -192,13 +190,13 @@ export component SendSheet inherits Sheet {
     private property <string> way-line: root.over-tor ? @tr("The recipient's wallet must be open now.")
         : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
         : @tr("The payment waits for the recipient for up to 7 days.");
-    private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
+    private property <bool> by-itself: root.contact-chosen && !root.by-text && PayRoute.chosen(root.to) == ""
         && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
-    private property <string> contact-reason: root.over-tor
+    private property <string> contact-reason: root.by-text ? "" : root.over-tor
         ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
         : root.contact-chosen
         ? PaymentContactRoute.reason(root.to, root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
-    private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
+    private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && !root.by-text && root.contact-reason == "";
     private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     changed to => {
         if root.opening-key == "" || root.to < 0 || root.to >= ContactRoutes.rows.length
@@ -208,8 +206,6 @@ export component SendSheet inherits Sheet {
         }
         root.sign-automatically = Settings.auto-finalize-contacts;
         if root.stepped { root.step = 1; }
-        if root.advance { root.advance = false; root.go-on(); }
-        if root.as-text { root.as-text = false; root.step = 2; }
         if root.to >= 0 { root.whom-line = ""; }
     }
     in property <bool> retrying;
@@ -271,10 +267,11 @@ export component SendSheet inherits Sheet {
     callback pick(int);
     callback unpick();
     property <bool> choosing: false;
+    // 1: whom, how much and the fee on one page; 2: the check before a delivery.
     // Retries keep the original single-page form.
     private property <bool> stepped: !root.retrying;
     in-out property <int> step: 1;
-    // The first step asks whom, in one field; the ways of delivery
+    // The page asks whom, in one field; the ways of delivery
     // are chosen by the wallet and shown, and the three of them by name are
     // behind "Another way of delivery"
     private property <string> whom-line;
@@ -298,14 +295,20 @@ export component SendSheet inherits Sheet {
         }
     }
     private property <bool> on1: !root.stepped || root.step == 1;
-    private property <bool> on2: !root.stepped || root.step == 2;
-    // nobody is named yet: the way without a name stands in sight as a line of its own
+    // the open list of contacts takes the place of the sum
+    private property <bool> on2: root.on1 && !root.listing;
+    // nobody is named yet: a payment text can be made all the same
     private property <bool> nobody: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line == "";
-    private property <bool> whom-ready: !root.nobody && ((root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || (root.to == -1 && !root.unread));
+    private property <bool> whom-ready: !root.nobody && ((root.selected-delivery) || (root.to == -2 && root.address != ""));
+    // a text by hand has nobody to be sent to by the wallet
+    private property <bool> can-deliver: !root.by-hand && !root.by-text && (root.to != -1 || root.nobody);
+    private property <bool> buttons-beside: root.can-deliver && root.width >= 420px;
+    // The same payment as a text to pass on: with a name, an address or neither
+    private property <bool> can-copy: !root.busy && !root.picker-open && root.quote-ready && root.memo-good && !root.unread && !root.retrying;
     // the one field holds a text that is neither a contact nor a whole address:
     // it must not turn into a payment by hand without a word
     private property <bool> unread: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line != "";
-    private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack") + (root.address != "" ? " · " + root.address : "");
+    private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.address;
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
     title-icon: Icons.outgoing-payment;
@@ -316,19 +319,6 @@ export component SendSheet inherits Sheet {
     // In the steps, «Contact» is a tab: while its list is open, the
     // address of the other two tabs is not shown under it
     private property <bool> listing: root.stepped && root.picker-open && !root.by-hand;
-    if root.stepped: HorizontalLayout {
-        spacing: 8px;
-        for name[i] in [@tr("Whom"), @tr("How much"), @tr("Check")]: VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 6px;
-            Rectangle {
-                height: 3px;
-                border-radius: 2px;
-                background: i + 1 < root.step ? Theme.muted : i + 1 == root.step ? Theme.accent : Theme.line;
-            }
-            Text { text: "\{i + 1} · \{name}"; color: i + 1 == root.step ? Theme.accent : Theme.muted; font-size: 12px; font-weight: i + 1 == root.step ? 700 : 500; wrap: word-wrap; }
-        }
-    }
     if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && root.address == "": VerticalLayout {
         spacing: 6px;
         HorizontalLayout {
@@ -389,19 +379,6 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if root.on1 && root.nobody && !root.picker-open: slatepack-way := Btn {
-        kind: outline;
-        text: @tr("Without an address: a Slatepack text");
-        leading-icon: Icons.file-text;
-        link-arrow: true;
-        wrap-label: true;
-        enabled: !root.busy;
-        clicked => { root.as-text = root.to != -1; root.to = -1; root.step = 2; }
-    }
-    if root.on1 && root.nobody && !root.picker-open: Muted {
-        text: @tr("You pass the text on yourself, in any chat, and paste the reply here.");
-        font-size: 12px;
-    }
     if root.on1 && !root.retrying && (root.ways-open || !root.one-field): route-bar := Segmented {
         route-contact := Segment {
             row: 0;
@@ -429,7 +406,7 @@ export component SendSheet inherits Sheet {
             clicked => { root.close-picker(); root.to = -1; }
         }
     }
-    if (root.on1 || root.on2) && (root.contact-chosen && !root.by-hand): chosen-contact := Rectangle {
+    if root.on1 && root.contact-chosen: chosen-contact := Rectangle {
         accessible-role: groupbox;
         accessible-label: @tr("To a contact: {} · {}", root.contacts[root.to], root.contact-channel);
         border-width: 1px;
@@ -453,9 +430,9 @@ export component SendSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: root.contacts[root.to]; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                Muted { text: root.contact-channel + (root.by-itself ? " · " + @tr("Auto") : ""); font-size: 12px; }
+                Muted { text: root.contact-channel + (root.by-itself && !root.by-hand ? " · " + @tr("Auto") : ""); font-size: 12px; }
             }
-            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.step = 1; root.pick-contact(); } } }
+            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { if root.by-hand { root.to = -1; } else { root.pick-contact(); } } } }
         }
     }
     if root.on1: VerticalLayout {
@@ -463,7 +440,7 @@ export component SendSheet inherits Sheet {
         // Why "To a contact" is unavailable, and the way back, right under it.
         if root.by-hand && !root.busy && !root.retrying: VerticalLayout {
             spacing: 2px;
-            Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; }
+            Muted { text: @tr("Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."); font-size: 12px; }
             HorizontalLayout {
                 alignment: start;
                 Btn { size: S; kind: text; link-arrow: false; text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
@@ -478,13 +455,14 @@ export component SendSheet inherits Sheet {
                 address-up: root.address-up;
                 manual => {
                     if root.valid-method && !root.busy && !root.retrying {
-                        root.close-picker();
                         // an address typed before belongs to somebody else
                         root.address = "";
                         root.whom-line = "";
-                        root.as-text = root.to != -1;
-                        root.to = -1;
-                        root.step = 2;
+                        root.over-tor = false;
+                        // the person stays named: the text is made for them
+                        root.text-for = root.method-key;
+                        root.choose-contact(root.method-index);
+                        root.close-picker();
                     }
                 }
                 choose(key, tor) => {
@@ -513,19 +491,19 @@ export component SendSheet inherits Sheet {
         if root.contact-chosen && !root.by-hand && !root.retrying && !root.picker-open
             && (root.ways-open || !root.one-field) && (root.other-key >= 0 || root.saved-address != ""): Segmented {
             if !root.contact-glaux || root.other-key >= 0: channel-nostr := Segment {
-                row: 0; col: 0; text: "Nostr"; selected: !root.contact-glaux && !root.over-tor;
+                row: 0; col: 0; text: "Nostr"; selected: !root.contact-glaux && !root.over-tor && !root.by-text;
                 enabled: !root.busy;
-                clicked => { root.over-tor = false; if root.contact-glaux { root.choose-contact(root.other-key); } }
+                clicked => { root.text-for = ""; root.over-tor = false; if root.contact-glaux { root.choose-contact(root.other-key); } }
             }
             if root.contact-glaux || root.other-key >= 0: channel-glaux := Segment {
-                row: 0; col: 1; text: "GlauxMail"; selected: root.contact-glaux && !root.over-tor;
+                row: 0; col: 1; text: "GlauxMail"; selected: root.contact-glaux && !root.over-tor && !root.by-text;
                 enabled: !root.busy;
-                clicked => { root.over-tor = false; if !root.contact-glaux { root.choose-contact(root.other-key); } }
+                clicked => { root.text-for = ""; root.over-tor = false; if !root.contact-glaux { root.choose-contact(root.other-key); } }
             }
             if root.saved-address != "": channel-tor := Segment {
                 row: 0; col: 2; text: "Tor"; selected: root.over-tor;
                 enabled: !root.busy && root.tor-address;
-                clicked => { root.over-tor = true; }
+                clicked => { root.text-for = ""; root.over-tor = true; }
             }
         }
         if root.over-tor && !root.picker-open: Muted { text: root.saved-address; wrap: char-wrap; }
@@ -549,12 +527,12 @@ export component SendSheet inherits Sheet {
         }
     }
     // why the button is grey, said on the step where it stands
-    if root.stepped && root.step > 1 && root.contact-chosen && !root.by-hand && (root.contact-reason != "" || root.contact-waiting): later-wait := Muted {
+    if root.stepped && root.step == 2 && root.contact-chosen && !root.by-hand && (root.contact-reason != "" || root.contact-waiting): later-wait := Muted {
         text: root.contact-reason != "" ? Theme.caution + root.contact-reason : @tr("Message delivery is starting");
         color: root.contact-reason != "" ? Theme.warn : Theme.muted;
         wrap: word-wrap;
     }
-    if (root.on1 || root.on2 || (root.stepped && root.step == 3)) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
+    if root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
         spacing: 4px;
         way-note := Muted {
             text: root.way-line + (root.ip-line != "" ? " " + root.ip-line : "");
@@ -571,9 +549,8 @@ export component SendSheet inherits Sheet {
         }
     }
     // how it goes, said in a line while the ways are folded
-    if !root.nobody && (root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing): Muted {
-        text: root.to == -2 ? @tr("How it goes: to the address, over Tor. The wallet there must be open.")
-            : @tr("How it goes: by hand. You pass the payment text to the recipient yourself.");
+    if root.to == -2 && root.address != "" && (root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing): Muted {
+        text: @tr("How it goes: to the address, over Tor. The wallet there must be open.");
         wrap: word-wrap;
     }
     if root.on1 && (root.to == -2) && !root.listing && !(root.one-field && !root.ways-open && root.address == ""): Field {
@@ -775,7 +752,6 @@ export component SendSheet inherits Sheet {
             Text { text: Theme.caution + @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         }
     }
-    @children
     if root.on2 && (root.choosing): VerticalLayout {
         spacing: 4px;
         for o[i] in root.outs: Rectangle {
@@ -816,7 +792,7 @@ export component SendSheet inherits Sheet {
         }
     }
     // The check before Send: whom, how much, what it costs, how
-    if root.stepped && root.step == 3: Rectangle {
+    if root.stepped && root.step == 2: Rectangle {
         border-radius: Theme.corner(18px);
         border-width: 1px;
         border-color: Theme.frame;
@@ -836,8 +812,7 @@ export component SendSheet inherits Sheet {
                     min-width: 0px;
                     Text { text: root.whom; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; }
                     Muted {
-                        text: root.contact-chosen ? root.contact-channel
-                            : root.to == -2 ? @tr("over Tor, straight to that wallet") : @tr("you pass the text on yourself");
+                        text: root.contact-chosen ? root.contact-channel : @tr("over Tor, straight to that wallet");
                         font-size: 12px;
                     }
                 }
@@ -870,10 +845,10 @@ export component SendSheet inherits Sheet {
                 if root.over-tor: Muted { text: root.saved-address; wrap: char-wrap; }
                 if root.selected-delivery: HorizontalLayout { Muted { text: @tr("The reply"); font-size: 13px; horizontal-stretch: 1; } Text { text: !root.over-tor && root.sign-automatically ? @tr("confirmed automatically") : @tr("you confirm it yourself"); color: Theme.text; font-size: 13px; } }
             }
-            HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("Change the options"); enabled: !root.busy; clicked => { root.step = 2; } } }
+            HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("Change the options"); enabled: !root.busy; clicked => { root.step = 1; } } }
         }
     }
-    if root.stepped && root.step == 3: Rectangle {
+    if root.stepped && root.step == 2: Rectangle {
         border-radius: Theme.corner(12px);
         background: Theme.warn.mix(Theme.card, 0.10);
         HorizontalLayout {
@@ -896,15 +871,42 @@ export component SendSheet inherits Sheet {
         accessible-role: text;
         accessible-label: self.text;
     }
-    // The way through the steps
-    if root.stepped && root.step == 1: send-next := Btn {
-        kind: primary;
-        size: L;
-        text: @tr("Next");
-        enabled: root.whom-ready && !root.busy && !root.picker-open;
-        clicked => { root.step = 2; }
+    // Send leads to the check; the text is made and copied at once
+    if root.stepped && root.on2: GridLayout {
+        spacing: 10px;
+        if root.can-deliver: send-check := Btn {
+            row: 0; col: 0;
+            kind: primary;
+            size: L;
+            min-width: 0px;
+            horizontal-stretch: 1;
+            text: @tr("Send");
+            enabled: root.can-prepare && root.whom-ready;
+            clicked => { if root.can-prepare && root.whom-ready { root.step = 2; } }
+        }
+        copy-slatepack := Btn {
+            row: root.buttons-beside || !root.can-deliver ? 0 : 1; col: root.buttons-beside ? 1 : 0;
+            kind: root.can-deliver ? BtnKind.outline : BtnKind.primary;
+            size: L;
+            min-width: 0px;
+            horizontal-stretch: 1;
+            wrap-label: true;
+            leading-icon: Icons.file-text;
+            busy: root.busy;
+            busy-text: @tr("Preparing…");
+            text: @tr("Copy the Slatepack");
+            enabled: root.can-copy;
+            clicked => { if root.can-copy {
+                root.prepare(root.amount, -1, root.contact-chosen ? root.saved-address : root.address, false);
+            } }
+        }
     }
-    if root.stepped && root.step == 1 && root.one-field: HorizontalLayout {
+    if root.stepped && root.on2: Muted {
+        text: @tr("A Slatepack is a text: pass it on in any chat, then paste the reply.");
+        font-size: 12px;
+        horizontal-alignment: center;
+    }
+    if root.stepped && root.on1 && root.one-field: HorizontalLayout {
         alignment: center;
         ways-link := Btn {
             size: S; kind: BtnKind.text; link-arrow: !root.ways-open;
@@ -913,30 +915,17 @@ export component SendSheet inherits Sheet {
             clicked => { root.ways-open = !root.ways-open; }
         }
     }
-    if root.stepped && root.step == 2: HorizontalLayout {
-        spacing: 10px;
-        send-back := Btn { size: L; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 1; } }
-        send-check := Btn {
-            kind: primary;
-            size: L;
-            horizontal-stretch: 1;
-            text: @tr("Next: check");
-            enabled: root.can-prepare;
-            clicked => { if root.can-prepare { root.step = 3; } }
-        }
-    }
-    // On the last step Back and Send side by side, as on the step before
-    if !root.stepped || root.step == 3: HorizontalLayout {
+    // On the check Back and Send side by side
+    if !root.stepped || root.step == 2: HorizontalLayout {
       spacing: 10px;
-      if root.stepped: edit-amount := Btn { size: L; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 2; } }
+      if root.stepped: edit-amount := Btn { size: L; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 1; } }
       prepare-payment := Btn {
         kind: primary;
         size: L;
         horizontal-stretch: 1;
         busy: root.busy;
         busy-text: @tr("Preparing…");
-        text: root.to == -1 ? @tr("Make the Slatepack text")
-            : root.quote-ready && root.amount != "" ? @tr("Send {} GRIN", root.quote-adjusted != "" ? root.quote-adjusted : root.amount) : @tr("Send");
+        text: root.quote-ready && root.amount != "" ? @tr("Send {} GRIN", root.quote-adjusted != "" ? root.quote-adjusted : root.amount) : @tr("Send");
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
         clicked => { if (root.can-prepare) {
@@ -946,4 +935,5 @@ export component SendSheet inherits Sheet {
       }
     }
     if !root.stepped && root.amount != "": Muted { text: @tr("Do not close or lock the wallet until this payment is confirmed by you or by the wallet."); font-size: 11px; horizontal-alignment: center; }
+    @children
 }

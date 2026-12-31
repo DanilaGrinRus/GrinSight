@@ -1,64 +1,21 @@
-//! A waypoint pins a previously checked block without replacing the recipient's start.
-use super::export::{self, CheckpointInfo, CheckpointKind, VerifiedPair, POINT, PROOF};
+//! A waypoint in a wallet's folder pins a checked block the chain has to pass.
+//! None is made or installed now; one that is already there is followed, or archived.
+use super::export::{self, CheckpointKind, VerifiedPair, POINT, PROOF};
 use super::{compact, invalid};
 use fly_chain_headers::{chain::sync_directory, checkpoint, write_header, Net};
 use fly_paycore_chain_port::Tip;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::Path;
 
 use fly_paycore_chain_port::bootstrap::WAYPOINT_DIRECTORY as WAYPOINT;
 const PREVIOUS: &str = "waypoint-v1.previous";
 const BAD: &str = "waypoint-v1.bad";
 
-#[derive(Debug)]
-struct DifferentStart;
-impl std::fmt::Display for DifferentStart {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("checkpoint was made from a different starting point")
-    }
-}
-impl std::error::Error for DifferentStart {}
-fn foreign() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, DifferentStart)
-}
-
-/// The program can distinguish a valid file for another start from a damaged proof.
-pub fn checkpoint_from_other_start(error: &io::Error) -> bool {
-    error.get_ref().is_some_and(|cause| cause.is::<DifferentStart>())
-}
-
-/// Read the built-in start for the detached comparison tool.
-fn recipient_start(net: Net, root: &Path) -> io::Result<Vec<u8>> {
-    if fly_paycore_chain_port::bootstrap::selected(root, net.tag())? || super::has_autonomous_state(root)? {
-        return Err(foreign());
-    }
-    if compact::exists(&root.join(super::owned::OWNED))? {
-        return Err(foreign());
-    }
-    if cfg!(feature = "test-net") && net == Net::Automated {
-        return export::read_limited(&root.join(crate::TEST_START_FILE), checkpoint::MAX_RECORD_LEN);
-    }
-    fly_chain_headers::baked_point(net).map(|baked| baked.record.to_vec()).ok_or_else(foreign)
-}
-
-fn require_base(net: Net, pair: &VerifiedPair, record: &[u8]) -> io::Result<()> {
+/// Whether the pair was made from the start in `record`.
+fn same_start(net: Net, pair: &VerifiedPair, record: &[u8]) -> io::Result<bool> {
     let start = checkpoint::check(record, net).map_err(|_| invalid("invalid recipient start"))?;
-    require_header(pair, &start)
-}
-
-pub(super) fn require_header(pair: &VerifiedPair, start: &checkpoint::Start) -> io::Result<()> {
-    if write_header(&start.anchor).as_ref() != Some(&pair.base_header) {
-        return Err(foreign());
-    }
-    Ok(())
-}
-
-pub(super) fn check_recipient(net: Net, root: &Path, pair: &VerifiedPair) -> io::Result<()> {
-    if pair.info.kind == CheckpointKind::Extended {
-        require_base(net, pair, &recipient_start(net, root)?)?;
-    }
-    Ok(())
+    Ok(write_header(&start.anchor).as_ref() == Some(&pair.base_header))
 }
 
 fn read(net: Net, dir: &Path) -> io::Result<VerifiedPair> {
@@ -70,29 +27,6 @@ fn read(net: Net, dir: &Path) -> io::Result<VerifiedPair> {
         return Err(invalid("expected a verified extension"));
     }
     Ok(pair)
-}
-
-pub(super) fn install_locked(net: Net, root: &Path, pair: &VerifiedPair) -> io::Result<CheckpointInfo> {
-    if pair.info.kind != CheckpointKind::Extended {
-        return Err(invalid("expected a waypoint"));
-    }
-    let target = root.join(WAYPOINT);
-    if compact::exists(&target)? {
-        if read(net, &target)?.info == pair.info {
-            return Ok(pair.info);
-        }
-        return Err(invalid("remove the installed waypoint before choosing another"));
-    }
-    let stage = tempfile::Builder::new().prefix(".waypoint-").tempdir_in(root)?;
-    for (name, bytes) in [(POINT, &pair.point), (PROOF, &pair.history)] {
-        let mut file = File::create_new(stage.path().join(name))?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-    }
-    sync_directory(stage.path())?;
-    fs::rename(stage.path(), &target)?;
-    sync_directory(root)?;
-    Ok(pair.info)
 }
 
 fn archive_locked(root: &Path, group: &str) -> io::Result<()> {
@@ -136,14 +70,13 @@ pub(crate) fn startup_waypoint(net: Net, root: &Path, record: &[u8]) -> io::Resu
         return Ok(None);
     }
     match read(net, &dir) {
-        Ok(pair) => match require_base(net, &pair, record) {
-            Ok(()) => Ok(Some(Tip { height: pair.info.height, hash: pair.info.hash })),
-            Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
-                archive_locked(root, PREVIOUS)?;
-                Ok(None)
-            }
-            Err(e) => Err(e),
-        },
+        Ok(pair) if same_start(net, &pair, record)? => {
+            Ok(Some(Tip { height: pair.info.height, hash: pair.info.hash }))
+        }
+        Ok(_) => {
+            archive_locked(root, PREVIOUS)?;
+            Ok(None)
+        }
         Err(e) if repairable(&e) => {
             if let Ok(bytes) = export::read_limited(&dir.join(POINT), checkpoint::MAX_RECORD_LEN) {
                 if matches!(checkpoint::check(&bytes, net), Err(checkpoint::CheckError::Network)) {
@@ -167,4 +100,61 @@ pub(crate) fn mark_waypoint_matched(net: Net, root: &Path, expected: Tip) -> io:
         return Err(invalid("waypoint changed before recording the match"));
     }
     super::atomic(&directory, "matched", &expected.hash)
+}
+
+#[cfg(all(test, feature = "test-net"))]
+mod tests {
+    use super::*;
+    use crate::bootstrap::checked::{Checked, TestResult};
+    use fly_chain_headers::{chain::HeaderChain, proof, testkit::TestChain};
+    use fly_chain_state::testkit::Source;
+
+    #[test]
+    fn an_installed_waypoint_is_followed_or_archived_at_start() -> TestResult {
+        let net = Net::Automated;
+        let own = tempfile::tempdir().checked()?;
+        let wallet = tempfile::tempdir().checked()?;
+        let root = wallet.path();
+        let headers = Source::thin(50).headers();
+        let all = TestChain::from_headers(headers.clone());
+        let base = all.record(20);
+        let sample =
+            proof::build(&|h| headers.get(usize::try_from(h).ok()?).cloned(), 20, net, proof::POINTS).checked()?;
+        let history = proof::write(&sample, net).checked()?;
+        let (mut chain, _) = HeaderChain::open(own.path(), net, &base).checked()?;
+        chain.offer(all.after(20), u64::MAX).checked()?;
+        let point = chain.record_at(30, 1).checked()?.checked()?;
+        let tip = Tip { height: 30, hash: chain.hash_at(30).checked()? };
+        // The folder as an earlier version left it.
+        let install = || -> TestResult {
+            fs::create_dir(root.join(WAYPOINT)).checked()?;
+            fs::write(root.join(WAYPOINT).join(POINT), &point).checked()?;
+            fs::write(root.join(WAYPOINT).join(PROOF), &history).checked()?;
+            Ok(())
+        };
+        let archived = |group: &str| fs::read_dir(root.join(group)).map_or(0, Iterator::count);
+
+        assert_eq!(startup_waypoint(net, root, &base).checked()?, None);
+        install()?;
+        assert_eq!(startup_waypoint(net, root, &base).checked()?, Some(tip));
+        assert!(mark_waypoint_matched(net, root, Tip { hash: [3; 32], ..tip }).is_err());
+        mark_waypoint_matched(net, root, tip).checked()?;
+        assert_eq!(fs::read(root.join(WAYPOINT).join("matched")).checked()?, tip.hash);
+        archive_waypoint(root).checked()?;
+        assert_eq!(startup_waypoint(net, root, &base).checked()?, None);
+        assert_eq!(archived(PREVIOUS), 1);
+
+        // Another valid start on the very same chain archives it too.
+        install()?;
+        assert_eq!(startup_waypoint(net, root, &all.record(18)).checked()?, None);
+        assert!(!root.join(WAYPOINT).exists());
+        assert_eq!(archived(PREVIOUS), 2);
+
+        install()?;
+        fs::write(root.join(WAYPOINT).join(PROOF), b"broken").checked()?;
+        assert_eq!(startup_waypoint(net, root, &base).checked()?, None);
+        assert!(!root.join(WAYPOINT).exists());
+        assert_eq!((archived(PREVIOUS), archived(BAD)), (2, 1));
+        Ok(())
+    }
 }

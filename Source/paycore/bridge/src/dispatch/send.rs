@@ -32,15 +32,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(super) fn rpc_send_prepare(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let terms = p.send_terms()?;
-        // This includes manual, contact, late and selected-input drafts.
+        // This includes manual, contact and selected-input drafts.
         if !self.ports.chain.draft_allowed() {
             return Err(CoreError::Refused("waiting for verified chain history before reserving inputs").into());
         }
-        let ttl = p.amount_or("ttl_cutoff_height", 0)?;
         let proof_to = p.bytes_opt::<32>("proof_to")?;
-        let replaces = p.bytes_opt::<16>("replaces")?;
-        let late = p.flag("late")?;
-        let not_a_repeat = p.flag("not_a_repeat")?;
         let deliver_to = p.bytes_opt::<32>("deliver_to")?;
         let auto_finalize = p.flag("auto_finalize")?;
         if auto_finalize && deliver_to.is_none() {
@@ -54,9 +50,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         } else {
             None
         };
-        if (terms.chosen.is_some() || priced) && (late || replaces.is_some() || not_a_repeat) {
-            return Err(bad_params("inputs and send quotes are for ordinary payments only"));
-        }
         let intent = if let Some(id) = p.bytes_opt::<16>("intent_id")? {
             if expected.is_none() { return Err(bad_params("intent_id requires quoted terms")); }
             let canonical: BTreeMap<_, _> = p.0.iter().collect();
@@ -68,11 +61,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             Some((id, digest))
         } else { None };
         if let Some(to) = deliver_to {
-            if replaces.is_some() || not_a_repeat {
-                return Err(bad_params(
-                    "deliver_to cannot be combined with replaces or not_a_repeat",
-                ));
-            }
             let slatepack = self.slatepack;
             let addresses = self.delivery_addresses(&to)?;
             if !self.mailboxes.running() { return Err(no_mailbox()); }
@@ -86,14 +74,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 mailbox.seal(&to, &text)
             };
             let prepared = if let Some(expected) = expected {
-                self.core.send_prepare_priced_intent(terms, expected, ttl, proof_to, Some((to, &mut seal)), intent)?
+                self.core.send_prepare_priced_intent(terms, expected, 0, proof_to, Some((to, &mut seal)), intent)?
             } else if let Some((inputs, spend_kept)) = terms.chosen {
-                self.core.send_prepare_chosen(terms.entered, ttl, inputs, spend_kept, proof_to, Some((to, &mut seal)))?
+                self.core.send_prepare_chosen(terms.entered, 0, inputs, spend_kept, proof_to, Some((to, &mut seal)))?
             } else {
-                self.core.send_prepare_delivery(terms.entered, ttl, proof_to, late, to, &mut seal)?
+                self.core.send_prepare_delivery(terms.entered, 0, proof_to, to, &mut seal)?
             };
             if auto_finalize {
-                self.auto_finalize.insert(prepared.op, self.ports.clock.monotonic_now());
+                self.auto_finalize.insert(prepared.op, self.ports.local.now());
             }
             // a new payment to a contact gives it a clean slate
             self.strikes.remove(&to);
@@ -104,34 +92,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }));
         }
         if let Some(expected) = expected {
-            let prepared = self.core.send_prepare_priced_intent(terms, expected, ttl, proof_to, None, intent)?;
+            let prepared = self.core.send_prepare_priced_intent(terms, expected, 0, proof_to, None, intent)?;
             return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
         }
         if let Some((inputs, spend_kept)) = terms.chosen {
-            let prepared = self.core.send_prepare_chosen(terms.entered, ttl, inputs, spend_kept, proof_to, None)?;
+            let prepared = self.core.send_prepare_chosen(terms.entered, 0, inputs, spend_kept, proof_to, None)?;
             return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
         }
-        let amount = terms.entered;
-        let prepared = match (late, proof_to, replaces) {
-            (true, _, None) => self.core.send_prepare_late(amount, ttl, proof_to)?,
-            (true, _, Some(_)) => {
-                return Err(bad_params("late lock cannot replace an operation"))
-            }
-            (false, Some(to), None) => {
-                if not_a_repeat {
-                    return Err(bad_params(
-                        "proof_to cannot be combined with not_a_repeat",
-                    ));
-                }
-                self.core.send_prepare_with_proof(amount, ttl, to)?
-            }
-            (false, Some(_), Some(_)) => {
-                return Err(bad_params("proof_to cannot be combined with replaces"))
-            }
-            (false, None, _) => {
-                self.core
-                    .send_prepare(amount, ttl, replaces, not_a_repeat)?
-            }
+        let prepared = match proof_to {
+            Some(to) => self.core.send_prepare_with_proof(terms.entered, 0, to)?,
+            None => self.core.send_prepare(terms.entered, 0)?,
         };
         Ok(json!({
             "op": hex(&prepared.op),
@@ -261,7 +231,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.core.send_status(&op).is_none() {
             return Err(CoreError::NotFound.into());
         }
-        let (direct, again) = (p.flag("direct")?, p.flag("again")?);
+        let again = p.flag("again")?;
         if self.core.send_stopped(&op) {
             // It may have been paid already: a plain "send" is not enough.
             if !again {
@@ -276,20 +246,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.require_publication_tip()?;
         let fin = self.core.send_result(&op).ok_or(CoreError::NotFound)?;
         // the same stored bytes every time; nothing is signed here.
-        // `direct`: the owner agrees that this one payment may go out
-        // from this computer's address if Tor fails to send it (K192)
-        // K198: the agreement is written with the payment before it
-        // is acted on, and holds for every later sending of it
-        if direct {
-            self.core.send_agree_direct(&op)?;
-        }
-        let outcome = if self.core.send_direct(&op) {
-            self.ports.broadcaster.post_tx_direct(&fin.tx)
-        } else {
-            self.ports.broadcaster.post_tx(&fin.tx)
-        };
+        let outcome = self.ports.broadcaster.post_tx(&fin.tx);
         self.core.send_broadcast_result(&op, outcome)?;
-        self.posted.insert(op, (Instant::now(), outcome));
+        self.posted.insert(op, (self.ports.local.now(), outcome));
         Ok(json!({ "outcome": outcome_name(outcome) }))
     }
 }

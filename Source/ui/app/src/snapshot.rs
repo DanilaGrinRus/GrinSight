@@ -266,7 +266,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.global::<ui::Marketplace>().set_exchange_available(true);
     let shots = [
         (0, false, 0, "phone-wallet"),
-        (2, false, 0, "phone-tab-contacts"),
+        (2, false, 0, "phone-tab-people"),
         (3, false, 0, "phone-tab-more"),
         (0, true, 0, "phone-status"),
         (0, false, 1, "phone-send"),
@@ -274,7 +274,9 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
         (0, false, 16, "phone-settings"),
     ];
     for (tab, status, sheet, what) in shots {
-        app.set_phone_tab(tab);
+        // the bar opens People over the wallet part
+        app.global::<ui::People>().set_open(tab == 2);
+        app.set_phone_tab(if tab == 2 { 0 } else { tab });
         app.set_phone_status(status);
         app.set_sheet(sheet);
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -595,7 +597,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             let feed = market.get_feed();
             market.set_feed(model(Vec::new()));
             market.set_feed_state("unavailable".into());
-            market.set_board_diag(fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &["12"]).into());
+            market.set_board_diag(fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни один релей не ответил, {} с назад"), &["12"]).into());
             // the board goes through Tor, and Tor is not up yet
             let route = market.get_board_route();
             market.set_board_route("offline".into());
@@ -1139,7 +1141,7 @@ fn chat_examples(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, lang
                 payment.who = long.into();
                 app.set_all_ops(model(vec![payment]));
             }
-            app.set_page(5);
+            app.set_sheet(21);
             shot("operations-long-name")?;
         }
     }
@@ -1806,6 +1808,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
@@ -2432,6 +2435,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
@@ -3104,5 +3108,152 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    Ok(())
+}
+
+/// The start page as a person without a wallet sees it.
+#[test]
+#[ignore = "pictures for a look"]
+fn review_start() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::glyphs::wire(&app.global());
+    app.show()?;
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.set_page(0);
+    app.set_live(true);
+    app.set_start_point("Default: the release starting point.".into());
+    app.set_own_nodes("None".into());
+    app.set_has_profile(false);
+    app.set_app_version("GrinSight 0.6.8".into());
+    app.set_tor_way("Tor без мостов".into());
+    let setup = app.global::<ui::Onboarding>();
+    for (phone, lang, tint, look) in [(false, "ru", ui::Tint::Aurora, "aurora"), (false, "en", ui::Tint::Day, "day"), (true, "ru", ui::Tint::Aurora, "phone"), (true, "de", ui::Tint::Forest, "phone-forest")] {
+        set_language(&app, lang);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_tint(tint);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1560, 1290) });
+        for (name, open, plain, testnet) in [("1-start", false, false, false), ("2-more", true, false, false), ("3-no-tor-testnet", true, true, true)] {
+            app.set_options_open(open);
+            app.set_testnet(testnet);
+            setup.invoke_without_tor(plain, false, 1);
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
+        }
+    }
+    crate::live::wire_words_made(&app);
+    app.global::<ui::WordsMade>().set_month("03.2025".into());
+    for (phone, lang, name) in [(false, "ru", "restore"), (true, "ru", "phone-restore")] {
+        set_language(&app, lang);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 2700) } else { PhysicalSize::new(1560, 1800) });
+        app.set_page(3);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    // the address before the words are written down
+    set_language(&app, "ru");
+    app.set_testnet(false);
+    fill_sample(&app);
+    app.set_page(1);
+    app.global::<ui::Settings>().set_side_open(true);
+    app.global::<ui::WordsFirst>().set_due(true);
+    app.global::<Theme>().set_tint(ui::Tint::Aurora);
+    app.global::<Device>().set_phone(false);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+    window.set_size(PhysicalSize::new(1920, 1290));
+    draw(&window, &dir.join("address-before-words.bmp"))?;
+    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-details").next().ok_or("details")?.invoke_accessible_default_action();
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("address-before-words.bmp"))?;
+    // the wallet finds its way to Tor by itself; the choice stands behind "By hand"
+    let check = app.global::<ui::ConnectionCheck>();
+    check.set_managed(true);
+    check.set_available(true);
+    check.set_uses_tor(true);
+    app.global::<ui::WordsFirst>().set_due(false);
+    app.set_tor_program(true);
+    for (name, by_hand) in [("tor-by-itself", false), ("tor-by-hand", true)] {
+        check.set_by_hand(by_hand);
+        app.set_sheet(12);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    app.set_sheet(0);
+    // a new wallet asks about the words
+    let asked = app.global::<ui::WordsFirst>();
+    asked.set_due(true);
+    asked.set_question(true);
+    for (phone, look) in [(false, "words-question"), (true, "phone-words-question")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{look}.bmp")))?;
+    }
+    asked.set_question(false);
+    asked.set_due(false);
+    // a payment as a text: the sum, the fee and both ways on one page
+    app.set_tor_address(true);
+    app.set_send_amount("1.5".into());
+    app.set_send_quote_ready(true);
+    app.set_send_quote_line("Комиссия сети 0.023 GRIN · получатель получит 1.5 · спишется 1.523".into());
+    app.set_contact_names(model(vec!["Аня".into(), "Борис".into()]));
+    app.global::<ui::ContactRoutes>().set_rows(model(vec![
+        ui::ContactEndpoint { key: "a".into(), peer: -1, nostr: true, verified: true, pay_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ui::ContactEndpoint { key: "b".into(), peer: -1, nostr: true, ..Default::default() },
+    ]));
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    app.set_out_title("Передайте получателю".into());
+    app.set_out_note("Текст скопирован. Отправьте его получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ, вставьте ответ ниже.".into());
+    app.set_out_text("BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY. ENDSLATEPACK.".into());
+    app.set_out_wants_reply(true);
+    app.set_out_copied(true);
+    for (phone, look) in [(false, "send"), (true, "phone-send")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        for (name, sheet, to) in [("main", 0, -2), ("nobody", 1, -2), ("contact", 1, 0), ("text", 2, -2)] {
+            app.set_sheet(0);
+            app.set_send_to(to);
+            app.set_sheet(sheet);
+            app.set_send_amount("1.5".into());
+            app.set_send_quote_ready(true);
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
+        }
+        app.set_sheet(0);
+    }
+    // the board before a relay answered: the listings of the last time
+    let market = app.global::<ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("starting".into());
+    market.set_board_route("tor".into());
+    market.set_tor_waiting(true);
+    market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+    app.set_page(1);
+    market.set_modules_open(true);
+    for (phone, look) in [(false, "board-kept"), (true, "phone-board-kept")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1560, 1290) });
+        market.invoke_pick(1);
+        market.set_feed_state("loading".into());
+        market.set_feed_kept("12 мин назад".into());
+        market.set_feed(model(vec![ui::Listing {
+            id: SharedString::from("03".repeat(32)), title: "Лампа".into(), description: "Рабочая лампа с регулируемой стойкой.".into(),
+            category: "sell".into(), price: "0.50".into(), place: "Москва".into(), search: "лампа".into(), ..Default::default()
+        }]));
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{look}.bmp")))?;
+    }
+    app.hide()?;
     Ok(())
 }

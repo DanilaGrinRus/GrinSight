@@ -149,6 +149,9 @@ pub(crate) fn home(args: &Value) -> Answer {
     let place = said.state.as_deref().map(|state| (state, said.wallet, said.selected))
         .filter(|(state, _, _)| *state != "at_tip" || (fresh.is_some() && current))
         .or_else(|| (quiet && !current).then_some(("behind", said.wallet, said.selected)));
+    // a search by the owner's date: what is older was never looked at
+    let search = |key: &str| part("search").and_then(|s| s.get(key)).and_then(Value::as_bool);
+    let from = part("search").and_then(|s| s.get("from_month")).and_then(Value::as_u64).and_then(|month| u32::try_from(month).ok());
     let mark = Mark::of(place, configured || (quiet && status.is_none()), searching, quiet);
     let good = mark.calm() && current;
     memory.synced |= good;
@@ -162,6 +165,7 @@ pub(crate) fn home(args: &Value) -> Answer {
         "network": status.and_then(|s| s.get("network")).and_then(Value::as_str).filter(|n| matches!(*n, "main" | "test")),
         "mark": { "code": mark.code(), "at": at, "tip": tip, "left": left },
         "good": good, "calm": mark.calm() && memory.synced && !searching, "searching": searching,
+        "searched_from": from.map(fly_ui_rules::born::shown), "found_nothing": from.is_some() && search("empty") == Some(true) && !searching,
         "gauge": scale.map(|(from, to, share)| json!({ "from": from, "to": to, "share": share })),
         "balance": money,
         "wait": wait.code(), "soon": coming && wait != SigningWait::Ready && chain::signing_soon(&memory.watch, &said, now),
@@ -240,7 +244,7 @@ pub(crate) fn history(args: &Value) -> Answer {
             "reserved_text": row.reserved.filter(|n| *n > 0).map(amount),
             "block": row.exact_kernel_height(), "by_block": row.kernel_height.filter(|_| row.kernel_height_bound),
             "excess": row.kernel_excess, "direct": row.direct, "cancelled": row.state == "cancelled", "actions": actions,
-            "way": way(steps::outgoing(row, now).filter(|_| !failed && !mine && !catching_up)),
+            "way": way(steps::outgoing(row, now).filter(|_| !failed && !mine && (!catching_up || row.settled))),
         })));
     }
     for row in incoming.iter().filter(|row| !own.contains(&row.slate_id)) {
@@ -268,11 +272,30 @@ pub(crate) fn history(args: &Value) -> Answer {
         let (state, shade) = FoundState::in_history(&row, tip, k_conf, catching_up);
         let (code, n, of) = state.code();
         rows.push((op_time(Some(row.height), None, false), true, Some(row.value), json!({
-            "id": format!("f:{}", row.commit), "kind": "found", "who": if row.coinbase { "reward" } else if row.payout { "payout" } else { "no_record" },
-            "op": null, "slate": "", "contact": null, "name": null, "state": code, "n": n, "of": of, "tone": tone(shade), "back": null, "tor_failed": false,
+            "id": format!("f:{}", row.commit), "kind": "found", "who": if row.coinbase { "reward" } else if row.payout { "payout" } else if row.from.is_some() { "incoming" } else { "no_record" },
+            "op": null, "slate": "", "contact": row.from, "name": row.from.as_deref().and_then(|key| names.get(key)), "state": code, "n": n, "of": of, "tone": tone(shade), "back": null, "tor_failed": false,
             "sum_text": format!("+{}", amount(row.value)), "nano": row.value.to_string(), "amount_text": amount(row.value), "fee_text": null, "reserved_text": null,
             "block": (!row.by_search).then_some(row.height), "by_block": row.by_search.then_some(row.height),
             "excess": null, "direct": false, "cancelled": false, "actions": [],
+        })));
+    }
+    // a contact's payment the wallet answered by itself: until it is in a block
+    // nothing else tells of it. Only what waits, or did for its seven days.
+    for got in list(history, "received_from") {
+        let state = match (flag(got, "auto"), got.get("auto_state").or_else(|| got.get("auto_last")).and_then(Value::as_str)) {
+            (true, Some("waiting")) => "auto_waiting",
+            (true, Some("expired")) => "auto_expired",
+            _ => continue,
+        };
+        let (Some(from), Some(value)) = (got.get("from").and_then(Value::as_str), nano(got, "amount").ok().filter(|value| *value > 0)) else { continue };
+        let slate = got.get("slate_id").and_then(Value::as_str).unwrap_or_default();
+        let waits = state == "auto_waiting";
+        let age = number(got, "at").map_or(0, |at| now.saturating_sub(at) / 60);
+        rows.push((if waits { u64::MAX } else { tip.unwrap_or(0).saturating_sub(age) }, true, waits.then_some(value), json!({
+            "id": format!("a:{slate}"), "kind": "incoming", "who": "incoming", "op": null, "slate": slate,
+            "contact": from, "name": names.get(from), "state": state, "n": null, "of": null, "tone": tone(Tone::Open), "back": null, "tor_failed": false,
+            "sum_text": format!("+{}", amount(value)), "nano": value.to_string(), "amount_text": amount(value), "fee_text": null, "reserved_text": null,
+            "block": null, "by_block": null, "excess": null, "direct": false, "cancelled": !waits, "actions": [],
         })));
     }
     // what the same words spent elsewhere: money does not leave without a trace
@@ -471,7 +494,6 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
     Ok(Value::Array(rows))
 }
 
-/// `outputs`: `paycore.outputs.list`.
 /// What gathering coins into one comes to: `plan` of `paycore.outputs.collect`,
 /// `chosen` how many the owner ticked, or null for all of them.
 pub(crate) fn collect(args: &Value) -> Answer {
@@ -557,7 +579,7 @@ mod tests {
                 {"op":"c", "state":"confirmed", "amount":"7000000000", "fee":"20000000", "signed":true, "kernel_height":900, "slate_id":"3"},
                 {"op":"d", "state":"a_state_of_tomorrow", "amount":"1", "fee":"0", "slate_id":"4", "made_height":950}],
             "incoming":[{"amount":"5000000000", "status":"preliminary", "slate_id":"5", "kernel_height":998, "reply_kept":true}],
-            "found":[{"commit":"x", "amount":"60000000000", "height":100, "coinbase":true}], "received_from":[]});
+            "found":[{"commit":"x", "amount":"60000000000", "height":100, "coinbase":true}, {"commit":"y", "amount":"0", "height":90, "from":"k"}], "received_from":[]});
         let view = ask("view.history", json!({"history":history, "now":1_800_000_000, "contacts":[{"key":"k", "name":"Anna"}], "tor_failed":["a"]})).unwrap_or(Value::Null);
         let row = |id: &str| view["rows"].as_array().into_iter().flatten().find(|r| r["id"] == id).cloned().unwrap_or(Value::Null);
         assert_eq!(row("s:a")["actions"], json!(["show_request", "cancel", "tor_retry"]));
@@ -566,6 +588,7 @@ mod tests {
         assert_eq!((row("s:c")["state"].as_str(), row("s:c")["n"].as_u64(), row("s:c")["actions"].clone()), (Some("settled"), Some(900), json!(["show_signed"])));
         assert_eq!((row("s:d")["state"].as_str(), row("s:d")["tone"].as_str(), row("s:d")["actions"].clone()), (Some("unrecognised"), Some("open"), json!([])));
         assert_eq!((row("i:5")["state"].as_str(), row("i:5")["n"].as_u64(), row("i:5")["of"].as_u64()), (Some("gaining"), Some(3), Some(10)));
+        assert_eq!((row("f:y")["name"].as_str(), row("f:y")["contact"].as_str(), row("f:y")["who"].as_str()), (Some("Anna"), Some("k"), Some("incoming")));
         assert_eq!(view["needs"].as_array().map(|n| n.iter().map(|n| n["code"].clone()).collect::<Vec<_>>()), Some(vec![json!("reply"), json!("confirm")]));
         assert_eq!((view["under_way"].as_u64(), view["came_text"].as_str(), view["went_text"].as_str()), (Some(2), Some("65.00"), Some("7.02")));
         let first = view["rows"][0]["under_way"].as_bool();
@@ -578,8 +601,20 @@ mod tests {
             assert_eq!(view["rows"][0]["actions"].as_array().is_some_and(|all| all.contains(&json!("retry"))), again);
         }
         let quiet = ask("view.history", json!({"history":history, "now":1, "hidden":950})).unwrap_or(Value::Null);
-        assert_eq!((quiet["hidden"].as_u64(), quiet["rows"].as_array().map(Vec::len)), (Some(3), Some(3)));
+        assert_eq!((quiet["hidden"].as_u64(), quiet["rows"].as_array().map(Vec::len)), (Some(4), Some(3)));
         assert_eq!(ask("view.history", json!({"history":{}, "now":1})), Err("bad_call"));
+    }
+
+    /// An automatic reply is seen before the block, and not twice after it.
+    #[test]
+    fn an_automatic_reply_is_in_the_history_until_the_money_is() {
+        let got = |state: &str, slate: &str| json!({"slate_id":slate, "from":"k", "amount":"1000000000", "at":1_799_999_000u64, "auto":true, "auto_state":state});
+        let history = json!({"tip_height":1000, "k_conf":10, "at_tip":true, "sends":[], "incoming":[], "found":[],
+            "received_from":[got("waiting", "1"), got("expired", "2"), got("observed", "3"), {"slate_id":"4", "from":"k", "amount":"5", "auto":false}]});
+        let view = ask("view.history", json!({"history":history, "now":1_800_000_000, "contacts":[{"key":"k", "name":"Anna"}]})).unwrap_or(Value::Null);
+        let rows: Vec<_> = view["rows"].as_array().into_iter().flatten().map(|r| (r["id"].clone(), r["state"].clone(), r["name"].clone(), r["under_way"].clone())).collect();
+        assert_eq!(rows, [(json!("a:1"), json!("auto_waiting"), json!("Anna"), json!(true)), (json!("a:2"), json!("auto_expired"), json!("Anna"), json!(false))]);
+        assert_eq!(view["came_text"], json!("0.00"), "it has not come yet");
     }
 
     #[test]

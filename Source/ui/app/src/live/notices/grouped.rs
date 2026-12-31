@@ -268,7 +268,8 @@ pub(in crate::live) fn refresh(app: &App, view: &View) {
         let error = app.global::<Marketplace>().get_exchange_error().to_string();
         if error != feed.exchange_error {
             feed.exchange_error = error;
-            if !feed.exchange_error.is_empty() {
+            // what the owner typed, and money lying where it lay, are no news of the exchange
+            if !matches!(feed.exchange_error.as_str(), "" | "invalid" | "funds_kept" | "deposit_minimum" | "tor_minimum" | "order_precision") {
                 feed.push("source:exchange".into(), tr("Exchange", "Биржа").into(),
                     tr("Check the exchange status", "Проверьте состояние биржи").into(), Destination::Exchange, 1, pop);
                 changed = true;
@@ -358,7 +359,7 @@ pub(in crate::live) fn reply(app: &App, listing: &str, peer: &str) {
 }
 
 fn available(app: &App) -> bool {
-    matches!(app.get_page(), 1 | 4 | 5) && !app.get_secret_on_screen() && !app.get_private_screen()
+    matches!(app.get_page(), 1 | 4) && !app.get_secret_on_screen() && !app.get_private_screen()
         && !app.get_sheet_busy() && !matches!(app.get_sheet(), 3 | 5 | 10 | 11)
 }
 

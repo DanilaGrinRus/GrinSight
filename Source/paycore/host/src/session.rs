@@ -17,6 +17,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub(crate) mod creation;
+mod neighbour_chain;
 pub(crate) mod previous_chain;
 
 /// The payment core as the host runs it.
@@ -46,6 +47,8 @@ pub(crate) struct Places {
     pub device_key: Option<zeroize::Zeroizing<[u8; 32]>>,
     /// The owner's Tor switch, shared with what is started from here.
     pub tor: crate::chain::TorSwitch,
+    /// The clocks of this device, for everything here that waits.
+    pub clock: fly_paycore_clock::LocalClock,
 }
 
 /// What the tail guard's key is tied to: `os_user` - this user on this
@@ -499,13 +502,14 @@ fn keychain(secrets: &Secrets) -> Result<ExtKeychain, Fail> {
 /// Make the journal and guard of a new profile under the profile lease.
 /// The returned files are kept only after the caller publishes the vault.
 /// `restored` says that the seed is not new: what it was paid before is
-/// searched for (specification 7.19).
+/// searched for (specification 7.19), all of it or from the block `from`.
 pub(crate) fn create(
     secrets: &Secrets,
     places: &Places,
     setup: &Setup,
     extra: &Value,
     restored: bool,
+    from: Option<&fly_paycore_bridge::chain_port::Mark>,
     copy: Option<&WalletSnapshot>,
     mut unpublished: creation::UnpublishedProfile,
 ) -> Result<(creation::UnpublishedProfile, Option<Restored>), Fail> {
@@ -531,7 +535,10 @@ pub(crate) fn create(
     }).transpose()?;
     creation::checkpoint(extra, "after_transfer");
     if restored {
-        core.old_search_start().map_err(|_| other("the journal could not be written"))?;
+        match from {
+            Some(mark) => core.old_search_start_from(mark.month, mark.height, mark.hash),
+            None => core.old_search_start(),
+        }.map_err(|_| other("the journal could not be written"))?;
     } else {
         // New words: nothing was ever handed out under them, so the
         // standard keys m/0/0/n start at 0. Restored words get their
@@ -576,6 +583,9 @@ pub(crate) fn open(
         Some(given) => {
             let data = chain_dir(&places.profile, &secrets.instance);
             make_private_dir(&data).map_err(|_| other("the chain directory could not be made"))?;
+            // a new wallet need not download what a neighbour has; without
+            // it the chain is fetched as ever
+            let _ = neighbour_chain::take(&places.profile, &data, identity.network);
             let data_dir = data
                 .to_str()
                 .ok_or_else(|| other("the profile path is not text"))?
@@ -588,8 +598,8 @@ pub(crate) fn open(
                 network: identity.network,
                 genesis: identity.genesis,
                 retry: given.retry,
-                direct_post: given.direct_post,
                 tor_off: given.tor_off.clone(),
+                clock: places.clock.clone(),
             };
             Some(crate::chain::Link::start(launcher, chain_report.clone()))
         }
@@ -611,7 +621,7 @@ pub(crate) fn open(
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
         let glaux = crate::glaux::Glaux::new_with_routes(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir, &routes)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
-            .with_connection(places.tor.clone());
+            .with_connection(places.tor.clone(), places.clock.clone());
         #[cfg(feature = "test-chain")]
         let glaux = glaux.with_test_sam(setup.allow_automated);
         Some(glaux)
@@ -621,6 +631,7 @@ pub(crate) fn open(
     let mut bridge = Bridge::new(
         core,
         Ports {
+            local: places.clock.clone(),
             broadcaster,
             clock,
             chain,

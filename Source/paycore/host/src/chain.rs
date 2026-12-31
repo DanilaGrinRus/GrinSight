@@ -5,6 +5,7 @@
 //! ready the core is told the truth: nothing is known about the chain, no
 //! time is confirmed, the next step is unknown, a broadcast is unknown.
 //! "Nothing new" is said only by a chain process that said it.
+use fly_paycore_clock::LocalClock;
 use crate::connection::{Route, Way};
 use crate::transport::Phase;
 use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
@@ -35,20 +36,17 @@ pub struct ChainProgram {
     pub peers: Vec<String>,
     /// Pause before a chain process that is down is started again.
     pub retry: Duration,
-    /// The user agreed to send a transaction directly when Tor fails.
-    pub direct_post: bool,
-    /// The user's Tor switch: while it is set no Tor is used and
-    /// transactions go directly. It can change while the wallet is open.
+    /// The owner's connection: which of the things below may use Tor.
     pub tor_off: TorSwitch,
 }
 
 /// What the owner set about Tor, shared by everything the host starts
-/// that uses Tor: the switch (K189, K193) and how many times the bridges
-/// were changed while the host runs (K201).
+/// that uses Tor: the connection chosen, and how many times it and its
+/// bridges were changed while the host runs (K201).
 #[derive(Debug, Default)]
 pub struct TorSet {
-    /// Set: Tor is off.
-    off: std::sync::atomic::AtomicBool,
+    /// Without a chosen route, in tests: Tor is off.
+    off: bool,
     /// Grows with every change of the bridges the host is told of. The Tor
     /// of the address is started anew when it has moved.
     turn: std::sync::atomic::AtomicU64,
@@ -61,13 +59,14 @@ pub struct TorSet {
     route: Mutex<Option<Route>>,
     /// Does not authorize transactions or any of the other network ports.
     temporary_sync: Mutex<Option<std::time::Instant>>,
+    clock: LocalClock,
     /// The address listener's Tor has come up on the current bridges.
     up: std::sync::atomic::AtomicBool,
 }
 
 impl TorSet {
-    pub(crate) fn managed(route: Route) -> TorSwitch {
-        Arc::new(Self { route: Mutex::new(Some(route)), ..Self::default() })
+    pub(crate) fn managed(route: Route, clock: LocalClock) -> TorSwitch {
+        Arc::new(Self { route: Mutex::new(Some(route)), clock, ..Self::default() })
     }
 
     pub(crate) fn route(&self) -> Option<Route> {
@@ -137,7 +136,7 @@ impl TorSet {
     }
 
     pub(crate) fn temporary_sync(&self) -> bool {
-        self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > std::time::Instant::now())
+        self.temporary_sync.lock().ok().and_then(|end| *end).is_some_and(|end| end > self.clock.now())
     }
 
     /// Return whether a lease was installed or removed, including a stale
@@ -148,7 +147,7 @@ impl TorSet {
         let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
         let was_allowed = end.is_some();
         *end = if allow {
-            let Some(deadline) = Instant::now().checked_add(TEMPORARY_SYNC_LEASE) else { return false };
+            let Some(deadline) = self.clock.now().checked_add(TEMPORARY_SYNC_LEASE) else { return false };
             Some(deadline)
         } else {
             None
@@ -168,7 +167,7 @@ impl TorSet {
         let Ok(route) = self.route.lock() else { return false };
         if !route.as_ref().is_some_and(|r| r.way == Way::Pending) { return false; }
         let Ok(mut end) = self.temporary_sync.lock() else { return false };
-        let now = Instant::now();
+        let now = self.clock.now();
         if !end.is_some_and(|deadline| deadline > now) { return false; }
         let Some(deadline) = now.checked_add(TEMPORARY_SYNC_LEASE) else { return false };
         *end = Some(deadline);
@@ -184,7 +183,7 @@ impl TorSet {
     }
 
     pub(crate) fn onion_allowed(&self) -> bool {
-        self.way().map_or_else(|| !self.load(std::sync::atomic::Ordering::SeqCst), Way::uses_tor)
+        self.way().map_or(!self.off, Way::uses_tor)
     }
 
     pub(crate) fn bridge_text(&self) -> String {
@@ -192,25 +191,17 @@ impl TorSet {
     }
 }
 
-/// The switch itself, as it is set and read.
-impl std::ops::Deref for TorSet {
-    type Target = std::sync::atomic::AtomicBool;
-    fn deref(&self) -> &Self::Target {
-        &self.off
-    }
-}
-
 /// The owner's Tor settings, one for the whole host.
 pub type TorSwitch = Arc<TorSet>;
 
-/// A switch that starts as `off` says.
+/// Settings without a chosen route, for tests.
 pub fn tor_switch(off: bool) -> TorSwitch {
-    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), ..TorSet::default() })
+    Arc::new(TorSet { off, ..TorSet::default() })
 }
 
-/// What the switch says now.
+/// Whether nothing here uses Tor now.
 pub fn tor_is_off(switch: &TorSwitch) -> bool {
-    switch.way().map_or_else(|| switch.load(std::sync::atomic::Ordering::SeqCst), |way| !way.uses_tor())
+    switch.way().map_or(switch.off, |way| !way.uses_tor())
 }
 
 /// K201: which change of the bridges is the latest. A process started
@@ -223,15 +214,6 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
 /// the bridges and with every setting a Nostr helper is started with.
 pub(crate) fn nostr_turn(switch: &TorSwitch) -> u64 {
     switch.nostr_turn.load(std::sync::atomic::Ordering::SeqCst)
-}
-
-/// K201: the owner changed the bridges. Every process that uses Tor is
-/// let go and started anew, with the lines as they are now.
-pub fn bridges_changed(switch: &TorSwitch) {
-    switch.up.store(false, std::sync::atomic::Ordering::SeqCst);
-    switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    switch.nostr_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// The chain program together with what the open profile adds.
@@ -250,11 +232,10 @@ pub struct ChainLauncher {
     pub genesis: [u8; 32],
     /// Pause before a chain process that is down is started again.
     pub retry: Duration,
-    /// The user agreed to send a transaction directly when Tor fails.
-    pub direct_post: bool,
-    /// The user's Tor switch: while it is set no Tor is used and
-    /// transactions go directly. It can change while the wallet is open.
+    /// The owner's connection: which of the things below may use Tor.
     pub tor_off: TorSwitch,
+    /// The clocks the pauses go by.
+    pub clock: LocalClock,
 }
 
 impl ChainLauncher {
@@ -320,11 +301,10 @@ enum Stage {
 
 /// The chain process of one unlocked profile.
 pub struct HostChain {
+    clock: LocalClock,
     launcher: ChainLauncher,
     stage: Stage,
     report: SharedChainReport,
-    /// What the running chain process was last told about Tor.
-    told_off: bool,
     /// The change of the bridges the running process was started under (K201).
     turn: u64,
     problem_due: bool,
@@ -337,10 +317,10 @@ impl HostChain {
     pub fn start(launcher: ChainLauncher, report: SharedChainReport) -> HostChain {
         update(&report, |r| *r = ChainReport::default());
         let mut chain = HostChain {
+            stage: Stage::Down(launcher.clock.now()),
+            clock: launcher.clock.clone(),
             launcher,
-            stage: Stage::Down(Instant::now()),
             report,
-            told_off: false,
             turn: 0,
             problem_due: false,
             failures: 0,
@@ -351,9 +331,9 @@ impl HostChain {
 
     fn launch(&mut self) {
         self.problem_due = false;
-        // a process is told at its start what the switch says then
+        // a process is told of the connection at its start; another connection is another process
         let route = self.launcher.tor_off.route();
-        self.told_off = route.as_ref().map_or_else(
+        let tor_off = route.as_ref().map_or_else(
             || tor_is_off(&self.launcher.tor_off), |selected| selected.way == Way::Direct,
         );
         self.turn = self.launcher.tor_off.chain_turn();
@@ -375,8 +355,7 @@ impl HostChain {
             data_dir: self.launcher.data_dir.clone(),
             peers: self.launcher.peers.clone(),
             start_timeout_secs: START_TIMEOUT_SECS,
-            direct_post: route.as_ref().map_or(self.launcher.direct_post, |selected| selected.way == Way::Direct),
-            tor_off: self.told_off,
+            tor_off,
             // read at every start: a change is taken up when the process is next started
             sync_over_tor: route.as_ref().is_some_and(crate::connection::Route::chain_sync_over_tor),
             tor_bridges: route.map_or_else(crate::tor_bridges::text, |selected| selected.bridges),
@@ -408,7 +387,7 @@ impl HostChain {
 
     fn down(&mut self, why: String) {
         // whatever was there is dropped here, and its process with it
-        self.stage = Stage::Down(Instant::now());
+        self.stage = Stage::Down(self.clock.now());
         update(&self.report, |r| {
             r.phase = Phase::Down;
             r.error = Some(why.chars().take(200).collect());
@@ -431,7 +410,7 @@ impl HostChain {
         if self.launcher.tor_off.chain_turn() != self.turn {
             // the old one first, to its end: two at once would contend for
             // the same files, and the new one would be the one to lose
-            self.stage = Stage::Down(Instant::now());
+            self.stage = Stage::Down(self.clock.now());
             // A new route is a new start: earlier failures do not count against it.
             self.failures = 0;
             update(&self.report, |r| r.failures = 0);
@@ -441,30 +420,22 @@ impl HostChain {
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(chain)) => {
-                    self.stage = Stage::Ready(chain, Instant::now());
+                    self.stage = Stage::Ready(chain, self.clock.now());
                     update(&self.report, |r| r.phase = Phase::Ready);
                 }
                 Some(Err(why)) => self.fail(why, None),
             },
             Stage::Ready(chain, since) => {
                 if !chain.alive() {
-                    let lived = since.elapsed();
+                    let lived = self.clock.since(*since);
                     let why = if chain.went_silent() { CHAIN_SILENT } else { "the chain process stopped" };
                     self.fail(why.to_string(), Some(lived));
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
+                if self.clock.since(*since) >= pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
-            }
-        }
-        // K193: the switch moved while the process runs - it is told, and
-        // told again at the next call if it did not take it up
-        let want = tor_is_off(&self.launcher.tor_off);
-        if let Stage::Ready(chain, _) = &mut self.stage {
-            if self.launcher.tor_off.way().is_none() && want != self.told_off && chain.set_tor(want) {
-                self.told_off = want;
             }
         }
         match &mut self.stage {
@@ -535,11 +506,12 @@ impl ChainFeed for HostChain {
         step
     }
     fn next_in_slice(&mut self, at: Option<Tip>, budget: Duration) -> Result<Option<Step>, Unknown> {
-        let started = Instant::now();
+        let clock = self.clock.clone();
+        let started = clock.now();
         let problem_due = self.problem_due;
         let report = self.report.clone();
         let chain = self.live().ok_or(Unknown)?;
-        let remaining = || budget.saturating_sub(started.elapsed());
+        let remaining = || budget.saturating_sub(clock.since(started));
         if problem_due {
             let Some(problem) = chain.problem_in_slice(remaining()) else { return Ok(None) };
             update(&report, |r| r.problem = problem);
@@ -555,15 +527,6 @@ impl ChainFeed for HostChain {
             None => Posted::Unknown,
         }
     }
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        if self.launcher.tor_off.way().is_some() {
-            return self.post(tx);
-        }
-        match self.live() {
-            Some(chain) => chain.post_direct(tx),
-            None => Posted::Unknown,
-        }
-    }
     fn problem(&mut self) -> Option<String> {
         self.live()?.problem()
     }
@@ -574,8 +537,9 @@ impl ChainFeed for HostChain {
         self.live().ok_or(Unknown)?.old_outputs_since(piece, since)
     }
     fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
-        let began = Instant::now();
-        self.live().ok_or(Unknown)?.old_outputs_in_slice(piece, since, budget.saturating_sub(began.elapsed()))
+        let clock = self.clock.clone();
+        let began = clock.now();
+        self.live().ok_or(Unknown)?.old_outputs_in_slice(piece, since, budget.saturating_sub(clock.since(began)))
     }
     fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
         if !self.launcher.tor_off.payments_allowed() { return Err(Unknown); }
@@ -583,13 +547,15 @@ impl ChainFeed for HostChain {
     }
     fn historical_kernel_in_slice(&mut self, query: kernel::Query, budget: Duration) -> Result<Option<kernel::Answer>, Unknown> {
         if !self.launcher.tor_off.payments_allowed() { return Err(Unknown); }
-        let began = Instant::now();
-        self.live().ok_or(Unknown)?.historical_kernel_in_slice(query, budget.saturating_sub(began.elapsed()))
+        let clock = self.clock.clone();
+        let began = clock.now();
+        self.live().ok_or(Unknown)?.historical_kernel_in_slice(query, budget.saturating_sub(clock.since(began)))
     }
     fn release_old_cache_in_slice(&mut self, budget: Duration) -> Option<bool> {
-        let began = Instant::now();
+        let clock = self.clock.clone();
+        let began = clock.now();
         match self.live() {
-            Some(chain) => chain.release_old_cache_in_slice(budget.saturating_sub(began.elapsed())),
+            Some(chain) => chain.release_old_cache_in_slice(budget.saturating_sub(clock.since(began))),
             None => Some(false),
         }
     }
@@ -607,12 +573,10 @@ impl ChainFeed for HostChain {
             return Err("GSZKR checkpoint downloads are disabled".into());
         }
         if action == Some("tx_observation") {
-            // This optional report must never start or reconnect a worker,
-            // apply a Tor change or consult a worker from the previous route.
+            // This optional report must never start or reconnect a worker
+            // or consult a worker from the previous route.
             let route = &self.launcher.tor_off;
-            if route.payments_allowed() && route.chain_turn() == self.turn
-                && (route.way().is_some() || tor_is_off(route) == self.told_off)
-            {
+            if route.payments_allowed() && route.chain_turn() == self.turn {
                 if let Stage::Ready(chain, _) = &mut self.stage {
                     return chain.checkpoint_control(request);
                 }
@@ -627,14 +591,6 @@ impl ChainFeed for HostChain {
         }
         // live() rechecks the temporary deadline and drops an expired reader.
         self.live().ok_or_else(|| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
-    }
-    fn schedule_genesis(&mut self) -> Result<(), String> {
-        let folder = std::path::Path::new(&self.launcher.data_dir);
-        if self.launcher.data_dir.is_empty() {
-            return Err("the active profile has no chain directory".into());
-        }
-        fly_paycore_bridge::chain_port::bootstrap::schedule(folder, self.launcher.network)
-            .map_err(|e| format!("could not save the genesis verification choice: {e}"))
     }
 }
 
@@ -680,12 +636,6 @@ impl ChainFeed for Link {
             Err(_) => Posted::Unknown,
         }
     }
-    fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        match self.0.try_borrow_mut() {
-            Ok(mut chain) => chain.post_direct(tx),
-            Err(_) => Posted::Unknown,
-        }
-    }
     fn problem(&mut self) -> Option<String> {
         self.0.try_borrow_mut().ok()?.problem()
     }
@@ -719,21 +669,11 @@ impl ChainFeed for Link {
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
         self.0.try_borrow_mut().map_err(|_| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
     }
-    fn schedule_genesis(&mut self) -> Result<(), String> {
-        self.0.try_borrow_mut().map_err(|_| NO_CHAIN_NOW.to_string())?.schedule_genesis()
-    }
 }
 
 impl Broadcaster for Link {
     fn post_tx(&mut self, tx: &[u8]) -> Broadcast {
         match self.post(tx) {
-            Posted::Accepted => Broadcast::Accepted,
-            Posted::Rejected => Broadcast::Rejected,
-            Posted::Unknown => Broadcast::Unknown,
-        }
-    }
-    fn post_tx_direct(&mut self, tx: &[u8]) -> Broadcast {
-        match self.post_direct(tx) {
             Posted::Accepted => Broadcast::Accepted,
             Posted::Rejected => Broadcast::Rejected,
             Posted::Unknown => Broadcast::Unknown,
@@ -805,18 +745,12 @@ impl ChainView for Link {
             None => PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: DEFAULT_K_CONF, signing_block: None },
         }
     }
-    fn chain_state(&self) -> ChainState {
-        self.now().as_ref().map(payment_state).unwrap_or(ChainState::Unknown)
-    }
     fn k_conf(&self) -> u64 {
         // never fewer than the layer asks for, and never none
         self.now().map(|s| s.k_conf).filter(|k| *k > 0).unwrap_or(DEFAULT_K_CONF)
     }
     fn rangeproofs_authenticated(&self) -> bool {
         self.now().is_some_and(|s| s.rangeproofs_authenticated)
-    }
-    fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
-        self.now()?.selected.map(|t| (t.height, t.hash))
     }
 }
 
@@ -876,6 +810,7 @@ mod tests {
         let report = SharedChainReport::default();
         let switch = TorSwitch::default();
         let launcher = ChainLauncher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-chain-program"),
             peers: Vec::new(),
             data_dir: String::new(),
@@ -883,7 +818,6 @@ mod tests {
             network: 3,
             genesis: [7; 32],
             retry: Duration::from_secs(3600),
-            direct_post: false,
             tor_off: switch.clone(),
         };
         let mut link = Link::start(launcher, report.clone());
@@ -903,11 +837,11 @@ mod tests {
         assert!(matches!(link.next(Some(at)), Err(Unknown)));
         assert!(matches!(link.post(b"tx"), Posted::Unknown));
         assert!(matches!(link.post_tx(b"tx"), Broadcast::Unknown));
-        assert!(matches!(link.post_tx_direct(b"tx"), Broadcast::Unknown));
         assert!(link.problem().is_none());
         assert!(matches!(link.old_outputs(0), Err(Unknown)), "no chain process, no \"there are none\"");
-        assert!(matches!(link.chain_state(), ChainState::Unknown));
-        assert_eq!((link.confirmed_time(), link.selected_tip()), (None, None));
+        let basis = link.payment_basis();
+        assert!(matches!(basis.state, ChainState::Unknown));
+        assert_eq!((link.confirmed_time(), basis.confirmed_time, basis.selected), (None, None, None));
         assert!(!link.rangeproofs_authenticated());
         assert_eq!(link.k_conf(), DEFAULT_K_CONF);
         // not started again before its pause is over
@@ -931,7 +865,7 @@ mod tests {
         let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
             nostr: true, onion: true, board: true, exchange: true };
         let turns = |gate: &TorSwitch| (gate.chain_turn(), bridges_turn(gate), nostr_turn(gate), gate.tor_up());
-        let gate = TorSet::managed(Route::direct(1, 10, false).checked()?);
+        let gate = TorSet::managed(Route::direct(1, 10, false).checked()?, fly_paycore_clock::LocalClock::system());
         gate.set_tor_up(true);
         let (chain, onion, nostr, _) = turns(&gate);
         gate.install_route(Route::direct(2, 20, false).checked()?, all);
@@ -949,14 +883,12 @@ mod tests {
         }
         gate.replace_route(Route::pending(7));
         assert_eq!(turns(&gate), (chain.wrapping_add(2), onion.wrapping_add(2), nostr.wrapping_add(2), false), "no route: all of them");
-        bridges_changed(&gate);
-        assert_eq!(turns(&gate), (chain.wrapping_add(3), onion.wrapping_add(3), nostr.wrapping_add(3), false));
         Ok(())
     }
 
     #[test]
     fn only_matching_chain_settings_can_keep_the_worker() -> TestResult {
-        let gate = TorSet::managed(Route::pending(0));
+        let gate = TorSet::managed(Route::pending(0), fly_paycore_clock::LocalClock::system());
         let mixed = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
         let direct = Route::direct(2, 1, false).checked()?;
         assert!(!gate.keeps_chain(&mixed));
@@ -977,9 +909,54 @@ mod tests {
         Ok(())
     }
 
+    /// The leave to follow the chain before a way is chosen ends by itself
+    /// after two minutes; each word from the window begins them anew.
+    #[test]
+    fn a_temporary_reader_lives_two_minutes_from_the_last_word() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let gate = TorSet::managed(Route::pending(0), hands.clock());
+        gate.set_temporary_sync(true);
+        hands.advance(Duration::from_secs(119));
+        hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+        assert!(gate.sync_allowed() && gate.renew_temporary_sync());
+        hands.advance(Duration::from_secs(119));
+        assert!(gate.sync_allowed());
+        hands.advance(Duration::from_secs(1));
+        assert!(!gate.sync_allowed() && !gate.renew_temporary_sync());
+        Ok(())
+    }
+
+    /// The same pauses for the chain program as for Tor, but up to five minutes.
+    #[test]
+    fn a_fallen_chain_program_is_replaced_after_its_pause_and_not_before() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let report = SharedChainReport::default();
+        let launcher = ChainLauncher {
+            clock: hands.clock(),
+            program: std::env::temp_dir().join("no-such-chain-program"),
+            peers: Vec::new(),
+            data_dir: String::new(),
+            own_point: None,
+            network: 3,
+            genesis: [7; 32],
+            retry: Duration::from_secs(30),
+            tor_off: TorSwitch::default(),
+        };
+        let mut chain = HostChain::start(launcher, report);
+        for (failures, pause) in (1..).zip([30, 60, 120, 240, 300, 300]) {
+            hands.advance(Duration::from_secs(pause - 1));
+            assert!(chain.live().is_none());
+            assert_eq!(chain.failures, failures, "before the {pause} seconds were over");
+            hands.advance(Duration::from_secs(1));
+            assert!(chain.live().is_none());
+            assert_eq!(chain.failures, failures + 1, "after {pause} seconds");
+        }
+        Ok(())
+    }
+
     #[test]
     fn temporary_sync_heartbeat_never_grants_or_restarts_a_reader() -> TestResult {
-        let gate = TorSet::managed(Route::pending_answered(3));
+        let gate = TorSet::managed(Route::pending_answered(3), fly_paycore_clock::LocalClock::system());
         assert!(!gate.renew_temporary_sync());
         gate.set_temporary_sync(true);
         let turns = (gate.chain_turn(), bridges_turn(&gate));
@@ -1021,6 +998,7 @@ mod tests {
         let bad_receipt = b"damaged point receipt";
         std::fs::write(&marker, bad_receipt).checked()?;
         let launcher = ChainLauncher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: root.path().join("no-such-chain-program"),
             peers: Vec::new(),
             data_dir: data.to_str().checked()?.into(),
@@ -1028,7 +1006,6 @@ mod tests {
             network: secrets.network.tag(),
             genesis: [7; 32],
             retry: Duration::from_secs(3600),
-            direct_post: false,
             tor_off: TorSwitch::default(),
         };
         let report = SharedChainReport::default();
