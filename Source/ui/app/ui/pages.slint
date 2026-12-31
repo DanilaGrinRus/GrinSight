@@ -2,6 +2,8 @@ import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { NoticeStack, NoticeFeed } from "notice-popups.slint";
+import { Decisions, DecisionList } from "decisions.slint";
+export { Decisions }
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { Theme, Device, Settings, Glaux, Find, CopyItself } from "theme.slint";
@@ -193,6 +195,8 @@ component LetterMark inherits Rectangle {
 }
 
 export component ChatBox inherits VerticalLayout {
+    // what the person asks is answered here
+    in property <bool> asks: true;
     in property <int> channel-index: -1;
     callback channel(int);
     in property <string> name;
@@ -470,6 +474,8 @@ export component ChatBox inherits VerticalLayout {
         text: @tr("Continue via {}", ContactRoutes.rows[ContactRoutes.better(root.channel-index)].glaux ? "GlauxMail" : "Nostr");
         clicked => { root.channel(ContactRoutes.better(root.channel-index)); }
     }
+    // what this person asks stands over the line one writes in, under the thumb
+    if root.asks: DecisionList { part: 2; peer: root.draft-key; vertical-stretch: 0; }
     if root.can-write: HorizontalLayout {
         spacing: 8px;
         vertical-stretch: 0;

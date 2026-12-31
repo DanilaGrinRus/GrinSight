@@ -26,6 +26,7 @@ fly-ui-part-contactpreviewv2 = { path = "../part-contactpreviewv2" }
 fly-ui-part-contactsheet = { path = "../part-contactsheet" }
 fly-ui-part-contactssheet = { path = "../part-contactssheet" }
 fly-ui-part-dashboard = { path = "../part-dashboard" }
+fly-ui-part-decisionlist = { path = "../part-decisionlist" }
 fly-ui-part-exchangeexplanationsheet = { path = "../part-exchangeexplanationsheet" }
 fly-ui-part-exchangesheet = { path = "../part-exchangesheet" }
 fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }

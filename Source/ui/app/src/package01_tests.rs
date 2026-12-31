@@ -579,57 +579,61 @@ fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn s
     Ok(())
 }
 
-/// What waits for the owner has its place on the main screen also while it
-/// is empty, with the way to the decisions already made.
+/// A payment that asks is the first line of the feed, under the two main
+/// buttons, and a person who asks is the first of the people. Neither moves the
+/// money or the buttons, and nothing lies over the page.
 #[test]
-fn a_decision_has_one_place_and_its_answers_on_it() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::a_decision_has_one_place_and_its_answers_on_it");
+fn a_question_stands_where_it_belongs_with_its_answers() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::a_question_stands_where_it_belongs_with_its_answers");
     use i_slint_backend_testing::ElementHandle;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    crate::people_filter::wire(&app);
     app.set_live(true);
     app.set_page(1);
     app.show()?;
     let done = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    app.on_act({ let done = done.clone(); move |i, yes| done.borrow_mut().push((i, yes)) });
-    let activity = app.global::<crate::ui::Activity>();
+    app.global::<crate::ui::Decisions>().on_act({ let done = done.clone(); move |i, yes| done.borrow_mut().push((i, yes)) });
     let people = app.global::<crate::ui::People>();
-    let anna = || crate::model(vec![crate::ui::Waiting {
-        who: "Anna".into(), what: "sent you 5 GRIN".into(), action: "Accept".into(), second: "Decline".into(),
-    }]);
+    let ask = |who: &str, what: &str, person: bool| crate::ui::Waiting {
+        who: who.into(), what: what.into(), action: "Accept".into(), second: "Decline".into(), token: who.into(), person, ..Default::default()
+    };
     let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).find(|e| e.size().height > 1.);
     for width in [360, 1280] {
         window.set_size(PhysicalSize::new(width, 900));
-        for open in [false, true] {
-            people.set_open(open);
-            activity.set_tucked("".into());
-            app.set_waiting(crate::model(Vec::new()));
-            crate::keys_tests::draw(&window);
-            assert!(seen("Decline").is_none(), "{width} {open}");
-            app.set_waiting(anna());
-            crate::keys_tests::draw(&window);
-            let bar = seen("sent you 5 GRIN").ok_or("the decision is not shown")?;
-            assert!(bar.absolute_position().y < 140., "{width} {open}: at the top of every page");
-            seen("Accept").ok_or("no yes")?.invoke_accessible_default_action();
-            assert_eq!(done.take(), [(0, true)], "{width} {open}: one press");
-            // a refusal is asked about, and goes only after that
-            seen("Decline").ok_or("no way to refuse")?.invoke_accessible_default_action();
-            crate::keys_tests::draw(&window);
-            assert!(done.borrow().is_empty() && seen("Decline?").is_some(), "{width} {open}");
-            seen("Decline").ok_or("no refusal")?.invoke_accessible_default_action();
-            assert_eq!(done.take(), [(0, false), (0, false)], "{width} {open}");
-        }
         people.set_open(false);
-        crate::keys_tests::draw(&window);
-        // put away, it is counted by the bell and comes back from there
-        seen("Later: keep it under the bell").ok_or("no way to put it away")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(seen("sent you 5 GRIN").is_none(), "{width}");
-        seen("Waiting for you · 1").ok_or("the bell does not know")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert_eq!(activity.get_open(), 3, "{width}");
-        activity.set_open(-1);
+        app.set_waiting(crate::model(Vec::new()));
+        crate::keys_tests::paint(&window);
+        let_it_settle();
+        let place = || Ok::<_, TestFailure>(button(&app, "Send")?.absolute_position());
+        let still = place()?;
+        assert!(seen("Decline").is_none(), "{width}");
+        app.set_waiting(crate::model(vec![ask("Anna", "sent you 5 GRIN", false), ask("Boris", "wants to add you", true)]));
+        crate::keys_tests::paint(&window);
+        assert_eq!((place()?.x, place()?.y), (still.x, still.y), "{width}: a question does not move the main buttons");
+        let line = seen("sent you 5 GRIN").ok_or_else(|| format!("{width}: the question is not shown"))?;
+        assert!(line.absolute_position().y > still.y, "{width}: under the buttons");
+        assert!(seen("wants to add you").is_none(), "{width}: a person is no payment");
+        let_it_settle();
+        seen("Accept").ok_or("no yes")?.invoke_accessible_default_action();
+        assert_eq!(done.take(), [(0, true)], "{width}: one press");
+        // a refusal is asked about, and goes only after that
+        seen("Decline").ok_or("no way to refuse")?.invoke_accessible_default_action();
+        crate::keys_tests::paint(&window);
+        assert!(done.borrow().is_empty() && seen("Decline?").is_some(), "{width}");
+        // the question never passes to the line that takes the place
+        app.set_waiting(crate::model(vec![ask("Vera", "sent you 7 GRIN", false), ask("Boris", "wants to add you", true)]));
+        crate::keys_tests::paint(&window);
+        assert!(seen("Decline?").is_none() && seen("sent you 7 GRIN").is_some(), "{width}");
+        people.set_tab(0);
+        people.set_open(true);
+        crate::keys_tests::paint(&window);
+        seen("wants to add you").ok_or("the person is not first of the people")?;
+        let_it_settle();
+        let yes = ElementHandle::find_by_element_id(&app, "DecisionAnswers::decision-yes").last().ok_or("no yes at the people")?;
+        yes.invoke_accessible_default_action();
+        assert_eq!(done.take(), [(1, true)], "{width}: the line answers for itself");
     }
     app.hide()?;
     Ok(())
@@ -1245,8 +1249,7 @@ fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::erro
             for count in [0, 1, 4] {
                 app.set_waiting(crate::model((0..count).map(|_| crate::ui::Waiting {
                     who: "Test".into(), what: "Payment".into(), action: "Accept".into(),
-                    second: "Decline".into(),
-                }).collect()));
+                    second: "Decline".into(), ..Default::default() }).collect()));
                 app.set_wait_note("Cannot cancel 111".into());
                 app.set_signed_notice("Payment signed 111".into());
                 let original = paint();

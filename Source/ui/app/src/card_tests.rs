@@ -1730,25 +1730,26 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         who: "Chris".into(),
         what: "has sent you a payment".into(),
         action: "Accept payment".into(),
-        second: "Decline payment".into(),
-    }]));
+        second: "Decline payment".into(), ..Default::default() }]));
     screen.paint(width);
     crate::package01_tests::let_it_settle();
-    let events = app.global::<crate::ui::Activity>();
-    events.set_open(3);
+    // it is a line of the feed, with the answers on it; the bell tells only what has happened
+    let line = element(&app, "DecisionRow::decision-what")?;
+    assert!(line.absolute_position().y > element(&app, "Dashboard::flow-send")?.absolute_position().y);
+    button(&app, "Decline payment")?.invoke_accessible_default_action();
     screen.paint(width);
-    assert_eq!(events.get_open(), 3);
-    // the card of the page has the same words and asks before it refuses
-    element(&app, "ActivityJournal::event-second")?.invoke_accessible_default_action();
+    assert_eq!(pending_action.get(), None, "a refusal is asked about first");
+    button(&app, "Decline payment")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, false)));
-    // what was decided stands in the list under it
+    screen.paint(width);
+    button(&app, "Accept payment")?.invoke_accessible_default_action();
+    assert_eq!(pending_action.get(), Some((0, true)));
+    let events = app.global::<crate::ui::Activity>();
     app.global::<crate::ui::NoticeFeed>().set_lines(crate::model(vec![crate::ui::NoticeLine { sign: 6, who: "Chris".into(), text: "Declined · 2 GRIN".into(), when: "now".into(), ..Default::default() }]));
+    events.set_open(4);
     screen.paint(width);
     assert!(ElementHandle::find_by_accessible_label(&app, "Chris · Declined · 2 GRIN").next().is_some());
-    screen.paint(width);
-    element(&app, "ActivityJournal::event-act")?.invoke_accessible_default_action();
-    assert_eq!(pending_action.get(), Some((0, true)));
-    assert_eq!(events.get_open(), -1);
+    events.set_open(-1);
     assert_eq!(app.get_chat_index(), 2);
     app.set_waiting(crate::model(Vec::new()));
     screen.paint(width);
@@ -1795,6 +1796,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
     for width in [1280, 2240] {
         let app = screen.open(width)?;
         crate::set_language(&app, "ru");
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.set_storage_shared(true);
         app.set_short_password(true);
         assert!(app.global::<Settings>().get_requisites_collapsed());
@@ -2598,7 +2600,7 @@ fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<()
     let screen = Screen::new()?;
     let app = screen.open(1040)?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_side_open(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     let theme = app.global::<crate::ui::Theme>();
     theme.set_name(crate::ui::ThemeName::Instrument);
     app.set_contacts(crate::model(["A", "B", "C", "D", "E", "F", "G"].into_iter()
@@ -3340,8 +3342,7 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
                 who: format!("Chris {i}").into(),
                 what: "has sent you a payment".into(),
                 action: "Accept payment".into(),
-                second: "Decline payment".into(),
-            }).collect()));
+                second: "Decline payment".into(), ..Default::default() }).collect()));
             app.set_contact_payments(crate::model((0..count).map(crate::live::sample_contact_payment).collect()));
             screen.paint(width);
             let (p,s) = geometry()?;

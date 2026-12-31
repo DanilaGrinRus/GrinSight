@@ -147,7 +147,27 @@ pub(super) fn mirror_notices(app: &App) {
     }
 }
 
+/// What a person asks stands in their conversation, in this window too.
+pub(super) fn mirror_decisions(app: &App) {
+    let windows: Vec<_> = OPEN.with_borrow(|list| list.iter().map(|e| e.window.clone_strong()).collect());
+    for window in windows { show_decisions(app, &window); }
+}
+
+fn show_decisions(app: &App, window: &ChatWindow) {
+    let (ours, main) = (window.global::<crate::ui::Decisions>(), app.global::<crate::ui::Decisions>());
+    ours.set_rows(main.get_rows());
+    ours.set_note(main.get_note());
+}
+
 fn connect_notices(app: &App, window: &ChatWindow) {
+    let weak = app.as_weak();
+    let own = window.as_weak();
+    window.global::<crate::ui::Decisions>().on_act(move |index, yes| {
+        let (Some(app), Some(window)) = (weak.upgrade(), own.upgrade()) else { return };
+        app.invoke_act(index, yes);
+        show_decisions(&app, &window);
+    });
+    show_decisions(app, window);
     let feed = window.global::<crate::ui::NoticeFeed>();
     let weak = app.as_weak();
     feed.on_navigate(move |token| {

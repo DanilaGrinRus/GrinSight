@@ -15,9 +15,6 @@ export global NoticeFeed {
     in-out property <[NoticeLine]> lines;
     in-out property <[NoticeGroup]> floating;
     in-out property <int> count;
-    // decisions the owner put away from the top of the page, and the wish to see them
-    in-out property <int> tucked;
-    in-out property <int> ask;
     in-out property <string> new-contact;
     callback switch-draft(string, string, string) -> string;
     callback navigate(int);
@@ -38,9 +35,9 @@ export global NoticeFeed {
 
 export component NoticeBell inherits IconBtn {
     sign: "M 6 9 A 6 6 0 0 1 18 9 V 13 L 20 17 H 4 L 6 13 Z M 10 20 Q 12 22 14 20";
-    says: (NoticeFeed.tucked > 0 ? @tr("Waiting for you") : @tr("Notification history")) + " · " + (NoticeFeed.count + NoticeFeed.tucked);
-    clicked => { if NoticeFeed.tucked > 0 { NoticeFeed.ask += 1; } else { NoticeFeed.history(0); } }
-    CountBadge { visible: self.count > 0; count: NoticeFeed.count + NoticeFeed.tucked; x: parent.width - self.width; y: 0px; }
+    says: @tr("Notification history") + " · " + NoticeFeed.count;
+    clicked => { NoticeFeed.history(0); }
+    CountBadge { visible: self.count > 0; count: NoticeFeed.count; x: parent.width - self.width; y: 0px; }
 }
 
 component NoticeToast inherits Rectangle {
@@ -95,6 +92,6 @@ component NoticeToast inherits Rectangle {
 
 export component NoticeStack inherits VerticalLayout {
     spacing: 6px;
-    // a decision has its own place at the top of the page and is not said twice
+    // a decision has its own line and is not said twice
     for row in NoticeFeed.floating: VerticalLayout { if row.decisions == 0: NoticeToast { entry: row; } }
 }

@@ -7,6 +7,7 @@ import { Contact } from "app-types.slint";
 import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups, GroupRow } from "groups.slint";
 import { Meet, NewcomerCard, Trust } from "meet.slint";
+import { DecisionList } from "decisions.slint";
 
 // The one list of people. The page of the wallet and the window of its own
 // draw the same list: the owner's people first, then those of the board who
@@ -163,6 +164,8 @@ export component BookList inherits VerticalLayout {
     in property <int> current: -1;
     // the board is on: its people can be asked for again
     in property <bool> board-on;
+    // the people who ask something stand first; the window of its own has no answers
+    in property <bool> asking;
     callback pick(int);
     callback group(int);
     callback write(int);
@@ -185,6 +188,7 @@ export component BookList inherits VerticalLayout {
         list := VerticalLayout {
             y: 0px; width: parent.visible-width; height: self.preferred-height;
             alignment: start; padding-right: Device.phone ? 0px : 6px;
+            if root.asking: VerticalLayout { padding-bottom: 6px; DecisionList { part: 1; } }
             for person in Meet.newcomers: VerticalLayout { padding-bottom: 8px; NewcomerCard { who: person; write(i) => { root.write(i); } } }
             if root.count == 0: VerticalLayout { padding-top: 6px; padding-bottom: 10px; Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; } }
             for g[i] in Groups.list: ListRow {

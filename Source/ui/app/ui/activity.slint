@@ -1,20 +1,16 @@
-import { Divider, Btn, BtnKind, BtnSize, Icon, Icons, RowKeys } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, RowKeys } from "parts.slint";
 // The modules, how a publication goes, and the window of the bell.
-import { ChatRequests } from "request-state.slint";
 import { Theme, Tint } from "theme.slint";
 import { RowSigns } from "setting-rows.slint";
 import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { Sheet } from "flows.slint";
 import { NoticeFeed, NoticeLine } from "notice-popups.slint";
-import { Waiting } from "app-types.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export global Activity {
-    // the window of the bell: -1 shut, 3 what waits for you and the events,
-    // 4 the events (and what the owner put away into the bell)
+    // the window of the bell: -1 shut, 3 the payments on their way and the
+    // events, 4 the events
     in-out property <int> open: -1;
-    // the decision the owner put away into the bell; another one shows again
-    in-out property <string> tucked;
 }
 
 // The module status is independent of its activity journal. Opening it
@@ -188,53 +184,22 @@ component EventLine inherits Rectangle {
     }
 }
 
-// The window of the bell: first what waits for an answer, when the owner put
-// it away here or asked for all of it, then what happened, a line each.
+// The window of the bell: what happened, a line each. What waits for an
+// answer is not here: it stands where it belongs, in the feed or at the people.
 export component ActivityJournal inherits Sheet {
-    in property <[Waiting]> waiting;
-    callback act-waiting(int);
-    callback decline-waiting(int);
-    in property <string> note;
     in property <[ContactPayment]> payments;
     callback payment-action(string, int);
-    private property <bool> asked: (Activity.open == 3 || NoticeFeed.tucked > 0) && root.waiting.length + ChatRequests.incoming.length > 0;
     title: @tr("Events");
     card-width: 520px;
     close => { Activity.open = -1; }
-    if root.asked || (Activity.open == 3 && root.payments.length > 0): VerticalLayout {
+    if Activity.open == 3 && root.payments.length > 0: VerticalLayout {
         spacing: 10px;
-        if root.note != "": Text { text: root.note; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-        for w[i] in root.waiting: VerticalLayout {
-            spacing: 6px;
-            Text { text: w.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 8px; alignment: start;
-                if w.action != "": event-act := Btn { size: BtnSize.S; kind: BtnKind.primary; cell: false; text: w.action; clicked => {
-                    root.act-waiting(i);
-                    // asked to press once more: the button stays where it is
-                    if root.note == "" { Activity.open = -1; }
-                } }
-                if w.second != "": event-second := Btn { size: BtnSize.S; text: w.second; clicked => { root.decline-waiting(i); } }
-            }
-            Divider {}
-        }
-        for r in ChatRequests.incoming: VerticalLayout {
-            spacing: 6px;
-            Text { text: r.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: @tr("Chat request") + (r.message != "" ? " · " + r.message : ""); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            HorizontalLayout { alignment: start; Btn { size: BtnSize.S; kind: BtnKind.primary; cell: false; text: @tr("Look"); clicked => { Activity.open = -1; ChatRequests.show(false); } } }
-            Divider {}
-        }
-        if Activity.open == 3: VerticalLayout {
-            spacing: 10px;
-            for payment in root.payments: ContactPaymentCard {
-                payment: payment;
-                action(op, which) => { root.payment-action(op, which); }
-            }
+        for payment in root.payments: ContactPaymentCard {
+            payment: payment;
+            action(op, which) => { root.payment-action(op, which); }
         }
     }
-    if NoticeFeed.lines.length == 0 && !root.asked: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
+    if NoticeFeed.lines.length == 0 && Activity.open != 3: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
     VerticalLayout {
         spacing: 2px;
         for line in NoticeFeed.lines: event-line := EventLine { line: line; clicked => { NoticeFeed.navigate(line.token); } }

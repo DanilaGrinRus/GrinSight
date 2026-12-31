@@ -1044,7 +1044,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Settings>().set_side_open(true);
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -1246,7 +1246,7 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Settings>().set_side_open(true);
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());

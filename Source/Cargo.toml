@@ -119,6 +119,9 @@ fly-ui-part-contactpreviewv2 = { incremental = false, debug = 0 }
 fly-ui-part-contactsheet = { incremental = false, debug = 0 }
 fly-ui-part-contactssheet = { incremental = false, debug = 0 }
 fly-ui-part-dashboard = { incremental = false, debug = 0 }
+fly-ui-part-decisionanswers = { incremental = false, debug = 0 }
+fly-ui-part-decisionlist = { incremental = false, debug = 0 }
+fly-ui-part-decisionrow = { incremental = false, debug = 0 }
 fly-ui-part-eventline = { incremental = false, debug = 0 }
 fly-ui-part-exchangeexplanationsheet = { incremental = false, debug = 0 }
 fly-ui-part-exchangesheet = { incremental = false, debug = 0 }
@@ -184,6 +187,9 @@ fly-ui-part-contactpreviewv2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-dashboard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-decisionanswers = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-decisionlist = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-decisionrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-eventline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangeexplanationsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }

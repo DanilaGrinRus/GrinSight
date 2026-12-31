@@ -18,6 +18,13 @@ export struct Waiting {
     what: string,
     action: string,
     second: string,
+    // a name of the line for this session only
+    token: string,
+    // it is about a person, not about money
+    person: bool,
+    // whose conversation it belongs to, by either key of theirs
+    peer: string,
+    other: string,
 }
 
 export struct Op {

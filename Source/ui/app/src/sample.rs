@@ -159,8 +159,8 @@ pub(super) fn fill_sample(app: &App) {
     app.set_phrase("npub1…".into());
 
     app.set_waiting(model(vec![
-        Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — you need to confirm", "ответил на платёж {} GRIN — нужно ваше подтверждение"), &[&amount(NANO / 2)]).into(), action: tr("Confirm", "Подтвердить").into(), second: "".into() },
-        Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into() },
+        Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — you need to confirm", "ответ на платёж {} GRIN получен — нужно ваше подтверждение"), &[&amount(NANO / 2)]).into(), action: tr("Confirm", "Подтвердить").into(), second: "".into(), ..Default::default() },
+        Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into(), ..Default::default() },
     ]));
     app.set_contacts(model(vec![
         Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting to be confirmed", "ждёт подтверждения").into(), attention: true, traded: false, checked: false, mismatch: false, phrase: 0, peer_check_hint: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },

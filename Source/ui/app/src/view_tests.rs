@@ -205,8 +205,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
         crate::keys_tests::draw(&window);
         assert!(!shows("in reserve"), "{width}: the reserve waits behind the amount");
         app.set_waiting(crate::model(vec![crate::ui::Waiting {
-            who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
-        }]));
+            who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(), ..Default::default() }]));
         crate::keys_tests::draw(&window);
         assert!(shows("has sent you a payment"));
         // the page has moved: nothing can be pressed until the eye catches up
@@ -533,20 +532,22 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
     for width in [780u32, 1000, 1280, 1920] {
         window.set_size(slint::PhysicalSize::new(width, 900));
         for waiting in [false, true] {
-            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }] } else { vec![] }));
+            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into(), ..Default::default() }] } else { vec![] }));
             crate::keys_tests::draw(&window);
             let folded = handle()?;
             assert_eq!(folded.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
             assert!(folded.absolute_position().x + folded.size().width <= width as f32, "{width}");
             let pane = by_id("Dashboard::people-scroll");
             assert!(pane.is_none_or(|pane| pane.size().width < 1.), "{width}: folded");
-            let asked = by_id("DecisionBar::decision-who").filter(|who| who.size().height > 1. && who.accessible_label().as_deref() == Some("Anna"));
+            let asked = by_id("DecisionRow::decision-who").filter(|who| who.size().height > 1. && who.accessible_label().as_deref() == Some("Anna"));
             assert_eq!(asked.is_some(), waiting, "{width}");
-            assert!(asked.is_none_or(|who| who.absolute_position().y < 130.), "{width}: at the top");
+            let send = by_id("Dashboard::flow-send").ok_or("send")?.absolute_position().y;
+            assert!(asked.is_none_or(|who| who.absolute_position().y > send), "{width}: a line of the feed");
             folded.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert!(settings.get_side_open() && std::fs::read_to_string(&path)?.lines().any(|line| line == "side=open"), "{width}: kept");
-            assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: open");
+            for _ in 0..2 { crate::keys_tests::paint(&window); }
+            assert!(by_id("BookHead::book-add").is_some(), "{width}: the people are open");
             handle()?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
@@ -1326,5 +1327,64 @@ fn commands_are_words_and_the_search_opens_by_a_press() -> Result<(), Box<dyn st
             crate::keys_tests::draw(&window);
         }
     }
+    Ok(())
+}
+
+/// On a computer the people and a conversation stand beside the money: the
+/// main page is never left for them, at any width of the window.
+#[test]
+fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::people_and_a_conversation_stand_beside_the_money");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::people_filter::wire(&app);
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    app.set_contacts(crate::model(vec![crate::ui::Contact { name: "Anna".into(), initial: "A".into(), ..Default::default() }]));
+    app.global::<crate::ui::ContactRoutes>().set_rows(crate::model(vec![crate::ui::ContactEndpoint {
+        key: "anna".into(), nostr: true, available: true, peer: -1, ..Default::default()
+    }]));
+    let weak = app.as_weak();
+    app.on_open_chat(move |i| if let Some(app) = weak.upgrade() {
+        app.set_chat_index(i);
+        app.set_chat_name("Anna".into());
+        app.set_chat_key("anna".into());
+        app.set_chat_can_write(true);
+    });
+    let weak = app.as_weak();
+    app.on_chat_closed(move || if let Some(app) = weak.upgrade() {
+        app.set_chat_index(-1);
+        app.set_chat_key("".into());
+    });
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).find(|e| e.size().width > 1. && e.size().height > 1.);
+    let people = app.global::<crate::ui::People>();
+    for width in [780u32, 1000, 1280, 1920] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        crate::keys_tests::paint(&window);
+        assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}");
+        by_id("FlowRail::rail-people").ok_or("no way to the people")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(people.get_open() && app.global::<Settings>().get_side_open(), "{width}: kept");
+        let feed = by_id("Dashboard::flow-feed").ok_or("the feed is gone")?;
+        let head = by_id("BookHead::book-add").ok_or("no people")?;
+        assert!(feed.absolute_position().x + feed.size().width <= head.absolute_position().x, "{width}: beside, not over the feed");
+        assert!(feed.size().width >= 200., "{width}: the feed keeps its room");
+        let send = by_id("Dashboard::flow-send").ok_or("the money is gone")?;
+        assert!(send.absolute_position().x + send.size().width < head.absolute_position().x, "{width}");
+        by_id("BookList::contact-entry").ok_or("no Anna")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        let talk = by_id("PeoplePage::chat-person").ok_or("no conversation")?;
+        assert!(talk.absolute_position().x > feed.absolute_position().x + feed.size().width, "{width}: in the same place");
+        assert!(by_id("BookList::contact-entry").is_none() && by_id("Dashboard::flow-send").is_some(), "{width}");
+        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(by_id("BookList::contact-entry").is_some() && app.get_chat_index() == -1, "{width}: back to the people");
+        by_id("FlowRail::rail-people").ok_or("the rail")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}: folded away");
+    }
+    app.hide()?;
     Ok(())
 }

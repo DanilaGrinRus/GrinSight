@@ -22,6 +22,7 @@ import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard, TorQuestio
 import { Welcome } from "welcome.slint";
 import { Commands, CommandPanel, FlowRail, CommandLine, CommandRow, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { Decisions, DecisionList } from "decisions.slint";
 import { Marketplace, BoardStart } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
@@ -90,92 +91,6 @@ component SideHandle inherits Rectangle {
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-// What waits for the owner: one place, a card at the top of the page, with the
-// answers on it. Put away, it stays under the bell until something else comes.
-component DecisionBar inherits Rectangle {
-    in property <bool> compact;
-    in property <[Waiting]> waiting;
-    in property <string> note;
-    callback act(int);
-    callback decline(int);
-    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
-    private property <bool> person: root.waiting.length == 0 && ChatRequests.incoming.length > 0;
-    private property <string> who: root.waiting.length > 0 ? root.waiting[0].who : root.person ? ChatRequests.incoming[0].name : "";
-    private property <string> action: root.waiting.length > 0 ? root.waiting[0].action : root.person ? @tr("Accept") : "";
-    private property <string> second: root.waiting.length > 0 ? root.waiting[0].second : root.person ? @tr("Decline") : "";
-    private property <string> key: root.pending + "|" + root.who + "|" + root.action;
-    private property <bool> sure;
-    changed key => { root.sure = false; root.tell(); }
-    changed shown => { root.tell(); }
-    init => { root.tell(); }
-    // the bell counts what was put away and brings it back
-    function tell() { NoticeFeed.tucked = root.pending > 0 && !root.shown ? root.pending : 0; }
-    private property <int> asked: NoticeFeed.ask;
-    changed asked => { Activity.open = 3; }
-    out property <bool> shown: root.pending > 0 && Activity.tucked != root.key;
-    height: root.shown ? body.preferred-height : 0px;
-    visible: root.shown;
-    clip: true;
-    background: Theme.card;
-    border-radius: Theme.corner(14px); border-width: 1px; border-color: Theme.accent;
-    TouchArea { }
-    body := HorizontalLayout {
-        padding: 10px; padding-left: 14px; padding-right: 14px; spacing: 10px;
-        VerticalLayout {
-            alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
-            HorizontalLayout {
-                decision-who := Text { horizontal-stretch: 1; min-width: 0px; text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; accessible-role: text; accessible-label: self.text; }
-                if root.compact: Rectangle { width: 40px; }
-            }
-            decision-what := Text {
-                text: root.sure ? @tr("Decline?") : root.note != "" ? root.note
-                    : root.waiting.length > 0 ? Money.display(root.waiting[0].what)
-                    : root.person ? @tr("wants to write to you") + (ChatRequests.incoming[0].message != "" ? ": " + ChatRequests.incoming[0].message : "") : "";
-                color: root.sure ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text;
-            }
-            if root.compact: HorizontalLayout {
-                alignment: start; spacing: 8px; padding-top: 6px;
-                if !root.sure && root.action != "": decision-yes-phone := Btn { size: S; kind: primary; cell: false; text: root.action; clicked => {
-                    if root.person { ChatRequests.act("accept", ChatRequests.incoming[0].token); } else { root.act(0); }
-                } }
-                if !root.sure && root.second != "": decision-no-phone := Btn { size: S; text: root.second; clicked => { root.sure = true; } }
-                if root.sure: decision-sure-phone := Btn { size: S; kind: danger; text: root.second; clicked => {
-                    root.sure = false;
-                    if root.person { ChatRequests.act("decline", ChatRequests.incoming[0].token); }
-                    // the wallet asks for a second press of its own: it has been given above
-                    else { root.decline(0); root.decline(0); }
-                } }
-                if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.sure = false; } }
-                if !root.sure && root.pending > 1: decision-more-phone := Btn { size: S; kind: text; text: @tr("{} more", root.pending - 1); clicked => { Activity.open = 3; } }
-            }
-        }
-        if !root.compact: VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 8px;
-                if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; cell: false; text: root.action; clicked => {
-                    if root.person { ChatRequests.act("accept", ChatRequests.incoming[0].token); } else { root.act(0); }
-                } }
-                if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; clicked => { root.sure = true; } }
-                if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; clicked => {
-                    root.sure = false;
-                    if root.person { ChatRequests.act("decline", ChatRequests.incoming[0].token); }
-                    // the wallet asks for a second press of its own: it has been given above
-                    else { root.decline(0); root.decline(0); }
-                } }
-                if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.sure = false; } }
-                if !root.sure && root.pending > 1: decision-more := Btn { size: S; kind: text; text: @tr("{} more", root.pending - 1); clicked => { Activity.open = 3; } }
-            }
-        }
-        // the place of the sign that puts it away; on a phone it stands in the corner,
-        // so that the answers keep their whole width
-        Rectangle { width: root.compact ? 0px : 40px; }
-    }
-    decision-tuck := IconBtn {
-        x: parent.width - self.width - 10px; y: root.compact ? 6px : (parent.height - self.height) / 2;
-        sign: "M 6 15 L 12 9 L 18 15"; says: @tr("Later: keep it under the bell"); clicked => { root.sure = false; Activity.tucked = root.key; } }
 }
 
 component HomeTiles inherits VerticalLayout {
@@ -516,7 +431,16 @@ export component Dashboard inherits Rectangle {
     callback close-chat();
     private property <bool> flow-chat: root.picked-at-start >= 0 && root.picked-at-start < root.contacts.length;
     private property <bool> choosing-chat;
-    changed chat-key => { root.choosing-chat = false; }
+    changed chat-key => {
+        root.choosing-chat = false;
+        // a conversation stands beside the money, never on a page of its own
+        if !root.narrow && !Settings.detailed && root.chat-key != "" { People.tab = 0; People.open = true; }
+    }
+    // On a computer the people and a conversation are the right part of the main page.
+    private property <bool> panel: !root.narrow && People.open;
+    changed panel => { if root.panel { root.phone-details = false; } }
+    private property <bool> card-beside: !root.narrow && root.phone-details;
+    changed card-beside => { if root.card-beside { People.open = false; } }
     property <bool> narrow: root.width < 760px;
     in property <string> state-note;
     in property <bool> verified-calm;
@@ -540,17 +464,18 @@ export component Dashboard inherits Rectangle {
     // with several wallets side by side the header says which one is open
     // A name the owner gave is shown even with one wallet
     private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
-    private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
+    private property <length> people-width: root.width < 900px ? 300px : root.width < 1100px ? 340px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
-    // The simple view keeps the right part folded until it is opened, or until a
-    // conversation or the contact card needs it.
-    private property <bool> side-folded: !Settings.detailed && !Settings.side-open && !root.phone-details && (!root.flow-chat || People.open);
+    // The simple view keeps the right part folded until the people, a
+    // conversation or the contact card are opened in it.
+    private property <bool> side-folded: !Settings.detailed && !root.phone-details && !root.panel;
     changed side-folded => { Settings.side-turned(root.side-folded); }
     private property <length> side-width: root.side-folded ? 0px : root.people-width;
     private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
     function turn-side() {
         Settings.side-open = root.side-folded;
-        if !Settings.side-open { root.phone-details = false; root.close-chat(); }
+        if Settings.side-open { People.tab = 0; People.open = true; }
+        else { root.phone-details = false; People.open = false; root.close-chat(); }
         Settings.save();
     }
     // 0 means no filter. Never keep a filter that has lost its button.
@@ -585,8 +510,13 @@ export component Dashboard inherits Rectangle {
             has-board: Marketplace.board-available || Marketplace.board-enabled;
             has-exchange: Marketplace.exchange-available || Marketplace.exchange-enabled;
             people-shown: People.open;
-            wallet => { People.open = false; root.flow-kind = 0; }
-            people => { People.tab = 0; People.open = true; }
+            wallet => { root.flow-kind = 0; }
+            people => {
+                if !Settings.detailed { root.turn-side(); }
+                else if People.open { People.open = false; root.close-chat(); }
+                else { People.tab = 0; People.open = true; }
+            }
+            unread: root.unread-contacts + Groups.unread;
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
@@ -714,7 +644,7 @@ export component Dashboard inherits Rectangle {
                     min-width: 0px;
                     padding-left: root.gutter;
                     padding-right: root.right-gutter;
-                    padding-top: 28px + (decisions.shown ? decisions.height + 8px : 0px);
+                    padding-top: 28px;
                     padding-bottom: 20px;
                     spacing: 16px;
                     GridLayout {
@@ -917,6 +847,9 @@ export component Dashboard inherits Rectangle {
                     flow-feed := ScrollView {
                         private property <int> filter: root.flow-kind;
                         changed filter => { self.content-y = 0px; }
+                        // what asks for an answer is the first line, and is not left out of sight
+                        private property <string> asks: Decisions.order;
+                        changed asks => { self.content-y = 0px; }
                         vertical-stretch: 1;
                         min-height: 120px;
                         horizontal-scrollbar-policy: always-off;
@@ -924,6 +857,7 @@ export component Dashboard inherits Rectangle {
                             alignment: start;
                             // Reserve space for the scrollbar beside the amounts.
                             padding-right: 16px;
+                            DecisionList { part: 0; tight: false; }
                             if root.profile-notice: ProfileNotices {
                                 retired-point-path: root.retired-point-path;
                                 retired-point-error: root.retired-point-error;
@@ -982,7 +916,7 @@ export component Dashboard inherits Rectangle {
                                 accessible-role: text;
                                 accessible-label: self.text;
                             }
-                            if root.all-lines.length == 0 && root.flow-kind == 0: VerticalLayout {
+                            if root.all-lines.length == 0 && root.flow-kind == 0 && Decisions.rows.length == 0: VerticalLayout {
                                 padding-top: 24px;
                                 spacing: 10px;
                                 alignment: start;
@@ -997,7 +931,7 @@ export component Dashboard inherits Rectangle {
                 // Read receipts use the actual visible part of this pane.
                 people-scroll := ScrollView {
                     width: root.side-width;
-                    visible: !root.side-folded;
+                    visible: !root.side-folded && !root.panel;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
                     content-height: max(self.visible-height, people-body.preferred-height);
@@ -1041,7 +975,7 @@ export component Dashboard inherits Rectangle {
                             review => { root.incoming-all(); }
                             open(n) => { root.open(n); }
                         }
-                        if root.flow-chat || Settings.home-tiles[before-people.people-slot] == 2: VerticalLayout {
+                        if Settings.detailed && (root.flow-chat || Settings.home-tiles[before-people.people-slot] == 2): VerticalLayout {
                             spacing: 10px;
                             HorizontalLayout {
                                 spacing: 5px;
@@ -1196,7 +1130,7 @@ export component Dashboard inherits Rectangle {
             height: self.preferred-height;
         }
         if !Settings.detailed: side-handle := SideHandle {
-            x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width / 2;
+            x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width - 4px;
             y: flow-header.height + (parent.height - flow-header.height - self.height) / 2;
             folded: root.side-folded;
             count: root.unread-contacts + Groups.unread;
@@ -1213,7 +1147,11 @@ export component Dashboard inherits Rectangle {
     }
     changed board-visible => { root.sync-board(); }
     // a page made anew after a lock may have another width than the one before it
-    init => { root.sync-board(); Settings.side-turned(root.side-folded); }
+    init => {
+        root.sync-board();
+        if !root.narrow && !Settings.detailed && Settings.side-open { People.tab = 0; People.open = true; }
+        Settings.side-turned(root.side-folded);
+    }
     function sync-board() {
         if !root.narrow {
             if Marketplace.board-shown && Marketplace.tab == 0 {
@@ -1239,7 +1177,6 @@ export component Dashboard inherits Rectangle {
             problems => { root.open(19); }
             lock => { root.leave(); }
         }
-        if decisions.shown: Rectangle { height: decisions.height; }
         if !Device.phone: WalletReleaseLine { version: root.app-version; }
         HorizontalLayout {
             spacing: 8px;
@@ -1262,6 +1199,8 @@ export component Dashboard inherits Rectangle {
         Flickable {
             width: parent.width - 24px;
             vertical-stretch: 1;
+            private property <string> asks: Decisions.order;
+            changed asks => { self.content-y = 0px; }
             // only up and down: a long line never makes the page wider than the screen
             content-width: self.width;
             content-height: column.preferred-height;
@@ -1322,6 +1261,8 @@ export component Dashboard inherits Rectangle {
                         }
                     }
                 }
+                // right under the money, as the first line of what goes on
+                if root.in-main: DecisionList { part: 0; }
                 if root.phone-tab == 0 && Settings.view-news: ViewNews {}
                 if root.phone-tab == 0 && (root.phone-details || Glaux.reply-window-expired): PaymentDelivery {
                     tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
@@ -1385,7 +1326,7 @@ export component Dashboard inherits Rectangle {
                         }
                         if root.all-lines[i].cancel && !root.op-carded[i]: OpCancelLine { index: i; }
                     }
-                    if root.all-lines.length == 0: Muted { text: @tr("No operations yet"); }
+                    if root.all-lines.length == 0 && Decisions.rows.length == 0: Muted { text: @tr("No operations yet"); }
                 }
                 if root.phone-tab == 3: PhoneMore {
                     version: root.app-version;
@@ -1415,11 +1356,12 @@ export component Dashboard inherits Rectangle {
         }
     }
         if People.open: PeoplePage {
-            x: root.narrow ? 0px : 100px;
-            width: root.width - self.x;
-            y: 0px;
-            height: root.height - (root.compact-nav ? 86px : 0px);
-            top-space: decisions.shown ? decisions.height + 12px : 0px;
+            beside: !root.narrow;
+            x: root.narrow ? 0px : root.width - self.width;
+            width: root.narrow ? root.width : root.people-width;
+            y: root.narrow ? 0px : 69px;
+            height: root.height - self.y - (root.compact-nav ? 86px : 0px);
+            leave-chat => { root.close-chat(); }
             contacts: root.contacts;
             current: root.picked-at-start;
             chat-key: root.chat-key;
@@ -1443,17 +1385,6 @@ export component Dashboard inherits Rectangle {
             compare(i) => { root.contact-compare(i); }
             remove(i) => { root.ask-remove(i); }
         }
-    // A decision is a card of the page, under its header, wherever the owner is
-    decisions := DecisionBar {
-        private property <length> left: root.narrow ? 12px : People.open ? 112px : 100px + root.gutter;
-        x: self.left;
-        y: People.open ? 12px : root.narrow ? 70px : 85px;
-        width: root.narrow || People.open ? root.width - self.left - 12px : root.width - self.left - root.side-width - root.right-gutter - 1px;
-        compact: root.narrow || self.width < 560px;
-        waiting: root.waiting; note: root.wait-note;
-        act(i) => { root.act-waiting(i, true); }
-        decline(i) => { root.act-waiting(i, false); }
-    }
     // everything that is not needed every day
     private property <bool> more;
     private property <bool> detailed: Settings.detailed;
@@ -1677,7 +1608,7 @@ export component Dashboard inherits Rectangle {
     }
     // A decision that comes or goes moves the page. For a moment nothing can be
     // pressed: a finger on its way to one button must not land on another.
-    private property <bool> asks: decisions.shown;
+    private property <string> asks: Decisions.order;
     private property <bool> moved;
     changed asks => { root.moved = true; }
     Timer { interval: 700ms; running: root.moved; triggered => { root.moved = false; } }

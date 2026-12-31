@@ -68,6 +68,8 @@ import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
 export { NoticeFeed, NoticeGroup, NoticeItem, NoticeLine } from "notice-popups.slint";
 export { Activity } from "activity.slint";
+import { Decisions } from "decisions.slint";
+export { Decisions }
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
@@ -251,7 +253,7 @@ export component App inherits Window {
     callback invoice-pay();
     in property <string> rel-note;
     callback release-payment();
-    in property <string> wait-note;
+    in-out property <string> wait-note <=> Decisions.note;
     in property <string> signed-notice;
     out property <bool> contact-delivery: !Settings.by-hand && Settings.contact-route(root.tor-on, root.nostr-on);
     callback send-prepare(string, int, string, bool);
@@ -722,7 +724,7 @@ export component App inherits Window {
     in property <[string]> address-groups;
     in property <string> phrase;
     in property <string> phrase-label: @tr("Phrase to find you in Nostr");
-    in property <[Waiting]> waiting;
+    in-out property <[Waiting]> waiting <=> Decisions.rows;
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
@@ -825,7 +827,7 @@ export component App inherits Window {
     changed log-board => { if root.log-board != "" { root.log-note(@tr("Board"), root.log-board); } }
     private property <string> log-cancel: OpCancel.error;
     changed log-cancel => { if root.log-cancel != "" { root.log-note(@tr("Payments"), root.log-cancel); } }
-    callback act(int, bool);
+    callback act <=> Decisions.act;
     // The window with everything incoming
     callback leave();
     out property <bool> private-screen;
@@ -2644,10 +2646,6 @@ export component App inherits Window {
             }
         }
         if !root.alerts-paused && Activity.open >= 0: ActivityJournal {
-            waiting: root.waiting;
-            act-waiting(i) => { root.act(i, true); }
-            decline-waiting(i) => { root.act(i, false); }
-            note: root.wait-note;
             payments: root.contact-payments;
             payment-action(op, which) => { root.contact-payment-action(op, which); }
         }

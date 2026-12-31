@@ -1486,7 +1486,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     app.set_addr_good(true);
     app.set_addr_tone(1);
     app.set_link_good(true);
-    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into() }]));
+    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into(), ..Default::default() }]));
     app.set_all_ops(model([("Борис", "+12.00"), ("Аня", "−1.50"), ("Вера", "+0.75")].into_iter().map(|(who, amount)| ui::OpLine {
         who: who.into(), sub: "В блоке".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Сегодня".into(),
         ..Default::default()
@@ -1891,7 +1891,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         app.set_tor_on(true);
         app.set_addr_good(true);
         app.set_addr_tone(1);
-        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }]));
+        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into(), ..Default::default() }]));
         app.set_all_ops(model([("Boris", "+12.00"), ("Anna", "−1.50"), ("Vera", "+0.75"), ("Coffee shop", "−0.12")].into_iter().map(|(who, amount)| ui::OpLine {
             who: who.into(), sub: "In a block".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Today".into(), ..Default::default()
         }).collect()));
@@ -2987,8 +2987,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.set_verified_chip(tr("Synced", "Синхронизирован").into());
         app.set_waiting(model(vec![ui::Waiting {
             who: tr("Anna", "Аня").into(), what: "5 GRIN".into(),
-            action: tr("Review", "Проверить").into(), second: "".into(),
-        }]));
+            action: tr("Review", "Проверить").into(), second: "".into(), ..Default::default() }]));
         market.set_board_available(true);
         market.set_exchange_available(true);
         market.set_board_enabled(true);
@@ -3231,8 +3230,8 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<ui::Marketplace>().set_board_enabled(true);
     app.global::<ui::Marketplace>().set_board_available(true);
     let decision = |second: &str| model(vec![
-        ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "прислал вам {} GRIN").replace("{}", "1 000").into(), action: tr("Accept", "Принять").into(), second: second.into() },
-        ui::Waiting { who: "Аня".into(), what: tr("found you by name and wants to add you", "нашёл вас по имени и хочет добавить").into(), action: tr("Look", "Посмотреть").into(), second: "".into() },
+        ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "переводит вам {} GRIN").replace("{}", "1 000").into(), action: tr("Accept", "Принять").into(), second: second.into(), ..Default::default() },
+        ui::Waiting { who: "Аня".into(), what: tr("found you by name and wants to add you", "хочет добавить вас в контакты").into(), action: tr("Look", "Посмотреть").into(), second: "".into(), person: true, ..Default::default() },
     ]);
     for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
         app.global::<Device>().set_phone(phone);
@@ -3243,6 +3242,8 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         settle();
         draw(&window, &dir.join(format!("{look}-home.bmp")))?;
         app.set_waiting(decision(tr("Decline", "Отклонить")));
+        app.global::<ui::Decisions>().set_money(1);
+        app.global::<ui::Decisions>().set_people(1);
         settle();
         draw(&window, &dir.join(format!("{look}-home-asks.bmp")))?;
         app.global::<ui::People>().set_open(true);
@@ -3258,6 +3259,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         i_slint_backend_testing::ElementHandle::find_by_element_id(&app, more).next().ok_or("more")?.invoke_accessible_default_action();
         settle();
         draw(&window, &dir.join(format!("{look}-more.bmp")))?;
+        if !phone { crate::package01_tests::button(&app, tr("Close", "Закрыть"))?.invoke_accessible_default_action(); settle(); }
     }
     // the conversation with a payment in it, and the window of the bell
     for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
@@ -3278,10 +3280,32 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
             say(true, "Завтра в то же время?", "14:41", 1),
         ]));
         app.set_chat_name("Борис".into());
+        app.set_chat_key("boris".into());
+        app.set_waiting(model(vec![ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "переводит вам {} GRIN").replace("{}", "5").into(),
+            action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into(), peer: "boris".into(), ..Default::default() }]));
         app.set_chat_can_write(true);
-        app.set_page(4);
-        settle();
-        draw(&window, &dir.join(format!("{look}-chat.bmp")))?;
+        if phone {
+            app.set_page(4);
+            settle();
+            draw(&window, &dir.join(format!("{look}-chat.bmp")))?;
+        } else {
+            // on a computer the conversation stands beside the money, at any width of the window
+            let routes = app.global::<ui::ContactRoutes>();
+            routes.set_rows(model(app.get_contacts().iter().enumerate().map(|(i, _)| ui::ContactEndpoint {
+                key: if i == 0 { "boris".into() } else { format!("{i}").into() }, nostr: true, available: true, level: 2, peer: -1, ..Default::default()
+            }).collect()));
+            app.set_chat_index(0);
+            app.global::<ui::People>().set_open(true);
+            for width in [1920u32, 1530, 1170] {
+                window.set_size(PhysicalSize::new(width, 1290));
+                settle();
+                draw(&window, &dir.join(format!("{look}-chat-{width}.bmp")))?;
+            }
+            window.set_size(PhysicalSize::new(1920, 1290));
+            app.global::<ui::People>().set_open(false);
+            app.set_chat_index(-1);
+            app.set_chat_key("".into());
+        }
         app.set_page(1);
         let line = |sign: i32, who: &str, text: &str, when: &str| ui::NoticeLine { token: sign, sign, who: who.into(), text: text.into(), when: when.into(), leads: sign < 5 };
         app.global::<ui::NoticeFeed>().set_lines(model(vec![

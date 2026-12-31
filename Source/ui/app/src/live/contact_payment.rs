@@ -138,7 +138,7 @@ impl Progress {
             Self::Queued | Self::AwaitingReply => fill(
                 tr("Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.",
                    "Не запирайте кошелёк, пока {} не ответит: иначе платёж не подтвердить."), &[who]),
-            Self::Lapsed => format!("{who} {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
+            Self::Lapsed => format!("{who} · {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
             Self::DeliveryIssue | Self::ReplyRouteDown => tr("Delivery is delayed. Check Nostr in Problems. The funds remain reserved.",
                                       "Доставка задерживается. Проверьте Nostr в «Неполадках». Сумма остаётся в резерве.").into(),
             Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",

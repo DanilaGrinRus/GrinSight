@@ -1,4 +1,6 @@
 import { NoticeBell } from "notice-popups.slint";
+import { Decisions } from "decisions.slint";
+import { ChatRequests } from "request-state.slint";
 // The chain gauge, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
@@ -342,8 +344,8 @@ export component PhoneNav inherits Rectangle {
         padding-right: 8px;
         padding-top: 6px;
         padding-bottom: 22px;
-        PhoneNavItem { sign: FlowSigns.wallet; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
-        PhoneNavItem { sign: FlowSigns.people; label: @tr("People"); on: root.tab == 2; count: root.unread-contacts; clicked => { root.pick(2); } }
+        PhoneNavItem { sign: FlowSigns.wallet; label: @tr("Wallet"); on: root.tab == 0; count: Decisions.money; clicked => { root.pick(0); } }
+        PhoneNavItem { sign: FlowSigns.people; label: @tr("People"); on: root.tab == 2; count: root.unread-contacts + Decisions.people + ChatRequests.incoming.length; clicked => { root.pick(2); } }
         if Settings.detailed && Marketplace.board-enabled: PhoneNavItem { sign: FlowSigns.board; label: @tr("Board"); count: Marketplace.unseen; clicked => { root.pick(4); } }
         if Settings.detailed && Marketplace.exchange-enabled: PhoneNavItem { sign: FlowSigns.exchange; label: @tr("Markets"); clicked => { root.pick(5); } }
         nav-more := PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }

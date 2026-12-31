@@ -6990,7 +6990,7 @@ msgid "This is not a link to a person. Ask for the link from “Add a person” 
 msgstr "Это не ссылка на человека. Попросите ссылку из «Добавить человека» в его кошельке."
 
 msgid "sent you {} GRIN"
-msgstr "прислал вам {} GRIN"
+msgstr "переводит вам {} GRIN"
 
 msgid "Decline?"
 msgstr "Точно отклонить?"
@@ -7068,7 +7068,7 @@ msgid "“Add” gives them your contact, privately. Nobody checks who stands be
 msgstr "«Добавить» отправит человеку ваш контакт, его увидит только он. Кто стоит за именем, никто не проверяет: сначала поговорите, потом платите."
 
 msgid "found you by name and wants to add you"
-msgstr "нашёл вас по имени и хочет добавить"
+msgstr "хочет добавить вас в контакты"
 
 msgid "is in your list, but your contact may not have reached them"
 msgstr "уже в вашем списке, но ваш контакт мог не дойти"

@@ -103,7 +103,8 @@ fn presses_on_the_people_page_never_reach_the_feed_under_it() -> UiResult {
     app.global::<crate::ui::Activity>().set_open(-1);
     slint::platform::update_timers_and_animations();
     assert!(!opened(), "nothing is open before the page is checked");
-    for (x, y) in grid() {
+    // the people stand beside the feed: only their own part is theirs
+    for (x, y) in grid().filter(|(x, y)| *x > 1280. - 420. && *y > 70.) {
         app.set_sheet(0);
         people.set_open(true);
         slint::platform::update_timers_and_animations();
@@ -464,7 +465,9 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     assert!(people.get_creating());
     click(&app, "Cancel")?;
     assert!(!groups.get_open());
-    click(&app, "Wallet")?;
+    // the same button folds them away; the money was in sight all the time
+    assert!(control(&app, "Send").is_ok());
+    tap(&app, by_id(&app, "FlowRail::rail-people")?);
     assert!(!people.get_open());
     tap(&app, by_id(&app, "FlowRail::rail-settings")?);
     assert_eq!(app.get_sheet(), 16);

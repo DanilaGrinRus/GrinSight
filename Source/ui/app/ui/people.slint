@@ -227,10 +227,12 @@ export component PeoplePage inherits Rectangle {
     callback remove(int);
     private property <string> first;
     private property <string> group-name;
-    // room for the decision that stands at the top of the page
-    in property <length> top-space;
-    background: Theme.backdrop;
+    // the right part of the main page of a computer, not a page of its own
+    in property <bool> beside;
+    callback leave-chat();
+    background: root.beside ? transparent : Theme.backdrop;
     clip: true;
+    if root.beside: Rectangle { background: Theme.bg; opacity: 0.55; }
     private property <bool> compact: root.width < 760px;
     private property <int> tab: People.tab;
     private property <string> query;
@@ -278,7 +280,8 @@ export component PeoplePage inherits Rectangle {
     private property <bool> talking: root.tab == 0 && !root.creating && (root.detail || !root.compact)
         && root.current >= 0 && root.current < ContactRoutes.rows.length && root.chat-key == ContactRoutes.rows[root.current].key;
     changed talking => { People.reading = root.talking; }
-    init => { People.reading = root.talking; People.inside = root.inside; }
+    init => { root.detail = root.beside && root.chat-key != ""; People.reading = root.talking; People.inside = root.inside; }
+    changed chat-key => { if root.beside && root.chat-key != "" { People.tab = 0; root.selected = -1; root.detail = true; } }
     private property <bool> popover: root.rare || root.picking || root.menu-open;
     private property <bool> inside: root.popover || root.creating || (root.compact && root.detail);
     changed inside => { People.inside = root.inside; }
@@ -297,6 +300,7 @@ export component PeoplePage inherits Rectangle {
     }
     changed tab => { root.query = ""; }
     function back() {
+        if root.beside && root.talking { root.leave-chat(); }
         root.detail = false; root.selected = -1; root.rare = false;
         root.full-address = false; root.menu-open = false; root.picking = false;
         if root.creating && !Groups.busy { Groups.back(); Groups.open = false; People.creating = false; }
@@ -321,7 +325,6 @@ export component PeoplePage inherits Rectangle {
     // empty place may reach its payments and buttons.
     TouchArea { scroll-event(event) => { accept } }
     HorizontalLayout {
-        padding-top: root.top-space;
         if !root.compact || (!root.detail && !root.creating): VerticalLayout {
             width: root.compact ? root.width : min(430px, root.width * 0.4);
             padding: 14px; spacing: 12px;
@@ -332,7 +335,7 @@ export component PeoplePage inherits Rectangle {
             }
             BookList {
                 vertical-stretch: 1;
-                contacts: root.contacts; query <=> root.query; board-on: Marketplace.board-enabled;
+                contacts: root.contacts; query <=> root.query; board-on: Marketplace.board-enabled; asking: true;
                 current: root.valid ? root.selected : root.talking ? root.current : -1;
                 write(i) => { root.write(ContactRoutes.preferred(i)); }
                 group(i) => { if !root.creating { People.creating = false; Groups.open = true; Groups.open-group(i); } }
@@ -361,7 +364,7 @@ export component PeoplePage inherits Rectangle {
                         TouchArea { mouse-cursor: pointer; clicked => { root.show-person(root.current); } }
                         Text { x: 0px; width: parent.width; height: parent.height; text: root.chat-name; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; vertical-alignment: center; }
                     }
-                    chat-pay := Btn { text: @tr("Send GRIN"); kind: primary; cell: false; size: S; leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.current); } }
+                    chat-pay := Btn { text: root.width < 420px ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); kind: tonal; size: S; leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.current); } }
                     if !root.compact: Btn { size: S; text: "↗"; accessible-label: @tr("Open in a separate window"); clicked => { root.apart(root.current); } }
                     Btn { size: S; text: "…"; accessible-label: @tr("More"); clicked => { root.menu(root.current); } }
                 }
@@ -387,6 +390,8 @@ export component PeoplePage inherits Rectangle {
                     changed draft => { root.kept-draft = self.draft; root.kept-key = root.chat-key; }
                     name: root.chat-name; lines: root.lines; busy: root.busy; sent: root.sent; error: root.error;
                     can-write: root.can-write; draft-key: root.chat-key; vertical-stretch: 1;
+                    // beside the feed the question is in sight already
+                    asks: !root.beside;
                     channel-index: root.current;
                     channel(i) => { root.write(i); }
                     send(t) => {

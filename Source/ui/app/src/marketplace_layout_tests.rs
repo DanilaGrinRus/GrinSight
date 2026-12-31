@@ -320,7 +320,7 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_side_open(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_page(1);
     app.set_sheet(0);
     app.show()?;

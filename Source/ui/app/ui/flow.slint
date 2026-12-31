@@ -1,7 +1,9 @@
 // Desktop navigation, command search and wallet feed.
 import { NoticeBell } from "notice-popups.slint";
+import { Decisions } from "decisions.slint";
+import { ChatRequests } from "request-state.slint";
 import { Settings, Theme } from "theme.slint";
-import { Btn, BtnKind, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys } from "parts.slint";
+import { Btn, BtnKind, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys, CountBadge } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -74,6 +76,8 @@ export component RailButton inherits Rectangle {
     in property <string> says;
     in property <bool> current;
     in property <bool> news;
+    // what waits there
+    in property <int> count;
     callback clicked;
     width: 80px;
     height: 62px;
@@ -89,7 +93,8 @@ export component RailButton inherits Rectangle {
         horizontal-alignment: center; vertical-alignment: center;
         font-size: 11px; overflow: elide; wrap: word-wrap;
     }
-    if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
+    if root.count > 0: CountBadge { x: 46px; y: 3px; count: root.count; }
+    if root.news && root.count == 0: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     RowKeys { pressed => { root.clicked(); } }
 }
@@ -98,6 +103,7 @@ export component RailButton inherits Rectangle {
 export component FlowRail inherits Rectangle {
     in property <bool> board-news;
     in property <bool> people-shown;
+    in property <int> unread;
     in property <bool> has-board;
     in property <bool> has-exchange;
     callback wallet();
@@ -119,8 +125,8 @@ export component FlowRail inherits Rectangle {
             padding-bottom: 16px;
             spacing: 5px;
         HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
-        HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
-        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; clicked => { root.people(); } } }
+        HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: true; count: Decisions.money; clicked => { root.wallet(); } } }
+        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; count: root.unread + Decisions.people + ChatRequests.incoming.length; clicked => { root.people(); } } }
         if Settings.detailed && root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
         if Settings.detailed && root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
         if Settings.detailed: HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
