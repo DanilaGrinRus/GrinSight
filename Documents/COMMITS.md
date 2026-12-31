@@ -4,6 +4,145 @@
 
 Коммиты слияния не показаны. Самая новая версия сверху. / Merge commits are left out. The newest version comes first.
 
+## GrinSight 0.6.8 · 2026-12-31
+
+[v0.6.8](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.8) · [v0.6.7 → v0.6.8](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8) · [одним коммитом / in one commit](https://github.com/DanilaGrinRus/GrinSight/commit/5e5a0f9f2e08b702054c0820b13f6329e13c5802)
+
+<details><summary>Коммиты / Commits: 30</summary>
+
+- [`68643c1c`](https://github.com/DanilaGrinRus/GrinSight/commit/68643c1c570b) GrinSight 0.6.8: номер версии, описание выпуска, документы и сайт
+- [`c02cf539`](https://github.com/DanilaGrinRus/GrinSight/commit/c02cf53961ef) GrinSight: убрать скрытые настройки проверки цепи
+- [`1bbab26a`](https://github.com/DanilaGrinRus/GrinSight/commit/1bbab26a44fa) GrinSight: исправить находки второго круга аудита
+- [`3de76c3e`](https://github.com/DanilaGrinRus/GrinSight/commit/3de76c3e3199) GrinSight: окно берёт время в одном месте, видно, сколько ждёт платёж по Tor
+- [`75b1df48`](https://github.com/DanilaGrinRus/GrinSight/commit/75b1df48f086) GrinSight: мост и хост получают часы явно, ожидания проверяются без ожидания
+- [`07fcd7cb`](https://github.com/DanilaGrinRus/GrinSight/commit/07fcd7cb2fc3) GrinSight: убрать надписи и переводы, которые больше нигде не показываются
+- [`dc0a1e58`](https://github.com/DanilaGrinRus/GrinSight/commit/dc0a1e58b529) GrinSight: каждая отправка платежа идёт по своей цепочке Tor
+- [`cbfea521`](https://github.com/DanilaGrinRus/GrinSight/commit/cbfea521406c) GrinSight: убрать из ядра оплаты, моста, хоста и каналов код, которым никто не пользуется
+- [`22850a2d`](https://github.com/DanilaGrinRus/GrinSight/commit/22850a2d3d5e) GrinSight: сбитые часы устройства не останавливают кошелёк
+- [`bc11aeb8`](https://github.com/DanilaGrinRus/GrinSight/commit/bc11aeb89b87) GrinSight: убрать из копии Grin сообщения с доказательствами заголовков
+- [`0d75ddfb`](https://github.com/DanilaGrinRus/GrinSight/commit/0d75ddfbb1ae) GrinSight: убрать мёртвый код процесса цепи
+- [`31437f4c`](https://github.com/DanilaGrinRus/GrinSight/commit/31437f4c6923) GrinSight: убрать из окна Slint недостижимые экраны и неиспользуемые члены
+- [`ef457a15`](https://github.com/DanilaGrinRus/GrinSight/commit/ef457a153b48) GrinSight: часы, которые передают тому, кто ждёт, и поддельные для тестов
+- [`7ceaddf9`](https://github.com/DanilaGrinRus/GrinSight/commit/7ceaddf90a31) GrinSight: ADR-092, часы передаются модулю
+- [`b5126501`](https://github.com/DanilaGrinRus/GrinSight/commit/b51265015b8e) GrinSight: калькулятор и вывод через Tor в окне Mac, место для новых заказов в кассе
+- [`1ea87f6f`](https://github.com/DanilaGrinRus/GrinSight/commit/1ea87f6f3ceb) GrinSight: исправить находки первого круга аудита 0.6.8
+- [`53d3cc6b`](https://github.com/DanilaGrinRus/GrinSight/commit/53d3cc6b23b8) GrinSight: спокойные кнопки и ровная шапка, выход из фильтров доски, честная причина отказа визитки
+- [`3f787d5f`](https://github.com/DanilaGrinRus/GrinSight/commit/3f787d5f5022) GrinSight: новый блок не меняет статус платежей, а обновление не теряет недавние
+- [`f398e12a`](https://github.com/DanilaGrinRus/GrinSight/commit/f398e12aa13d) GrinSight: вывод GRIN с биржи через Tor, заявка из калькулятора одним нажатием, запрос владельца не ждёт чтений
+- [`e2cbe54d`](https://github.com/DanilaGrinRus/GrinSight/commit/e2cbe54d0efd) GrinSight: тест GlauxMail ищет порт дольше: Windows держит их полосами
+- [`b6574b21`](https://github.com/DanilaGrinRus/GrinSight/commit/b6574b21f30d) GrinSight: почта Nostr не читает реле быстрее, чем разбирает
+- [`abf6dbdb`](https://github.com/DanilaGrinRus/GrinSight/commit/abf6dbdb1db8) GrinSight: платёж с потерянной ветки не остаётся подтверждённым
+- [`a3edec40`](https://github.com/DanilaGrinRus/GrinSight/commit/a3edec406313) GrinSight: второй кошелёк берёт данные цепи у соседнего
+- [`711df232`](https://github.com/DanilaGrinRus/GrinSight/commit/711df2320f3c) GrinSight: дата создания при восстановлении и вопрос о записи слов
+- [`11f0b1f6`](https://github.com/DanilaGrinRus/GrinSight/commit/11f0b1f61ca4) GrinSight: слейтпак в три нажатия и «Вставить» на главном
+- [`ba50e909`](https://github.com/DanilaGrinRus/GrinSight/commit/ba50e90912c2) GrinSight: доска видна сразу и не зависит от одного реле
+- [`03ec58b8`](https://github.com/DanilaGrinRus/GrinSight/commit/03ec58b8938a) GrinSight: выбор способа Tor убран в «Вручную», список узлов Tor один на все программы
+- [`6064b54f`](https://github.com/DanilaGrinRus/GrinSight/commit/6064b54faa32) GrinSight: поиск Tor сам берёт мосты всех видов в порядке для страны
+- [`f7558a94`](https://github.com/DanilaGrinRus/GrinSight/commit/f7558a941033) GrinSight: спокойная первая страница, Tor и Testnet одним выключателем, адрес до записи слов объяснён
+- [`176fdf0b`](https://github.com/DanilaGrinRus/GrinSight/commit/176fdf0b6826) GrinSight: на экране входа видно, какая сеть выбрана
+
+</details>
+
+## GrinSight 0.6.7 · 2026-12-30
+
+[v0.6.7](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.7) · [v0.6.6 → v0.6.7](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7) · [одним коммитом / in one commit](https://github.com/DanilaGrinRus/GrinSight/commit/5a77ce5499ecb2f32d9045186b91e275452b8c50)
+
+<details><summary>Коммиты / Commits: 91</summary>
+
+- [`9db38f83`](https://github.com/DanilaGrinRus/GrinSight/commit/9db38f83b76e) GrinSight: ADR-083 — кто что решил и чем проверено
+- [`907888d5`](https://github.com/DanilaGrinRus/GrinSight/commit/907888d5d0e6) GrinSight: «Запирать автоматически» в настройках и проверка выбора срока на всех языках
+- [`608d7ebd`](https://github.com/DanilaGrinRus/GrinSight/commit/608d7ebdede3) GrinSight: адресная книга тоже считается использованием окна
+- [`b28fe9f7`](https://github.com/DanilaGrinRus/GrinSight/commit/b28fe9f78037) GrinSight: срок запирания в настройках Mac вынесен в отдельные функции, проверка бездействия доступна тестам
+- [`17a2b9cf`](https://github.com/DanilaGrinRus/GrinSight/commit/17a2b9cfde34) GrinSight: окно запирается само, если им не пользуются
+- [`749048d6`](https://github.com/DanilaGrinRus/GrinSight/commit/749048d6d27b) GrinSight: мосты WebTunnel без Tor в описании 0.6.7
+- [`58a5c953`](https://github.com/DanilaGrinRus/GrinSight/commit/58a5c9534a0e) GrinSight: мосты WebTunnel без Tor запрашиваются сами, отказ сохраняется
+- [`17476d39`](https://github.com/DanilaGrinRus/GrinSight/commit/17476d39f764) GrinSight: обновить zbus и zvariant, убрать старые картинки README
+- [`ef20a8b0`](https://github.com/DanilaGrinRus/GrinSight/commit/ef20a8b0991c) GrinSight: Tor и две копии кошелька в описании 0.6.7
+- [`9945eef9`](https://github.com/DanilaGrinRus/GrinSight/commit/9945eef99abc) GrinSight: наблюдение за Tor собирается в отдельной задаче
+- [`c45bfb24`](https://github.com/DanilaGrinRus/GrinSight/commit/c45bfb2426ca) GrinSight: исправить находки ревью кода 0.6.7
+- [`45bab6f8`](https://github.com/DanilaGrinRus/GrinSight/commit/45bab6f81824) GrinSight: чужое реле не прячет личный ответ доски и не занимает память
+- [`3d9a097b`](https://github.com/DanilaGrinRus/GrinSight/commit/3d9a097b7adf) GrinSight: необязательная подпись программ и установщика Windows
+- [`549b3a25`](https://github.com/DanilaGrinRus/GrinSight/commit/549b3a253187) GrinSight: пакет Mac для Intel работает с macOS 15
+- [`50400664`](https://github.com/DanilaGrinRus/GrinSight/commit/50400664b427) GrinSight: тесты слов восстановления знают, что при отказе они остаются
+- [`39a2ff26`](https://github.com/DanilaGrinRus/GrinSight/commit/39a2ff266af6) GrinSight: устойчивость сетевого кода к чужим данным
+- [`cf5857c1`](https://github.com/DanilaGrinRus/GrinSight/commit/cf5857c16658) GrinSight: исправить находки двух кругов проверки 0.6.7
+- [`282dad50`](https://github.com/DanilaGrinRus/GrinSight/commit/282dad504a6f) GrinSight: доска — три закладки, поиск и фильтры строками
+- [`0c62ae7d`](https://github.com/DanilaGrinRus/GrinSight/commit/0c62ae7d63a8) GrinSight: калькулятор биржи — один расчёт по стакану или по своей цене
+- [`8e989135`](https://github.com/DanilaGrinRus/GrinSight/commit/8e9891358282) GrinSight: стакан биржи заполняет заявку, калькулятор считает в обе стороны
+- [`48bd7015`](https://github.com/DanilaGrinRus/GrinSight/commit/48bd70158853) GrinSight: тест неполадок Mac и iPhone знает о пяти минутах
+- [`f4a2cebe`](https://github.com/DanilaGrinRus/GrinSight/commit/f4a2cebec687) GrinSight: один пакет Mac для Apple silicon и Intel
+- [`27a3a439`](https://github.com/DanilaGrinRus/GrinSight/commit/27a3a439978f) GrinSight: «Центр связи» окном поверх кошелька, скрытые данные на фоне темы
+- [`81b9218c`](https://github.com/DanilaGrinRus/GrinSight/commit/81b9218c25b6) GrinSight: запасные узлы 0.6.7 по двум опросам
+- [`4f0f9782`](https://github.com/DanilaGrinRus/GrinSight/commit/4f0f97821286) GrinSight: упаковка MSIX с данными кошелька вне пакета
+- [`71a81960`](https://github.com/DanilaGrinRus/GrinSight/commit/71a81960ac47) GrinSight: отметка повторной отправки без обращения по ключу
+- [`991a4d6f`](https://github.com/DanilaGrinRus/GrinSight/commit/991a4d6f9203) GrinSight 0.6.7: описание говорит, какой профиль 0.6.6 уже не откроет
+- [`e490bc77`](https://github.com/DanilaGrinRus/GrinSight/commit/e490bc770e0c) GrinSight: непрошедший платёж не отправляется снова без слова владельца
+- [`609a77a4`](https://github.com/DanilaGrinRus/GrinSight/commit/609a77a411f3) GrinSight: README 0.6.7 об обновлении из кошелька и проверках
+- [`b643bbaf`](https://github.com/DanilaGrinRus/GrinSight/commit/b643bbaf59b3) GrinSight: ссылки на X, YouTube и GSZKR, проверки выпуска 0.6.6
+- [`e33bbd21`](https://github.com/DanilaGrinRus/GrinSight/commit/e33bbd210855) GrinSight: соцсети в шапке сайта, «Где принимают GRIN» на первом экране
+- [`40623f9b`](https://github.com/DanilaGrinRus/GrinSight/commit/40623f9b5065) GrinSight: YouTube, X и Telegram на главной странице сайта
+- [`2ba8150a`](https://github.com/DanilaGrinRus/GrinSight/commit/2ba8150a3778) GrinSight: список коммитов по версиям
+- [`94499fca`](https://github.com/DanilaGrinRus/GrinSight/commit/94499fca1cb3) GrinSight: живые проверки цепи идут с настоящей точкой
+- [`2a7608f1`](https://github.com/DanilaGrinRus/GrinSight/commit/2a7608f18828) GrinSight: запись заголовков на блоке 4 166 640 и её история
+- [`a73bb346`](https://github.com/DanilaGrinRus/GrinSight/commit/a73bb346f08f) GrinSight: тесты Swift по новым объявлениям, проще три выражения
+- [`3a3a4024`](https://github.com/DanilaGrinRus/GrinSight/commit/3a3a402410f6) GrinSight: исправления после проверки новыми агентами
+- [`a7707dd1`](https://github.com/DanilaGrinRus/GrinSight/commit/a7707dd14d8b) GrinSight: кошелёк скачивает обновление и проверяет подпись, ставит человек
+- [`f64611fe`](https://github.com/DanilaGrinRus/GrinSight/commit/f64611fed67f) GrinSight: Android сам обновляет копию контактов в выбранной папке
+- [`3935a87b`](https://github.com/DanilaGrinRus/GrinSight/commit/3935a87b806a) GrinSight: копия обновляется сама и открывается словами, сбои чинятся молча
+- [`2ff12248`](https://github.com/DanilaGrinRus/GrinSight/commit/2ff122483492) GrinSight: помнить несколько ожидающих веток заголовков
+- [`2ffc90df`](https://github.com/DanilaGrinRus/GrinSight/commit/2ffc90dfeef3) GrinSight: Tor ищется в фоне, один вопрос, когда не открылся ни один способ
+- [`62b53130`](https://github.com/DanilaGrinRus/GrinSight/commit/62b53130085c) GrinSight: первый запуск за два шага и запись слов при первом «Получить»
+- [`e2f02c43`](https://github.com/DanilaGrinRus/GrinSight/commit/e2f02c43c322) GrinSight: вход сразу, приём денег после записи 24 слов
+- [`1e4ebbea`](https://github.com/DanilaGrinRus/GrinSight/commit/1e4ebbea215f) GrinSight: встроить точку цепи 4 169 700 с балансом монет
+- [`21cd26b3`](https://github.com/DanilaGrinRus/GrinSight/commit/21cd26b396d8) GrinSight: код ссылки доказывает одного человека, уровень доверия один для всех окон
+- [`838f9c85`](https://github.com/DanilaGrinRus/GrinSight/commit/838f9c85fa06) GrinSight: экраны добавления людей по ссылке и исправления после проверки
+- [`d8a24a6d`](https://github.com/DanilaGrinRus/GrinSight/commit/d8a24a6d9aef) GrinSight: хост сам готовит визитку и спрашивает имя один раз
+- [`f0075117`](https://github.com/DanilaGrinRus/GrinSight/commit/f0075117a39d) GrinSight: человек по личной ссылке добавляется сам
+- [`52c7af13`](https://github.com/DanilaGrinRus/GrinSight/commit/52c7af136c57) GrinSight: контакты без пароля, пока окно открыто; книга готовится при входе
+- [`7ffc53ca`](https://github.com/DanilaGrinRus/GrinSight/commit/7ffc53cace5e) GrinSight: одноразовая личная ссылка и уровень доверия без сверки
+- [`a66e746f`](https://github.com/DanilaGrinRus/GrinSight/commit/a66e746f0bca) GrinSight: тест GlauxMail не путает мёртвый адрес с портом соседнего теста
+- [`b346d1bb`](https://github.com/DanilaGrinRus/GrinSight/commit/b346d1bbcebe) GrinSight: точка цепи и запасные узлы после проверки свежим взглядом
+- [`f9687e7a`](https://github.com/DanilaGrinRus/GrinSight/commit/f9687e7aa165) GrinSight: закреплены зависимости с RISC Zero 3.2.0
+- [`1db98f12`](https://github.com/DanilaGrinRus/GrinSight/commit/1db98f127c5a) GrinSight: решения о единой точке, обмене версии 3 и запасных узлах
+- [`6717f8fa`](https://github.com/DanilaGrinRus/GrinSight/commit/6717f8fa99f2) GrinSight: один проверяльщик base.gszkr вместо двух старых
+- [`868cd67c`](https://github.com/DanilaGrinRus/GrinSight/commit/868cd67cb5ac) GrinSight: старые файлы точек остаются только данными тестов
+- [`800e311b`](https://github.com/DanilaGrinRus/GrinSight/commit/800e311bbf94) GrinSight: проверка, что кошелёк 0.6.6 открывается без потерь после обрывов
+- [`88200bd2`](https://github.com/DanilaGrinRus/GrinSight/commit/88200bd2249d) GrinSight: кошелёк находит узлы, когда начальные заняты с того же IP-адреса
+- [`47a5b62f`](https://github.com/DanilaGrinRus/GrinSight/commit/47a5b62fcfef) GrinSight: проверка обновления цепи с 0.6.6 с обрывом на каждом шаге
+- [`8bef9236`](https://github.com/DanilaGrinRus/GrinSight/commit/8bef9236f4cc) GrinSight: место для встроенной точки цепи; выпуск без неё не собирается
+- [`ddc49a09`](https://github.com/DanilaGrinRus/GrinSight/commit/ddc49a09abff) GrinSight: источник точки цепи на телефоне и через Tor
+- [`abe1e1c2`](https://github.com/DanilaGrinRus/GrinSight/commit/abe1e1c20c6d) GrinSight: источник точки цепи на этом компьютере, в домашней сети или в интернете
+- [`b6464acf`](https://github.com/DanilaGrinRus/GrinSight/commit/b6464acf42d8) GrinSight: окно Mac и iOS работает с одним файлом точки
+- [`9759512e`](https://github.com/DanilaGrinRus/GrinSight/commit/9759512e7cad) GrinSight: переводы для точки цепи на восемь языков
+- [`76e7c8d5`](https://github.com/DanilaGrinRus/GrinSight/commit/76e7c8d5b027) GrinSight: окно и Android работают с одним файлом точки
+- [`6d93264e`](https://github.com/DanilaGrinRus/GrinSight/commit/6d93264eeb73) GrinSight: приём и раздача точки в узле, один файл в хосте
+- [`0321fc61`](https://github.com/DanilaGrinRus/GrinSight/commit/0321fc613e8a) GrinSight: обмен точкой по GSZKR версии 3, приём и раздача
+- [`d9909cde`](https://github.com/DanilaGrinRus/GrinSight/commit/d9909cde1ba7) GrinSight: тесты узла переведены на точку base.gszkr, проверка на живой сети
+- [`bf57d7ea`](https://github.com/DanilaGrinRus/GrinSight/commit/bf57d7ea7722) GrinSight: узел переведён на единую точку base.gszkr, тесты ещё нет
+- [`b562310b`](https://github.com/DanilaGrinRus/GrinSight/commit/b562310b55c1) GrinSight: граница и состояние действующей точки для узла
+- [`0ab7cf8c`](https://github.com/DanilaGrinRus/GrinSight/commit/0ab7cf8c532b) GrinSight: какие точки есть у кошелька и какая действует
+- [`7d5dc005`](https://github.com/DanilaGrinRus/GrinSight/commit/7d5dc0053ba1) GrinSight: проверка единой точки base.gszkr на RISC Zero 3.2.0
+- [`f119b397`](https://github.com/DanilaGrinRus/GrinSight/commit/f119b397b3b2) GrinSight: RISC Zero 3.2.0, версии и контрольные суммы пяти библиотек
+- [`e5d29d73`](https://github.com/DanilaGrinRus/GrinSight/commit/e5d29d735708) GrinSight: общая строка под объявлением без отдельного компонента окна
+- [`d11e93f0`](https://github.com/DanilaGrinRus/GrinSight/commit/d11e93f07527) GrinSight: проверка подписи в тесте без expect, как требует crate
+- [`47104975`](https://github.com/DanilaGrinRus/GrinSight/commit/47104975abeb) GrinSight: предупреждение в объявлении показано один раз, на языке окна
+- [`8f9e9387`](https://github.com/DanilaGrinRus/GrinSight/commit/8f9e938791d6) GrinSight: на доске можно заблокировать отправителя (№ 11, пункт 6)
+- [`7daa8f1d`](https://github.com/DanilaGrinRus/GrinSight/commit/7daa8f1d698b) GrinSight: ответ на счёт должен быть той же версии (№ 10, пункт 3)
+- [`547877bb`](https://github.com/DanilaGrinRus/GrinSight/commit/547877bb80de) GrinSight 0.6.7: закрыть находки третьего круга проверки
+- [`880152ea`](https://github.com/DanilaGrinRus/GrinSight/commit/880152ea0e1c) GrinSight 0.6.7: закрыть находки второго круга проверки
+- [`9781b7e8`](https://github.com/DanilaGrinRus/GrinSight/commit/9781b7e85379) GrinSight 0.6.7: одно подключение на реле, ключи автоприёма без повторов, находки проверки
+- [`11b3626d`](https://github.com/DanilaGrinRus/GrinSight/commit/11b3626d0f58) GrinSight: снимки 0.6.7 на сайте
+- [`8aa1d755`](https://github.com/DanilaGrinRus/GrinSight/commit/8aa1d755cbad) GrinSight 0.6.7: закрыть находки задачи № 11 и обновить описание выпуска
+- [`0e5504b0`](https://github.com/DanilaGrinRus/GrinSight/commit/0e5504b0c078) GrinSight: исправить найденное самоаудитом кода после 0.6.6
+- [`29f334f2`](https://github.com/DanilaGrinRus/GrinSight/commit/29f334f29208) GrinSight: кнопки в форме соты, которые проседают при нажатии
+- [`a4d82533`](https://github.com/DanilaGrinRus/GrinSight/commit/a4d82533577e) GrinSight: показывать медведя в окне любого размера
+- [`ea20d65f`](https://github.com/DanilaGrinRus/GrinSight/commit/ea20d65fde4f) GrinSight: показывать сценками, как ищется Tor, и искать его быстрее и самому
+- [`d279abae`](https://github.com/DanilaGrinRus/GrinSight/commit/d279abaebb21) GrinSight: новые монеты всегда на стандартных ключах со случайным номером
+- [`3c8cea89`](https://github.com/DanilaGrinRus/GrinSight/commit/3c8cea892578) GrinSight: закрыть оставшиеся мелочи задачи № 10
+- [`15ea2bb9`](https://github.com/DanilaGrinRus/GrinSight/commit/15ea2bb98de3) GrinSight: исправить ошибки ядра из задачи № 10 и копирование слов
+
+</details>
+
 ## GrinSight 0.6.6 · 2026-12-28
 
 [v0.6.6](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.6) · [v0.6.5T → v0.6.6](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5T...v0.6.6) · [одним коммитом / in one commit](https://github.com/DanilaGrinRus/GrinSight/commit/f06c735bff048c3363a59cf7582903d927b4cf0d)

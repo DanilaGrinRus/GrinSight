@@ -28,7 +28,23 @@
 | Восстановить кошелёк | [Восстановление и поиск старых монет](Documents/HOW_IT_WORKS_RU.md#recovery). Сначала проверьте профиль и сеть, затем дождитесь окончания поиска. |
 | Получить деньги или проверить перевод | [Три способа оплаты и статусы](Documents/HOW_IT_WORKS_RU.md#payments). Если связь прервалась, откройте существующую операцию перед повторной оплатой. |
 | Понять, откуда берётся баланс | [Пример с двумя платежами](Documents/PROOFS_RU.md). Что доказывает ZeroRisk, зачем нужны пиры и как кошелёк узнаёт свои монеты. |
-| Сравнить версии | [Что нового в 0.6.8](Documents/RELEASE-0.6.8.md#ru) · [Что нового в 0.6.7](Documents/RELEASE-0.6.7.md#ru) · [Что нового в 0.6.6](Documents/RELEASE-0.6.6.md#ru) · [Что нового в 0.6.5T](Documents/RELEASE-0.6.5T.md#ru) · [Что нового в 0.6.5](Documents/RELEASE-0.6.5.md#ru) · [Что нового в 0.6.4](Documents/RELEASE-0.6.4.md#ru) · [Исправления 0.6.3](Documents/RELEASE-0.6.3.md#ru) · [Что изменилось после 0.5.6](Documents/RELEASE-0.6.2.md#ru) · [История изменений и коммиты](CHANGELOG.md) |
+| Посмотреть, что изменилось | [От версии к версии](#versions) · [История изменений](CHANGELOG.md) |
+
+<a id="versions"></a>
+## Что изменилось от версии к версии
+
+<!-- versions:start -->
+| Версия | Главное | Посмотреть |
+|---|---|---|
+| **0.6.8**, 2026-12-31 | Спокойные платежи, Tor сам и второй круг проверки | [что нового](Documents/RELEASE-0.6.8.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/5e5a0f9f2e08b702054c0820b13f6329e13c5802) · [коммиты: 30](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8) |
+| **0.6.7**, 2026-12-30 | Безопасность, поиск Tor и соты | [что нового](Documents/RELEASE-0.6.7.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/5a77ce5499ecb2f32d9045186b91e275452b8c50) · [коммиты: 91](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7) |
+| **0.6.6**, 2026-12-28 | Спокойная главная и калькулятор | [что нового](Documents/RELEASE-0.6.6.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/f06c735bff048c3363a59cf7582903d927b4cf0d) · [коммиты: 32](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5T...v0.6.6) |
+| **0.6.5T**, 2026-12-27 | Простой вид и связь на Android | [что нового](Documents/RELEASE-0.6.5T.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/228d452bb84734bccdade662da0158ce2244d2b0) · [коммиты: 82](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5...v0.6.5T) |
+| **0.6.5**, 2026-12-26 | Безопасность и Linux | [что нового](Documents/RELEASE-0.6.5.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/c4f1e159aba1d1513bf487fd43a489b3a2b9c52c) · [коммиты: 44](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.4...v0.6.5) |
+| **0.6.4**, 2026-12-24 | Майнерам и кассе | [что нового](Documents/RELEASE-0.6.4.md#ru) · [все правки кода](https://github.com/DanilaGrinRus/GrinSight/commit/bf248bb0fe72b78910f350a5fcf621bfc60ac0f4) · [коммиты: 12](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.3...v0.6.4) |
+<!-- versions:end -->
+
+«Все правки кода» — одна страница со всем, что поменялось между двумя версиями. [Все версии](https://github.com/DanilaGrinRus/GrinSight/commits/versions) собраны по одному коммиту, [отдельные коммиты](Documents/COMMITS.md) тоже перечислены.
 
 ## Скачать
 
