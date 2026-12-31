@@ -113,9 +113,9 @@ impl Stock {
     }
 
     /// These bridges, and those of an earlier answer that worked here.
-    pub fn with_good_of(mut self, earlier: &Stock, memory: &Memory, now: u64) -> Stock {
+    pub fn with_good_of(mut self, earlier: &Stock, memory: &Memory) -> Stock {
         for (kind, lines) in &earlier.ways {
-            for line in lines.iter().filter(|line| memory.rank(line, now).0 == 0) { self.add(*kind, Some(line)); }
+            for line in lines.iter().filter(|line| memory.answers(line)) { self.add(*kind, Some(line)); }
         }
         self.country = self.country.or_else(|| earlier.country.clone());
         self
@@ -216,6 +216,12 @@ impl Memory {
         (place, std::cmp::Reverse(seen.answered))
     }
 
+    /// Whether a bridge has answered here and was not silent so often since that
+    /// it is given up: one bad evening of the network does not lose it.
+    fn answers(&self, line: &str) -> bool {
+        self.seen.get(&number(line)).is_some_and(|seen| seen.answered > 0 && seen.failed < GIVE_UP)
+    }
+
     /// The bridges in the order to try them; none is left out, for on the day
     /// everything else is blocked even a doubtful one is worth a try.
     pub fn sorted(&self, mut lines: Vec<String>, now: u64) -> Vec<String> {
@@ -235,6 +241,25 @@ const TOGETHER: usize = 2;
 /// Rounds over the ways; the last one takes all that is left.
 const ROUNDS: usize = 3;
 
+/// The key a bridge is known by to Tor.
+fn fingerprint(line: &str) -> Option<&str> {
+    line.split_ascii_whitespace().find(|word| word.len() == 40 && word.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The next bridges to be tried together. Tor tells bridges apart by their
+/// keys: of two lines with one key it would take one, so the other waits.
+fn together(lines: &mut std::collections::VecDeque<String>, most: usize) -> Vec<String> {
+    let mut taken: Vec<String> = Vec::new();
+    let mut at = 0usize;
+    while taken.len() < most {
+        let Some(line) = lines.get(at) else { break };
+        let key = fingerprint(line);
+        if key.is_some() && taken.iter().any(|other| fingerprint(other) == key) { at = at.saturating_add(1); continue; }
+        taken.extend(lines.remove(at));
+    }
+    taken
+}
+
 /// What a search tries through bridges, in order: a pair of the best bridges
 /// of every way first, then the next pairs. `built_in` gives the wallet's own
 /// bridges of a kind; no bridge is left out.
@@ -247,10 +272,13 @@ pub fn rounds(stock: &Stock, memory: &Memory, built_in: impl Fn(Kind) -> Vec<Str
     let mut tries = Vec::new();
     for round in 1..=ROUNDS {
         for (kind, lines) in &mut left {
-            let count = if round == ROUNDS { lines.len() } else { lines.len().min(TOGETHER) };
-            let pair: Vec<String> = lines.drain(..count).collect();
+            let pair = together(lines, if round == ROUNDS { usize::MAX } else { TOGETHER });
             if !pair.is_empty() { tries.push((*kind, pair)); }
         }
+    }
+    // other settings of bridges that are in the last round already
+    for (kind, lines) in &mut left {
+        while !lines.is_empty() { tries.push((*kind, together(lines, usize::MAX))); }
     }
     tries
 }
@@ -262,6 +290,34 @@ mod tests {
 
     const DAY: u64 = 24 * 3600;
     fn obfs4(n: u8) -> String { format!("obfs4 192.0.2.{n}:443 AAAA cert=x iat-mode=0") }
+
+    #[test]
+    fn two_settings_of_one_bridge_are_not_tried_together_and_neither_is_lost() {
+        let line = |key: char, front: &str| format!("snowflake 192.0.2.3:80 {} fronts={front}", key.to_string().repeat(40));
+        let given = [line('A', "new"), line('B', "new")];
+        let own = [line('A', "old"), line('B', "old"), line('A', "older")];
+        let stock = Stock::read(&format!("way=snowflake\n{}\n", given.join("\n")));
+        let tries = rounds(&stock, &Memory::default(), |kind| if kind == Kind::Snowflake { own.to_vec() } else { Vec::new() }, DAY);
+        let lines: Vec<&[String]> = tries.iter().map(|(_, lines)| lines.as_slice()).collect();
+        assert_eq!(lines, [&given[..], &own[..2], &own[2..]]);
+        let mixed = Stock::read(&format!("way=snowflake\n{}\n", given[0]));
+        let tries = rounds(&mixed, &Memory::default(), |kind| if kind == Kind::Snowflake { own.to_vec() } else { Vec::new() }, DAY);
+        assert_eq!(tries.iter().map(|(_, lines)| lines.len()).collect::<Vec<_>>(), [2, 1, 1]);
+        assert!(tries.iter().all(|(_, lines)| { let keys: std::collections::BTreeSet<_> = lines.iter().map(|line| fingerprint(line)).collect(); keys.len() == lines.len() }));
+    }
+
+    #[test]
+    fn one_silence_does_not_lose_a_bridge_that_answered() {
+        let earlier = Stock::read(&format!("way=obfs4\n{}\n{}\n", obfs4(1), obfs4(2)));
+        let mut memory = Memory::default();
+        memory.note(&[obfs4(1)], true, DAY);
+        for failed in 1..=GIVE_UP {
+            memory.note(&[obfs4(1), obfs4(2)], false, 2 * DAY);
+            let next = Stock::read(&format!("way=obfs4\n{}\n", obfs4(3))).with_good_of(&earlier, &memory);
+            assert_eq!(next.lines(Kind::Obfs4).contains(&obfs4(1)), failed < GIVE_UP);
+            assert!(!next.lines(Kind::Obfs4).contains(&obfs4(2)));
+        }
+    }
 
     #[test]
     fn the_stock_is_saved_and_read_back() {

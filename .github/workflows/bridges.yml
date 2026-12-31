@@ -44,7 +44,12 @@ jobs:
             git -C ../bridges read-tree --empty
           fi
           cd ../bridges
-          python3 "$script" bridges.json
+          # the last list stays, but nobody would notice a list that is never renewed
+          for try in 1 2 3; do
+            if python3 "$script" bridges.json; then break; fi
+            if [ "$try" = 3 ]; then echo "::error::The public list of bridges was not renewed; the last one stays."; exit 1; fi
+            sleep 60
+          done
           test -s bridges.json
           git sparse-checkout disable
           git add bridges.json

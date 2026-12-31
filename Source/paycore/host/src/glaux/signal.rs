@@ -5,7 +5,6 @@
 //! key a contact's own invitation names.
 
 use super::{decode_hex, hex};
-use crate::connection::local_seconds as now;
 use crate::glaux_transport::Signal;
 use bip32::secp256k1::{elliptic_curve::sec1::ToSec1Point, SecretKey};
 use fly_paycore_bridge::ports::{Envelope, Mailbox, Published, TransportSpec};
@@ -109,11 +108,16 @@ impl Channel {
         self.mailbox.ready_for_send()
     }
 
-    pub(crate) fn send(&mut self, to: &[u8; 32], signal: &Signal, at_now: Instant) {
-        if let Ok(envelope) = self.mailbox.seal(to, &encode(signal, now())) {
+    pub(crate) fn send(&mut self, to: &[u8; 32], signal: &Signal, at_now: Instant, time: u64) {
+        if let Ok(envelope) = self.mailbox.seal(to, &encode(signal, time)) {
             self.pending.push((envelope, at_now));
         }
         self.flush(at_now);
+    }
+
+    /// The chain has confirmed the time; the messages have deadlines of their own.
+    pub(crate) fn note_time(&mut self, confirmed: u64) {
+        self.mailbox.note_reply_expiry_time(confirmed);
     }
 
     pub(crate) fn flush(&mut self, at_now: Instant) {
@@ -133,10 +137,6 @@ impl Channel {
         }
         got
     }
-}
-
-pub(crate) fn current_time() -> u64 {
-    now()
 }
 
 #[cfg(test)]

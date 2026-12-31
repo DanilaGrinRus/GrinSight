@@ -2885,7 +2885,7 @@ fn watch_route(app: &App, now: Instant) {
             _ => None,
         });
         let allowed = route.is_some_and(|(mode, bridges)| mode != Mode::WebTunnel || {
-            let kept = preference_path().map(|path| bridge_search::kept(&crate::settings_directory(&path).join("connection-check")).0.lines(Kind::WebTunnel).join("\n"));
+            let kept = preference_path().map(|path| bridge_search::own_webtunnel(&crate::settings_directory(&path).join("connection-check")));
             fetched_webtunnel(&bridges, kept.as_deref())
         });
         // bridges of the owner's own stay: not asked about at every look

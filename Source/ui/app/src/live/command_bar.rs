@@ -18,6 +18,7 @@ pub(super) fn clear_session(app: &App) {
     pasted.set_address(SharedString::new());
     pasted.set_payment(SharedString::new());
     pasted.set_invite(SharedString::new());
+    pasted.set_text_wanted(false);
 }
 
 /// What the line says of a pasted text it recognised: what it is and

@@ -191,6 +191,8 @@ final class AppModel {
 
     func choose(_ number: UInt64) async {
         guard phase == .locked, !busy, number != current, let place else { return }
+        // it was said of the wallet that was to be opened, not of this one
+        withoutTor = false
         loginError = ""
         loginNote = ""
         guardRefused = false
@@ -247,12 +249,12 @@ final class AppModel {
             _ = try? Place.passwordMark(.clear, profile: profile)
             loginNote = ""
             let session = Session(wallet: wallet, place: place, profile: profile, status: opened, updates: updates, isNew: made.contains(profile))
+            // said on the first page, before there was a wallet to ask about it
+            session.wantsNoTor = withoutTor
+            withoutTor = false
             self.session = session
             phase = .opening
             if await session.open() {
-                // said on the first page, before there was a wallet to ask about it
-                if withoutTor, session.connection?.isPending == true { _ = await session.choose(.direct) }
-                withoutTor = false
                 if self.session === session { phase = .open }
             } else if self.session === session {
                 await lock()

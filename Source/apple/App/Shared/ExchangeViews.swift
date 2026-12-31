@@ -84,14 +84,21 @@ final class ExchangeModel {
     @ObservationIgnored private var holding = false
 
     /// Waits until the exchange takes `action`, no longer than a 2FA code lives.
+    /// At once when it is not busy but cannot do it at all: the reason is said.
     func free(_ session: Session, for action: String) async -> Bool {
         holding = true
+        error = ""
         defer { holding = false }
         for _ in 0..<25 {
-            if let status, !stale, status.phase == "ready", !status.busy, status.can(action) { return true }
+            if let status, !stale, status.phase == "ready", !status.busy {
+                if status.can(action) { return true }
+                let why = Say.unable(status, action)
+                if !why.isEmpty { error = why; return false }
+            }
             do { try await Task.sleep(for: .seconds(1)) } catch { return false }
             await read(session)
         }
+        error = L("An action is already in progress.")
         return false
     }
 
@@ -199,6 +206,18 @@ extension Say {
         case "exchange_storage": return L("The module could not read its saved data.")
         case "invalid_params", "bad_params", "exchange_withdraw_minimum": return L("Check the amount and required details.")
         default: return Say.error(error)
+        }
+    }
+
+    /// Why the exchange cannot do it now, however long one waits; empty when it
+    /// is only busy.
+    static func unable(_ status: Exchange, _ action: String) -> String {
+        switch action {
+        case "order":
+            if status.draft != nil { return L("What you were looking at has changed. Read it again.") }
+            return status.lost != nil || status.placed?.state == "unknown" ? L("Orders are unavailable right now.") : ""
+        case "withdraw": return status.funding == "deposit_closed" ? "" : funding(status.funding)
+        default: return ""
         }
     }
 
@@ -742,10 +761,7 @@ private struct Calculator: View {
     private func place(_ found: Exchange.Sweep) async {
         let (market, isBuy) = (status.market, buy)
         fill(isBuy, found.price, found.qty)
-        guard await model.free(session, for: "order") else {
-            await model.act(session) { throw HostError.refused(name: "exchange_busy", code: 0, reason: "") }
-            return
-        }
+        guard await model.free(session, for: "order") else { return }
         // it is only shown for a decision: nothing goes to the exchange yet
         guard model.market == market else { return }
         await model.act(session) { try await session.wallet.prepareOrder(market: market, buy: isBuy, price: found.price, qty: found.qty) }
@@ -939,7 +955,7 @@ private struct TorWithdrawalPart: View {
                 : L("Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."))
             WorkButton(L("Check the terms")) {
                 let to = away ? address.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-                guard await free("withdraw") else { return }
+                guard await model.free(session, for: "withdraw") else { return }
                 await model.act(session) { try await session.wallet.prepareTorWithdrawal(try Rules.exchangeGrin(typed: amount), address: to) }
             }
             .disabled(amount.isEmpty || (away && address.isEmpty) || status.funding == "test_network")
@@ -972,19 +988,13 @@ private struct TorWithdrawalPart: View {
         }
         let secret = taken($code)
         defer { secret.wipe() }
-        guard await free("withdraw") else { return }
+        guard await model.free(session, for: "withdraw") else { return }
         // other terms since: they were not read
         guard model.status?.torDraft == draft else { return }
         if await model.act(session, sends: true, { try await session.wallet.confirmTorWithdrawal(draft, code: secret) }) {
             amount = ""
             open = false
         }
-    }
-
-    private func free(_ action: String) async -> Bool {
-        if await model.free(session, for: action) { return true }
-        await model.act(session) { throw HostError.refused(name: "exchange_busy", code: 0, reason: "") }
-        return false
     }
 
     @ViewBuilder private func line(_ one: Exchange.TorWithdrawal) -> some View {

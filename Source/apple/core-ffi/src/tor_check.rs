@@ -234,6 +234,12 @@ struct Check {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Why { NoReply, Offline, Clock, Setup, Download, Bridges(OwnError) }
 
+/// Whether a search nobody asked for may try `mode`. Whoever needed bridges is
+/// not shown to use Tor by it.
+fn may_recover(used: Option<Mode>, mode: Mode) -> bool {
+    mode != Mode::Direct || used.is_none_or(|used| used == Mode::Direct)
+}
+
 /// `status`: the route as the wallet tells it; `choice`: a way the owner
 /// wants checked, `{way, lines}`; `ways`: the ticked ways; `blocked`: start
 /// with bridges; `download`: WebTunnel bridges may be asked for directly.
@@ -274,6 +280,7 @@ fn start(args: &Value) -> Answer {
             if let Some((mode, recipe)) = &found {
                 for (_, source) in planned.iter_mut().filter(|(one, source)| *source == Source::Saved && one == mode) { *source = Source::Pool(Arc::from(recipe.as_str())); }
             }
+            if flag(args, "recover") { planned.retain(|(mode, _)| may_recover(route.mode, *mode)); }
             fly_ui_rules::route::saved_first(planned, |(mode, _)| *mode, Mode::Direct, saved).into()
         }
     };
@@ -910,6 +917,14 @@ mod tests {
         assert_eq!(recipe(&own, Mode::WebTunnel), Ok(None), "to be asked for");
         assert_eq!(recipe(&own, Mode::Direct), Ok(Some(String::new())));
         Ok(())
+    }
+
+    #[test]
+    fn a_search_nobody_asked_for_does_not_leave_bridges_for_bare_tor() {
+        for used in [Mode::Obfs4, Mode::Snowflake, Mode::Meek, Mode::WebTunnel] {
+            assert!(!may_recover(Some(used), Mode::Direct) && may_recover(Some(used), Mode::Meek));
+        }
+        assert!(may_recover(Some(Mode::Direct), Mode::Direct) && may_recover(Some(Mode::Direct), Mode::Obfs4) && may_recover(None, Mode::Direct));
     }
 
     #[test]

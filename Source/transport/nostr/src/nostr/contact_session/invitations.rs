@@ -1,7 +1,7 @@
 //! A dedicated NIP-59 subscription for contact requests. Its only output is
 //! a bounded request and its authenticated author, never a payment or contact.
 
-use super::{seal_rumor, valid_timeout, Event, Keys, PublicKey, RelayInbox, SessionError, Timestamp, MAX_DELIVERY_TTL};
+use super::{seal_rumor, valid_timeout, Event, Keys, PublicKey, RelayInbox, SessionError, MAX_DELIVERY_TTL};
 use crate::nostr::verified_unwrap::unwrap_verified_sender;
 use ::nostr::prelude::UnwrappedGift;
 use sha2::{Digest, Sha256};
@@ -50,7 +50,7 @@ pub(super) async fn open(keys: &Keys, event: &Event) -> Option<Request> {
         return None;
     }
     let opened = unwrap_verified_sender(keys, event).await.ok()?;
-    request(keys.public_key(), opened, Timestamp::now().as_secs())
+    request(keys.public_key(), opened, crate::nostr::device_time::now())
 }
 
 /// An inbox addressed to our key, apart from the contacts' queues.
@@ -101,7 +101,7 @@ impl InvitationSession {
             self.pending = Some((id, next));
         }
         let (_, sealed) = self.pending.as_ref().ok_or(SessionError::EncryptionFailed)?;
-        if sealed.expires_at <= Timestamp::now().as_secs() {
+        if sealed.expires_at <= crate::nostr::device_time::now() {
             return Err(SessionError::Expired);
         }
         let sent = tokio::time::timeout(timeout, s.client.send_event(&sealed.event).to([s.relay.as_str()])).await;

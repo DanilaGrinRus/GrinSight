@@ -32,7 +32,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         delivery: Option<([u8; 32], Seal<'_>)>,
     ) -> Result<Prepared, CoreError> {
         if self.contested() {
-            return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
+            return Err(CoreError::Refused("a contested operation exists: wait until its outcome is known"));
         }
         let seal = match delivery {
             Some((contact, seal)) => {
@@ -60,7 +60,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.tip.as_ref().ok_or(CoreError::Refused("chain state unknown"))?;
         self.require_complete_for_spend()?;
         if self.contested() {
-            return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
+            return Err(CoreError::Refused("a contested operation exists: wait until its outcome is known"));
         }
         self.price_send(terms.entered, &How {
             chosen: terms.chosen.as_ref().map(|(inputs, kept)| (inputs.clone(), *kept)),
@@ -131,7 +131,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// its fee and how many outputs it spends.
     pub fn collect_prepare(&mut self, chosen: Option<Vec<[u8; 33]>>, spend_kept: bool, most: usize) -> Result<(Prepared, u64, u64, usize), CoreError> {
         if self.contested() {
-            return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
+            return Err(CoreError::Refused("a contested operation exists: wait until its outcome is known"));
         }
         let (commits, amount, fee) = self.st.collect_plan(chosen.as_deref(), self.maturity, most)?;
         let count = commits.len();
@@ -345,7 +345,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         if how.returns.is_none() && self.contested() {
             return Err(CoreError::Refused(
-                "a contested operation exists: replace it or confirm this is not a repeat",
+                "a contested operation exists: wait until its outcome is known",
             ));
         }
         let (branch, index, change_path) = self.next_key_path()?;

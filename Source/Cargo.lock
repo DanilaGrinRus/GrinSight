@@ -3652,6 +3652,7 @@ name = "fly-nostr"
 version = "0.1.0"
 dependencies = [
  "async-wsocket",
+ "fly-paycore-clock",
  "fly-tor",
  "futures-util",
  "nip44",
@@ -3895,6 +3896,7 @@ name = "fly-tor-bridges"
 version = "0.1.0"
 dependencies = [
  "arti-client",
+ "serde_json",
  "tor-config",
 ]
 

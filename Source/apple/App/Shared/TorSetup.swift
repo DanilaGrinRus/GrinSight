@@ -86,7 +86,7 @@ final class TorSetup {
         lostSince = since
         guard now - since >= .seconds(5 * 60), rested, !options.ways.isEmpty else { return }
         notBefore = now + .seconds(60)
-        check(setup: false)
+        check(setup: false, recover: true)
     }
 
     /// Tor answers, or is not asked: what was said of it before is over.
@@ -146,7 +146,8 @@ final class TorSetup {
     var startsPlain: Bool { session.map { TorCheck.startsPlain(options, profile: $0.profile) } ?? false }
 
     /// `choice`: only this way; otherwise the ticked ones in turn.
-    func check(setup: Bool, choice: TorCheck.Choice? = nil) {
+    /// `recover`: nobody asked for it, Tor has been silent for minutes.
+    func check(setup: Bool, choice: TorCheck.Choice? = nil, recover: Bool = false) {
         guard let session, let connection = session.connection, !applying else { return }
         loop?.cancel()
         error = ""
@@ -154,7 +155,7 @@ final class TorSetup {
         if connection.isPending { keep(looking: true) }
         do {
             try TorCheck.start(session.place, profile: session.profile, connection: connection, network: session.network, options: options,
-                               choice: choice, torUp: session.receiving.address == .ready)
+                               choice: choice, torUp: session.receiving.address == .ready, recover: recover)
         } catch {
             state = .failed((error as? RuleError)?.code ?? "internal")
             rest()

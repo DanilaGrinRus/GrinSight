@@ -334,11 +334,11 @@ impl Glaux {
         for outgoing in punch.take_signals() {
             let (crate::glaux_transport::Signal::Offer { to, .. } | crate::glaux_transport::Signal::Answer { to, .. }) = &outgoing;
             if let Some((_, key)) = routes.iter().find(|(glaux, _)| glaux == to) {
-                channel.send(key, &outgoing, self.clock.now());
+                channel.send(key, &outgoing, self.clock.now(), self.identity.time());
             }
         }
         channel.flush(self.clock.now());
-        let now = signal::current_time();
+        let now = self.identity.time();
         for (from, text) in channel.received() {
             // A contact can name the signal key of another one in its invitation.
             let senders: Vec<[u8; 32]> = routes.iter().filter(|(_, key)| *key == from).map(|(contact, _)| *contact).collect();
@@ -734,6 +734,8 @@ impl GlauxControl for Glaux {
         if let Some(m) = self.mailbox.as_mut() { m.discard_ready_dial(event); }
     }
     fn note_confirmed_time(&mut self, time: u64) {
+        self.identity.note_time(time);
+        if let Some(channel) = self.signal.as_mut() { channel.note_time(time); }
         if let Some(m) = &self.mailbox { m.confirmed_time(time); }
     }
     fn active(&self) -> bool {

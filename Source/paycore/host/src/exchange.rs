@@ -413,6 +413,8 @@ pub(super) struct Service {
     reread_balances: bool,
     tor_draft: Option<by_tor::TorDraft>,
     tor_read_at: Option<Instant>,
+    /// Since when one without an answer is looked for, in this run.
+    tor_doubt_since: Option<Instant>,
     /// Why the last one was not ordered, until the next is prepared.
     tor_said: Option<&'static str>,
     /// Requests that were tried and could not be answered.
@@ -542,6 +544,7 @@ impl Service {
             reread_balances: false,
             tor_draft: None,
             tor_read_at: None,
+            tor_doubt_since: None,
             tor_said: None,
             tor_tried: std::collections::BTreeSet::new(),
             tor_answered_at: None,

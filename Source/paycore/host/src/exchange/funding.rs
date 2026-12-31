@@ -153,7 +153,9 @@ fn reconcile_wallet_status(kind: Kind, status: &Value) -> Option<Stage> {
             "released" if status.get("proven_unsigned") == Some(&Value::Bool(true)) => Some(Stage::Cancelled),
             _ => None,
         },
-        Kind::Withdrawal => (status.get("known").and_then(Value::as_bool) == Some(true)
+        // or its block passed while the wallet was away, and the search found the money
+        Kind::Withdrawal => (status.get("found_settled").and_then(Value::as_bool) == Some(true)
+            || status.get("known").and_then(Value::as_bool) == Some(true)
             && status.get("status").and_then(Value::as_str) == Some("confirmed")).then_some(Stage::Confirmed),
     }
 }
@@ -191,7 +193,9 @@ pub(super) fn incoming(bridge: &mut dyn Wallet, id: &str) -> Incoming {
         return Incoming::Confirmed;
     }
     let absent = status.get("known").and_then(Value::as_bool) == Some(true)
-        && status.get("status").and_then(Value::as_str) == Some("not_confirmed");
+        && status.get("status").and_then(Value::as_str) == Some("not_confirmed")
+        // the search for earlier coins may still bring it
+        && status.get("rechecking").and_then(Value::as_bool) != Some(true);
     if absent { Incoming::Absent } else { Incoming::Unsettled }
 }
 
@@ -416,6 +420,26 @@ mod tests {
         assert!(check(Kind::Withdrawal, &json!({"known":true,"status":"confirmed"})) == Some(Stage::Confirmed));
         assert!(check(Kind::Withdrawal, &json!({"known":false,"status":"confirmed"})).is_none());
         assert!(check(Kind::Withdrawal, &json!({"known":true,"status":"pending"})).is_none());
+        // the search found the money of a block the wallet never read
+        for status in ["not_confirmed", "preliminary"] {
+            assert!(check(Kind::Withdrawal, &json!({"known":true,"status":status,"found_settled":true})) == Some(Stage::Confirmed));
+            assert!(check(Kind::Withdrawal, &json!({"known":true,"status":status,"found_settled":false})).is_none());
+        }
+    }
+
+    /// While earlier coins are looked for, a payment that is not seen may come yet.
+    #[test]
+    fn a_payment_is_not_called_absent_before_the_search_ends() {
+        use super::{incoming, Incoming};
+        struct Told(serde_json::Value);
+        impl super::Wallet for Told {
+            fn call(&mut self, _: &str) -> String { serde_json::json!({"jsonrpc":"2.0","id":1,"result":self.0}).to_string() }
+            fn through(&mut self, _: &str, _: serde_json::Value) -> Result<serde_json::Value, crate::HostFail> { Ok(serde_json::Value::Null) }
+            fn expect_withdrawals(&mut self, _: std::collections::BTreeSet<u64>) {}
+            fn may_answer(&self) -> bool { true }
+        }
+        let ask = |searching: bool| incoming(&mut Told(serde_json::json!({"known":true,"status":"not_confirmed","rechecking":searching})), "id");
+        assert_eq!((ask(true), ask(false)), (Incoming::Unsettled, Incoming::Absent));
     }
 
     use super::*;

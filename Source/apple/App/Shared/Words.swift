@@ -250,7 +250,7 @@ enum Say {
             return L("The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final.")
         case "chain state unknown":
             return L("The wallet has not taken its first block yet. Wait until the main screen says “Verified”.")
-        case "a contested operation exists: replace it or confirm this is not a repeat":
+        case "a contested operation exists: wait until its outcome is known":
             return L("An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours.")
         case "the invoice needs too many small outputs":
             return L("This invoice would take too many small outputs at once.")
@@ -402,6 +402,8 @@ enum Say {
         case "preliminary": return L("preliminary")
         case "rechecking": return L("not in a block yet · checked again once the wallet has found its earlier coins")
         case "not_in_block": return L("not in a block yet")
+        case "auto_waiting": return L("Reply sent. Money not received yet.")
+        case "auto_expired": return L("No payment received in seven days.")
         case "spent_elsewhere": return L("in block {} · outputs: {}", n, of)
         case "from_copy": return L("From the copy")
         default: return L("state unknown")

@@ -1229,6 +1229,7 @@ name = "fly-tor-bridges"
 version = "0.1.0"
 dependencies = [
  "arti-client",
+ "serde_json",
  "tor-config",
 ]
 

@@ -45,6 +45,22 @@ fn child(parent: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Takes the bridges out of the file Tor keeps its entries in. A file that
+/// cannot be read as one is of no use to Tor either.
+pub(crate) fn forget_bridges(guards: &Path) -> io::Result<()> {
+    let text = match std::fs::read(guards) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        text => text?,
+    };
+    let Ok(serde_json::Value::Object(mut kept)) = serde_json::from_slice(&text) else {
+        return std::fs::remove_file(guards);
+    };
+    if kept.remove("bridges").is_none() { return Ok(()); }
+    let fresh = guards.with_extension("json-new");
+    std::fs::write(&fresh, serde_json::to_vec(&kept)?)?;
+    std::fs::rename(&fresh, guards)
+}
+
 /// `tor/cache` and `tor/state` under `data_dir`, which has to exist. The
 /// caller supplies a trusted path: links above it are not looked for.
 pub fn storage(data_dir: &Path) -> io::Result<(PathBuf, PathBuf)> {

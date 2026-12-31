@@ -372,7 +372,7 @@ async fn seal_rumor(keys: &Keys, contact: PublicKey, content: String, tags: Vec<
         || delivery_window.as_secs() > MAX_DELIVERY_TTL {
         return Err(SessionError::InvalidInput);
     }
-    let expiry = Timestamp::now().as_secs().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
+    let expiry = super::device_time::now().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
     let rumor = EventBuilder::new(Kind::PrivateDirectMessage, content)
         .tag(Tag::public_key(contact)).tags(tags)
         .tag(Tag::expiration(Timestamp::from_secs(expiry))).finalize_unsigned(keys.public_key());

@@ -731,6 +731,10 @@ fn a_receipt_found_by_the_search_is_told_with_an_upper_bound() -> TestResult {
     assert_eq!(told(&mut b)?, (Some(10), Some(false)), "not at the selected tip");
     *b.selected.borrow_mut() = Some((12, [12; 32]));
     assert_eq!(told(&mut b)?, (Some(10), Some(true)), "three confirmations at least");
+    // the exchange asks for one payment, and hears the same
+    let id = rpc(&mut b, "paycore.history", json!({}))?.checked()?.pointer("/incoming/0/slate_id").checked()?.clone();
+    let status = rpc(&mut b, "paycore.receive.status", json!({"slate_id":id}))?.checked()?;
+    assert_eq!((status.get("found_settled"), status.get("rechecking")), (Some(&json!(true)), Some(&json!(false))));
     Ok(())
 }
 

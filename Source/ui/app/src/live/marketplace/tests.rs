@@ -599,6 +599,9 @@ fn a_request_of_the_owner_waits_for_a_free_moment_and_goes_once() -> Result<(), 
     show_exchange(&app, &status);
     exchange_action(&app, "tor_withdraw_confirm", &"ab".repeat(16), "", "123456");
     assert_eq!(waiting().as_deref(), Some("tor_withdraw_confirm"));
+    // another button of the page does not take its place
+    exchange_action(&app, "tor_withdraw_close", "k", "", "");
+    assert_eq!(waiting().as_deref(), Some("tor_withdraw_confirm"));
     STATE.with_borrow_mut(|state| if let Some(ask) = state.pending_ask.as_mut() {
         ask.at = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(PENDING_CODE_SECS + 1)).unwrap_or(ask.at);
     });

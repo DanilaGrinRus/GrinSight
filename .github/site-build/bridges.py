@@ -86,10 +86,11 @@ def main(target):
         text = json.dumps({"settings": found}, indent=1) + "\n"
     except (OSError, ValueError) as why:
         print(f"the service gave no list ({why}); the last one is kept", file=sys.stderr)
-        return
+        return False
     target.write_text(text, encoding="utf-8", newline="\n")
     print(f"{target.name}: {text.count(' iat-mode=') + text.count('url=')} bridges")
+    return True
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    sys.exit(0 if main(Path(sys.argv[1])) else 1)

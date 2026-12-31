@@ -1620,3 +1620,21 @@ async fn a_withdrawal_over_tor_is_quoted_then_posted_once_and_a_lost_answer_is_a
     assert_eq!(client.api.posted, ["login", "tor_withdrawal", "tor_withdrawal"]);
     Ok(())
 }
+
+/// The device's clock may be far off (ADR-093): the times in an answer are
+/// compared with the date of that answer.
+#[test]
+fn a_wrong_clock_of_the_device_hides_neither_the_book_nor_an_open_offer() -> io::Result<()> {
+    let date = 2_000_000;
+    let trades = r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":1999999}]}"#;
+    let offers = r#"{"offers":[{"slate_id":"2e601064-cd99-45fa-b594-aa2ed20300dd","amount":"2","time_ms":1999990000}]}"#;
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    for now in [date - 86_400, date, date + 86_400] {
+        let read = model::market_trades(&reply(trades, Some(date)), now).map_err(|_| io::Error::other("trades"))?;
+        assert_eq!(read.recent.len(), 1);
+        assert_eq!(model::current_offer(&reply(offers, Some(date)), TEST_SLATE_ID, amount, now), Ok(true));
+    }
+    // a trade from the future of the exchange itself is still refused
+    assert!(model::market_trades(&reply(trades, Some(date - 400)), date).is_err());
+    Ok(())
+}

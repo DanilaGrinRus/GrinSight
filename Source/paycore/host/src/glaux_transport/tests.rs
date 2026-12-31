@@ -1134,3 +1134,26 @@ fn silent_i2p_streams_of_a_stranger_leave_a_place_for_a_contact() -> TestResult 
     drop(held);
     Ok(())
 }
+
+/// Two devices whose clocks are hours off, each in its own direction: what one
+/// seals the other opens, by the time the chain confirmed to both (ADR-093).
+#[test]
+fn mail_between_two_wrong_clocks_is_not_past_its_deadline() -> TestResult {
+    let (a, b) = (identity(35)?, identity(36)?);
+    let addr = "127.0.0.1:12345".parse().checked()?;
+    let recipient = checked_contact(&a, &peer(&b, addr)).checked()?;
+    let peers = Contacts::from([(a.key(), checked_contact(&b, &peer(&a, addr)).checked()?)]);
+    let right = now() + 3 * 3600;
+    a.note_time(right);
+    let sealed = a.data(&recipient, "hello").checked()?;
+    assert!(sealed.expires_at.abs_diff(right + crypto::LIFETIME) < 60);
+    let wire = sealed.bytes.get(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC.len() + 32..).checked()?;
+    // this device has not heard the time and takes it for one from the future
+    assert!(b.open(&peers, wire, false).is_err());
+    b.note_time(right);
+    assert!(b.open(&peers, wire, false).is_ok());
+    // the other way round
+    b.note_time(right - 6 * 3600);
+    assert!(b.open(&peers, wire, false).is_err());
+    Ok(())
+}

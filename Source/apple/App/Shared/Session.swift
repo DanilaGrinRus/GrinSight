@@ -194,6 +194,8 @@ final class Session {
 
     /// It was made or restored since this window started.
     @ObservationIgnored let isNew: Bool
+    /// "Do not use Tor", said on the first page.
+    @ObservationIgnored var wantsNoTor = false
 
     init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates, isNew: Bool) {
         self.isNew = isNew
@@ -227,7 +229,11 @@ final class Session {
                 // Nobody is asked how to connect: the usual way is taken, and
                 // it can be changed at any time.
                 // A wallet made beside one that works all through Tor does the same.
-                if isNew, connection?.isPending == true, connection?.asked == false {
+                // The owner's word comes first, and if it cannot be saved the
+                // question stays open: Tor is not taken in its place.
+                if wantsNoTor {
+                    if connection?.isPending == true { _ = await choose(.direct) }
+                } else if isNew, connection?.isPending == true, connection?.asked == false {
                     if settings["tor_everything"] == "on" { _ = await prove(everything: true) } else { _ = await choose(.torForPayments) }
                 }
                 if ended { return false }

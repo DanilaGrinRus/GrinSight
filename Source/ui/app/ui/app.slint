@@ -847,7 +847,7 @@ export component App inherits Window {
     // above all, and never to the command line underneath.
     private property <bool> scene-covered: root.private-screen || root.sheet != 0 || ConnectionCheck.center-open;
     changed scene-covered => { Scene.covered = root.scene-covered; }
-    private property <bool> dialog-open: root.secret-on-screen || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
+    private property <bool> dialog-open: root.secret-on-screen || root.words-question || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
         || Groups.open || ChatRequests.open || Settings.choose-language || ReleaseNews.menu-open || root.storage-check-open
         || ConnectionCheck.open || Onboarding.open || Onboarding.ways-open || Activity.open >= 0 || Commands.guide
         || (Marketplace.exchange-enabled && (Marketplace.exchange-open || Marketplace.exchange-dialog || Marketplace.login-open || Marketplace.register-open
@@ -1077,7 +1077,7 @@ export component App inherits Window {
             // Desktop keys: Ctrl+S send, Ctrl+R receive, Esc closes what is open.
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
-                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || Activity.open >= 0
+                    if Help.open || WalletGuideData.open || Welcome.open || ConnectionCheck.tor-menu || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || Activity.open >= 0
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 || root.dialog-open {
                         return root.back-pressed() ? accept : reject;
                     }
@@ -2268,7 +2268,7 @@ export component App inherits Window {
             review-request(i) => { root.contact-v2-read(i); }
             show-tool(i) => { root.contact-v2-show-tool(i); }
             board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
-            goblin => { root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
+            goblin => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
             close => { root.finish-sheet(); }
             add(n, k, a) => { root.contact-add(n, k, a); }
         }

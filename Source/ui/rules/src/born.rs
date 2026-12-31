@@ -15,6 +15,10 @@ pub enum Wrong {
 /// The month Mainnet and Testnet began in.
 fn launch(testnet: bool) -> u32 { if testnet { 201_812 } else { 201_901 } }
 
+/// The month this version was made in: today is no earlier, whatever a clock
+/// that went back shows (ADR-093). The host has the same.
+const MADE: u32 = 202_612;
+
 /// The month of a Unix time, as 202503.
 pub fn month_of(time: u64) -> u32 {
     // whole years of 365 and 366 days from 1970, then the months of that year
@@ -56,7 +60,7 @@ pub fn month(typed: &str, testnet: bool, now: u64) -> Result<Option<u32>, Wrong>
     // the first year named alone is the network's first month
     if whole && year == launch(testnet) / 100 { asked = asked.max(launch(testnet)); }
     if asked < launch(testnet) { return Err(Wrong::Early); }
-    if asked > month_of(now) { return Err(Wrong::Late); }
+    if asked > month_of(now).max(MADE) { return Err(Wrong::Late); }
     Ok(Some(asked))
 }
 
@@ -80,6 +84,7 @@ mod tests {
             ("1.3.2025", Wrong::Unread), ("20255", Wrong::Unread), ("2018", Wrong::Early), ("12.2018", Wrong::Early), ("2027", Wrong::Late), ("9999", Wrong::Late)] {
             assert_eq!(month(typed, false, now), Err(why), "{typed}");
         }
+        assert_eq!(month("03.2025", false, 1_580_000_000), Ok(Some(202_503)), "the clock says January 2020");
         assert_eq!((month("12.2018", true, now), month("2018", true, now)), (Ok(Some(201_812)), Ok(Some(201_812))));
         assert_eq!((shown(202_502), month_of(now)), ("02.2025".to_owned(), 202_612));
     }

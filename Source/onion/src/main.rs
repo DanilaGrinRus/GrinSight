@@ -360,6 +360,8 @@ fn configured(cache: &Path, state: &Path, bridges: &str) -> Result<(TorClientCon
         .primary()
         .kind(tor_config::ExplicitOrAuto::Explicit(tor_keymgr::config::ArtiKeystoreKind::Ephemeral));
     chosen.apply(&mut config, &fly_tor_bridges::own_program()).map_err(|_| BRIDGES_UNUSABLE)?;
+    // without it Tor may know a bridge by its earlier settings, no more
+    let _ = chosen.settle(state);
     let config = config.build().map_err(|_| if chosen.is_empty() { "Tor could not be set up" } else { BRIDGES_UNUSABLE })?;
     Ok((config, chosen.bootstrap_timeout(BOOTSTRAP)))
 }
@@ -1411,6 +1413,68 @@ mod tests {
         eprintln!("--- the same directory again");
         let second = live_run(&root, secret, public)?;
         eprintln!("announced in {first:?}, then in {second:?}");
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    /// Tor is reached through this test's own door, which is then shut: a real
+    /// loss of Tor must be told as soon after the first sign of it as the
+    /// clocks of `a_silent_tor_is_given_up_on_time_and_not_before` say, and
+    /// the address must come back when the door is opened. `FLY_LIVE_RELAYS`
+    /// names a file of "address:port fingerprint" lines of public relays.
+    #[test]
+    #[ignore = "uses the Tor network"]
+    fn live_a_lost_tor_is_told_on_time_and_comes_back() -> TestResult {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        assert_eq!(std::env::var("FLY_ALLOW_TOR").as_deref(), Ok("1"));
+        let _ = tls_provider().install_default();
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().checked()?;
+        let open = Arc::new(AtomicBool::new(true));
+        let mut bridges = String::new();
+        for line in std::fs::read_to_string(std::env::var("FLY_LIVE_RELAYS").checked()?).checked()?.lines() {
+            let (relay, fingerprint) = line.split_once(' ').checked()?;
+            let door = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).checked()?;
+            bridges.push_str(&format!("{} {fingerprint}\n", door.local_addr().checked()?));
+            let (relay, open) = (relay.to_string(), open.clone());
+            runtime.spawn(async move {
+                while let Ok((mut near, _)) = door.accept().await {
+                    if !open.load(Ordering::Acquire) { continue; }
+                    let (relay, open) = (relay.clone(), open.clone());
+                    tokio::spawn(async move {
+                        let Ok(mut far) = tokio::net::TcpStream::connect(relay).await else { return };
+                        let shut = async { while open.load(Ordering::Acquire) { tokio::time::sleep(Duration::from_millis(50)).await; } };
+                        tokio::select! { _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}, () = shut => {} }
+                    });
+                }
+            });
+        }
+        let mut secret = [0u8; 32];
+        getrandom::getrandom(&mut secret).checked()?;
+        let public = tor_llcrypto::pk::ed25519::Keypair::from_bytes(&secret).verifying_key().to_bytes();
+        let root = std::env::temp_dir().join(format!("fly-onion-lost-{}", std::process::id()));
+        std::fs::create_dir_all(&root).checked()?;
+        let shared = Arc::new(Shared::default());
+        runtime.spawn(run(shared.clone(), Config { secret, public, data_dir: root.to_str().checked()?.to_string(), listen: true, tor_bridges: bridges }));
+        let phase = || held(&shared.state).phase;
+        let until = |what: &dyn Fn(Phase) -> bool, within: u64| -> Duration {
+            let began = std::time::Instant::now();
+            while !what(phase()) {
+                assert!(began.elapsed() < Duration::from_secs(within), "{:?}", held(&shared.state));
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            began.elapsed()
+        };
+        eprintln!("listening after {:?}", until(&|p| p == Phase::Listening, 400));
+        std::thread::sleep(Duration::from_secs(10));
+        until(&|p| p == Phase::Listening, 60);
+        open.store(false, Ordering::Release);
+        eprintln!("the first sign of the loss after {:?}", until(&|p| p != Phase::Listening, 900));
+        let told = until(&|p| p == Phase::Failed, 200);
+        eprintln!("told {told:?} after the first sign");
+        assert!(told.abs_diff(AWAY) < Duration::from_secs(2), "{told:?}");
+        open.store(true, Ordering::Release);
+        eprintln!("listening again after {:?}", until(&|p| p == Phase::Listening, 600));
+        runtime.shutdown_timeout(Duration::from_secs(5));
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

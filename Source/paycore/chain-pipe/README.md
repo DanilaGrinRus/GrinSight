@@ -40,7 +40,7 @@
 | Запрос | Ответы |
 |---|---|
 | `STATUS` 0x01 | `STATUS_IS` 0x81, `UNKNOWN` 0x8F |
-| `NEXT` 0x02 + позиция | `NOTHING` 0x82, `BLOCK` 0x83, `ROLLBACK` 0x84, `REANCHOR` 0x85, `UNKNOWN` 0x8F |
+| `NEXT` 0x02 + позиция | `NOTHING` 0x82, `BLOCK` 0x83, `ROLLBACK` 0x84, `REANCHOR` 0x85, `REANCHOR_FORKED` 0x90, `UNKNOWN` 0x8F |
 | `POST` 0x03 + транзакция | `POSTED` 0x86 |
 | `PROBLEM` 0x04 | `TEXT` 0x87, `NO_PROBLEM` 0x88 |
 | `OLD` 0x05 + номер куска | `OLD_ARE` 0x89 (номер куска, блок, `before`, число кусков, есть ли следующий, выходы), `UNKNOWN` 0x8F |

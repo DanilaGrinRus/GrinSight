@@ -144,12 +144,12 @@ public enum TorCheck {
         public init() {}
     }
 
-    public static func start(_ place: Place, profile: String, connection: Connection, network: Network, options: Options, choice: Choice?, torUp: Bool) throws {
+    public static func start(_ place: Place, profile: String, connection: Connection, network: Network, options: Options, choice: Choice?, torUp: Bool, recover: Bool) throws {
         guard let chain = place.program("--chain") else { throw RuleError("no_chain") }
         var args: [String: JSONValue] = [
             "first": .string(place.first), "profile": .string(profile), "chain": .string(chain), "transport": JSONValue(place.program("--transport")),
             "status": connection.raw, "network": .string(network.rawValue), "bridges": .bool(place.program("--onion") != nil),
-            "blocked": .bool(options.blocked), "ways": .array(options.ways.map { .string($0.rawValue) }), "download": .bool(options.download), "tor_up": .bool(torUp),
+            "blocked": .bool(options.blocked), "ways": .array(options.ways.map { .string($0.rawValue) }), "download": .bool(options.download), "tor_up": .bool(torUp), "recover": .bool(recover),
         ]
         if let choice { args["choice"] = ["way": .string(choice.way.rawValue), "lines": .string(choice.lines)] }
         _ = try Rules.call("tor.start", .object(args))

@@ -79,9 +79,67 @@ impl LocalClock {
     }
 }
 
+/// How far the clock of the device is off, by the confirmed time (ADR-093):
+/// deadlines that somebody else reads are stamped and checked by the right
+/// time. Like the confirmed time itself it is let go once the clock moves
+/// against the time that only goes forward: it was set, or the device slept.
+#[derive(Debug, Default)]
+pub struct Correction(std::sync::Mutex<Option<Off>>);
+
+#[derive(Clone, Copy, Debug)]
+struct Off {
+    confirmed: u64,
+    device: u64,
+    at: Instant,
+}
+
+/// A clock this close is right. It is the bound the chain goes by.
+const RIGHT_SECS: u64 = 300;
+
+impl Correction {
+    /// None yet.
+    pub const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    /// The time was confirmed while the device showed `device`.
+    pub fn note(&self, confirmed: u64, device: u64, at: Instant) {
+        let off = (confirmed.abs_diff(device) > RIGHT_SECS).then_some(Off { confirmed, device, at });
+        *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = off;
+    }
+
+    /// The right time when the device shows `device`, as far as it is known.
+    pub fn time(&self, device: u64, at: Instant) -> u64 {
+        let off = *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        off.and_then(|off| {
+            let passed = at.saturating_duration_since(off.at).as_secs();
+            let same = off.device.saturating_add(passed).abs_diff(device) <= RIGHT_SECS;
+            same.then(|| off.confirmed.saturating_add(passed))
+        }).unwrap_or(device)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrong_clock_is_corrected_until_it_is_set() {
+        let (at, right) = (Instant::now(), 1_800_000_000);
+        let later = at + Duration::from_secs(600);
+        let known = Correction::new();
+        assert_eq!(known.time(right, at), right);
+        for wrong in [right - 3 * 3600, right + 3 * 3600] {
+            known.note(right, wrong, at);
+            assert_eq!(known.time(wrong, at), right);
+            assert_eq!(known.time(wrong + 600, later), right + 600);
+            // the owner set it right, or it slept
+            assert_eq!(known.time(right + 600, later), right + 600);
+            assert_eq!(known.time(wrong + 9000, later), wrong + 9000);
+        }
+        known.note(right, right + RIGHT_SECS, at);
+        assert_eq!(known.time(right + RIGHT_SECS, at), right + RIGHT_SECS, "a clock that is right enough decides");
+    }
 
     #[test]
     fn the_real_clocks_go_and_a_message_ends_the_wait() {

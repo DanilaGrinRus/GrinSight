@@ -282,6 +282,8 @@ impl Tor {
             return Err(TorError::Setup);
         }
         let (cache, state) = storage(data_dir)?;
+        // without it Tor may know a bridge by its earlier settings, no more
+        let _ = bridges.settle(&state);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("fly-chain-tor")

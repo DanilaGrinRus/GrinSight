@@ -188,7 +188,7 @@ pub(super) fn refused(reason: &str) -> &'static str {
             "The wallet has not taken its first block yet. Wait until the main screen says “Verified”.",
             "Кошелёк ещё не принял первый блок. Дождитесь слова «Проверено» на главном экране.",
         ),
-        "a contested operation exists: replace it or confirm this is not a repeat" => tr(
+        "a contested operation exists: wait until its outcome is known" => tr(
             "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours.",
             "Один из прежних платежей оспорен. Если он есть в «Ждут вас», решите там, что с ним делать. Если нет, отправка откроется сама примерно через 12 часов.",
         ),

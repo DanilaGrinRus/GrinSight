@@ -968,6 +968,8 @@ pub(crate) fn prepare(
     let mut rows = Vec::with_capacity(BATCH);
     let mut ready = None;
     let mut retry = Duration::from_secs(2);
+    // the correction of this device's clock that was tried last
+    let mut corrected = 0i64;
     while ready.is_none() {
         if stop.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
@@ -1120,7 +1122,11 @@ pub(crate) fn prepare(
                 match crate::independent::ask_once(route, stop) {
                     Some(Ok(time)) => {
                         crate::node::set_network_time(Some(time));
-                        if time.skew_ms != 0 {
+                        // Tried at once with a new correction, and only then: a peer
+                        // that goes on naming the future waits like any other.
+                        let new = time.skew_ms.abs_diff(corrected) > fly_chain_tips::time::CLOCK_MAX_MS;
+                        corrected = time.skew_ms;
+                        if new {
                             continue;
                         }
                     }

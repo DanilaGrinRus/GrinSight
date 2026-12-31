@@ -185,13 +185,38 @@ pub fn ask(
     Ok(Bridges { ways: defaults.ways, country: first.country.or(defaults.country) })
 }
 
+/// Whether a line may come from a copy. The list is that of the bridges built
+/// into Tor Browser: no WebTunnel, and no address inside a home network, where
+/// the bridge program would knock. Snowflake and meek name addresses that are
+/// set aside for documentation; nobody connects to those.
+fn from_public_list(kind: &str, line: &str) -> bool {
+    use std::net::{IpAddr, SocketAddr};
+    let Some(at) = line.split_ascii_whitespace().nth(1).and_then(|word| word.parse::<SocketAddr>().ok()) else { return false };
+    let v4 = match at.ip() {
+        IpAddr::V4(v4) => Some(v4),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped(),
+    };
+    kind != "webtunnel" && match (v4, at.ip()) {
+        (Some(v4), _) => {
+            let [a, b, ..] = v4.octets();
+            !(v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_multicast() || v4.is_broadcast()
+                || a == 0 || (a == 100 && (64..128).contains(&b)))
+        }
+        // global unicast; the addresses for documentation are of this range
+        (None, IpAddr::V6(v6)) => v6.segments().first().is_some_and(|first| first & 0xe000 == 0x2000),
+        (None, IpAddr::V4(_)) => false,
+    }
+}
+
 /// The public list, over a stream to the host of `copy`. It is written as
-/// the service answers and read by the same rules; it names no country.
+/// the service answers; it names no country.
 pub fn from_copy(copy: Copy, socket: TcpStream, within: Duration) -> Result<Bridges, MoatError> {
     let deadline = Instant::now().checked_add(within).ok_or(MoatError::Late)?;
     let Copy { host, path } = copy;
     let request = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
-    let bridges = read(&answer(socket, host, &request, deadline)?)?;
+    let mut bridges = read(&answer(socket, host, &request, deadline)?)?;
+    for way in &mut bridges.ways { way.lines.retain(|line| from_public_list(way.kind, line)); }
+    bridges.ways.retain(|way| !way.lines.is_empty());
     if bridges.ways.is_empty() { Err(MoatError::None) } else { Ok(bridges) }
 }
 
@@ -219,6 +244,21 @@ mod tests {
         assert_eq!(shape, [("snowflake", 1), ("webtunnel", 1), ("obfs4", 2), ("meek", 1)]);
         assert_eq!(got.country.as_deref(), Some("ru"));
         Ok(())
+    }
+
+    #[test]
+    fn a_copy_gives_only_the_public_kinds_and_no_address_of_a_home_network() {
+        for (kind, line) in [("obfs4", "obfs4 45.145.95.6:27015 AAAA cert=x"), ("obfs4", "obfs4 [2a0c:4d80:42:702::1]:27015 AAAA cert=x"),
+            ("snowflake", "snowflake 192.0.2.3:80 AAAA url=https://a.example"), ("meek", "meek_lite 192.0.2.20:80 url=https://a.example"),
+            ("snowflake", "snowflake [2001:db8::3]:80 AAAA url=https://a.example")] {
+            assert!(from_public_list(kind, line), "{line}");
+        }
+        for (kind, line) in [("webtunnel", "webtunnel [2001:db8::1]:443 AAAA url=https://a.example"), ("obfs4", "obfs4 127.0.0.1:80 AAAA cert=x"),
+            ("obfs4", "obfs4 192.168.1.1:80 AAAA cert=x"), ("obfs4", "obfs4 10.0.0.1:80 AAAA cert=x"), ("obfs4", "obfs4 169.254.1.1:80 AAAA cert=x"),
+            ("obfs4", "obfs4 100.64.0.1:80 AAAA cert=x"), ("obfs4", "obfs4 [::1]:80 AAAA cert=x"), ("obfs4", "obfs4 [fe80::1]:80 AAAA cert=x"),
+            ("obfs4", "obfs4 [fd00::1]:80 AAAA cert=x"), ("obfs4", "obfs4 [::ffff:127.0.0.1]:80 AAAA cert=x"), ("obfs4", "obfs4 router.home:80 AAAA")] {
+            assert!(!from_public_list(kind, line), "{line}");
+        }
     }
 
     #[test]

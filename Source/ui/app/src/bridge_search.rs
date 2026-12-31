@@ -82,6 +82,14 @@ pub(crate) fn kept(folder: &Path) -> (Stock, bool) {
     }).unwrap_or_default()
 }
 
+/// Every WebTunnel line the wallet ever got by itself and still has, for
+/// telling them from those the owner brought. A route of 0.6.7 has no mark of
+/// its own, and its bridges may be gone from the newer list.
+pub(crate) fn own_webtunnel(folder: &Path) -> String {
+    [STOCK, EARLIER].into_iter().filter_map(|name| text(&folder.join(name)))
+        .flat_map(|text| sound(Stock::read(&text)).lines(Kind::WebTunnel).to_vec()).collect::<Vec<_>>().join("\n")
+}
+
 fn memory(folder: &Path) -> Memory { text(&folder.join(MEMORY)).map(|text| Memory::read(&text)).unwrap_or_default() }
 
 /// Keeps what the service gave, with the earlier bridges that answered here.
@@ -92,7 +100,7 @@ pub(crate) fn keep(folder: &Path, given: &str, elsewhere: bool, write: impl Fn(&
     let earlier = kept(folder).0;
     let stock = if given.site { earlier.with_public(&given) } else {
         let given = if elsewhere { given.from_elsewhere() } else { given };
-        Stock { asked: Some(now()), ..given.with_good_of(&earlier, &memory(folder), now()) }
+        Stock { asked: Some(now()), ..given.with_good_of(&earlier, &memory(folder)) }
     };
     write(&folder.join(STOCK), stock.text().as_bytes())?;
     Ok(stock)
@@ -280,6 +288,20 @@ mod tests {
         // fresh and good: the next search asks nobody
         assert!(Search::begin(folder.path()).attempts(|_| true).iter().all(|(_, source)| *source != Source::Ask));
         assert!(!wants_more(folder.path()));
+        Ok(())
+    }
+
+    /// The bridges a wallet of 0.6.7 runs on stay known as its own after the
+    /// first new answer, or it would never look for others when they die.
+    #[test]
+    fn bridges_found_by_an_earlier_version_stay_known_as_the_wallets_own() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        std::fs::write(folder.path().join(EARLIER), format!("{WEB}\ncountry=ru\n"))?;
+        let other = WEB.replace("a.example", "b.example").replace("7DD6", "8EE7");
+        keep(folder.path(), &format!("way=webtunnel\n{other}\n"), false, save)?;
+        assert_eq!(kept(folder.path()).0.lines(Kind::WebTunnel), [other.clone()]);
+        let own = own_webtunnel(folder.path());
+        assert!(own.lines().any(|line| line == WEB) && own.lines().any(|line| line == other));
         Ok(())
     }
 

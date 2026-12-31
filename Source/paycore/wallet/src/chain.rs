@@ -15,7 +15,9 @@ fn check_archive_rows(rows: impl IntoIterator<Item = ([u8; 33], u64)>) -> Result
     Ok(())
 }
 
-/// Standard keys left out by a wallet that did not search the whole chain.
+/// Standard keys left out by a wallet that did not search the whole chain. New
+/// keys are random and none of these: the count only tells whether the same
+/// words are in use elsewhere.
 const UNSEEN_KEYS: u32 = 8_000;
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {

@@ -151,6 +151,32 @@ fn a_wrong_clock_does_not_stop_the_wallet_when_three_operators_name_the_time() -
     Ok(())
 }
 
+/// Three operators name a time a year ahead of a clock that is right. What
+/// they said holds while they say it; it does not close the wallet for a year.
+#[test]
+fn one_false_time_of_three_operators_is_not_kept_for_good() -> std::io::Result<()> {
+    let now = Instant::now();
+    let h = history();
+    let f = facts(&h, now);
+    let dir = tempfile::tempdir()?;
+    let mut a = Accept::open(no_api(), dir.path());
+    a.witness = Witness::Matched(TIP);
+    let honest = samples(now);
+    let ahead: Vec<Stamp> = [0, 4, 5].map(|source| Stamp { source, date: UNIX + 365 * 86_400, sent: now, got: now }).to_vec();
+    assert!(a.observe_clock(&ahead, "nts+https", now, f.clock_ms));
+    a.tend(&f);
+    assert!(a.observe_clock(&honest, "nts", now, f.clock_ms));
+    a.tend(&f);
+    assert_eq!(a.selected(), Some(TIP));
+    drop(a);
+    let mut a = Accept::open(no_api(), dir.path());
+    a.witness = Witness::Matched(TIP);
+    assert!(a.observe_clock(&honest, "nts", now, f.clock_ms), "after a restart too");
+    a.tend(&f);
+    assert_eq!(a.selected(), Some(TIP));
+    Ok(())
+}
+
 #[test]
 fn time_floor_survives_restart_and_corrupt_memory_fails_closed() -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;

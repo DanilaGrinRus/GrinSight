@@ -15,6 +15,7 @@ publish = false
 loopback-testing = []
 
 [dependencies]
+fly-paycore-clock = { path = "../../paycore/clock" }
 nostr-sdk = { version = "=0.45.7", default-features = false }
 nostr = { version = "=0.45.11", default-features = false, features = ["std", "nip59", "os-rng"] }
 nip44 = "=0.3.2"

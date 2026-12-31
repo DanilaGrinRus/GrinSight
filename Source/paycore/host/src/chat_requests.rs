@@ -365,10 +365,10 @@ impl Saved {
     /// Whether a packet is from before the inbox was last closed or its card
     /// renewed. `since` is this device's clock and `at` the sender's: they may
     /// differ as much as a packet from the future is let through for
-    /// (`Packet::read`). One with a code needs no such look: codes of
-    /// the earlier card are gone, and it is let in by its code alone.
-    fn stale(&self, packet: &Packet) -> bool {
-        packet.tag.is_empty() && packet.at.saturating_add(SKEW) < self.since
+    /// (`Packet::read`). One let in by its code needs no such look: codes of
+    /// the earlier card are gone. A code that is gone lets nobody in.
+    fn stale(&self, packet: &Packet, admission: &Admission) -> bool {
+        matches!(admission, Admission::Open | Admission::Friend) && packet.at.saturating_add(SKEW) < self.since
     }
 
     fn crowded(&self) -> bool {
@@ -382,11 +382,11 @@ impl Saved {
         let makes_room = self.mode == Mode::Any
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
         self.crowded() && *from != self.owner && !self.blocked.contains(from)
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && !self.stale(&p)
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept
                 && !self.items.iter().any(|i| i.peer == *from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id))
                 && match p.admits(self, net, *from, now) {
                     // one with a code has no other's place to take: it waits for a free one
-                    Some(admission) => !makes_room || !matches!(admission, Admission::Open),
+                    Some(admission) => !self.stale(&p, &admission) && (!makes_room || !matches!(admission, Admission::Open)),
                     None => false,
                 })
     }
@@ -450,7 +450,7 @@ impl Saved {
         // Told before anything else: a full list must not hide that a code made
         // for one is in other hands.
         let another = match p.admits(self, net, from, now) {
-            Some(Admission::Another(index)) if !self.stale(&p) => {
+            Some(Admission::Another(index)) => {
                 let card = self.separate.get_mut(index)?;
                 card.personal.as_mut()?.came(from, &name, now);
                 let code = card.handle.clone();
@@ -469,8 +469,7 @@ impl Saved {
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
         let crowded = self.crowded();
-        if self.stale(&p)
-            || (crowded && self.mode != Mode::Any)
+        if (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
             })
@@ -479,7 +478,7 @@ impl Saved {
         }
         let admission = match another {
             Some(index) => Admission::Told(index),
-            None => p.admits(self, net, from, now)?,
+            None => p.admits(self, net, from, now).filter(|admission| !self.stale(&p, admission))?,
         };
         let open = matches!(admission, Admission::Open);
         if crowded && !open {
@@ -544,7 +543,7 @@ impl Saved {
         let same = old.packet.id == p.id;
         let admission = p.admits(self, net, from, now)?;
         // Without a new proof the same request is not worth more than before.
-        if self.stale(&p) || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
+        if self.stale(&p, &admission) || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
             return None;
         }
         // The earlier one stays as a closed record, or the relay would bring it

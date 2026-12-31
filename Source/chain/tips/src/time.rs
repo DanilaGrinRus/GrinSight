@@ -163,6 +163,14 @@ fn confirm_by(
 }
 
 impl Time {
+    /// The lower bound that is kept for good, past which no later time may
+    /// go back. Where the operators outvoted the device's clock it is never
+    /// ahead of that clock: they may be believed for some hours, but one false
+    /// time of theirs must not close the wallet until that day comes.
+    pub fn floor_ms(&self, clock_ms: u64) -> u64 {
+        if self.skew_ms == 0 { self.low_ms } else { self.low_ms.min(clock_ms) }
+    }
+
     /// The bounds of the time at the moment `now`, or nothing if the time
     /// can no longer be relied on: it was confirmed too long ago, or the
     /// computer's clock (`clock_ms` at `now`) has since moved against

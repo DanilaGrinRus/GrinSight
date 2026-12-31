@@ -483,9 +483,9 @@ impl Accept {
             Ok(time) => {
                 let continuous = self.time.and_then(|old| old.at(now, wall));
                 let saved = if continuous.is_some() {
-                    memory.raise_floor(time.low_ms)
+                    memory.raise_floor(time.floor_ms(wall))
                 } else {
-                    memory.resume_clock(time.low_ms, time.high_ms, self.last_claim_low)
+                    memory.resume_clock(time.floor_ms(wall), time.high_ms, self.last_claim_low)
                 };
                 if let Err(damage) = saved {
                     // Memory updates its in-memory floor only after the atomic
@@ -563,7 +563,7 @@ impl Accept {
         // the time, and what passes with it
         if let Some(PendingClock { time, independent_source }) = self.pending_time {
             if let Some((low, high)) = time.at(facts.now, facts.clock_ms) {
-                if let Err(damaged) = memory.resume_clock(time.low_ms, high, self.last_claim_low) {
+                if let Err(damaged) = memory.resume_clock(time.floor_ms(facts.clock_ms), high, self.last_claim_low) {
                     self.why = Some(Why::Memory(damaged));
                     return None;
                 }
@@ -830,9 +830,9 @@ impl Accept {
                 self.pending_time = None;
                 let continuous = self.time.and_then(|old| old.at(facts.now, facts.clock_ms));
                 let stored = if continuous.is_some() {
-                    memory.raise_floor(time.low_ms)
+                    memory.raise_floor(time.floor_ms(facts.clock_ms))
                 } else {
-                    memory.resume_clock(time.low_ms, time.high_ms, self.last_claim_low)
+                    memory.resume_clock(time.floor_ms(facts.clock_ms), time.high_ms, self.last_claim_low)
                 };
                 if let Err(damaged) = stored {
                     self.pending_time = Some(PendingClock { time, independent_source: None });

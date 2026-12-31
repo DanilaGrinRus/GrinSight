@@ -885,11 +885,11 @@ component TorWithdrawalLines inherits VerticalLayout {
         if one.other: MarketText { text: @tr("Ordered from another account of the exchange."); color: Theme.muted; font-size: 12px; }
         if one.over: HorizontalLayout {
             alignment: start;
-            tor-remove := Btn { size: S; text: @tr("Remove from the list"); clicked => { Marketplace.exchange-action("tor_withdraw_close", one.key, "", ""); } }
+            tor-remove := Btn { size: S; enabled: Marketplace.ask-waiting == ""; text: @tr("Remove from the list"); clicked => { Marketplace.exchange-action("tor_withdraw_close", one.key, "", ""); } }
         }
         if !one.over && one.closable && root.closing != one.key: HorizontalLayout {
             alignment: start;
-            tor-stop := Btn { size: S; text: @tr("Stop following…"); clicked => { root.closing = one.key; } }
+            tor-stop := Btn { size: S; enabled: Marketplace.ask-waiting == ""; text: @tr("Stop following…"); clicked => { root.closing = one.key; } }
         }
         if !one.over && one.closable && root.closing == one.key: CloseQuestion {
             heading: @tr("Stop following this withdrawal?");

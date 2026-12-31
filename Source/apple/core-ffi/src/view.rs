@@ -279,6 +279,25 @@ pub(crate) fn history(args: &Value) -> Answer {
             "excess": null, "direct": false, "cancelled": false, "actions": [],
         })));
     }
+    // a contact's payment the wallet answered by itself: until it is in a block
+    // nothing else tells of it. Only what waits, or did for its seven days.
+    for got in list(history, "received_from") {
+        let state = match (flag(got, "auto"), got.get("auto_state").or_else(|| got.get("auto_last")).and_then(Value::as_str)) {
+            (true, Some("waiting")) => "auto_waiting",
+            (true, Some("expired")) => "auto_expired",
+            _ => continue,
+        };
+        let (Some(from), Some(value)) = (got.get("from").and_then(Value::as_str), nano(got, "amount").ok().filter(|value| *value > 0)) else { continue };
+        let slate = got.get("slate_id").and_then(Value::as_str).unwrap_or_default();
+        let waits = state == "auto_waiting";
+        let age = number(got, "at").map_or(0, |at| now.saturating_sub(at) / 60);
+        rows.push((if waits { u64::MAX } else { tip.unwrap_or(0).saturating_sub(age) }, true, waits.then_some(value), json!({
+            "id": format!("a:{slate}"), "kind": "incoming", "who": "incoming", "op": null, "slate": slate,
+            "contact": from, "name": names.get(from), "state": state, "n": null, "of": null, "tone": tone(Tone::Open), "back": null, "tor_failed": false,
+            "sum_text": format!("+{}", amount(value)), "nano": value.to_string(), "amount_text": amount(value), "fee_text": null, "reserved_text": null,
+            "block": null, "by_block": null, "excess": null, "direct": false, "cancelled": !waits, "actions": [],
+        })));
+    }
     // what the same words spent elsewhere: money does not leave without a trace
     for spent in list(history, "spent_elsewhere") {
         let (height, value, outputs) = (number(spent, "height").unwrap_or(0), nano(spent, "amount").unwrap_or(0), number(spent, "outputs").unwrap_or(0));
@@ -584,6 +603,18 @@ mod tests {
         let quiet = ask("view.history", json!({"history":history, "now":1, "hidden":950})).unwrap_or(Value::Null);
         assert_eq!((quiet["hidden"].as_u64(), quiet["rows"].as_array().map(Vec::len)), (Some(4), Some(3)));
         assert_eq!(ask("view.history", json!({"history":{}, "now":1})), Err("bad_call"));
+    }
+
+    /// An automatic reply is seen before the block, and not twice after it.
+    #[test]
+    fn an_automatic_reply_is_in_the_history_until_the_money_is() {
+        let got = |state: &str, slate: &str| json!({"slate_id":slate, "from":"k", "amount":"1000000000", "at":1_799_999_000u64, "auto":true, "auto_state":state});
+        let history = json!({"tip_height":1000, "k_conf":10, "at_tip":true, "sends":[], "incoming":[], "found":[],
+            "received_from":[got("waiting", "1"), got("expired", "2"), got("observed", "3"), {"slate_id":"4", "from":"k", "amount":"5", "auto":false}]});
+        let view = ask("view.history", json!({"history":history, "now":1_800_000_000, "contacts":[{"key":"k", "name":"Anna"}]})).unwrap_or(Value::Null);
+        let rows: Vec<_> = view["rows"].as_array().into_iter().flatten().map(|r| (r["id"].clone(), r["state"].clone(), r["name"].clone(), r["under_way"].clone())).collect();
+        assert_eq!(rows, [(json!("a:1"), json!("auto_waiting"), json!("Anna"), json!(true)), (json!("a:2"), json!("auto_expired"), json!("Anna"), json!(false))]);
+        assert_eq!(view["came_text"], json!("0.00"), "it has not come yet");
     }
 
     #[test]

@@ -17,6 +17,8 @@ pub mod nostr {
     pub mod contact_session;
     #[cfg(not(target_arch = "wasm32"))]
     mod backlog;
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mod device_time;
     pub mod verified_unwrap;
     pub mod protocol;
     pub mod sanitize;

@@ -693,7 +693,6 @@ impl Node {
         let kernels = &self.history_kernels;
         sweep(&kernels.payments.root, from, (!pair.is_empty()).then_some(pair.as_str()));
         if !pair.is_empty() { sweep(&kernels.payments.root.join(&pair), from, None); }
-        sweep(&kernels.native_requests.root, from, None);
         self.history_kernels.swept = Some((from, pair));
     }
 

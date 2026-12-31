@@ -1448,7 +1448,7 @@ impl Host {
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
-            if saved.is_err() { connection::withdraw_direct(&path_to_save, &next); }
+            if saved.is_err() { connection::withdraw(&path_to_save, &next); }
             // A failed write never authorizes a new route or resumes the old
             // direct route after the user requested a change. Nothing is kept then.
             let (route, kept) = if saved.is_ok() {
@@ -2389,13 +2389,17 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
         && (new.way == connection::Way::Direct || (old.way.uses_tor() && new.way.uses_tor()))
 }
 
+/// The month this version was made in: today is no earlier, whatever a clock
+/// that went back shows (ADR-093). The window has the same.
+const MADE: u32 = 202_612;
+
 /// Where the search of a restored wallet begins, by the month its owner names:
 /// `None` for the whole chain. A month before the network or after today is a
 /// slip of the pen: searched by it, the wallet would show no money.
 fn search_from(born: Option<u32>, testnet: bool) -> Result<Option<&'static Mark>, HostFail> {
     let Some(month) = born else { return Ok(None) };
     let now = connection::timestamp().ok_or_else(|| bad_params("born"))?;
-    if !(1..=12).contains(&(month % 100)) || month < Mark::launch(testnet) || month > Mark::month_of(now) {
+    if !(1..=12).contains(&(month % 100)) || month < Mark::launch(testnet) || month > Mark::month_of(now).max(MADE) {
         return Err(bad_params("born"));
     }
     Ok(Mark::for_words_of(testnet, month))

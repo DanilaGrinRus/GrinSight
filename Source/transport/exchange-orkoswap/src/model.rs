@@ -479,6 +479,9 @@ pub fn current_offer(
     amount: Amount,
     now: u64,
 ) -> Result<bool, Failure> {
+    // offers are stamped by the exchange, and so is its answer: the clock of
+    // this device may be wrong (ADR-093)
+    let now = reply.date.unwrap_or(now);
     let page: Offers = parse(reply)?;
     if page.offers.len() > MAX_LIST {
         return Err(Failure::InvalidResponse);
@@ -954,7 +957,7 @@ fn price(
             trade.id == 0
                 || !ids.insert(trade.id)
                 || trade.time == 0
-                || trade.time > now.saturating_add(CLOCK_SKEW)
+                || trade.time > date.unwrap_or(now).saturating_add(CLOCK_SKEW)
                 || !trade.price.is_positive()
                 || !trade.qty.is_positive()
         })

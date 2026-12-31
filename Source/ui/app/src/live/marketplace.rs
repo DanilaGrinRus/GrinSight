@@ -1083,6 +1083,8 @@ pub(super) fn clear(app: &App) {
     m.set_tor_error(SharedString::new());
     m.set_board_available(false);
     m.set_worth_open(false);
+    m.set_board_drawer(0);
+    m.set_people_offer(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
     m.set_hidden_offset(0);
@@ -1690,9 +1692,12 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             params.insert("text".into(), value.trim().into());
             "host.board.reply"
         }
+        "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty() && !name_the_card(app, value) => {
+            m.set_board_error("card_name".into());
+            return;
+        }
         "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty()
-            // the name asked for beside the button becomes the name of the card
-            && name_the_card(app, value)
+            // the name asked for beside the button is the name of the card now
             && crate::card_name_kept(value).is_some_and(|name| name == crate::card_name(app).as_str()) => {
             params.insert("name".into(), value.trim().into());
             "host.board.contact_card"
@@ -1763,7 +1768,7 @@ fn exchange_work(
         return;
     }
     m.set_exchange_requesting(true);
-    m.set_exchange_error("".into());
+    if !answers_the_owner(m.get_exchange_error().as_str()) { m.set_exchange_error("".into()); }
     spawn(
         app,
         move || call(&c),
@@ -1791,6 +1796,12 @@ fn exchange_work(
             tick(app);
         },
     );
+}
+
+/// Why something the owner pressed was refused. It stays until the next press:
+/// the page reads the exchange by itself every few seconds.
+fn answers_the_owner(code: &str) -> bool {
+    matches!(code, "deposit_minimum" | "offer_expired" | "funding_unavailable" | "order_precision" | "order_funds" | "order_unavailable" | "invalid" | "refused")
 }
 
 fn safe_exchange_error(code: &str) -> &'static str {
@@ -1954,6 +1965,9 @@ fn ask_ready(m: &Marketplace<'_>, action: &str) -> Option<(bool, bool)> {
 fn keep_ask(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
     let m = app.global::<Marketplace>();
     let Some((now, later)) = ask_ready(&m, action) else { return false };
+    // there is one place to wait in, and what was agreed to keeps it; only
+    // the word to drop the terms takes it away
+    if action != "tor_withdraw_discard" && STATE.with_borrow(|state| state.pending_ask.is_some()) { return true; }
     if action.starts_with("tor_") { m.set_tor_error(SharedString::new()); }
     if now && later { return false; }
     let keep = later && m.get_signed_in();
@@ -2046,6 +2060,9 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
         m.set_exchange_error("invalid".into());
         return;
     }
+    if !action.is_empty() { m.set_exchange_error(SharedString::new()); }
+    // it may stand under the form of the ordinary withdrawal too
+    if action == "withdraw_prepare" { m.set_tor_error(SharedString::new()); }
     if keep_funding(app, action, a, b, c) || keep_ask(app, action, a, b, c) {
         return;
     }

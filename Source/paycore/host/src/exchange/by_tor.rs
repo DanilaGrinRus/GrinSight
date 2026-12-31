@@ -25,7 +25,8 @@ const CLOSE_SECS: u64 = 600;
 /// How long the owner's word holds.
 const ANSWER_SECS: u64 = 7 * 24 * 3600;
 /// A request without an answer is looked for in the list; after this long a
-/// list without it means that it was not made.
+/// list without it means that it was not made. By the calendar and by a clock
+/// that nobody sets: the owner may correct the date meanwhile (ADR-093).
 const LOST_SECS: u64 = 120;
 const LIST_EVERY: Duration = Duration::from_secs(30);
 
@@ -226,6 +227,7 @@ impl Service {
         }
         self.save(saved)?;
         self.tor_draft = None;
+        self.tor_doubt_since = Some(self.clock.now());
         let status = self.start(Work::TorWithdraw, request);
         if status.is_err() { self.tor_not_made("not_sent"); }
         self.tor_expect(bridge);
@@ -282,12 +284,15 @@ impl Service {
         self.reread_balances = true;
     }
 
-    /// What the exchange's list says of those that are not over.
+    /// What the exchange's list says of those that are not over, and of one it
+    /// did not have before: its request may have come late.
     pub(super) fn tor_listed(&mut self, rows: &[WithdrawalRow], now: u64) {
+        let doubt = *self.tor_doubt_since.get_or_insert(self.clock.now());
+        let looked = self.clock.since(doubt) >= Duration::from_secs(LOST_SECS);
         let mut saved = self.saved.copy();
         let mut taken: BTreeSet<u64> = saved.by_tor.iter().filter_map(|one| one.id).collect();
         for at in 0..saved.by_tor.len() {
-            let Some(one) = saved.by_tor.get_mut(at).filter(|one| !one.stand.over()) else { continue };
+            let Some(one) = saved.by_tor.get_mut(at).filter(|one| !one.stand.over() || one.stand == Stand::Absent) else { continue };
             if one.owner.as_ref().is_some_and(|owner| self.active_owner.as_ref() != Some(owner)) { continue; }
             let row = match one.id {
                 Some(id) => rows.iter().find(|row| row.id == id),
@@ -299,7 +304,7 @@ impl Service {
                 taken.insert(row.id);
                 one.id = Some(row.id);
                 if let Some(stand) = Stand::of(row.status) { one.stand = stand; }
-            } else if one.id.is_none() && now.saturating_sub(one.at) >= LOST_SECS
+            } else if one.id.is_none() && looked && now.saturating_sub(one.at) >= LOST_SECS
                 // one that may be it, though its address cannot be read, leaves the doubt
                 && !rows.iter().any(|row| row.id > one.after && !taken.contains(&row.id) && !row.by_hand
                     && row.amount == one.amount && row.address.is_empty())
@@ -314,7 +319,9 @@ impl Service {
     }
 
     pub(super) fn tor_list_due(&mut self) -> bool {
-        let due = self.saved.by_tor.iter().any(|one| !one.stand.over() && self.mine(one))
+        let now = now();
+        let due = self.saved.by_tor.iter().any(|one| self.mine(one)
+            && (!one.stand.over() || one.stand == Stand::Absent && now.saturating_sub(one.at) < CLOSE_SECS))
             && self.tor_read_at.is_none_or(|at| self.clock.since(at) >= LIST_EVERY);
         if due { self.tor_read_at = Some(self.clock.now()); }
         due
@@ -473,6 +480,33 @@ mod tests {
             address: to.into(), own, after: 7, id: None, stand: Stand::Unknown, at, slates: Vec::new(),
         });
         service.save(saved).map_err(|e| e.kind)?;
+        // looked for long enough in this run
+        let hands = fly_paycore_clock::FakeClock::new();
+        service.clock = hands.clock();
+        service.tor_doubt_since = Some(service.clock.now());
+        hands.advance(Duration::from_secs(LOST_SECS));
+        Ok(())
+    }
+
+    /// The date corrected right after the order is not two minutes of looking,
+    /// and what the exchange lists late is found after all.
+    #[test]
+    fn a_corrected_date_does_not_end_the_search_and_a_late_one_is_found() -> TestResult {
+        let to = address(5)?;
+        let (_home, mut service) = service()?;
+        ordered(&mut service, &to, false, 1000)?;
+        let hands = fly_paycore_clock::FakeClock::new();
+        service.clock = hands.clock();
+        service.tor_doubt_since = None;
+        service.tor_listed(&[], 1000 + 24 * 3600);
+        hands.advance(Duration::from_secs(LOST_SECS - 1));
+        service.tor_listed(&[], 1000 + 24 * 3600);
+        assert_eq!(stand(&service), Some((None, Stand::Unknown)));
+        hands.advance(Duration::from_secs(1));
+        service.tor_listed(&[], 1000 + 24 * 3600);
+        assert_eq!(stand(&service), Some((None, Stand::Absent)));
+        service.tor_listed(&[row(8, &to, WithdrawalStatus::Sent)?], 1000 + 24 * 3600);
+        assert_eq!(stand(&service), Some((Some(8), Stand::Sent)));
         Ok(())
     }
 

@@ -686,3 +686,30 @@ fn displacement_keeps_decisions_blocks_and_invited_requests() -> TestResult {
     assert!((300..364).all(|n| waiting(&s, stranger(n))));
     Ok(())
 }
+
+/// Requests sent while the inbox was closed stay outside when it is opened to
+/// anyone, those with the code of an earlier card too. One with a code that
+/// lets in is taken by the code alone, and clocks may differ a little.
+#[test]
+fn what_came_to_a_closed_inbox_stays_outside_whatever_code_it_carries() -> TestResult {
+    let (a, b) = ([1; 32], [2; 32]);
+    let gone = "0".repeat(32);
+    for (code, at, since, taken) in [
+        ("", 100, 100 + SKEW + 1, false), (gone.as_str(), 100, 100 + SKEW + 1, false),
+        ("", 100, 100 + SKEW, true), (gone.as_str(), 100, 100 + SKEW, true),
+    ] {
+        let mut s = Saved { owner: b, mode: Mode::Any, since, ..Saved::default() };
+        let mut p = request(code, a, b)?;
+        assert_eq!(p.at, at);
+        if !code.is_empty() { assert!(!p.tag.is_empty()); }
+        p.accept = false;
+        let packet = (a, p.encode().ok().checked()?);
+        assert_eq!(s.waits_for_room(Network::Test, &packet, since), false);
+        assert_eq!(s.receive(Network::Test, packet, since).is_some(), taken, "{code:?} since {since}");
+    }
+    let mut s = Saved { owner: b, epoch: random_id().ok().checked()?, ..Saved::default() };
+    let code = issue_one(&mut s)?;
+    s.since = 100_000;
+    assert!(s.receive(Network::Test, (a, request(&code, a, b)?.encode().ok().checked()?), 100_000).is_some());
+    Ok(())
+}

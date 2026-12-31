@@ -657,11 +657,24 @@ pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
     save_inner(path, route, true)
 }
 
-/// The new route could not be written, and the owner has turned away from the
-/// direct one. That one must not come back with the next start: its file is
-/// removed, and the program asks for a route again.
-pub(crate) fn withdraw_direct(path: &Path, next: &Route) {
-    if next.way != Way::Direct && load(path).way == Way::Direct { let _ = std::fs::remove_file(path); }
+/// The new route could not be written, and the owner has turned away from
+/// something the old one shows to others. That must not come back with the next
+/// start: the file is emptied, which needs no room on the disk, and the program
+/// asks for a route again. It is not removed: a wallet without this file is
+/// taken for one of an old version, and its settings would be moved over.
+pub(crate) fn withdraw(path: &Path, next: &Route) {
+    let shown = |route: &Route| [
+        route.way != Way::Pending,
+        route.way == Way::Direct,
+        route.way == Way::Tor,
+        route.way != Way::Pending && !route.chain_sync_over_tor(),
+        route.nostr_direct(),
+        route.board_direct(),
+        route.exchange_direct(),
+    ];
+    if shown(&load(path)).into_iter().zip(shown(next)).any(|(old, new)| old && !new) {
+        let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(path);
+    }
 }
 
 fn save_inner(path: &Path, route: &Route, replace: bool) -> io::Result<()> {
@@ -714,6 +727,34 @@ mod tests {
         gate.replace_route(Route::pending(3));
         assert!(!gate.onion_allowed());
         assert_ne!(crate::chain::bridges_turn(&gate), turn);
+        Ok(())
+    }
+
+    #[test]
+    fn a_route_turned_away_from_does_not_come_back_and_starts_no_migration() -> io::Result<()> {
+        let missing = || io::Error::other("route");
+        let tor = |way: Way| Route::tor(way, if way == Way::Tor { String::new() } else { wallet_file::built_in("obfs4").join("\n") }, 1, None);
+        let direct = Route::direct(1, 20, false).ok_or_else(missing)?;
+        let plain = tor(Way::Tor).ok_or_else(missing)?;
+        let bridges = tor(Way::Obfs4).ok_or_else(missing)?;
+        let hidden = plain.with_sync_over_tor(1, true);
+        for (old, next, comes_back) in [
+            (&direct, &plain, false), (&direct, &Route::pending(2), false), (&plain, &Route::pending(2), false),
+            (&plain, &bridges, false), (&plain, &hidden, false),
+            (&hidden, &plain, true), (&bridges, &plain, true), (&plain, &plain, true),
+        ] {
+            // the first wallet of a program, with a wallet in it
+            let home = tempfile::tempdir()?;
+            let profile = home.path().join("profile");
+            std::fs::create_dir(&profile)?;
+            std::fs::write(profile.join(crate::profile::FILE), b"{}")?;
+            assert!(crate::profile::exists(&profile) && uses_app_layout(&profile));
+            let path = path(&profile).ok_or_else(missing)?;
+            save(&path, old)?;
+            withdraw(&path, next);
+            let after = open(&profile);
+            if comes_back { assert_eq!(&after, old); } else { assert_eq!(after.way, Way::Pending, "{old:?} -> {next:?}"); }
+        }
         Ok(())
     }
 

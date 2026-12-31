@@ -13,7 +13,7 @@ use super::{
     AUTH_RESUBSCRIBE, AUTH_RESUBSCRIBE_MAX, FULL_PAGE, INBOX_SPAN, MAX_AUTH_ROUNDS, MAX_DEFERRED,
     MAX_ENVELOPE_JSON, MAX_PAGES, MAX_PENDING, MAX_SEEN, PAGES_WAIT,
 };
-use crate::nostr::{backlog::Backlog, verified_unwrap::unwrap_verified_sender};
+use crate::nostr::{backlog::Backlog, device_time, verified_unwrap::unwrap_verified_sender};
 use ::nostr::prelude::{ClientMessage, Event, EventId, Filter, Keys, Kind, PublicKey, RelayMessage, SubscriptionId, Tags, Timestamp, Url};
 use nostr_sdk::client::{Client, ClientNotification, ReqTarget};
 use nostr_sdk::relay::Relay;
@@ -322,7 +322,7 @@ impl Reader {
             }
         }
         if event.kind != Kind::GiftWrap || event.content.len() > protocol::MAX_WRAP_CONTENT
-            || !not_expired(&event, Timestamp::now().as_secs())
+            || !not_expired(&event, device_time::now())
             || event.tags.public_keys().ne(std::iter::once(self.keys.public_key()))
             || event.as_json().len() > MAX_ENVELOPE_JSON
         {
@@ -523,7 +523,7 @@ impl Reader {
     /// nothing is, each within `wait` and all before `end`. `false` if the
     /// relay did not give them all in time, or more is left than one asking takes.
     async fn pages(&mut self, wait: Duration, end: Option<Instant>, note: Option<&Note>) -> Result<bool, SessionError> {
-        let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
+        let since = device_time::now().saturating_sub(INBOX_SPAN);
         let mut asked = None;
         let newest = usize::from(self.listing.as_ref().is_some_and(|listing| listing.oldest.is_none()));
         for _ in 0..MAX_PAGES.saturating_add(newest) {
@@ -660,7 +660,7 @@ impl Reader {
 pub(super) async fn open_message(keys: &Keys, event: &Event) -> Option<ReceivedMessage> {
     let opened = unwrap_verified_sender(keys, event).await.ok()?;
     // a deadline the sender put inside the sealed part (see `seal_payment`)
-    if !tags_not_expired(&opened.rumor.tags, Timestamp::now().as_secs()) { return None; }
+    if !tags_not_expired(&opened.rumor.tags, device_time::now()) { return None; }
     Some(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, outside: event.tags.clone() })
 }
 
@@ -790,7 +790,7 @@ impl RelayInbox {
         while let Some(next) = lane.waiting.pop_front() {
             freed = freed.saturating_add(next.weight);
             // it may have waited past its deadline
-            if next.message.deliverable_at(Timestamp::now().as_secs()) {
+            if next.message.deliverable_at(device_time::now()) {
                 lane.uncommitted = Some(next.message.clone());
                 found = Some(next.message);
                 break;
@@ -820,7 +820,7 @@ impl RelayInbox {
     /// The next contact request that came, its author and its deadline.
     pub(super) fn next_request(&self) -> Result<Option<invitations::Request>, SessionError> {
         let mut state = self.shared.state();
-        let now = Timestamp::now().as_secs();
+        let now = device_time::now();
         while let Some((_, request)) = state.requests.pop_front() {
             if request.deadline > now { return Ok(Some(request)); }
         }
@@ -878,7 +878,7 @@ impl RelayInbox {
         note: Option<&Note>) -> Result<Publication, SessionError> {
         if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
         let event = checked_envelope(envelope_json, contact)?;
-        let now = Timestamp::now().as_secs();
+        let now = device_time::now();
         if now >= deadline { return Err(SessionError::Expired); }
         let bounded = timeout.min(Duration::from_secs(deadline.saturating_sub(now)));
         let result = tokio::time::timeout(bounded, self.client.send_event(&event).to([self.relay.as_str()])).await;
