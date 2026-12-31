@@ -21,12 +21,12 @@ import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard, TorQuestio
 import { Welcome } from "welcome.slint";
 import { Commands, CommandPanel, FlowRail, CommandLine, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
-import { Marketplace, CommunicationTabs, BoardPanel, BoardStart } from "marketplace.slint";
+import { Marketplace, BoardStart } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
 import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
-import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
+import { ConversationState, RequisitesCard, Avatar, ConversationCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
@@ -473,9 +473,8 @@ export component Dashboard inherits Rectangle {
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
     in-out property <bool> phone-status;
-    private property <bool> in-main: !root.compact-nav || root.phone-tab == 0;
-    private property <bool> in-contacts: !root.compact-nav || root.phone-tab == 2;
-    private property <bool> in-more: !root.compact-nav || root.phone-tab == 3;
+    private property <bool> in-main: root.phone-tab == 0;
+    private property <bool> in-more: root.phone-tab == 3;
     // «My details» opened on the phone's wallet tab
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
@@ -966,8 +965,6 @@ export component Dashboard inherits Rectangle {
                             flow-requisites := RequisitesCard {
                                 embedded: true;
                                 dismiss => { root.phone-details = false; }
-                                narrow: true;
-                                address-columns: 4;
                                 address-groups: root.address-groups;
                                 address-full: root.address-full;
                                 phrase: root.phrase;
@@ -1101,13 +1098,11 @@ export component Dashboard inherits Rectangle {
                             flow-conversation := ConversationCard {
                                 has-key: root.identity-made;
                                 make-key => { root.make-identity(); }
-                                compact-empty: true;
                                 choosing-contact: root.choosing-chat && ContactRoutes.size(root.contacts.length) > 1;
                                 collapse => { root.choosing-chat = false; root.close-chat(); }
                                 vertical-stretch: root.flow-chat || root.contacts.length == 0 ? 1 : 0;
                                 clip-top: people-scroll.absolute-position.y;
                                 clip-bottom: people-scroll.absolute-position.y + people-scroll.visible-height;
-                                titled: false;
                                 picked: root.picked-at-start;
                                 contacts: root.contacts;
                                 thread-state: root.thread-state;
@@ -1263,8 +1258,6 @@ export component Dashboard inherits Rectangle {
                         PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
                         if root.phone-details: RequisitesCard {
                             public-only: true;
-                            narrow: true;
-                            address-columns: 4;
                             address-groups: root.address-groups;
                             address-full: root.address-full;
                             phrase: root.phrase;
@@ -1325,7 +1318,7 @@ export component Dashboard inherits Rectangle {
                     receive => { InvoiceFor.name = ""; root.open(4); }
                     connection => { ConnectionCheck.center-open = true; }
                 }
-                if root.in-main && root.compact-nav && root.contacts.length == 0 && Marketplace.board-available: Card {
+                if root.in-main && root.contacts.length == 0 && Marketplace.board-available: Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
@@ -1371,8 +1364,6 @@ export component Dashboard inherits Rectangle {
                     problems => { root.open(19); }
                 }
                 if root.in-more: RequisitesCard {
-                    narrow: true;
-                    address-columns: 4;
                     address-groups: root.address-groups;
                     address-full: root.address-full;
                     phrase: root.phrase;
@@ -1386,9 +1377,6 @@ export component Dashboard inherits Rectangle {
                     network-settings => { root.tor-options(); }
                     set-auto(v) => { root.set-auto(v); }
                 }
-                if Marketplace.board-available && root.in-contacts: CommunicationTabs {}
-                if Marketplace.board-available && Marketplace.tab != 0 && root.in-contacts: BoardPanel { personal: Marketplace.tab == 2; }
-                if (!Marketplace.board-available || Marketplace.tab == 0) && root.in-contacts: ContactsCard { has-key: root.identity-made; make-key => { root.make-identity(); } contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
             }
         }
     }
@@ -1575,16 +1563,12 @@ export component Dashboard inherits Rectangle {
             if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; }
             // The two lamps are the tiles of Tor and Nostr inside the card
             if root.checks: network-overview := LinkCard {
-                bare: true;
-                compact: true;
-                show-return-offer: true;
                 panel-width: parent.width;
                 height: self.natural-height;
                 ready: root.center-ready;
                 readiness: root.center-status;
                 search-progress: root.search-progress;
                 stage-columns: self.panel-width >= 412px ? 2 : 1;
-                show-action-icons: self.panel-width >= 370px;
                 tor-tone: root.tor-tone;
                 tx-tone: root.tx-tone;
                 addr-tone: root.addr-tone;

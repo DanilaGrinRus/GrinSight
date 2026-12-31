@@ -8,7 +8,7 @@ pub(super) fn wire(app: &App) {
     // for at once, the wallets' own comparison runs beside them, and what is missing is said there
     app.on_contact_compare(move |index| {
         let Some(app) = weak.upgrade() else { return };
-        if !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet_busy() || app.get_busy() {
+        if !matches!(app.get_page(), 1 | 4) || app.get_sheet_busy() || app.get_busy() {
             return;
         }
         let glaux = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.glaux)));

@@ -388,7 +388,7 @@ export component WelcomeSheet inherits Rectangle {
                         if Welcome.step == 3: VerticalLayout {
                             spacing: 14px;
                             MarketHeading { text: @tr("Board and exchange"); font-size: 22px; }
-                            ModuleSettings { heading: false; }
+                            ModuleSettings { }
                             MarketText { text: @tr("GlauxMail: exchange invitations to connect over I2P or directly."); color: Theme.muted; }
                             Btn { text: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
                             if Marketplace.exchange-available: MarketText { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); color: Theme.warn; font-size: 13px; }

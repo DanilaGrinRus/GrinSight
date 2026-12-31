@@ -309,9 +309,6 @@ msgstr "как вы его зовёте"
 msgid "for example 1.5"
 msgstr "например 1.5"
 
-msgid "word"
-msgstr "слово"
-
 msgid "Create a message key"
 msgstr "Создать ключ для сообщений"
 
@@ -510,9 +507,6 @@ msgstr "Мосты Tor"
 msgid "What the program reports"
 msgstr "Что сообщает программа"
 
-msgid "Connection and synchronisation"
-msgstr "Связь и синхронизация"
-
 msgid "Details"
 msgstr "Подробнее"
 
@@ -681,9 +675,6 @@ msgstr "Переписка"
 msgid "Open the conversation in a window of its own"
 msgstr "Открыть переписку в отдельном окне"
 
-msgid "Delete the contact"
-msgstr "Удалить контакт"
-
 msgid "Add"
 msgstr "Добавить"
 
@@ -722,9 +713,6 @@ msgstr "Удалить"
 
 msgid "No"
 msgstr "Нет"
-
-msgid "Your contacts"
-msgstr "Контакты"
 
 msgid "All contacts"
 msgstr "Все контакты"
@@ -791,9 +779,6 @@ msgstr "Другие программы могут прочитать буфер
 
 msgid "No contacts yet."
 msgstr "Контактов пока нет."
-
-msgid "Actions on the contact"
-msgstr "Действия с контактом"
 
 msgid "Find a contact"
 msgstr "Найти контакт"
@@ -1089,9 +1074,6 @@ msgstr "Перенести"
 msgid "Check files"
 msgstr "Проверить файлы"
 
-msgid "Choose a contact to open the conversation."
-msgstr "Выберите контакт, чтобы открыть переписку."
-
 msgid "Hide routes"
 msgstr "Скрыть маршруты"
 
@@ -1142,9 +1124,6 @@ msgstr "Стартовые точки из файлов больше не при
 
 msgid "Open folder"
 msgstr "Открыть папку"
-
-msgid "The installer could not complete the update."
-msgstr "Установщик не смог завершить обновление."
 
 msgid "Try again"
 msgstr "Повторить"
@@ -1328,9 +1307,6 @@ msgstr "Выключить Nostr? Переписка и платежи сохр�
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "Включить Nostr? Подключение пойдёт по маршруту, выбранному в «Релеях Nostr»."
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "Tor и Nostr можно включать и выключать, не закрывая кошелёк."
 
 msgid "Update settings are unavailable in this build."
 msgstr "В этой сборке настройки обновлений недоступны."
@@ -1533,9 +1509,6 @@ msgstr "Подтверждение изменит маршрут всего ко
 msgid "Not now"
 msgstr "Не сейчас"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "Кошелёк проверяет узел Grin и релей Nostr по одному маршруту Tor. Сначала он пробует сохранённый маршрут."
-
 msgid "Try later"
 msgstr "Попробовать позже"
 
@@ -1598,9 +1571,6 @@ msgstr "Покупаю"
 
 msgid "Cancel withdrawal"
 msgstr "Отменить вывод"
-
-msgid "Chat"
-msgstr "Переписка"
 
 msgid "Check the amount and required details."
 msgstr "Проверьте сумму и обязательные реквизиты."
@@ -1697,9 +1667,6 @@ msgstr "Объявления и отклики используют свои к�
 
 msgid "Minimum deposit"
 msgstr "Минимум для ввода"
-
-msgid "Modules"
-msgstr "Модули"
 
 msgid "My invitations"
 msgstr "Мои приглашения"

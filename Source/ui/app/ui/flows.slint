@@ -1248,9 +1248,7 @@ export component RestorePage inherits Rectangle {
             }
             if root.own-keys && root.entered.length < root.count: WordSlot {
                 label: @tr("Word No. ") + (root.entered.length + 1);
-                hint: @tr("word");
                 text: root.typing;
-                active: true;
             }
             if root.own-keys && root.entered.length < root.count: WordPad {
                 enabled: !root.busy;

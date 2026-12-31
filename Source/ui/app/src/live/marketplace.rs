@@ -118,7 +118,7 @@ fn stable_id(id: &str) -> bool {
 
 pub(super) fn reply_arrived(app: &App, event: &Value) {
     let listing = field(event, "listing");
-    if stable_id(listing) && matches!(app.get_page(), 1 | 4 | 5) {
+    if stable_id(listing) && matches!(app.get_page(), 1 | 4) {
         app.global::<Marketplace>().set_reply_notice(listing.into());
         let peer = field(event, "from");
         super::notices::grouped::reply(app, listing, if stable_id(peer) { peer } else { "" });
@@ -674,7 +674,7 @@ fn show_backup(app: &App, value: &Value) {
 
 fn backup_call(app: &App, action: &str, confirmed: bool) {
     let changes = action != "status";
-    if !matches!(app.get_page(), 1 | 4 | 5) || (changes && !app.global::<Marketplace>().get_backup_available()) {
+    if !matches!(app.get_page(), 1 | 4) || (changes && !app.global::<Marketplace>().get_backup_available()) {
         return;
     }
     let request = STATE.with_borrow_mut(|state| {
@@ -972,7 +972,7 @@ fn row_shown(app: &App, listing: &str, thread: &str, id: &str) {
 
 pub(super) fn tick(app: &App) {
     let Some(c) = client() else { return };
-    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
+    if !matches!(app.get_page(), 1 | 4) { return; }
     // The contact book must not wait on board or exchange availability.
     if unix_now().saturating_sub(STATE.with_borrow(|state| state.backup_at)) >= 60 {
         backup_call(app, "status", false);

@@ -95,36 +95,30 @@ export component WordPad inherits VerticalLayout {
 // A word being typed on the pad: it looks like a field and is not one.
 export component WordSlot inherits VerticalLayout {
     in property <string> label;
-    in property <string> hint;
     in property <string> text;
-    in property <bool> active;
-    in property <length> input-height: 46px;
-    callback chosen();
     spacing: 4px;
-    if root.label != "": Muted { text: root.label; font-size: 12px; font-weight: 600; }
+    Muted { text: root.label; font-size: 12px; font-weight: 600; }
     Rectangle {
-        height: root.input-height;
+        height: 46px;
         border-radius: Theme.corner(10px);
         border-width: 1px;
-        border-color: root.active ? Theme.accent : Theme.line;
+        border-color: Theme.accent;
         background: Theme.bg;
         accessible-role: button;
-        accessible-label: root.label != "" ? root.label : root.hint;
+        accessible-label: root.label;
         accessible-value: root.text;
-        accessible-action-default => { root.chosen(); }
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
             spacing: 2px;
             alignment: start;
             Text {
-                text: root.text == "" && !root.active ? root.hint : root.text;
+                text: root.text;
                 color: root.text == "" ? Theme.muted : Theme.text;
                 font-size: 15px;
                 vertical-alignment: center;
             }
-            if root.active: VerticalLayout { alignment: center; Rectangle { width: 2px; height: 20px; background: Theme.accent; } }
+            VerticalLayout { alignment: center; Rectangle { width: 2px; height: 20px; background: Theme.accent; } }
         }
-        TouchArea { clicked => { root.chosen(); } }
     }
 }

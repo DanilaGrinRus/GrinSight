@@ -897,7 +897,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_files_path(r"C:\sample\wallet".into());
     app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_guard_path(r"C:\sample\guard".into());
-    for page in [1, 4, 5] {
+    for page in [1, 4] {
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Security")?.invoke_accessible_default_action();
@@ -999,7 +999,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
         crate::set_language(&app, language);
         for width in [1280u16, 700, 360] {
             window.set_size(PhysicalSize::new(width.into(), 720));
-            for page in [1, 4, 5] {
+            for page in [1, 4] {
                 app.set_page(page);
                 news.set_version("".into());
                 assert!(ElementHandle::find_by_accessible_label(&app, label).next().is_none());

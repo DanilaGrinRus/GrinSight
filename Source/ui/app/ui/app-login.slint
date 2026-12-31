@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, BtnSize, Segmented, Segment, RowKeys } from "parts.slint";
+import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment, RowKeys } from "parts.slint";
 import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
@@ -106,14 +106,13 @@ export component ProblemsCard inherits Card {
 export component Toggle inherits Rectangle {
     in-out property <bool> on;
     in property <string> label;
-    in property <bool> enabled: true;
     width: 44px;
     height: Device.phone ? 44px : 26px;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.on;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
+    accessible-enabled: true;
+    accessible-action-default => { root.toggled(!root.on); }
     accessible-label: root.label;
     Switch {
         width: parent.width;
@@ -127,7 +126,6 @@ export component Toggle inherits Rectangle {
     }
     callback toggled(bool);
     focus := FocusScope {
-        enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" {
                 root.toggled(!root.on);
@@ -137,7 +135,6 @@ export component Toggle inherits Rectangle {
         }
     }
     TouchArea {
-        enabled: root.enabled;
         clicked => { focus.focus(); root.toggled(!root.on); }
     }
 }
@@ -149,8 +146,6 @@ export component RelayOptions inherits VerticalLayout {
     in property <bool> start-open;
     in property <bool> suggest-direct;
     callback dismissed();
-    in property <bool> available: true;
-    in property <bool> enabled: true;
     property <bool> editing: false;
     property <RelayRoute> route: tor;
     property <string> payment-relays;
@@ -158,43 +153,37 @@ export component RelayOptions inherits VerticalLayout {
     property <string> proxy;
     property <bool> payment-choice;
     property <string> loaded-settings;
-    changed available => { if (!root.available) { root.editing = false; } }
     init => { if root.start-open { root.toggle-editor(); } }
     public function toggle-editor() {
-        if (root.available && root.enabled) {
-            if (!root.editing) {
-                root.loaded-settings = Settings.load-relay-route();
-                root.payment-relays = Settings.draft-payment-relay;
-                root.chat-relays = Settings.draft-chat-relay;
-                root.proxy = Settings.draft-chat-proxy;
-                root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
-                root.payment-choice = Settings.draft-payments-without-tor;
-                if !ConnectionCheck.managed && root.suggest-direct && root.route != RelayRoute.direct {
-                    root.route = RelayRoute.direct;
-                    root.payment-choice = false;
-                }
+        if (!root.editing) {
+            root.loaded-settings = Settings.load-relay-route();
+            root.payment-relays = Settings.draft-payment-relay;
+            root.chat-relays = Settings.draft-chat-relay;
+            root.proxy = Settings.draft-chat-proxy;
+            root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
+            root.payment-choice = Settings.draft-payments-without-tor;
+            if !ConnectionCheck.managed && root.suggest-direct && root.route != RelayRoute.direct {
+                root.route = RelayRoute.direct;
+                root.payment-choice = false;
             }
-            root.editing = !root.editing;
         }
+        root.editing = !root.editing;
     }
     spacing: 8px;
     if root.show-button: Btn {
         size: S;
-        enabled: root.enabled;
         text: @tr("Nostr relay settings");
         clicked => { root.toggle-editor(); }
     }
     if root.editing: VerticalLayout {
         spacing: 8px;
         Field {
-            enabled: root.enabled;
             label: @tr("Payment relays");
             help: @tr("Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
             text <=> root.payment-relays;
         }
         Field {
-            enabled: root.enabled;
             label: @tr("Chat relays");
             help: @tr("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
@@ -213,7 +202,6 @@ export component RelayOptions inherits VerticalLayout {
             ]: Segment {
                 row: 0;
                 col: i;
-                enabled: root.enabled;
                 text: item.label;
                 selected: root.route == item.route;
                 horizontal-stretch: 1;
@@ -225,7 +213,7 @@ export component RelayOptions inherits VerticalLayout {
                 }
             }
         }
-        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { enabled: root.enabled; label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
         if !ConnectionCheck.managed && root.route == RelayRoute.direct: Text {
             text: @tr("Direct connections show your IP to the relay.");
             color: Theme.warn;
@@ -241,7 +229,7 @@ export component RelayOptions inherits VerticalLayout {
             Text { text: @tr("Send and receive contact payments over Nostr without Tor"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
             VerticalLayout {
                 alignment: center;
-                Toggle { enabled: root.enabled; label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
+                Toggle { label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
             }
         }
         if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); }
@@ -252,7 +240,7 @@ export component RelayOptions inherits VerticalLayout {
                 kind: primary;
                 size: L;
                 text: @tr("Save");
-                enabled: root.enabled && root.loaded-settings != "";
+                enabled: root.loaded-settings != "";
                 clicked => {
                     if root.loaded-settings != "" && Settings.save-relay-route(
                         root.loaded-settings, root.chat-relays, root.payment-relays,
@@ -263,7 +251,7 @@ export component RelayOptions inherits VerticalLayout {
                     }
                 }
             }
-            Btn { enabled: root.enabled; text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
+            Btn { text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
         }
     }
 }
@@ -303,10 +291,6 @@ export component StorageWarning inherits VerticalLayout {
     in property <string> caption: @tr("Wallet files have shared access");
     in property <string> action: @tr("Check files");
     in property <string> sign: Icons.shield;
-    in property <bool> available: true;
-    // shown as advice, not as a fault
-    in property <bool> calm;
-    private property <color> ink: root.calm ? Theme.text : Theme.warn;
     callback run();
     in property <bool> stacked;
     min-width: 0px;
@@ -316,11 +300,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Icon { sign: root.sign; tint: root.ink; size: 16px; }
+            Icon { sign: root.sign; tint: Theme.text; size: 16px; }
         }
         wide-caption := Text {
             text: root.caption;
-            color: root.ink;
+            color: Theme.text;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;
@@ -331,8 +315,7 @@ export component StorageWarning inherits VerticalLayout {
             Btn {
                 size: S;
                 text: root.action;
-                enabled: root.available;
-                clicked => { if (root.available) { root.run(); } }
+                clicked => { root.run(); }
             }
         }
     }
@@ -340,11 +323,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: start;
-            Icon { sign: root.sign; tint: root.ink; size: 16px; }
+            Icon { sign: root.sign; tint: Theme.text; size: 16px; }
         }
         stacked-caption := Text {
             text: root.caption;
-            color: root.ink;
+            color: Theme.text;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;
@@ -355,8 +338,7 @@ export component StorageWarning inherits VerticalLayout {
         alignment: start;
         Btn {
             text: root.action;
-            enabled: root.available;
-            clicked => { if (root.available) { root.run(); } }
+            clicked => { root.run(); }
         }
     }
 }

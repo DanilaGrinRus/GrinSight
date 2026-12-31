@@ -177,7 +177,7 @@ impl NetworkBatch {
 // Called on completion only. Rows can also contain historical setup
 // receipts or edits, neither of which is a measurement in this session.
 pub(crate) fn wss(app: &App, passed: usize, tested: usize) {
-    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
+    if !matches!(app.get_page(), 1 | 4) { return; }
     let mut batch = NetworkBatch::new(app);
     let suffix = if tested > 0 { format!(" · {passed}/{tested}") } else { String::new() };
     batch.push("Nostr · WSS", if tested > 0 && passed == tested { 1 } else { 2 }, 2, &suffix);
@@ -187,7 +187,7 @@ pub(crate) fn wss(app: &App, passed: usize, tested: usize) {
 pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     use crate::tr;
     use crate::ui::{Lamps, ModuleHealth};
-    if !matches!(app.get_page(), 1 | 4 | 5) { return; }
+    if !matches!(app.get_page(), 1 | 4) { return; }
     let lamps = app.global::<Lamps>();
     let mut batch = NetworkBatch::new(app);
     batch.push("Tor", if facts.tor_off { -1 } else { lamps.get_tor_tone() }, 2, "");
@@ -377,9 +377,9 @@ mod tests {
         observe_network(&app, &facts);
         assert_eq!(latest("Nodes"), "Ready · Connected 1 of 4 known peers · Direct");
         let node_rows = || journal.get_history().iter().filter(|row| row.source.as_str() == "Nodes").count();
-        for page in [4, 5] {
+        for _ in 0..2 {
             let before = node_rows();
-            app.set_page(page);
+            app.set_page(4);
             for connected in [0, 1] {
                 peers["connected"] = serde_json::json!(connected);
                 facts.peer_discovery = crate::sync::PeerDiscovery::read(&peers);

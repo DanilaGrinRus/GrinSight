@@ -299,6 +299,16 @@
     "tr": "Yazışmak ve kişilerden ödeme almak için bir mesaj anahtarı oluşturun.",
     "zh": "创建消息密钥，即可与人通信并接收联系人的付款。"
   },
+  "Delete the contact": {
+    "de": "Den Kontakt löschen",
+    "es": "Eliminar el contacto",
+    "fr": "Supprimer le contact",
+    "ja": "連絡先を削除",
+    "ko": "연락처 삭제",
+    "ru": "Удалить контакт",
+    "tr": "Kişiyi sil",
+    "zh": "删除联系人"
+  },
   "Direction": {
     "de": "Richtung",
     "es": "Dirección",

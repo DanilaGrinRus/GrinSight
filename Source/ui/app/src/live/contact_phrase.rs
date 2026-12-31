@@ -387,7 +387,7 @@ pub(super) fn owner_mark(app: &App, key: &str, checked: bool) {
 }
 
 pub(super) fn start(app: &App, index: i32) {
-    if !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet_busy() || app.get_busy() {
+    if !matches!(app.get_page(), 1 | 4) || app.get_sheet_busy() || app.get_busy() {
         return;
     }
     let Some(contact) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else {
@@ -414,7 +414,7 @@ pub(super) fn start(app: &App, index: i32) {
 /// Pump after a complete contacts read. The next read is requested after
 /// the RPC receipt, so a snapshot from before it cannot release the queue.
 pub(super) fn pump(app: &App) {
-    if !matches!(app.get_page(), 1 | 4 | 5) || !app.get_nostr_on()
+    if !matches!(app.get_page(), 1 | 4) || !app.get_nostr_on()
         || app.get_sheet_busy() || app.get_busy() || !has_self_details(app)
     {
         return;

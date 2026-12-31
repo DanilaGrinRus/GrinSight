@@ -498,7 +498,7 @@ pub(super) fn comparison_blocked(app: &App) -> bool {
 }
 
 fn occupied(app: &App) -> bool {
-    app.get_private_screen() || !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet() != 0
+    app.get_private_screen() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 0
         || app.global::<crate::ui::NewWallet>().get_open()
         || app.global::<ChatRequests>().get_open() || app.global::<Groups>().get_open()
 }
@@ -544,7 +544,7 @@ pub(super) fn sheet_changed(app: &App) {
     let main = app.as_weak();
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
         let Some(app) = main.upgrade() else { return };
-        if app.get_sheet() != 0 && matches!(app.get_page(), 1 | 4 | 5) {
+        if app.get_sheet() != 0 && matches!(app.get_page(), 1 | 4) {
             if let Some(w) = visible_book() {
                 if w.hide().is_ok() {
                     PARENT.with(|p| p.replace(Some((w.as_weak(), Child::Sheet))));
@@ -695,7 +695,7 @@ mod tests {
         settle();
         assert!(!book.get_private_screen());
         assert_eq!(book.get_goblin_query(), "alice");
-        for page in [1, 4, 5] {
+        for page in [1, 4] {
             app.set_page(page);
             assert!(book.window().is_visible());
             book.invoke_all();

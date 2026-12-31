@@ -100,9 +100,6 @@ export global ContactRoutes {
     public pure function address(i: int) -> string {
         return i >= 0 && i < self.rows.length ? self.rows[i].address : "";
     }
-    public pure function badge(i: int) -> string {
-        return i >= 0 && i < self.rows.length && self.rows[i].unread > 0 ? " · " + self.rows[i].unread : "";
-    }
     in property <[LinkChoice]> choices;
     in property <string> editing-name;
     in property <bool> linked;

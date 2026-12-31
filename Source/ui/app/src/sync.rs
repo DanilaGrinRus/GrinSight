@@ -512,16 +512,6 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     }
     let detail = &f.chain.problem;
     let history = detail.split("; ").find_map(|part| part.trim().strip_prefix("history:"));
-    let imported = detail.split(';').next()?.split_once("imported starting point: GSHP1 sample verified for this checkpoint (")
-        .and_then(|(_, tail)| tail.strip_suffix(')')).and_then(|height| height.parse::<u64>().ok());
-    if let Some(height) = imported {
-        // The exact provenance survives truncation of the later history field.
-        if history.is_none_or(|h| "sampled".starts_with(h.trim())) {
-            return Some(row(tr("History before the starting point", "История до стартовой точки"),
-                fill(tr("Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device.",
-                    "Импортирована точка на блоке {}. Выборка истории GSHP1 проверена на этом устройстве."), &[&spaced(height)]), 1));
-        }
-    }
     // The host can truncate the final history field. The selected compact
     // point also carries its provenance at the start of the chain report.
     let compact = "locally saved after sequential verification from genesis";
@@ -608,12 +598,6 @@ pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
             out.push(row(tr("Starting point", "Стартовая точка"),
                 tr("Checkpoint made by this wallet from its verified chain.",
                     "Точка сделана этим кошельком из проверенной им цепи.").into(), 0));
-        } else if detail.contains("release starting point after damaged GSHP1 import was archived") {
-            out.push(row(tr("Starting point", "Стартовая точка"),
-                tr("Damaged imported checkpoint archived. Using the release checkpoint.", "Повреждённая импортированная точка сохранена в архиве. Используется точка выпуска.").into(), 2));
-        } else if detail.contains("starting point you gave this program") {
-            out.push(row(tr("Starting point", "Стартовая точка"),
-                tr("Legacy user checkpoint. You can return to the release checkpoint in Settings.", "Используется прежняя пользовательская точка. Вернуться к точке выпуска можно в настройках.").into(), 0));
         }
         if let Some((_, tail)) = detail.split_once("headers checked from network genesis (") {
             if let Some(height) = tail.split_once(')').and_then(|(h, _)| h.parse::<u64>().ok()) {

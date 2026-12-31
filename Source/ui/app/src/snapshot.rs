@@ -266,7 +266,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.global::<ui::Marketplace>().set_exchange_available(true);
     let shots = [
         (0, false, 0, "phone-wallet"),
-        (2, false, 0, "phone-tab-contacts"),
+        (2, false, 0, "phone-tab-people"),
         (3, false, 0, "phone-tab-more"),
         (0, true, 0, "phone-status"),
         (0, false, 1, "phone-send"),
@@ -274,7 +274,9 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
         (0, false, 16, "phone-settings"),
     ];
     for (tab, status, sheet, what) in shots {
-        app.set_phone_tab(tab);
+        // the bar opens People over the wallet part
+        app.global::<ui::People>().set_open(tab == 2);
+        app.set_phone_tab(if tab == 2 { 0 } else { tab });
         app.set_phone_status(status);
         app.set_sheet(sheet);
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1139,7 +1141,7 @@ fn chat_examples(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, lang
                 payment.who = long.into();
                 app.set_all_ops(model(vec![payment]));
             }
-            app.set_page(5);
+            app.set_sheet(21);
             shot("operations-long-name")?;
         }
     }

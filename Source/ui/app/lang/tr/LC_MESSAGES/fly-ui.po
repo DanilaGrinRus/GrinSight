@@ -120,9 +120,6 @@ msgstr "Kabul et"
 msgid "Accepting…"
 msgstr "Kabul ediliyor…"
 
-msgid "Actions on the contact"
-msgstr "Kişiyle ilgili işlemler"
-
 msgid "Add"
 msgstr "Ekle"
 
@@ -425,9 +422,6 @@ msgstr "Onay"
 msgid "Connection"
 msgstr "Bağlantı"
 
-msgid "Connection and synchronisation"
-msgstr "Bağlantı ve eşitleme"
-
 #. runtime
 msgid "Contact {}"
 msgstr "Kişi {}"
@@ -499,9 +493,6 @@ msgstr "Tümünü sil"
 
 msgid "Delete every contact and conversation"
 msgstr "Tüm kişileri ve sohbetleri sil"
-
-msgid "Delete the contact"
-msgstr "Kişiyi sil"
 
 msgid "Delete the contact “{}”?"
 msgstr "“{}” adlı kişi silinsin mi?"
@@ -641,10 +632,6 @@ msgstr "Cüzdanın ağı nereye kadar denetlediği ve programlarının ne bildir
 
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "Ödemeye siz ya da otomatik olarak cüzdan daha önce izin verdiyse, ayrılan tutarı serbest bıraksanız bile ödemeyi elinde bulunduran kişi onu ağa gönderebilir ve para gider. Yalnızca ne sizin ne de cüzdanın izin verdiğini kesin biliyorsanız veya alıcıya sorduktan sonra serbest bırakın."
-
-#. runtime
-msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "Denetim noktası içe aktarıldı, blok: {}. GSHP1 geçmiş örneği bu cihazda doğrulandı."
 
 msgid "Importing checkpoint…"
 msgstr "Denetim noktası içe aktarılıyor…"
@@ -2197,9 +2184,6 @@ msgstr "Adresiniz. Cüzdan açıkken bu adrese Tor üzerinden gönderilen ödeme
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "Adresiniz: Tor olmadan çalışmaz — adrese yapılan ödemeler elle iletilir"
 
-msgid "Your contacts"
-msgstr "Kişileriniz"
-
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "Paranız çıktılarda durur: aldığınız her ödeme için ve yaptığınız her ödemenin para üstü için bir çıktı. “Harcanmasın” diye işaretlediğiniz çıktı sizin kalır, ama cüzdan ödeme yaparken onu atlar ve “Kullanılabilir” tutarı onsuz gösterilir. İşareti istediğiniz zaman buradan kaldırabilirsiniz."
 
@@ -2737,9 +2721,6 @@ msgstr "cüzdan"
 msgid "what you call them"
 msgstr "ona ne dediğiniz"
 
-msgid "word"
-msgstr "kelime"
-
 #. runtime
 msgid "working"
 msgstr "çalışıyor"
@@ -2878,14 +2859,6 @@ msgstr "Röle mesajı kabul etti"
 #. runtime
 msgid "Updates"
 msgstr "Güncellemeler"
-
-#. runtime
-msgid "Damaged imported checkpoint archived. Using the release checkpoint."
-msgstr "İçe aktarılan hasarlı denetim noktası arşivlendi. Sürümün denetim noktası kullanılıyor."
-
-#. runtime
-msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
-msgstr "Eski kullanıcı denetim noktası. Ayarlar’dan sürümün denetim noktasına dönebilirsiniz."
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "SOCKS5 vekil sunucusu (IP:port)"
@@ -3467,9 +3440,6 @@ msgstr "Bu profil açılamadı. Yeniden arayın."
 msgid "Check files"
 msgstr "Dosyaları denetle"
 
-msgid "Choose a contact to open the conversation."
-msgstr "Sohbeti açmak için bir kişi seçin."
-
 msgid "Hide routes"
 msgstr "Yolları gizle"
 
@@ -3650,9 +3620,6 @@ msgstr "Ağ saatinin doğrulanması bekleniyor."
 #. runtime
 msgid "Waiting for the search for your older funds to finish."
 msgstr "Eski paranız için yapılan aramanın bitmesi bekleniyor."
-
-msgid "The installer could not complete the update."
-msgstr "Yükleyici güncellemeyi tamamlayamadı."
 
 msgid "Try again"
 msgstr "Yeniden dene"
@@ -3860,9 +3827,6 @@ msgstr "Nostr kapatılsın mı? Nostr mesajları ve kayıtlı kişilere ödemele
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "Nostr açılsın mı? “Nostr röleleri” bölümünde seçtiğiniz yol kullanılır."
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "Tor ve Nostr, cüzdan kapatılmadan açılıp kapatılabilir."
 
 msgid "Update settings are unavailable in this build."
 msgstr "Bu derlemede güncelleme ayarları kullanılamıyor."
@@ -4199,9 +4163,6 @@ msgstr "Bu ayarı değiştirince cüzdanın tüm bağlantısı için bir onay pe
 msgid "Not now"
 msgstr "Şimdi değil"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "Cüzdan, bir Grin düğümünü ve bir Nostr rölesini aynı Tor yolu üzerinden kontrol eder. Önce kayıtlı yolunuzu dener."
-
 msgid "Try later"
 msgstr "Sonra dene"
 
@@ -4301,9 +4262,6 @@ msgstr "Alıyorum"
 
 msgid "Cancel withdrawal"
 msgstr "Çekme işlemini iptal et"
-
-msgid "Chat"
-msgstr "Sohbet"
 
 msgid "Check the amount and required details."
 msgstr "Tutarı ve zorunlu bilgileri kontrol edin."
@@ -4441,9 +4399,6 @@ msgstr "Elle davet"
 
 msgid "Minimum deposit"
 msgstr "En az yatırma tutarı"
-
-msgid "Modules"
-msgstr "Modüller"
 
 msgid "My invitations"
 msgstr "Davetlerim"

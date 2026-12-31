@@ -120,9 +120,6 @@ msgstr "接受"
 msgid "Accepting…"
 msgstr "正在接受…"
 
-msgid "Actions on the contact"
-msgstr "联系人操作"
-
 msgid "Add"
 msgstr "添加"
 
@@ -425,9 +422,6 @@ msgstr "确认"
 msgid "Connection"
 msgstr "连接"
 
-msgid "Connection and synchronisation"
-msgstr "连接和同步"
-
 #. runtime
 msgid "Contact {}"
 msgstr "联系人 {}"
@@ -499,9 +493,6 @@ msgstr "全部删除"
 
 msgid "Delete every contact and conversation"
 msgstr "删除每个联系人和对话"
-
-msgid "Delete the contact"
-msgstr "删除联系人"
 
 msgid "Delete the contact “{}”?"
 msgstr "删除联系人“{}”？"
@@ -641,10 +632,6 @@ msgstr "钱包的网络验证进度和各组件状态"
 
 msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
 msgstr "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
-
-#. runtime
-msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "已导入区块 {} 的检查点，并在此设备上验证其 GSHP1 历史抽样证明。"
 
 msgid "Importing checkpoint…"
 msgstr "正在导入检查点…"
@@ -2197,9 +2184,6 @@ msgstr "这是您的地址。经由 Tor 发到这里的付款会在钱包打开�
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "您的地址：没有 Tor 时无法使用，向地址付款需手动交付。"
 
-msgid "Your contacts"
-msgstr "您的联系人"
-
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "资金保存在输出中，每笔收款和每笔付款的找零各形成一个输出。标为“不花费”的输出仍归您所有，但钱包付款时会跳过它，并将其排除在“可用余额”之外。您可随时在此取消标记。"
 
@@ -2737,9 +2721,6 @@ msgstr "钱包"
 msgid "what you call them"
 msgstr "您给对方起的名字"
 
-msgid "word"
-msgstr "单词"
-
 #. runtime
 msgid "working"
 msgstr "运行中"
@@ -2878,14 +2859,6 @@ msgstr "中继已接受消息"
 #. runtime
 msgid "Updates"
 msgstr "更新"
-
-#. runtime
-msgid "Damaged imported checkpoint archived. Using the release checkpoint."
-msgstr "损坏的导入检查点已归档。正在使用内置检查点。"
-
-#. runtime
-msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
-msgstr "正在使用旧版用户检查点。您可在设置中改用内置检查点。"
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "SOCKS5 代理（IP:端口）"
@@ -3467,9 +3440,6 @@ msgstr "无法打开此档案。请重新查找。"
 msgid "Check files"
 msgstr "检查文件"
 
-msgid "Choose a contact to open the conversation."
-msgstr "选择联系人以打开对话。"
-
 msgid "Hide routes"
 msgstr "隐藏连接路径"
 
@@ -3650,9 +3620,6 @@ msgstr "正在等待网络时间得到确认。"
 #. runtime
 msgid "Waiting for the search for your older funds to finish."
 msgstr "正在等待查找旧资金的过程完成。"
-
-msgid "The installer could not complete the update."
-msgstr "安装程序未能完成更新。"
 
 msgid "Try again"
 msgstr "重试"
@@ -3860,9 +3827,6 @@ msgstr "关闭 Nostr？通过 Nostr 发送的消息和向已保存联系人发�
 
 msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
 msgstr "开启 Nostr？将使用您在“Nostr 中继”中选择的连接方式。"
-
-msgid "Tor and Nostr can be switched on or off while the wallet stays open."
-msgstr "无需关闭钱包即可开启或关闭 Tor 和 Nostr。"
 
 msgid "Update settings are unavailable in this build."
 msgstr "此版本无法使用更新设置。"
@@ -4199,9 +4163,6 @@ msgstr "确认后将更改整个钱包的连接。"
 msgid "Not now"
 msgstr "暂不"
 
-msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
-msgstr "钱包通过同一条 Tor 线路检查 Grin 节点和 Nostr 中继。先尝试保存的线路。"
-
 msgid "Try later"
 msgstr "稍后重试"
 
@@ -4301,9 +4262,6 @@ msgstr "求购"
 
 msgid "Cancel withdrawal"
 msgstr "取消提现"
-
-msgid "Chat"
-msgstr "聊天"
 
 msgid "Check the amount and required details."
 msgstr "请检查金额和必填信息。"
@@ -4441,9 +4399,6 @@ msgstr "手动邀请"
 
 msgid "Minimum deposit"
 msgstr "最低充值额"
-
-msgid "Modules"
-msgstr "模块"
 
 msgid "My invitations"
 msgstr "我的邀请"

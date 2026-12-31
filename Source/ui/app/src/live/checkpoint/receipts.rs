@@ -107,7 +107,7 @@ pub(super) fn wire(app: &App) {
     app.on_export_point(move || {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet() != 15
-            || !matches!(app.get_page(), 1 | 4 | 5)
+            || !matches!(app.get_page(), 1 | 4)
             || app.get_previous_chain_busy()
             || app.get_checkpoint_file_action() != 0
         {

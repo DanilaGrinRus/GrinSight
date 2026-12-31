@@ -1563,7 +1563,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
             tone: 1, show: false, cancel: false, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
             ..Default::default()
         }]));
-        app.set_page(5);
+        app.set_sheet(21);
         screen.paint(width);
         let ops = element(&app, "OpsPage::ops-scroll")?;
         let rows = element(&app, "OpsPage::col")?;
@@ -3163,7 +3163,9 @@ fn all_payments_open_the_filtered_record_and_its_identifiers() -> Result<(), Box
             ..Default::default()
         };
         app.set_all_ops(crate::model(vec![found, send]));
-        if width == 360 { app.set_page(5); } else { app.set_sheet(21); }
+        // over a conversation: the main screen has a feed with the same lines
+        app.set_page(4);
+        app.set_sheet(21);
         screen.paint(width);
         button(&app, "Outgoing")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -3219,7 +3221,9 @@ fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<
             line("Bo", "+6", true, "9 December", "Bo", false),
         ]));
         app.set_op_contacts(crate::model(vec!["Ana".into(), "Bo".into()]));
-        app.set_page(5);
+        // over a conversation: the main screen has a feed with the same days
+        app.set_page(4);
+        app.set_sheet(21);
         screen.paint(width);
         // the days over the lines, from the top: each day once, over a line of its own
         let days = |app: &App| -> Vec<(String, String)> {

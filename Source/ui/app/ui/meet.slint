@@ -1,4 +1,4 @@
-import { Btn, BtnSize, BtnKind, Heading, Muted, Icon, Icons, IconBtn } from "parts.slint";
+import { Btn, BtnSize, BtnKind, Muted, Icon, Icons, IconBtn } from "parts.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
@@ -107,7 +107,6 @@ component Way inherits Rectangle {
 }
 
 export component MeetSheet inherits Sheet {
-    in property <string> wallet-name;
     private property <string> name: Settings.card-name;
     private property <bool> link-ready: Meet.view == 2 && Meet.link != "";
     title: Meet.view == 1 ? @tr("How should people see you?") : Meet.view == 2 ? @tr("A link for one person")
