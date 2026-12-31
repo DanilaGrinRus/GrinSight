@@ -9247,6 +9247,9 @@ msgstr "取消收藏"
 msgid "No matching listings."
 msgstr "没有符合筛选条件的公告。"
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "您的联系人已经发布。请先撤下，再发布新的。"
+
 msgid "Remove a bookmark to save another listing."
 msgstr "请先移除一条收藏再添加。"
 

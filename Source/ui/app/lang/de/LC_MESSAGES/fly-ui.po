@@ -9247,6 +9247,9 @@ msgstr "Nicht mehr merken"
 msgid "No matching listings."
 msgstr "Keine passenden Anzeigen."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "Ihr Kontakt ist bereits veröffentlicht. Ziehen Sie ihn zuerst zurück und veröffentlichen Sie dann einen neuen."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "Entferne einen Eintrag aus der Merkliste, um einen neuen zu speichern."
 

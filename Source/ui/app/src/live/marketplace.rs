@@ -224,6 +224,7 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_direct_relays" => "board_direct_relays",
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
+        CallError::Rpc { name, .. } if name == "board_contact_exists" => "board_contact_exists",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
         CallError::Rpc { name, .. } if name == "board_bookmarks_full" => "board_bookmarks_full",
         CallError::Rpc { name, .. } if name == "board_hidden_full" => "board_hidden_full",

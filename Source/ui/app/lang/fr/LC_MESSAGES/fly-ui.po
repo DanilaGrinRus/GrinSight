@@ -9247,6 +9247,9 @@ msgstr "Retirer des favoris"
 msgid "No matching listings."
 msgstr "Aucune annonce correspondante."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "Votre contact est déjà publié. Retirez-le d’abord, puis publiez-en un nouveau."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "Retirez une annonce des favoris pour en ajouter une autre."
 

@@ -59,7 +59,7 @@ mod tests {
     fn route(service: &mut Service, route: Route) -> TestResult {
         service.active_config = Some(Config {
             backup_only: false, route, identity: board_identity::identity().checked()?,
-            tor_relays: Vec::new(), chat_relays: Vec::new(), direct_relays: Vec::new(), data_dir: String::new(),
+            tor_relays: Vec::new(), chat_relays: Vec::new(), direct_relays: Vec::new(), book_relays: Vec::new(), data_dir: String::new(),
         });
         Ok(())
     }

@@ -62,6 +62,12 @@ pub(super) fn direct_relays() -> Vec<String> {
         .collect()
 }
 
+/// The relays of published contacts, one contact of each key. Set when the
+/// wallet is built; without them the contacts live on the board's relays alone.
+pub(super) fn book_relays() -> Vec<String> {
+    option_env!("GRINSIGHT_BOOK_RELAYS").unwrap_or_default().split_whitespace().map(str::to_owned).collect()
+}
+
 #[cfg(test)]
 mod release_record_tests {
     use super::{DIRECT_RELAYS, RELEASE_PUBLIC_KEY, RELEASE_SIGNED_RECORD};

@@ -486,6 +486,8 @@ pub(super) struct Service {
     next_renew: Instant,
     /// The keys of the copy, from the seed; never written anywhere.
     backup_keys: Option<crate::backup::Keys>,
+    /// The key of the published contact, from the seed too.
+    contact_key: Option<Key>,
     backup_queued: Option<(Job, Request)>,
     backup: BackupView,
 }
@@ -655,11 +657,18 @@ fn live_board_invitation(text: &str, time: u64) -> bool {
         .is_some_and(|expires| expires > time)
 }
 
+/// The name every published contact is kept under.
+const CONTACT: &str = "contact";
+
 fn secret_key() -> Result<(Key, String), HostFail> {
+    with_author(Key(*crate::random::<32>()?))
+}
+
+/// The key and its public half, as a listing names its author.
+fn with_author(key: Key) -> Result<(Key, String), HostFail> {
     use grin_util::secp::{key::{PublicKey, SecretKey}, Secp256k1};
-    let bytes = crate::random::<32>()?;
     let secp = Secp256k1::new();
-    let mut secret = SecretKey::from_slice(&secp, bytes.as_ref()).map_err(|_| module_error("board_key"))?;
+    let mut secret = SecretKey::from_slice(&secp, &key.0).map_err(|_| module_error("board_key"))?;
     let public = PublicKey::from_secret_key(&secp, &secret);
     // The legacy secp library exposes its key buffer and does not wipe it.
     use zeroize::Zeroize;
@@ -667,7 +676,8 @@ fn secret_key() -> Result<(Key, String), HostFail> {
     let public = public.map_err(|_| module_error("board_key"))?;
     let public = public.serialize_vec(&secp, true);
     let x = public.get(1..33).ok_or_else(|| module_error("board_key"))?;
-    Ok((Key(*bytes), hex(x)))
+    let author = hex(x);
+    Ok((key, author))
 }
 
 fn listing_id(public: &str, identifier: &str) -> Result<String, HostFail> {
@@ -755,6 +765,7 @@ impl Service {
             feed: [Vec::new(), Vec::new()], feeds, feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time, inbox_empty: 0,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
+            contact_key: crate::backup::contact_secret(&secrets.seed, secrets.network).map(|key| Key(*key)),
             backup_keys: crate::backup::derive(&secrets.seed, secrets.network), backup_queued: None,
             backup: BackupView::default(),
         };
@@ -817,7 +828,7 @@ impl Service {
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
             backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
-            chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
+            chat_relays: chat.into_iter().collect(), direct_relays, book_relays: board_identity::book_relays(), data_dir,
         })
     }
 
@@ -1285,10 +1296,26 @@ impl Service {
         if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
             return Err(module_error("board_listings_full"));
         }
-        let (key, author) = secret_key()?;
-        let identifier = hex(crate::random::<16>()?.as_ref());
+        let time = now();
+        let person = draft.category == fly_paycore_board_pipe::Category::People;
+        // One contact of a wallet: a second one beside it would be a double in the book.
+        if person && self.saved.own.values().any(|entry| entry.draft.category == draft.category
+            && !entry.archived && entry.view.expires_at > time) {
+            return Err(module_error("board_contact_exists"));
+        }
+        // A listing has a key of its own. A contact always has the same key and
+        // name, so that on every relay the new one takes the place of the former.
+        let ((key, author), identifier) = match self.contact_key.clone().filter(|_| person) {
+            Some(key) => (with_author(key)?, CONTACT.to_owned()),
+            None => (secret_key()?, hex(crate::random::<16>()?.as_ref())),
+        };
         let id = listing_id(&author, &identifier)?;
-        let created_at = now();
+        let mut saved = self.saved.clone();
+        // The former one under this name: its letters and refusals go on.
+        let former = saved.own.remove(&id);
+        let created_at = former.as_ref().map_or(time, |entry| time.max(entry.view.created_at.saturating_add(1)));
+        let (threads, waiting, overflow, blocked) = former
+            .map(|entry| (entry.threads, entry.waiting, entry.overflow, entry.blocked)).unwrap_or_default();
         let view = Listing {
             id:id.clone(), event_id:String::new(), author, identifier:identifier.clone(),
             title:tag_room(&draft.title), text:tag_room(&draft.text), category:Some(draft.category),
@@ -1299,9 +1326,8 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false, blocked:Vec::new(),
+            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads, waiting, overflow, blocked,
         };
-        let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
         self.store(saved)?;
         self.confirm_direct_inbox(&id, direct_confirmed);

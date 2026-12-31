@@ -111,6 +111,39 @@ fn mine_keeps_unconfirmed_contact_distinct_after_restart() -> TestResult {
     Ok(())
 }
 
+/// A contact published anew takes the place of the former one on every relay:
+/// the same key and name, a later time. Its letters go on, and there is never a second.
+#[test]
+fn a_wallet_has_one_contact_and_always_under_the_same_key() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    board.contact_key = crate::backup::contact_secret(&[7; 32], secrets.network).map(|key| Key(*key));
+    let mut contact = draft();
+    contact.category = Category::People;
+    success(board.publish_draft(contact.clone(), "en".into(), None, true, false))?;
+    let (_, Request::Publish { identifier, published_at: Some(first), .. }) = board.queued.take().checked()? else { return Err(TestFailure::new("publish")) };
+    assert_eq!(identifier, CONTACT);
+    let id = board.saved.own.keys().next().checked()?.clone();
+    contact.text = "Other words".into();
+    let refused = board.publish_draft(contact.clone(), "en".into(), None, true, false);
+    assert_eq!(refused.err().map(|error| error.kind), Some(module_error("board_contact_exists").kind));
+    // taken off within the same second, with someone blocked
+    let entry = board.saved.own.get_mut(&id).checked()?;
+    entry.archived = true;
+    entry.view.created_at = first + 2;
+    entry.blocked.push("c".repeat(64));
+    success(board.publish_draft(contact.clone(), "en".into(), None, true, false))?;
+    assert_eq!(board.saved.own.len(), 1);
+    let entry = board.saved.own.get(&id).checked()?;
+    assert!(entry.view.created_at > first + 2 && !entry.archived && entry.draft == contact);
+    assert_eq!(entry.blocked.len(), 1);
+    // an ordinary listing keeps a key of its own
+    success(board.publish_draft(draft(), "en".into(), None, true, false))?;
+    let authors: std::collections::BTreeSet<_> = board.saved.own.values().map(|entry| entry.view.author.clone()).collect();
+    assert_eq!(authors.len(), 2);
+    Ok(())
+}
+
 #[test]
 fn expired_uncertain_listing_can_be_extended_with_its_original_identity() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;

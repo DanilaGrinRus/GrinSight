@@ -167,7 +167,7 @@ async fn a_finished_reading_is_not_begun_again() -> Result<(), Box<dyn std::erro
     let mut board = board_with(&[relay_with(Some(vec![one])).await?]).await?;
     // a published event waits for its turn: the listings go first
     let waiting = read_listing(&Keys::generate(), "mine", now, false)?;
-    board.resend.push(Resend { event: waiting, taken: BTreeSet::new(), tries: 0, next: Instant::now() });
+    board.resend.push(Resend { event: waiting, person: false, taken: BTreeSet::new(), tries: 0, next: Instant::now() });
     let Response::Feed { state, .. } = board.feed(false, None).await else { return Err(err().into()) };
     assert_eq!(state, FeedState::Reading);
     let long_ago = Instant::now().checked_sub(FEED_BUDGET_TOR.saturating_mul(3)).ok_or_else(err)?;
@@ -233,7 +233,7 @@ async fn local_board() -> Result<Board, std::io::Error> {
         backup_only: false, route: Route::Direct,
         data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
         tor_relays: Vec::new(), chat_relays: Vec::new(),
-        direct_relays: vec![format!("wss://localhost:{port}")],
+        direct_relays: vec![format!("wss://localhost:{port}")], book_relays: Vec::new(),
         identity: BoardIdentity {
             public_key: key.public_key().to_hex(), record: record.as_json(),
             revoked: vec![], identifier: "grinsight-board-test".into(),
@@ -334,7 +334,7 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
         let event = read_listing(&Keys::generate(), "retry", Timestamp::now().as_secs(), false)?;
         let budget = if refuse { Duration::from_secs(11) } else { Duration::from_millis(500) };
         let result = tokio::time::timeout(budget + Duration::from_secs(1),
-            board.send_everywhere(event, Instant::now().checked_add(budget))).await?;
+            board.send_everywhere(event, false, Instant::now().checked_add(budget))).await?;
         assert!(result == Delivery::Unknown);
         assert_eq!(board.resend.len(), 1);
         let attempts = tokio::time::timeout(Duration::from_secs(4), server).await???;
@@ -343,6 +343,138 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
             assert!(second.duration_since(*first) >= Duration::from_millis(1900));
         } else { assert_eq!(attempts.len(), 1); }
     }
+    Ok(())
+}
+
+/// A relay that takes every event and remembers its kind and whether it was asked anything.
+async fn taking_relay() -> Result<(String, std::sync::Arc<std::sync::Mutex<Vec<String>>>), std::io::Error> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("ws://{}", listener.local_addr()?);
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = std::sync::Arc::clone(&heard);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let told = std::sync::Arc::clone(&told);
+            tokio::spawn(async move {
+                let Ok(mut ws) = accept_async(stream).await else { return };
+                while let Some(Ok(frame)) = ws.next().await {
+                    let Frame::Text(raw) = frame else { continue };
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
+                    let what = value.get(0).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+                    let kind = value.pointer("/1/kind").map(ToString::to_string).unwrap_or_default();
+                    if let Ok(mut told) = told.lock() { told.push(format!("{what}{kind}")); }
+                    if what == "EVENT" {
+                        let _ = ws.send(Frame::Text(serde_json::json!(["OK", value.pointer("/1/id"), true, ""]).to_string().into())).await;
+                    }
+                }
+            });
+        }
+    });
+    Ok((url, heard))
+}
+
+/// The relays of the book get published contacts and nothing else.
+#[tokio::test]
+async fn only_a_contact_goes_to_the_relays_of_the_book() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut board = local_board().await?;
+    let ((common, on_board), (book, in_book)) = (taking_relay().await?, taking_relay().await?);
+    board.interact = client(None);
+    board.interact.add_relay(common.as_str()).await?;
+    board.book = client(None);
+    board.book.add_relay(book.as_str()).await?;
+    board.book_urls = board.book.relays().await.into_keys().collect();
+    let edit = |edit, person: bool| ListingEdit {
+        edit, key: Key([5; 32]), identifier: "contact".into(), locale: "en".into(),
+        draft: Draft { category: if person { Category::People } else { Category::Sell }, price: None, ..draft() },
+        published_at: None, previous: (edit != Edit::Publish).then(|| Timestamp::now().as_secs()),
+    };
+    let heard = |what: &std::sync::Mutex<Vec<String>>| what.lock().map(|all| all.clone()).unwrap_or_default();
+    assert!(matches!(board.publish(edit(Edit::Publish, false)).await, Response::Published { status: Delivery::Accepted, .. }));
+    assert_eq!((heard(&on_board), heard(&in_book)), (vec!["EVENT30402".to_owned()], vec![]));
+    assert!(matches!(board.publish(edit(Edit::Publish, true)).await, Response::Published { status: Delivery::Accepted, .. }));
+    assert_eq!(heard(&in_book), ["EVENT30402"]);
+    // taking it off reaches the book too, and nothing is left to send again
+    assert!(matches!(board.publish(edit(Edit::Withdraw, true)).await, Response::Published { status: Delivery::Accepted, .. }));
+    assert_eq!(heard(&in_book), ["EVENT30402", "EVENT5", "EVENT30402"]);
+    assert_eq!(heard(&on_board).len(), 4);
+    assert!(board.resend.is_empty());
+    // a book that was silent gets the contact later, on its own
+    board.resend.push(Resend { event: read_listing(&Keys::generate(), "late", Timestamp::now().as_secs(), false)?, person: true,
+        taken: board.interact.relays().await.into_keys().collect(), tries: 0, next: Instant::now() });
+    board.resend_due().await;
+    assert_eq!((heard(&on_board).len(), heard(&in_book).len(), board.resend.len()), (4, 4, 0));
+    Ok(())
+}
+
+/// The whole way of a contact over a running relay of the book, on the public
+/// test board: GRINSIGHT_BOOK_TEST is its address, GRINSIGHT_BOOK_TOR=1 goes through Tor.
+/// No other relay is asked: the board's own one has a name that does not exist.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "speaks to a relay on the network"]
+async fn a_contact_lives_on_a_running_relay_of_the_book() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let relay = std::env::var("GRINSIGHT_BOOK_TEST")?;
+    let mut secret = [0; 32];
+    secret[31] = 1;
+    let owner = keys(&Key(secret)).ok_or_else(err)?;
+    let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&owner).map_err(|_| err())?;
+    let nowhere = vec!["wss://nowhere.invalid".to_owned()];
+    let place = std::env::temp_dir().join(format!("book-{}", Keys::generate().public_key().to_hex()));
+    std::fs::create_dir_all(&place)?;
+    let route = if std::env::var_os("GRINSIGHT_BOOK_TOR").is_some() { Route::Tor { bridges: String::new() } } else { Route::Direct };
+    let began = Instant::now();
+    let mut board = Board::start(Config {
+        backup_only: false, route, data_dir: place.to_string_lossy().into_owned(),
+        tor_relays: nowhere.clone(), chat_relays: Vec::new(), direct_relays: nowhere, book_relays: vec![relay],
+        identity: BoardIdentity {
+            public_key: owner.public_key().to_hex(), record: record.as_json(), revoked: vec![], identifier: "grinsight-board-test".into(),
+        },
+    }).await.map_err(std::io::Error::other)?;
+    println!("started in {:?}", began.elapsed());
+    let author = Keys::generate();
+    let key = Key(author.secret_key().to_secret_bytes());
+    let mut last = None;
+    for (edit, words) in [(Edit::Publish, "First"), (Edit::Extend, "Second"), (Edit::Withdraw, "Second")] {
+        let began = Instant::now();
+        let update = ListingEdit {
+            edit, key: key.clone(), identifier: "contact".into(), locale: "en".into(), published_at: None, previous: last,
+            draft: Draft { title: "Synthetic contact".into(), text: words.into(), category: Category::People, price: None,
+                location: None, tags: Vec::new(), photos: Vec::new(), icon: String::new() },
+        };
+        let Response::Published { status, listing, .. } = board.publish(update).await else { return Err("not published".into()) };
+        assert!(status == Delivery::Accepted, "{words}: the relay did not take it");
+        last = Some(listing.created_at);
+        let sent = began.elapsed();
+        board.answers.clear();
+        board.rounds.clear();
+        let mut mine = Vec::new();
+        loop {
+            match board.feed(false, None).await {
+                Response::FeedPending => continue,
+                Response::Feed { listings, state, .. } => {
+                    mine = listings.into_iter().filter(|row| row.author == author.public_key().to_hex()).collect();
+                    if !mine.is_empty() || state != FeedState::Reading { break; }
+                }
+                _ => return Err("the feed is not read".into()),
+            }
+        }
+        println!("{words}: sent in {sent:?}, read back {} in {:?}", mine.len(), began.elapsed().saturating_sub(sent));
+        if edit == Edit::Withdraw { assert!(mine.is_empty()); } else { assert_eq!(mine.len(), 1); }
+    }
+    Ok(())
+}
+
+/// Two contacts of one key, as another program could write them: the newest is shown.
+#[test]
+fn one_key_shows_one_contact() -> Result<(), Box<dyn std::error::Error>> {
+    let (one, other) = (Keys::generate(), Keys::generate());
+    let person = |key: &Keys, d: &str, at| listing::build(listing::Publication {
+        key, identifier: d, coordinate: BOARD, draft: &Draft { category: Category::People, price: None, ..draft() },
+        locale: "en", created_at: at, published_at: at, sold: false,
+    }, &AtomicBool::new(false)).ok_or_else(err);
+    let events = [person(&one, "a", NOW - 9)?, person(&one, "b", NOW - 5)?, person(&other, "a", NOW - 7)?, read_listing(&one, "sale", NOW - 8, false)?];
+    let (shown, _) = collect_listings(events.into_iter(), BOARD, false, NOW);
+    assert_eq!(shown.iter().map(|row| row.identifier.as_str()).collect::<Vec<_>>(), ["b", "a", "sale"]);
     Ok(())
 }
 
@@ -451,7 +583,7 @@ fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), B
         identity:BoardIdentity { public_key:keys.public_key().to_hex(), record:record.as_json(), revoked:vec![],
             identifier:"grinsight-board-test".into() },
         tor_relays:vec![],chat_relays:vec!["wss://same.invalid/".into()],
-        direct_relays:vec!["wss://SAME.invalid.:443/another".into(),"wss://direct.invalid/".into()],
+        direct_relays:vec!["wss://SAME.invalid.:443/another".into(),"wss://direct.invalid/".into()], book_relays: Vec::new(),
     };
     assert!(check_record(&config,&record).is_some());
     assert_eq!(configured_relays(&config), vec!["wss://direct.invalid/"]);

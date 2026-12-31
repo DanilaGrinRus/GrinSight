@@ -9247,6 +9247,9 @@ msgstr "즐겨찾기에서 삭제"
 msgid "No matching listings."
 msgstr "조건에 맞는 게시물이 없습니다."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "연락처가 이미 공개되어 있습니다. 먼저 내린 다음 새로 공개하세요."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "새 게시물을 저장하려면 즐겨찾기 하나를 삭제하세요."
 

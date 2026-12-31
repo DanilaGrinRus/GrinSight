@@ -54,6 +54,32 @@ pub(super) fn hide_author(app: &App, author: &str) {
 
 pub(super) fn is_open() -> bool { visible_book().is_some() }
 
+/// Anybody may take any name. Where two people have the same one, the
+/// beginning of each one's key stands before the words.
+fn tell_namesakes_apart(people: &mut [crate::ui::Listing]) {
+    let name = |row: &crate::ui::Listing| row.title.trim().to_lowercase();
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    for row in people.iter() {
+        let count = seen.entry(name(row)).or_default();
+        *count = count.saturating_add(1);
+    }
+    for row in people.iter_mut().filter(|row| seen.get(&name(row)).is_some_and(|count| *count > 1)) {
+        let mark: String = row.author.chars().take(8).collect();
+        row.description = if row.description.is_empty() { format!("#{mark}") } else { format!("#{mark} · {}", row.description) }.into();
+    }
+}
+
+#[test]
+fn only_namesakes_show_the_beginning_of_the_key() {
+    let row = |title: &str, author: &str, words: &str| crate::ui::Listing {
+        title: title.into(), author: author.into(), description: words.into(), ..Default::default()
+    };
+    let mut people = [row("Alice", "aaaaaaaa11", "hello"), row("alice ", "bbbbbbbb22", ""), row("Bob", "cccccccc33", "hi")];
+    tell_namesakes_apart(&mut people);
+    let words: Vec<_> = people.iter().map(|row| row.description.as_str()).collect();
+    assert_eq!(words, ["#aaaaaaaa · hello", "#bbbbbbbb", "hi"]);
+}
+
 /// The people of the board (published contacts), and its state:
 /// those the window read, then those of the board's feed, each once.
 fn show_people(app: &App, w: &AddressBookWindow) {
@@ -69,6 +95,7 @@ fn show_people(app: &App, w: &AddressBookWindow) {
         let preview = row.description.lines().next().unwrap_or_default();
         row.description = preview.trim().into();
     }
+    tell_namesakes_apart(&mut people);
     // the own contact first: it says the publication stands
     people.sort_by_key(|row| !row.own);
     w.set_own_published(people.iter().any(|row| row.own));

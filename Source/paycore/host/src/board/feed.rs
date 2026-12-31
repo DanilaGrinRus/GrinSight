@@ -4,7 +4,7 @@
 use fly_paycore_clock::LocalClock;
 use super::{now, Service};
 use crate::{board_identity, module_file::ModuleFile};
-use fly_paycore_board_pipe::{FeedState, Gone, Listing, LISTING_SECS, MAX_FEED};
+use fly_paycore_board_pipe::{Category, FeedState, Gone, Listing, LISTING_SECS, MAX_FEED};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -99,11 +99,13 @@ fn joined<'a>(rows: impl Iterator<Item = &'a Listing>, gone: &BTreeMap<String, u
     }
     let mut rows: Vec<_> = newest.into_values().collect();
     rows.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.event_id.cmp(&b.event_id)));
-    let mut authors = BTreeMap::<&str, usize>::new();
+    let mut authors = BTreeMap::<(&str, bool), usize>::new();
     rows.retain(|row| {
-        let count = authors.entry(row.author.as_str()).or_default();
+        // one person, one contact: the newest
+        let person = row.category == Some(Category::People);
+        let count = authors.entry((row.author.as_str(), person)).or_default();
         *count = count.saturating_add(1);
-        *count <= AUTHOR_LISTINGS
+        *count <= if person { 1 } else { AUTHOR_LISTINGS }
     });
     rows.into_iter().take(MAX_FEED).cloned().collect()
 }

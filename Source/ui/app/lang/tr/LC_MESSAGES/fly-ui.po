@@ -9247,6 +9247,9 @@ msgstr "Favorilerden çıkar"
 msgid "No matching listings."
 msgstr "Eşleşen ilan yok."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "Kişi kartınız zaten yayımlandı. Önce onu geri çekin, sonra yenisini yayımlayın."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "Başka bir ilanı kaydetmek için favorilerden birini çıkarın."
 

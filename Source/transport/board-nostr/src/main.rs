@@ -14,7 +14,7 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    BackupCopy, Config, Delivery, Edit, ErrorCode, FeedState, Gone, Key, Listing, Message, MessageKind, Request, Response, Route,
+    BackupCopy, Category, Config, Delivery, Edit, ErrorCode, FeedState, Gone, Key, Listing, Message, MessageKind, Request, Response, Route,
     PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
@@ -62,6 +62,10 @@ struct Board {
     config: Config,
     read: Client,
     interact: Client,
+    /// The relays of published contacts. A client of their own: neither
+    /// listings nor letters are sent there or asked for.
+    book: Client,
+    book_urls: BTreeSet<RelayUrl>,
     record: Event,
     coordinate: String,
     last_record_lookup: Instant,
@@ -223,7 +227,7 @@ impl Board {
         }
         if config.data_dir.is_empty() || !Path::new(&config.data_dir).is_absolute()
             || config.chat_relays.len() > MAX_RELAYS || config.direct_relays.len() > MAX_RELAYS
-            || config.tor_relays.len() > MAX_RELAYS
+            || config.tor_relays.len() > MAX_RELAYS || config.book_relays.len() > MAX_RELAYS
             || !matches!(config.identity.identifier.as_str(), "grinsight-board-v1" | "grinsight-board-test")
         {
             return Err("board_configuration");
@@ -273,12 +277,21 @@ impl Board {
         };
         let read = client(tor.as_ref());
         let interact = client(tor.as_ref());
+        let book = client(tor.as_ref());
         if !config.backup_only {
+            // The loopback build speaks to its one local relay only.
+            if !cfg!(feature = "loopback-test") {
+                for relay in config.book_relays.iter().filter(|url| relay_host(url).is_some() && !relays.contains(url)) {
+                    let _ = book.add_relay(relay.as_str()).await;
+                    let _ = read.add_relay(relay.as_str()).await;
+                }
+            }
             Self::add_relays(&read, &interact, &relays).await;
         }
+        let book_urls = book.relays().await.into_keys().collect();
         let now = Instant::now();
         Ok(Self {
-            config, read, interact, record, coordinate, pages: Vec::new(),
+            config, read, interact, book, book_urls, record, coordinate, pages: Vec::new(),
             page_others: false, page_state: FeedState::Reading, rounds: BTreeMap::new(), answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), delivery_order:std::collections::VecDeque::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
             last_record_lookup: now.checked_sub(RECORD_EVERY).unwrap_or(now),
@@ -402,7 +415,9 @@ impl Board {
         let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
         // A pool fetch discards individual relay failures: each relay is read by itself.
         let mut reads = tokio::task::JoinSet::new();
-        let relays = self.read.relays().await;
+        let mut relays = self.read.relays().await;
+        // other boards have no contacts of ours
+        if others { relays.retain(|url, _| !self.book_urls.contains(url)); }
         let asked = relays.len();
         for (url, relay) in relays {
             let query = filter.clone();
@@ -467,6 +482,8 @@ impl Board {
         } else {
             None
         };
+        let person = draft.category == Category::People;
+        if person { self.book.connect().await; }
         // The two events share one pipe deadline. Keep time for the sold listing.
         let first = first_deadline(deadline, deletion.is_some());
         let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
@@ -477,21 +494,23 @@ impl Board {
             }).await;
         }
         let deletion = match deletion {
-            Some(event) => Some(self.send_everywhere(event, first).await),
+            Some(event) => Some(self.send_everywhere(event, person, first).await),
             None => None,
         };
-        let status = self.send_everywhere(event, deadline).await;
+        let status = self.send_everywhere(event, person, deadline).await;
         Response::Published { status, deletion, listing: view }
     }
 
     /// Sends to every relay; those that did not take the event are
     /// tried again later. Accepted when at least one relay took it.
     /// Bound all attempts, including setup. A fast refusal must not spin.
-    async fn send_everywhere(&mut self, event: Event, deadline: Option<Instant>) -> Delivery {
+    /// A published contact goes to the relays of the book too.
+    async fn send_everywhere(&mut self, event: Event, person: bool, deadline: Option<Instant>) -> Delivery {
         let mut taken = BTreeSet::new();
         let mut required = None;
         let _ = tokio::time::timeout(remaining(deadline), async {
-            required = Some(self.interact.relays().await.len());
+            let book = if person { self.book_urls.len() } else { 0 };
+            required = Some(self.interact.relays().await.len().saturating_add(book));
             for attempt in 0..=2 {
                 if attempt > 0 {
                     let pause = Duration::from_secs(1 << attempt);
@@ -507,7 +526,12 @@ impl Board {
                     }
                 }
                 if remaining(deadline).is_zero() { break; }
-                taken = send_output(&self.interact, &event).await;
+                let book = async {
+                    if person && !self.book_urls.is_empty() { send_output(&self.book, &event).await } else { BTreeSet::new() }
+                };
+                let (board, book) = tokio::join!(send_output(&self.interact, &event), book);
+                taken = board;
+                taken.extend(book);
                 if !taken.is_empty() { break; }
             }
         }).await;
@@ -516,7 +540,7 @@ impl Board {
             self.resend.retain(|item| item.event.id != event.id);
             let now = Instant::now();
             if self.resend.len() >= MAX_RESEND { self.resend.remove(0); }
-            self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
+            self.resend.push(Resend { event, person, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
         }
         status
     }
@@ -527,6 +551,7 @@ impl Board {
         if !self.resend.iter().any(|item| item.next <= now) { return; }
         let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
         self.interact.connect().await;
+        if self.resend.iter().any(|item| item.person) { self.book.connect().await; }
         // The whole retry queue shares one write budget. A slow relay must
         // not make a feed call wait for 32 consecutive seven-second writes.
         let deadline = now.checked_add(WRITE_BUDGET);
@@ -535,15 +560,19 @@ impl Board {
             let left = remaining(deadline);
             if item.next <= now && !left.is_zero() {
                 let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
-                if let Ok(Ok(output)) = tokio::time::timeout(left, self.interact.send_event(&item.event).to(missing)).await {
-                    if output.value == item.event.id { item.taken.extend(acknowledged(output)); }
-                }
+                let book: Vec<RelayUrl> = self.book_urls.difference(&item.taken).filter(|_| item.person).cloned().collect();
+                let (board, book) = tokio::join!(send_missing(&self.interact, &item.event, missing, left),
+                    send_missing(&self.book, &item.event, book, left));
+                item.taken.extend(board);
+                item.taken.extend(book);
                 item.tries = item.tries.saturating_add(1);
                 let later = RESEND_FIRST.checked_mul(u32::from(item.tries).saturating_add(1)).unwrap_or(RESEND_FIRST);
                 let time = Instant::now();
                 item.next = time.checked_add(later).unwrap_or(time);
             }
-            if item.tries < RESEND_TRIES && relays.difference(&item.taken).next().is_some() { kept.push(item); }
+            let missing = relays.difference(&item.taken).next().is_some()
+                || item.person && self.book_urls.difference(&item.taken).next().is_some();
+            if item.tries < RESEND_TRIES && missing { kept.push(item); }
         }
         self.resend = kept;
     }
@@ -924,11 +953,13 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     gone.sort_unstable_by_key(|mark| std::cmp::Reverse(mark.at));
     gone.truncate(MAX_FEED);
     items.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.event_id.cmp(&b.event_id)));
-    let mut per_author = BTreeMap::<String, usize>::new();
+    let mut per_author = BTreeMap::<(String, bool), usize>::new();
     items.retain(|view| {
-        let kept = per_author.entry(view.author.clone()).or_default();
+        // one person, one contact: the newest
+        let person = view.category == Some(Category::People);
+        let kept = per_author.entry((view.author.clone(), person)).or_default();
         *kept = kept.saturating_add(1);
-        *kept <= AUTHOR_LISTINGS
+        *kept <= if person { 1 } else { AUTHOR_LISTINGS }
     });
     items.truncate(MAX_FEED);
     (items, gone)
@@ -1009,9 +1040,20 @@ async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
     }
 }
 
+/// The event once more, to those relays that lack it.
+async fn send_missing(client: &Client, event: &Event, missing: Vec<RelayUrl>, left: Duration) -> BTreeSet<RelayUrl> {
+    if missing.is_empty() { return BTreeSet::new(); }
+    match tokio::time::timeout(left, client.send_event(event).to(missing)).await {
+        Ok(Ok(output)) if output.value == event.id => acknowledged(output),
+        _ => BTreeSet::new(),
+    }
+}
+
 /// A published event, the relays that took it, and its next try.
 struct Resend {
     event: Event,
+    /// A published contact: the relays of the book want it too.
+    person: bool,
     taken: BTreeSet<RelayUrl>,
     tries: u8,
     next: Instant,

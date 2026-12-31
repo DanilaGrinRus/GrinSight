@@ -4794,6 +4794,9 @@ msgstr "Убрать из избранного"
 msgid "No matching listings."
 msgstr "По этим фильтрам ничего не найдено."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "Ваш контакт уже опубликован. Сначала снимите его, затем публикуйте новый."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."
 

@@ -72,15 +72,33 @@ fn network_byte(network: Network) -> u8 {
     u8::from(network != Network::Main)
 }
 
-/// The keys of the copy for this seed and network.
-pub(crate) fn derive(seed: &[u8], network: Network) -> Option<Keys> {
+fn source(seed: &[u8], network: Network) -> Option<(ExtKeychain, Hkdf<Sha256>)> {
     let keychain = ExtKeychain::from_seed(seed, network != Network::Main).ok()?;
     let id = ExtKeychain::derive_key_id(2, HARDENED | 0x4753_4231, HARDENED | 0x424B_5550, 0, 0);
     let mut child = keychain.derive_key(0, &id, SwitchCommitmentType::None).ok()?;
     let ikm = Zeroizing::new(child.0);
     child.0.zeroize();
-    let network = network_byte(network);
     let hk = Hkdf::<Sha256>::new(Some(LABEL), ikm.as_ref());
+    Some((keychain, hk))
+}
+
+/// The key a wallet signs its published contact with, always the same: the
+/// words bring it back, and a contact published anew replaces the former one.
+pub(crate) fn contact_secret(seed: &[u8], network: Network) -> Option<Zeroizing<[u8; 32]>> {
+    let (keychain, hk) = source(seed, network)?;
+    (0u8..8).find_map(|round| {
+        let mut key = Zeroizing::new([0u8; 32]);
+        hk.expand_multi_info(&[b"published contact".as_slice(), &[network_byte(network)], &[round]], key.as_mut()).ok()?;
+        let mut valid = SecretKey::from_slice(keychain.secp(), key.as_ref()).ok()?;
+        valid.0.zeroize();
+        Some(key)
+    })
+}
+
+/// The keys of the copy for this seed and network.
+pub(crate) fn derive(seed: &[u8], network: Network) -> Option<Keys> {
+    let (keychain, hk) = source(seed, network)?;
+    let network = network_byte(network);
     let secp = keychain.secp();
     for round in 0u8..8 {
         let mut okm = Zeroizing::new([0u8; 80]);

@@ -9247,6 +9247,9 @@ msgstr "お気に入りを解除"
 msgid "No matching listings."
 msgstr "条件に合う投稿はありません。"
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "連絡先はすでに公開されています。先に取り下げてから、新しいものを公開してください。"
+
 msgid "Remove a bookmark to save another listing."
 msgstr "新しく追加するには、先にお気に入りを1件削除してください。"
 
