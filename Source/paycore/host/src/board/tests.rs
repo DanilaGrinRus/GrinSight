@@ -260,6 +260,26 @@ fn uncertain_publication_uses_same_identity_and_event_inputs_after_restart() -> 
 }
 
 #[test]
+fn a_card_may_be_the_first_message_to_a_person() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let (listing, author) = ("a".repeat(64), "b".repeat(64));
+    let mut person = view(&listing, &author, now());
+    person.category = Some(Category::People);
+    board.feed.first_mut().checked()?.push(person);
+    let peer = success(board.peer_for(&listing, Some(&author)))?;
+    assert!(peer.2.is_some(), "nothing was said to this person yet");
+    let card = Message { kind:MessageKind::ContactCard, text:"synthetic card".into() };
+    success(board.post(listing.clone(), peer, card, "first".into(), true))?;
+    let (_, request) = board.queued.take().checked()?;
+    assert!(matches!(request, Request::PrepareReply { ref recipient, message:Message { kind:MessageKind::ContactCard, .. }, .. } if *recipient == author));
+    drop(board);
+    let reopened = Service::new(&places, &secrets);
+    assert_eq!(reopened.saved.favorites.get(&listing).checked()?.view.author, author, "the conversation is kept");
+    Ok(())
+}
+
+#[test]
 fn uncertain_reply_reopens_with_one_envelope_and_one_recipient_notification() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut sender = Service::new(&places, &secrets);

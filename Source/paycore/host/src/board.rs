@@ -1500,9 +1500,7 @@ impl Service {
         let direct_confirmed = self.ready_for_action(params)?;
         let id = text(params, "id")?.to_owned();
         let thread = params.get("thread").and_then(Value::as_str);
-        if method != "reply" && !self.saved.own.contains_key(&id) && !self.saved.favorites.contains_key(&id) {
-            return Err(bad_params("private thread"));
-        }
+        // Anything may open a conversation, a card or an offer as well as words.
         let (key, recipient, favorite) = self.peer_for(&id, thread)?;
         let ticket = hex(crate::random::<16>()?.as_ref());
         if method == "glaux_offer" {
@@ -1546,6 +1544,12 @@ impl Service {
         if let Some(result) = self.retry_reply(&id, &recipient, message.kind, Some(&message.text), &ticket, direct_confirmed) {
             return Ok(result);
         }
+        self.post(id, (key, recipient, favorite), message, ticket, direct_confirmed)
+    }
+
+    /// Queue a new message; the first one to a listing starts its conversation.
+    fn post(&mut self, id: String, (key, recipient, favorite): (Key, String, Option<Favorite>), message: Message,
+            ticket: String, direct_confirmed: bool) -> Result<Value, HostFail> {
         if let Some(favorite) = favorite {
             let mut saved = self.saved.clone();
             saved.favorites.insert(id.clone(), favorite);
