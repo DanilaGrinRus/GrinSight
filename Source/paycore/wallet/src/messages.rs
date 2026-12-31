@@ -119,6 +119,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// A letter that no way has delivered yet: whom it is for and its words.
+    /// Not one of a group: its members are named by their relay keys.
+    pub fn message_undelivered(&self, id: &[u8; 32]) -> Option<([u8; 32], String)> {
+        let (with, m) = self.st.conversations.find(id)?;
+        if !m.out || m.state != 0 || state::groups::is_group(&m.text) { return None; }
+        let key = self.contacts().into_iter().map(|c| c.key).find(|key| state::hex(key) == *with)?;
+        Some((key, m.text.clone()))
+    }
+
     /// The stored envelope of an outgoing message, to publish byte for byte.
     pub fn message_envelope(&self, id: &[u8; 32]) -> Option<Envelope> {
         let (_, m) = self.st.conversations.find(id)?;

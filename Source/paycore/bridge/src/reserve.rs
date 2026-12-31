@@ -12,12 +12,41 @@ const ALONE: Duration = Duration::from_secs(60);
 /// Answered requests that are remembered, for the same one coming the other way.
 const REMEMBERED: usize = 64;
 
+/// How long a letter may take to come the other way as well.
+const HEARD_FOR: Duration = Duration::from_secs(60 * 60);
+
 pub(super) struct Reserve {
     since: Instant,
     envelope: Option<Envelope>,
     wait: Option<PublishWait>,
     accepted: bool,
     over: bool,
+}
+
+impl Reserve {
+    fn new(at: Instant) -> Self { Self { since: at, envelope: None, wait: None, accepted: false, over: false } }
+    fn rests(&self, at: Instant) -> bool {
+        self.accepted || self.over || at.saturating_duration_since(self.since) < ALONE
+    }
+    /// Offers the letter to the relays when its turn has come.
+    fn offer(&mut self, mailboxes: &mut mailbox_route::Mailboxes, chat: bool, confirmed: Option<u64>, at: Instant, retry: (Duration, Duration)) {
+        let Some(envelope) = self.envelope.clone() else { return };
+        let wait = self.wait.get_or_insert_with(|| PublishWait::new(at, &envelope));
+        if !wait.is_due(at) { return; }
+        match wait.publish(mailboxes, &envelope, chat, confirmed, at, retry) {
+            Published::Accepted => self.accepted = true,
+            Published::Expired => self.over = true,
+            _ => {}
+        }
+    }
+}
+
+/// Words that came, to know them again when they come the other way.
+pub(super) struct Heard {
+    from: [u8; 32],
+    text: String,
+    glaux: bool,
+    at: Instant,
 }
 
 /// What this wallet already said to a request.
@@ -31,7 +60,7 @@ pub(super) struct Given {
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Whether the relay is busy with the reserve letter of a payment that still waits.
     pub(super) fn is_reserve(&self, id: &[u8; 32]) -> bool {
-        self.reserves.values().any(|r| r.envelope.as_ref().is_some_and(|e| e.event_id == *id) && !r.over)
+        self.reserves.values().chain(self.letter_reserves.values()).any(|r| r.envelope.as_ref().is_some_and(|e| e.event_id == *id) && !r.over)
     }
 
     /// Until when the relays keep the request, once one of them took it.
@@ -47,8 +76,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             // the relays are the reserve of GlauxMail, never the other way round
             if !self.mailboxes.glaux_keys.contains(&to) { continue; }
             let Some(other) = self.mailboxes.people.other_way(&to).filter(|key| self.core.has_contact(key)) else { continue };
-            let entry = self.reserves.entry(op).or_insert_with(|| Reserve { since: at, envelope: None, wait: None, accepted: false, over: false });
-            if entry.accepted || entry.over || at.saturating_duration_since(entry.since) < ALONE { continue; }
+            let entry = self.reserves.entry(op).or_insert_with(|| Reserve::new(at));
+            if entry.rests(at) { continue; }
             if entry.envelope.is_none() {
                 if self.mailboxes.nostr.is_none() || self.mailboxes.nostr_waiting(&other) { continue; }
                 let Ok(s1) = self.core.prepared_s1(&op) else { continue };
@@ -59,16 +88,59 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             let confirmed = self.ports.clock.confirmed_time();
             let Some(entry) = self.reserves.get_mut(&op) else { continue };
-            let Some(envelope) = entry.envelope.clone() else { continue };
-            let wait = entry.wait.get_or_insert_with(|| PublishWait::new(at, &envelope));
-            if !wait.is_due(at) { continue; }
-            match wait.publish(&mut self.mailboxes, &envelope, false, confirmed, at, self.publish_retry) {
-                Published::Accepted => entry.accepted = true,
-                Published::Expired => entry.over = true,
-                _ => {}
-            }
+            entry.offer(&mut self.mailboxes, false, confirmed, at, self.publish_retry);
         }
         Ok(())
+    }
+
+    /// The same for a letter. Once the relays hold it, it is sent. Returns
+    /// whether the second way may still take it, so that it is not given up.
+    pub(super) fn letter_reserve(&mut self, id: &[u8; 32], at: Instant) -> bool {
+        let Some((to, text)) = self.core.message_undelivered(id) else { return false };
+        if !self.mailboxes.glaux_keys.contains(&to) { return false; }
+        let Some(other) = self.mailboxes.people.other_way(&to).filter(|key| self.core.has_contact(key)) else { return false };
+        let entry = self.letter_reserves.entry(*id).or_insert_with(|| Reserve::new(at));
+        if entry.accepted || entry.over { return false; }
+        if entry.rests(at) { return true; }
+        if entry.envelope.is_none() {
+            if self.mailboxes.nostr.is_none() || self.mailboxes.nostr_waiting(&other) { return self.mailboxes.nostr.is_some(); }
+            let Ok(envelope) = self.mailboxes.seal(&other, &format!("{MESSAGE_PREFIX}{text}")) else { return false };
+            if let Some(entry) = self.letter_reserves.get_mut(id) { entry.envelope = Some(envelope); }
+        }
+        let confirmed = self.ports.clock.confirmed_time();
+        let Some(entry) = self.letter_reserves.get_mut(id) else { return false };
+        entry.offer(&mut self.mailboxes, true, confirmed, at, self.publish_retry);
+        !entry.over
+    }
+
+    pub(super) fn letter_left(&self, id: &[u8; 32]) -> bool {
+        self.letter_reserves.get(id).is_some_and(|r| r.accepted)
+    }
+
+    pub(super) fn keep_letter_reserves(&mut self, waiting: &[[u8; 32]]) {
+        self.letter_reserves.retain(|id, _| waiting.contains(id));
+    }
+
+    /// The conversation words belong to: one for a person, whichever way they came.
+    pub(super) fn conversation_of(&self, from: &[u8; 32]) -> [u8; 32] {
+        if self.mailboxes.glaux_keys.contains(from) { return *from; }
+        self.mailboxes.people.other_way(from).filter(|key| self.core.has_contact(key)).unwrap_or(*from)
+    }
+
+    /// The same words of the same person that already came the other way. Each
+    /// is matched once: a person who says "yes" twice is heard twice.
+    pub(super) fn heard_already(&mut self, from: &[u8; 32], text: &str) -> bool {
+        let (whose, glaux, at) = (self.conversation_of(from), self.mailboxes.glaux_keys.contains(from), self.ports.local.now());
+        self.heard.retain(|h| at.saturating_duration_since(h.at) < HEARD_FOR);
+        if let Some(i) = self.heard.iter().position(|h| h.from == whose && h.glaux != glaux && h.text == text) {
+            self.heard.remove(i);
+            return true;
+        }
+        if self.mailboxes.people.other_way(from).is_some() {
+            if self.heard.len() >= REMEMBERED { self.heard.pop_front(); }
+            self.heard.push_back(Heard { from: whose, text: text.to_owned(), glaux, at });
+        }
+        false
     }
 
     /// The key a reply counts for: the person paid through GlauxMail may

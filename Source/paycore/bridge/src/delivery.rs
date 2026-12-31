@@ -353,6 +353,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let mut sent = Vec::new();
         let mut messages = self.core.message_pending();
         retain_pending(&mut self.message_wait, &messages);
+        self.keep_letter_reserves(&messages);
         // The first contact alone can have more than MAX_PUMP queued. Rotate
         // after an unsettled attempt so a busy route cannot block all others.
         if let Some(last) = self.last_message_attempt {
@@ -372,7 +373,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 continue;
             };
             let wait = self.message_wait.entry(*id).or_insert_with(|| PublishWait::new(at, &envelope));
-            let outcome = wait.publish(&mut self.mailboxes, &envelope, true, confirmed, at, self.publish_retry);
+            let mut outcome = wait.publish(&mut self.mailboxes, &envelope, true, confirmed, at, self.publish_retry);
+            if outcome != Published::Accepted {
+                let open = self.letter_reserve(id, at);
+                if self.letter_left(id) { outcome = Published::Accepted; }
+                // its first way is over, the second is not
+                else if outcome == Published::Expired && open { outcome = Published::Busy; }
+            }
             self.last_message_attempt = Some(*id);
             if matches!(outcome, Published::Accepted | Published::Expired) {
                 self.message_wait.remove(id);
@@ -597,7 +604,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if self.blocked_chat.contains(&msg.from) {
                 return dropped("blocked chat");
             }
-            return match self.core.message_received(msg.from, msg.id, body, self.ports.local.unix()) {
+            let conversation = self.conversation_of(&msg.from);
+            if self.blocked_chat.contains(&conversation) { return dropped("blocked chat"); }
+            if self.heard_already(&msg.from, body) { return dropped("came the other way"); }
+            return match self.core.message_received(conversation, msg.id, body, self.ports.local.unix()) {
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),
                 Err(CoreError::Refused(r)) => {

@@ -203,3 +203,68 @@ fn after_a_restart_the_same_request_is_left_again() -> TestResult {
     assert_eq!(texts.len(), 1);
     Ok(())
 }
+
+fn say(w: &mut Wallet, to: u8, text: &str) -> TestResult {
+    w.rpc("paycore.messages.send", json!({"key": hex(&direct_key(to)), "text": text}))?.checked()?;
+    Ok(())
+}
+fn read(w: &mut Wallet, with: [u8; 32]) -> TestResult<Vec<String>> {
+    let list = w.rpc("paycore.messages.list", json!({"key": hex(&with)}))?.checked()?;
+    list.get("messages").and_then(Value::as_array).checked()?.iter()
+        .map(|m| Ok(m.get("text").and_then(Value::as_str).checked()?.to_owned())).collect()
+}
+
+/// A letter GlauxMail could not take is left at the relays, and stands in the same conversation.
+#[test]
+fn a_letter_goes_the_second_way_into_the_same_conversation() -> TestResult {
+    let mut pair = Pair::new(true)?;
+    say(&mut pair.world.a, 2, "hello")?;
+    pair.pump()?;
+    assert_eq!(pair.world.relay.borrow().held_for(contact(2)?), 0, "GlauxMail is tried alone first");
+    pair.wait();
+    pair.pump()?;
+    assert_eq!(pair.world.relay.borrow().held_for(contact(2)?), 1);
+    pair.world.b.kinds()?;
+    assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["hello"]);
+    assert!(read(&mut pair.world.b, contact(1)?)?.is_empty(), "one person, one conversation");
+    pair.pump()?;
+    assert_eq!(pair.world.relay.borrow().held_for(contact(2)?), 1, "it is sent, nothing repeats it");
+    Ok(())
+}
+
+/// It came both ways: shown once. The same words said twice are shown twice.
+#[test]
+fn a_letter_that_came_both_ways_is_shown_once() -> TestResult {
+    let mut pair = Pair::new(true)?;
+    pair.direct.borrow_mut().mode = Mode::Silent;
+    say(&mut pair.world.a, 2, "yes")?;
+    pair.pump()?;
+    pair.wait();
+    pair.pump()?;
+    assert_eq!((pair.direct.borrow().held_for(direct_key(2)), pair.world.relay.borrow().held_for(contact(2)?)), (1, 1));
+    for _ in 0..3 { pair.world.b.kinds()?; }
+    assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["yes"]);
+    pair.direct.borrow_mut().mode = Mode::Up;
+    say(&mut pair.world.a, 2, "yes")?;
+    pair.pump()?;
+    pair.world.b.kinds()?;
+    assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["yes", "yes"]);
+    Ok(())
+}
+
+/// The first way runs out long before the second: the letter is not given up with it.
+#[test]
+fn a_letter_outlives_its_first_way() -> TestResult {
+    let mut pair = Pair::new(true)?;
+    say(&mut pair.world.a, 2, "later")?;
+    pair.pump()?;
+    pair.world.relay.borrow_mut().mode = Mode::Down;
+    pair.direct.borrow_mut().mode = Mode::Late;
+    pair.wait();
+    for _ in 0..3 { pair.pump()?; }
+    pair.world.relay.borrow_mut().mode = Mode::Up;
+    pair.pump()?;
+    pair.world.b.kinds()?;
+    assert_eq!(read(&mut pair.world.b, direct_key(1))?, ["later"]);
+    Ok(())
+}

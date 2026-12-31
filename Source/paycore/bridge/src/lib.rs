@@ -483,6 +483,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     reserves: BTreeMap<[u8; 16], reserve::Reserve>,
     /// The last answers, for the same request coming the other way.
     given: VecDeque<reserve::Given>,
+    /// The same for letters: the second way of each, and the last that came.
+    letter_reserves: BTreeMap<[u8; 32], reserve::Reserve>,
+    heard: VecDeque<reserve::Heard>,
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], delivery::PublishWait>,
