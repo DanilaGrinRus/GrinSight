@@ -129,7 +129,7 @@ For the network walkthrough, one integration case follows genesis through PIBD a
 cargo test --locked --features test-net --test blocks autonomous_genesis_pibd_and_restart_on_an_ordinary_node -- --exact
 ```
 
-For a user-visible check, open the portable with an empty Mainnet profile, leave the checkpoint settings at their defaults and compare the selected height above the balance with Details. Close and reopen the same profile and compare again. The reported height may advance between launches. [Windows acceptance harness](../../Source/tools-audit/check_public_wallet_window.py)
+For a user-visible check, open the portable with an empty Mainnet profile, leave the checkpoint settings at their defaults and compare the selected height above the balance with Details. Close and reopen the same profile and compare again. The reported height may advance between launches. [Windows acceptance harness](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.7/Source/tools-audit/check_public_wallet_window.py)
 
 ## Questions for reviewers
 

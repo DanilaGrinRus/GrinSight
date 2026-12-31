@@ -1,0 +1,13 @@
+name: Idea · Предложение
+description: What would make the wallet better · Что сделало бы кошелёк лучше
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is inconvenient now · Что сейчас неудобно
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you suggest · Что предлагаете
