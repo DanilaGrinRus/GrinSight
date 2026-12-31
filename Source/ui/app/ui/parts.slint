@@ -283,7 +283,8 @@ export component Btn inherits Rectangle {
     border-width: root.cell ? 0px : root.rim;
     clip: true;
     accessible-role: button;
-    accessible-label: root.busy ? root.busy-text : root.text;
+    // the dots alone tell a listener nothing
+    accessible-label: root.busy && root.busy-text != "…" ? root.busy-text : root.text;
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
     background: root.cell ? transparent : root.paint;

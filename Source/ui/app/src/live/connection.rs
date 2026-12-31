@@ -289,7 +289,11 @@ struct Evidence {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-enum ProbeError { BridgeProgramFailed, Start, Download }
+enum ProbeError {
+    BridgeProgramFailed, Start, Download,
+    /// Bridges came and are kept, none of them of the kind of this probe.
+    OtherKinds,
+}
 use ProbeError::{BridgeProgramFailed, Start as ProbeStart};
 
 impl Evidence {
@@ -705,7 +709,7 @@ impl Check {
                 false
             }
             Some(answer) => {
-                if !matches!(answer, Err(ProbeError::Download)) { self.troubles.push(second.climbing().trouble); }
+                if !matches!(answer, Err(ProbeError::Download | ProbeError::OtherKinds)) { self.troubles.push(second.climbing().trouble); }
                 let ended = self.second.take();
                 if let Some(ended) = ended {
                     if answer.is_ok() { self.note(&ended, false); }
@@ -1386,12 +1390,12 @@ fn ask_webtunnel(chain: &Path, scratch: &Path, route: Option<(Mode, &str)>, coun
 
 /// Asks the service for this search; its WebTunnel bridges as a recipe. The
 /// others it gave are kept and tried by the search after them.
-fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> {
+fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Result<String, ProbeError> {
     let route = targets.webtunnel_route.as_ref().map(|(mode, text)| (*mode, text.as_ref()));
-    if route.is_none() && !targets.allow_bridge_download { return None; }
+    if route.is_none() && !targets.allow_bridge_download { return Err(ProbeError::Download); }
     let country = bridge_search::kept(&targets.scratch.join("connection-check")).0.country;
-    let stock = ask_webtunnel(&targets.chain, &targets.scratch, route, country.as_deref(), cancelled).ok()?;
-    bridge_search::first_webtunnel(&stock)
+    let stock = ask_webtunnel(&targets.chain, &targets.scratch, route, country.as_deref(), cancelled).map_err(|_| ProbeError::Download)?;
+    bridge_search::first_webtunnel(&stock).ok_or(ProbeError::OtherKinds)
 }
 
 /// Once Tor works, bridges of every kind are asked for again through it, for
@@ -1460,11 +1464,13 @@ fn webtunnel_words(scratch: &Path, kept: &Option<(String, Option<String>)>) -> S
     if why.is_empty() || why == "bridges saved" {
         return tr("WebTunnel: no bridges kept yet.", "WebTunnel: мостов в запасе пока нет.").to_owned();
     }
+    // written by this program in English, for the log as well
     let why = match why {
-        "no answer in time" | "no valid WebTunnel bridges" | "cannot save bridges"
-        | "cannot open helper folder" | "cannot save bridge recipe" | "could not start helper"
-        | "invalid bridge service response" | "no bridges returned" => why,
-        _ => bridge_failure(why),
+        "no answer in time" | "the bridge service did not answer in time" => tr("no answer in time", "нет ответа вовремя"),
+        "no valid WebTunnel bridges" | "no bridges returned" | "the bridge service gave no bridge" => tr("the service has none now", "у службы их сейчас нет"),
+        "invalid bridge service response" | "the bridge service gave an answer that could not be read" => tr("the answer could not be read", "ответ не удалось прочитать"),
+        "cannot save bridges" | "cannot open helper folder" | "cannot save bridge recipe" => tr("the wallet cannot write its file", "кошелёк не может записать файл"),
+        _ => tr("the service could not be reached", "до службы не достучались"),
     };
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[why])
 }
@@ -1687,10 +1693,11 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
         // WebTunnel without bridges of its own: fetched first
         if fetch {
-            let text = fetch_webtunnel(&targets, &worker);
-            let Some(text) = text.filter(|text| std::fs::write(&bridge, text.as_bytes()).is_ok()) else {
-                let _ = send.send(Err(ProbeError::Download));
-                return;
+            let text = fetch_webtunnel(&targets, &worker)
+                .and_then(|text| std::fs::write(&bridge, text.as_bytes()).map(|()| text).map_err(|_| ProbeError::Download));
+            let text = match text {
+                Ok(text) => text,
+                Err(why) => { let _ = send.send(Err(why)); return; }
             };
             if let Ok(mut slot) = found.lock() { *slot = Some(Arc::from(text)); }
             if let Ok(mut climb) = heard.lock() { climb.began = Instant::now(); }
@@ -2738,6 +2745,11 @@ fn advance_at(state: &mut State, now: Instant) -> Step {
             }
             Err(ProbeError::Download) => {
                 state.outcome = Some(Outcome::DownloadFailed);
+                not_begun = true;
+                Evidence::default()
+            }
+            // what came is tried by the ways after this one
+            Err(ProbeError::OtherKinds) => {
                 not_begun = true;
                 Evidence::default()
             }

@@ -35,7 +35,6 @@ public struct Peers: Sendable, Equatable {
     public let done: UInt64
     public let onions: UInt64
     public let onionLive: UInt64
-    public let onionRejected: UInt64
 
     init(_ read: JSONValue) {
         overTor = read["tor"].bool
@@ -51,7 +50,6 @@ public struct Peers: Sendable, Equatable {
         done = read["done"].uint ?? 0
         onions = read["onions"].uint ?? 0
         onionLive = read["onion_live"].uint ?? 0
-        onionRejected = read["onion_rejected"].uint ?? 0
     }
 
     /// From when a node counts as slow.

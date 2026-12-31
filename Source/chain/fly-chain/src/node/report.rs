@@ -506,7 +506,7 @@ fn unsent_line(why: &str, tor: bool, direct: bool) -> String {
     }
     format!(
         "a transaction is not sent: {why}; tried again{}",
-        if direct { "" } else { ", never from this computer's address without your agreement" }
+        if direct { "" } else { ", never from this computer's address" }
     )
 }
 

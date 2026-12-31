@@ -678,18 +678,21 @@ impl Node {
         }
     }
 
-    /// Parts proved for an archive below the first followed block are never read
-    /// again (`read_on_branch`), and the first block only moves up. Done once
-    /// for each such move, when the comparison point in use is known.
+    /// Parts proved for an archive below the first followed block serve no new
+    /// search (`read_on_branch`), and the first block only moves up. Done once
+    /// for each such move, and not while a search is asking for parts.
     fn sweep_kernel_history(&mut self) {
         let Some(base) = self.follow.as_ref().map(|follow| follow.base()) else { return };
-        let Some((archive, pair)) = self.history_kernels.gap.as_ref().filter(|gap| gap.status().ready).map(Gap::place) else { return };
+        if self.history_kernels.payments.wanted.is_some() || self.history_kernels.gap.as_ref().is_some_and(|gap| !gap.status().ready) { return; }
+        let archive = self.history_kernels.gap.as_ref().map_or(u64::MAX, |gap| gap.place());
+        // without a point in use, as on the test network, nothing is said of folders of points
+        let pair = self.active_boundary().map(|pair| gap::folder(pair.header())).unwrap_or_default();
         let native = self.native_inputs().map(|(_, archive, _)| archive.height);
         let from = base.min(archive_height(self.chain.tip().height)).min(archive).min(native.unwrap_or(u64::MAX));
         if self.history_kernels.swept.as_ref().is_some_and(|(at, of)| *at == from && *of == pair) { return; }
         let kernels = &self.history_kernels;
-        sweep(&kernels.payments.root, from, Some(&pair));
-        sweep(&kernels.payments.root.join(&pair), from, None);
+        sweep(&kernels.payments.root, from, (!pair.is_empty()).then_some(pair.as_str()));
+        if !pair.is_empty() { sweep(&kernels.payments.root.join(&pair), from, None); }
         sweep(&kernels.native_requests.root, from, None);
         self.history_kernels.swept = Some((from, pair));
     }

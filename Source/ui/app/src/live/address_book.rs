@@ -228,7 +228,8 @@ fn people(app: &App) -> slint::ModelRc<crate::ui::Contact> {
 
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
-    if app.get_private_screen() { return false; }
+    // The program has one window on a phone: a second would take its place for good.
+    if app.get_private_screen() || app.global::<crate::ui::Device>().get_phone() { return false; }
     if let Some(child) = PARENT.with_borrow(|p| p.as_ref().map(|(_, child)| *child)) {
         // The board it gave way to has its own window: the book can stand beside it.
         if child != Child::Board || occupied(app) { return true; }
@@ -477,7 +478,7 @@ pub(crate) fn open_goblin(app: &App) {
         if let Some(book) = visible_book() {
             book.set_section(1);
         }
-    } else {
+    } else if !app.global::<crate::ui::Device>().get_phone() {
         app.set_sheet(6);
     }
 }

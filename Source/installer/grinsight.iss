@@ -77,12 +77,12 @@ en.OldDataArchive=Clean installation: move everything old to an archive folder b
 ru.OldDataArchive=Чистая установка: убрать всё старое в папку-архив рядом (кошельки можно вернуть)
 en.OldDataDelete=Clean installation: delete everything old for good, wallets too
 ru.OldDataDelete=Чистая установка: удалить всё старое навсегда, вместе с кошельками
-en.OldDataDeleteWarning=All GrinSight wallets on this computer will be deleted for good, with their settings and history. Their coins can then be brought back only with the 24 words of each wallet.%n%nPortable GrinSight wallets stay where they are, but lose their protection against a rollback to an old copy, and their unfinished payments will be locked.%n%nAre the words of every wallet written down? Delete everything?
-ru.OldDataDeleteWarning=Все кошельки GrinSight на этом компьютере будут удалены навсегда вместе с настройками и историей. Монеты потом можно вернуть только по 24 словам каждого кошелька.%n%nПереносные кошельки GrinSight останутся на месте, но потеряют защиту от отката к старой копии, и незавершённые платежи в них будут заблокированы.%n%nСлова каждого кошелька записаны? Удалить всё?
+en.OldDataDeleteWarning=All GrinSight wallets on this computer will be deleted for good, with their settings and history. Their coins can then be brought back only with the recovery words of each wallet.%n%nPortable GrinSight wallets stay where they are, but lose their protection against a rollback to an old copy, and their unfinished payments will be locked.%n%nAre the words of every wallet written down? Delete everything?
+ru.OldDataDeleteWarning=Все кошельки GrinSight на этом компьютере будут удалены навсегда вместе с настройками и историей. Монеты потом можно вернуть только по словам восстановления каждого кошелька.%n%nПереносные кошельки GrinSight останутся на месте, но потеряют защиту от отката к старой копии, и незавершённые платежи в них будут заблокированы.%n%nСлова каждого кошелька записаны? Удалить всё?
 en.OldDataBusy=The old GrinSight data is in use and was left as it was. Close GrinSight, a portable copy too, and run the setup again.
 ru.OldDataBusy=Старые данные GrinSight заняты и остались как были. Закройте GrinSight, в том числе переносную копию, и запустите установку снова.
-en.OldDataArchived=The old data was moved to:%n%1%n%nTo bring a wallet back, close GrinSight and move the folder back under its old name.
-ru.OldDataArchived=Старые данные перенесены в:%n%1%n%nЧтобы вернуть кошелёк, закройте GrinSight и верните папке прежнее имя.
+en.OldDataArchived=The old data was moved to:%n%1%n%nTo bring a wallet back, open GrinSight and choose “From the archive” on its first page.
+ru.OldDataArchived=Старые данные перенесены в:%n%1%n%nЧтобы вернуть кошелёк, откройте GrinSight и выберите «Из архива» на первой странице.
 en.OldDataLeft=The old data was deleted, but some files could not be removed. Delete this folder yourself:%n%1
 ru.OldDataLeft=Старые данные удалены, но часть файлов удалить не удалось. Удалите эту папку сами:%n%1
 en.PreviousInstallInvalid=GrinSight could not verify the previous installer. Remove that installation from Windows Settings, then try again.
@@ -129,7 +129,6 @@ Type: files; Name: "{app}\bin\grinsight-exchange.exe"
 
 [Run]
 Filename: "{app}\GrinSight.exe"; Description: "{cm:LaunchProgram,GrinSight}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\GrinSight.exe"; Flags: nowait skipifnotsilent; Check: IsUpdate
 
 [UninstallRun]
 ; The window, the wallet process and its helpers must not keep files of {app}
@@ -158,8 +157,6 @@ var
   PreparedInPlace: Boolean;
   PreviousDirectory: String;
   PreviousUninstaller: String;
-  UpdateDirectory: String;
-  UpdateCompleted: Boolean;
   UninstallDesktopLinkStamp: String;
   UninstallLegacyDesktopLinkStamp: String;
   OldDataPage: TInputOptionWizardPage;
@@ -327,23 +324,6 @@ begin
     (DirExists(Destination) and (InPlace or HasInstallMarker(Destination)));
 end;
 
-function IsUpdate: Boolean;
-var
-  Index: Integer;
-begin
-  Result := False;
-  if not WizardSilent then
-    Exit;
-  for Index := 1 to ParamCount do
-  begin
-    if SamePath(ParamStr(Index), '/UPDATE') then
-    begin
-      Result := True;
-      Exit;
-    end;
-  end;
-end;
-
 { 0.5.3: the data folders of the wallet, the current one and the one of
   versions before 0.4.8. A clean installation moves them aside. }
 function OldDataRoot(const Name: String): String;
@@ -395,7 +375,7 @@ var
 begin
   Result := True;
   OldDataNote := '';
-  if WizardSilent or IsUpdate or (OldDataPage = nil) or (OldDataPage.SelectedValueIndex = 0) then
+  if WizardSilent or (OldDataPage = nil) or (OldDataPage.SelectedValueIndex = 0) then
     Exit;
   Stamp := GetDateTimeString('yyyymmdd-hhnnss', #0, #0);
   if not MoveOldDataAside('GrinSight', Stamp, First) then
@@ -441,16 +421,11 @@ end;
 
 procedure InitializeWizard;
 var
-  OldDir, Uninstaller, Found: String;
+  Found: String;
 begin
-  if IsUpdate and ReadPreviousInstall(OldDir, Uninstaller) then
-  begin
-    UpdateDirectory := OldDir;
-    WizardForm.DirEdit.Text := OldDir;
-  end;
   { 0.5.3: a clean installation is offered only where old data exists }
   Found := OldDataList;
-  if (not WizardSilent) and (not IsUpdate) and (Found <> '') then
+  if (not WizardSilent) and (Found <> '') then
   begin
     OldDataPage := CreateInputOptionPage(wpSelectDir, CustomMessage('OldDataCaption'),
       CustomMessage('OldDataDescription'), FmtMessage(CustomMessage('OldDataSub'), [Found]), True, False);
@@ -494,8 +469,6 @@ begin
     if (not InPlace) and OverlappingPaths(Destination, OldDir) then
       Exit;
   end;
-  if IsUpdate and (not InPlace) then
-    Exit;
   if not CanInstallInto(Destination, InPlace) then
     Exit;
 
@@ -613,7 +586,6 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then
   begin
-    UpdateCompleted := True;
     RetirePreviousUninstaller;
     if (OldDataNote <> '') and not WizardSilent then
       MsgBox(OldDataNote, mbInformation, MB_OK);
@@ -627,26 +599,6 @@ begin
     { 0.5.3: the clean installation chosen on its page, before any file }
     if not CleanOldData then
       RaiseException(CustomMessage('OldDataBusy'));
-  end;
-end;
-
-procedure DeinitializeSetup;
-var
-  Previous, Uninstaller, ProgramFile: String;
-  ResultCode: Integer;
-begin
-  if UpdateCompleted or (UpdateDirectory = '') then
-    Exit;
-  { A failed silent update leaves the previous app available to reopen. }
-  if not ReadPreviousInstall(Previous, Uninstaller) then
-    Exit;
-  if not SamePath(Previous, UpdateDirectory) then
-    Exit;
-  ProgramFile := AddBackslash(Previous) + 'GrinSight.exe';
-  if PlainPath(ProgramFile) and FileExists(ProgramFile) then
-  begin
-    if not Exec(ProgramFile, '--update-failed', Previous, SW_SHOWNORMAL, ewNoWait, ResultCode) then
-      Log('Could not reopen GrinSight after a failed update.');
   end;
 end;
 

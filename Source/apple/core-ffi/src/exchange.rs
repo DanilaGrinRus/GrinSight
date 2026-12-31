@@ -155,7 +155,7 @@ fn view(args: &Value) -> Answer {
         "order": order, "placed": placement(placed), "close": close(of("order_close", signed_in)),
         "orders": rows(of("orders", signed_in).get("list"), open_order), "trades": rows(status.get("own_trades").filter(|_| signed_in), own_trade),
         "operation": operation, "minimum_deposit": safe_decimal(field(status, "minimum_deposit")),
-        "funding": known(field(of("funding", signed_in), "reason"), &["operation", "offline", "test_network", "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"], ""),
+        "funding": known(field(of("funding", signed_in), "reason"), &["operation", "other_account", "offline", "test_network", "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"], ""),
         "fee_change": safe_decimal(field(fee, "expected")).zip(safe_decimal(field(fee, "offered")))
             .map(|(expected, offered)| json!({ "expected": expected, "offered": offered, "cancelled": flag(fee, "cancelled") })),
         "can": can,
@@ -213,7 +213,7 @@ fn order(order: &Value) -> Option<Value> {
 /// How the last order ended. A state this window does not know is `unknown`:
 /// neither placed nor refused may be read into it.
 fn placement(placed: &Value) -> Option<Value> {
-    let state = known(placed.get("state")?.as_str()?, &["placed", "absent", "closed_unproved", "rejected", "failed"], "unknown");
+    let state = known(placed.get("state")?.as_str()?, &["placed", "absent", "closed_unproved", "rejected", "failed", "other_account"], "unknown");
     let part = |key: &str| safe_decimal(field(placed, key)).filter(|n| state == "placed" && n.bytes().any(|b| matches!(b, b'1'..=b'9')));
     Some(json!({ "state": state, "filled": part("filled"), "resting": part("resting") }))
 }

@@ -66,7 +66,8 @@ The wallet runs as several programs. The window talks to the wallet process, whi
 
 | Folder | What is inside | Start reading |
 | --- | --- | --- |
-| [`Source/ui`](Source/ui) | The window, built with Slint: layout in `app/ui`, behaviour in `app/src`, translations in `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/ui`](Source/ui) | The window for Windows, Linux and Android, built with Slint: layout in `app/ui`, behaviour in `app/src`, translations in `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/apple`](Source/apple) | The Mac window in SwiftUI; the wallet beneath it is the same | [GrinSightApp.swift](Source/apple/App/macOS/GrinSightApp.swift) |
 | [`Source/paycore`](Source/paycore) | The payment core: keys, journal, signing and the wallet process | [README.md](Source/paycore/wallet/README.md) |
 | [`Source/chain`](Source/chain) | The chain program: peers, headers, blocks and proof verification | [README.md](Source/chain/README.md) |
 | [`Source/onion`](Source/onion) | Payments to a Grin address over Tor | [main.rs](Source/onion/src/main.rs) |

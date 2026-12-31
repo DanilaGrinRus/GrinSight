@@ -40,6 +40,7 @@ jobs:
           python3 Source/tools-audit/test-release-inputs.py
           python3 Source/tools-audit/test-unix-skia.py
           python3 Source/tools-audit/test-package-versions.py
+          python3 Source/tools-audit/test-rustsec-exit.py
           {
             echo "Commit \`$GITHUB_SHA\`"
             echo "Source tree \`$(git rev-parse HEAD:Source)\`"
@@ -47,6 +48,12 @@ jobs:
             awk -f Source/package-version.awk Source/ui/app/src/lib.rs
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare every locked library with the advisories known today
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 https://github.com/RustSec/advisory-db "$RUNNER_TEMP/advisory-db"
+          cd "$RUNNER_TEMP"
+          python3 "$GITHUB_WORKSPACE/Source/tools-audit/rustsec_check.py" advisory-db "$GITHUB_WORKSPACE/Source" "$GITHUB_WORKSPACE/Source/tools-audit/rustsec-accepted.json"
       - name: Recreate the three locked Cargo directories on a fresh runner
         run: |
           set -euo pipefail

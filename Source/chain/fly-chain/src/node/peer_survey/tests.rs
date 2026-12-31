@@ -289,8 +289,14 @@ fn loopback_getheaders_checks_network_and_deadline() -> Result<(), Box<dyn std::
         let addr = listener.local_addr()?;
         let wait = Duration::from_secs(4);
         let until = Instant::now().checked_add(wait).ok_or("clock")?;
-        let mut worker =
-            wire::Job::start(Route::Loopback, addr, req.clone(), until).ok_or("no worker")?;
+        // the workers are shared by every survey of the program, the other tests included
+        let mut worker = loop {
+            match wire::Job::try_start(Route::Loopback, addr, req.clone(), until) {
+                Ok(worker) => break worker,
+                Err(true) => thread::sleep(Duration::from_millis(5)),
+                Err(false) => return Err("no worker".into()),
+            }
+        };
         assert!(!worker.public);
         listener.set_nonblocking(true)?;
         let mut socket = loop {

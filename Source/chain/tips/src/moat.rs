@@ -21,10 +21,24 @@ pub const REFLECTOR: &str = "https://1723079976.rsc.cdn77.org";
 /// The fronts, tried in turn. `cdn.zk.mk`, which Tor Browser 16.0.4 also names, has
 /// had a certificate for another name since at least 27.12.2026.
 pub const FRONTS: &[&str] = &["www.cdn77.com", "www.phpmyadmin.net"];
-/// Where the wallet's site keeps the bridges built into Tor Browser, for the
-/// day the CDN is blocked (ADR-085).
-pub const SITE: &str = "danilagrinrus.github.io";
-const SITE_LIST: &str = "/GrinSight/bridges.json";
+/// A public copy of the bridges built into Tor Browser: the host, which the
+/// provider sees, and the path, which it does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Copy {
+    /// The host, for the address, TLS and HTTP.
+    pub host: &'static str,
+    path: &'static str,
+}
+const AT_JSDELIVR: &str = "/gh/DanilaGrinRus/GrinSight@bridges/bridges.json";
+/// Where the list is kept for the day the CDN is blocked (ADR-085), tried in
+/// turn. All are hosts many projects share. jsDelivr keeps its own copy, so it
+/// answers while GitHub is down; its names lead to different networks.
+pub const COPIES: &[Copy] = &[
+    Copy { host: "raw.githubusercontent.com", path: "/DanilaGrinRus/GrinSight/bridges/bridges.json" },
+    Copy { host: "fastly.jsdelivr.net", path: AT_JSDELIVR },
+    Copy { host: "cdn.jsdelivr.net", path: AT_JSDELIVR },
+    Copy { host: "gcore.jsdelivr.net", path: AT_JSDELIVR },
+];
 /// The largest answer read.
 const MOST: usize = 256 * 1024;
 /// The most bridge lines taken of one kind.
@@ -171,12 +185,13 @@ pub fn ask(
     Ok(Bridges { ways: defaults.ways, country: first.country.or(defaults.country) })
 }
 
-/// The list on the wallet's site, over a stream to [`SITE`]. It is written as
+/// The public list, over a stream to the host of `copy`. It is written as
 /// the service answers and read by the same rules; it names no country.
-pub fn from_site(socket: TcpStream, within: Duration) -> Result<Bridges, MoatError> {
+pub fn from_copy(copy: Copy, socket: TcpStream, within: Duration) -> Result<Bridges, MoatError> {
     let deadline = Instant::now().checked_add(within).ok_or(MoatError::Late)?;
-    let request = format!("GET {SITE_LIST} HTTP/1.0\r\nHost: {SITE}\r\nConnection: close\r\n\r\n");
-    let bridges = read(&answer(socket, SITE, &request, deadline)?)?;
+    let Copy { host, path } = copy;
+    let request = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    let bridges = read(&answer(socket, host, &request, deadline)?)?;
     if bridges.ways.is_empty() { Err(MoatError::None) } else { Ok(bridges) }
 }
 

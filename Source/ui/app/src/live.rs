@@ -380,7 +380,7 @@ fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>
 /// for an incoming payment; found by the search, by which block it was in the
 /// chain.
 fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else { tr("no payment record", "без записи о платеже") };
+    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else if row.from.is_some() { tr("accepted by itself", "принят автоматически") } else { tr("no payment record", "без записи о платеже") };
     let (state, tone) = FoundState::in_history(row, tip, k_conf, catching_up);
     let words = match state {
         FoundState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
@@ -615,6 +615,8 @@ struct Flow {
     watch: crate::sync::Watch,
     /// A change of auto-receive was asked and not answered yet.
     auto_pending: bool,
+    /// Why the last change of automatic receiving was refused.
+    auto_refused: Option<String>,
     /// The wallet has a Tor process for payments to an address.
     onion: bool,
     /// The files last offered by "From a file", in the order shown.
@@ -871,6 +873,7 @@ fn end_session(app: Option<&App>) {
         checkpoint::imports::interrupt(app);
     }
     crate::profile_settings::clear(app);
+    payment_request::forget_question();
     SESSION.with(|s| *s.borrow_mut() = Arc::new(()));
     address_book::close();
     FLOW.with(|flow| {
@@ -1204,7 +1207,7 @@ fn sign_doubt_words(why: &str) -> String {
     fill(
         tr(
             "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet.",
-            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
+            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда узел увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
         ),
         &[why],
     )
@@ -1583,6 +1586,7 @@ fn show_auto(app: &App, setting: Option<bool>) {
         Some(false) => tr("off: you accept each payment", "выключен: каждый платёж принимаете вы"),
         None => tr("auto-receive status unavailable", "состояние автоприёма неизвестно"),
     }.into());
+    if let Some(why) = with(|f| f.auto_refused.clone()) { app.set_auto_receive(why.into()); }
 }
 
 /// The rest of the window's wiring for payments (split from the function
@@ -1749,8 +1753,8 @@ fn install_rest(app: &App) {
                 refresh(app);
             } else if same {
                 let why = tr("Decline was not confirmed. Check the request and retry.", "Отказ не подтверждён. Проверьте запрос и повторите попытку.");
-                if app.get_sheet() == 5 { sheet_error(app, why); }
-                else { app.set_wait_note(why.into()); }
+                let why = match &out { Err(e) => format!("{why} {}", say(e)), Ok(_) => why.to_owned() };
+                answer_error(app, app.get_sheet() == 5, why);
             }
             if same { app.set_sheet_busy(false); }
         });
@@ -2039,7 +2043,7 @@ fn reopen_by_hand(app: &App, op: String) {
 fn WAITING_NOTE() -> &'static str {
     tr(
         "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done.",
-        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
+        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда узел увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
     )
 }
 
@@ -2216,7 +2220,7 @@ fn read_with_receipt(app: &App, after_action: bool, receipt: Option<Value>) {
             app.invoke_leave();
             app.set_login_error(tr(
                 "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute.",
-                "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные ноды и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
+                "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные узлы и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
             return;
         }
         if first {

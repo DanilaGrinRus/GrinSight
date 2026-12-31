@@ -18,10 +18,9 @@
 //! cannot be passed through, because the sums are part of what is hashed.
 //!
 //! What is here: the tree, its paths, the drawing of points, and the tie
-//! of a leaf to its three headers. What is not here yet: the proof that
-//! those headers are leaves of the header tree under the point's
-//! `prev_root`, the number of points worked out for a stated bound, and
-//! the form in which a proof travels with the program.
+//! of a leaf to its three headers. The proof that those headers are leaves
+//! of the header tree, the number of points for a stated bound and the form
+//! in which a proof travels are in `proof`.
 use crate::rules::{self, Reject};
 use blake2::blake2b::blake2b;
 use grin_core::core::BlockHeader;

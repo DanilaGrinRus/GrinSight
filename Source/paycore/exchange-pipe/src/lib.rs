@@ -34,13 +34,20 @@ use zeroize::{Zeroize, Zeroizing};
 
 const VERSION: u8 = 4;
 
+/// A helper of an earlier version does not know every request of this one:
+/// the wallet refuses it at the start instead of finding out in the middle.
 #[test]
-fn deposit_address_request_does_not_negotiate_the_old_protocol() {
-    let mut reply = Vec::new();
-    assert!(wire::write_ready(&mut reply, VERSION, MAX_FRAME).is_ok());
-    let mut previous = Vec::new();
-    assert!(wire::write_ready(&mut previous, 2, MAX_FRAME).is_ok());
-    assert_ne!(reply, previous, "v2 has no DepositAddress request");
+fn a_helper_of_another_version_is_refused_at_the_start() {
+    let greeted = |version: u8| {
+        let mut ready = Vec::new();
+        assert!(wire::write_ready(&mut ready, version, MAX_FRAME).is_ok());
+        let started = Link::connect_begin(io::Cursor::new(ready), io::sink(), &mut [0u8; 4], VERSION, Duration::from_secs(5), MAX_FRAME);
+        started.and_then(wire::Starting::wait).is_ok()
+    };
+    assert!(greeted(VERSION));
+    for other in [2, VERSION - 1, VERSION + 1] {
+        assert!(!greeted(other), "{other}");
+    }
 }
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;

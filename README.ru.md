@@ -66,7 +66,8 @@
 
 | Папка | Что внутри | С чего начать |
 | --- | --- | --- |
-| [`Source/ui`](Source/ui) | Окно кошелька на Slint: разметка в `app/ui`, поведение в `app/src`, переводы в `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/ui`](Source/ui) | Окно для Windows, Linux и Android на Slint: разметка в `app/ui`, поведение в `app/src`, переводы в `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/apple`](Source/apple) | Окно для Mac на SwiftUI, кошелёк под ним тот же | [GrinSightApp.swift](Source/apple/App/macOS/GrinSightApp.swift) |
 | [`Source/paycore`](Source/paycore) | Платёжное ядро: ключи, журнал, подпись, процесс кошелька | [README.md](Source/paycore/wallet/README.md) |
 | [`Source/chain`](Source/chain) | Программа цепи: пиры, заголовки, блоки, проверка доказательств | [README.md](Source/chain/README.md) |
 | [`Source/onion`](Source/onion) | Платежи на адрес Grin через Tor | [main.rs](Source/onion/src/main.rs) |

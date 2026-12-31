@@ -242,7 +242,10 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "exchange_tor_many" => "tor_many",
         CallError::Rpc { name, .. } if name == "exchange_order_funds" => "order_funds",
         CallError::Rpc { name, .. } if name == "exchange_order_unavailable" => "order_unavailable",
-        CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" || name == "exchange_withdraw_minimum" => "invalid",
+        CallError::Rpc { name, .. } if name == "exchange_deposit_minimum" => "deposit_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_withdraw_minimum" => "tor_minimum",
+        CallError::Rpc { name, .. } if name == "exchange_offer_expired" || name == "exchange_review_required" => "offer_expired",
+        CallError::Rpc { name, .. } if name == "exchange_deposit_unavailable" || name == "exchange_withdraw_unavailable" => "funding_unavailable",
         CallError::Rpc { .. } => "refused",
         _ => "unavailable",
     }
@@ -372,7 +375,7 @@ fn board_diag(diag: &Value) -> String {
         let ago = secs.to_string();
         parts.push(match feed.strip_prefix("ok ") {
             Some(count) => fill(tr("last read: {} listings, {} s ago", "последнее чтение: {} объявл., {} с назад"), &[count, &ago]),
-            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &[&ago]),
+            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни один релей не ответил, {} с назад"), &[&ago]),
             None => fill(tr("last read: the board process stopped, {} s ago", "последнее чтение: процесс доски остановился, {} с назад"), &[&ago]),
         });
     }
@@ -703,10 +706,12 @@ fn backup_call(app: &App, action: &str, confirmed: bool) {
 fn contact_update(app: &App, key: &str, accept: bool) {
     let Some(c) = client() else { return };
     let params = json!({ "key": key, "accept": accept });
+    let asker = super::Asker::now(app);
     spawn(
         app,
         move || c.call("host.board.contact_update", params, QUICK),
-        |app, _| {
+        move |app, out| {
+            if let Err(e) = out { super::answer_error(app, asker.is_open(app), super::say(&e)); }
             super::refresh(app);
             load_contact_updates(app);
         },
@@ -1646,6 +1651,18 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
     Some(params)
 }
 
+/// A card is sent under the name its owner chose. Without one the name given now
+/// is kept as that choice.
+fn name_the_card(app: &App, given: &str) -> bool {
+    let settings = app.global::<crate::ui::Settings>();
+    if crate::card_name_kept(settings.get_card_name().as_str()).is_none() {
+        let Some(name) = crate::card_name_kept(given) else { return false };
+        settings.set_card_name(name.into());
+        settings.invoke_save();
+    }
+    true
+}
+
 fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
     let m = app.global::<Marketplace>();
     let id = m.get_thread_listing();
@@ -1674,6 +1691,8 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             "host.board.reply"
         }
         "contact_card" if m.get_board_phase() == "ready" && !thread.is_empty()
+            // the name asked for beside the button becomes the name of the card
+            && name_the_card(app, value)
             && crate::card_name_kept(value).is_some_and(|name| name == crate::card_name(app).as_str()) => {
             params.insert("name".into(), value.trim().into());
             "host.board.contact_card"
@@ -1868,9 +1887,15 @@ fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
     true
 }
 
+/// The owner left the exchange, or its session ended. A status that could not
+/// be read says nothing of that: what waits then waits on, within its time.
+fn left_exchange(m: &Marketplace<'_>) -> bool {
+    !m.get_signed_in() && (m.get_exchange_ready() || !m.get_exchange_enabled())
+}
+
 fn send_pending_funding(app: &App) {
     let m = app.global::<Marketplace>();
-    if !m.get_signed_in() {
+    if left_exchange(&m) {
         STATE.with_borrow_mut(|state| state.pending_funding = None);
         if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
         return;
@@ -1916,7 +1941,7 @@ const PENDING_ASK_SECS: u64 = 60;
 fn ask_ready(m: &Marketplace<'_>, action: &str) -> Option<(bool, bool)> {
     let free = m.get_exchange_ready() && !m.get_exchange_busy();
     Some(match action {
-        "order_prepare" => (free && m.get_can_order(), m.get_can_trade() && !m.get_has_draft() && m.get_placed_state() != "unknown"),
+        "order_prepare" => (free && m.get_can_order(), m.get_can_trade() && !m.get_has_draft() && !matches!(m.get_placed_state().as_str(), "unknown" | "other_account")),
         // the terms that are asked for already are not asked for twice
         "tor_withdraw_prepare" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().id.is_empty()),
         "tor_withdraw_confirm" => (free && m.get_can_withdraw(), m.get_withdrawal_open() && m.get_tor_draft().ready),
@@ -1954,12 +1979,17 @@ fn send_pending_ask(app: &App) {
         "tor_withdraw_discard" => 600,
         _ => PENDING_ASK_SECS,
     };
-    let gone = !m.get_signed_in() || !later || old;
+    let gone = left_exchange(&m) || old || (m.get_signed_in() && !later);
     if !gone && !now { return; }
     let ask = STATE.with_borrow_mut(|state| state.pending_ask.take());
     m.set_ask_waiting(SharedString::new());
     if gone {
-        if old && action == "tor_withdraw_confirm" { m.set_tor_error("tor_code_old".into()); }
+        match action.as_str() {
+            "tor_withdraw_confirm" => m.set_tor_error(if old { "tor_code_old" } else { "tor_not_sent" }.into()),
+            "tor_withdraw_prepare" => m.set_tor_error("not_asked".into()),
+            "order_prepare" => m.set_order_error("not_asked".into()),
+            _ => {}
+        }
         return;
     }
     let Some(ask) = ask else { return };

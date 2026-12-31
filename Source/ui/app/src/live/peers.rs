@@ -187,11 +187,10 @@ fn refresh(app: &App, action: Action) {
                 );
                 return;
             };
-            let ru = app.global::<crate::ui::Settings>().get_language() == "ru";
-            let (work, recovery) = crate::sync::peer_work(&data, ru);
+            let (work, recovery) = crate::sync::peer_work(&data);
             tools.set_work(work.into());
             let survey = field(field(&data, "peer_discovery"), "survey");
-            tools.set_survey(survey_text(survey, ru).into());
+            tools.set_survey(survey_text(survey).into());
             tools.set_recovery(recovery.into());
             tools.set_route(
                 match field(&data, "tor").as_bool() {
@@ -337,17 +336,16 @@ mod tests {
 
 // Closed status vocabulary. Do not expose peer addresses or link text
 // supplied by a worker. Neither API silence nor a lone peer is a conflict.
-fn survey_text(s: &Value, ru: bool) -> String {
-    let say = |en, russian| if ru { russian } else { en };
+fn survey_text(s: &Value) -> String {
     let phase = match s["phase"].as_str() {
-        Some("waiting") => say("Waiting for local verification", "Ждём локальной проверки"),
-        Some("idle") => say("Waiting for more peers", "Ищем дополнительных пиров"),
-        Some("checking") => say("Checking headers", "Сверяем заголовки"),
-        Some("ahead") => say("Peer reports a newer tip", "Пир сообщил о продвижении цепи"),
-        Some("conflict") => say("Headers differ", "Заголовки расходятся"),
-        Some("insufficient") => say("Too few networks", "Мало разных сетей"),
-        Some("matched") => say("Headers match", "Заголовки совпали"),
-        Some("expired") => say("Result expired", "Данные устарели"),
+        Some("waiting") => tr("Waiting for local verification", "Ждём локальной проверки"),
+        Some("idle") => tr("Waiting for more peers", "Ищем дополнительных пиров"),
+        Some("checking") => tr("Checking headers", "Сверяем заголовки"),
+        Some("ahead") => tr("Peer reports a newer tip", "Пир сообщил о продвижении цепи"),
+        Some("conflict") => tr("Headers differ", "Заголовки расходятся"),
+        Some("insufficient") => tr("Too few networks", "Мало разных сетей"),
+        Some("matched") => tr("Headers match", "Заголовки совпали"),
+        Some("expired") => tr("Result expired", "Данные устарели"),
         _ => return String::new(),
     };
     let mut result = format!("P2P · {phase}");
@@ -356,50 +354,32 @@ fn survey_text(s: &Value, ru: bool) -> String {
     }
     if let (Some(peers), Some(groups)) = (s["peers"].as_u64(), s["groups"].as_u64()) {
         if groups <= peers && peers > 0 && peers <= 128 {
-            result.push_str(&if ru {
-                format!(" · пиров {peers}, сетей {groups}")
-            } else {
-                format!(" · {peers} peers, {groups} networks")
-            });
+            result.push_str(" · ");
+            result.push_str(&fill(tr("peers: {}, networks: {}", "пиров: {}, сетей: {}"), &[&peers.to_string(), &groups.to_string()]));
         }
     }
-    match s["api_selected"].as_bool() {
-        Some(true) if s["api_exact"] == true =>
-            result.push_str(say(" · API confirmed this tip", " · API подтвердили вершину")),
-        Some(true) => result.push_str(say(" · API confirmed an ancestor", " · API подтвердили предыдущий участок цепи")),
-        Some(false) => result.push_str(say(" · API unconfirmed", " · без подтверждения API")),
-        None => {}
-    }
-    let counts = ["both", "peers_only", "policy_only", "neither"]
-        .map(|key| s[key].as_u64().filter(|n| *n <= u32::MAX as u64));
-    if let [Some(both), Some(peers), Some(policy), Some(neither)] = counts {
-        if both != 0 || peers != 0 || policy != 0 || neither != 0 {
-            result.push_str(&if ru {
-                format!("\nЗа сеанс · оба {both} · только P2P {peers} · только штатная проверка {policy} · ни один {neither}")
-            } else {
-                format!("\nSession · both {both} · P2P only {peers} · standard check only {policy} · neither {neither}")
-            });
-        }
-    }
-    result
+    let api = match s["api_selected"].as_bool() {
+        Some(true) if s["api_exact"] == true => tr("explorers confirm this tip", "обозреватели подтвердили вершину"),
+        Some(true) => tr("explorers confirm an earlier block", "обозреватели подтвердили более ранний блок"),
+        Some(false) => tr("explorers have not confirmed it", "без подтверждения обозревателей"),
+        None => return result,
+    };
+    format!("{result} · {api}")
 }
 
 #[test]
 fn peer_survey_text_distinguishes_missing_api_from_disagreement() {
     let mut sample = serde_json::json!({"phase":"matched","checked":87,"peers":4,"groups":3,
-        "api_selected":false,"address":"sensitive","both":2,"peers_only":1,"policy_only":0,"neither":1});
-    let shown = survey_text(&sample, true);
-    assert!(shown.contains("#87") && shown.contains("сетей 3") && shown.contains("без подтверждения API"));
-    assert!(shown.contains("только P2P 1"));
-    assert!(!shown.contains("sensitive") && !shown.contains("готов"));
+        "api_selected":false,"address":"sensitive"});
+    assert_eq!(survey_text(&sample), "P2P · Headers match · #87 · peers: 4, networks: 3 · explorers have not confirmed it");
     sample["api_selected"] = serde_json::json!(true);
     sample["api_exact"] = serde_json::json!(false);
-    assert!(survey_text(&sample, true).contains("предыдущий участок"));
+    assert!(survey_text(&sample).contains("earlier block"));
     sample["api_exact"] = serde_json::json!(true);
-    assert!(survey_text(&sample, false).contains("this tip"));
+    assert!(survey_text(&sample).contains("this tip"));
     sample["phase"] = serde_json::json!("conflict");
-    assert!(survey_text(&sample, false).contains("differ"));
+    assert!(survey_text(&sample).contains("differ"));
     sample["phase"] = serde_json::json!("sensitive");
-    assert!(survey_text(&sample, true).is_empty());
-    assert!(survey_text(&Value::Null, false).is_empty());
+    assert!(survey_text(&sample).is_empty());
+    assert!(survey_text(&Value::Null).is_empty());
 }

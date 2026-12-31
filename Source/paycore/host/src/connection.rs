@@ -653,6 +653,13 @@ pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
     save_inner(path, route, true)
 }
 
+/// The new route could not be written, and the owner has turned away from the
+/// direct one. That one must not come back with the next start: its file is
+/// removed, and the program asks for a route again.
+pub(crate) fn withdraw_direct(path: &Path, next: &Route) {
+    if next.way != Way::Direct && load(path).way == Way::Direct { let _ = std::fs::remove_file(path); }
+}
+
 fn save_inner(path: &Path, route: &Route, replace: bool) -> io::Result<()> {
     let dir = path.parent().ok_or_else(|| io::Error::other("no connection settings directory"))?;
     let file_name = path.file_name().ok_or_else(|| io::Error::other("no connection settings filename"))?;

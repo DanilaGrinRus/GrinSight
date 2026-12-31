@@ -518,8 +518,8 @@ msgstr "永久删除钱包"
 msgid "Delete with the conversation"
 msgstr "与对话一起删除"
 
-msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
-msgstr "主界面已将付款交付方式设为“手动”，这里无法选择联系人或 Tor。"
+msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
+msgstr "设置中已将付款交付方式设为“手动”，这里无法选择联系人或 Tor。"
 
 #. runtime
 msgid "Delivery over Tor is not set up — send by hand"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "无法向其付款。"
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "钱包会自动重发。请检查连接。在“所有付款”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥、在首屏选项中允许直接发送，或关闭 Tor。直接发送时，节点能看到您的地址。"
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, or switch Tor off — the node then sees your address."
+msgstr "钱包会自动重发。请检查连接。在“所有付款”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥，或关闭 Tor。关闭后，节点能看到您的地址。"
 
 msgid "Keep it reserved"
 msgstr "保持预留"
@@ -4378,7 +4378,7 @@ msgstr "请先启用监听并输入邀请地址。"
 
 #. runtime
 msgid "Exchange"
-msgstr "兑换"
+msgstr "交易所"
 
 msgid "Exchange password"
 msgstr "交易所密码"
@@ -5836,8 +5836,8 @@ msgstr "点击“收款”可显示你的 grin1 地址及其二维码，或请�
 msgid "Where is my address?"
 msgstr "我的地址在哪里？"
 
-msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "“我的名片”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
+msgid "Press Receive: your grin1 address and its QR code are there. Your public Nostr key is in My contact card. Give them to whoever pays you: they are not secret."
+msgstr "点击“收款”：那里有你的 grin1 地址及其二维码。Nostr 公钥在“我的名片”中。把它们交给付款给你的人：它们不是秘密。"
 
 msgid "How are payments delivered?"
 msgstr "付款如何送达？"
@@ -6460,8 +6460,8 @@ msgstr "需要以空格分隔的 12、18 或 24 个单词"
 msgid "Do you want to publish your contact?"
 msgstr "要发布您的联系方式吗？"
 
-msgid "You can do it later too: People, Address book, Publish my contact."
-msgstr "之后也可以：联系人 › 通讯录 › “发布我的联系方式”。"
+msgid "You can do it later too: People, Address book, More, Publish my contact."
+msgstr "之后也可以：联系人 › 通讯录 › 更多 › “发布我的联系方式”。"
 
 msgid "Always send by hand"
 msgstr "始终手动发送"
@@ -6593,8 +6593,8 @@ msgstr "经由 Tor"
 msgid "without Tor"
 msgstr "不经 Tor"
 
-msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
-msgstr "其他一切都在顶部的输入行：输入您需要的内容，如付款、Tor、中继、主题。直接开始输入，或按 Ctrl F。"
+msgid "Everything else is in the line “Find or do” of the main screen: type what you need, a payment, Tor, relays, theme."
+msgstr "其他一切都在主界面的“查找或执行”输入行：输入您需要的内容，如付款、Tor、中继、主题。"
 
 #. runtime
 msgid "opens the window to check it"
@@ -6677,8 +6677,8 @@ msgid "headers, the ZeroRisk receipt, nodes"
 msgstr "区块头、ZeroRisk 凭证、节点"
 
 #. runtime
-msgid "theme, colour, language, font"
-msgstr "主题、颜色、语言、字体"
+msgid "theme, colour, language"
+msgstr "主题、颜色、语言"
 
 #. runtime
 msgid "screenshots and protection"
@@ -6998,8 +6998,8 @@ msgstr "与联系人的对话经由 Nostr 中继：任何人都可以运行的�
 msgid "People write to you with it. It does not show your wallet address."
 msgstr "别人凭它给你发消息。它不会显示你的钱包地址。"
 
-msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
-msgstr "用 Grin 买卖的公告。可以跳过，以后在设置中开启。"
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in the Network center."
+msgstr "用 Grin 买卖的公告。可以跳过，以后在网络中心开启。"
 
 msgid "Listings on the board are public."
 msgstr "公告板上的公告是公开的。"
@@ -7054,8 +7054,8 @@ msgstr "三种方式"
 msgid "Grin has no addresses"
 msgstr "Grin 没有地址"
 
-msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
-msgstr "区块链里没有账户，只有密封的币：输出。每个输出都隐藏金额，也不显示属于谁。你的钱包保存其输出的密钥，所有密钥都来自 24 个助记词。"
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."
+msgstr "区块链里没有账户，只有密封的币：输出。每个输出都隐藏金额，也不显示属于谁。你的钱包保存其输出的密钥，所有密钥都来自 助记词。"
 
 msgid "A payment is a conversation"
 msgstr "付款是一次对话"
@@ -8215,8 +8215,8 @@ msgstr "此名片的副本使用同一代码。重新打开名片即可创建新
 msgid "Revoke all invitations"
 msgstr "撤销所有邀请"
 
-msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
-msgstr "网桥支持 obfs4、Snowflake、meek 或 WebTunnel。直接下载需要授权。"
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own."
+msgstr "网桥：obfs4、Snowflake、meek 或 WebTunnel。钱包会自动寻找，你也可以添加自己的网桥。"
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "直连时，所选节点或中继能看到您的 IP 地址。"
@@ -8224,11 +8224,11 @@ msgstr "直连时，所选节点或中继能看到您的 IP 地址。"
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "仅尝试选定的 Tor 连接方式，检查 Grin 节点和 Nostr 中继。"
 
-msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
-msgstr "如果 Tor 无法连接，钱包会不经 Tor 请求 WebTunnel 网桥。传送该请求的网络会看到您的 IP。"
+msgid "If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP."
+msgstr "如果 Tor 无法打开，钱包会不经 Tor 获取网桥：通过分发网络向 Tor Project 获取，或使用 GitHub 或 jsDelivr 上的公开列表。它们会看到你的 IP。"
 
-msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
-msgstr "Tor 不可用时允许直接获取 WebTunnel 网桥（暴露 IP）"
+msgid "If Tor does not open, download bridges without it (reveals IP)"
+msgstr "Tor 无法打开时不经 Tor 下载网桥（会暴露 IP）"
 
 msgid "Nostr via Tor"
 msgstr "Nostr 通过 Tor"
@@ -13306,8 +13306,174 @@ msgstr "低于交易所允许的最低提款额。"
 msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
 msgstr "请先抄下恢复词。名片中包含您的地址，在此之前钱包不会收款。"
 
-msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
-msgstr "您的消息密钥尚未创建，而名片中包含它。请先在网络中心开启消息。"
+msgid "Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first."
+msgstr "您的消息密钥尚未创建，而名片中包含它。请先在“我的名片”中点击“创建消息密钥”。"
 
 msgid "GlauxMail is not set up. Check it in the Network center."
 msgstr "GlauxMail 尚未设置。请在网络中心检查。"
+
+#. runtime
+msgid "The wallet cannot write its file"
+msgstr "钱包无法写入自己的文件"
+
+#. runtime
+msgid "The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”."
+msgstr "磁盘已满，或无法写入钱包文件夹。在重新打开之前，钱包不会查看区块链和付款，也无法发送。资金不受影响。请腾出空间，然后点击“重新启动钱包”。"
+
+#. runtime
+msgid "The wallet could not write its file. Free some disk space and open the wallet again."
+msgstr "钱包未能写入自己的文件。请腾出磁盘空间，然后重新打开钱包。"
+
+msgid "This is less than the exchange takes in."
+msgstr "低于交易所接受的最低金额。"
+
+msgid "The exchange's terms are out of date. Nothing was sent: prepare it again."
+msgstr "交易所的条件已过期。未发送任何内容：请重新准备。"
+
+msgid "The exchange is not taking this right now. Nothing was sent; try again later."
+msgstr "交易所目前不接受此操作。未发送任何内容，请稍后再试。"
+
+msgid "The exchange did not become free in time. Nothing was sent; press again."
+msgstr "交易所一直在忙。未发送任何内容，请再按一次。"
+
+msgid "Receiving"
+msgstr "收款"
+
+#. runtime
+msgid "suitable sources: {}"
+msgstr "合适的来源：{}"
+
+#. runtime
+msgid "Downloading headers"
+msgstr "正在下载区块头"
+
+#. runtime
+msgid "Downloading blocks"
+msgstr "正在下载区块"
+
+#. runtime
+msgid "Downloading PIBD segments"
+msgstr "正在下载 PIBD 分段"
+
+#. runtime
+msgid "Downloading transaction kernels"
+msgstr "正在下载交易内核"
+
+#. runtime
+msgid "No active downloads"
+msgstr "没有正在进行的下载"
+
+#. runtime
+msgid "Headers received from another peer."
+msgstr "已从其他节点收到区块头。"
+
+#. runtime
+msgid "Block received from another peer."
+msgstr "已从其他节点收到区块。"
+
+#. runtime
+msgid "PIBD segment received from another peer."
+msgstr "已从其他节点收到 PIBD 分段。"
+
+#. runtime
+msgid "Transaction kernels received from another peer."
+msgstr "已从其他节点收到交易内核。"
+
+#. runtime
+msgid "Response delayed."
+msgstr "响应延迟。"
+
+#. runtime
+msgid "The peer did not respond in time."
+msgstr "节点未及时响应。"
+
+#. runtime
+msgid "Response failed verification."
+msgstr "响应未通过验证。"
+
+#. runtime
+msgid "Waiting for local verification"
+msgstr "等待本地验证"
+
+#. runtime
+msgid "Waiting for more peers"
+msgstr "等待更多节点"
+
+#. runtime
+msgid "Peer reports a newer tip"
+msgstr "节点报告了更新的链顶"
+
+#. runtime
+msgid "Headers differ"
+msgstr "区块头不一致"
+
+#. runtime
+msgid "Too few networks"
+msgstr "来自的网络过少"
+
+#. runtime
+msgid "Headers match"
+msgstr "区块头一致"
+
+#. runtime
+msgid "Result expired"
+msgstr "结果已过期"
+
+#. runtime
+msgid "peers: {}, networks: {}"
+msgstr "节点：{}，网络：{}"
+
+#. runtime
+msgid "explorers confirm this tip"
+msgstr "浏览器确认了此链顶"
+
+#. runtime
+msgid "explorers confirm an earlier block"
+msgstr "浏览器确认了较早的区块"
+
+#. runtime
+msgid "explorers have not confirmed it"
+msgstr "浏览器尚未确认"
+
+#. runtime
+msgid "no answer in time"
+msgstr "未及时响应"
+
+#. runtime
+msgid "the service has none now"
+msgstr "该服务目前没有"
+
+#. runtime
+msgid "the answer could not be read"
+msgstr "无法读取响应"
+
+#. runtime
+msgid "the wallet cannot write its file"
+msgstr "钱包无法写入文件"
+
+#. runtime
+msgid "the service could not be reached"
+msgstr "无法连接该服务"
+
+#. runtime
+msgid "Could not make a link. Try again in a minute."
+msgstr "无法创建链接。请一分钟后重试。"
+
+#. runtime
+msgid "This is your own card."
+msgstr "这是你自己的名片。"
+
+#. runtime
+msgid "The wallet did not answer in time. Look in the address book: the contact may be there already."
+msgstr "钱包未及时响应。请查看通讯录：联系人可能已经添加。"
+
+msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
+msgstr "交易所的另一个账户有未完成的操作。请登录该账户以完成它。"
+
+#. runtime
+msgid "The outputs were not collected and are available again."
+msgstr "输出未归集，现已重新可用。"
+
+#. runtime
+msgid "accepted by itself"
+msgstr "已自动接收"

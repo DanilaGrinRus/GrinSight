@@ -518,8 +518,8 @@ msgstr "Eliminar el monedero para siempre"
 msgid "Delete with the conversation"
 msgstr "Eliminar con la conversación"
 
-msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
-msgstr "La entrega está en “Manual” en la pantalla principal: aquí no se ofrecen los contactos ni Tor."
+msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
+msgstr "La entrega está en “Manual” en Ajustes: aquí no se ofrecen los contactos ni Tor."
 
 #. runtime
 msgid "Delivery over Tor is not set up — send by hand"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "No se le puede pagar."
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "Se vuelve a enviar por sí solo. Revisa la conexión. Abre el pago en Todos los pagos: allí puedes enviarlo de nuevo a la red ahora. Si Tor está cerrado en esta red: prueba los puentes de Tor, permite el envío directo en las opciones de la primera pantalla o desactiva Tor; en ese caso el nodo ve tu dirección."
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, or switch Tor off — the node then sees your address."
+msgstr "Se vuelve a enviar por sí solo. Revisa la conexión. Abre el pago en Todos los pagos: allí puedes enviarlo de nuevo a la red ahora. Si Tor está cerrado en esta red: prueba los puentes de Tor o desactiva Tor; en ese caso el nodo ve tu dirección."
 
 msgid "Keep it reserved"
 msgstr "Mantener la reserva"
@@ -5836,8 +5836,8 @@ msgstr "Pulsa “Recibir” para mostrar tu dirección grin1 y su código QR, o 
 msgid "Where is my address?"
 msgstr "¿Dónde está mi dirección?"
 
-msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "“Mi tarjeta de contacto” contiene tu dirección grin1, tu clave pública de Nostr y sus códigos QR. Dáselos a quien te vaya a pagar: no son secretos."
+msgid "Press Receive: your grin1 address and its QR code are there. Your public Nostr key is in My contact card. Give them to whoever pays you: they are not secret."
+msgstr "Pulsa “Recibir”: allí están tu dirección grin1 y su código QR. Tu clave pública de Nostr está en “Mi tarjeta de contacto”. Dáselas a quien te vaya a pagar: no son secretas."
 
 msgid "How are payments delivered?"
 msgstr "¿Cómo se entregan los pagos?"
@@ -6460,8 +6460,8 @@ msgstr "Se necesitan 12, 18 o 24 palabras separadas por espacios"
 msgid "Do you want to publish your contact?"
 msgstr "¿Quieres publicar tu contacto?"
 
-msgid "You can do it later too: People, Address book, Publish my contact."
-msgstr "También puedes hacerlo más tarde: “Personas”, “Libreta de direcciones”, “Publicar mi contacto”."
+msgid "You can do it later too: People, Address book, More, Publish my contact."
+msgstr "También puedes hacerlo más tarde: “Personas”, “Libreta de direcciones”, “Más”, “Publicar mi contacto”."
 
 msgid "Always send by hand"
 msgstr "Enviar siempre a mano"
@@ -6593,8 +6593,8 @@ msgstr "por Tor"
 msgid "without Tor"
 msgstr "sin Tor"
 
-msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
-msgstr "Todo lo demás está en la línea de arriba: escribe lo que necesitas, un pago, Tor, relés, tema. Empieza a escribir o pulsa Ctrl F."
+msgid "Everything else is in the line “Find or do” of the main screen: type what you need, a payment, Tor, relays, theme."
+msgstr "Todo lo demás está en la línea “Buscar o hacer” de la pantalla principal: escribe lo que necesitas, un pago, Tor, relés, tema."
 
 #. runtime
 msgid "opens the window to check it"
@@ -6677,8 +6677,8 @@ msgid "headers, the ZeroRisk receipt, nodes"
 msgstr "cabeceras, la prueba ZeroRisk, nodos"
 
 #. runtime
-msgid "theme, colour, language, font"
-msgstr "tema, color, idioma, letra"
+msgid "theme, colour, language"
+msgstr "tema, color, idioma"
 
 #. runtime
 msgid "screenshots and protection"
@@ -6998,8 +6998,8 @@ msgstr "Las conversaciones con contactos usan relés de Nostr: servidores que cu
 msgid "People write to you with it. It does not show your wallet address."
 msgstr "Con ella te escriben. No muestra la dirección de tu monedero."
 
-msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
-msgstr "Anuncios para comprar y vender por Grin. Puedes omitirlo y activarlo más tarde en Ajustes."
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in the Network center."
+msgstr "Anuncios para comprar y vender por Grin. Puedes omitirlo y activarlo más tarde en el Centro de conexión."
 
 msgid "Listings on the board are public."
 msgstr "Los anuncios del tablón son públicos."
@@ -7054,8 +7054,8 @@ msgstr "Tres formas"
 msgid "Grin has no addresses"
 msgstr "Grin no tiene direcciones"
 
-msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
-msgstr "La cadena no guarda cuentas, solo monedas selladas: las salidas. Cada una oculta su importe y no dice de quién es. Tu monedero guarda las claves de sus salidas, y todas las claves provienen de las 24 palabras."
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."
+msgstr "La cadena no guarda cuentas, solo monedas selladas: las salidas. Cada una oculta su importe y no dice de quién es. Tu monedero guarda las claves de sus salidas, y todas las claves provienen de las palabras."
 
 msgid "A payment is a conversation"
 msgstr "Un pago es una conversación"
@@ -8215,8 +8215,8 @@ msgstr "Las copias de esta tarjeta usan el mismo código. Vuelve a abrir la tarj
 msgid "Revoke all invitations"
 msgstr "Revocar todas las invitaciones"
 
-msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
-msgstr "Puentes: obfs4, Snowflake, meek o WebTunnel. La descarga directa de puentes necesita permiso."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own."
+msgstr "Puentes: obfs4, Snowflake, meek o WebTunnel. El monedero los encuentra solo; también puedes añadir los tuyos."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "Las conexiones directas revelan tu IP a los nodos o relés seleccionados."
@@ -8224,11 +8224,11 @@ msgstr "Las conexiones directas revelan tu IP a los nodos o relés seleccionados
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "Solo se prueban los métodos de Tor seleccionados. El monedero comprueba un nodo Grin y los relés Nostr."
 
-msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
-msgstr "Si Tor no se abre, el monedero pide puentes WebTunnel sin Tor. La red que transporta la solicitud ve su IP."
+msgid "If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP."
+msgstr "Si Tor no se abre, el monedero toma puentes sin Tor: del Tor Project a través de una red de distribución, o una lista pública de GitHub o jsDelivr. Ellos ven tu IP."
 
-msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
-msgstr "Permitir la descarga directa de WebTunnel si Tor no está disponible (revela la IP)"
+msgid "If Tor does not open, download bridges without it (reveals IP)"
+msgstr "Si Tor no se abre, descargar puentes sin él (se ve la IP)"
 
 msgid "Nostr via Tor"
 msgstr "Nostr por Tor"
@@ -13306,8 +13306,174 @@ msgstr "Es menos de lo que el exchange permite retirar."
 msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
 msgstr "Anote primero sus palabras de recuperación. La tarjeta lleva su dirección, y hasta entonces la billetera no acepta dinero."
 
-msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
-msgstr "Su clave de mensajes aún no está creada, y la tarjeta la lleva. Active primero los mensajes en el centro de red."
+msgid "Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first."
+msgstr "Su clave de mensajes aún no está creada, y la tarjeta la lleva. Pulse primero “Crear una clave de mensajes” en “Mi tarjeta de contacto”."
 
 msgid "GlauxMail is not set up. Check it in the Network center."
-msgstr "GlauxMail no está configurado. Revíselo en el centro de red."
+msgstr "GlauxMail no está configurado. Revíselo en el Centro de conexión."
+
+#. runtime
+msgid "The wallet cannot write its file"
+msgstr "La billetera no puede escribir su archivo"
+
+#. runtime
+msgid "The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”."
+msgstr "El disco está lleno o no se puede escribir en la carpeta de la billetera. Hasta que se vuelva a abrir, no sigue la cadena ni los pagos, y no se puede enviar nada. El dinero no se ve afectado. Libere espacio y pulse «Reiniciar el monedero»."
+
+#. runtime
+msgid "The wallet could not write its file. Free some disk space and open the wallet again."
+msgstr "La billetera no pudo escribir su archivo. Libere espacio en el disco y vuelva a abrirla."
+
+msgid "This is less than the exchange takes in."
+msgstr "Es menos de lo que admite el exchange."
+
+msgid "The exchange's terms are out of date. Nothing was sent: prepare it again."
+msgstr "Las condiciones del exchange han caducado. No se ha enviado nada: prepáralo de nuevo."
+
+msgid "The exchange is not taking this right now. Nothing was sent; try again later."
+msgstr "El exchange no lo admite ahora. No se ha enviado nada; inténtalo más tarde."
+
+msgid "The exchange did not become free in time. Nothing was sent; press again."
+msgstr "El exchange no quedó libre a tiempo. No se ha enviado nada; pulsa de nuevo."
+
+msgid "Receiving"
+msgstr "Recepción"
+
+#. runtime
+msgid "suitable sources: {}"
+msgstr "fuentes adecuadas: {}"
+
+#. runtime
+msgid "Downloading headers"
+msgstr "Descargando cabeceras"
+
+#. runtime
+msgid "Downloading blocks"
+msgstr "Descargando bloques"
+
+#. runtime
+msgid "Downloading PIBD segments"
+msgstr "Descargando segmentos PIBD"
+
+#. runtime
+msgid "Downloading transaction kernels"
+msgstr "Descargando kernels de transacciones"
+
+#. runtime
+msgid "No active downloads"
+msgstr "No hay descargas activas"
+
+#. runtime
+msgid "Headers received from another peer."
+msgstr "Cabeceras recibidas de otro nodo."
+
+#. runtime
+msgid "Block received from another peer."
+msgstr "Bloque recibido de otro nodo."
+
+#. runtime
+msgid "PIBD segment received from another peer."
+msgstr "Segmento PIBD recibido de otro nodo."
+
+#. runtime
+msgid "Transaction kernels received from another peer."
+msgstr "Kernels de transacciones recibidos de otro nodo."
+
+#. runtime
+msgid "Response delayed."
+msgstr "La respuesta se retrasó."
+
+#. runtime
+msgid "The peer did not respond in time."
+msgstr "El nodo no respondió a tiempo."
+
+#. runtime
+msgid "Response failed verification."
+msgstr "La respuesta no superó la verificación."
+
+#. runtime
+msgid "Waiting for local verification"
+msgstr "Esperando la verificación local"
+
+#. runtime
+msgid "Waiting for more peers"
+msgstr "Esperando más nodos"
+
+#. runtime
+msgid "Peer reports a newer tip"
+msgstr "Un nodo informa de una punta más reciente"
+
+#. runtime
+msgid "Headers differ"
+msgstr "Las cabeceras difieren"
+
+#. runtime
+msgid "Too few networks"
+msgstr "Muy pocas redes"
+
+#. runtime
+msgid "Headers match"
+msgstr "Las cabeceras coinciden"
+
+#. runtime
+msgid "Result expired"
+msgstr "Resultado caducado"
+
+#. runtime
+msgid "peers: {}, networks: {}"
+msgstr "nodos: {}, redes: {}"
+
+#. runtime
+msgid "explorers confirm this tip"
+msgstr "los exploradores confirman esta punta"
+
+#. runtime
+msgid "explorers confirm an earlier block"
+msgstr "los exploradores confirman un bloque anterior"
+
+#. runtime
+msgid "explorers have not confirmed it"
+msgstr "sin confirmar por los exploradores"
+
+#. runtime
+msgid "no answer in time"
+msgstr "no hubo respuesta a tiempo"
+
+#. runtime
+msgid "the service has none now"
+msgstr "el servicio no tiene ninguno ahora"
+
+#. runtime
+msgid "the answer could not be read"
+msgstr "no se pudo leer la respuesta"
+
+#. runtime
+msgid "the wallet cannot write its file"
+msgstr "el monedero no puede escribir su archivo"
+
+#. runtime
+msgid "the service could not be reached"
+msgstr "no se pudo contactar con el servicio"
+
+#. runtime
+msgid "Could not make a link. Try again in a minute."
+msgstr "No se pudo crear el enlace. Inténtalo de nuevo en un minuto."
+
+#. runtime
+msgid "This is your own card."
+msgstr "Esta es tu propia tarjeta."
+
+#. runtime
+msgid "The wallet did not answer in time. Look in the address book: the contact may be there already."
+msgstr "El monedero no respondió a tiempo. Mira en la libreta de direcciones: puede que el contacto ya esté ahí."
+
+msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
+msgstr "Otra cuenta del exchange tiene una operación sin terminar. Inicia sesión en esa cuenta para terminarla."
+
+#. runtime
+msgid "The outputs were not collected and are available again."
+msgstr "Las salidas no se han reunido y vuelven a estar disponibles."
+
+#. runtime
+msgid "accepted by itself"
+msgstr "aceptado automáticamente"

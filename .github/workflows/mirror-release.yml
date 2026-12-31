@@ -28,7 +28,9 @@ jobs:
         with:
           ref: GrinSight
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .github/site-build
       - name: Install the uploader
         run: |
           python3 -m venv .venv

@@ -74,8 +74,9 @@ pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
     let mut out: Vec<String> = (0..count).map(|i| cells.get(i).cloned().unwrap_or_default()).collect();
     let words = tokens(text);
     let at = at.min(count.saturating_sub(1));
-    // a whole list (as many words as cells, or a list of 12, 18 or 24) starts at the first cell
-    let from = if words.len() >= count || whole(words.len()) { 0 } else { at };
+    // a whole list (as many words as cells, or a list of 12, 18 or 24) starts at the
+    // first cell, but half of a longer list goes on from where the other half ended
+    let from = if words.len() >= count || (whole(words.len()) && alone(cells, at)) { 0 } else { at };
     if words.is_empty() {
         if let Some(cell) = out.get_mut(at) { cell.clear(); }
     }
@@ -83,6 +84,11 @@ pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
         *cell = word;
     }
     out
+}
+
+/// Whether no other cell holds a word: what is pasted is then the whole list.
+pub(crate) fn alone(cells: &[String], at: usize) -> bool {
+    cells.iter().enumerate().all(|(i, cell)| i == at || cell.trim().is_empty())
 }
 
 /// A wallet is written with 12, 18 or 24 words.
@@ -107,6 +113,10 @@ pub(crate) fn wire(app: &App) {
     words.on_shorter(|text| shorter(&text).into());
     words.on_apart(|text| crate::model(apart(&text).into_iter().map(SharedString::from).collect()));
     words.on_fewer(|text| fewer(&text).into());
+    words.on_alone(|cells, at| {
+        let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
+        usize::try_from(at).is_ok_and(|at| alone(&cells, at))
+    });
     words.on_spread(|cells, at, text| {
         let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
         // a cell below the first: the form is emptied

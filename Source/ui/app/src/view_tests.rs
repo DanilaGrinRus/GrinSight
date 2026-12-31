@@ -71,7 +71,7 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
     app.show()?;
     let checked = Rc::new(Cell::new(0));
     let seen = checked.clone();
-    app.on_open_tor(move || seen.set(seen.get() + 1));
+    app.global::<crate::ui::ConnectionCheck>().on_begin(move || seen.set(seen.get() + 1));
     let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
     let press = |text: &str| -> Result<(), Box<dyn std::error::Error>> {
         crate::package01_tests::button(&app, text)?.invoke_accessible_default_action();
@@ -115,7 +115,10 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
         assert!(has("Copy the address") && has("QR code"));
         let before = checked.get();
         press("Check the connection")?;
-        assert_eq!(checked.get(), before + 1);
+        assert_eq!(checked.get(), before + 1, "the check itself starts, not the window of bridges");
+        assert_eq!(app.get_sheet(), 0);
+        app.set_sheet(4);
+        crate::keys_tests::draw(&window);
         for (way, action) in [("Payment text", "Read payment text"), ("Ask for GRIN", "Make an invoice")] {
             press(way)?;
             crate::package01_tests::button(&app, action)?;

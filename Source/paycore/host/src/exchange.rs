@@ -443,7 +443,7 @@ fn field<'a>(params: &'a Value, name: &str) -> Result<&'a str, HostFail> {
 }
 
 fn close_deadline(movement: Option<&funding::Movement>) -> Option<Instant> {
-    movement.filter(|movement| movement.in_doubt())
+    movement.filter(|movement| movement.closable())
         .and_then(|_| Instant::now().checked_add(CLOSE_WITHDRAWAL_AFTER))
 }
 
@@ -806,7 +806,8 @@ impl Service {
         let placed = if matches!(self.work, Some(Work::Order)) {
             None
         } else if self.saved.pending_order.is_some() && self.signed_in {
-            Some(json!({"state":"unknown"}))
+            // only the account it was sent from can ask about it
+            Some(json!({"state":if self.doubtful_order().is_some() { "unknown" } else { "other_account" }}))
         } else {
             self.placed.clone()
         };
@@ -1132,7 +1133,9 @@ impl Service {
             || self.offer.is_some()
             || self.saved.movement.as_ref().is_some_and(funding::Movement::awaiting)
         {
-            Some("operation")
+            let other = self.deposit.is_none() && self.offer.is_none() && self.saved.movement.as_ref()
+                .is_some_and(|m| m.owner.as_ref().is_some_and(|owner| self.active_owner.as_ref() != Some(owner)));
+            Some(if other { "other_account" } else { "operation" })
         } else if self.asset().is_none() {
             Some("no_snapshot")
         } else {
@@ -1183,7 +1186,7 @@ impl Service {
     /// there is nothing of this account to close.
     fn close_withdrawal_wait(&self) -> Option<u64> {
         self.saved.movement.as_ref().filter(|movement| self.signed_in && !self.work.is_some_and(Work::funding)
-            && movement.in_doubt()
+            && movement.closable()
             && movement.owner.as_ref().is_none_or(|owner| self.active_owner.as_ref() == Some(owner)))?;
         Some(self.close_at?.saturating_duration_since(Instant::now()).as_secs())
     }
@@ -1966,7 +1969,11 @@ impl Service {
                             _ => None,
                         };
                         movement.withdrawal_id = Some(withdrawal_id);
-                        movement.stage = funding::Stage::Submitted;
+                        // One that failed is over: the money stayed at the exchange.
+                        // Kept as closed, it holds nothing back, and is still
+                        // recognised should the exchange send it after all.
+                        movement.stage = if status == "failed" { funding::Stage::Cancelled } else { funding::Stage::Submitted };
+                        if status == "failed" { movement.unsigned_expires = None; }
                         if self.movement(movement).is_err() {
                             self.problem = Some(ErrorCode::OutcomeUnknown);
                         }
@@ -2653,6 +2660,9 @@ mod outcome_tests {
                 let movement = service.saved.movement.clone().checked()?;
                 assert_eq!(movement.awaiting(), !valid, "{word} {fee}");
                 assert_eq!(movement.withdrawal_id, valid.then_some(7), "{word} {fee}");
+                // one that failed is over and lets the transfer file through; one under review can be ended by the owner
+                assert_eq!(movement.stage == funding::Stage::Cancelled, valid && word == "failed", "{word} {fee}");
+                assert!(!valid || word == "failed" || movement.closable());
                 let status = service.status();
                 assert_eq!(status.pointer("/operation/receipt").and_then(Value::as_str), told.filter(|_| valid));
                 if valid {

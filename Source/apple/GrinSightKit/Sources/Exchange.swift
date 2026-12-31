@@ -156,8 +156,6 @@ public struct Exchange: Sendable, Equatable {
     public let markets: [Market]
     public let market: String
     public let asset: String
-    public let snapshotAt: UInt64
-    public let bookAt: UInt64
     public let tradedAt: Date?
     /// `nil`: not read yet, or too old to be shown.
     public let book: Book?
@@ -206,8 +204,6 @@ public struct Exchange: Sendable, Equatable {
         market = read["market"].string ?? ""
         let quote = read["asset"].string ?? ""
         asset = quote
-        snapshotAt = read["snapshot_at"].uint ?? 0
-        bookAt = read["book_at"].uint ?? 0
         tradedAt = read["traded_at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         let levels: (JSONValue) -> [Level] = { side in
             side.array.map { Level(price: $0["price"].string ?? "", qty: $0["qty"].string ?? "", orderPrice: $0["order_price"].string ?? "", orderQty: $0["order_qty"].string ?? "", sum: $0["sum"].string ?? "", share: $0["share"].uint ?? 0) }

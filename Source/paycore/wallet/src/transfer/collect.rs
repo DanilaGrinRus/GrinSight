@@ -115,6 +115,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let mut mail = Vec::new();
         for (contact, list) in self.st.conversations.0.iter() {
             let peer = self.st.contacts.get(contact).ok_or(INVALID)?;
+            let first = messages.len();
             for m in list {
                 let mut state = match (m.out, m.state) {
                     (_, crate::state::ARCHIVED) => MessageState::Archived,
@@ -139,6 +140,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                     text: m.text.clone(),
                     state,
                 });
+            }
+            // What waited in GlauxMail counts as an old message now. A full
+            // conversation gives up its oldest for it, as it does in the wallet.
+            while messages.get(first..).is_some_and(|own: &[Message]| own.iter().filter(|m| m.state != MessageState::Waiting).count() > crate::MAX_MESSAGES_PER_CONTACT) {
+                let Some(oldest) = messages.iter().skip(first).position(|m| m.state != MessageState::Waiting) else { break };
+                messages.remove(first.saturating_add(oldest));
             }
         }
         let nostr = if let Some(identity) = &self.st.identity {

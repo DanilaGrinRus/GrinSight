@@ -10,7 +10,7 @@ use fly_ui_rules::bridges::{rounds, Kind, Memory, Stock};
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const STOCK: &str = "bridges-auto.txt";
 /// WebTunnel lines only, as versions up to 0.6.7 kept them.
@@ -19,7 +19,7 @@ const MEMORY: &str = "bridges-seen.txt";
 const LIMIT: u64 = 256 * 1024;
 /// Bridges asked for longer ago than this are asked for again when there is a
 /// chance. They are still tried until then.
-const FRESH: Duration = Duration::from_secs(3 * 24 * 3600);
+const FRESH: u64 = 3 * 24 * 3600;
 
 /// Where the bridge lines of one attempt come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,44 +47,53 @@ pub(crate) struct Search {
 
 pub(crate) fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0) }
 
-fn text(path: &Path) -> Option<(String, Duration)> {
+fn text(path: &Path) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > LIMIT { return None; }
     let mut text = String::new();
     std::fs::File::open(path).ok()?.take(LIMIT).read_to_string(&mut text).ok()?;
-    // a clock set back makes a file from the future: it is as old as can be
-    Some((text, meta.modified().ok()?.elapsed().unwrap_or(Duration::MAX)))
+    Some(text)
 }
+
+/// The Tor Project writes its meek bridge without the fingerprint, and this Tor
+/// wants one for every bridge. It is one bridge for all, and its own is known.
+fn named(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("meek_lite 192.0.2.20:80 ")?;
+    rest.starts_with("url=").then(|| format!("meek_lite 192.0.2.20:80 {MEEK} {rest}"))
+}
+
+const MEEK: &str = "255EE68D31F265C768A43907EB00449D674F0FD2";
 
 /// Without lines a bridge program would refuse: one of them spoils a whole recipe.
 fn sound(mut stock: Stock) -> Stock {
-    for (kind, lines) in &mut stock.ways { lines.retain(|line| tor::check_own(line, mode(*kind)).is_ok()); }
+    for (kind, lines) in &mut stock.ways {
+        for line in lines.iter_mut() { if let Some(whole) = named(line) { *line = whole; } } lines.retain(|line| tor::check_own(line, mode(*kind)).is_ok()); }
     stock.ways.retain(|(_, lines)| !lines.is_empty());
     stock
 }
 
-/// Whether the service itself was asked lately: the list on the wallet's site
-/// has the public bridges only, and no WebTunnel among them.
-fn whole(stock: &Stock, fresh: bool) -> bool { fresh && !stock.lines(Kind::WebTunnel).is_empty() }
-
-/// The bridges kept in `folder`, and whether they were asked for lately.
+/// The bridges kept in `folder`, and whether the service itself was asked for
+/// them lately. A clock set back makes an answer from the future: it is old.
 pub(crate) fn kept(folder: &Path) -> (Stock, bool) {
     [STOCK, EARLIER].into_iter().find_map(|name| {
-        let (text, age) = text(&folder.join(name))?;
-        let stock = sound(Stock::read(&text));
-        (!stock.ways.is_empty()).then_some((stock, name == STOCK && age <= FRESH))
+        let stock = sound(Stock::read(&text(&folder.join(name))?));
+        let fresh = stock.asked.is_some_and(|time| now().checked_sub(time).is_some_and(|age| age <= FRESH));
+        (!stock.ways.is_empty()).then_some((stock, fresh))
     }).unwrap_or_default()
 }
 
-fn memory(folder: &Path) -> Memory { text(&folder.join(MEMORY)).map(|(text, _)| Memory::read(&text)).unwrap_or_default() }
+fn memory(folder: &Path) -> Memory { text(&folder.join(MEMORY)).map(|text| Memory::read(&text)).unwrap_or_default() }
 
 /// Keeps what the service gave, with the earlier bridges that answered here.
 /// `elsewhere`: it was asked through Tor without a country.
 pub(crate) fn keep(folder: &Path, given: &str, elsewhere: bool, write: impl Fn(&Path, &[u8]) -> io::Result<()>) -> io::Result<Stock> {
     let given = sound(Stock::read(given));
     if given.ways.is_empty() { return Err(io::ErrorKind::InvalidData.into()); }
-    let given = if elsewhere { given.from_elsewhere() } else { given };
-    let stock = given.with_good_of(&kept(folder).0, &memory(folder), now());
+    let earlier = kept(folder).0;
+    let stock = if given.site { earlier.with_public(&given) } else {
+        let given = if elsewhere { given.from_elsewhere() } else { given };
+        Stock { asked: Some(now()), ..given.with_good_of(&earlier, &memory(folder), now()) }
+    };
     write(&folder.join(STOCK), stock.text().as_bytes())?;
     Ok(stock)
 }
@@ -92,7 +101,7 @@ pub(crate) fn keep(folder: &Path, given: &str, elsewhere: bool, write: impl Fn(&
 /// Whether the service should be asked again when Tor is up.
 pub(crate) fn wants_more(folder: &Path) -> bool {
     let (stock, fresh) = kept(folder);
-    !whole(&stock, fresh) || memory(folder).wants_more(&stock, now())
+    !fresh || memory(folder).wants_more(&stock, now())
 }
 
 /// Writes down how the bridges of a recipe did.
@@ -155,7 +164,7 @@ impl Drop for Claim {
 pub(crate) fn found(folder: &Path, file: &Path) -> Option<(Mode, String)> {
     tor::found_recipe(file).or_else(|| {
         let (mode, lines) = tor::load(file);
-        let (text, _) = text(&folder.join(EARLIER))?;
+        let text = text(&folder.join(EARLIER))?;
         let earlier = Stock::read(&text);
         let lines: Vec<String> = tor::bridge_lines(&lines).map(str::to_owned).collect();
         (mode == Mode::WebTunnel && !lines.is_empty() && lines.iter().all(|line| earlier.lines(Kind::WebTunnel).contains(line)))
@@ -219,7 +228,7 @@ impl Search {
             .map(|(mode, recipe)| (mode, Source::Pool(recipe))).collect();
         // the answer brings bridges of every kind, so it is asked for early:
         // at once when nothing is kept, beside the first way otherwise
-        if !self.asked && allowed(Mode::WebTunnel) && (!whole(&self.stock, self.fresh) || self.memory.wants_more(&self.stock, time)) {
+        if !self.asked && allowed(Mode::WebTunnel) && (!self.fresh || self.memory.wants_more(&self.stock, time)) {
             let place = usize::from(!self.stock.ways.is_empty()).min(attempts.len());
             attempts.insert(place, (Mode::WebTunnel, Source::Ask));
         }
@@ -290,10 +299,28 @@ mod tests {
     }
 
     #[test]
+    fn the_public_list_adds_to_the_reserve_and_takes_nothing_from_it() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        const PUBLIC: &str = "obfs4 192.0.2.77:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=y iat-mode=0";
+        let own = keep(folder.path(), &format!("country=ru\nway=webtunnel\n{WEB}\nway=obfs4\n{OBFS4}\n"), false, save)?;
+        // days later: Tor and the service are blocked, and only the site answers
+        let old = Stock { asked: own.asked.map(|time| time.saturating_sub(FRESH + 1)), ..own.clone() };
+        save(&folder.path().join(STOCK), old.text().as_bytes())?;
+        assert!(wants_more(folder.path()));
+        let meek = "meek_lite 192.0.2.20:80 url=https://c.example front=d.example";
+        let stock = keep(folder.path(), &format!("source=site\nway=obfs4\n{PUBLIC}\nway=meek\n{meek}\n"), false, save)?;
+        assert_eq!((stock.lines(Kind::WebTunnel), stock.lines(Kind::Obfs4)), (&[WEB.to_owned()][..], &[OBFS4.to_owned(), PUBLIC.to_owned()][..]), "the private ones first");
+        assert_eq!(stock.country.as_deref(), Some("ru"));
+        assert_eq!(stock.lines(Kind::Meek), [format!("meek_lite 192.0.2.20:80 {MEEK} url=https://c.example front=d.example")], "the bridge of the Tor Project gets its name");
+        assert_eq!((kept(folder.path()).0, wants_more(folder.path())), (stock, true), "the service itself is still to be asked");
+        Ok(())
+    }
+
+    #[test]
     fn a_list_of_public_bridges_alone_does_not_stop_the_asking_and_a_bad_line_spoils_no_pair() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
-        // the list of the wallet's site: one line lacks its fingerprint
-        let stock = keep(folder.path(), &format!("way=obfs4\nobfs4 192.0.2.9:443 cert=x\n{OBFS4}\n"), false, save)?;
+        // the public list: one line lacks its fingerprint
+        let stock = keep(folder.path(), &format!("source=site\nway=obfs4\nobfs4 192.0.2.9:443 cert=x\n{OBFS4}\n"), false, save)?;
         assert_eq!(stock.lines(Kind::Obfs4), [OBFS4]);
         assert!(wants_more(folder.path()));
         let attempts = Search::begin(folder.path()).attempts(|_| true);

@@ -268,6 +268,11 @@ export global Marketplace {
     in-out property <bool> board-worker-busy;
     out property <bool> board-busy: board-requesting || board-worker-busy;
     in-out property <string> board-error;
+    // what stands in place of the feed, or beside it: 0 nothing, 1 the filters, 2 the settings
+    in-out property <int> board-drawer;
+    // a window lies over the board
+    out property <bool> board-dialog: root.compose || root.thread-listing != "" || root.detail-id != "" || root.deals-open || root.glaux-confirm
+        || root.pending-action != "" || root.hidden-open;
     in-out property <string> publish-state;
     in-out property <string> publication-token;
     in-out property <string> feed-state;
@@ -791,7 +796,7 @@ export global Marketplace {
         if code == "board_direct_relays" { return @tr("No relays are configured for direct classifieds."); }
         if code == "board_private_reference" { return @tr("Remove your wallet address and messaging key. Share contact details with a private contact card."); }
         if code == "board_words" { return @tr("Write your recovery words down first. The card carries your address, and until then the wallet takes no money."); }
-        if code == "board_no_key" { return @tr("Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."); }
+        if code == "board_no_key" { return @tr("Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first."); }
         if code == "board_glaux" { return @tr("GlauxMail is not set up. Check it in the Network center."); }
         if code == "board_reply_length" { return @tr("Reply is too long. Shorten the text."); }
         if code == "board_listings_full" { return @tr("The active listings limit has been reached."); }
@@ -808,6 +813,11 @@ export global Marketplace {
         if code == "tor_not_sent" { return @tr("The request was not sent. Nothing was ordered."); }
         if code == "tor_no_terms" { return @tr("The exchange did not say its terms. Nothing was ordered."); }
         if code == "tor_minimum" { return @tr("This is less than the exchange lets out."); }
+        if code == "deposit_minimum" { return @tr("This is less than the exchange takes in."); }
+        if code == "offer_expired" { return @tr("The exchange's terms are out of date. Nothing was sent: prepare it again."); }
+        if code == "funding_unavailable" { return @tr("The exchange is not taking this right now. Nothing was sent; try again later."); }
+        if code == "other_account" { return @tr("Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."); }
+        if code == "not_asked" { return @tr("The exchange did not become free in time. Nothing was sent; press again."); }
         if code == "tor_same" { return @tr("The same withdrawal is already on its way."); }
         if code == "tor_many" { return @tr("Four withdrawals are already on their way. Wait for one to end."); }
         if code == "rejected" { return @tr("The exchange refused the request."); }
@@ -1598,7 +1608,7 @@ export component BoardPanel inherits Card {
     private property <int> active-tab: Marketplace.tab * 2 + (Marketplace.people ? 1 : 0);
     changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; root.drawer = 0; Marketplace.board-error = ""; }
     // 0 the listings, 1 the filters, 2 the settings of the board
-    private property <int> drawer;
+    private property <int> drawer <=> Marketplace.board-drawer;
     private property <bool> feeding: Marketplace.tab == 1;
     private property <bool> filtered: root.place != "" || (!Marketplace.people && (root.sort != 0 || Marketplace.category != "" || Marketplace.way != ""));
     // on a phone the drawer takes the place of the list
@@ -1674,7 +1684,7 @@ export component BoardPanel inherits Card {
                         padding: 20px;
                         spacing: 10px;
                         MarketHeading { text: @tr("Classifieds"); font-size: 20px; }
-                        MarketText { text: @tr("Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."); color: Theme.muted; }
+                        MarketText { text: @tr("Listings to buy and sell for Grin. You can skip this and turn it on later in the Network center."); color: Theme.muted; }
                         MarketText { text: "• " + @tr("We don't check listings or people."); }
                         MarketText { text: "• " + @tr("The board holds no money and takes no part in the deal."); }
                         MarketText { text: "• " + @tr("Listings on the board are public."); }
@@ -2404,13 +2414,14 @@ component DealPanel inherits VerticalLayout {
 
 export component BoardThread inherits Sheet {
     private property <bool> sharing;
+    private property <string> new-name;
     title: Marketplace.thread-title;
     private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != "" && !Marketplace.thread-gone
         && Marketplace.reply-fits(Marketplace.thread-draft);
     card-width: 640px;
     in property <bool> reading;
     close => { Marketplace.close-thread(); }
-    if Marketplace.thread-id != "" && !Marketplace.thread-gone: Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone && Settings.card-name != "": Text { text: @tr("Name on the card") + " · " + Settings.card-name; color: Theme.muted; wrap: word-wrap; }
     // Agreeing on a deal stands at the top; what tells the person about you waits beside it
     if Marketplace.thread-id != "" && !Marketplace.thread-gone: HorizontalLayout {
         spacing: 6px;
@@ -2428,14 +2439,18 @@ export component BoardThread inherits Sheet {
             clicked => { root.sharing = !root.sharing; }
         }
     }
+    // a card without a name cannot be sent: it is asked for here, once
+    if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing && Settings.card-name == "": Field {
+        label: @tr("Name on the card"); text <=> root.new-name;
+    }
     if Marketplace.thread-id != "" && !Marketplace.thread-gone && root.sharing: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         Btn {
             text: @tr("Send my card");
             size: S;
-            enabled: !Marketplace.board-busy && Settings.card-name != "";
-            clicked => { Marketplace.send-private("contact_card", Settings.card-name); }
+            enabled: !Marketplace.board-busy && (Settings.card-name != "" || root.new-name != "");
+            clicked => { Marketplace.send-private("contact_card", Settings.card-name != "" ? Settings.card-name : root.new-name); }
         }
         if Marketplace.glaux-available: Btn {
             text: @tr("Offer GlauxMail");
@@ -2730,7 +2745,7 @@ export component PeopleOffer inherits Sheet {
         text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply.");
     }
     MarketText {
-        text: @tr("You can do it later too: People, Address book, Publish my contact.");
+        text: @tr("You can do it later too: People, Address book, More, Publish my contact.");
         color: Theme.muted;
         font-size: 13px;
     }

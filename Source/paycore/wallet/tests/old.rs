@@ -1816,6 +1816,7 @@ fn recent_payments_without_a_trace_stay_confirmed_over_a_new_starting_point() ->
         if !known {
             // the last few blocks may have been replaced since: its kernel is asked for, as before
             assert_eq!(b.send_status(&next.op), Some(SendStatus::Contested));
+            assert!(b.spent_elsewhere().is_empty(), "its own payment is not another copy of the words");
             continue;
         }
         assert_eq!((b.send_kernel_height(&next.op), b.incoming_kernel_height(&id)), (sent, came), "said as before");
@@ -1870,6 +1871,49 @@ fn a_recent_unspent_receipt_keeps_its_block_over_a_new_starting_point() -> TestR
     assert_eq!(b.incoming_row(&id, ChainState::AtTip, 10), Some(Row::S8));
     assert_eq!(deep(&lines(&b)), deep(&found));
     assert_eq!(held(&b), world.holds(2)?);
+    Ok(())
+}
+
+/// The same when the record is not tied to the money: the wait was given up and
+/// the payment came late, or it was answered before one new starting point and
+/// paid before the next. The history has it, as received, whatever is done next.
+#[test]
+fn a_payment_whose_record_is_not_bound_stays_in_the_history_over_a_new_starting_point() -> TestResult {
+    for given_up in [true, false] {
+        let (mut world, _) = followed()?;
+        let (sim, sim_b) = (Sim::new(), Sim::new());
+        let mut a = create(&sim, 1)?;
+        let mut b = create(&sim_b, 2)?;
+        for c in [&mut a, &mut b] {
+            c.chain_reanchor(0, [0; 32]).checked()?;
+            world.feed(c)?;
+        }
+        let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+        let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+        let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+        let fin = a.send_finalize(&p.op, &s2).checked()?;
+        if given_up { b.draft_abandon(&id).checked()?; } else {
+            world.empty(1)?;
+            let tip = world.height;
+            b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+            world.search(&mut b, tip)?;
+        }
+        world.mine_tx(&fin.tx)?;
+        world.empty(12)?;
+        world.feed(&mut b)?;
+        assert!(b.incoming_kernel_height(&id).is_some());
+        assert!(b.incoming_late_settled(&id, 10), "received, though the record is not bound");
+        let told = |c: &C| c.incoming_kernel_height(&id).or(c.incoming_found_by(&id));
+        let came = told(&b);
+        world.empty(5)?;
+        let tip = world.height;
+        b.chain_reanchor(tip, world.hash(tip)?).checked()?;
+        assert_eq!(told(&b), came, "given up: {given_up}, while the search runs");
+        world.search(&mut b, tip)?;
+        assert_eq!(told(&b), came, "given up: {given_up}");
+        assert!(b.incoming_settled_by(&id, tip, 10));
+        assert_eq!(held(&b), world.holds(2)?);
+    }
     Ok(())
 }
 

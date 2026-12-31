@@ -187,6 +187,36 @@ internal static class PortableLauncher
         }
     }
 
+    // Every version unpacks into a folder of its own, named by its digest.
+    // The ones of other versions are only copies of what their launcher holds.
+    private static void ForgetOtherVersions(string runtime)
+    {
+        try
+        {
+            string cache = Path.GetDirectoryName(runtime);
+            foreach (string found in Directory.GetDirectories(cache))
+            {
+                string name = Path.GetFileName(found);
+                if (String.Equals(found, runtime, StringComparison.OrdinalIgnoreCase)
+                    || !System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[0-9a-f]{64}(\.old)?\z")) continue;
+                try
+                {
+                    RejectLink(found);
+                    string old = name.EndsWith(".old", StringComparison.Ordinal) ? found : found + ".old";
+                    // Windows does not open the file of a running program for writing.
+                    foreach (string part in Directory.GetFiles(found, "*", SearchOption.AllDirectories))
+                        using (new FileStream(part, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                    if (old != found) Directory.Move(found, old);
+                    Directory.Delete(old, true);
+                }
+                catch (IOException) { } // in use, or tried again at the next start
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     // Windows argv escaping, including trailing backslashes inside quotes.
     private static string Quote(string value)
     {
@@ -224,27 +254,8 @@ internal static class PortableLauncher
     [STAThread]
     private static int Main(string[] args)
     {
-        bool restarting = args.Length >= 2 && args[0] == "--resume-update-after";
-        bool predecessorFinished = false;
         try
         {
-            if (restarting)
-            {
-                int predecessor;
-                if (!Int32.TryParse(args[1], out predecessor) || predecessor <= 0)
-                    throw new IOException("The previous GrinSight process was not identified.");
-                try
-                {
-                    using (var process = Process.GetProcessById(predecessor))
-                        if (!process.WaitForExit(30000))
-                            throw new IOException("The previous GrinSight process did not exit.");
-                }
-                catch (ArgumentException) { } // the old process has already exited
-                var forwarded = new string[args.Length - 2];
-                Array.Copy(args, 2, forwarded, 0, forwarded.Length);
-                args = forwarded;
-                predecessorFinished = true;
-            }
             bool bundledOnion;
             string runtime;
             try
@@ -292,19 +303,18 @@ internal static class PortableLauncher
                     return process.ExitCode;
                 }
             }
-            // Only the live updater handoff requests a startup check.
-            // Local receipts and .old files do not authenticate another launcher.
             string uiArgs = String.Join(" ", Array.ConvertAll(WindowArgs(args, runtime, bundledOnion), Quote));
             var start = new ProcessStartInfo(Path.Combine(runtime, "GrinSight.exe"),
-                predecessorFinished ? "--update-start " + uiArgs : uiArgs);
+                uiArgs);
             start.UseShellExecute = false;
-            start.WorkingDirectory = restarting || args.Length == 0 ? runtime : Environment.CurrentDirectory;
+            start.WorkingDirectory = args.Length == 0 ? runtime : Environment.CurrentDirectory;
             start.EnvironmentVariables["GRINSIGHT_PORTABLE_EXE"] = Self.Location;
             using (var launcher = Process.GetCurrentProcess())
                 start.EnvironmentVariables["GRINSIGHT_PORTABLE_PID"] =
                     launcher.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             using (var window = Process.Start(start))
             {
+                ForgetOtherVersions(runtime);
                 window.WaitForExit();
                 return window.ExitCode;
             }
@@ -312,7 +322,7 @@ internal static class PortableLauncher
         catch (Exception error)
         {
             string message = "GrinSight could not prepare or start the portable application. " + error.Message;
-            if (restarting || args.Length == 0)
+            if (args.Length == 0)
                 MessageBox.Show(message, "GrinSight", MessageBoxButtons.OK, MessageBoxIcon.Error);
             else Console.Error.WriteLine(message);
             return 1;

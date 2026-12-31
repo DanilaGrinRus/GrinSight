@@ -337,15 +337,17 @@ impl Service {
             .map(|got| got.amount.as_str()).collect();
         for coin in result.get_mut("found").and_then(Value::as_array_mut).into_iter().flatten().rev() {
             if coin.get("automatic").and_then(Value::as_bool) != Some(true) { continue; }
-            let linked = coin.get("commit").and_then(Value::as_str)
-                .is_some_and(|commit| self.outputs.iter().any(|out| out.commit == commit));
-            let noted = if linked { None } else {
+            // the very output of a reply names its contact; a sum alone names nobody
+            let from = coin.get("commit").and_then(Value::as_str)
+                .and_then(|commit| self.outputs.iter().find(|out| out.commit == commit)).map(|out| out.note.from.clone());
+            let noted = if from.is_some() { None } else {
                 coin.get("amount").and_then(Value::as_str).and_then(|sum| unlinked.iter().position(|noted| *noted == sum))
             };
             if let Some(at) = noted { unlinked.swap_remove(at); }
-            let of_contact = linked || noted.is_some();
+            let of_contact = from.is_some() || noted.is_some();
             if let (true, Some(fields)) = (of_contact, coin.as_object_mut()) {
                 fields.insert("automatic".into(), false.into());
+                if let Some(from) = from { fields.insert("from".into(), from.into()); }
             }
         }
         Some(data.to_string())
@@ -464,6 +466,7 @@ mod tests {
         let told: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
         assert_eq!(told.pointer("/result/found/0/automatic"), Some(&json!(false)));
         assert_eq!(told.pointer("/result/found/1/automatic"), Some(&json!(true)));
+        assert_eq!((told.pointer("/result/found/0/from"), told.pointer("/result/found/1/from")), (Some(&json!("aa".repeat(32))), None));
         // a note made before outputs were kept: one payment of its sum, the oldest
         service.outputs.clear();
         let coin = |n: &str, height: u64| json!({"commit": n.repeat(33), "amount": "250", "height": height, "by_search": false, "coinbase": false, "automatic": true});
@@ -471,6 +474,7 @@ mod tests {
         let told: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
         assert_eq!(told.pointer("/result/found/0/automatic"), Some(&json!(true)));
         assert_eq!(told.pointer("/result/found/1/automatic"), Some(&json!(false)));
+        assert_eq!(told.pointer("/result/found/1/from"), None, "a sum is no proof of who it came from");
         Ok(())
     }
 

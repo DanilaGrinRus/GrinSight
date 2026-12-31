@@ -1,7 +1,7 @@
 # Authenticode signing of the Windows programs. Off unless GRINSIGHT_SIGN_THUMBPRINT holds the
 # SHA-1 thumbprint of a code signing certificate in the current user's store (for a certificate
 # in the Certum cloud, SimplySign Desktop has to be signed in). No key or password is read here.
-# This is separate from the signature over SHA256SUMS.txt that in-app updating verifies.
+# This is separate from the signature over SHA256SUMS.txt that the wallet verifies.
 # GRINSIGHT_SIGN_TEST=1 accepts a certificate Windows does not trust: for trial runs only.
 
 function Get-GrinSightSigner {

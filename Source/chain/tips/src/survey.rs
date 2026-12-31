@@ -17,8 +17,8 @@ use crate::verdict::classify;
 use std::time::{Duration, Instant};
 
 /// How long after the deadline answers are usually still listened for.
-/// They are not counted; they tell that the deadline was too short, and a
-/// claim of more among them is not lost.
+/// They are not counted, a claim of more work among them neither; they tell
+/// that the deadline was too short.
 pub const GRACE: Duration = Duration::from_secs(15);
 
 /// A generation being asked.

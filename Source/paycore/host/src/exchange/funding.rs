@@ -106,6 +106,12 @@ impl Movement {
             && self.wallet_id.is_some() && self.unsigned_expires.is_none()
     }
 
+    /// The owner may end the wait after a look at the exchange: no receipt came,
+    /// or one came and no payment follows it.
+    pub fn closable(&self) -> bool {
+        self.in_doubt() || self.kind == Kind::Withdrawal && self.stage == Stage::Submitted && self.wallet_id.is_some()
+    }
+
     /// Every other cancelled withdrawal with a wallet id keeps the end of its
     /// unsigned offer, so no stored field of its own is needed for this one.
     pub fn closed_by_owner(&self) -> bool {

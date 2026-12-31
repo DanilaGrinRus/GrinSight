@@ -492,12 +492,14 @@ pub(super) struct Service {
 /// not withdrawn, sent once already, not waiting for a publication.
 // The encrypted snapshot can also contain a card from a test board.
 // Require its signed event on the current board before automatic renewal.
-fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
-    own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
-        && !entry.archived && !entry.publication_pending && entry.pending_change.is_none() && !entry.view.event_id.is_empty()
+// A renewal that was cut short, or that no relay answered, is due again.
+fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64, confirmed: impl Fn(&str) -> bool) -> Option<String> {
+    let again = |entry: &Own| entry.pending_change == Some(Edit::Extend);
+    own.iter().find(|(id, entry)| confirmed(id) && entry.draft.category == fly_paycore_board_pipe::Category::People
+        && !entry.archived && (again(entry) || !entry.publication_pending && entry.pending_change.is_none()) && !entry.view.event_id.is_empty()
         && entry.view.expires_at > time && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD
         && feed.iter().any(|item| !item.others && item.id == entry.view.id
-            && item.author == entry.view.author && item.event_id == entry.view.event_id
+            && item.author == entry.view.author && (again(entry) || item.event_id == entry.view.event_id)
             && item.category == Some(fly_paycore_board_pipe::Category::People) && !item.sold))
         .map(|(id, _)| id.clone())
 }
@@ -2019,6 +2021,23 @@ impl Service {
         None
     }
 
+    /// A relay gives the very event that no relay had acknowledged: it is
+    /// published after all, and nothing waits for it any more.
+    fn seen_on_board(&mut self) {
+        let there = |entry: &Own| (entry.publication_pending || entry.pending_change == Some(Edit::Extend))
+            && matches!(entry.pending_change, None | Some(Edit::Extend)) && !entry.archived && !entry.view.event_id.is_empty()
+            && self.feed[0].iter().any(|item| !item.others && item.id == entry.view.id && item.author == entry.view.author
+                && item.event_id == entry.view.event_id);
+        let seen: Vec<String> = self.saved.own.iter().filter(|(id, entry)| there(entry) && self.feeds.confirmed(id) && entry.publication_pending)
+            .map(|(id, _)| id.clone()).collect();
+        if seen.is_empty() { return; }
+        let mut saved = self.saved.clone();
+        for id in &seen {
+            if let Some(entry) = saved.own.get_mut(id) { entry.publication_pending = false; entry.pending_change = None; }
+        }
+        let _ = self.store(saved);
+    }
+
     /// The owner's published contact lives 30 days like a listing;
     /// the wallet renews it before then, through Tor only: going direct
     /// needs the owner's word each time.
@@ -2026,6 +2045,7 @@ impl Service {
         // An existing local card may have been published on the test board.
         // In public previews only an explicit owner action can publish it.
         if cfg!(feature = "preview-public-board") { return; }
+        self.seen_on_board();
         let time = Instant::now();
         if !self.enabled() || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
@@ -2033,7 +2053,7 @@ impl Service {
             return;
         }
         // The feed of the last time does not show that the card is on the board now.
-        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now()).filter(|id| self.feeds.confirmed(id)) else { return };
+        let Some(id) = renewal_due(&self.saved.own, &self.feed[0], now(), |id| self.feeds.confirmed(id)) else { return };
         self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
         let _ = self.queue_edit("extend", id, false);
     }

@@ -197,8 +197,10 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     // money that came with no record of a payment has its line too (K194)
     for row in &view.found {
         let (label, tone) = found_words(row, view.history_tip, view.k_conf, history_catching_up);
+        // one a contact sent and the wallet took by itself
+        let sender: SharedString = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into();
         add(op_time(Some(row.height), None, false), OpRef::None, true, OpLine {
-            who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone,
+            who: if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() }, contact: sender, sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone,
             block: if row.by_search { "—".into() } else { crate::sync::spaced(row.height).into() },
             seen_by: if row.by_search { crate::sync::spaced(row.height).into() } else { SharedString::new() },
             incoming: true,

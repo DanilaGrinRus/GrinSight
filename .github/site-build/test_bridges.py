@@ -18,7 +18,8 @@ class Tidy(unittest.TestCase):
             "webtunnel": [f"webtunnel 192.0.2.4:443 {PRINT} url=https://e.example"],
         }
         found = bridges.settings(given, lambda front: True)
-        self.assertEqual([one["bridges"]["type"] for one in found], ["obfs4"])
+        self.assertEqual([one["bridges"]["type"] for one in found], ["obfs4", "meek"])
+        self.assertEqual(found[1]["bridges"]["bridge_strings"], ["meek_lite 192.0.2.20:80 255EE68D31F265C768A43907EB00449D674F0FD2 url=https://c.example front=d.example"])
         self.assertEqual(len(found[0]["bridges"]["bridge_strings"]), 1)
 
 

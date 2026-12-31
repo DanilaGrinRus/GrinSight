@@ -44,7 +44,6 @@ extension Place {
         ])
     }
 
-    /// The wallet closes or its route changes: a question under way is dropped.
     /// The package of a release: downloaded and checked only when the owner
     /// asks. The owner installs it.
     public enum Download: Sendable, Equatable {

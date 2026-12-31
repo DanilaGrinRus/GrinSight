@@ -1773,7 +1773,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         app.set_storage_shared(true);
         app.set_short_password(true);
         assert!(app.global::<Settings>().get_requisites_collapsed());
-        app.set_verified("Можно пользоваться. Публичные ноды подтвердили вершину. От входа до вершины: 9 с.".into());
+        app.set_verified("Можно пользоваться. Публичные узлы подтвердили вершину. От входа до вершины: 9 с.".into());
         app.set_verified_good(true);
         app.set_sync_stages(crate::model(["Заголовки блоков", "Состояние сети", "Блоки", "Вершина", "Кошелёк"].into_iter().map(|label| crate::ui::SyncRow {
             label: label.into(), value: "проверено до 4 126 668".into(), tone: 1,
@@ -2004,7 +2004,7 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
             ("Заголовки блоков", "проверены до 4 126 725"),
             ("Состояние сети", "собрано и проверено"),
             ("Блоки", "до вершины, 4 126 725"),
-            ("Вершина", "ждём подтверждения вершины публичными нодами"),
+            ("Вершина", "ждём подтверждения вершины публичными узлами"),
             ("Кошелёк", "на вершине, блок 4 126 725"),
             ("Поиск давних денег", "часть 1 696 из 4 597 · найдено 0"),
         ].into_iter().map(|(label, value)| crate::ui::SyncRow {
@@ -2346,14 +2346,14 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         tools.set_route("Tor".into());
         tools.set_phase("Dandelion++  ·  Stem 1  →  Fluff 0".into());
         tools.set_summary(".onion  1/2".into());
-        let work = |ru| {
+        let work = || {
             let (task, last) = sync::peer_work(&serde_json::json!({
                 "work":"pibd","eligible":3,"recovery":"pibd","reason":"stalled"
-            }), ru);
+            }));
             tools.set_work(task.into());
             tools.set_recovery(last.into());
         };
-        work(false);
+        work();
         let revealed = Rc::new(Cell::new(None));
         let first = revealed.clone();
         app.on_peer_refresh(move |_, reveal| first.set(Some(reveal)));
@@ -2405,7 +2405,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             if tab == 3 {
                 assert_eq!(revealed.get(), Some(false));
                 assert!(button(&app, ".onion  1/2").is_err());
-                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · 3 eligible sources").next().is_some());
+                assert!(ElementHandle::find_by_accessible_label(&app, "Downloading PIBD segments · suitable sources: 3").next().is_some());
                 assert!(ElementHandle::find_by_accessible_label(&app, "Response delayed. PIBD segment received from another peer.").next().is_some());
                 button(&app, "Show addresses")?.invoke_accessible_default_action();
                 screen.paint(width);
@@ -2438,7 +2438,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             }
             if let Some(dir) = std::env::var_os("GRIN_CENTER_IMAGES") {
                 crate::set_language(&app, "ru");
-                work(true);
+                work();
                 screen.paint(width);
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("center-{width}-{tab}.bmp")))?;
                 if tab == 0 {
@@ -2453,7 +2453,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                     theme.set_tint(previous);
                 }
                 crate::set_language(&app, "en");
-                work(false);
+                work();
                 screen.paint(width);
             }
             if tab == 3 {

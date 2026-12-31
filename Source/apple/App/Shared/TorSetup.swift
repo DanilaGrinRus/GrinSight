@@ -362,8 +362,8 @@ struct BridgeDownload: View {
 
     var body: some View {
         let tor = session.tor
-        Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
-        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
+        Toggle(L("If Tor does not open, download bridges without it (reveals IP)"), isOn: Binding(get: { tor.options.download }, set: { tor.remember(download: $0) }))
+        if tor.asksForBridges { Hint(L("If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP.")) }
     }
 }
 
@@ -510,7 +510,7 @@ struct SetupCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.")) }
+        if !open, tor.asksForBridges { Hint(L("If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP.")) }
         if open {
             TorCheckView()
             if tor.options.ways.contains(.webtunnel) { BridgeDownload() }

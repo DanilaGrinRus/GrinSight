@@ -368,6 +368,8 @@ export global Pasted {
     in-out property <string> address;
     in-out property <string> payment;
     in-out property <string> invite;
+    // «Receive» opens at the page for a payment text
+    in-out property <bool> text-wanted;
     // what a text is by its shape: 0 nothing known, 1 a wallet address, 2 a payment text
     pure callback kind(string) -> int;
 }
@@ -474,6 +476,8 @@ export global Words {
     pure callback joined([string]) -> string;
     // The cells for 12, 18 or 24 words, keeping what was typed
     pure callback resized([string], int) -> [string];
+    // Whether no other cell holds a word
+    pure callback alone([string], int) -> bool;
     // How many words a pasted text has
     pure callback listed(string) -> int;
 }

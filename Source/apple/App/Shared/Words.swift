@@ -147,6 +147,20 @@ enum Say {
         }
     }
 
+    /// What stands in the way of a transfer file, on a line of its own.
+    private static func pending(_ reason: String) -> String {
+        let part = reason.split(separator: ":", maxSplits: 1).map(String.init)
+        switch part.first ?? "" {
+        case "payment", "automatic": return "\n" + L("Payment")
+        case "mail", "glaux": return "\nGlauxMail"
+        case "board": return "\n" + L("Board")
+        case "order": return "\n" + L("Order in progress")
+        case "exchange": return "\n" + (part.last == "order" ? L("Order in progress") : L("Exchange"))
+        case "wallet": return "\n" + L("Wallet")
+        default: return ""
+        }
+    }
+
     private static func refused(_ name: String, _ reason: String) -> String {
         switch name {
         case "wrong_password": return L("Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged.")
@@ -202,7 +216,7 @@ enum Say {
         case "transfer_invalid": return L("The wallet could not verify all profile data. No file was saved.")
         case "transfer_exchange_unreadable": return L("The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it.")
         case "transfer_limit": return L("The profile exceeds the 64 MiB limit. No file was saved.")
-        case "transfer_pending": return L("Resolve the pending operation before saving the profile.")
+        case "transfer_pending": return L("Resolve the pending operation before saving the profile.") + pending(reason)
         case "till_full": return L("The point of sale holds 5,000 orders and takes no more.")
         case "till_wallet_silent", "deal_wallet_silent": return L("The wallet did not answer. Try again.")
         case "deal_unavailable": return L("The deals could not be read. The wallet and the board work.")
@@ -215,8 +229,9 @@ enum Say {
         case "board_direct_relays": return L("No relays are configured for direct classifieds.")
         case "board_private_reference": return L("Remove your wallet address and messaging key. Share contact details with a private contact card.")
         case "words_first": return L("Write the words down first: until then the wallet takes no money.")
-        case "board_no_key": return L("Your message key is not made yet, and the card carries it. Turn on messages in the Network center first.")
-        case "board_glaux_settings", "board_glaux_consent": return L("GlauxMail is not set up. Check it in the Network center.")
+        case "storage": return L("The wallet could not write its file. Free some disk space and open the wallet again.")
+        case "board_no_key": return L("Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first.")
+        case "board_glaux_settings", "board_glaux_consent": return L("GlauxMail is not set up. Check it in Connection.")
         case "board_reply_length": return L("Reply is too long. Shorten the text.")
         case "board_listings_full": return L("The active listings limit has been reached.")
         case "board_favorites_full": return L("The saved listings limit has been reached.")

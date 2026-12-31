@@ -134,6 +134,8 @@ fn add(app: &App, name: SharedString, invitation: SharedString, share: bool) {
         let queued = match &result {
             Ok(v) if v["added"].as_bool() == Some(true) => v["queued"].as_bool() == Some(true),
             Ok(v) if ask_name(app, v) => return,
+            Err(CallError::Timeout | CallError::Gone) => return sheet_error(app, tr("The wallet did not answer in time. Look in the address book: the contact may be there already.", "Кошелёк не ответил вовремя. Посмотрите в адресной книге: контакт мог уже добавиться.")),
+            Err(CallError::Rpc { message, .. }) if message.contains("this is your own card") => return sheet_error(app, tr("This is your own card.", "Это ваша собственная визитка.")),
             _ => return sheet_error(app, tr("The contact was not added. Check the card and try again.", "Контакт не добавлен. Проверьте визитку и повторите.")),
         };
         with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; });

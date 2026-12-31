@@ -544,6 +544,12 @@ impl<D: Dir, G: Guard> Store<D, G> {
         self.header.generation
     }
 
+    /// Whether a write failed part-way: nothing more is written until the store
+    /// is opened again.
+    pub fn stopped(&self) -> bool {
+        self.poisoned
+    }
+
     /// Whether only a recovery frame is accepted.
     pub fn recovery_required(&self) -> bool {
         self.recovery

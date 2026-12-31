@@ -1913,7 +1913,7 @@ export component TorSheet inherits Sheet {
             }
         }
         WalletCheckBox {
-            text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
+            text: @tr("If Tor does not open, download bridges without it (reveals IP)");
             enabled: !ConnectionCheck.busy;
             checked <=> ConnectionCheck.allow-bridge-download;
             toggled => { Settings.save(); }

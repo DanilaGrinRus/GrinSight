@@ -1567,6 +1567,7 @@ fn collecting_without_a_receive_slot_cancels_only_the_unsigned_self_payment() ->
     let signatures = a.b.core().signatures_made();
     let err = rpc(&mut a, "paycore.outputs.collect", json!({"quote": quote}))?.checked_error()?;
     assert_eq!(kind(&err)?, "collect_cancelled");
+    assert!(err.to_string().contains("too many open drafts"), "the reason is told: {err}");
     assert_eq!(a.b.core().signatures_made(), signatures);
     assert_eq!(rpc(&mut a, "paycore.balance", json!({}))?.checked()?.get("reserved"), Some(&json!("0")));
     assert!(a.posted.borrow().is_empty());

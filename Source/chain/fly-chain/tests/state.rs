@@ -348,7 +348,7 @@ fn state_waits_for_coinbase_maturity_context_with_a_fresh_point() -> TestResult 
     assert_eq!(node.served.asked.load(Ordering::Relaxed), asked);
 
     // Once the nodes serve a compatible archive, the same profile catches
-    // up normally and keeps the prior archive in its own directory.
+    // up normally. The prior archive can serve nothing any more and is gone.
     {
         let mut source = source.write().checked()?;
         source.grow(10);
@@ -359,12 +359,8 @@ fn state_waits_for_coinbase_maturity_context_with_a_fresh_point() -> TestResult 
     assert_eq!(recovered.code, 0, "{}", recovered.out);
     assert_eq!(recovered.field("applied:", "base")?, "30");
     assert_eq!(recovered.field("applied:", "height")?, "50");
-    let retired: Vec<_> = std::fs::read_dir(&newest.0).checked()?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("retired-maturity-state-"))
-        .collect();
-    assert_eq!(retired.len(), 1);
-    assert_eq!(std::fs::read(retired.first().checked()?.path().join(FILE_NAME)).checked()?, complete);
+    assert!(std::fs::read_dir(&newest.0).checked()?.filter_map(Result::ok)
+        .all(|entry| !entry.file_name().to_string_lossy().starts_with("retired-maturity-state-")));
     Ok(())
 }
 

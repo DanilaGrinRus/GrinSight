@@ -212,6 +212,9 @@ impl PipeChain {
     }
 }
 
+/// Requests about the starting point that check and write nothing large.
+const SHORT_CONTROL: [&str; 7] = ["status", "peers", "gszkr", "tx_observation", "remove_waypoint", "ack_retired_points", "retry_genesis_transfer"];
+
 impl ChainFeed for PipeChain {
     fn status(&mut self) -> Option<Status> {
         match self.ask(wire::STATUS, &[]) {
@@ -312,9 +315,11 @@ impl ChainFeed for PipeChain {
         if request.is_empty() || request.len() > fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL {
             return Err("invalid checkpoint request size".into());
         }
-        // A transfer checks the complete 420-sample proof and persists a file.
-        // Normal status and block requests retain their short response budget.
-        let timeout = self.timeout.max(Duration::from_secs(300));
+        // Saving or taking a starting point checks the complete 420-sample proof
+        // and writes a file. The others are answered as fast as any question: the
+        // wallet stands still meanwhile, and so does its lock.
+        let timeout = if SHORT_CONTROL.iter().any(|action| request.contains(&format!("\"action\":\"{action}\""))) { self.timeout }
+            else { self.timeout.max(Duration::from_secs(300)) };
         let answer = self.link.exchange(wire::CHECKPOINT, request.as_bytes(), timeout);
         self.decode_checkpoint(answer)
     }

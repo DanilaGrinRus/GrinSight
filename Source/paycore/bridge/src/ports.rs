@@ -1,5 +1,5 @@
 //! Ports: what the payment core needs from the outside world. The host
-//! (today the Rust service behind the Flutter app) implements them; the core
+//! process (`fly-paycore-host`) implements them; the core
 //! and the bridge never reach for the network, the clock or the screen
 //! themselves.
 use fly_paycore_wallet::{Broadcast, ChainState};

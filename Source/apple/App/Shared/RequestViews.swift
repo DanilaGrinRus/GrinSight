@@ -49,7 +49,6 @@ struct RequestsRow: View {
     }
 }
 
-/// Who may ask for a chat, who did, and who is not heard.
 /// A card with a code of its own for so many requests: for a page or a group
 /// where the permanent code does not belong.
 private struct LimitedCard: View {

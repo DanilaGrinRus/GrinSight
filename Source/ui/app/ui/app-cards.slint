@@ -1164,10 +1164,10 @@ export component ContactsSheet inherits Sheet {
     if root.book-mode == 1: VerticalLayout {
         spacing: 8px;
         Heading { text: @tr("Save the address book"); font-size: 15px; }
-        Choice { text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
-        Choice { text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
+        Choice { accessible-role: checkbox; text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
+        Choice { accessible-role: checkbox; text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
         // The profile to another device: the message key, sealed
-        Choice { text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
+        Choice { accessible-role: checkbox; text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
         if root.book-key: Text { text: Theme.caution + @tr("The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if root.book-key: Field { label: @tr("Wallet password"); password-field: true; text <=> root.book-wallet-password; input-height: 42px; }
         Field {
@@ -1195,7 +1195,7 @@ export component ContactsSheet inherits Sheet {
         Heading { text: @tr("Bring an address book"); font-size: 15px; }
         Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
-        Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
+        Choice { accessible-role: checkbox; text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
         if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."); font-size: 12px; }
         Field { label: @tr("Password of the file, if it has one"); password-field: true; text <=> root.book-password; input-height: 42px; }
         // A sealed book may carry a message key; it is put into this wallet only for its password

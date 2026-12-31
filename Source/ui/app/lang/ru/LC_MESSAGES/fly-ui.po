@@ -85,7 +85,7 @@ msgid "Turning Tor off switches the wallet to a direct connection. Receiving by 
 msgstr "При отключении Tor кошелёк подключится напрямую. Для приёма по адресу нужен Tor."
 
 msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
-msgstr "Кошелёк запомнит согласие на прямые подключения. Узлы, реле и сервисы увидят ваш IP. Вернуть вопрос можно в настройках."
+msgstr "Кошелёк запомнит согласие на прямые подключения. Узлы, релеи и сервисы увидят ваш IP. Вернуть вопрос можно в настройках."
 
 msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
 msgstr "Вернуть вопрос о раскрытии IP для этого кошелька. Текущие маршруты сохранятся."
@@ -244,7 +244,7 @@ msgid "Checking…"
 msgstr "Проверяю…"
 
 msgid "Own nodes"
-msgstr "Свои ноды"
+msgstr "Свои узлы"
 
 msgid "Connection"
 msgstr "Связь"
@@ -355,7 +355,7 @@ msgid "Write them on paper in order. Close this window when done."
 msgstr "Перепишите их на бумагу по порядку. Когда закончите, закройте окно."
 
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
-msgstr "Ваши публичные ноды: по одному адресу https:// в строке, до 4. Их спрашивают наравне с нодами списка, им первым уходят ваши транзакции, но независимым голосом они не считаются."
+msgstr "Ваши публичные узлы: по одному адресу https:// в строке, до 4. Их спрашивают наравне с узлами списка, им первым уходят ваши транзакции, но независимым голосом они не считаются."
 
 msgid "Pay the invoice"
 msgstr "Оплата счёта"
@@ -426,8 +426,8 @@ msgstr "Адрес получателя"
 msgid "grin1… — the wallet there must be open"
 msgstr "grin1… — кошелёк по этому адресу должен быть открыт"
 
-msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
-msgstr "На главном экране выбрана доставка «Вручную»: контакты и Tor здесь не предлагаются."
+msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
+msgstr "В настройках выбрана доставка «Вручную»: контакты и Tor здесь не предлагаются."
 
 msgid "The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies."
 msgstr "Платёж уйдёт через Tor прямо кошельку по этому адресу. Вы подтвердите его, когда тот кошелёк ответит."
@@ -577,7 +577,7 @@ msgid "Send this payment directly"
 msgstr "Отправить этот платёж напрямую"
 
 msgid "Send this one payment without Tor? The node that takes it sees the address of your device. Other payments still go through Tor."
-msgstr "Отправить этот один платёж без Tor? Нода, которая его примет, увидит адрес вашего устройства. Остальные платежи по-прежнему идут через Tor."
+msgstr "Отправить этот один платёж без Tor? Узел, который его примет, увидит адрес вашего устройства. Остальные платежи по-прежнему идут через Tor."
 
 msgid "Switch Tor off for all payments"
 msgstr "Выключить Tor для всех платежей"
@@ -841,7 +841,7 @@ msgid "Saving your startup choice…"
 msgstr "Сохраняем выбранный режим…"
 
 msgid "Add a node you run to the sources this wallet asks."
-msgstr "Добавьте свою ноду в список источников кошелька."
+msgstr "Добавьте свой узел в список источников кошелька."
 
 msgid "Rescan old wallet outputs"
 msgstr "Заново найти старые выходы кошелька"
@@ -1651,7 +1651,7 @@ msgid "Enable exchange via OrkoSwap"
 msgstr "Включить обмен через OrkoSwap"
 
 msgid "Exchange"
-msgstr "Обменять"
+msgstr "Биржа"
 
 msgid "Exchange password"
 msgstr "Пароль на бирже"
@@ -2142,7 +2142,7 @@ msgid "Closing the wallet…"
 msgstr "Закрываю кошелёк…"
 
 msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
-msgstr "Перед закрытием кошелёк доделывает текущий шаг синхронизации. При медленных публичных нодах или Tor это может занять минуту-две."
+msgstr "Перед закрытием кошелёк доделывает текущий шаг синхронизации. При медленных публичных узлах или Tor это может занять минуту-две."
 
 msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
 msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake, meek, WebTunnel или свои. Выбор действует со следующего входа."
@@ -2591,8 +2591,8 @@ msgstr "Нажмите «Получить», чтобы показать адр�
 msgid "Where is my address?"
 msgstr "Где мой адрес?"
 
-msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "В «Моей визитке» — ваш адрес grin1, публичный ключ Nostr и их QR-коды. Давайте их тем, кто вам платит: они не секретны."
+msgid "Press Receive: your grin1 address and its QR code are there. Your public Nostr key is in My contact card. Give them to whoever pays you: they are not secret."
+msgstr "Нажмите «Получить»: там ваш адрес grin1 и его QR-код. Публичный ключ Nostr — в «Моей визитке». Давайте их тем, кто вам платит: они не секретны."
 
 msgid "How are payments delivered?"
 msgstr "Как доставляются платежи?"
@@ -2972,8 +2972,8 @@ msgstr "Слова для восстановления возвращают де
 msgid "Do you want to publish your contact?"
 msgstr "Хотите опубликовать свой контакт?"
 
-msgid "You can do it later too: People, Address book, Publish my contact."
-msgstr "Это можно сделать и позже: Люди, Адресная книга, «Опубликовать мой контакт»."
+msgid "You can do it later too: People, Address book, More, Publish my contact."
+msgstr "Это можно сделать и позже: Люди, Адресная книга, Ещё, «Опубликовать мой контакт»."
 
 msgid "Always send by hand"
 msgstr "Всегда отправлять вручную"
@@ -3080,8 +3080,8 @@ msgstr "через Tor"
 msgid "without Tor"
 msgstr "без Tor"
 
-msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
-msgstr "Всё остальное — в строке сверху: напишите, что нужно, — платёж, Tor, релеи, тема. Просто начните печатать или нажмите Ctrl F."
+msgid "Everything else is in the line “Find or do” of the main screen: type what you need, a payment, Tor, relays, theme."
+msgstr "Всё остальное — в строке «Найти или сделать» на главном экране: напишите, что нужно, — платёж, Tor, релеи, тема."
 
 msgid "The exchange"
 msgstr "Биржа"
@@ -3209,8 +3209,8 @@ msgstr "Переписка с контактами идёт через реле�
 msgid "People write to you with it. It does not show your wallet address."
 msgstr "По нему вам пишут. Адрес кошелька он не показывает."
 
-msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
-msgstr "Объявления о покупке и продаже за Grin. Можно пропустить и включить позже в настройках."
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in the Network center."
+msgstr "Объявления о покупке и продаже за Grin. Можно пропустить и включить позже в Центре связи."
 
 msgid "Listings on the board are public."
 msgstr "Объявления на доске видны всем."
@@ -3257,8 +3257,8 @@ msgstr "Три способа"
 msgid "Grin has no addresses"
 msgstr "В Grin нет адресов"
 
-msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
-msgstr "В блокчейне нет счетов, только запечатанные монеты — выходы. Каждый скрывает сумму и не говорит, чей он. Кошелёк хранит ключи к своим выходам, а все ключи получаются из 24 слов."
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."
+msgstr "В блокчейне нет счетов, только запечатанные монеты — выходы. Каждый скрывает сумму и не говорит, чей он. Кошелёк хранит ключи к своим выходам, а все ключи получаются из слов восстановления."
 
 msgid "A payment is a conversation"
 msgstr "Платёж — это разговор"
@@ -3285,7 +3285,7 @@ msgid "What Tor gives"
 msgstr "Что даёт Tor"
 
 msgid "nodes and relays don't see your IP address"
-msgstr "ноды и релеи не видят ваш IP-адрес"
+msgstr "узлы и релеи не видят ваш IP-адрес"
 
 msgid "the other side doesn't see where you are either"
 msgstr "собеседник тоже не видит, где вы"
@@ -3348,7 +3348,7 @@ msgid "Directly"
 msgstr "Напрямую"
 
 msgid "Blocks from Grin nodes"
-msgstr "Блоки от нод Grin"
+msgstr "Блоки от узлов Grin"
 
 msgid "The board and the exchange are turned on after you log in."
 msgstr "Доска и биржа включаются после входа."
@@ -4082,8 +4082,8 @@ msgstr "Этот лимит действует только для этой ви
 msgid "Revoke all invitations"
 msgstr "Отменить все приглашения"
 
-msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
-msgstr "Мосты obfs4, Snowflake, meek или WebTunnel. Для прямой загрузки мостов нужно разрешение."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own."
+msgstr "Мосты obfs4, Snowflake, meek или WebTunnel. Кошелёк находит их сам, но можно добавить и свои."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "При прямом подключении выбранные узлы или релеи видят ваш IP."
@@ -4091,11 +4091,11 @@ msgstr "При прямом подключении выбранные узлы �
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "Кошелёк попробует только выбранные способы подключения к Tor и проверит ответы узла Grin и релеев Nostr."
 
-msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
-msgstr "Если Tor не открывается, кошелёк запрашивает мосты WebTunnel без Tor. Сеть, через которую идёт запрос, видит ваш IP."
+msgid "If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP."
+msgstr "Если Tor не открывается, кошелёк берёт мосты без Tor: у проекта Tor через сеть доставки или общий список с GitHub либо jsDelivr. Они видят ваш IP."
 
-msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
-msgstr "Если Tor недоступен, разрешить прямую загрузку мостов WebTunnel (виден IP)"
+msgid "If Tor does not open, download bridges without it (reveals IP)"
+msgstr "Если Tor не открывается, скачивать мосты без него (виден IP)"
 
 msgid "Nostr via Tor"
 msgstr "Nostr через Tor"
@@ -5075,7 +5075,7 @@ msgid "Sign my contact card"
 msgstr "Подписать визитку"
 
 msgid "Choose Nostr relays in the connection settings first."
-msgstr "Сначала выберите реле Nostr в настройках связи."
+msgstr "Сначала выберите релеи Nostr в настройках связи."
 
 msgid "Include my I2P address"
 msgstr "Добавить адрес I2P"
@@ -5231,7 +5231,7 @@ msgid "Invitation"
 msgstr "Приглашение"
 
 msgid "Key and relays"
-msgstr "Ключ и реле"
+msgstr "Ключ и релеи"
 
 msgid "No I2P address or invitation code. Nothing is posted automatically."
 msgstr "Без адреса I2P и кода приглашения. Автоматической публикации нет."
@@ -5256,7 +5256,7 @@ msgid "Add contact"
 msgstr "Добавить контакт"
 
 msgid "Ask relays again"
-msgstr "Запросить у реле снова"
+msgstr "Запросить у релеев снова"
 
 msgid "Blocked"
 msgstr "Заблокированные"
@@ -6123,7 +6123,7 @@ msgid "The payment waits for the recipient for up to 7 days."
 msgstr "Платёж ждёт получателя до 7 дней."
 
 msgid "The relay sees your IP address."
-msgstr "Реле видит ваш IP-адрес."
+msgstr "Релей видит ваш IP-адрес."
 
 msgid "Continue via {}"
 msgstr "Продолжить через {}"
@@ -6705,7 +6705,7 @@ msgid "Paste your own bridge"
 msgstr "Вставить свой мост"
 
 msgid "Without Tor, nodes and relays see your IP, and payments to an address do not arrive."
-msgstr "Без Tor узлы и реле видят ваш IP, а платежи на адрес не приходят."
+msgstr "Без Tor узлы и релеи видят ваш IP, а платежи на адрес не приходят."
 
 msgid "There is no internet on this device right now. The wallet waits for it."
 msgstr "Сейчас на устройстве нет интернета. Кошелёк ждёт его."
@@ -6816,7 +6816,7 @@ msgid "When the window is not used, it asks for the password again. The wallet g
 msgstr "Если окном не пользоваться, оно снова спросит пароль. Кошелёк при этом работает: начатые платежи завершаются, новые принимаются."
 
 msgid "Saved listings, {}. The relays have not answered yet."
-msgstr "Сохранённые объявления, {}. Реле пока не ответили."
+msgstr "Сохранённые объявления, {}. Релеи пока не ответили."
 
 msgid "Copy the Slatepack"
 msgstr "Скопировать Slatepack"
@@ -6977,8 +6977,26 @@ msgstr "Это меньше, чем биржа разрешает вывести
 msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
 msgstr "Сначала запишите слова кошелька. В визитке ваш адрес, а до этого кошелёк не принимает деньги."
 
-msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
-msgstr "Ключ сообщений ещё не создан, а он входит в визитку. Сначала включите сообщения в Центре связи."
+msgid "Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first."
+msgstr "Ключ сообщений ещё не создан, а он входит в визитку. Сначала нажмите «Создать ключ для сообщений» в «Моей визитке»."
 
 msgid "GlauxMail is not set up. Check it in the Network center."
 msgstr "GlauxMail не настроен. Проверьте его в Центре связи."
+
+msgid "This is less than the exchange takes in."
+msgstr "Это меньше, чем биржа принимает."
+
+msgid "The exchange's terms are out of date. Nothing was sent: prepare it again."
+msgstr "Условия биржи устарели. Ничего не отправлено: подготовьте запрос заново."
+
+msgid "The exchange is not taking this right now. Nothing was sent; try again later."
+msgstr "Биржа сейчас это не принимает. Ничего не отправлено, повторите позже."
+
+msgid "The exchange did not become free in time. Nothing was sent; press again."
+msgstr "Биржа не освободилась вовремя. Ничего не отправлено, нажмите ещё раз."
+
+msgid "Receiving"
+msgstr "Получение"
+
+msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
+msgstr "У другого аккаунта биржи есть незаконченная операция. Войдите в тот аккаунт, чтобы её завершить."

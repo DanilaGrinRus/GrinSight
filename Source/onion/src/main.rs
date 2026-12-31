@@ -1103,9 +1103,6 @@ mod tests {
         Ok(())
     }
 
-    /// One run of the process's inside: bring Tor up in `root`, announce
-    /// the service of `secret`, post a question to it through the network
-    /// and answer it. Returns how long the announcing took.
     /// With Tor bridges chosen, Tor is never reached round them: what
     /// cannot be used as bridges fails the start, and the reason is said.
     #[test]
@@ -1127,6 +1124,9 @@ mod tests {
         Ok(())
     }
 
+    /// One run of the process's inside: bring Tor up in `root`, announce
+    /// the service of `secret`, post a question to it through the network
+    /// and answer it. Returns how long the announcing took.
     fn live_run(root: &Path, secret: [u8; 32], public: [u8; 32]) -> TestResult<Duration> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().checked()?;
         let shared = Arc::new(Shared::default());
@@ -1186,9 +1186,6 @@ mod tests {
         Ok(announced)
     }
 
-    /// The wallet is opened, closed and opened again: the second run finds
-    /// the Tor directory of the first and has to announce the address
-    /// just the same.
     /// What came to the address is told in counts, and only when something came.
     #[test]
     fn what_came_to_the_address_is_counted_and_said_in_one_line() {
@@ -1369,6 +1366,9 @@ mod tests {
         Ok(())
     }
 
+    /// The wallet is opened, closed and opened again: the second run finds
+    /// the Tor directory of the first and has to announce the address
+    /// just the same.
     #[test]
     #[ignore = "uses the Tor network"]
     fn live_a_wallet_answers_itself_through_tor() -> TestResult {

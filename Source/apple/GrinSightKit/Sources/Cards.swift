@@ -120,7 +120,6 @@ public struct Requests: Sendable, Equatable {
         public let name: String
     }
 
-    /// There is a message key, and the wallet answered.
     /// Who came by the owner's own link, until the owner has seen it.
     public struct Newcomer: Sendable, Equatable, Identifiable {
         public let key: String

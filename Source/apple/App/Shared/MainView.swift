@@ -182,7 +182,7 @@ struct SheetView: View {
         case .bill(let bill): BillView(bill: bill)
         case .payment(let id): PaymentView(id: id)
         case .release(let need): ReleaseView(need: need)
-        case .read(let text): ReadView(text: text)
+        case .read(let text, let why): ReadView(text: text, why: why)
         case .card(let link, let introduction): CardReview(link: link, introduction: introduction)
         case .plainCard(let card): PlainCardView(card: card)
         case .myCard: MyCardView()

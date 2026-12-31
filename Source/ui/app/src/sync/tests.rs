@@ -3,22 +3,19 @@ use super::*;
 #[test]
 fn peer_work_distinguishes_current_download_from_the_last_recovery() {
     let report = serde_json::json!({"work":"blocks","eligible":3,"recovery":"pibd","reason":"stalled"});
-    assert_eq!(peer_work(&report, true), ("Получаем блоки · 3 подходящих источника".into(),
-        "Ответ задержался. Сегмент PIBD получен от другого узла.".into()));
-    assert_eq!(peer_work(&report, false), ("Downloading blocks · 3 eligible sources".into(),
+    assert_eq!(peer_work(&report), ("Downloading blocks · suitable sources: 3".into(),
         "Response delayed. PIBD segment received from another peer.".into()));
     let report = serde_json::json!({"work":"m5","eligible":1,"recovery":"headers","reason":"timeout"});
-    assert_eq!(peer_work(&report, false).0, "Downloading transaction kernels · 1 eligible source");
-    assert_eq!(peer_work(&report, true).1, "Пир не ответил вовремя. Заголовки получены от другого узла.");
+    assert_eq!(peer_work(&report), ("Downloading transaction kernels · suitable sources: 1".into(),
+        "The peer did not respond in time. Headers received from another peer.".into()));
     let report = serde_json::json!({"work":"idle","eligible":0,"recovery":"m5","reason":"invalid"});
-    assert_eq!(peer_work(&report, true), ("Нет активных загрузок".into(),
-        "Ответ не прошёл проверку. Ядра транзакций получены от другого узла.".into()));
-    for missing in [serde_json::json!({}), serde_json::json!({"work":"unknown.example","recovery":"unknown.example"})] {
-        assert_eq!(peer_work(&missing, false), (String::new(), String::new()));
+    assert_eq!(peer_work(&report), ("No active downloads".into(),
+        "Response failed verification. Transaction kernels received from another peer.".into()));
+    for missing in [serde_json::json!({}), serde_json::json!({"work":"unknown.example","eligible":2,"recovery":"unknown.example"})] {
+        assert_eq!(peer_work(&missing), (String::new(), String::new()));
     }
     let report = serde_json::json!({"work":"pibd","eligible":12,"recovery":"blocks","reason":"private.example"});
-    assert_eq!(peer_work(&report, true).0, "Получаем сегменты PIBD · 12 подходящих источников");
-    assert_eq!(peer_work(&report, false).1, "Block received from another peer.");
+    assert_eq!(peer_work(&report).1, "Block received from another peer.");
 }
 
 fn part(phase: &str) -> Part {
@@ -528,6 +525,9 @@ fn too_many_key_branches_are_a_trouble() {
     f.keys_used_elsewhere = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
+    let full = Facts { storage_stopped: true, keys_used_elsewhere: false, ..f.clone() };
+    assert!(troubles(&full).iter().any(|t| t.kind == Kind::WalletStorage));
+    assert!(words(Kind::WalletStorage).1.contains("Restart the wallet"));
     f.keys_used_elsewhere = false;
     f.coin_returned = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::CoinReturned, detail: String::new() }]);
@@ -872,11 +872,11 @@ fn the_state_of_tor_is_explicit() {
     f.transport = Part::default();
     assert_eq!(tor_lines(&f, false).0 .0, "Tor for messages: not set up — payments go by hand");
     let mut f = at_tip();
-    f.chain.problem = "a transaction is not sent: Tor: no route; tried again, never from this computer's address without your agreement; headers verified to 10 from a release starting point (5)".into();
+    f.chain.problem = "a transaction is not sent: Tor: no route; tried again, never from this computer's address; headers verified to 10 from a release starting point (5)".into();
     assert_eq!(tor_lines(&f, false).1, "Tor for transactions: the last sending failed, trying again — see Problems");
     assert_eq!(
         troubles(&f),
-        vec![Trouble { kind: Kind::NotSent, detail: "Tor: no route; tried again, never from this computer's address without your agreement".into() }]
+        vec![Trouble { kind: Kind::NotSent, detail: "Tor: no route; tried again, never from this computer's address".into() }]
     );
     let (messages, transactions) = tor_lines(&Facts::default(), false);
     assert!(!messages.1);

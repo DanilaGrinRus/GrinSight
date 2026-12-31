@@ -59,7 +59,7 @@ fn every_place() -> Vec<Place> {
         place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки")),
         place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы")),
         place("view", tr("Wallet view", "Вид кошелька"), tr("simple or detailed", "простой или подробный")),
-        place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language, font", "тема, цвет, язык, шрифт")),
+        place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language", "тема, цвет, язык")),
         place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита")),
         place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова")),
         place("payments", tr("Payments", "Платежи"), tr("by hand, confirming replies by itself", "вручную, автоподтверждение ответов")),
@@ -69,7 +69,7 @@ fn every_place() -> Vec<Place> {
         place("find-coins", tr("Find coins", "Найти монеты"), tr("look through the chain for lost coins", "поиск потерянных монет в цепочке")),
         place("board", tr("Board", "Доска объявлений"), tr("listings and the address book", "объявления и адресная книга")),
         place("exchange", tr("Exchange", "Биржа"), tr("GRIN for BTC and USDT", "GRIN за BTC и USDT")),
-        place("problems", tr("Problems", "Проблемы"), tr("what went wrong and how to fix it", "что не так и как исправить")),
+        place("problems", tr("Problems", "Неполадки"), tr("what went wrong and how to fix it", "что не так и как исправить")),
         place("settings", tr("All settings", "Все настройки"), tr("every setting in one window", "все настройки в одном окне")),
         place("lock", tr("Lock the wallet", "Заблокировать кошелёк"), tr("or switch to another one", "или перейти на другой")),
     ]

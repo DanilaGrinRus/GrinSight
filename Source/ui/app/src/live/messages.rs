@@ -28,6 +28,7 @@ pub(super) fn say(err: &CallError) -> String {
             "profile_busy" => profile_io_words("locked"),
             "busy_other_copy" => tr("The wallet is open in another copy of GrinSight, possibly an older version. Close it and try again.", "Кошелёк открыт в другой копии GrinSight, возможно прежней версии. Закройте её и повторите").into(),
             "new_password_too_short" => new_password_minimum().into(),
+            "storage" => tr("The wallet could not write its file. Free some disk space and open the wallet again.", "Кошелёк не смог записать свой файл. Освободите место на диске и откройте кошелёк заново.").into(),
             "locked" => tr("The wallet is locked", "Кошелёк закрыт").into(),
             // the main screen accepts the payment of an order through the till
             "till_not_accepted" => tr("The payment was not accepted. Ask the buyer to send it again.", "Платёж не принят. Попросите покупателя отправить его ещё раз.").into(),
@@ -181,7 +182,7 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "signing session ended; start a new exchange" => tr("The exchange for this payment was cut short. Check the original payment before starting a new Slatepack.", "Обмен по этому платежу прервался. Проверьте исходный платёж перед новым обменом Slatepack."),
         "the search for old outputs is not over" => tr(
             "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final.",
-            "Кошелёк ещё ищет в цепи ваши давние деньги (см. «Связь» → «Поиск давних денег»). Отправка откроется, когда поиск закончится: до тех пор баланс не окончательный.",
+            "Кошелёк ещё ищет в цепи ваши давние деньги (см. «Связь» → «Поиск старых монет»). Отправка откроется, когда поиск закончится: до тех пор баланс не окончательный.",
         ),
         "chain state unknown" => tr(
             "The wallet has not taken its first block yet. Wait until the main screen says “Verified”.",

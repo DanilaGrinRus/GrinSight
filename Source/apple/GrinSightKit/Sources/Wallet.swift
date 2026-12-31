@@ -1019,6 +1019,8 @@ public struct Wallet: Sendable {
         public let kept: Date?
         /// The part of the board `kept` is about.
         public let keptOthers: Bool
+        /// Whether a relay has answered for the listings shown; `nil`: none was asked yet.
+        public let read: Bool?
 
         /// What a publication or a reply tells the wallet about the route: a
         /// direct one was agreed to. `nil`: it cannot be sent now.
@@ -1036,7 +1038,7 @@ public struct Wallet: Sendable {
         return Board(available: status["available"].bool ?? true, enabled: status["enabled"].isTrue, phase: status["phase"].string ?? "unavailable",
                      route: status["route"].string ?? "offline", directAllowed: status["direct_allowed"].isTrue, unseen: status["unseen"].uint ?? 0,
                      kept: status["feed_read"].isTrue ? nil : status["feed_saved_at"].uint.map { Date(timeIntervalSince1970: TimeInterval($0)) },
-                     keptOthers: status["feed_others"].isTrue)
+                     keptOthers: status["feed_others"].isTrue, read: status["feed_read"].bool)
     }
 
     /// `direct`: the owner read that relays see the address of this computer.

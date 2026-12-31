@@ -194,6 +194,7 @@ extension Say {
     static func funding(_ reason: String) -> String {
         switch reason {
         case "operation": return L("A deposit or withdrawal is already in progress.")
+        case "other_account": return L("Another account of the exchange has an operation that is not finished. Sign in to that account to finish it.")
         case "offline": return L("The exchange is not connected right now.")
         case "test_network": return L("Deposits and withdrawals are off in the test network.")
         case "no_snapshot": return L("Exchange data is out of date. Refresh it.")
@@ -388,6 +389,7 @@ private struct OrderState: View {
         case "closed_unproved": return L("You closed this order without an answer from the exchange. Look at your trades and balance before you place it again.")
         case "rejected": return L("The exchange refused the request.")
         case "failed": return L("The order was not sent.")
+        case "other_account": return L("Another account of the exchange has an operation that is not finished. Sign in to that account to finish it.")
         default: return L("The order outcome is unknown.") + " " + L("Check this order before placing another one.")
         }
     }

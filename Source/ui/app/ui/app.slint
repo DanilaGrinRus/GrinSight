@@ -523,7 +523,8 @@ export component App inherits Window {
             // payment (5) are the next step of a payment, put there by the wallet,
             // not a window opened from another: closed, they do not bring the
             // form before them back (a sent payment looked as if it had not gone)
-            root.sheet-back = root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 || root.sheet-was == 115 ? 0 : root.sheet-was;
+            // Tor (12) and Nostr (20) are two sides of one window.
+            root.sheet-back = (root.sheet == 12 && root.sheet-was == 20) || (root.sheet == 20 && root.sheet-was == 12) ? root.sheet-back : root.sheet == root.sheet-back || root.sheet == 2 || root.sheet == 3 || root.sheet == 5 || root.sheet-was == 115 ? 0 : root.sheet-was;
             root.sheet-was = root.sheet;
         } else if root.sheet == 0 && root.sheet-back != 0 && root.sheet-was != root.sheet-back && (root.page == 1 || root.page == 4 || root.page == 5) {
             root.sheet-was = 0;
@@ -961,12 +962,17 @@ export component App inherits Window {
         if Help.open { Help.open = false; return true; }
         if root.words-question { WordsFirst.answer(false); return true; }
         if Activity.open >= 0 { Activity.open = -1; return true; }
+        if ConnectionCheck.tor-menu { ConnectionCheck.tor-menu = false; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
             ConnectionCheck.center-open = false;
             return true;
         }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.exchange-dialog {
+        if root.page == 1 && root.sheet == 0 && Onboarding.ways-open { Onboarding.ways-open = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Welcome.open { Welcome.open = false; return true; }
+        // a window over the board closes before the board, and so do its filters
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.exchange-dialog && !Marketplace.board-dialog {
+            if Marketplace.board-drawer != 0 && Marketplace.modules-shown == 1 { Marketplace.board-drawer = 0; return true; }
             Marketplace.modules-open = false;
             return true;
         }
@@ -1818,7 +1824,8 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.finish-sheet(); }
-            chat(i) => { root.finish-sheet(); root.open-chat(ContactRoutes.preferred(i)); }
+            // on to another place: the window before this one does not come back over it
+            chat(i) => { root.sheet-back = 0; root.finish-sheet(); root.open-chat(ContactRoutes.preferred(i)); }
             remove(i) => { root.contact-remove(i); }
             renew(i) => { root.contact-edit(i); }
             remove-all => { root.contacts-remove-all(); }
@@ -1917,7 +1924,7 @@ export component App inherits Window {
             tor-on: root.tor-on;
             address-ready: root.addr-good;
             address-tone: root.addr-tone;
-            check-address => { if !root.sheet-busy { root.open-tor(); } }
+            check-address => { if !root.sheet-busy { root.finish-sheet(); ConnectionCheck.begin(); } }
             add-contact => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.security-note = ""; root.sheet = 6; } }
             close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.finish-sheet(); }
             read(t) => { root.receive-read(t); }
@@ -2042,7 +2049,7 @@ export component App inherits Window {
             error: root.sheet-error;
             done-note: root.security-note;
             has-key: root.identity-made;
-            close => { root.sheet-closed(root.sheet); root.sheet = 16; }
+            close => { root.finish-sheet(); }
             key-show(p) => { root.show-key(p); }
             key-import(p, k) => { root.import-key(p, k); }
         }
@@ -2100,6 +2107,8 @@ export component App inherits Window {
             live: root.live;
             show-payments: root.settings-show-payments;
             auto-on: root.auto-on; auto-known: root.auto-known;
+            auto-receive: root.auto-receive;
+            set-auto(v) => { root.set-auto(v); }
             submitting: root.bootstrap-submitting;
             feedback: root.bootstrap-feedback;
             checkpoint-has-waypoint: root.checkpoint-has-waypoint;
@@ -2267,7 +2276,7 @@ export component App inherits Window {
             inbox: root.contact-v2-inbox;
             review-request(i) => { root.contact-v2-read(i); }
             show-tool(i) => { root.contact-v2-show-tool(i); }
-            board => { root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
+            board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
             goblin => { root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
             close => { root.finish-sheet(); }
             add(n, k, a) => { root.contact-add(n, k, a); }
@@ -2402,7 +2411,7 @@ export component App inherits Window {
                     spacing: 14px;
                     Text { text: @tr("Clear the conversation with “{}”?", root.contacts[root.clear-asking].name); color: Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap; }
                     Text { text: @tr("The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."); color: Theme.text; font-size: 15px; wrap: word-wrap; }
-                    Choice { text: @tr("Tell the contact that you cleared the history"); chosen: root.clear-notify; clicked => { root.clear-notify = !root.clear-notify; } }
+                    Choice { accessible-role: checkbox; text: @tr("Tell the contact that you cleared the history"); chosen: root.clear-notify; clicked => { root.clear-notify = !root.clear-notify; } }
                     HorizontalLayout {
                         alignment: end;
                         spacing: 8px;
@@ -2547,6 +2556,7 @@ export component App inherits Window {
             has-key: root.identity-made;
             contacts: ContactRoutes.size(root.contacts.length);
             tor-ready: root.addr-good;
+            tor-on: root.tor-on;
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }

@@ -518,8 +518,8 @@ msgstr "ウォレットを永久に削除"
 msgid "Delete with the conversation"
 msgstr "会話と一緒に削除"
 
-msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
-msgstr "メイン画面で配送を「手動」に設定しているため、ここでは連絡先や Tor を選べません。"
+msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
+msgstr "設定で配送を「手動」に設定しているため、ここでは連絡先や Tor を選べません。"
 
 #. runtime
 msgid "Delivery over Tor is not set up — send by hand"
@@ -677,8 +677,8 @@ msgid "It cannot be paid to."
 msgstr "このアドレスには支払えません。"
 
 #. runtime
-msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "自動で再送します。接続を確認してください。「すべての支払い」で該当する支払いを開くと、すぐにネットワークへ再送できます。このネットワークで Tor が遮断されている場合は、Tor ブリッジを試すか、最初の画面で直接送信を許可するか、Tor をオフにしてください。直接送信ではノードにアドレスが見えます。"
+msgid "It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, or switch Tor off — the node then sees your address."
+msgstr "自動で再送します。接続を確認してください。「すべての支払い」で該当する支払いを開くと、すぐにネットワークへ再送できます。このネットワークで Tor が遮断されている場合は、Tor ブリッジを試すか、Tor をオフにしてください。Tor を使わない場合はノードにアドレスが見えます。"
 
 msgid "Keep it reserved"
 msgstr "予約を維持"
@@ -4378,7 +4378,7 @@ msgstr "先に受信を有効にして、招待用のアドレスを入力して
 
 #. runtime
 msgid "Exchange"
-msgstr "交換"
+msgstr "取引所"
 
 msgid "Exchange password"
 msgstr "取引所のパスワード"
@@ -5836,8 +5836,8 @@ msgstr "「受け取る」を押すと grin1 アドレスと QR コードを表�
 msgid "Where is my address?"
 msgstr "自分のアドレスはどこ？"
 
-msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "「自分の連絡先カード」には grin1 アドレス、Nostr 公開鍵、それぞれの QR コードがあります。支払ってくれる相手に渡してください。秘密ではありません。"
+msgid "Press Receive: your grin1 address and its QR code are there. Your public Nostr key is in My contact card. Give them to whoever pays you: they are not secret."
+msgstr "「受け取る」を押すと、grin1 アドレスと QR コードが表示されます。Nostr 公開鍵は「自分の連絡先カード」にあります。支払ってくれる相手に渡してください。秘密ではありません。"
 
 msgid "How are payments delivered?"
 msgstr "支払いはどう届きますか？"
@@ -6460,8 +6460,8 @@ msgstr "スペースで区切った 12、18 または 24 語が必要です"
 msgid "Do you want to publish your contact?"
 msgstr "連絡先を公開しますか？"
 
-msgid "You can do it later too: People, Address book, Publish my contact."
-msgstr "後からでもできます：人々 › アドレス帳 › 「連絡先を公開」。"
+msgid "You can do it later too: People, Address book, More, Publish my contact."
+msgstr "後からでもできます：人々 › アドレス帳 › その他 › 「連絡先を公開」。"
 
 msgid "Always send by hand"
 msgstr "常に手動で送金する"
@@ -6593,8 +6593,8 @@ msgstr "Tor 経由"
 msgid "without Tor"
 msgstr "Tor なし"
 
-msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
-msgstr "その他はすべて上の行から: 支払い、Tor、リレー、テーマなど必要なことを入力してください。そのまま入力するか Ctrl F を押してください。"
+msgid "Everything else is in the line “Find or do” of the main screen: type what you need, a payment, Tor, relays, theme."
+msgstr "その他はすべてメイン画面の「検索・操作」の行から: 支払い、Tor、リレー、テーマなど必要なことを入力してください。"
 
 #. runtime
 msgid "opens the window to check it"
@@ -6677,8 +6677,8 @@ msgid "headers, the ZeroRisk receipt, nodes"
 msgstr "ヘッダー、ZeroRisk の証明、ノード"
 
 #. runtime
-msgid "theme, colour, language, font"
-msgstr "テーマ、色、言語、フォント"
+msgid "theme, colour, language"
+msgstr "テーマ、色、言語"
 
 #. runtime
 msgid "screenshots and protection"
@@ -6998,8 +6998,8 @@ msgstr "連絡先との会話は Nostr リレーを通ります。リレーは�
 msgid "People write to you with it. It does not show your wallet address."
 msgstr "この鍵であなたにメッセージが届きます。ウォレットのアドレスは見えません。"
 
-msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
-msgstr "Grin で売り買いする掲示です。スキップして、後で設定からオンにできます。"
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in the Network center."
+msgstr "Grin で売り買いする掲示です。スキップして、後でネットワークセンターからオンにできます。"
 
 msgid "Listings on the board are public."
 msgstr "掲示板の掲示は公開されます。"
@@ -7054,8 +7054,8 @@ msgstr "3つの方法"
 msgid "Grin has no addresses"
 msgstr "Grin にはアドレスがありません"
 
-msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."
-msgstr "チェーンには口座がなく、封印されたコイン（アウトプット）だけがあります。各アウトプットは金額を隠し、誰のものかも示しません。ウォレットは自分のアウトプットの鍵を持ち、すべての鍵は24個の単語から生まれます。"
+msgid "The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."
+msgstr "チェーンには口座がなく、封印されたコイン（アウトプット）だけがあります。各アウトプットは金額を隠し、誰のものかも示しません。ウォレットは自分のアウトプットの鍵を持ち、すべての鍵は復元用の単語から生まれます。"
 
 msgid "A payment is a conversation"
 msgstr "支払いは会話です"
@@ -8215,8 +8215,8 @@ msgstr "この名刺のコピーには同じコードが使われます。新し
 msgid "Revoke all invitations"
 msgstr "すべての招待を取り消す"
 
-msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
-msgstr "obfs4、Snowflake、meek、WebTunnel のブリッジ。直接取得には許可が必要です。"
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own."
+msgstr "ブリッジ: obfs4、Snowflake、meek、WebTunnel。ウォレットが自動で見つけます。自分のブリッジを追加することもできます。"
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "直接接続すると、選択したノードやリレーに IP が伝わります。"
@@ -8224,11 +8224,11 @@ msgstr "直接接続すると、選択したノードやリレーに IP が伝�
 msgid "Only the selected Tor methods are tried. The wallet checks a Grin node and Nostr relays."
 msgstr "選択した Tor 接続方法だけを試し、Grin ノードと Nostr リレーを確認します。"
 
-msgid "If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP."
-msgstr "Tor に接続できない場合、ウォレットは Tor を使わずに WebTunnel ブリッジを要求します。要求を中継するネットワークにはあなたの IP が見えます。"
+msgid "If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP."
+msgstr "Tor が開かない場合、ウォレットは Tor を使わずにブリッジを取得します。配信ネットワーク経由の Tor Project、または GitHub か jsDelivr の公開リストからです。相手にはあなたの IP が見えます。"
 
-msgid "Allow direct WebTunnel download if Tor is unavailable (reveals IP)"
-msgstr "Tor が使えない場合、WebTunnel の直接取得を許可（IP が伝わります）"
+msgid "If Tor does not open, download bridges without it (reveals IP)"
+msgstr "Tor が開かないときは Tor なしでブリッジを取得する（IP が見えます）"
 
 msgid "Nostr via Tor"
 msgstr "Tor 経由の Nostr"
@@ -13306,8 +13306,174 @@ msgstr "取引所の最低出金額を下回っています。"
 msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
 msgstr "先に復元用の単語を書き留めてください。カードにはアドレスが入っており、それまでウォレットは入金を受け付けません。"
 
-msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
-msgstr "メッセージ用の鍵がまだ作成されていません。カードにはこの鍵が入ります。先にネットワークセンターでメッセージを有効にしてください。"
+msgid "Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first."
+msgstr "メッセージ用の鍵がまだ作成されていません。カードにはこの鍵が入ります。先に「自分の連絡先カード」で「メッセージキーを作成」を押してください。"
 
 msgid "GlauxMail is not set up. Check it in the Network center."
 msgstr "GlauxMail は設定されていません。ネットワークセンターで確認してください。"
+
+#. runtime
+msgid "The wallet cannot write its file"
+msgstr "ウォレットがファイルを書き込めません"
+
+#. runtime
+msgid "The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”."
+msgstr "ディスクがいっぱいか、ウォレットのフォルダーに書き込めません。開き直すまで、チェーンも支払いも追跡せず、送金もできません。お金に影響はありません。空き容量を作ってから「ウォレットを再起動」を押してください。"
+
+#. runtime
+msgid "The wallet could not write its file. Free some disk space and open the wallet again."
+msgstr "ウォレットはファイルを書き込めませんでした。ディスクの空き容量を作り、開き直してください。"
+
+msgid "This is less than the exchange takes in."
+msgstr "取引所が受け付ける最小額より少ない金額です。"
+
+msgid "The exchange's terms are out of date. Nothing was sent: prepare it again."
+msgstr "取引所の条件が古くなりました。何も送信されていません。もう一度準備してください。"
+
+msgid "The exchange is not taking this right now. Nothing was sent; try again later."
+msgstr "取引所は現在これを受け付けていません。何も送信されていません。後でもう一度お試しください。"
+
+msgid "The exchange did not become free in time. Nothing was sent; press again."
+msgstr "取引所の処理が時間内に空きませんでした。何も送信されていません。もう一度押してください。"
+
+msgid "Receiving"
+msgstr "受け取り"
+
+#. runtime
+msgid "suitable sources: {}"
+msgstr "利用できる取得元: {}"
+
+#. runtime
+msgid "Downloading headers"
+msgstr "ヘッダーを取得中"
+
+#. runtime
+msgid "Downloading blocks"
+msgstr "ブロックを取得中"
+
+#. runtime
+msgid "Downloading PIBD segments"
+msgstr "PIBD セグメントを取得中"
+
+#. runtime
+msgid "Downloading transaction kernels"
+msgstr "トランザクションカーネルを取得中"
+
+#. runtime
+msgid "No active downloads"
+msgstr "取得中のデータはありません"
+
+#. runtime
+msgid "Headers received from another peer."
+msgstr "別のピアからヘッダーを受け取りました。"
+
+#. runtime
+msgid "Block received from another peer."
+msgstr "別のピアからブロックを受け取りました。"
+
+#. runtime
+msgid "PIBD segment received from another peer."
+msgstr "別のピアから PIBD セグメントを受け取りました。"
+
+#. runtime
+msgid "Transaction kernels received from another peer."
+msgstr "別のピアからトランザクションカーネルを受け取りました。"
+
+#. runtime
+msgid "Response delayed."
+msgstr "応答が遅れました。"
+
+#. runtime
+msgid "The peer did not respond in time."
+msgstr "ピアが時間内に応答しませんでした。"
+
+#. runtime
+msgid "Response failed verification."
+msgstr "応答の検証に失敗しました。"
+
+#. runtime
+msgid "Waiting for local verification"
+msgstr "ローカル検証を待っています"
+
+#. runtime
+msgid "Waiting for more peers"
+msgstr "ほかのピアを待っています"
+
+#. runtime
+msgid "Peer reports a newer tip"
+msgstr "ピアがより新しい先端を報告"
+
+#. runtime
+msgid "Headers differ"
+msgstr "ヘッダーが一致しません"
+
+#. runtime
+msgid "Too few networks"
+msgstr "ネットワークの種類が少なすぎます"
+
+#. runtime
+msgid "Headers match"
+msgstr "ヘッダーが一致しました"
+
+#. runtime
+msgid "Result expired"
+msgstr "結果が古くなりました"
+
+#. runtime
+msgid "peers: {}, networks: {}"
+msgstr "ピア: {}、ネットワーク: {}"
+
+#. runtime
+msgid "explorers confirm this tip"
+msgstr "エクスプローラーがこの先端を確認"
+
+#. runtime
+msgid "explorers confirm an earlier block"
+msgstr "エクスプローラーが以前のブロックを確認"
+
+#. runtime
+msgid "explorers have not confirmed it"
+msgstr "エクスプローラーは未確認"
+
+#. runtime
+msgid "no answer in time"
+msgstr "時間内に応答がありません"
+
+#. runtime
+msgid "the service has none now"
+msgstr "サービスには現在ありません"
+
+#. runtime
+msgid "the answer could not be read"
+msgstr "応答を読み取れませんでした"
+
+#. runtime
+msgid "the wallet cannot write its file"
+msgstr "ウォレットがファイルを書き込めません"
+
+#. runtime
+msgid "the service could not be reached"
+msgstr "サービスに接続できませんでした"
+
+#. runtime
+msgid "Could not make a link. Try again in a minute."
+msgstr "リンクを作成できませんでした。1分後にもう一度お試しください。"
+
+#. runtime
+msgid "This is your own card."
+msgstr "これは自分の名刺です。"
+
+#. runtime
+msgid "The wallet did not answer in time. Look in the address book: the contact may be there already."
+msgstr "ウォレットが時間内に応答しませんでした。アドレス帳を確認してください。連絡先はすでに追加されているかもしれません。"
+
+msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
+msgstr "取引所の別のアカウントに未完了の操作があります。そのアカウントでログインして完了してください。"
+
+#. runtime
+msgid "The outputs were not collected and are available again."
+msgstr "出力はまとめられず、再び利用できます。"
+
+#. runtime
+msgid "accepted by itself"
+msgstr "自動で受け取り"

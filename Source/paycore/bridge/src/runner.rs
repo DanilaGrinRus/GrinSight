@@ -87,14 +87,17 @@ fn handle_call<D: Dir, G: Guard, K: Keychain>(
     if request.len() <= crate::MAX_REQUEST_LEN
         && bridge.mailboxes.nostr.as_mut().is_some_and(|m| m.publication_busy())
         && serde_json::from_str::<Value>(&request).ok().is_some_and(|v| {
-            let field = match v.get("method").and_then(Value::as_str) {
-                Some("paycore.messages.send") => "key",
-                Some("paycore.send.prepare") => "deliver_to",
-                _ => return false,
+            let key = |field: &str| v.get("params").and_then(Value::as_object)
+                .and_then(|p| crate::Params(p).bytes::<32>(field).ok());
+            let to = match v.get("method").and_then(Value::as_str) {
+                Some("paycore.messages.send") => key("key"),
+                Some("paycore.send.prepare") => key("deliver_to"),
+                // the answer to a payment goes back the way it came
+                Some("paycore.delivery.reply" | "paycore.delivery.ack") => return key("id").is_some_and(|id|
+                    !bridge.mailboxes.glaux.as_mut().is_some_and(|m| m.owns_incoming(&id).unwrap_or(false))),
+                _ => None,
             };
-            v.get("params").and_then(Value::as_object)
-                .and_then(|p| crate::Params(p).bytes::<32>(field).ok())
-                .is_some_and(|key| !bridge.mailboxes.glaux_keys.contains(&key))
+            to.is_some_and(|key| !bridge.mailboxes.glaux_keys.contains(&key))
         })
     {
         return CallReply::AwaitPublication(request);

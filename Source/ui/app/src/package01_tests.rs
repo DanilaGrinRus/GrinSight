@@ -40,10 +40,10 @@ fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHan
         .ok_or_else(|| TestFailure::new(format_args!("missing {role:?} {name:?}")))
 }
 
-/// The first button or radio button with this label.
+/// The first button or choice with this label.
 pub(crate) fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
-        .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Checkbox)))
         .ok_or_else(|| TestFailure::new(format_args!("missing control {name:?}")))
 }
 
@@ -714,13 +714,16 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     assert!(button(&app, "Save the contact book…").is_err());
     button(&app, "Address book")?;
     // the message key moved here from "Password and words"
+    crate::keys_tests::draw(&window);
     button(&app, "Message key")?.invoke_accessible_default_action();
+    crate::keys_tests::draw(&window);
     assert_eq!(app.get_sheet(), 26);
     assert!(app.get_secret_on_screen());
     button(&app, "Show the message key")?;
     button(&app, "Use this key")?;
     button(&app, "Done")?.invoke_accessible_default_action();
-    assert_eq!(app.get_sheet(), 16);
+    crate::keys_tests::draw(&window);
+    assert_eq!(app.get_sheet(), 16, "back to where it was opened from");
     app.set_sheet(7);
     assert!(button(&app, "Show the message key").is_err());
     app.hide()?;

@@ -51,6 +51,11 @@ pub struct Stock {
     pub country: Option<String>,
     /// Every kind once, with at least one bridge.
     pub ways: Vec<(Kind, Vec<String>)>,
+    /// When the service itself was last asked, in seconds. Not said by the
+    /// helper: the wallet writes it down with what it keeps.
+    pub asked: Option<u64>,
+    /// The public list, and no answer of the service.
+    pub site: bool,
 }
 
 impl Stock {
@@ -62,6 +67,10 @@ impl Stock {
         for line in text.lines().map(str::trim) {
             if let Some(country) = line.strip_prefix("country=") {
                 if country.len() == 2 && country.bytes().all(|b| b.is_ascii_lowercase()) { stock.country = Some(country.to_owned()); }
+            } else if let Some(time) = line.strip_prefix("asked=") {
+                stock.asked = time.parse().ok();
+            } else if line == "source=site" {
+                stock.site = true;
             } else if let Some(kind) = line.strip_prefix("way=").and_then(Kind::of_word) {
                 stock.add(kind, None);
             } else if let Some(kind) = Kind::of_line(line).filter(|_| line.len() <= LONGEST && !line.chars().any(char::is_control)) {
@@ -84,6 +93,7 @@ impl Stock {
     /// The text to save, as [`Stock::read`] takes it.
     pub fn text(&self) -> String {
         let mut text = self.country.as_ref().map(|country| format!("country={country}\n")).unwrap_or_default();
+        if let Some(time) = self.asked { text.push_str(&format!("asked={time}\n")); }
         for (kind, lines) in &self.ways { text.push_str(&format!("way={}\n{}\n", kind.word(), lines.join("\n"))); }
         text
     }
@@ -108,6 +118,17 @@ impl Stock {
             for line in lines.iter().filter(|line| memory.rank(line, now).0 == 0) { self.add(*kind, Some(line)); }
         }
         self.country = self.country.or_else(|| earlier.country.clone());
+        self
+    }
+
+    /// The bridges kept, and after them the ones of the public list. That list
+    /// is no answer of the service: it knows neither the country nor the
+    /// bridges given to this wallet alone, and takes the place of none.
+    pub fn with_public(mut self, list: &Stock) -> Stock {
+        for (kind, lines) in &list.ways {
+            for line in lines { self.add(*kind, Some(line)); }
+        }
+        self.ways.retain(|(_, lines)| !lines.is_empty());
         self
     }
 

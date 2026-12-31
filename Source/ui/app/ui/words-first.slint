@@ -59,6 +59,7 @@ export component WordsFirstSheet inherits Sheet {
     footer-label: WordsFirst.step == 0 ? @tr("Show the words") : WordsFirst.step == 1 ? @tr("I wrote them down") : "";
     footer-enabled: !WordsFirst.busy && (WordsFirst.step != 0 || root.password != "");
     footer-busy: WordsFirst.busy && WordsFirst.step == 0;
+    footer-busy-text: @tr("Checking the password…");
     footer-action => {
         if WordsFirst.step == 0 { WordsFirst.show(root.password); root.password = ""; }
         else if WordsFirst.step == 1 { WordsFirst.written(); }

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes site/bridges.json: the bridges built into Tor Browser, as the Tor
-Project publishes them. A wallet takes the list when Tor and the Tor Project's
+"""Writes the bridges built into Tor Browser to the given file, as the Tor
+Project publishes them; bridges.yml keeps it in the branch `bridges`. A wallet takes the list when Tor and the Tor Project's
 CDN are both blocked (ADR-085). Only the public built-in bridges are taken;
 the ones the service hands out one by one would be burnt by publishing them.
 
-When the service does not answer, the list now on the site is kept."""
+When the service does not answer, the file is left as it is."""
 import json
 import re
 import socket
@@ -14,8 +14,6 @@ import urllib.request
 from pathlib import Path
 
 SERVICE = "https://bridges.torproject.org/moat/circumvention/builtin"
-LIVE = "https://danilagrinrus.github.io/GrinSight/bridges.json"
-TARGET = Path(__file__).resolve().parents[2] / "site" / "bridges.json"
 KINDS = {"obfs4": "obfs4", "snowflake": "snowflake", "meek": "meek_lite"}
 LINE = re.compile(r"^[a-z0-9_]+ (\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:]+\]):\d{1,5} [0-9A-Fa-f]{40}( [A-Za-z0-9_-]+=\S+)*$")
 MOST = 200_000
@@ -39,8 +37,16 @@ def answers(front):
         return False
 
 
+# The Tor Project writes its one meek bridge without a fingerprint, and the Tor
+# of the wallet wants one for every bridge (ui/app/tor/newer_bridges.json).
+MEEK = "meek_lite 192.0.2.20:80 "
+MEEK_NAME = "255EE68D31F265C768A43907EB00449D674F0FD2 "
+
+
 def tidy(line, alive):
     """The line without fronts that do not answer; None when none is left."""
+    if line.startswith(MEEK + "url="):
+        line = MEEK + MEEK_NAME + line[len(MEEK):]
     if not LINE.match(line) or len(line) > 2048:
         return None
     words = []
@@ -65,7 +71,7 @@ def settings(given, alive):
     return found
 
 
-def main():
+def main(target):
     known = {}
 
     def alive(front):
@@ -79,15 +85,11 @@ def main():
             raise ValueError("no usable bridge")
         text = json.dumps({"settings": found}, indent=1) + "\n"
     except (OSError, ValueError) as why:
-        print(f"the service gave no list ({why}); the one on the site is kept", file=sys.stderr)
-        try:
-            text = json.dumps(get(LIVE), indent=1) + "\n"
-        except (OSError, ValueError) as none:
-            print(f"and there is none on the site ({none})", file=sys.stderr)
-            return
-    TARGET.write_text(text, encoding="utf-8", newline="\n")
-    print(f"{TARGET.name}: {text.count(' iat-mode=') + text.count('url=')} bridges")
+        print(f"the service gave no list ({why}); the last one is kept", file=sys.stderr)
+        return
+    target.write_text(text, encoding="utf-8", newline="\n")
+    print(f"{target.name}: {text.count(' iat-mode=') + text.count('url=')} bridges")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]))

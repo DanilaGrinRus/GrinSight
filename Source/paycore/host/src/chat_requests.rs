@@ -55,6 +55,8 @@ const MAX_PUT_OFF: usize = 512;
 /// Beyond that the relay keeps them. When there is room again it is asked anew,
 /// at most this often.
 const ASK_AGAIN_EVERY: Duration = Duration::from_secs(60);
+/// How far the clocks of two devices may differ, in seconds.
+const SKEW: u64 = 300;
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
 pub(crate) fn valid_id(s: &str) -> bool {
@@ -359,6 +361,15 @@ impl Saved {
             .position(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty())
     }
 
+    /// Whether a packet is from before the inbox was last closed or its card
+    /// renewed. `since` is this device's clock and `at` the sender's: they may
+    /// differ as much as a packet from the future is let through for
+    /// (`Packet::read`). One with a code needs no such look: codes of
+    /// the earlier card are gone, and it is let in by its code alone.
+    fn stale(&self, packet: &Packet) -> bool {
+        packet.tag.is_empty() && packet.at.saturating_add(SKEW) < self.since
+    }
+
     fn crowded(&self) -> bool {
         self.items.len() >= 512 || self.items.iter().filter(|i| i.phase == Phase::Incoming).count() >= 64
     }
@@ -370,7 +381,7 @@ impl Saved {
         let makes_room = self.mode == Mode::Any
             && self.items.iter().any(|i| i.phase == Phase::Incoming && i.packet.tag.is_empty());
         self.crowded() && *from != self.owner && !self.blocked.contains(from)
-            && Packet::read(text, net, now).is_some_and(|p| !p.accept && p.at >= self.since
+            && Packet::read(text, net, now).is_some_and(|p| !p.accept && !self.stale(&p)
                 && !self.items.iter().any(|i| i.peer == *from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id))
                 && match p.admits(self, net, *from, now) {
                     // one with a code has no other's place to take: it waits for a free one
@@ -438,7 +449,7 @@ impl Saved {
         // Told before anything else: a full list must not hide that a code made
         // for one is in other hands.
         let another = match p.admits(self, net, from, now) {
-            Some(Admission::Another(index)) if p.at >= self.since => {
+            Some(Admission::Another(index)) if !self.stale(&p) => {
                 let card = self.separate.get_mut(index)?;
                 card.personal.as_mut()?.came(from, &name, now);
                 let code = card.handle.clone();
@@ -457,7 +468,7 @@ impl Saved {
         // Keep tombstones until the original packet expires. Never evict an
         // unexpired decision to make room for a stranger.
         let crowded = self.crowded();
-        if p.at < self.since
+        if self.stale(&p)
             || (crowded && self.mode != Mode::Any)
             || self.items.iter().any(|i| {
                 i.peer == from && !i.outbound() && (i.phase != Phase::Closed || i.packet.id == p.id)
@@ -532,7 +543,7 @@ impl Saved {
         let same = old.packet.id == p.id;
         let admission = p.admits(self, net, from, now)?;
         // Without a new proof the same request is not worth more than before.
-        if p.at < self.since || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
+        if self.stale(&p) || (same && !matches!(admission, Admission::Separate(_, Some(_)))) {
             return None;
         }
         // The earlier one stays as a closed record, or the relay would bring it
@@ -711,7 +722,9 @@ pub(super) struct Service {
     /// When a person could last not be taken by itself.
     unwelcome: Option<Instant>,
     /// When the address was last given to those who have the card without it.
-    address_tried: Option<Instant>,
+    address_tried: Option<(Instant, bool)>,
+    /// When the wallet last refused to save one who had accepted.
+    unsaved: Option<Instant>,
 }
 
 impl Service {
@@ -741,6 +754,7 @@ impl Service {
             failed: None,
             unwelcome: None,
             address_tried: None,
+            unsaved: None,
         }
     }
     fn state(&self) -> Result<&Saved, HostFail> {
@@ -790,14 +804,17 @@ impl Service {
             self.save(migrated)?;
         }
         let s = self.state()?;
-        if s.items
-            .iter()
-            .any(|i| i.packet.at.saturating_add(TTL) <= now)
-        {
+        // A clock set a week ahead by mistake must not take away what the owner
+        // has not decided on, or what is not sent yet. Such an item goes by the
+        // time the network agrees on; what is finished, by the clock of the device.
+        let agreed = bridge.receipt_time();
+        let over = |i: &Item| {
+            let ends = i.packet.at.saturating_add(TTL);
+            if matches!(i.phase, Phase::Closed | Phase::Accepted) { ends <= now } else { agreed.is_some_and(|time| ends <= time) }
+        };
+        if s.items.iter().any(over) {
             let mut draft = s.clone();
-            draft
-                .items
-                .retain(|i| i.packet.at.saturating_add(TTL) > now);
+            draft.items.retain(|i| !over(i));
             self.save(draft)?;
         }
         Ok(true)
@@ -814,6 +831,14 @@ impl Service {
         {
             return Ok(None);
         }
+        // One who accepted and could not be saved, as with a full address book, is
+        // tried again after a while and not at every step.
+        if requested.is_none() && self.unsaved.is_some_and(|at| at.elapsed() < welcome::TRY_AGAIN)
+            && !s.items.iter().any(|i| i.phase == Phase::Approving)
+        {
+            return Ok(None);
+        }
+        let mut unsaved = false;
         let mut added = None;
         let mut draft = s.clone();
         let mut failed = false;
@@ -846,6 +871,8 @@ impl Service {
                     i.phase = Phase::Incoming;
                     changed = true;
                     failed = true;
+                } else {
+                    unsaved = true;
                 }
                 continue;
             };
@@ -860,6 +887,7 @@ impl Service {
             i.packet = i.packet.receipt();
             changed = true;
         }
+        self.unsaved = unsaved.then(Instant::now);
         if changed {
             self.save(draft)?
         }

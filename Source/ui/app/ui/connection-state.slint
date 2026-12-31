@@ -161,7 +161,7 @@ export global ConnectionCheck {
     // on until the owner takes it away, and that choice is kept
     in-out property <bool> allow-bridge-download: true;
     out property <string> bridge-notice: allow-bridge-download && try-webtunnel
-        ? @tr("If Tor does not open, the wallet requests WebTunnel bridges without Tor. The network that carries the request sees your IP.") : "";
+        ? @tr("If Tor does not open, the wallet takes bridges without Tor: from the Tor Project through a delivery network, or a public list from GitHub or jsDelivr. They see your IP.") : "";
     // The choice of a way and bridges of one's own are shown only when asked for
     in-out property <bool> by-hand;
     // The ways to check; all unless the owner takes some away
@@ -182,6 +182,8 @@ export global ConnectionCheck {
     callback saved-webtunnel(string) -> string;
     // The network center is open, and a window opened from it leads back
     in-out property <bool> center-open;
+    // the choice of how Tor is used, over the center or the main screen
+    in-out property <bool> tor-menu;
     // Survives Dashboard recreation for fullscreen chats, until lock.
     in-out property <bool> masked;
     in-out property <bool> back-to-center;

@@ -311,7 +311,6 @@ export component Dashboard inherits Rectangle {
         || Settings.network-save-failed || Settings.apply-error != "";
     callback privacy();
     in-out property <bool> link-open <=> ConnectionCheck.center-open;
-    private property <bool> tor-menu;
     private property <int> requested-method: -1;
     private property <bool> masked <=> ConnectionCheck.masked;
     // Revealing bridges or the map never opts into revealing Grin peers.
@@ -352,7 +351,7 @@ export component Dashboard inherits Rectangle {
     private property <bool> center-brief: root.center-simple && root.tab == 0;
     private property <string> online-title: @tr("How the wallet goes online");
     private property <string> online-help: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
-        + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.")
+        + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own.")
         + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
         + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
     function set-up() { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
@@ -1522,7 +1521,7 @@ export component Dashboard inherits Rectangle {
         if root.tab == 1: BearBridges {
             masked: root.masked; on: root.tor-on;
             requested <=> root.requested-method;
-            change-power => { root.tor-menu = true; }
+            change-power => { ConnectionCheck.tor-menu = true; }
             reveal => { root.masked = false; }
             map => { root.navigate(0); }
         }
@@ -1605,20 +1604,20 @@ export component Dashboard inherits Rectangle {
 
         }
     }
-    if root.tor-menu: TorMenu {
+    if ConnectionCheck.tor-menu: TorMenu {
         on: root.tor-on;
-        close => { root.tor-menu = false; }
+        close => { ConnectionCheck.tor-menu = false; }
         automatic => {
-            root.tor-menu = false;
+            ConnectionCheck.tor-menu = false;
             if root.tor-on { ConnectionCheck.begin(); }
             else { root.switch-tor(true); }
         }
         manual(m) => {
-            root.tor-menu = false;
+            ConnectionCheck.tor-menu = false;
             root.requested-method = m;
             root.navigate(1);
             root.link-open = true;
         }
-        disable => { root.tor-menu = false; root.switch-tor(false); }
+        disable => { ConnectionCheck.tor-menu = false; root.switch-tor(false); }
     }
 }

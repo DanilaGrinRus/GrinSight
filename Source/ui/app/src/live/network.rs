@@ -37,7 +37,7 @@ pub(crate) fn own_notes(app: &App) {
 /// The user's nodes: one `https://` address a line, at most 4.
 pub(super) fn check_nodes(text: &str) -> Result<String, &'static str> {
     crate::own_nodes::check(text).map_err(|bad| match bad {
-        crate::own_nodes::Bad::Many => tr("At most 4 nodes", "Не больше 4 нод"),
+        crate::own_nodes::Bad::Many => tr("At most 4 nodes", "Не больше 4 узлов"),
         crate::own_nodes::Bad::Address => tr("Each line is one address starting with https://", "Каждая строка — один адрес, начинается с https://"),
     })
 }

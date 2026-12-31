@@ -22,7 +22,6 @@ public struct Mail: Sendable, Equatable {
     public let carrierNat: Bool
     public let also: String
     public let punch: String
-    public let outsideUDP: String
     public let stun: String
     public let listen: String
     public let advertise: String
@@ -40,7 +39,6 @@ public struct Mail: Sendable, Equatable {
     public let torRoute: Bool
     public let besideTor: Bool
 
-    public var i2pFailed: Bool { ["unavailable", "error", "key_error"].contains(i2pState) }
 
     init(_ read: JSONValue) {
         route = Route(rawValue: read["route"].string ?? "") ?? .direct
@@ -54,7 +52,6 @@ public struct Mail: Sendable, Equatable {
         carrierNat = read["carrier_nat"].isTrue
         also = read["also"].string ?? ""
         punch = read["punch"].string ?? ""
-        outsideUDP = read["outside_udp"].string ?? ""
         stun = read["stun"].string ?? ""
         listen = read["listen"].string ?? ""
         advertise = read["advertise"].string ?? ""

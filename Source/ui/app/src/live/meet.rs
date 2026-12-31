@@ -20,7 +20,8 @@ fn trouble(state: &str) -> &'static str {
         "time" => tr("The wallet is still checking the time on the Grin network. Try again in a minute.",
             "Кошелёк ещё сверяет время по сети Grin. Повторите через минуту."),
         "full" => tr("There are too many open links. Wait for one to be used.", "Открытых ссылок слишком много. Подождите, пока одну используют."),
-        _ => tr("Could not make a link. Check Nostr in the connection settings.", "Не удалось создать ссылку. Проверьте Nostr в настройках связи."),
+        "nostr" => tr("Could not make a link. Check Nostr in the connection settings.", "Не удалось создать ссылку. Проверьте Nostr в настройках связи."),
+        _ => tr("Could not make a link. Try again in a minute.", "Не удалось создать ссылку. Повторите через минуту."),
     }
 }
 
@@ -46,7 +47,7 @@ fn give(app: &App, purpose: &str, name: &str) {
         if with(|f| f.meet) != ticket { return; }
         meet.set_busy(false);
         if !meet.get_open() { return; }
-        let answer = answer.unwrap_or(Value::Null);
+        let answer = match answer { Ok(answer) => answer, Err(e) => return meet.set_error(say(&e).into()) };
         match answer.get("state").and_then(Value::as_str).unwrap_or_default() {
             "ready" => {
                 let Some(link) = link(&answer) else { return meet.set_error(trouble("").into()) };

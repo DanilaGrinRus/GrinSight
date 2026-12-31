@@ -1,9 +1,8 @@
 //! Adapter between the payment core and everything outside it.
 //!
 //! * [`Bridge::call`] speaks JSON-RPC 2.0 with methods under `paycore.`; the
-//!   host mounts it wherever the UI already talks to Rust (for the Flutter
-//!   app: the local service's `/rpc`). It is transport-independent: one
-//!   request string in, one response string out.
+//!   host process passes the windows' requests to it. It is
+//!   transport-independent: one request string in, one response string out.
 //! * [`ports`] are the traits the host implements for the outside world:
 //!   broadcast, clock, chain view, slate text format, message transport.
 //! * `paycore.delivery.*` moves slates through the message transport. What

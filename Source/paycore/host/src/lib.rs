@@ -15,7 +15,7 @@
 //! Nostr runs in a second process started for the unlocked profile and
 //! stopped when it locks ([`transport`]). The optional GlauxMail listener
 //! belongs to the unlocked profile. The chain is a port
-//! ([`ChainPorts`]); until the chain layer is connected the product program
+//! ([`ChainPorts`]) to the program named by `--chain`; without one the wallet
 //! runs with "nothing is known about the chain".
 #![forbid(unsafe_code)]
 #![deny(
@@ -156,7 +156,7 @@ impl ChainView for NoChain {
 }
 
 impl Setup {
-    /// The product: no chain layer is connected yet, so nothing is known
+    /// The product. Until `--chain` names the chain program nothing is known
     /// about the chain, nothing is broadcast and no time is confirmed.
     pub fn product() -> Setup {
         Setup {
@@ -1488,6 +1488,7 @@ impl Host {
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
+            if saved.is_err() { connection::withdraw_direct(&path_to_save, &next); }
             // A failed write never authorizes a new route or resumes the old
             // direct route after the user requested a change. Nothing is kept then.
             let (route, kept) = if saved.is_ok() {

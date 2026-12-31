@@ -279,8 +279,10 @@ pub struct FoundRow {
     pub by_search: bool,
     /// A block reward.
     pub coinbase: bool,
-    /// Taken by itself from a sender who is no contact: a payout.
+    /// Taken by itself and of no contact, as far as the host knows: a payout.
     pub payout: bool,
+    /// The transport key of the contact whose payment was taken by itself.
+    pub from: Option<String>,
     /// Whether it was deep enough when the wallet last stood at the tip. Older
     /// hosts omit it: then the depth of now decides.
     pub settled: Option<bool>,
@@ -296,6 +298,7 @@ impl FoundRow {
             by_search: flag(found, "by_search"),
             coinbase: flag(found, "coinbase"),
             payout: flag(found, "automatic"),
+            from: text(found, "from").filter(|key| !key.is_empty()),
             settled: found.get("settled").and_then(Value::as_bool),
         }
     }

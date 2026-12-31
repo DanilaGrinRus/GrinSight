@@ -35,7 +35,6 @@ export global ReleaseNews {
     in property <bool> opening-link;
     in-out property <bool> link-error;
     in-out property <bool> menu-open;
-    in property <bool> previous-install-failed;
     callback enable(bool);
     callback dismiss();
     callback open-link(int);
@@ -280,11 +279,6 @@ export component UpdateSheet inherits Sheet {
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
     if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.failure; wrap: word-wrap; }
     if ReleaseNews.available: ReleaseOption { }
-    if ReleaseNews.previous-install-failed: Muted {
-        text: @tr("The installer could not complete the update.");
-        color: Theme.failure;
-        wrap: word-wrap;
-    }
     if root.available && !ReleaseNews.can-download: VerticalLayout {
         spacing: 8px;
         Muted {

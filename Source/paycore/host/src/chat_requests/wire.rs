@@ -150,7 +150,7 @@ impl Packet {
         let p: Self = serde_json::from_str(text.strip_prefix(INVITATION_PREFIX)?).ok()?;
         if p.network != net.name()
             || !valid_id(&p.id)
-            || p.at > now.saturating_add(300)
+            || p.at > now.saturating_add(super::SKEW)
             || p.at.saturating_add(TTL) <= now
         {
             return None;

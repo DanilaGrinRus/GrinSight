@@ -20,6 +20,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             "keys_used_elsewhere": self.core.standard_keys_used_elsewhere(),
             "coin_returned": self.core.coin_returned(),
+            "storage_stopped": self.core.storage_stopped(),
             "words_due": self.core.may_receive().is_err(),
         }))
     }
@@ -103,7 +104,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 {
                     // The inputs are free either way; a reply left behind only takes a place.
                     let _ = self.core.give_up_own_draft(&op, &prepared.s1);
-                    return Err(fail(-32026, "collect_cancelled", "unsigned collection cancelled"));
+                    return Err(fail(-32027, "collect_cancelled", &err.reason));
                 }
                 return Err(err);
             }
@@ -190,7 +191,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let incoming: Vec<Value> = drafts.into_iter()
             .map(|(id, value, abandoned)| {
                 let evidence = self.core.observe_incoming(&id, basis.state, basis.k_conf);
-                let found_by = self.core.incoming_found_by(&id);
+                let seen = self.core.incoming_seen_at(&id);
+                // the block it was read in says more than one by which it was there
+                let found_by = self.core.incoming_found_by(&id).filter(|_| seen.is_none());
                 let request = self.core.incoming_request(&id);
                 let fee = request.as_deref()
                     .and_then(|s1| fly_paycore_wallet::slate_summary(s1).ok())
@@ -200,8 +203,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "status": evidence.as_ref().map(|o| o.status),
                     "status_rule": evidence.as_ref().and_then(|o| o.status_rule).map(|r| format!("{r:?}")),
                     "settled": vouched.is_some_and(|by| self.core.incoming_settled_by(&id, by, basis.k_conf))
-                        || self.core.incoming_seen_at(&id).is_some_and(settled_at),
-                    "seen_height": self.core.incoming_seen_at(&id),
+                        || seen.is_some_and(settled_at),
+                    "seen_height": seen,
                     "slate_id": hex(&id),
                     "request_id": self.core.incoming_request_id(&id).map(|req| hex(&req)),
                     "amount": value.to_string(),

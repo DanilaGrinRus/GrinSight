@@ -76,8 +76,22 @@ def accepted_entries(filename):
     return result
 
 
+def inventory(folder):
+    """The packages of every lock file of the tree; vendored libraries keep locks of their own."""
+    found, locks = {}, []
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith('vendor') and d not in ('target', 'node_modules')]
+        if 'Cargo.lock' not in files: continue
+        name = os.path.relpath(os.path.join(root, 'Cargo.lock'), folder).replace(os.sep, '/')
+        locks.append(name)
+        with open(os.path.join(root, 'Cargo.lock'), 'rb') as source:
+            for p in tomllib.load(source).get('package', []):
+                found.setdefault((p['name'], p['version'], p.get('source', '')), []).append(name)
+    return {'locks': locks, 'packages': [{'name': n, 'version': v, 'source': s, 'locks': w} for (n, v, s), w in found.items()]}
+
+
 if len(sys.argv) not in (3, 4):
-    sys.exit("Usage: rustsec_check.py DB LOCKS.json [ACCEPTED.json]")
+    sys.exit("Usage: rustsec_check.py DB LOCKS.json|SOURCE_FOLDER [ACCEPTED.json]")
 DB, LOCKS = sys.argv[1:3]
 try:
     accepted = accepted_entries(sys.argv[3]) if len(sys.argv) == 4 else set()
@@ -100,7 +114,7 @@ for root, _, files in os.walk(os.path.join(DB, 'crates')):
             'id': a['id'], 'date': str(a.get('date')), 'kind': a.get('informational'), 'title': title[1] if title else '',
             'patched': t.get('versions', {}).get('patched', []), 'unaffected': t.get('versions', {}).get('unaffected', []),
             'cvss': a.get('cvss'), 'url': a.get('url')})
-data = json.load(open(LOCKS))
+data = inventory(LOCKS) if os.path.isdir(LOCKS) else json.load(open(LOCKS))
 hits = []
 for p in data['packages']:
     for a in adv.get(p['name'], []):

@@ -20,7 +20,8 @@ final class Session {
         case bill(Wallet.Bill)
         case payment(String)
         case release(Need)
-        case read(String)
+        /// `why`: what is said of an empty one.
+        case read(String, why: String = "")
         /// A signed card: a link, or one that came as a request.
         case card(String, Requests.Introduction?)
         case plainCard(PlainCard)
@@ -532,12 +533,18 @@ final class Session {
         case .address, .card, .mailInvite: await open(text: text)
         case .requestReply: sheet = .read(text)
         case .payment:
-            if !pack.hasPrefix("GRINSIGHT-REQUEST-1:"), let read = try? await wallet.read(slate: pack, from: nil), read.stage == "I2" {
-                if sheet == nil { sheet = .read(text) }
-            } else if sheet == nil {
-                await open(text: text)
+            // An invoice, and a text the wallet could not read just now, wait for "Next".
+            var waits = false
+            if !pack.hasPrefix("GRINSIGHT-REQUEST-1:") {
+                let read = try? await wallet.read(slate: pack, from: nil)
+                waits = read == nil || read?.stage == "I2"
             }
-        default: sheet = .read("")
+            guard sheet == nil else { return }
+            if waits { sheet = .read(text) } else { await open(text: text) }
+        default:
+            sheet = .read("", why: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? L("Nothing is copied yet. Copy a payment text or an address first.")
+                : L("What you copied is not an address, a card or a payment of Grin."))
         }
     }
 

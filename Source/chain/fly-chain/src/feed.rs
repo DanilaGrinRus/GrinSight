@@ -233,7 +233,7 @@ impl ChainFeed for Feed {
         if self.events.try_send(Event::CheckpointControl { request: request.into(), reply }).is_err() {
             return self.unavailable_checkpoint(status, POINT_BUSY);
         }
-        if action == Some("tx_observation") {
+        if matches!(action, Some("tx_observation" | "remove_waypoint" | "ack_retired_points" | "retry_genesis_transfer")) {
             answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| Err(POINT_BUSY.into()))
         } else if status {
             answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| self.unavailable_checkpoint(true, POINT_BUSY))
@@ -500,9 +500,11 @@ mod tests {
         assert!(began.elapsed() < ANSWER_WITHIN + Duration::from_millis(400), "{:?}", began.elapsed());
         // the change waits for the owner however long it takes
         assert_eq!(feed.checkpoint_control(r#"{"action":"export"}"#), Ok(r#"{"action":"export"}"#.to_string()));
+        // a small change does not: the wallet, and its lock, would stand still
+        assert_eq!(feed.checkpoint_control(r#"{"action":"remove_waypoint"}"#), Ok(r#"{"action":"remove_waypoint"}"#.to_string()));
         // and a status read is answered as before when the owner is there
         assert_eq!(feed.checkpoint_control(r#"{"action":"status"}"#), Ok(r#"{"action":"status"}"#.to_string()));
-        assert_eq!(owner.join().unwrap(), 3);
+        assert_eq!(owner.join().unwrap(), 4);
     }
 
     #[test]

@@ -372,7 +372,7 @@ component OrderForm inherits VerticalLayout {
         text: Marketplace.ask-waiting == "order_prepare" ? @tr("Preparing…") : @tr("Review order");
         kind: primary;
         link-arrow: Marketplace.ask-waiting != "order_prepare";
-        enabled: Marketplace.can-trade && !Marketplace.has-draft && Marketplace.ask-waiting == "" && Marketplace.placed-state != "unknown"
+        enabled: Marketplace.can-trade && !Marketplace.has-draft && Marketplace.ask-waiting == "" && Marketplace.placed-state != "unknown" && Marketplace.placed-state != "other_account"
             && root.price != "" && root.quantity != "";
         clicked => { root.review(); }
     }
@@ -462,6 +462,7 @@ component OrderNotes inherits VerticalLayout {
         color: Theme.warn;
     }
     if Marketplace.placed-state == "rejected": MarketText { text: Marketplace.error-text("rejected"); color: Theme.warn; }
+    if Marketplace.placed-state == "other_account": MarketText { text: Marketplace.error-text("other_account"); color: Theme.warn; }
     if Marketplace.placed-state == "absent": MarketText { text: @tr("The exchange confirmed no matching order or trade."); }
     if Marketplace.placed-state == "unknown": Btn {
         text: @tr("Check order status");
@@ -720,6 +721,7 @@ component FundingNote inherits MarketText {
     color: Theme.muted;
     font-size: 13px;
     text: Marketplace.funding-reason == "operation" ? @tr("A deposit or withdrawal is already in progress.")
+        : Marketplace.funding-reason == "other_account" ? Marketplace.error-text("other_account")
         : Marketplace.funding-reason == "offline" ? @tr("The exchange is not connected right now.")
         : Marketplace.funding-reason == "test_network" ? @tr("Deposits and withdrawals are off in the test network.")
         : Marketplace.funding-reason == "no_snapshot" ? @tr("Exchange data is out of date. Refresh it.")
@@ -1808,7 +1810,7 @@ export component ExchangeSheet inherits Sheet {
     // The host checks the order and shows it to be confirmed; nothing goes to
     // the exchange. While another request is on its way this one waits for it.
     function review() {
-        if !Marketplace.can-trade || Marketplace.placed-state == "unknown" { return; }
+        if !Marketplace.can-trade || Marketplace.placed-state == "unknown" || Marketplace.placed-state == "other_account" { return; }
         Marketplace.exchange-action("order_prepare", Marketplace.chosen.market + ":" + (root.buying ? "buy" : "sell"),
             root.buying ? root.buy-price : root.sell-price, root.buying ? root.buy-quantity : root.sell-quantity);
     }

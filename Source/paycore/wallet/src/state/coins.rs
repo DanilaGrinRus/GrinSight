@@ -397,8 +397,11 @@ impl State {
             return None;
         }
         self.outputs.get(&hex(&d.commit))
+            // Found by the search, or read in a block before the chain was begun
+            // anew: then the record was not tied to it, and the coin says it alone.
+            .filter(|o| o.old || (d.binding_interrupted && (o.spent != Some(super::chain::GONE) || o.recalled.is_some())))
             // what was there before the record was made is not its payment
-            .filter(|o| o.old && o.key_id == d.key_id && o.value == d.value && o.height > d.r_height)
+            .filter(|o| o.key_id == d.key_id && o.value == d.value && o.height > d.r_height)
             .map(|o| o.height)
     }
 
@@ -472,17 +475,20 @@ impl State {
             return Vec::new();
         }
         let ours = self.input_index(spent_by);
+        // A coin remembered over a new starting point: what the search assumed of
+        // the payment that took it is no sign of another copy of the words.
+        let assumed = self.input_index(|s| s.fin.is_some() && !s.cancelled && (s.conflict_height.is_none() || s.conflict_from_archive));
         let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
         for o in self.outputs.values() {
             if let Some(height) = o.spent_in() {
-                if !ours.contains(&o.commit) {
+                if !ours.contains(&o.commit) && !(o.spent == Some(super::chain::GONE) && assumed.contains(&o.commit)) {
                     let at = by_block.entry(height).or_insert((0, 0));
                     at.0 = at.0.saturating_add(o.value);
                     at.1 = at.1.saturating_add(1);
                 }
             }
         }
-        drop(ours);
+        drop((ours, assumed));
         by_block.into_iter().rev().map(|(h, (v, n))| (h, v, n)).collect()
     }
 }

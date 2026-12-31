@@ -160,43 +160,33 @@ pub(crate) enum PeerFailure { Dns, Timeout, Refused, Unreachable, Handshake, Tra
 /// A previous handover may concern a different task from the current one.
 /// Only display locally translated codes. A worker from an older release can
 /// omit the entire report without affecting the existing peer controls.
-pub(crate) fn peer_work(data: &serde_json::Value, ru: bool) -> (String, String) {
-    let say = |en: &'static str, russian: &'static str| if ru { russian } else { en };
+pub(crate) fn peer_work(data: &serde_json::Value) -> (String, String) {
     let code = |key: &str| data.get(key).and_then(serde_json::Value::as_str).unwrap_or_default();
     let task = match code("work") {
-        "headers" => say("Downloading headers", "Получаем заголовки"),
-        "blocks" => say("Downloading blocks", "Получаем блоки"),
-        "pibd" => say("Downloading PIBD segments", "Получаем сегменты PIBD"),
-        "m5" => say("Downloading transaction kernels", "Получаем ядра транзакций"),
+        "headers" => tr("Downloading headers", "Получаем заголовки"),
+        "blocks" => tr("Downloading blocks", "Получаем блоки"),
+        "pibd" => tr("Downloading PIBD segments", "Получаем сегменты PIBD"),
+        "m5" => tr("Downloading transaction kernels", "Получаем ядра транзакций"),
+        "idle" => tr("No active downloads", "Нет активных загрузок"),
         _ => "",
     };
-    let work = if code("work") == "idle" {
-        say("No active downloads", "Нет активных загрузок").to_owned()
-    } else if let Some(n) = data.get("eligible").and_then(serde_json::Value::as_u64)
-        .filter(|&n| !task.is_empty() && n <= u64::from(u16::MAX)) {
-        let sources = if ru {
-            match (n % 100, n % 10) {
-                (11..=14, _) => "подходящих источников",
-                (_, 1) => "подходящий источник",
-                (_, 2..=4) => "подходящих источника",
-                _ => "подходящих источников",
-            }
-        } else if n == 1 { "eligible source" } else { "eligible sources" };
-        format!("{task} · {n} {sources}")
-    } else {
-        task.to_owned()
+    let sources = data.get("eligible").and_then(serde_json::Value::as_u64)
+        .filter(|&n| !matches!(code("work"), "" | "idle") && n <= u64::from(u16::MAX));
+    let work = match sources {
+        Some(n) if !task.is_empty() => format!("{task} · {}", fill(tr("suitable sources: {}", "подходящих источников: {}"), &[&n.to_string()])),
+        _ => task.to_owned(),
     };
     let result = match code("recovery") {
-        "headers" => say("Headers received from another peer.", "Заголовки получены от другого узла."),
-        "blocks" => say("Block received from another peer.", "Блок получен от другого узла."),
-        "pibd" => say("PIBD segment received from another peer.", "Сегмент PIBD получен от другого узла."),
-        "m5" => say("Transaction kernels received from another peer.", "Ядра транзакций получены от другого узла."),
+        "headers" => tr("Headers received from another peer.", "Заголовки получены от другого узла."),
+        "blocks" => tr("Block received from another peer.", "Блок получен от другого узла."),
+        "pibd" => tr("PIBD segment received from another peer.", "Сегмент PIBD получен от другого узла."),
+        "m5" => tr("Transaction kernels received from another peer.", "Ядра транзакций получены от другого узла."),
         _ => return (work, String::new()),
     };
     let reason = match code("reason") {
-        "stalled" => say("Response delayed.", "Ответ задержался."),
-        "timeout" => say("The peer did not respond in time.", "Пир не ответил вовремя."),
-        "invalid" => say("Response failed verification.", "Ответ не прошёл проверку."),
+        "stalled" => tr("Response delayed.", "Ответ задержался."),
+        "timeout" => tr("The peer did not respond in time.", "Пир не ответил вовремя."),
+        "invalid" => tr("Response failed verification.", "Ответ не прошёл проверку."),
         _ => return (work, result.to_owned()),
     };
     (work, format!("{reason} {result}"))
@@ -262,6 +252,8 @@ pub(crate) struct Facts {
     pub keys_used_elsewhere: bool,
     /// A coin that was spent is on the chain again.
     pub coin_returned: bool,
+    /// The wallet's file could not be written.
+    pub storage_stopped: bool,
     /// The copy of contacts and messages has not been renewed for a day.
     pub copy_stopped: bool,
     /// The Tor process for payments to and from the wallet's address, as
@@ -724,19 +716,19 @@ fn known_tip_words(said: &str) -> Option<(String, i32)> {
         ("checking the tip with Grin peers", "сверяем вершину с пирами Grin", 3),
         ("the peer survey disagrees with the local tip", "ответы пиров расходятся с локальной вершиной", 2),
         ("not at the tip yet", "ещё не у вершины", 3),
-        ("asking public nodes about the tip", "спрашиваю публичные ноды", 3),
-        ("public nodes have not been asked yet", "публичные ноды ещё не спрошены", 3),
+        ("asking public nodes about the tip", "спрашиваю публичные узлы", 3),
+        ("public nodes have not been asked yet", "публичные узлы ещё не спрошены", 3),
         ("the time is not confirmed yet", "время ещё не подтверждено", 3),
-        ("the time is not confirmed: too few public nodes answered", "время не подтверждено: ответило слишком мало публичных нод", 2),
-        ("the time is not confirmed: public nodes disagree about it", "время не подтверждено: публичные ноды называют разное", 2),
-        ("this computer's clock is far from the time of public nodes: check the clock", "часы этого компьютера далеко от времени публичных нод: проверьте часы", 2),
-        ("public nodes name a time before one confirmed earlier", "публичные ноды называют время раньше уже подтверждённого", 2),
-        ("no secure channel to public nodes: no tip is confirmed", "нет защищённого канала к публичным нодам: вершина не подтверждена", 2),
-        ("no public nodes are listed for this network: no tip is confirmed", "для этой сети нет списка публичных нод: вершина не подтверждена", 2),
+        ("the time is not confirmed: too few public nodes answered", "время не подтверждено: ответило слишком мало публичных узлов", 2),
+        ("the time is not confirmed: public nodes disagree about it", "время не подтверждено: публичные узлы называют разное", 2),
+        ("this computer's clock is far from the time of public nodes: check the clock", "часы этого компьютера далеко от времени публичных узлов: проверьте часы", 2),
+        ("public nodes name a time before one confirmed earlier", "публичные узлы называют время раньше уже подтверждённого", 2),
+        ("no secure channel to public nodes: no tip is confirmed", "нет защищённого канала к публичным узлам: вершина не подтверждена", 2),
+        ("no public nodes are listed for this network: no tip is confirmed", "для этой сети нет списка публичных узлов: вершина не подтверждена", 2),
         ("too many unsettled claims of more work: no tip is confirmed", "слишком много неразрешённых заявлений о большей работе: вершина не подтверждена", 2),
-        ("a public node names more work than is verified here", "публичная нода называет больше работы, чем проверено здесь", 2),
-        ("the list of public nodes is too small to confirm a tip", "список публичных нод слишком мал, чтобы подтвердить вершину", 2),
-        ("the numbers for asking public nodes ran out: no tip is confirmed", "кончились числа для опроса публичных нод: вершина не подтверждена", 2),
+        ("a public node names more work than is verified here", "публичный узел называет больше работы, чем проверено здесь", 2),
+        ("the list of public nodes is too small to confirm a tip", "список публичных узлов слишком мал, чтобы подтвердить вершину", 2),
+        ("the numbers for asking public nodes ran out: no tip is confirmed", "кончились числа для опроса публичных узлов: вершина не подтверждена", 2),
     ];
     if let Some((en, ru, tone)) = known.iter().find(|(en, _, _)| *en == said) {
         return Some((tr(en, ru).to_string(), *tone));
@@ -746,7 +738,7 @@ fn known_tip_words(said: &str) -> Option<(String, i32)> {
             .and_then(|(left, right)| Some((left.split_once(" answered, ")?, right))) {
             if [answered, needed, confirming].iter().all(|n| n.parse::<u64>().is_ok()) {
                 return Some((fill(tr("public nodes did not confirm the tip ({} answered, {} needed, {} named it)",
-                    "публичные ноды не подтвердили вершину (ответили: {}, требуется: {}, указали эту вершину: {})"),
+                    "публичные узлы не подтвердили вершину (ответили: {}, требуется: {}, указали эту вершину: {})"),
                     &[answered, needed, confirming]), 2));
             }
         }
@@ -860,15 +852,15 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
             | "no node is connected (invalid Tor bridge settings)") {
             tr("Tor is not working on this device now", "Tor на этом устройстве сейчас не работает").to_string()
         } else if nodes.starts_with("no node address is known") {
-            tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись").to_string()
+            tr("no node address is known: the names of the network's nodes did not resolve", "адреса узлов неизвестны: имена узлов сети не нашлись").to_string()
         } else if nodes.contains("; nodes close the connection") {
-            tr("nodes close the connection: another wallet or node seems to use them from the same internet address", "ноды закрывают соединение: похоже, другой кошелёк или нода уже подключены к ним с того же интернет-адреса").to_string()
+            tr("nodes close the connection: another wallet or node seems to use them from the same internet address", "узлы закрывают соединение: похоже, другой кошелёк или узел уже подключены к ним с того же интернет-адреса").to_string()
         } else if nodes.starts_with("no node is connected yet") {
-            tr("no node is connected yet", "пока не подключена ни одна нода").to_string()
+            tr("no node is connected yet", "пока не подключён ни один узел").to_string()
         } else {
-            tr("no node is connected", "не подключена ни одна нода").to_string()
+            tr("no node is connected", "не подключён ни один узел").to_string()
         };
-        out.push(row(tr("Nodes", "Ноды"), words, if nodes.starts_with("no node is connected yet") { 3 } else { 2 }));
+        out.push(row(tr("Nodes", "Узлы"), words, if nodes.starts_with("no node is connected yet") { 3 } else { 2 }));
     }
     let (value, tone) = match (said.stored, said.headers, said.nodes_at) {
         (true, _, _) => (tr("checking the stored ones", "проверяются сохранённые").to_string(), 3),
@@ -1069,7 +1061,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), String) {
     let transactions = if !f.answered || !f.chain.configured {
         tr("Tor for transactions: the network check is missing", "Tor для транзакций: нет проверки сети")
     } else if f.tor_off {
-        tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, нода видит ваш адрес")
+        tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, узел видит ваш адрес")
     } else if not_sent(f).is_some() {
         tr("Tor for transactions: the last sending failed, trying again — see Problems", "Tor для транзакций: последняя отправка не прошла, идут повторы — см. «Неполадки»")
     } else if direct {
@@ -1106,7 +1098,7 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if f.tor_off {
         return (0, tr("switched off", "выключен"),
             tr("Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window.",
-               "Tor выключен: платежи на адрес передаются вручную, транзакции идут к нодам напрямую. Включите Tor в этом окне."));
+               "Tor выключен: платежи на адрес передаются вручную, транзакции идут к узлам напрямую. Включите Tor в этом окне."));
     }
     if !f.answered {
         return no_answer();
@@ -1345,7 +1337,7 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::NotSent => (
             tr("A transaction is not sent yet", "Транзакция ещё не отправлена"),
-            tr("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address.", "Она отправляется снова сама. Проверьте соединение. Откройте платёж в «Последних операциях»: там его можно отправить в сеть ещё раз сейчас. Если в этой сети закрыт Tor: попробуйте мосты Tor, разрешите прямую отправку в опциях первого экрана или выключите Tor — тогда нода увидит ваш адрес."),
+            tr("It is sent again by itself. Check the connection. Open the payment in All payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, or switch Tor off — the node then sees your address.", "Она отправляется снова сама. Проверьте соединение. Откройте платёж во «Всех операциях»: там его можно отправить в сеть ещё раз сейчас. Если в этой сети закрыт Tor: попробуйте мосты Tor или выключите Tor — тогда узел увидит ваш адрес."),
         ),
         Kind::DeliveryDown => (
             tr("Message delivery stopped", "Доставка сообщений остановилась"),
@@ -1375,6 +1367,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("A coin you had spent is back", "Потраченная монета вернулась"),
             tr("A payment arrived with a key that this wallet had already used and spent. The old transaction that spent it can be sent again, and this coin would then go to its former recipient. Your next payment spends it first, unless you marked it “not to be spent” or it is worth less than its fee. You can also find it under “Manage coins”, marked “came back after it was spent”, and move it to a new key.", "Пришёл платёж на ключ, который кошелёк уже использовал и потратил. Старую транзакцию, которая его тратила, можно отправить снова, и тогда эта монета уйдёт прежнему получателю. Следующий платёж потратит её первой, если вы не пометили её «не тратить» и она дороже своей комиссии. Её можно и найти в «Управлении монетами» с пометкой «вернулась после траты» и перевести на новый ключ."),
         ),
+        Kind::WalletStorage => (
+            tr("The wallet cannot write its file", "Кошелёк не может записать свой файл"),
+            tr("The disk is full, or the folder of the wallet cannot be written. Until the wallet is opened again it follows neither the chain nor payments, and nothing can be sent. The money is not affected. Free some space, then press “Restart the wallet”.", "Диск заполнен или папка кошелька недоступна для записи. Пока кошелёк не открыт заново, он не следит ни за цепью, ни за платежами, и отправить ничего нельзя. С деньгами ничего не случилось. Освободите место и нажмите «Перезапустить кошелёк»."),
+        ),
         Kind::CopyStopped => (
             tr("The copy of your contacts is not renewed", "Копия контактов не обновляется"),
             tr("For a day or longer the wallet has not been able to write it into the chosen folder. The money is not affected. Open “Save a copy” in Settings to see why, or choose another folder.",
@@ -1393,12 +1389,12 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays.", "Кошелёк запускает его снова сам. Пока платежи на адрес передаются вручную — текстом Slatepack. Если не проходит — проверьте интернет."),
         ),
         Kind::NoPeers => (
-            tr("No Grin node is connected", "Нет связи ни с одной нодой Grin"),
-            tr("The wallet keeps looking for nodes by itself. Check the internet connection. If Tor is closed on this network, try Tor bridges or another connection method in the connection settings.", "Кошелёк сам продолжает искать ноды. Проверьте интернет. Если Tor в этой сети закрыт, попробуйте мосты Tor или другой способ в настройках соединения."),
+            tr("No Grin node is connected", "Нет связи ни с одним узлом Grin"),
+            tr("The wallet keeps looking for nodes by itself. Check the internet connection. If Tor is closed on this network, try Tor bridges or another connection method in the connection settings.", "Кошелёк сам продолжает искать узлы. Проверьте интернет. Если Tor в этой сети закрыт, попробуйте мосты Tor или другой способ в настройках соединения."),
         ),
         Kind::SyncStalled => (
             tr("The chain check has not moved for a while", "Проверка цепи давно не продвигается"),
-            tr("Nodes are connected, but nothing new has been checked for 15 minutes. The wallet keeps trying by itself and no saved data is lost. Check the internet connection; the synchronisation block shows the details.", "Ноды подключены, но за 15 минут не проверено ничего нового. Кошелёк продолжает попытки сам, сохранённые данные не теряются. Проверьте интернет; подробности — в блоке синхронизации."),
+            tr("Nodes are connected, but nothing new has been checked for 15 minutes. The wallet keeps trying by itself and no saved data is lost. Check the internet connection; the synchronisation block shows the details.", "Узлы подключены, но за 15 минут не проверено ничего нового. Кошелёк продолжает попытки сам, сохранённые данные не теряются. Проверьте интернет; подробности — в блоке синхронизации."),
         ),
         Kind::DiskSpace => (
             tr("Not enough free disk space", "Не хватает свободного места на диске"),
@@ -1422,7 +1418,7 @@ impl Report for Facts {
             anchor_failed: self.checkpoint.gpu_storage_failure, archive_failed: self.checkpoint.archive_storage_failure,
             chain: self.chain.clone(), transport: self.transport.clone(), transport_notice: self.transport_notice.clone(),
             onion: self.onion.clone(), onion_failed: self.onion_failed.clone(), auto_receive_error: self.auto_receive_error.clone(),
-            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere, coin_returned: self.coin_returned, copy_stopped: self.copy_stopped,
+            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere, coin_returned: self.coin_returned, storage_stopped: self.storage_stopped, copy_stopped: self.copy_stopped,
             tor_off: self.tor_off, nostr_off: self.nostr_off, legacy_bridges_unreadable: self.legacy_bridges_unreadable,
             no_space: self.genesis.space.is_some(), verified: self.genesis.progress.as_ref().map(|progress| progress.verified),
             status_answered: self.status_answered, state: self.state.clone(), wallet_height: self.wallet_height, selected_height: self.selected_height,

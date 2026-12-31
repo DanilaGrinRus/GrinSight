@@ -51,8 +51,8 @@ fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
     let mut record = card.view.clone();
     let time = record.expires_at - 1;
     let cards = BTreeMap::from([(record.id.clone(), card)]);
-    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t);
-    assert!(renewal_due(&cards, &[], time).is_none());
+    let check = |event: &Listing, t| renewal_due(&cards, std::slice::from_ref(event), t, |_| true);
+    assert!(renewal_due(&cards, &[], time, |_| true).is_none());
     assert_eq!(check(&record, time).as_deref(), Some("card"));
     assert!(check(&record, time + 1).is_none());
     record.others = true;
@@ -60,6 +60,16 @@ fn renewal_requires_the_original_event_on_the_current_board() -> TestResult {
     record.others = false;
     record.event_id = "b".repeat(64);
     assert!(check(&record, time).is_none());
+    // cut short, or answered by no relay: the board still shows the earlier event, and it is tried again
+    let mut waiting = cards.clone();
+    let entry = waiting.get_mut("card").checked()?;
+    entry.pending_change = Some(Edit::Extend);
+    entry.publication_pending = true;
+    let again = |id: &'static str| renewal_due(&waiting, std::slice::from_ref(&record), time, move |given| given == id);
+    assert_eq!(again("card").as_deref(), Some("card"));
+    assert!(again("another").is_none(), "not seen on the board since the start");
+    waiting.get_mut("card").checked()?.pending_change = Some(Edit::Withdraw);
+    assert!(renewal_due(&waiting, std::slice::from_ref(&record), time, |_| true).is_none());
     Ok(())
 }
 

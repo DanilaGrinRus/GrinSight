@@ -377,9 +377,9 @@ fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
-    "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
+    "connection_way", "connection_checked", "direct_consent", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices", "anim",
+    "home-tiles", "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
     "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download",
 ];
 
@@ -1408,11 +1408,6 @@ pub struct Args {
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
     profile_choice_error: bool,
-    update_failed: bool,
-    #[cfg(windows)]
-    update_start: bool,
-    #[cfg(target_os = "linux")]
-    await_update_parent: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -1432,11 +1427,6 @@ fn parse_args() -> Result<Args, String> {
                 args.host_args.extend(["--profile".into(), it.next().ok_or("--wallet-root needs a folder")?]);
             }
             "--installed-layout" => args.installed_layout = true,
-            "--update-failed" if cfg!(windows) => args.update_failed = true,
-            #[cfg(windows)]
-            "--update-start" => args.update_start = true,
-            #[cfg(target_os = "linux")]
-            "--await-update-parent" => args.await_update_parent = true,
             "--profile" | "--guard-dir" | "--previous-guard-dir" | "--transport" | "--relay" | "--chain" | "--chain-peer" | "--onion" => {
                 let value = it.next().ok_or(format!("{arg} needs a value"))?;
                 args.host_args.push(arg);
@@ -1475,6 +1465,8 @@ const INSTALLED_MARK: &str = "installed.txt";
 fn stop_previous_helpers(base: &Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
+    // The programs of 0.4.7 and before; there is nothing to stop without them.
+    if !["paycore-host", "chain", "mailbox", "onion"].iter().any(|name| base.join(format!("bin/fly-{name}.exe")).is_file()) { return; }
     let script = base.join("stop-own.ps1");
     let Some(system) = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|dir| dir.is_absolute()) else { return };
     if script.is_file() {
@@ -1667,20 +1659,6 @@ pub fn desktop_main() {
             std::process::exit(2);
         }
     };
-    #[cfg(target_os = "linux")]
-    if args.await_update_parent {
-        use std::io::IsTerminal;
-
-        let input = std::io::stdin();
-        if input.is_terminal() || !update_install::await_update_parent(input.lock()) {
-            std::process::exit(2);
-        }
-    }
-    #[cfg(target_os = "linux")]
-    if update_install::check_portable_startup().is_err() {
-        eprintln!("GrinSight: the portable update may be incomplete. Reinstall from a verified release package.");
-        std::process::exit(1);
-    }
     let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
     #[cfg(not(target_os = "android"))]
     portable(&mut args);
@@ -1717,8 +1695,6 @@ fn check_install() -> Result<(), Box<dyn std::error::Error>> {
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     #[cfg(windows)]
     check_ui_runtime()?;
-    #[cfg(target_os = "linux")]
-    update_install::check_portable_startup()?;
     struct Offline;
     impl slint::platform::Platform for Offline {
         fn create_window_adapter(&self) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
@@ -1842,11 +1818,6 @@ fn run_window(args: &Args) {
     #[cfg(not(target_os = "android"))]
     let _download_watch = update_download::install(&app, args);
     updates::clean_legacy(args);
-    if args.update_failed {
-        let news = app.global::<crate::ui::ReleaseNews>();
-        news.set_previous_install_failed(true);
-        news.set_menu_open(true);
-    }
     app.set_tor_on(!tor_off());
     app.set_nostr_on(!nostr_off());
     // The host lives as long as the window; dropping it locks the profile.
@@ -1880,10 +1851,6 @@ fn run_window(args: &Args) {
             None
         }
     };
-    #[cfg(windows)]
-    if args.update_start && _live.is_none() {
-        std::process::exit(1);
-    }
     #[cfg(not(target_os = "android"))]
     if let Some(host) = &args.host {
         live::profiles::wire(&app, host, &args.host_args, args.installed_layout);
@@ -1912,11 +1879,6 @@ fn run_window(args: &Args) {
         window_bounds::fit_on_open(app.window());
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         side_window::follow(&app, settings_path(args));
-        // Backups belong to a previous release. Keep them until the new
-        // window and host have started successfully.
-        if _live.is_some() {
-            update_install::finish_startup(args);
-        }
         // Handle Windows Alt+numpad input.
         #[cfg(windows)]
         alt_codes::start();

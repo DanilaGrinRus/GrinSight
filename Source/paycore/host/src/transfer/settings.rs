@@ -158,10 +158,16 @@ pub(super) fn window_valid(window: &[String]) -> bool {
         })
 }
 
+/// Where the settings of the program lie that all its wallets share: beside
+/// the folder of the profile, whatever that is named. Only the route is kept
+/// inside the folder of a second wallet (`connection::path`).
+fn shared(profile: &Path) -> Result<&Path, HostFail> {
+    profile.parent().ok_or_else(super::invalid)
+}
+
 /// The lines of the window a copy takes along. `own`: the open wallet's own file.
 pub(super) fn window(profile: &Path, own: Option<&Path>) -> Result<Vec<String>, HostFail> {
-    let path = connection::path(profile).ok_or_else(super::invalid)?;
-    let dir = path.parent().ok_or_else(super::invalid)?;
+    let dir = shared(profile)?;
     let mut window = lines(read_text(&dir.join("ui.txt"), 65536)?, |name| UI.contains(&name) && !OWN.contains(&name));
     // Up to 0.6.5 a file with a line it does not know is refused whole: the view stays on the device.
     window.retain(|line| !line.starts_with("view="));
@@ -200,7 +206,7 @@ fn lines(text: Option<String>, wanted: impl Fn(&str) -> bool) -> Vec<String> {
 /// `own`: the open wallet's own file of the window.
 pub(super) fn read(profile: &Path, own: Option<&Path>, point: Option<&OwnPoint>) -> Result<Settings, HostFail> {
     let path = connection::path(profile).ok_or_else(super::invalid)?;
-    let dir = path.parent().ok_or_else(super::invalid)?;
+    let dir = shared(profile)?;
     let route = read_text(&path, 360_512)?
         .map(|text| serde_json::from_str::<connection::Route>(&text))
         .transpose()
@@ -245,6 +251,24 @@ pub(super) fn read(profile: &Path, own: Option<&Path>, point: Option<&OwnPoint>)
         nodes,
         own_point,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn a_second_wallet_takes_the_shared_settings_and_its_own_route() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("ui.txt"), "lang=ru\n")?;
+    std::fs::write(dir.path().join("own-nodes.txt"), "https://node.invalid\n")?;
+    let route = |revision| connection::Route::tor(connection::Way::Tor, String::new(), revision, None).ok_or("route");
+    for (name, revision) in [("profile", 2), ("profile-2", 3)] {
+        let profile = dir.path().join(name);
+        std::fs::create_dir_all(&profile)?;
+        connection::save(&connection::path(&profile).ok_or("path")?, &route(revision)?)?;
+        let read = read(&profile, None, None).map_err(|e| e.kind)?;
+        assert_eq!((read.window, read.nodes), (vec!["lang=ru".to_owned()], vec!["https://node.invalid".to_owned()]), "{name}");
+        assert_eq!(read.route.map(|r| r.revision), Some(revision), "{name}");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

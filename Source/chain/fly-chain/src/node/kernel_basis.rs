@@ -185,9 +185,12 @@ impl Node {
                 return;
             }
             self.blocks_retry = None;
+            let live = self.fetch.as_ref().filter(|fetch| !fetch.local_archive).map(|fetch| fetch.directory().to_path_buf());
             if let Some(follow) = self.follow.as_mut() {
                 follow.sum_settled = true;
             }
+            // Only now is the new state certain, and what it follows on is not needed.
+            if let Some(live) = live { self.retire_superseded(&live); }
         }
     }
 

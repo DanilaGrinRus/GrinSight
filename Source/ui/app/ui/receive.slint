@@ -156,6 +156,7 @@ export component ReceiveSheet inherits Sheet {
     property <bool> standard: false;
     property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
     init => {
+        if Pasted.text-wanted { Pasted.text-wanted = false; root.tab = 1; }
         if Pasted.payment != "" {
             root.text = Pasted.payment;
             root.tab = 1;
@@ -202,7 +203,7 @@ export component ReceiveSheet inherits Sheet {
                 alignment: center;
                 Text { text: @tr("Wallet address"); color: Theme.text; font-weight: 600; font-size: 15px; }
                 AddressLine { groups: root.groups; full: root.full; per-row: root.wide ? 8 : 6; }
-                if !root.simple: Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); wrap: word-wrap; }
+                if !root.simple && root.tor-on: Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); wrap: word-wrap; }
             }
             if root.full != "": VerticalLayout {
                 row: root.wide || root.simple ? 0 : 1; col: root.wide ? 1 : 0;
@@ -215,7 +216,7 @@ export component ReceiveSheet inherits Sheet {
             }
         }
     }
-    if root.simple && root.tab == 0: ReceiveState {
+    if (root.simple || !root.address-ready) && root.tab == 0: ReceiveState {
         tor-on: root.tor-on;
         ready: root.address-ready;
         tone: root.address-tone;

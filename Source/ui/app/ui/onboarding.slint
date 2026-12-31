@@ -5,7 +5,7 @@ import { Divider, Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segmen
 // question with them).
 
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device } from "theme.slint";
+import { Theme, Device, Pasted } from "theme.slint";
 import { ConnectionCheck, WaysToCheck } from "connection.slint";
 
 export global Onboarding {
@@ -368,7 +368,7 @@ export component OnboardingWindow inherits Rectangle {
                         if Onboarding.card == 0: VerticalLayout {
                             spacing: 14px;
                             Heading { text: @tr("Grin has no addresses"); font-size: 26px; wrap: word-wrap; }
-                            Text { text: @tr("The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the 24 words."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
+                            Text { text: @tr("The chain keeps no accounts, only sealed coins: outputs. Each hides its amount and does not say whose it is. Your wallet keeps the keys to its outputs, and all the keys come from the words."); color: Theme.muted; font-size: 15px; wrap: word-wrap; }
                             if root.wide: HorizontalLayout {
                                 spacing: 12px;
                                 Note { horizontal-stretch: 1; title: @tr("A payment is a conversation"); text: @tr("Two wallets exchange a message and sign one transaction together, so the receiver takes part too."); }
@@ -559,6 +559,7 @@ export component WaysSheet inherits Rectangle {
     in property <bool> has-key;
     in property <int> contacts;
     in property <bool> tor-ready;
+    in property <bool> tor-on: true;
     // 1 send, 2 a Slatepack text, 4 receive, 6 a new contact, 14 contacts
     callback open(int);
     callback make-key();
@@ -610,7 +611,8 @@ export component WaysSheet inherits Rectangle {
                         via: "Tor";
                         ready: root.tor-ready;
                         state: root.tor-ready ? @tr("Your wallet takes payments to this key over Tor while it is open.")
-                            : @tr("Tor is still connecting; until then payments go as text.");
+                            : root.tor-on ? @tr("Tor is still connecting; until then payments go as text.")
+                            : @tr("Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead.");
                         detail: root.address;
                         action: @tr("My key and QR code");
                         act => { root.done(); root.open(4); }
@@ -624,7 +626,7 @@ export component WaysSheet inherits Rectangle {
                         action: @tr("Send");
                         second: @tr("Paste a text");
                         act => { root.done(); root.open(1); }
-                        act-second => { root.done(); root.open(4); }
+                        act-second => { root.done(); Pasted.text-wanted = true; root.open(4); }
                     }
                 }
             }

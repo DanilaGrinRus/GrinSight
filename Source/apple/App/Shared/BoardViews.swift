@@ -109,7 +109,8 @@ struct BoardView: View {
             .badge(Int(clamping: row.unseen))
             .tag(row.id)
         }
-        .overlay { if shown.isEmpty { Text(board.phase == "ready" ? L("No listings to show.") : L("The board is starting…")).foregroundStyle(Paint.muted) } }
+        .overlay { if shown.isEmpty { Text(board.phase != "ready" ? L("The board is starting…") : board.read == nil ? L("Loading…")
+            : board.read == false ? L("The relays did not answer: the wallet tries again later.") : L("No listings to show.")).foregroundStyle(Paint.muted) } }
         .frame(minWidth: 240)
     }
 

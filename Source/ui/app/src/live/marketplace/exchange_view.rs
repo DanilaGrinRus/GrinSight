@@ -340,7 +340,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     let funding = value.get("funding").unwrap_or(&Value::Null);
     m.set_funding_reason(
         match field(funding, "reason") {
-            reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
+            reason @ ("operation" | "other_account" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
             | "withdrawal_closed") if signed_in => reason,
             _ => "",
         }
@@ -630,6 +630,7 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
         match placed.map(|placed| field(placed, "state")) {
             Some("placed") => "placed",
             Some("unknown") => "unknown",
+            Some("other_account") => "other_account",
             Some("absent") => "absent",
             Some("closed_unproved") => "closed",
             Some("rejected") => "rejected",

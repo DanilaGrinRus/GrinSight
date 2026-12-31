@@ -289,7 +289,8 @@ fn claim_check(dir: &Path) -> std::io::Result<bool> {
     if lock.try_lock().is_err() || !allowed(dir) || !due(dir, SystemTime::now()) {
         return Ok(false);
     }
-    fs::write(dir.join("last-attempt"), [])?;
+    // an empty file written over an empty one keeps its time on Windows
+    fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("last-attempt"))?.set_modified(SystemTime::now())?;
     Ok(true)
 }
 
@@ -696,6 +697,9 @@ mod tests {
         assert!(!stand.tick(&ctx, true, TOR));
         assert_eq!(stand.asked(), 1);
         assert!(stand.tick(&stand.session(), true, TOR));
+        assert_eq!(stand.asked(), 2);
+        // the second question starts a period of its own
+        assert!(!stand.tick(&stand.session(), true, TOR));
         assert_eq!(stand.asked(), 2);
         Ok(())
     }

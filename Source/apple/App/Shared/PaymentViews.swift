@@ -78,7 +78,7 @@ struct SendView: View {
             if let deal = start.deal { Hint(L("Deal {}", String(deal.number)) + " · " + Say.sum(deal) + (deal.terms.isEmpty ? "" : " · " + deal.terms)) }
             if replacing != nil { Hint(L("The payment cut short is cancelled first, then the same sum goes to the same contact.")) }
             if handOnly {
-                Hint(L("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."))
+                Hint(L("Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."))
                 Button(L("Allow delivery to contacts")) {
                     session.save("delivery", "tor")
                     fill()
@@ -367,10 +367,10 @@ struct SendView: View {
         case .unknown:
             Troubles.command("payment", failed: true, now: Date())
             session.turn(from: window, to: nil)
-            session.note = L("The payment result is unknown. Check All operations before sending again.")
+            session.note = L("The payment result is unknown. Check All payments before sending again.")
         case .recovered(let op):
             session.turn(from: window, to: nil)
-            session.note = L("Payment {} was already prepared. Check All operations before starting another one.", String(op.prefix(8)))
+            session.note = L("Payment {} was already prepared. Check All payments before starting another one.", String(op.prefix(8)))
             await session.wallet.acknowledge(op: op)
         case .prepared(let op, let slate, let slateID, let tor):
             Troubles.command("payment", failed: false, now: Date())
@@ -841,6 +841,8 @@ struct ReleaseView: View {
 struct ReadView: View {
     @Environment(Session.self) private var session
     @State var text: String
+    /// Why the window is empty, when something was pasted.
+    var why = ""
     /// The line below is about this text, not about something said before.
     @State private var asked = false
 
@@ -858,7 +860,7 @@ struct ReadView: View {
                 Button(L("Paste")) { if let pasted = Platform.pasted() { text = pasted } }
                 Button(L("From a file")) { Task { if let read = await Platform.readText() { text = read } } }
             }
-            ErrorLine(text: asked ? session.note : "")
+            ErrorLine(text: asked ? session.note : text.isEmpty ? why : "")
         }
     }
 }

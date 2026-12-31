@@ -495,8 +495,8 @@ impl Lease {
         Ok(())
     }
 
-    /// Called only after user confirmation and durable staging of a verified v2 contact.
-    /// No RPC entry point until the contact store can validate the generation at unlock.
+    /// Called at unlock by `contact_v2::prepare`, after a verified v2 contact was
+    /// durably staged. There is no RPC entry point of its own.
     pub(crate) fn activate_contact_v2(
         &self,
         password: &[u8],

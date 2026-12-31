@@ -151,7 +151,7 @@ impl NetworkBatch {
         let reason = if ready { None } else { peers.last_failure };
         let detail = match reason {
             Some(PeerFailure::Dns) if peers.known > 0 => "DNS",
-            Some(PeerFailure::Dns) => tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись"),
+            Some(PeerFailure::Dns) => tr("no node address is known: the names of the network's nodes did not resolve", "адреса узлов неизвестны: имена узлов сети не нашлись"),
             Some(PeerFailure::Timeout) => tr("Connection timed out", "Истекло время подключения"),
             Some(PeerFailure::Refused) => tr("Connection refused", "Узел отклонил подключение"),
             Some(PeerFailure::Unreachable) => tr("Network unreachable", "Сеть недоступна"),
@@ -232,7 +232,7 @@ pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
             batch.push("GlauxMail", state, 2, "");
         }
     }
-    let nodes = tr("Nodes", "Ноды");
+    let nodes = tr("Nodes", "Узлы");
     if let Some(peers) = &facts.peer_discovery {
         batch.peers(nodes, peers);
     }

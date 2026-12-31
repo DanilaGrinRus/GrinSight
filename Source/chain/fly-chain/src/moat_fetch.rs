@@ -3,8 +3,8 @@
 //!
 //! `moat-bridges cdn <state> <seconds>`: through the domain-fronted CDN,
 //! by the meek transport of the bridge program next to this one; the
-//! provider sees a CDN, not the service; if that fails, the list on the wallet's
-//! site (ADR-085). `moat-bridges tor <state>
+//! provider sees a CDN, not the service; if that fails, a public copy of the
+//! list (ADR-085). `moat-bridges tor <state>
 //! <bridges> <seconds> [country]`: through a Tor that works with the given
 //! bridges; there the service sees a Tor exit, so the country found the
 //! first way is named.
@@ -160,16 +160,42 @@ fn by_cdn(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
     Err(last)
 }
 
-/// The list on the wallet's site, reached as any web page is.
-fn by_site(within: Duration) -> Result<Bridges, MoatError> {
+/// The public list from the first copy that gives it.
+fn by_copies(within: Duration) -> Result<Bridges, MoatError> {
+    in_turn(moat::COPIES, within, by_copy)
+}
+
+/// Asks the places one after another. One that never answers leaves the
+/// others their share of the time.
+fn in_turn<P: Copy>(places: &[P], within: Duration, ask: impl Fn(P, Duration) -> Result<Bridges, MoatError>) -> Result<Bridges, MoatError> {
+    let deadline = Instant::now().checked_add(within).ok_or(MoatError::Late)?;
+    let mut last = MoatError::Connect;
+    for (tried, place) in places.iter().enumerate() {
+        let left = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
+        let share = u32::try_from(places.len().saturating_sub(tried)).unwrap_or(1).max(1);
+        match ask(*place, left.checked_div(share).unwrap_or(left)) {
+            Ok(bridges) => return Ok(bridges),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// One copy, reached as any web page is. The name is looked up aside: a
+/// silent name server must not take the time of the other copies.
+fn by_copy(copy: moat::Copy, within: Duration) -> Result<Bridges, MoatError> {
     use std::net::ToSocketAddrs;
     let deadline = Instant::now().checked_add(within).ok_or(MoatError::Late)?;
-    let left = || deadline.checked_duration_since(Instant::now());
+    let left = || deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late);
+    let (send, found) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = send.send((copy.host, 443).to_socket_addrs().map(|all| all.take(2).collect::<Vec<_>>()));
+    });
+    let addresses = found.recv_timeout(within).map_err(|_| MoatError::Late)?.map_err(|_| MoatError::Connect)?;
     let mut last = MoatError::Connect;
-    for address in (moat::SITE, 443).to_socket_addrs().map_err(|_| MoatError::Connect)?.take(4) {
-        let Some(time) = left() else { return Err(MoatError::Late) };
-        let Ok(socket) = TcpStream::connect_timeout(&address, time.min(Duration::from_secs(8))) else { continue };
-        match moat::from_site(socket, left().ok_or(MoatError::Late)?) {
+    for address in addresses {
+        let Ok(socket) = TcpStream::connect_timeout(&address, left()?.min(Duration::from_secs(4))) else { continue };
+        match moat::from_copy(copy, socket, left()?) {
             Ok(bridges) => return Ok(bridges),
             Err(error) => last = error,
         }
@@ -178,14 +204,14 @@ fn by_site(within: Duration) -> Result<Bridges, MoatError> {
 }
 
 /// Without Tor: the service through the CDN, and only when that failed the
-/// list on the site. The reason told is the service's.
-fn without_tor(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
-    let site = Duration::from_secs(25).min(within.checked_div(3).unwrap_or_default());
-    either(|| by_cdn(state, within.saturating_sub(site)), || by_site(site))
+/// public list, which is said with it. The reason told is the service's.
+fn without_tor(state: &Path, within: Duration) -> Result<(Bridges, bool), MoatError> {
+    let copies = Duration::from_secs(40).min(within.checked_div(3).unwrap_or_default());
+    either(|| by_cdn(state, within.saturating_sub(copies)), || by_copies(copies))
 }
 
-fn either(service: impl FnOnce() -> Result<Bridges, MoatError>, site: impl FnOnce() -> Result<Bridges, MoatError>) -> Result<Bridges, MoatError> {
-    service().or_else(|why| site().map_err(|_| why))
+fn either(service: impl FnOnce() -> Result<Bridges, MoatError>, site: impl FnOnce() -> Result<Bridges, MoatError>) -> Result<(Bridges, bool), MoatError> {
+    service().map(|bridges| (bridges, false)).or_else(|why| site().map(|bridges| (bridges, true)).map_err(|_| why))
 }
 
 fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Duration) -> Result<Bridges, MoatError> {
@@ -205,10 +231,10 @@ fn by_tor(state: &Path, bridges_file: &Path, country: Option<&str>, within: Dura
     moat::ask(socket, country, open, left)
 }
 
-/// What the window reads: `country=xx` when the service said it, then for
-/// every way, the best first, `way=<kind>` and its bridges, one a line.
-fn printed(bridges: &Bridges) -> String {
-    let mut text = String::new();
+/// What the window reads: `source=site` for the public list, `country=xx` when the service said it, then for every way, the best
+/// first, `way=<kind>` and its bridges, one a line.
+fn printed(bridges: &Bridges, site: bool) -> String {
+    let mut text = String::from(if site { "source=site\n" } else { "" });
     if let Some(country) = &bridges.country {
         text.push_str(&format!("country={country}\n"));
     }
@@ -231,14 +257,14 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             None => return std::process::ExitCode::from(2),
         },
         [_, way, state, bridges, secs, rest @ ..] if way == "tor" && rest.len() <= 1 => match seconds(secs) {
-            Some(within) => by_tor(state.as_ref(), bridges.as_ref(), rest.first().map(String::as_str), within),
+            Some(within) => by_tor(state.as_ref(), bridges.as_ref(), rest.first().map(String::as_str), within).map(|bridges| (bridges, false)),
             None => return std::process::ExitCode::from(2),
         },
         _ => return std::process::ExitCode::from(2),
     };
     match got {
-        Ok(bridges) if !bridges.ways.is_empty() => {
-            print!("{}", printed(&bridges));
+        Ok((bridges, site)) if !bridges.ways.is_empty() => {
+            print!("{}", printed(&bridges, site));
             std::process::ExitCode::SUCCESS
         }
         Ok(_) => {
@@ -267,10 +293,33 @@ mod tests {
     }
 
     #[test]
+    fn the_copies_are_asked_in_turn_and_a_silent_one_leaves_time() {
+        let list = || Bridges { ways: vec![moat::Way { kind: "obfs4", lines: vec!["obfs4 192.0.2.1:443 B".into()] }], country: None };
+        let asked = std::cell::RefCell::new(Vec::new());
+        let got = in_turn(&[1, 2, 3, 4], Duration::from_secs(40), |place, share| {
+            asked.borrow_mut().push((place, share.as_secs().saturating_add(1)));
+            if place == 3 { Ok(list()) } else { Err(MoatError::Connect) }
+        });
+        assert_eq!(got, Ok(list()));
+        // the time is shared by those still to be asked
+        assert_eq!(*asked.borrow(), [(1, 10), (2, 14), (3, 20)]);
+        assert_eq!(in_turn(&[1, 2], Duration::from_secs(9), |place, _| Err(if place == 1 { MoatError::Late } else { MoatError::Answer })), Err(MoatError::Answer));
+    }
+
+    /// The copies as they are on the network, once the branch is published.
+    #[test]
+    #[ignore = "asks GitHub and jsDelivr"]
+    fn every_copy_gives_the_list() {
+        for copy in moat::COPIES {
+            assert!(by_copy(*copy, Duration::from_secs(20)).is_ok_and(|list| !list.ways.is_empty()), "{}", copy.host);
+        }
+    }
+
+    #[test]
     fn the_ways_are_printed_in_their_order() {
         let way = |kind, line: &str| moat::Way { kind, lines: vec![line.to_owned()] };
         let bridges = Bridges { ways: vec![way("snowflake", "snowflake 192.0.2.3:80 A"), way("obfs4", "obfs4 192.0.2.1:443 B")], country: Some("by".into()) };
-        assert_eq!(printed(&bridges), "country=by\nway=snowflake\nsnowflake 192.0.2.3:80 A\nway=obfs4\nobfs4 192.0.2.1:443 B\n");
+        assert_eq!(printed(&bridges, false), "country=by\nway=snowflake\nsnowflake 192.0.2.3:80 A\nway=obfs4\nobfs4 192.0.2.1:443 B\n");
     }
 
     #[test]
@@ -278,9 +327,9 @@ mod tests {
         let bridges = || Bridges { ways: vec![moat::Way { kind: "obfs4", lines: vec!["obfs4 192.0.2.1:443 B".into()] }], country: None };
         let asked = std::cell::Cell::new(0);
         let site = |answer: Result<Bridges, MoatError>| { asked.set(asked.get() + 1); answer };
-        assert_eq!(either(|| Ok(bridges()), || site(Err(MoatError::Late))), Ok(bridges()));
+        assert_eq!(either(|| Ok(bridges()), || site(Err(MoatError::Late))), Ok((bridges(), false)));
         assert_eq!(asked.get(), 0);
-        assert_eq!(either(|| Err(MoatError::Connect), || site(Ok(bridges()))), Ok(bridges()));
+        assert_eq!(either(|| Err(MoatError::Connect), || site(Ok(bridges()))), Ok((bridges(), true)));
         assert_eq!(either(|| Err(MoatError::Late), || site(Err(MoatError::Connect))), Err(MoatError::Late));
         assert_eq!(asked.get(), 2);
     }

@@ -995,7 +995,7 @@ fn without_tor() -> TestResult {
     assert_eq!(chain.post(&bytes(&tx)?), Posted::Unknown);
     wait_for("the reason", || Ok({
         chain.problem().is_some_and(|text| {
-            text.starts_with("a transaction is not sent: Tor did not come up; tried again, never from this computer's address without your agreement; headers verified")
+            text.starts_with("a transaction is not sent: Tor did not come up; tried again, never from this computer's address; headers verified")
         })
     }))?;
     std::thread::sleep(fly_chain::post::RETRY_AFTER * 3);

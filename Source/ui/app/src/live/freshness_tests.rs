@@ -210,7 +210,7 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
         }
         refresh(&app, history, "public nodes did not confirm the tip (1 answered, 3 needed, 1 named it)", Wallet::QuorumLost);
         let tip = app.get_sync_stages().iter().find(|s| s.label == tr("Tip", "Вершина")).checked()?;
-        assert!(tip.value.starts_with(tr("public nodes did not confirm the tip", "публичные ноды не подтвердили вершину")));
+        assert!(tip.value.starts_with(tr("public nodes did not confirm the tip", "публичные узлы не подтвердили вершину")));
         assert!(tip.value.contains('3'));
         // The wallet's last positive snapshot may outlive the chain process.
         // Test a short transition as well as a complete loss of host status.

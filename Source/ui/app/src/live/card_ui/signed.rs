@@ -197,6 +197,7 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
                 app.set_contact_v2_available(available);
                 let msg = match response {
                     Err(CallError::Rpc { code: -32601, .. }) => tr("This build cannot open signed v2 cards.", "Эта сборка не поддерживает подписанные визитки v2."),
+                    Err(e @ (CallError::Timeout | CallError::Gone)) => return sheet_error(app, say(&e)),
                     _ => tr("Could not verify this card. Check the full link and the wallet network.", "Не удалось проверить визитку. Проверьте ссылку целиком и сеть кошелька."),
                 };
                 return sheet_error(app, msg);

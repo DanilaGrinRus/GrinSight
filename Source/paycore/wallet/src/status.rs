@@ -9,6 +9,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.incoming_row(slate_id, chain, k_conf)
     }
 
+    /// Whether the wallet's file could not be written, as with a full disk. It then
+    /// takes nothing more, not even blocks, until the wallet is opened again.
+    pub fn storage_stopped(&self) -> bool {
+        self.store.stopped()
+    }
+
     /// The original S1 of a prepared operation, for review before signing.
     pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
@@ -198,13 +204,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
     }
 
-    /// Whether a payment that was given up came all the same and lies deep
-    /// enough. Its record is not bound to the output (it was closed), so its
-    /// row stays preliminary; here the output itself is looked at.
+    /// Whether money whose record is not bound to its output lies deep enough:
+    /// a payment that was given up and came all the same, or one that was
+    /// answered before the chain was begun anew and paid after it. The row
+    /// of such a record stays preliminary; here the output itself is looked at.
     pub fn incoming_late_settled(&self, slate_id: &SlateId, k_conf: u64) -> bool {
         let Some(d) = self.st.drafts.get(&state::hex(slate_id)) else { return false };
         let (Some(height), Some(tip)) = (d.kernel_height, self.tip_height()) else { return false };
-        d.abandoned && !d.key_reused && tip.saturating_sub(height).saturating_add(1) >= k_conf
+        !d.key_reused && tip.saturating_sub(height).saturating_add(1) >= k_conf
             && self.st.known_output(&d.commit)
                 .is_some_and(|o| o.key_id == d.key_id && o.value == d.value && o.height == height)
     }

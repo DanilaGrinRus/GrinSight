@@ -42,10 +42,11 @@ impl Town {
         let phrase = create(&mut host, PASSWORD, &[])?;
         host.ok("host.unlock", json!({"password":PASSWORD}))?;
         host.ok("paycore.identity.create", json!({}))?;
-        host.ok("paycore.receive.set_auto", json!({"on":true}))?;
         wait_for("the relay and the time", || {
             Ok(host.phase()? == "ready" && host.ok("paycore.wallet.chain_status", json!({}))?["confirmed_time"].as_u64().is_some())
         })?;
+        // the chain has to have said what it checks: a loaded computer takes its time
+        host.ok("paycore.receive.set_auto", json!({"on":true}))?;
         Ok((host, phrase))
     }
 

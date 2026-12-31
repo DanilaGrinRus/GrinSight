@@ -315,14 +315,14 @@ export component WelcomeSheet inherits Rectangle {
                             if ConnectionCheck.failed("sync"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: "WebTunnel";
-                                detail: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
+                                detail: @tr("If Tor does not open, download bridges without it (reveals IP)");
                                 on: ConnectionCheck.allow-bridge-download;
                                 enabled: !ConnectionCheck.busy && !ConnectionCheck.webtunnel-busy;
                                 toggled(v) => { ConnectionCheck.allow-bridge-download = v; Settings.save(); }
                             }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: @tr("Start with bridges where Tor is blocked");
-                                detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
+                                detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own.");
                                 on: ConnectionCheck.blocked;
                                 toggled(v) => { ConnectionCheck.choose(v, false); }
                             }
@@ -432,7 +432,7 @@ export component WelcomeSheet inherits Rectangle {
                                         color: Theme.warn;
                                         font-size: 13px;
                                     }
-                                    MarketText { text: @tr("You can do it later too: People, Address book, Publish my contact."); color: Theme.muted; font-size: 13px; }
+                                    MarketText { text: @tr("You can do it later too: People, Address book, More, Publish my contact."); color: Theme.muted; font-size: 13px; }
                                 }
                             }
                         }
@@ -470,7 +470,7 @@ export component WelcomeSheet inherits Rectangle {
                                             HorizontalLayout { padding-left: 7px; padding-right: 7px; padding-top: 3px; padding-bottom: 3px; Text { text: "Ctrl F"; color: Theme.accent; font-size: 12px; } }
                                         }
                                     }
-                                    MarketText { text: @tr("Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."); horizontal-stretch: 1; }
+                                    MarketText { text: @tr("Everything else is in the line “Find or do” of the main screen: type what you need, a payment, Tor, relays, theme."); horizontal-stretch: 1; }
                                 }
                             }
                         }
