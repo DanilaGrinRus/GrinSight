@@ -11,12 +11,11 @@ with the local changes in `local.patch` applied. The commit is later than the
 It was found by comparing this folder with the last 60 commits of `master`;
 `2d612dbf` gives the same six crates.
 
-- `local.patch` — every difference from the base in files kept here: 24 files.
+- `local.patch` — every difference from the base in files kept here: 18 files.
   `PATCHES.md` explains the changes by purpose; the patch is the complete list.
   Since 0.5.2B-ref every changed file has a row in `PATCHES.md`.
 - `OMITTED.txt` — upstream files of these crates not copied here (tests,
   test data, fuzz targets): 78 files.
-- `p2p/src/header_proof.rs` exists only here.
 
 Check, with a checkout of upstream at hand:
 
