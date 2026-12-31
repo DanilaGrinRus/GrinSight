@@ -73,12 +73,12 @@ fn suspended_android_window_requires_password_and_keeps_the_reserved_payment() -
     let quote = h.ok("paycore.send.quote", json!({"amount":amount}))?;
     h.ok("paycore.send.prepare", json!({"intent_id":op, "amount":amount,
         "expected_amount":quote.get("amount"), "expected_fee":quote.get("fee")}))?;
-    let reserved = h.ok("paycore.balance", json!({}))?.get("reserved").cloned().checked()?;
+    let reserved = h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get("reserved").cloned().checked()?;
     for _ in 0..2 {
         h.ok("host.window.suspend", json!({}))?;
         assert_eq!(h.status()?.get("profile"), Some(&json!("locked")));
         assert_eq!(h.kind("host.unlock", json!({"password":"not the password"}))?, "wrong_password");
-        for method in ["paycore.balance", "paycore.send.intent", "paycore.send.prepare",
+        for method in ["paycore.info", "paycore.send.intent", "paycore.send.prepare",
             "paycore.send.broadcast", "paycore.delivery.pump", "paycore.send.pump", "paycore.delivery.reply",
             "paycore.send.cancel", "paycore.send.status", "host.exchange.fund", "host.identity.export",
             "other_coins.send", "host.profile.mnemonic", "paycore.chain.checkpoint_control"] {
@@ -86,7 +86,7 @@ fn suspended_android_window_requires_password_and_keeps_the_reserved_payment() -
         }
     }
     assert_eq!(h.ok("host.unlock", unlock.clone())?.get("resumed"), Some(&json!(true)));
-    assert_eq!(h.ok("paycore.balance", json!({}))?.get("reserved"), Some(&reserved));
+    assert_eq!(h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get("reserved"), Some(&reserved));
     h.ok("paycore.send.status", json!({"op":op}))?;
     h.ok("host.window.suspend", json!({}))?;
     h.ok("host.lock", json!({}))?;
@@ -104,7 +104,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
     assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "notice": null, "problem_channel": null, "starts": 0, "failures": 0}));
-    assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
+    assert_eq!(h.kind("paycore.wallet.chain_status", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");
     assert_eq!(h.kind("host.profile.create", json!({"password": "pw one", "network": "moon"}))?, "invalid_params");
@@ -120,18 +120,18 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
         h.kind("host.profile.restore", json!({"password": "x", "network": "automated", "mnemonic": phrase}))?,
         "profile_exists"
     );
-    assert_eq!(h.kind("paycore.balance", json!({}))?, "locked", "created is not unlocked");
+    assert_eq!(h.kind("paycore.wallet.chain_status", json!({}))?, "locked", "created is not unlocked");
 
     assert_eq!(h.kind("host.unlock", json!({"password": "pw onf"}))?, "wrong_password");
     assert_eq!(h.kind("host.unlock", json!({}))?, "invalid_params");
-    assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
+    assert_eq!(h.kind("paycore.wallet.chain_status", json!({}))?, "locked");
     let opened = h.ok("host.unlock", json!({"password": "pw one"}))?;
     // "caught_up": the blocks a profile starts with are not steps the guard
     // is moved for; it follows at the next opening
     assert_eq!(opened, json!({"guard": "caught_up", "guard_key": "existing", "recovered": false, "word_count": 24, "words_due": false}));
     assert_eq!((*h.status()?.get_or_null("profile")), "unlocked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "already_unlocked");
-    assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), "0");
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable")), "0");
     assert_eq!(h.kind("paycore.delivery.pump", json!({}))?, "no_mailbox", "no transport was given");
 
     // the phrase is shown again only for the password
@@ -141,7 +141,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
 
     h.ok("host.lock", json!({}))?;
     assert_eq!((*h.status()?.get_or_null("profile")), "locked");
-    assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
+    assert_eq!(h.kind("paycore.wallet.chain_status", json!({}))?, "locked");
     h.ok("host.lock", json!({}))?;
 
     // a new password: the old one stops working, nothing else changes
@@ -169,7 +169,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let typed = format!("1 {} 2 {}", words.next().checked()?, words.next().checked()?);
     assert_eq!(second.kind("host.profile.delete", json!({"password": "pw two", "words": typed}))?, "profile_busy");
     assert_eq!((*second.status()?.get_or_null("profile")), "locked");
-    assert_eq!((*again.ok("paycore.balance", json!({}))?.get_or_null("spendable")), "0");
+    assert_eq!((*again.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable")), "0");
     again.ok("host.lock", json!({}))?;
     second.ok("host.profile.change_password", json!({"password": "pw two", "new_password": "pw three"}))?;
     assert_eq!(again.kind("host.profile.change_password", json!({"password": "pw two", "new_password": "pw four"}))?, "wrong_password");
@@ -321,7 +321,7 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     std::fs::rename(&guard, t.0.join("guard-moved")).checked()?;
     let opened = h.ok("host.unlock", json!({"password": "pw"}))?;
     assert_eq!(opened, json!({"guard": "missing", "guard_key": "created", "recovered": true, "word_count": 24, "words_due": false}));
-    assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (5 * GRIN).to_string());
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable")), (5 * GRIN).to_string());
     h.ok("host.lock", json!({}))?;
 
     // the journal is gone: no empty wallet appears in its place

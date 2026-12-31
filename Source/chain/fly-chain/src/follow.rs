@@ -106,7 +106,6 @@ fn facts(block: &Block, before: &BlockHeader) -> Option<BlockFacts> {
         outputs,
         inputs: inputs.iter().map(|input| input.commitment().0).collect(),
         kernels: block.kernels().iter().map(|kernel| kernel.excess.0).collect(),
-        v_delta: Vec::new(),
     };
     facts.within_limits().then_some(facts)
 }

@@ -255,10 +255,8 @@ pub fn starting_point(net: Net, data_dir: &Path) -> Result<Point, String> {
 /// How the user wants transactions sent.
 #[derive(Clone, Debug, Default)]
 pub struct Sending {
-    /// The user agreed that a transaction Tor fails to send goes out from
-    /// this computer's address.
-    pub direct_post: bool,
-    /// The user switched Tor off (K189).
+    /// The user switched Tor off (K189): transactions go out from this
+    /// computer's address.
     pub tor_off: bool,
     /// Tor bridges the user chose, one a line; empty for none.
     pub tor_bridges: String,
@@ -341,7 +339,6 @@ fn start_with(
         record: point.record,
         point: point.kind,
         retired_points,
-        direct_post: !route_fixed && sending.direct_post,
         tor_off: sending.tor_off,
         roll_after: sending.roll_after,
         tor_bridges: sending.tor_bridges,

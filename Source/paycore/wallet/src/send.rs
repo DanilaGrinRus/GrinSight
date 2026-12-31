@@ -1,10 +1,7 @@
-//! The balance and preparing a payment: quotes, chosen inputs, collecting, late-lock and proofs.
+//! The balance and preparing a payment: quotes, chosen inputs, collecting and proofs.
 //! Methods of `Core`, moved out of lib.rs unchanged (0.5.3).
 
 use super::*;
-
-/// A second replacement of one payment is refused while the first stands.
-const ALREADY_REPLACED: &str = "this payment is already being replaced";
 
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Balance by category.
@@ -14,27 +11,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     // ----- sending -------------------------------------------------------
 
-    /// Reserve inputs, build S1 and make both durable. `replaces` names a
-    /// contested operation this payment repeats; the new transaction then
-    /// spends one of its inputs so that at most one of the two can execute.
-    /// While a contested operation exists, an unrelated send needs
-    /// `not_a_repeat = true` (the user's explicit confirmation).
-    pub fn send_prepare(
-        &mut self,
-        amount: u64,
-        ttl_cutoff_height: u64,
-        replaces: Option<OpId>,
-        not_a_repeat: bool,
-    ) -> Result<Prepared, CoreError> {
-        self.prepare(
-            amount,
-            ttl_cutoff_height,
-            How {
-                replaces,
-                not_a_repeat,
-                ..How::default()
-            },
-        )
+    /// Reserve inputs, build S1 and make both durable. Refused while a
+    /// contested operation exists: the payment could be a repeat of it.
+    pub fn send_prepare(&mut self, amount: u64, ttl_cutoff_height: u64) -> Result<Prepared, CoreError> {
+        self.prepare(amount, ttl_cutoff_height, How::default())
     }
 
     /// K195: like [`Core::send_prepare`] for a new payment, paid with
@@ -195,8 +175,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Self::require_current(&mut current)?;
         let prepared = self.prepare(amount, 0, How {
             chosen: Some((inputs, false)),
-            replaces: Some(*parent),
-            invoice_return: true,
+            returns: Some(*parent),
             expected: Some(expected),
             ..How::default()
         })?;
@@ -222,17 +201,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
-    /// K198: the owner agrees that this one signed payment may go to the
-    /// network from this device's own address when Tor fails to send it.
-    /// Written with the payment: it outlives a restart. Said again, it
-    /// writes nothing.
-    pub fn send_agree_direct(&mut self, op: &OpId) -> Result<(), CoreError> {
-        if self.send_direct(op) {
-            return Ok(());
-        }
-        self.commit_plain(Event::Direct { op: *op })
-    }
-
     /// Whether this signed payment waits for the owner's word: the wallet
     /// does not send it by itself. It keeps its coins in reserve. One whose
     /// transaction is with somebody else, or that is being replaced, is not.
@@ -246,14 +214,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.commit_plain(Event::SendAgain { op: *op })
     }
 
-    /// K198: whether the owner agreed to the direct way for this payment.
+    /// Whether an old journal holds the owner's agreement that this payment
+    /// may go out from this device's own address. Shown in the history only.
     pub fn send_direct(&self, op: &OpId) -> bool {
         self.st.sends.get(&state::hex(op)).is_some_and(|s| s.direct)
-    }
-
-    /// K197: the payment under way that replaces this one.
-    pub fn send_replaced_by(&self, op: &OpId) -> Option<OpId> {
-        self.st.replaced_by(op)
     }
 
     /// The payment this one replaces.
@@ -308,31 +272,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.commit_sealed(Event::Keep { commit: commit.to_vec(), on }).map(|_| ())
     }
 
-    /// Late lock: build S1 without reserving anything. Inputs, change and the
-    /// change path are chosen when the reply is finalized and become durable
-    /// in the arming frame, before the signature. The fee is fixed now; if it
-    /// no longer pays for the transaction then, finalizing is refused and
-    /// nothing is signed. Not available while a contested operation exists.
-    pub fn send_prepare_late(
-        &mut self,
-        amount: u64,
-        ttl_cutoff_height: u64,
-        recipient_address: Option<[u8; 32]>,
-    ) -> Result<Prepared, CoreError> {
-        if self.contested() {
-            return Err(CoreError::Refused("a contested operation exists"));
-        }
-        self.prepare(
-            amount,
-            ttl_cutoff_height,
-            How {
-                proof_to: recipient_address,
-                late: true,
-                ..How::default()
-            },
-        )
-    }
-
     /// Like [`Core::send_prepare`], and ask the recipient at `recipient_address`
     /// (ed25519 key of its Slatepack address) for a signed payment proof. The
     /// proof is verified before anything is signed and returned with the result.
@@ -369,11 +308,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             Some((commits, spend_kept)) => self.st.select_chosen(
                 target, commits, *spend_kept, self.maturity, expired,
             )?,
-            None => self.st.select_priced_inputs(target, how.replaces.as_ref(), self.maturity, expired)?,
+            None => self.st.select_priced_inputs(target, self.maturity, expired)?,
         };
         // K196: only the wallet's own choice for a new, ordinary payment
         // takes small outputs along.
-        if how.chosen.is_none() && !how.late && how.replaces.is_none() {
+        if how.chosen.is_none() {
             self.st.gather_small(&mut picked, state::SpendTarget { entered, ..target }, self.maturity, self.gather, expired)?;
         }
         let fee = picked.fee;
@@ -404,48 +343,18 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if ttl_cutoff_height != 0 && tip >= ttl_cutoff_height {
             return Err(CoreError::Refused("time-to-live already passed"));
         }
-        match how.replaces {
-            Some(_) if how.invoice_return => {}
-            Some(old) => {
-                if self.st.send_status(&old) != Some(SendStatus::Contested) {
-                    return Err(CoreError::Refused(
-                        "only a contested operation can be replaced",
-                    ));
-                }
-                // Two replacements need not share an input: both could be
-                // mined, and the recipient would be paid twice.
-                if self.st.replacement_stands(&old) {
-                    return Err(CoreError::Refused(ALREADY_REPLACED));
-                }
-            }
-            None => {
-                if self.contested() && !how.not_a_repeat {
-                    return Err(CoreError::Refused(
-                        "a contested operation exists: replace it or confirm this is not a repeat",
-                    ));
-                }
-            }
+        if how.returns.is_none() && self.contested() {
+            return Err(CoreError::Refused(
+                "a contested operation exists: replace it or confirm this is not a repeat",
+            ));
         }
         let (branch, index, change_path) = self.next_key_path()?;
-        let except = if how.invoice_return { how.replaces.as_ref() } else { None };
-        let (quote, mut picked) = self.price_send(amount, &how, except)?;
+        let (quote, picked) = self.price_send(amount, &how, how.returns.as_ref())?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
         }
-        if let Some(old) = how.replaces.filter(|_| !how.invoice_return) {
-            // What the replaced payment itself replaced may still be mined too.
-            if !self.st.excludes_the_replaced(&old, &picked.inputs) {
-                return Err(CoreError::Refused(ALREADY_REPLACED));
-            }
-        }
         let amount = quote.amount;
-        let How { replaces, proof_to, late, seal, .. } = how;
-        if late {
-            // only the fee estimate is kept; nothing is reserved
-            picked.inputs.clear();
-            picked.change = 0;
-        }
-        let (branch, index) = if late { (0, 0) } else { (branch, index) };
+        let How { returns, proof_to, seal, .. } = how;
         let op = match how.intent { Some((id, _)) => id, None => random16()? };
         if picked.change > 0 {
             self.refuse_known_commitment(&change_path.to_identifier(), picked.change)?;
@@ -500,8 +409,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             r_height: tip,
             binding_interrupted: false,
             seen_at: None,
-            replaces,
-            invoice_return: how.invoice_return,
+            replaces: returns,
+            invoice_return: returns.is_some(),
             branch,
             index,
             locked: false,
@@ -514,7 +423,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             dead: false,
             broadcasts: (0, 0, 0),
             invoice: false,
-            late,
+            late: false,
             delivery,
             armed_sel: None,
             held: None,
@@ -525,7 +434,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             again: None,
         };
         let sealed = self.commit_sealed(Event::Prepared(Box::new(rec)))?;
-        if how.invoice_return {
+        if returns.is_some() {
             self.local_returns.insert(built.slate_id);
         }
         self.send_contexts.insert(op, built.context);

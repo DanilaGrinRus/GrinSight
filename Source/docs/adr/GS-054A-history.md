@@ -45,9 +45,9 @@ See [the verification contract](ADR-054A-history-sums.ru.md).
 
 A dash during verification means the available balance is unknown. An earlier amount is labelled with its block height. Existing reservations and locks remain in the journal. Provisional history prevents input reservation. With locally checked history, a manual draft can still be prepared during a quorum outage. Signing and submission require current authorization.
 
-В ответе `paycore.balance` и поле `balance` метода `paycore.wallet.chain_status` признак `current` относится к моменту запроса. `as_of_height` указывает высоту локальной записи. Значение `false` не отменяет резерв. При сопоставлении ответов `paycore.wallet.chain_status` и `paycore.chain.checkpoint_control` с действием `status` требуется одинаковая пара `verified_cursor` из высоты и 32 байтов хеша. Поля `current`, `incomplete`, `signing_wait` и проверка при подписании остаются самостоятельными ограничениями.
+В поле `balance` метода `paycore.wallet.chain_status` признак `current` относится к моменту запроса. Высоту локальной записи указывает `tip_height` того же ответа. Значение `false` не отменяет резерв. При сопоставлении ответов `paycore.wallet.chain_status` и `paycore.chain.checkpoint_control` с действием `status` требуется одинаковая пара `verified_cursor` из высоты и 32 байтов хеша. Поля `current`, `incomplete`, `signing_wait` и проверка при подписании остаются самостоятельными ограничениями.
 
-The balance API now includes `current` and `as_of_height`. Treat a stale amount as historical. A matching `verified_cursor` in the wallet and checkpoint status replies identifies a common height and block hash. It does not replace the wallet search, signing or submission checks.
+The `balance` field of `paycore.wallet.chain_status` includes `current`; the height is `tip_height` of the same reply. Treat a stale amount as historical. A matching `verified_cursor` in the wallet and checkpoint status replies identifies a common height and block hash. It does not replace the wallet search, signing or submission checks.
 
 ## Статус локальной проверки 15.12.2026
 

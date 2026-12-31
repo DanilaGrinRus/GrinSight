@@ -64,14 +64,13 @@ fn restored_v1_output_signs_after_host_restart() -> TestResult {
     let mut host = start()?;
     unlock_at_tip(&mut host)?;
     assert_eq!(host.ok("paycore.search.status", json!({}))?, searched);
-    let available = host.ok("paycore.balance", json!({}))?;
-    assert_eq!(available.get_or_null("current"), true);
     let current = host.ok("paycore.wallet.chain_status", json!({}))?;
+    let available = current["balance"].clone();
+    assert_eq!(available.get_or_null("current"), true);
     assert!(current.get_or_null("verified_cursor").is_array());
-    assert_eq!(current.get_or_null("tip_height"), available.get_or_null("as_of_height"));
     chain.set("provisional", Some(""))?;
     assert_eq!(host.kind("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?, "refused");
-    assert_eq!(host.ok("paycore.balance", json!({}))?.get_or_null("reserved"), "0");
+    assert_eq!(host.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved"), "0");
     assert!(chain.posted()?.is_empty());
     chain.set("provisional", None)?;
     chain.set("selected", None)?;
@@ -116,7 +115,7 @@ fn restored_v1_output_signs_after_host_restart() -> TestResult {
         let status = host.ok("paycore.send.status", op.clone())?;
         Ok(status.get_or_null("broadcasts").get_or_null("accepted") == 1)
     })?;
-    let reserved = host.ok("paycore.balance", json!({}))?;
+    let reserved = host.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     assert_eq!(reserved.get_or_null("reserved"), VALUE.to_string().as_str());
     assert_eq!(reserved.get_or_null("spendable"), "0");
 
@@ -142,7 +141,7 @@ fn restored_v1_output_signs_after_host_restart() -> TestResult {
     })?;
     assert_eq!(host.spendable()?, net);
     assert_eq!(
-        host.ok("paycore.balance", json!({}))?
+        host.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()
             .get_or_null("reserved"),
         "0"
     );

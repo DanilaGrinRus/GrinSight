@@ -32,7 +32,7 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u8 = 4;
+const VERSION: u8 = 5;
 
 /// A helper of an earlier version does not know every request of this one:
 /// the wallet refuses it at the start instead of finding out in the middle.
@@ -388,10 +388,9 @@ pub enum Response {
         /// The highest number of a withdrawal of this account, of any asset.
         last_id: u64,
     },
-    /// Newest first; `last_id` as in the quote.
+    /// Newest first.
     Withdrawals {
         rows: Vec<WithdrawalRow>,
-        last_id: u64,
     },
     OpenOrders {
         page: OrderPage,

@@ -38,9 +38,6 @@ impl ChainView for View {
             signing_block: None,
         }
     }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
-    }
     fn k_conf(&self) -> u64 {
         3
     }

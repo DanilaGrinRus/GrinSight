@@ -16,17 +16,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// message id. `at` is the sender's clock, for showing only. Only group
     /// creation, a deliberate edit or an exit may change the recipients
     /// (`group_choice`). A draft must still match the choice when it is sealed.
-    pub fn send_with_group_choice(
-        &mut self,
-        to: [u8; 32],
-        text: &str,
-        at: u64,
-        group_choice: bool,
-        seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
-    ) -> Result<[u8; 32], CoreError> {
-        self.send_group_copy(to, text, at, group_choice, Vec::new(), seal)
-    }
-
     /// The target snapshot is local journal metadata. Never add it to the wire.
     pub fn send_group_copy(
         &mut self, to: [u8; 32], text: &str, at: u64, group_choice: bool,
@@ -100,11 +89,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Keep a message of an earlier conversation, brought back from the
     /// owner's contact book. `Ok(false)`: a message with this id is kept
     /// already. It is never sent and never counted as received now.
-    pub fn message_archive(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64) -> Result<bool, CoreError> {
-        self.archive_with_exit(with, id, out, text, at, false)
-    }
-
-    /// A last member may leave locally. Ordinary book imports never opt in.
+    /// A last member may leave locally (`local_exit`); ordinary book imports
+    /// never opt in.
     pub fn archive_with_exit(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64, local_exit: bool) -> Result<bool, CoreError> {
         match self.commit_plain(Event::MessageArchived { with: with.to_vec(), id: id.to_vec(), out, at, text: text.to_string(), local_exit }) {
             Ok(()) => Ok(true),

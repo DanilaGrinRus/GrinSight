@@ -136,7 +136,7 @@ fn pay_with_restart(lost_reply: bool) -> TestResult {
     let again = payer.ok("paycore.request.pay", pay)?;
     assert_eq!(again["op"], first["op"]);
     assert!(payer.call("paycore.request.pay", resend)?.is_err());
-    let balance = payer.ok("paycore.balance", json!({}))?;
+    let balance = payer.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     assert_eq!(balance["reserved"], "0");
     assert_eq!(balance["spendable"], (FUNDS - GRIN - fee).to_string());
     assert_eq!(issuer.spendable()?, GRIN.to_string());
@@ -205,7 +205,7 @@ fn request_refuses_another_wallet_changes_and_unapproved_terms() -> TestResult {
         .is_err());
     assert!(payer.call("paycore.request.pay", substituted)?.is_err());
     for wallet in [&mut payer, &mut other] {
-        assert_eq!(wallet.ok("paycore.balance", json!({}))?["reserved"], "0");
+        assert_eq!(wallet.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"], "0");
         assert!(wallet.ok("paycore.history", json!({}))?["sends"]
             .as_array()
             .checked()?
@@ -237,7 +237,7 @@ fn request_refuses_another_wallet_changes_and_unapproved_terms() -> TestResult {
     assert!(payer
         .call("paycore.send.finalize", json!({"op":s1["op"],"slate":s2["slate"]}))?
         .is_err());
-    let balance = payer.ok("paycore.balance", json!({}))?;
+    let balance = payer.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     assert_eq!(balance["reserved"], "0");
     assert_eq!(balance["spendable"], FUNDS.to_string());
     assert_eq!(
@@ -348,7 +348,7 @@ fn stopped_payer_cannot_sign_late_s2_and_can_release_its_request_reserve() -> Te
     assert_eq!(review["state"], "session_expired");
     let finalize = json!({"op":prepared["op"],"slate":s2["slate"]});
     assert!(payer.call("paycore.send.finalize", finalize.clone())?.is_err());
-    assert_eq!(payer.ok("paycore.balance", json!({}))?["reserved"], FUNDS.to_string());
+    assert_eq!(payer.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"], FUNDS.to_string());
     let history = payer.ok("paycore.history", json!({}))?;
     let held = history["sends"].as_array().checked()?.first().checked()?;
     assert_eq!(held["op"], prepared["op"]);
@@ -360,7 +360,7 @@ fn stopped_payer_cannot_sign_late_s2_and_can_release_its_request_reserve() -> Te
     assert!(payer.call("paycore.send.finalize", finalize)?.is_err());
     assert_eq!(payer.ok("paycore.request.pay", pay)?["op"], prepared["op"]);
     assert_eq!(payer.spendable()?, FUNDS.to_string());
-    assert_eq!(payer.ok("paycore.balance", json!({}))?["reserved"], "0");
+    assert_eq!(payer.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone()["reserved"], "0");
     let history = payer.ok("paycore.history", json!({}))?;
     let sends = history["sends"].as_array().checked()?;
     assert_eq!(sends.len(), 1);

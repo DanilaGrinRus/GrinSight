@@ -64,10 +64,6 @@ struct Bootstrap {
 
 impl Router {
     /// Called by the mail listener, never by the UI or the wallet pump.
-    pub fn start(stopped: &AtomicBool) -> io::Result<Self> {
-        Self::start_with_catalog(stopped, Vec::new())
-    }
-
     pub fn start_with_catalog(stopped: &AtomicBool, catalog: Vec<Vec<u8>>) -> io::Result<Self> {
         if stopped.load(Ordering::Acquire) {
             return Err(io::ErrorKind::Interrupted.into());
@@ -260,7 +256,7 @@ mod tests {
     #[test]
     fn cancellation_before_bootstrap_is_offline() {
         assert!(
-            matches!(Router::start(&AtomicBool::new(true)),Err(err) if err.kind()==io::ErrorKind::Interrupted)
+            matches!(Router::start_with_catalog(&AtomicBool::new(true),Vec::new()),Err(err) if err.kind()==io::ErrorKind::Interrupted)
         );
     }
     #[tokio::test]

@@ -79,34 +79,6 @@ impl KeyPath {
         })
     }
 
-    /// A fresh stateless path: 89 bits from the operating system generator.
-    pub fn stateless_random(account: u32) -> Result<KeyPath, RngError> {
-        KeyPath::stateless_with(account, |b| getrandom::getrandom(b).map_err(|_| RngError))
-    }
-
-    /// A fresh stateless path from the given generator. A failing generator
-    /// is an error: there is no fallback path and no counter.
-    pub fn stateless_with(
-        account: u32,
-        fill: impl FnOnce(&mut [u8]) -> Result<(), RngError>,
-    ) -> Result<KeyPath, RngError> {
-        let mut b = [0u8; 12];
-        fill(&mut b)?;
-        let word = |i: usize| -> u32 {
-            let mut w = [0u8; 4];
-            for (dst, src) in w.iter_mut().zip(b.iter().skip(i.saturating_mul(4))) {
-                *dst = *src;
-            }
-            u32::from_le_bytes(w)
-        };
-        Ok(KeyPath::Stateless {
-            account,
-            r0: word(0) & R0_MASK,
-            r1: word(1) & NON_HARDENED,
-            r2: word(2) & NON_HARDENED,
-        })
-    }
-
     /// A new standard key at random, for an output with a record.
     pub fn standard_random(account: u32) -> Result<KeyPath, RngError> {
         KeyPath::standard_with(account, |b| getrandom::getrandom(b).map_err(|_| RngError))

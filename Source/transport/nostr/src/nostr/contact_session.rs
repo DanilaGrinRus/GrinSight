@@ -404,7 +404,7 @@ mod tests {
     use futures_util::Sink;
     use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
     use tokio::sync::mpsc::{self, UnboundedSender};
-    use super::super::verified_unwrap::unwrap_from_contact;
+    use super::super::verified_unwrap::unwrap_verified_sender;
     use super::inbox::open_message;
     use ::nostr::prelude::ClientMessage;
 
@@ -591,7 +591,8 @@ mod tests {
         assert!(matches!(session.prepare_payment_rumor("not armor", None).await, Err(SessionError::InvalidInput)));
         assert!(matches!(session.prepare_payment_rumor(&format!("{armor} {armor}"), None).await, Err(SessionError::InvalidInput)));
         let prepared = session.prepare_payment_rumor(armor, Some("memo")).await.checked()?;
-        let opened = unwrap_from_contact(&bob, &prepared.event, &alice.public_key()).await.checked()?;
+        let opened = unwrap_verified_sender(&bob, &prepared.event).await.checked()?;
+        assert_eq!(opened.sender, alice.public_key());
         assert_eq!(protocol::extract_slatepack(&opened.rumor.content).as_deref(), Some(armor));
         assert_eq!(protocol::extract_subject(&opened.rumor.tags).as_deref(), Some("memo"));
         assert!(opened.rumor.tags.iter().any(|tag| tag.as_slice().first().map(String::as_str) == Some("goblin")));
@@ -856,7 +857,7 @@ mod tests {
         assert_eq!(seal_payment(&alice, bob.public_key(), FLY_ARMOR, None, Duration::from_secs(8 * 24 * 3600)).await.err(), Some(SessionError::InvalidInput));
 
         // the recipient opens it and sees who sent it
-        let opened = unwrap_from_contact(&bob, &Event::from_json(&json).checked()?, &alice.public_key()).await.checked()?;
+        let opened = unwrap_verified_sender(&bob, &Event::from_json(&json).checked()?).await.checked()?;
         assert_eq!(opened.sender, alice.public_key());
         assert_eq!(protocol::extract_slatepack(&opened.rumor.content).as_deref(), Some(FLY_ARMOR));
         // the deadline travels inside, where only the recipient reads it

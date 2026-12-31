@@ -1599,16 +1599,11 @@ impl Service {
                 asset: String,
                 amount: Amount,
                 totp: Secret,
-                #[serde(default, rename = "address")]
-                _address: String,
-                #[serde(default, rename = "address_confirmed")]
-                _address_confirmed: bool,
             }
             let Withdraw {
                 asset,
                 amount,
                 totp,
-                ..
             } = serde_json::from_str(wire).map_err(|_| bad_params("withdrawal"))?;
             if asset != "GRIN" {
                 return Err(error("exchange_network_unconfirmed"));
@@ -2007,7 +2002,7 @@ impl Service {
                         _ => {}
                     }
                 }
-                (Some(Work::TorList), Ok(Response::Withdrawals { rows, .. })) => self.tor_listed(&rows, now()),
+                (Some(Work::TorList), Ok(Response::Withdrawals { rows })) => self.tor_listed(&rows, now()),
                 (Some(Work::WithdrawCancel), Ok(Response::Acknowledged)) => {
                     self.mark(funding::Stage::Cancelled)
                 }

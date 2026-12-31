@@ -46,7 +46,7 @@ fn asks(w: &mut Wallet) -> TestResult<Vec<Value>> {
 }
 
 fn total(w: &mut Wallet) -> TestResult<u64> {
-    let got = w.rpc("paycore.balance", json!({}))?.checked()?;
+    let got = w.rpc("paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     let part = |name: &str| -> TestResult<u64> { Ok(got.get(name).and_then(Value::as_str).checked()?.parse().checked()?) };
     Ok(part("immature")?.checked_add(part("spendable")?).checked()?)
 }
@@ -201,7 +201,7 @@ fn payouts_and_the_contacts_have_separate_switches() -> TestResult {
             }
             // what the contacts are answered with asks for its own switch only
             let text = serde_json::to_string(&renumbered(&slate, n + 100)?).checked()?;
-            assert_eq!(b.rpc("paycore.receive.auto", json!({"slate": text}))?.is_ok(), contacts, "{contacts} {payouts}");
+            assert_eq!(b.b.core().receive_stateless_with_output(text.as_bytes(), 0).is_ok(), contacts, "{contacts} {payouts}");
         }
     }
     Ok(())

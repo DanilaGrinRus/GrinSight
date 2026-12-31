@@ -14,7 +14,6 @@
 //! A path that was handed out is never handed out twice (invariant K7): a
 //! journal that lost the record afterwards is caught by the tail guard and
 //! continues on a new random branch (K15, K16).
-use crate::path::KeyPath;
 
 /// Paths `m/a/0/n` the counter jumps over after a restore: keys handed out
 /// before it for payments not yet in a block (step 3 of the move to the
@@ -37,25 +36,12 @@ pub const LEGACY_RESERVED: u32 = 0x1_0000;
 /// are still recognised, spent and continued.
 pub const BRANCH_MASK: u32 = 0x7fff_ffff;
 
-/// Why a path may not be handed out now.
+/// Why a standard index may not be handed out.
 #[derive(Debug, PartialEq, Eq)]
 pub enum IssueRefused {
-    /// The counter of standard paths `m/a/0/n` is not known: a journal of
-    /// an earlier version, or a restore whose search for old outputs is not
-    /// over. Nothing is handed out until it is.
-    CounterUnknown,
-    /// A standard path that is not the next one of the counter.
-    LegacyNotNext,
-    /// The counter reached [`LEGACY_RESERVED`]: the next index would be the
-    /// parent of a branch.
-    LegacyExhausted,
     /// The legacy index equals a branch this journal opened: that key is the
     /// parent of the branch.
     LegacyIsBranchParent,
-    /// A branch path that is not the next one of the current branch.
-    NotNext,
-    /// A path of another account.
-    OtherAccount,
 }
 
 /// Why the ledger refused.
@@ -134,40 +120,6 @@ impl BranchState {
     /// opened is stepped over, never handed out.
     pub fn peek_legacy(&self) -> Option<u32> {
         (self.legacy_next?..LEGACY_RESERVED).find(|index| self.check_legacy_index(*index).is_ok())
-    }
-
-    /// Check that `path` may be handed out now by a journal of `account`.
-    ///
-    /// A branch path must be the next one of the current branch; a stateless
-    /// path is always new; a standard path must be the next of a known,
-    /// unexhausted counter and must not be the parent of a branch.
-    pub fn check_issue(&self, account: u32, path: &KeyPath) -> Result<(), IssueRefused> {
-        if path.account() != account {
-            return Err(IssueRefused::OtherAccount);
-        }
-        match *path {
-            KeyPath::Branch { branch, index, .. } => {
-                if self.peek() == Some((branch, index)) {
-                    Ok(())
-                } else {
-                    Err(IssueRefused::NotNext)
-                }
-            }
-            KeyPath::Stateless { .. } => Ok(()),
-            KeyPath::Legacy { index, .. } => {
-                let next = self.legacy_next.ok_or(IssueRefused::CounterUnknown)?;
-                if next >= LEGACY_RESERVED {
-                    return Err(IssueRefused::LegacyExhausted);
-                }
-                if self.peek_legacy() == Some(index) {
-                    return Ok(());
-                }
-                if index == next {
-                    self.check_legacy_index(index)?;
-                }
-                Err(IssueRefused::LegacyNotNext)
-            }
-        }
     }
 
     /// A standard index must not equal a branch this journal opened: the key

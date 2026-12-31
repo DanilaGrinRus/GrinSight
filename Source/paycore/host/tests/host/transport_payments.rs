@@ -1,5 +1,8 @@
 use super::*;
 
+/// Bridge lines for a second route. Nobody is reached at them.
+const OTHER_BRIDGE: &str = "obfs4 192.0.2.1:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0";
+
 /// The whole road: two hosts, two transport processes, one payment. The
 /// transport is started by the host when the profile has an identity,
 /// follows the profile's lock, and no secret of the wallet is left in any
@@ -14,7 +17,7 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
     create(&mut b, "password of b", &[])?;
     a.ok("host.unlock", json!({"password": "password of a"}))?;
     b.ok("host.unlock", json!({"password": "password of b"}))?;
-    assert_eq!((*a.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (8 * GRIN).to_string());
+    assert_eq!((*a.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable")), (8 * GRIN).to_string());
     let st = a.status()?;
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("configured")), true);
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("phase")), "none", "no identity, no transport");
@@ -190,21 +193,28 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
         assert_eq!(std::fs::read_to_string(path).checked()?, lines, "{path:?}");
     }
 
-    // K201: the owner changes the bridges while the wallet is open. The host
-    // is told "now" and starts each of the three anew on the new lines: no
+    // K201: the owner changes the bridges of the chosen connection while the
+    // wallet is open: each of the three is started anew on the new lines, no
     // restart of the wallet and no password again
-    let new_lines = "obfs4 203.0.113.9:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=xyz iat-mode=0\n";
-    std::fs::write(&file, new_lines).checked()?;
-    assert_eq!(e.ok("host.tor.bridges", json!({}))?, json!({"lines": 1, "usable": true}));
-    wait_for("the three processes of e to be started anew on the new lines", || {
-        found.clear();
-        seen_under(&t.0.join("e"), &mut found);
-        Ok(found.len() == 3 && found.iter().all(|p| std::fs::read_to_string(p).is_ok_and(|text| text == new_lines)))
-    })?;
+    let mut command = host_command(HOST_TEST, &t.0, "f");
+    command.arg("--managed-test-route")
+        .arg("--chain").arg(CHAIN)
+        .arg("--transport").arg(STUB).arg("--relay").arg("wss://relay.example")
+        .arg("--onion").arg(ONION);
+    let mut f = Proc::spawn(command)?;
+    create(&mut f, "password of f", &[])?;
+    f.ok("host.unlock", json!({"password": "password of f"}))?;
+    f.ok("paycore.identity.create", json!({}))?;
+    for bridge in [OTHER_BRIDGE.to_owned(), OTHER_BRIDGE.replace("192.0.2.1", "192.0.2.2")] {
+        f.ok("host.connection", json!({"action": "tor", "way": "obfs4", "bridges": bridge}))?;
+        wait_for("the three processes of f to be started on the chosen lines", || {
+            found.clear();
+            seen_under(&t.0.join("f"), &mut found);
+            Ok(found.len() == 3 && found.iter().all(|p| std::fs::read_to_string(p).is_ok_and(|text| text.trim() == bridge)))
+        })?;
+    }
     // the wallet stayed open
-    e.ok("paycore.balance", json!({}))?;
-    // told of a choice that cannot be read, the host says so, as at its start
-    assert_eq!(d.ok("host.tor.bridges", json!({}))?, json!({"lines": 1, "usable": false}));
+    f.ok("paycore.info", json!({}))?;
     Ok(())
 }
 
@@ -212,7 +222,9 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
 fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     let t = Temp::new("onion")?;
     let mut a = Proc::with_onion(HOST_TEST, &t.0, "a")?;
-    let mut b = Proc::with_onion(HOST_TEST, &t.0, "b")?;
+    let mut command = host_command(HOST_TEST, &t.0, "b");
+    command.arg("--managed-test-route").arg("--onion").arg(ONION);
+    let mut b = Proc::spawn(command)?;
     let phrase_a = create(&mut a, "password of a", &[5 * GRIN, 3 * GRIN])?;
     create(&mut b, "password of b", &[])?;
     assert_eq!((*(*a.status()?.get_or_null("onion")).get_or_null("configured")), true);
@@ -220,6 +232,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     assert_eq!(a.kind("paycore.onion.status", json!({}))?, "locked");
     a.ok("host.unlock", json!({"password": "password of a"}))?;
     b.ok("host.unlock", json!({"password": "password of b"}))?;
+    b.ok("host.connection", json!({"action": "tor", "way": "tor", "bridges": ""}))?;
     wait_for("both Tor processes", || {
         Ok((*a.ok("paycore.onion.status", json!({}))?.get_or_null("phase")) == "listening" && (*b.ok("paycore.onion.status", json!({}))?.get_or_null("phase")) == "listening")
     })?;
@@ -235,7 +248,6 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     wait_for("the payment to wait for b", || Ok(!b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").as_array().checked()?.is_empty()))?;
     let ask = b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").get_or_null(0).clone();
     assert_eq!((*ask.get_or_null("amount")), GRIN.to_string());
-    assert_eq!((*ask.get_or_null("known_sender")), false);
     assert!(b.events.lock().checked()?.iter().any(|e| (*(*e.get_or_null("params")).get_or_null("source")) == "onion" && (*(*(*e.get_or_null("params")).get_or_null("event")).get_or_null("kind")) == "needs_approval"));
     let reply = b.ok("paycore.onion.accept", json!({"id": (*ask.get_or_null("id")), "slate_id": (*ask.get_or_null("slate_id"))}))?;
     assert!((*reply.get_or_null("slate")).as_str().checked()?.len() > 100);
@@ -277,7 +289,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     a.ok("paycore.onion.send", json!({"op": (*old.get_or_null("op"))}))?;
     wait_for("a request before the Tor restart", || Ok(!b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").as_array().checked()?.is_empty()))?;
     let old_ask = b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").get_or_null(0).clone();
-    b.ok("host.tor.bridges", json!({}))?;
+    b.ok("host.connection", json!({"action": "tor", "way": "obfs4", "bridges": OTHER_BRIDGE}))?;
     wait_for("b's new Tor session", || Ok((*b.ok("paycore.onion.status", json!({}))?.get_or_null("phase")) == "listening"))?;
     a.ok("paycore.send.cancel", json!({"op": (*old.get_or_null("op"))}))?;
     let current = a.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
@@ -340,8 +352,8 @@ fn the_wallet_does_not_depend_on_the_transport_being_up() -> TestResult {
     h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
     let refused = h.call("paycore.send.prepare", json!({"amount": GRIN.to_string(), "deliver_to": SOMEBODY}))?;
     assert_eq!(refused.checked_error()?, json!({"code": -32019, "message": "transport_starting", "data": {"kind": "transport_starting", "reason": ""}}));
-    assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (5 * GRIN).to_string());
-    assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("reserved")), "0");
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("spendable")), (5 * GRIN).to_string());
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved")), "0");
     assert_eq!((*h.ok("paycore.history", json!({}))?.get_or_null("sends")), json!([]));
     // by hand it still works
     assert!(h.call("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.is_ok());

@@ -114,15 +114,6 @@ impl ChainFeed for Stub {
         })
     }
 
-    /// The owner's Tor switch, left in `tor` ("off" or "on") for the tests;
-    /// with `no-switch` there the stub is a layer that has none.
-    fn set_tor(&mut self, off: bool) -> bool {
-        if self.has("no-switch") {
-            return false;
-        }
-        std::fs::write(self.dir.join("tor"), if off { "off" } else { "on" }).is_ok()
-    }
-
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
         self.wait_for_fixture("next")?;
         if self.has("dark") {
@@ -232,15 +223,14 @@ pub fn run() {
         };
         // what this process was told, for the tests of whoever started it
         let genesis: String = config.genesis.iter().map(|b| format!("{b:02x}")).collect();
-        // Tor switched off is said only when it is: the line before the last;
+        // Tor switched off is said only when it is: the last line;
         // syncing through Tor too, only when asked: the line before that
         let told = format!(
-            "network={}\ngenesis={genesis}\npeers={}\n{}{}direct_post={}\n",
+            "network={}\ngenesis={genesis}\npeers={}\n{}{}",
             config.network,
             config.peers.join(","),
             if config.sync_over_tor { "sync_over_tor=1\n" } else { "" },
-            if config.tor_off { "tor_off=1\n" } else { "" },
-            u8::from(config.direct_post)
+            if config.tor_off { "tor_off=1\n" } else { "" }
         );
         let _ = std::fs::write(PathBuf::from(&config.data_dir).join("told"), told);
         // Tor bridges it was given, kept apart for the tests to look at

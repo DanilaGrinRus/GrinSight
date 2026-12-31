@@ -488,13 +488,12 @@ public class CoreService extends Service {
         a.add("--guard-dir"); a.add(files + "/guard");
         // the first line of its input is the device's key for the guard
         a.add("--device-key-stdin");
-        // the window's choices (ui.txt next to the profile): "send directly if Tor
-        // fails", and the two parts the owner can switch off - Tor and Nostr
-        boolean direct = false, torOff = false, nostrOff = false;
+        // the window's choices (ui.txt next to the profile): the two parts the
+        // owner can switch off - Tor and Nostr
+        boolean torOff = false, nostrOff = false;
         try {
             for (String line : Files.readAllLines(new File(files, "ui.txt").toPath(), StandardCharsets.UTF_8)) {
                 String word = line.trim();
-                if (word.equals("direct=on")) direct = true;
                 if (word.equals("tor=off")) torOff = true;
                 if (word.equals("nostr=off")) nostrOff = true;
             }
@@ -511,7 +510,6 @@ public class CoreService extends Service {
         // the user's choice of Tor bridges: a file next to the profile, written by the window
         a.add("--tor-bridges"); a.add(files + "/tor-bridges.txt");
         if (torOff) a.add("--chain-no-tor");
-        if (direct) a.add("--chain-direct-post");
         return a;
     }
 

@@ -55,7 +55,7 @@ fn live_the_host_runs_the_real_transport() -> TestResult {
     let began = Instant::now();
     let p = h.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "deliver_to": SOMEBODY}))?;
     println!("payment sealed in {:.1} s", began.elapsed().as_secs_f32());
-    assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("reserved")), (5 * GRIN).to_string());
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved")), (5 * GRIN).to_string());
     // the worker tries to publish it by itself
     let began = Instant::now();
     let mut outcome = Value::Null;
@@ -293,15 +293,13 @@ fn wait_for_empty_tip(h: &mut Proc, began: Instant, limit: Duration) -> TestResu
         if phase == "down" {
             return Err(TestFailure::new("chain process is down"));
         }
-        let chain = h.ok("paycore.chain.status", json!({}))?;
         let wallet = h.ok("paycore.wallet.chain_status", json!({}))?;
-        let selected = chain.get("selected_height").and_then(Value::as_u64);
+        let selected = wallet.get("selected_height").and_then(Value::as_u64);
         let height = wallet.get("tip_height").and_then(Value::as_u64);
         let balance = wallet.get_or_null("balance");
-        let at_tip = phase == "ready" && chain.get_or_null("state") == "at_tip"
+        let at_tip = phase == "ready"
             && selected.is_some_and(|tip| tip > 0)
-            && chain.get_or_null("rangeproofs_authenticated") == true
-            && chain.get_or_null("confirmed_time").is_u64();
+            && wallet.get_or_null("confirmed_time").is_u64();
         if at_tip && !saw_tip {
             saw_tip = true;
             println!("chain selected a verified tip in {:.1}s", began.elapsed().as_secs_f32());
@@ -315,8 +313,7 @@ fn wait_for_empty_tip(h: &mut Proc, began: Instant, limit: Duration) -> TestResu
             && balance.get_or_null("current") == true
             && balance.get_or_null("incomplete") == false
         {
-            assert_eq!(chain.get_or_null("k_conf"), 10);
-            assert!(balance.get_or_null("as_of_height").as_u64() == height);
+            assert_eq!(wallet.get_or_null("k_conf"), 10);
             empty_balance(balance)?;
             assert!(began.elapsed() < limit, "late verified status");
             println!("wallet verified in {:.1}s", began.elapsed().as_secs_f32());
@@ -502,7 +499,7 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
         wait_for_empty_tip(&mut h, began, limit)?;
         println!("restore to verified in {:.1}s", restore_started.elapsed().as_secs_f32());
     }
-    let balance = h.ok("paycore.balance", json!({}))?;
+    let balance = h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     for field in ["spendable", "immature", "reserved"] {
         balance.get_or_null(field).as_str().checked()?.parse::<u64>().checked()?;
     }
@@ -510,7 +507,7 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
     h.ok("host.lock", json!({}))?;
     h.ok("host.unlock", json!({"password": password.as_str()}))?;
     assert!(h.ok("paycore.search.status", json!({}))? == done, "search changed after unlock");
-    let reopened = h.ok("paycore.balance", json!({}))?;
+    let reopened = h.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     if empty {
         // Selection may be pending again, the saved amounts must not change.
         empty_balance(&balance)?;
@@ -592,7 +589,7 @@ fn live_a_payment_reaches_a_block() -> TestResult {
         Ok(())
     };
     // The wallet has every block the chain program has when a round of
-    // following ends with "nothing new". (`paycore.chain.status` says
+    // following ends with "nothing new". (`paycore.wallet.chain_status` says
     // "at_tip" only for a tip chosen by the acceptance rules, and the
     // chain program chooses none yet.)
     let at_tip = |h: &mut Proc| -> TestResult<bool> {
@@ -689,7 +686,7 @@ fn live_a_payment_reaches_a_block() -> TestResult {
     })?;
     println!("PAYMENT amount={amount} in a block {:.0} s after it was signed; wallet at {}", signed.elapsed().as_secs_f32(), a.tip()?);
     let left = spendable(&mut a)?;
-    let balance = a.ok("paycore.balance", json!({}))?;
+    let balance = a.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone();
     println!("BALANCE payer after: spendable={left} immature={} reserved={} (nanogrin)", (*balance.get_or_null("immature")), (*balance.get_or_null("reserved")));
     assert!(left < had, "the payer paid");
     assert_eq!(a.end()?.0, 0);

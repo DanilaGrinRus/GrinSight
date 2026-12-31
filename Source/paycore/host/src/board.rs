@@ -1232,7 +1232,7 @@ impl Service {
         }
     }
 
-    fn prepare_listing(&mut self, bridge: &mut HostBridge, params: &Value, check_only: bool) -> Result<Value, HostFail> {
+    fn prepare_listing(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
         let direct_confirmed = self.ready_for_action(params)?;
         let mut fields = params.as_object().ok_or_else(|| bad_params("params"))?.clone();
         let locale = fields.remove("locale").and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "en".into());
@@ -1259,12 +1259,6 @@ impl Service {
             usize::from(!draft.icon.is_empty()));
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
-        }
-        if check_only {
-            if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
-                return Err(module_error("board_listings_full"));
-            }
-            return Ok(json!({}));
         }
         self.publish_draft(draft, locale, token, notifications, direct_confirmed)
     }
@@ -1705,8 +1699,7 @@ impl Service {
             "decline_thread" if self.enabled() => self.decline_thread(&params),
             "unblock_senders" if self.enabled() => self.unblock_senders(&params),
             "seen" if self.enabled() => self.seen(&params),
-            "check_listing" => self.prepare_listing(bridge, &params, true),
-            "publish" => self.prepare_listing(bridge, &params, false),
+            "publish" => self.prepare_listing(bridge, &params),
             "cancel" => {
                 let requested = params.get("id").and_then(Value::as_str);
                 if self.activity.as_ref().is_some_and(|work| work.state == "working" && requested.is_none_or(|id| id == work.id)) {

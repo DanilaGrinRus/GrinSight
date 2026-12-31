@@ -53,7 +53,6 @@ fn config(dir: &Path, peer: Option<&str>) -> Config {
         data_dir: dir.to_string_lossy().into_owned(),
         peers: peer.map(str::to_string).into_iter().collect(),
         start_timeout_secs: 10,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(),
         sync_over_tor: false,

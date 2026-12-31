@@ -62,7 +62,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     let mut advance = Advance {
                         height: block.height,
                         hash: block.hash,
-                        v_delta: block.v_delta.clone(),
                         ..Advance::default()
                     };
                     for o in &block.outputs {
@@ -222,14 +221,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.
         if self.core.journal_frames() >= self.fold_after {
-            self.core.checkpoint(None)?;
+            self.core.checkpoint()?;
         }
         let tip_height = self.core.tip_height();
         let changed = applied > 0 || rolled_back > 0 || reanchored;
         let summary = json!({
             "applied": applied,
             "rolled_back": rolled_back,
-            "reanchored": reanchored,
             "tip_height": tip_height,
         });
         let mut events = if changed { vec![summary] } else { Vec::new() };

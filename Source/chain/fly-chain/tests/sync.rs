@@ -92,7 +92,7 @@ fn the_headers_of_a_node_are_followed() -> TestResult {
     // Exercise the same startup through the wallet pipe, whose stderr is normally closed.
     let config = Config {
         network: 3, genesis: Net::Automated.genesis_hash(), data_dir: t.0.to_str().checked()?.into(),
-        peers: vec![node.addr.to_string()], start_timeout_secs: 30, direct_post: false,
+        peers: vec![node.addr.to_string()], start_timeout_secs: 30,
         tor_off: false, tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let status_after_reopen = || -> TestResult<serde_json::Value> {
@@ -237,7 +237,6 @@ fn the_wallet_is_told_only_what_is_known() -> TestResult {
         data_dir: data_dir.clone(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };

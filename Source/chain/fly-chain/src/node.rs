@@ -165,9 +165,6 @@ pub struct Settings {
     pub(crate) retired_points: Option<PathBuf>,
     /// Whom to ask whether the tip is the network's.
     pub tips: crate::accept::Setup,
-    /// The user agreed that a transaction Tor fails to send goes out from
-    /// this computer's address.
-    pub direct_post: bool,
     /// The user switched Tor off (K189): none is brought up, and a
     /// transaction goes out over this program's own connections.
     pub tor_off: bool,
@@ -656,8 +653,6 @@ struct Node {
     past: Option<&'static str>,
     /// Where transactions to be sent through Tor are handed over.
     sender: Option<crate::send::Worker>,
-    /// The owner's switch, shared with the thread that sends through Tor.
-    tor_off: Arc<AtomicBool>,
     route: crate::net::Route,
     route_fixed: bool,
     /// How the last transaction went out.
@@ -932,7 +927,7 @@ pub fn run(
     // Owner-configured onion peers can supply data, never votes.
     let mut retired = onion_peers::initial(&configured, settings.net, settings.route.is_tor());
     while !stop.load(Ordering::Relaxed) {
-        let Some((reason, exclusions, tor_off)) = run_generation(
+        let Some((reason, exclusions)) = run_generation(
             settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox,
             retired, &mode,
             #[cfg(test)]
@@ -944,12 +939,11 @@ pub fn run(
             // Prefer the challenger but preserve names across DNS outages.
             Restart::Challenge(peer) => settings.peers = challenge_peers(settings.net, &configured, peer),
         }
-        settings.tor_off = tor_off;
         retired = exclusions;
     }
 }
 
-fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &SharedView,
+fn wait_start_event(inbox: &Receiver<Event>, view: &SharedView,
     waiting_reason: &str, timeout: Duration) -> bool {
     match inbox.recv_timeout(timeout) {
         Ok(Event::Ask { reply, .. }) => {
@@ -977,12 +971,6 @@ fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &Sha
             let status = if crate::post::read(&tx).is_ok() { Posted::Unknown } else { Posted::Rejected };
             let _ = reply.try_send(status);
         }
-        Ok(Event::Tor { off, reply }) => {
-            if !settings.route_fixed {
-                settings.tor_off = off;
-            }
-            let _ = reply.try_send(settings.tor_off == off);
-        }
         Err(RecvTimeoutError::Disconnected) => {
             return false;
         }
@@ -1000,7 +988,7 @@ fn run_generation(
     retired: Vec<Candidate>,
     mode: &StartMode,
     #[cfg(test)] inspect: Option<&mut dyn FnMut(&mut Node)>,
-) -> Option<(Restart, Vec<Candidate>, bool)> {
+) -> Option<(Restart, Vec<Candidate>)> {
     let automatic = mode.automatic;
     let phase_start = Instant::now();
     let net = settings.net;
@@ -1032,7 +1020,7 @@ fn run_generation(
         while !stop.load(Ordering::Relaxed) {
             let remaining = RETRY_FIRST.saturating_sub(started.elapsed());
             if remaining.is_zero() { break; }
-            if !wait_start_event(inbox, &mut settings, &view, &reason, TICK.min(remaining)) {
+            if !wait_start_event(inbox, &view, &reason, TICK.min(remaining)) {
                 return None;
             }
         }
@@ -1089,7 +1077,7 @@ fn run_generation(
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
-            if !wait_start_event(inbox, &mut settings, &view, "verifying headers from genesis", TICK) {
+            if !wait_start_event(inbox, &view, "verifying headers from genesis", TICK) {
                 stop.store(true, Ordering::Relaxed);
                 let _ = worker.join();
                 return None;
@@ -1116,7 +1104,7 @@ fn run_generation(
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = View { problem: Some(reason.clone()), gpu_basis_pending: true, ..opening.clone() };
                 let started = Instant::now();
                 while started.elapsed() < RETRY_FIRST {
-                    if stop.load(Ordering::Relaxed) || !wait_start_event(inbox, &mut settings, &view, &reason, TICK) { return None; }
+                    if stop.load(Ordering::Relaxed) || !wait_start_event(inbox, &view, &reason, TICK) { return None; }
                 }
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
             }
@@ -1154,7 +1142,6 @@ fn run_generation(
     let genesis = Hash::from_vec(&net.genesis_hash());
     let (names, default_port) = seed_names(net, &settings.peers);
     let handshake = Arc::new(crate::handshake(genesis));
-    let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
     let book = book::Book::open_scope(
         &cache, net, settings.route.is_tor(), &names,
         automatic || (cfg!(feature = "test-net") && net == Net::Automated),
@@ -1171,13 +1158,11 @@ fn run_generation(
         sources.rotate_right(tips.own);
         crate::send::start(
             crate::send::Setup {
-                // the switch decides while the program runs; the way itself is always there
                 dial: if settings.route.is_tor() {
                     crate::send::Dial::Routed(settings.route.clone())
                 } else {
-                    crate::send::Dial::of(net, settings.data_dir.clone(), settings.tor_bridges.clone(), false)
+                    crate::send::Dial::of(net, settings.data_dir.clone(), settings.tor_bridges.clone(), settings.tor_off)
                 },
-                off: tor_off.clone(),
                 sources,
                 own: tips.own,
                 asker: tips.asker,
@@ -1283,8 +1268,7 @@ fn run_generation(
         history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
         // with Tor switched off the direct way is the only one, and the user chose it
-        outbox: Outbox::with_tor(settings.direct_post, settings.tor_off),
-        tor_off,
+        outbox: Outbox::new(settings.tor_off),
         route: settings.route,
         route_fixed: settings.route_fixed,
         trail: Trail::default(),
@@ -1429,7 +1413,7 @@ fn run_generation(
                     link.peer.stop("checking a competing branch");
                 }
                 return match challenge {
-                    Ok(()) => Some((Restart::Challenge(from), node.restart_candidates(), node.tor_off.load(Ordering::Relaxed))),
+                    Ok(()) => Some((Restart::Challenge(from), node.restart_candidates())),
                     Err(e) => {
                         view.lock().unwrap_or_else(|p| p.into_inner()).failed =
                             Some(format!("could not start branch verification: {e}"));

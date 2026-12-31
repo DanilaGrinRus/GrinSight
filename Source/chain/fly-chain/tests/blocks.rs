@@ -198,7 +198,6 @@ fn the_wallet_is_given_the_blocks() -> TestResult {
         data_dir: t.0.to_str().checked()?.to_string(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
@@ -237,7 +236,6 @@ fn the_wallet_is_given_the_blocks() -> TestResult {
         let inputs: Vec<grin_core::core::CommitWrapper> = block.inputs().into();
         assert_eq!(facts.inputs, inputs.iter().map(|i| i.commitment().0).collect::<Vec<_>>());
         assert_eq!(facts.kernels, block.kernels().iter().map(|k| k.excess.0).collect::<Vec<_>>());
-        assert!(facts.v_delta.is_empty());
         at = tip_of(height)?;
     }
     assert_eq!(chain.next(Some(at)), Ok(Step::Nothing), "at the tip");
@@ -483,7 +481,6 @@ fn reopen_until_transferred(t: &Temp, node: &Node) -> TestResult {
         data_dir: t.0.to_str().checked()?.to_string(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: true,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
@@ -1322,7 +1319,6 @@ fn bodies_wait_for_state_and_requests_keep_to_the_rate_of_a_peer() -> TestResult
         data_dir: t.0.to_str().checked()?.to_owned(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
-        direct_post: false,
         tor_off: false,
         tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };

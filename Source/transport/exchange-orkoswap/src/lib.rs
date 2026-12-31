@@ -217,7 +217,7 @@ impl<A: Api> Client<A> {
             Request::TorWithdrawal { amount, receive, address, totp } =>
                 self.tor_withdrawal(amount, receive, &address, &totp).await,
             Request::Withdrawals => self.withdrawals().await
-                .map(|(rows, last_id)| Response::Withdrawals { rows, last_id }),
+                .map(|(rows, _)| Response::Withdrawals { rows }),
             Request::PlaceOrder { order } => self.place_order(&order).await,
             Request::Orders => self.open_orders().await,
             Request::OpenOrders { market } if simple_id(&market) => {

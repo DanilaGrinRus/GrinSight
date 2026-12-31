@@ -352,6 +352,8 @@ impl Route {
         self
     }
 
+    /// A route as versions before the separate service choices saved it.
+    #[cfg(test)]
     pub(crate) fn with_module_route(self, revision: u64, board: bool, direct: bool) -> Self {
         let mut next = self.individual(revision);
         let services = next.services.get_or_insert_with(Services::default);

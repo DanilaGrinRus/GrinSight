@@ -762,10 +762,10 @@ pub(crate) struct State {
     /// again by the search and is still marked.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub kept: std::collections::BTreeSet<String>,
-    /// Opaque snapshot of the verified state V taken at the last checkpoint,
-    /// with the height it describes.
+    /// Opaque chain data an old journal may hold, with the height it
+    /// describes. Not written any more; kept readable.
     pub v_base: Option<(u64, Vec<u8>)>,
-    /// Opaque per-block changes of V since `v_base`, with their heights.
+    /// The same by block, with their heights.
     pub v_deltas: Vec<(u64, Vec<u8>)>,
     /// The transport identity under which contacts see this wallet.
     #[serde(default)]

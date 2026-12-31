@@ -11,13 +11,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "slate": self.slate_out(&s2)? }))
     }
 
-    pub(super) fn rpc_receive_auto(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
-        let s1 = self.slate_in(p)?;
-        let min = p.amount_or("min_amount", 0)?;
-        let (s2, _) = self.automatic_reply_with_output(&s1, min)?;
-        Ok(json!({ "slate": self.slate_out(&s2)? }))
-    }
-
     pub(super) fn rpc_receive_set_auto(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let on = match p.0.get("on") {
             Some(Value::Bool(b)) => *b,

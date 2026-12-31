@@ -185,9 +185,6 @@ impl ChainView for View {
             signing_block: None,
         }
     }
-    fn chain_state(&self) -> ChainState {
-        ChainState::AtTip
-    }
     fn k_conf(&self) -> u64 {
         3
     }
@@ -505,9 +502,12 @@ fn pieces_that_trickle_in_are_read_without_the_pause() -> TestResult {
         Ok(status.get("state").and_then(Value::as_str) == Some("done"))
     })?;
     assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
-    let timing = rpc(&runner, "paycore.chain.timing", json!({}))?.checked()?;
-    assert_eq!((*(*timing.get("pieces").checked()?).get("read").checked()?), json!(12), "{timing}");
-    assert!((*(*timing.get("pieces").checked()?).get("not_ready").checked()?).as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
+    #[cfg(feature = "timing")]
+    {
+        let timing = rpc(&runner, "paycore.chain.timing", json!({}))?.checked()?;
+        assert_eq!((*(*timing.get("pieces").checked()?).get("read").checked()?), json!(12), "{timing}");
+        assert!((*(*timing.get("pieces").checked()?).get("not_ready").checked()?).as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
+    }
     runner.stop();
     Ok(())
 }
@@ -729,7 +729,7 @@ fn a_busy_payment_never_runs_after_the_worker_resumes() -> TestResult {
         assert!(elapsed < Duration::from_secs(10), "the UI would have timed out");
         Ok(())
     })?;
-    let balance = rpc(&runner, "paycore.balance", json!({}))?.checked()?;
+    let balance = rpc(&runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!(balance.get("reserved"), Some(&json!("0")));
     assert_eq!(calls.load(Ordering::SeqCst), 2, "the cancelled call reached the dispatcher");
     Ok(())
@@ -756,7 +756,7 @@ fn requests_are_serialized_and_refused_after_the_lock() -> TestResult {
                     rpc(&a.runner, "paycore.send.cancel", json!({"op": op}))?.checked()?;
                     ops.push(op.clone());
                 }
-                let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+                let bal = rpc(&a.runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
                 let mut sum = 0u64;
                 for field in ["spendable", "reserved", "immature"] {
                     let value: u64 = bal.get(field).and_then(Value::as_str).checked()?.parse().checked()?;
@@ -772,7 +772,7 @@ fn requests_are_serialized_and_refused_after_the_lock() -> TestResult {
         made = made.checked_add(thread.join().checked()??).checked()?;
     }
     assert!(made > 0, "no payment could be prepared at all");
-    let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+    let bal = rpc(&a.runner, "paycore.wallet.chain_status", json!({}))?.checked()?["balance"].clone();
     assert_eq!((*bal.get("reserved").checked()?), "0");
     let hist = rpc(&a.runner, "paycore.history", json!({}))?.checked()?;
     assert_eq!((*hist.get("sends").checked()?).as_array().checked()?.len(), made);

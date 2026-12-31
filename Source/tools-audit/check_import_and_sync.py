@@ -93,11 +93,11 @@ class Host:
             raise
 
 
-def check_file_start_refused(wallet, **selection):
+def check_file_start_refused(wallet, path):
     try:
-        wallet.call("host.import_checkpoint", selection)
+        wallet.call("host.import_point", {"file_path": path})
     except Refused as error:
-        if error.kind != "checkpoint_start_import_disabled":
+        if error.kind != "invalid_params":
             raise
     else:
         raise AssertionError("wallet accepted a file as its starting point")
@@ -142,8 +142,8 @@ def run(args, work, env):
         with Host(host, chain, work, env, peer) as wallet:
             wallet.call("host.profile.create", {"network": "main", "password": password})
             wallet.call("host.unlock", {"password": password})
-            check_file_start_refused(wallet, checkpoint_path=str(point), proof_path=str(proof))
-            check_file_start_refused(wallet, file_path=str(bundle))
+            for path in (point, proof, bundle):
+                check_file_start_refused(wallet, str(path))
             log("file_start_refused", height=height, hash=block_hash, profile="unlocked")
         point.unlink()
         proof.unlink()

@@ -27,7 +27,7 @@ fn used_wallet_reserves_under_quorum_and_time_loss_reopen_and_reorg() -> TestRes
     })?;
     let basis = |wallet: &mut Proc| wallet.ok("paycore.wallet.chain_status", json!({}));
     let reserved = |wallet: &mut Proc| -> TestResult<Value> {
-        Ok(wallet.ok("paycore.balance", json!({}))?.get_or_null("reserved").clone())
+        Ok(wallet.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("reserved").clone())
     };
     let before = basis(&mut a)?;
     assert_eq!((&(*before.get_or_null("state")), &(*before.get_or_null("tip_height")), &(*before.get_or_null("selected_height")),
@@ -153,7 +153,7 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
     let told = std::fs::read_to_string(only_dir(&t.0.join("a"), "chain-")?.join("told")).checked()?;
     global::set_local_chain_type(ChainTypes::AutomatedTesting);
     let genesis: String = grin_core::genesis::genesis_dev().hash().as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(told, format!("network=3\ngenesis={genesis}\npeers={peer}\ndirect_post=0\n"));
+    assert_eq!(told, format!("network=3\ngenesis={genesis}\npeers={peer}\n"));
     assert_ne!(only_dir(&t.0.join("a"), "chain-")?.file_name(), only_dir(&t.0.join("b"), "chain-")?.file_name());
     // a wallet with no position is given the chain's starting point
     wait_for("the starting point", || Ok(a.tip()? == Chain::ANCHOR && b.tip()? == Chain::ANCHOR))?;
@@ -165,48 +165,52 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
     wait_for("the money of a", || Ok(a.spendable()? == (8 * GRIN).to_string()))?;
     assert_eq!((a.tip()?, b.spendable()?), (json!(102), "0".to_string()));
     // the core judges against what the layer says now, not what it said
-    let seen = json!({"state": "at_tip", "k_conf": 3, "rangeproofs_authenticated": true, "selected_height": 102,
-                      "confirmed_time": 1000, "tip_height": 102});
-    assert_eq!(a.ok("paycore.chain.status", json!({}))?, seen);
+    let judged = |host: &mut Proc| -> TestResult<Value> {
+        let st = host.ok("paycore.wallet.chain_status", json!({}))?;
+        Ok(json!({"state": st["state"], "k_conf": st["k_conf"], "selected_height": st["selected_height"],
+                  "confirmed_time": st["confirmed_time"], "tip_height": st["tip_height"]}))
+    };
+    let seen = json!({"state": "at_tip", "k_conf": 3, "selected_height": 102, "confirmed_time": 1000, "tip_height": 102});
+    assert_eq!(judged(&mut a)?, seen);
     // a layer at the tip of its one source, with no tip selected by the
     // acceptance rules, does not make anything more than preliminary
     chain.set("selected", None)?;
-    let st = a.ok("paycore.chain.status", json!({}))?;
+    let st = a.ok("paycore.wallet.chain_status", json!({}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("selected_height"))), (&json!("behind"), &Value::Null));
     // nor does a tip that is selected but stands on something nobody
     // vouches for: it is named, and everything stays preliminary
     chain.set("selected", Some(""))?;
     chain.set("provisional", Some(""))?;
-    let st = a.ok("paycore.chain.status", json!({}))?;
+    let st = a.ok("paycore.wallet.chain_status", json!({}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("selected_height"))), (&json!("behind"), &json!(102)));
     chain.set("provisional", None)?;
-    assert_eq!(a.ok("paycore.chain.status", json!({}))?, seen);
+    assert_eq!(judged(&mut a)?, seen);
     chain.set("selected", None)?;
     chain.set("behind", Some(""))?;
     chain.set("k_conf", Some("7"))?;
     chain.set("time", None)?;
     chain.set("rp-unauthenticated", Some(""))?;
     assert_eq!(
-        a.ok("paycore.chain.status", json!({}))?,
-        json!({"state": "behind", "k_conf": 7, "rangeproofs_authenticated": false, "selected_height": null,
-               "confirmed_time": null, "tip_height": 102})
+        judged(&mut a)?,
+        json!({"state": "behind", "k_conf": 7, "selected_height": null, "confirmed_time": null, "tip_height": 102})
     );
+    assert_eq!(a.kind("paycore.receive.set_auto", json!({"on": true}))?, "refused", "range proofs nobody authenticated");
     // a layer that asks for no confirmations at all is not taken at its word
     chain.set("k_conf", Some("0"))?;
-    assert_eq!((*a.ok("paycore.chain.status", json!({}))?.get_or_null("k_conf")), 10);
+    assert_eq!((*a.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("k_conf")), 10);
     chain.set("behind", None)?;
     chain.set("selected", Some(""))?;
     chain.set("k_conf", Some("3"))?;
     chain.set("time", Some("1000"))?;
     chain.set("rp-unauthenticated", None)?;
-    assert_eq!(a.ok("paycore.chain.status", json!({}))?, seen);
+    assert_eq!(judged(&mut a)?, seen);
     wait_for("the news of the chain", || {
         Ok(a.events.lock().checked()?.iter().any(|e| (*e.get_or_null("params").get_or_null("source")) == "chain" && (*e.get_or_null("params").get_or_null("event").get_or_null("tip_height")) == 102))
     })?;
 
     // a pays b
     wait_for("the search of a", || Ok((*a.ok("paycore.search.status", json!({}))?.get_or_null("state")) == "done"))?;
-    assert_eq!((*a.ok("paycore.balance", json!({}))?.get_or_null("incomplete")), json!(false));
+    assert_eq!((*a.ok("paycore.wallet.chain_status", json!({}))?["balance"].clone().get_or_null("incomplete")), json!(false));
     let ida = a.ok("paycore.identity.create", json!({}))?;
     let idb = b.ok("paycore.identity.create", json!({}))?;
     a.ok("paycore.contacts.set", json!({"key": (*idb.get_or_null("public")), "name": "b"}))?;
@@ -589,7 +593,7 @@ fn transport_ready_and_wallet_requests_progress_while_chain_next_is_pending() ->
     chain.set("next-gate", None)?;
     wait_for("the wallet to apply the archived anchor and both blocks", || Ok(host.tip()? == chain.tip()))?;
     wait_for("the wallet to confirm it has caught up", || {
-        Ok(host.ok("paycore.chain.status", json!({}))?.get_or_null("state") == "at_tip")
+        Ok(host.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("state") == "at_tip")
     })?;
 
     chain.set("old-pieces", Some("1"))?;
@@ -626,11 +630,11 @@ fn the_wallet_does_not_depend_on_the_chain_being_up() -> TestResult {
     assert!(began.elapsed() < Duration::from_secs(5), "unlocking does not wait for the chain");
     assert_eq!(h.chain_phase()?, "starting");
     assert_eq!(h.ok("paycore.chain.sync", json!({}))?, json!({"chain": [], "tip_height": 2, "more": false, "unknown": true}));
-    assert_eq!(
-        h.ok("paycore.chain.status", json!({}))?,
-        json!({"state": "unknown", "k_conf": 10, "rangeproofs_authenticated": false, "selected_height": null,
-               "confirmed_time": null, "tip_height": 2})
-    );
+    let st = h.ok("paycore.wallet.chain_status", json!({}))?;
+    for (field, value) in [("state", json!("unknown")), ("k_conf", json!(10)), ("selected_height", Value::Null),
+                           ("confirmed_time", Value::Null), ("tip_height", json!(2))] {
+        assert_eq!(st[field], value, "{field}");
+    }
     // what the wallet already knew is still there
     assert_eq!(h.spendable()?, (5 * GRIN).to_string());
     let began = Instant::now();
@@ -697,7 +701,7 @@ fn the_wallet_does_not_depend_on_the_chain_being_up() -> TestResult {
     chain.empty(13)?;
     assert_eq!(h.ok("paycore.chain.sync", json!({}))?, json!({"chain": [], "tip_height": 102, "more": false, "unknown": true}));
     assert_eq!((h.chain_phase()?.as_str(), h.spendable()?), ("ready", (2 * GRIN).to_string()));
-    assert_eq!((*h.ok("paycore.chain.status", json!({}))?.get_or_null("state")), "unknown");
+    assert_eq!((*h.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("state")), "unknown");
     chain.set("dark", None)?;
     wait_for("the block that waited", || Ok(h.tip()? == 103))?;
     assert_eq!(h.end()?.0, 0);

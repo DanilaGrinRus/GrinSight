@@ -216,7 +216,7 @@ fn payouts_are_taken_until_the_wallet_is_closed() -> TestResult {
     // the password and after it (ADR-083)
     miner.ok("host.miner.payouts", on(PASS, "1000000000"))?;
     miner.ok("host.window.suspend", json!({"keep_payouts": true}))?;
-    for method in ["paycore.balance", "paycore.send.intent", "host.miner.payouts", "paycore.onion.status"] {
+    for method in ["paycore.info", "paycore.send.intent", "host.miner.payouts", "paycore.onion.status"] {
         assert_eq!(miner.kind(method, json!({}))?, "locked", "{method}");
     }
     assert_eq!(miner.kind("host.unlock", json!({"password": "another password"}))?, "wrong_password");

@@ -564,13 +564,16 @@ mod tests {
         Ok(())
     }
 
-    /// K193: with Tor switched off the transport, which speaks through Tor
-    /// only, is not started and that is said; switched on, it is started
-    /// at once; switched off again, it is let go at once.
+    /// With no connection chosen the transport is not started and that is
+    /// said; with a Tor route chosen, it is started at once; without a
+    /// connection again, it is let go at once.
     #[test]
-    fn the_transport_follows_the_tor_switch() -> TestResult {
+    fn the_transport_follows_the_connection() -> TestResult {
+        const NO_ROUTE: &str = "a network connection has not been selected";
+        const BRIDGE: &str = "obfs4 192.0.2.1:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0";
+        use crate::connection::Route;
         let report = SharedReport::default();
-        let off = crate::chain::tor_switch(true);
+        let off = crate::chain::TorSet::managed(Route::pending(0));
         let launcher = Launcher {
             program: std::env::temp_dir().join("no-such-transport-program"),
             direct_chat: false,
@@ -591,11 +594,11 @@ mod tests {
         };
         let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
         let error = |r: &SharedReport| r.lock().map(|report| report.error.clone()).checked();
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "not even tried");
+        assert_eq!(error(&report)?.as_deref(), Some(NO_ROUTE), "not even tried");
         assert!(mailbox.invitation_step(true, Some(([4; 32], "gs-invite-v1:{}".into()))).is_err());
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(error(&report)?.as_deref(), Some(NO_ROUTE), "nor retried");
+        off.replace_route(Route::tor(Way::Tor, String::new(), 1, None).checked()?);
         // A pending onion bootstrap must not delay the Nostr launch.
         assert!(!off.tor_up());
         assert!(mailbox.next_incoming().is_none());
@@ -606,28 +609,20 @@ mod tests {
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried at once");
         // K201: changed bridges start it anew at once, without the pause
         // between tries; unchanged, the pause is kept
-        assert_eq!(mailbox.turn, 0);
+        let turn = mailbox.turn;
         assert!(mailbox.next_incoming().is_none());
         assert!(matches!(mailbox.stage, Stage::Down(_)), "waits for the next try");
-        crate::chain::bridges_changed(&off);
+        off.replace_route(Route::tor(Way::Obfs4, BRIDGE.into(), 2, None).checked()?);
         assert!(!off.tor_up(), "new bridges: Tor has to come up again");
         off.set_tor_up(true);
         update(&report, |r| r.error = None);
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(mailbox.turn, 1);
+        assert!(mailbox.turn > turn);
         assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried again at once");
-        off.store(true, std::sync::atomic::Ordering::SeqCst);
+        let turn = mailbox.turn;
+        off.replace_route(Route::pending_answered(3));
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF));
-        // with Tor off nothing is started for a change of the bridges; the
-        // lines are read when it is switched on
-        crate::chain::bridges_changed(&off);
-        assert!(mailbox.next_incoming().is_none());
-        assert_eq!((mailbox.turn, error(&report)?.as_deref()), (1, Some(TOR_OFF)));
-        off.store(false, std::sync::atomic::Ordering::SeqCst);
-        off.set_tor_up(true);
-        assert!(mailbox.next_incoming().is_none());
-        assert_eq!(mailbox.turn, 2);
+        assert_eq!((mailbox.turn, error(&report)?.as_deref()), (turn, Some(NO_ROUTE)));
 
         // Both Nostr channels follow their own grant, even while onion is starting.
         let mut tor = crate::connection::Route::tor(Way::Tor, String::new(), 3, None).checked()?;

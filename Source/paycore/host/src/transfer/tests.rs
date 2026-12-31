@@ -619,7 +619,7 @@ fn transfer_refuses_open_payment_without_a_file() -> Test {
     let mut h = host(tmp.path())?;
     h.setup.after_create = Some(|c, k, extra| {
         fixture::seed(c, k, extra)?;
-        c.send_prepare(400_000_000, 0, None, false)
+        c.send_prepare(400_000_000, 0)
             .map_err(|_| "prepare")?;
         Ok(())
     });

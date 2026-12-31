@@ -37,6 +37,7 @@ const GRIN: u64 = 1_000_000_000;
 
 /// Event kinds the reference journals must hold between them. A kind missing
 /// here is not checked by this test; add a scenario before relying on it.
+/// `ArmedLate` is only read: no code writes it any more.
 const REQUIRED_KINDS: &[&str] = &[
     "Init",
     "Recovery",
@@ -223,7 +224,7 @@ fn load(dir: &Path) -> TestResult<(Sim, u8)> {
 // ----- scenarios -----------------------------------------------------------
 
 /// Payer and payee: messages, contacts, marks, an ordinary send, an invoice
-/// both ways of signing, a late-locked send, a cancel, an abandoned draft, a
+/// both ways of signing, a cancel, an abandoned draft, a
 /// rollback, and an operation left open (opening ends its session).
 fn payer_and_payee() -> TestResult<(Sim, Sim)> {
     net();
@@ -238,7 +239,7 @@ fn payer_and_payee() -> TestResult<(Sim, Sim)> {
     let address = ed25519_dalek::SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes();
     a.contact_set(CONTACT, "Bob", Some(address)).checked()?;
     a.contact_check(&CONTACT, true).checked()?;
-    a.send_with_group_choice(CONTACT, "hello", 8, false, &mut |t| seal(t)).checked()?;
+    a.send_group_copy(CONTACT, "hello", 8, false, Vec::new(), &mut |t| seal(t)).checked()?;
     assert!(a.message_received(CONTACT, [9; 32], "hi", 10).checked()?);
     a.set_auto_receive(true, true).checked()?;
     b.set_auto_receive(false, false).checked()?;
@@ -246,7 +247,7 @@ fn payer_and_payee() -> TestResult<(Sim, Sim)> {
     a.output_keep(&two, true).checked()?;
 
     // an ordinary send, broadcast, mined
-    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = a.send_prepare(GRIN, 0).checked()?;
     let s2 = b.receive_draft(&p.s1, None).checked()?;
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     a.send_broadcast_result(&p.op, Broadcast::Unknown).checked()?;
@@ -262,17 +263,10 @@ fn payer_and_payee() -> TestResult<(Sim, Sim)> {
     chain.mine(&mut [&mut a, &mut b], &inv.tx)?;
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
 
-    // a late-locked send
-    let p = a.send_prepare_late(GRIN / 4, 0, None).checked()?;
-    let s2 = b.receive_draft(&p.s1, None).checked()?;
-    let fin = a.send_finalize(&p.op, &s2).checked()?;
-    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
-    chain.empty(&mut [&mut a, &mut b], 2)?;
-
     // a cancelled send, and a draft the payee gives up
-    let p = a.send_prepare(GRIN / 8, 0, None, false).checked()?;
+    let p = a.send_prepare(GRIN / 8, 0).checked()?;
     a.send_cancel(&p.op).checked()?;
-    let p = a.send_prepare(GRIN / 16, 0, None, false).checked()?;
+    let p = a.send_prepare(GRIN / 16, 0).checked()?;
     b.receive_draft(&p.s1, None).checked()?;
     b.draft_abandon(&slate_id(&p.s1)?).checked()?;
     a.send_cancel(&p.op).checked()?;
@@ -286,7 +280,7 @@ fn payer_and_payee() -> TestResult<(Sim, Sim)> {
 
     a.output_keep(&two, false).checked()?;
     // left open: opening the journal ends its signing session
-    a.send_prepare(GRIN / 32, 0, None, false).checked()?;
+    a.send_prepare(GRIN / 32, 0).checked()?;
     Ok((sa, sb))
 }
 
@@ -300,13 +294,13 @@ fn restored() -> TestResult<Sim> {
     chain.fund(&mut [&mut c], 3, &[4 * GRIN])?;
     chain.empty(&mut [&mut c], MATURITY)?;
     let image = sim.disk_image();
-    let p = c.send_prepare(GRIN, 0, None, false).checked()?;
+    let p = c.send_prepare(GRIN, 0).checked()?;
     c.send_cancel(&p.op).checked()?;
     drop(c);
     sim.restore_disk(&image);
     let (mut c, report) = open(&sim, 3)?;
     assert!(report.recovered);
-    c.send_prepare(GRIN, 0, None, false).checked()?;
+    c.send_prepare(GRIN, 0).checked()?;
     drop(c);
     // opened again with that send unanswered: its signing session ends
     let (c, report) = open(&sim, 3)?;
@@ -337,7 +331,7 @@ fn gap() -> TestResult<Sim> {
 fn snapshot_of(sim: &Sim, seed: u8) -> TestResult<Sim> {
     let s = copy(sim);
     let (mut c, _) = open(&s, seed)?;
-    c.checkpoint(None).checked()?;
+    c.checkpoint().checked()?;
     c.message_received(CONTACT, [8; 32], "after the snapshot", 20).checked()?;
     Ok(s)
 }

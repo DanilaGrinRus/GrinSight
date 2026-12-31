@@ -1,4 +1,5 @@
-//! The public reference is deliberately narrower than an arbitrary URL.
+//! References to photographs in listings saved by earlier versions. New
+//! listings carry none; the shape is still checked when old files are read.
 use serde::{Deserialize, Serialize};
 
 pub const MAX_PHOTOS: usize = 5;
@@ -50,22 +51,6 @@ impl Photo {
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     }
-
-    pub fn url(&self) -> String {
-        format!("https://{}/{}.jpg", self.host, self.sha256)
-    }
-
-    pub fn parse(url: &str) -> Option<Self> {
-        let (host, hash) = url
-            .strip_prefix("https://")?
-            .strip_suffix(".jpg")?
-            .split_once('/')?;
-        let photo = Self {
-            host: host.to_owned(),
-            sha256: hash.to_owned(),
-        };
-        photo.valid().then_some(photo)
-    }
 }
 
 pub fn valid_photos(photos: &[Photo]) -> bool {
@@ -84,13 +69,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn canonical_urls_only_and_no_duplicate_photos() {
+    fn only_plain_hosts_and_no_duplicate_photos() {
         let photo = Photo {
             host: "images.example.org".into(),
             sha256: "12".repeat(32),
         };
-        assert_eq!(Photo::parse(&photo.url()), Some(photo.clone()));
-        assert!(Photo::parse(&format!("{}?tracking", photo.url())).is_none());
+        assert!(valid_photos(std::slice::from_ref(&photo)));
+        assert!(!valid_photos(&[Photo { sha256: "12".repeat(31), ..photo.clone() }]));
         assert!(!valid_photos(&[photo.clone(), photo]));
         for s in [
             "",

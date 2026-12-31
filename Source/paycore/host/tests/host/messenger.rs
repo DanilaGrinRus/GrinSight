@@ -36,7 +36,7 @@ fn invalid_messenger_settings_disable_only_the_messenger() -> TestResult {
     create(&mut h, "local password", &[])?;
     h.ok("host.unlock", json!({"password":"local password"}))?;
     h.ok("paycore.identity.create", json!({}))?;
-    h.ok("paycore.balance", json!({}))?;
+    h.ok("paycore.wallet.chain_status", json!({}))?;
     let st = h.status()?;
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("phase")), "down");
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("direct_chat")), false);
