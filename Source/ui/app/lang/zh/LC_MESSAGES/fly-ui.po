@@ -4968,8 +4968,11 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor 已关闭：向地址付款需手动进行，交易直接发往节点。请在此窗口中开启 Tor。"
 
 #. runtime
-msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
-msgstr "Tor 无法连接。请点“自动接收”旁的“检查”；如果您的网络屏蔽 Tor，请尝试 Tor 网桥。"
+msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
+msgstr "Tor 无法连接。请按“检查连接”：钱包会尝试其他通往 Tor 的途径。"
+
+msgid "Messages wait for Tor. They start again as soon as Tor connects."
+msgstr "消息正在等待 Tor。Tor 连接后会自动恢复。"
 
 #. runtime
 msgid "Tor is starting. The first connection can take a few minutes."

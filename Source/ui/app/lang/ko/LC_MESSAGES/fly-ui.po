@@ -4968,8 +4968,11 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor가 꺼져 있습니다. 주소로 보내는 결제는 수동이 되고 거래는 노드로 직접 갑니다. 이 창에서 Tor를 켜세요."
 
 #. runtime
-msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
-msgstr "Tor에 연결할 수 없습니다. 자동 받기 옆의 «확인»을 누르세요. 네트워크가 Tor를 막는다면 Tor 브리지를 시도하세요."
+msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
+msgstr "Tor에 연결할 수 없습니다. ‘연결 확인’을 누르면 지갑이 Tor로 가는 다른 경로를 시도합니다."
+
+msgid "Messages wait for Tor. They start again as soon as Tor connects."
+msgstr "메시지가 Tor를 기다리고 있습니다. Tor가 연결되면 저절로 다시 시작됩니다."
 
 #. runtime
 msgid "Tor is starting. The first connection can take a few minutes."

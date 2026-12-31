@@ -1620,6 +1620,21 @@ fn the_window_looks_for_another_way_on_time() -> Result<(), Box<dyn std::error::
     assert_eq!(searches(), 2);
     pass(1);
     assert_eq!(searches(), 3);
+    // The owner opens the network center to see what is wrong: on its map the
+    // search is made sooner, on the page of the bridges it waits for them.
+    let check = app.global::<ConnectionCheck>();
+    let anew = || STATE.with(|state| state.borrow_mut().watch = Watch { looked: Some(crate::clock::now()), ..Watch::default() });
+    anew();
+    check.set_center_open(true);
+    check.set_center_tab(1);
+    pass(600);
+    assert_eq!(searches(), 0);
+    anew();
+    check.set_center_tab(0);
+    pass(60);
+    assert_eq!(searches(), 0);
+    pass(1);
+    assert_eq!(searches(), 1);
     STATE.with(|cell| *cell.borrow_mut() = State::default());
     crate::clock::follow(fly_paycore_clock::LocalClock::system());
     Ok(())

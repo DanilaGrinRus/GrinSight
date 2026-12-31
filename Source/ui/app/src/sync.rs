@@ -1108,8 +1108,8 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     }
     if service_failed {
         return (2, tr("unavailable", "недоступен"),
-            tr("Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges.",
-               "Tor не может подключиться. Нажмите «Проверить» у «Автоприёма»; если сеть блокирует Tor, попробуйте мосты Tor."));
+            tr("Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor.",
+               "Tor не может подключиться. Нажмите «Проверить подключение»: кошелёк попробует другие пути к Tor."));
     }
     if onion == "starting" || messages == "starting" {
         return (3, tr("connecting", "подключается"),
@@ -1164,6 +1164,9 @@ pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
         "none" => (0, tr("no message key", "нет ключа"),
             tr("Create a message key under My contact card to start chat.",
                "Для переписки создайте ключ сообщений в «Моей визитке».")),
+        // Tor itself is down for the address too: the relays are not to blame
+        _ if !f.direct_chat && !f.socks_chat && tor_users(f).0 == "failed" => (2, tr("not working", "не работает"),
+            tr("Messages wait for Tor. They start again as soon as Tor connects.", "Сообщения ждут Tor. Они заработают сами, как только он подключится.")),
         _ => (2, tr("not working", "не работает"),
             tr("The message service stopped. See Problems, press «Check», or choose other relays.",
                "Служба сообщений остановилась. Смотрите «Неполадки», нажмите «Проверить» или выберите другие релеи.")),

@@ -3183,6 +3183,36 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{name}.bmp")))?;
     }
     app.set_sheet(0);
+    // Tor is lost: what the network center says, before the wallet's own search and in it
+    let lamps = app.global::<ui::Lamps>();
+    let before = (app.global::<ui::Settings>().get_detailed(), app.get_tor_on(), app.get_nostr_on(), lamps.get_tor_tone(), lamps.get_nostr_tone());
+    app.global::<ui::Settings>().set_detailed(true);
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    lamps.set_tor_tone(2);
+    lamps.set_tor(tr("unavailable", "недоступен").into());
+    lamps.set_tor_hint(tr("Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor.",
+        "Tor не может подключиться. Нажмите «Проверить подключение»: кошелёк попробует другие пути к Tor.").into());
+    lamps.set_nostr_tone(2);
+    lamps.set_nostr(tr("not working", "не работает").into());
+    lamps.set_nostr_hint(tr("Messages wait for Tor. They start again as soon as Tor connects.", "Сообщения ждут Tor. Они заработают сами, как только он подключится.").into());
+    window.set_size(PhysicalSize::new(1230, 1290));
+    check.set_center_open(true);
+    for (name, searching) in [("center-tor-lost", false), ("center-tor-search", true)] {
+        check.set_searching(searching);
+        check.set_busy(searching);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    check.set_searching(false);
+    check.set_busy(false);
+    check.set_center_open(false);
+    app.global::<ui::Settings>().set_detailed(before.0);
+    app.set_tor_on(before.1);
+    app.set_nostr_on(before.2);
+    lamps.set_tor_tone(before.3);
+    lamps.set_nostr_tone(before.4);
+    window.set_size(PhysicalSize::new(1920, 1290));
     // a new wallet asks about the words
     let asked = app.global::<ui::WordsFirst>();
     asked.set_due(true);

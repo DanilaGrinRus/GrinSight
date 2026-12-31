@@ -316,7 +316,7 @@ export component Dashboard inherits Rectangle {
     // Revealing bridges or the map never opts into revealing Grin peers.
     private property <bool> peers-masked: true;
     private property <int> tab;
-    changed tab => { if root.tab != 3 { root.peers-masked = true; } }
+    changed tab => { ConnectionCheck.center-tab = root.tab; if root.tab != 3 { root.peers-masked = true; } }
     private property <int> stack;
     private property <bool> checks;
     private property <bool> some-direct: !ConnectionCheck.sync-over-tor
@@ -1558,8 +1558,9 @@ export component Dashboard inherits Rectangle {
             }
             if root.route-warning: Muted { text: Theme.caution + @tr("Check the selected route before continuing."); color: Theme.warn; wrap: word-wrap; }
             if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
-            if Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; }
-            if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; }
+            if ConnectionCheck.searching: Muted { text: @tr("Looking for Tor") + ". " + @tr("You can close this window: the search goes on."); wrap: word-wrap; }
+            if !ConnectionCheck.searching && Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; wrap: word-wrap; }
+            if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; wrap: word-wrap; }
             // The two lamps are the tiles of Tor and Nostr inside the card
             if root.checks: network-overview := LinkCard {
                 panel-width: parent.width;

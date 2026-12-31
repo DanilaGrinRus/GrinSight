@@ -4968,8 +4968,11 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor kapalı: adrese ödemeler elle iletilir, işlemler düğümlere doğrudan gider. Tor’u bu pencerede açın."
 
 #. runtime
-msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
-msgstr "Tor bağlanamıyor. “Otomatik alma” yanındaki “Kontrol et” düğmesine basın; ağınız Tor’u engelliyorsa Tor köprülerini deneyin."
+msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
+msgstr "Tor bağlanamıyor. “Bağlantıyı kontrol et”e basın: cüzdan Tor'a giden diğer yolları deneyecek."
+
+msgid "Messages wait for Tor. They start again as soon as Tor connects."
+msgstr "Mesajlar Tor'u bekliyor. Tor bağlanır bağlanmaz kendiliğinden yeniden çalışır."
 
 #. runtime
 msgid "Tor is starting. The first connection can take a few minutes."

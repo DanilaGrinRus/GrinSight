@@ -182,6 +182,8 @@ export global ConnectionCheck {
     callback saved-webtunnel(string) -> string;
     // The network center is open, and a window opened from it leads back
     in-out property <bool> center-open;
+    // its page: only on the first one, the map, nothing is being set up by hand
+    in-out property <int> center-tab;
     // the choice of how Tor is used, over the center or the main screen
     in-out property <bool> tor-menu;
     // Survives Dashboard recreation for fullscreen chats, until lock.

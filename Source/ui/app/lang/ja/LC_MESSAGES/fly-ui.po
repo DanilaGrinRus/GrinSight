@@ -4968,8 +4968,11 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor はオフです。アドレスへの支払いは手動になり、トランザクションはノードへ直接送られます。このウィンドウで Tor をオンにしてください。"
 
 #. runtime
-msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
-msgstr "Tor に接続できません。自動受け取りの横の「確認」を押してください。ネットワークが Tor を遮断している場合は Tor ブリッジを試してください。"
+msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
+msgstr "Tor に接続できません。「接続を確認」を押すと、ウォレットが Tor への別の経路を試します。"
+
+msgid "Messages wait for Tor. They start again as soon as Tor connects."
+msgstr "メッセージは Tor を待っています。Tor がつながると自動的に再開します。"
 
 #. runtime
 msgid "Tor is starting. The first connection can take a few minutes."

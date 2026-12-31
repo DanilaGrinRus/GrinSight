@@ -41,6 +41,8 @@ const QUIET_SLOW: Duration = Duration::from_secs(60);
 /// Tor in use that says nothing for this long is taken for lost; one that is
 /// still starting is given more.
 const LOST: Duration = Duration::from_secs(4 * 60);
+/// The same while the owner looks at the map of the connection: they wait for it.
+const LOST_WATCHED: Duration = Duration::from_secs(60);
 const LOST_STARTING: Duration = Duration::from_secs(7 * 60);
 /// The pause after a search that found nothing; it doubles, up to two hours.
 const RECOVERY_PAUSE: Duration = Duration::from_secs(15 * 60);
@@ -2844,6 +2846,11 @@ fn fetched_webtunnel(bridges: &str, fetched: Option<&str>) -> bool {
 /// Tor, never a direct connection; bridges the owner brought stay; and after
 /// bridges the bare Tor is not tried, for the provider would see it.
 fn watch_route(app: &App, now: Instant) {
+    // Whoever opens the network center over a dead Tor wants it back. Only its
+    // other pages, where bridges and relays are set up by hand, hold the search.
+    let check = app.global::<ConnectionCheck>();
+    let watched = check.get_center_open() && check.get_center_tab() == 0;
+    let away = (!check.get_center_open() || watched) && !check.get_tor_menu();
     // A wallet that has no route yet: its first search is made again, through
     // Tor only, with what the owner has allowed
     if STATE.with(|state| {
@@ -2851,8 +2858,7 @@ fn watch_route(app: &App, now: Instant) {
         state.unlocked && state.setup == Some(SetupStage::Failed) && state.watch.again(now)
             && state.status.as_ref().is_some_and(|status| status.route == Route::Pending && !status.temporary_sync)
     }) {
-        let check = app.global::<ConnectionCheck>();
-        if app.global::<Settings>().get_tor_search() && check.get_try_any() && !check.get_busy() && !check.get_open() && !check.get_center_open()
+        if app.global::<Settings>().get_tor_search() && check.get_try_any() && !check.get_busy() && !check.get_open() && away
             && app.get_page() == 1 && app.get_sheet() == 0
         {
             STATE.with(|state| state.borrow_mut().watch.wait(now, SOON));
@@ -2863,12 +2869,11 @@ fn watch_route(app: &App, now: Instant) {
     let lamps = app.global::<crate::ui::Lamps>();
     // one answer that did not come says nothing about Tor
     let known = lamps.get_tor_known();
-    let lost = if lamps.get_tor_lost() { Some(LOST) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
-    let check = app.global::<ConnectionCheck>();
+    let lost = if lamps.get_tor_lost() { Some(if watched { LOST_WATCHED } else { LOST }) } else if lamps.get_tor_tone() == 3 { Some(LOST_STARTING) } else { None };
     // nothing the owner is in the middle of: a new route restarts the services.
     // Looking at how the search goes does not end it
     let looking = STATE.with(|state| state.borrow().check.as_ref().is_some_and(|check| check.kind == CheckKind::Recover));
-    let free = app.global::<Settings>().get_tor_search() && (looking || !check.get_open()) && !check.get_center_open()
+    let free = app.global::<Settings>().get_tor_search() && (looking || !check.get_open()) && away
         && app.get_page() == 1 && app.get_sheet() == 0 && check.get_try_any();
     let basis = (ticked_ways(app), check.get_blocked());
     let (due, off) = STATE.with(|state| {
