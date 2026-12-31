@@ -74,7 +74,7 @@ The bundled Mainnet point proves the history up to its block: headers, kernels, 
 
 ## Release checks
 
-[Checks and limits of 0.6.8](Documents/RELEASE-0.6.8.md#en) · [Code review, RISC Zero and dependencies](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
+[Checks and limits of 0.6.8](Documents/RELEASE-0.6.8.md#en) · [Security fixes in 0.6.7](Documents/RELEASE-0.6.7.md#en) · [Report a vulnerability](SECURITY.md). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
 ## Code map
 

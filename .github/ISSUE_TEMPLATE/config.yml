@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Vulnerability · Уязвимость
+    url: https://github.com/DanilaGrinRus/GrinSight/security/advisories/new
+    about: Only the maintainers see it · Увидят только те, кто ведёт проект
+  - name: Question · Вопрос
+    url: https://t.me/grinsightwallet
+    about: The Telegram group · Группа в Telegram
