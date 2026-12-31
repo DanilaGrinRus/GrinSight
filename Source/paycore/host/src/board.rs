@@ -2,6 +2,7 @@
 mod transfer;
 pub(crate) use transfer::BoardSnapshot;
 
+use fly_paycore_clock::LocalClock;
 use crate::board_identity;
 use crate::connection::{local_seconds as now, Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
@@ -448,6 +449,7 @@ enum Process {
 }
 
 pub(super) struct Service {
+    clock: LocalClock,
     tor: crate::chain::TorSwitch,
     network: crate::profile::Network,
     program: Option<PathBuf>,
@@ -736,14 +738,15 @@ impl Service {
             "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
         ).retain_if(legacy.is_some());
         let damaged = loaded.is_none();
-        let time = Instant::now();
-        let feeds = feed::Feeds::new(file.as_ref(), &secrets.root);
+        let time = places.clock.now();
+        let feeds = feed::Feeds::new(file.as_ref(), &secrets.root, places.clock.clone());
         let relays: BTreeSet<String> = match &places.nostr {
             Some(nostr) => nostr.launcher.chat_relay.lines().chain(nostr.launcher.relay.lines())
                 .chain(DEFAULT_RELAYS.lines()).map(str::to_owned).collect(),
             None => DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
         };
         let mut service = Self {
+            clock: places.clock.clone(),
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
             witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
@@ -858,7 +861,7 @@ impl Service {
         // what was read is shown until the relays answer again.
         if !self.enabled() { self.empty_feed(); }
         self.feed_read = [None; 2];
-        self.next_feed = [Instant::now(); 2];
+        self.next_feed = [self.clock.now(); 2];
         self.active_config = None;
         if let Some(activity) = &mut self.activity {
             if activity.state == "working" { activity.state = "unknown"; }
@@ -870,9 +873,9 @@ impl Service {
         // Never retry a public upload after an interruption.
         // Cursors belong to the old fly-board process.
         self.page = None;
-        self.next_feed = [Instant::now(); 2];
+        self.next_feed = [self.clock.now(); 2];
         if self.in_flight.as_ref().is_some_and(|job| matches!(job, Job::Feed { .. })) {
-            self.diag.feed = Some((Instant::now(), "lost".to_owned()));
+            self.diag.feed = Some((self.clock.now(), "lost".to_owned()));
         }
         self.diag.job_since = None;
         self.failed();
@@ -888,11 +891,11 @@ impl Service {
 
     /// The process did not start, or stopped by itself.
     fn failed(&mut self) {
-        if self.diag.ready_since.take().is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+        if self.diag.ready_since.take().is_some_and(|since| self.clock.since(since) >= crate::chain::STEADY) {
             self.diag.failures = 0;
         }
         self.diag.failures = self.diag.failures.saturating_add(1);
-        self.process = Process::Failed(Instant::now());
+        self.process = Process::Failed(self.clock.now());
     }
 
     fn advance_connection(&mut self) {
@@ -911,14 +914,14 @@ impl Service {
             Process::Starting(starting) => match starting.poll() {
                 Some(Ok(link)) => {
                     self.process = Process::Ready(link);
-                    self.diag.ready_since = Some(Instant::now());
+                    self.diag.ready_since = Some(self.clock.now());
                 }
                 Some(Err(_)) => self.connection_lost(),
                 None => {}
             },
             Process::Off | Process::Failed(_) => {
                 let wait = crate::chain::pause(RESTART, self.diag.failures, LONGEST_RESTART);
-                if matches!(self.process, Process::Failed(at) if at.elapsed() < wait) { return; }
+                if matches!(self.process, Process::Failed(at) if self.clock.since(at) < wait) { return; }
                 let started = if crate::private_dir(Path::new(&config.data_dir)).is_ok() {
                     PipeBoard::spawn_begin(program, config).ok()
                 } else {
@@ -971,9 +974,9 @@ impl Service {
                 "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
                 "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
                 "job": self.in_flight.as_ref().map(job_name),
-                "job_secs": self.diag.job_since.map(|since| since.elapsed().as_secs()),
+                "job_secs": self.diag.job_since.map(|since| self.clock.since(since).as_secs()),
                 "feed": self.diag.feed.as_ref().map(|(_, what)| what.as_str()),
-                "feed_secs": self.diag.feed.as_ref().map(|(at, _)| at.elapsed().as_secs()),
+                "feed_secs": self.diag.feed.as_ref().map(|(at, _)| self.clock.since(*at).as_secs()),
             },
         })
     }
@@ -1162,12 +1165,13 @@ impl Service {
                     *feed_slot(&mut self.wanted_feed, !others) = false;
                 }
                 let refresh = flag(params, "refresh");
+                let at = self.clock.now();
                 let next = feed_slot(&mut self.next_feed, others);
-                if !people || !self.selected_scope || refresh || Instant::now() >= *next {
+                if !people || !self.selected_scope || refresh || at >= *next {
                     *feed_slot(&mut self.wanted_feed, others) = true;
                 }
                 if refresh {
-                    *next = (*next).min(Instant::now());
+                    *next = (*next).min(at);
                 }
                 self.advance_connection();
                 self.start_job();
@@ -1742,7 +1746,7 @@ impl Service {
         }
         if !self.enabled() { return None; }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
-        let time = Instant::now();
+        let time = self.clock.now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
         if !self.last_background_was_inbox {
             if let Some(inbox) = self.next_inbox_job(time) {
@@ -1818,7 +1822,7 @@ impl Service {
         if self.in_flight.is_some() || !matches!(self.process, Process::Ready(_)) { return; }
         let Some((job, request)) = self.next_job() else { return; };
         if let Process::Ready(link) = &mut self.process {
-            if link.begin(&request) { self.in_flight = Some(job); self.diag.job_since = Some(Instant::now()); }
+            if link.begin(&request) { self.in_flight = Some(job); self.diag.job_since = Some(self.clock.now()); }
             else if matches!(job, Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) { self.finish("unknown"); }
             else if matches!(job, Job::BackupRead(_) | Job::BackupWrite { .. }) { self.backup_failed(); }
         }
@@ -1853,7 +1857,7 @@ impl Service {
             for (_,id) in archives.into_iter().take(excess) { saved.own.remove(&id); }
         }
         if self.store(saved).is_err() { self.finish("unknown"); return; }
-        self.next_feed = [Instant::now(); 2];
+        self.next_feed = [self.clock.now(); 2];
         self.finish(if accepted { "accepted" } else { "unknown" });
     }
 
@@ -1915,7 +1919,7 @@ impl Service {
     /// board process waits a little in each call, and other work goes between them.
     fn read_on(&mut self, others: bool) {
         *feed_slot(&mut self.wanted_feed, others) = true;
-        *feed_slot(&mut self.next_feed, others) = Instant::now();
+        *feed_slot(&mut self.next_feed, others) = self.clock.now();
     }
 
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
@@ -1933,16 +1937,16 @@ impl Service {
                 // An empty answer of the first relay does not make the board empty.
                 if told {
                     if let Some(read) = self.feed_read.get_mut(index) { *read = Some(true); }
-                    if self.selected_scope == others { self.diag.feed = Some((Instant::now(), format!("ok {ads}"))); }
+                    if self.selected_scope == others { self.diag.feed = Some((self.clock.now(), format!("ok {ads}"))); }
                 }
                 if reading { self.read_on(others); }
             }
             (Job::Feed { others, .. }, Response::FeedPending) => self.read_on(others),
             (Job::Feed {others, ..}, Response::Error {..}) => {
-                if self.selected_scope == others { self.diag.feed = Some((Instant::now(), "unavailable".to_owned())); }
+                if self.selected_scope == others { self.diag.feed = Some((self.clock.now(), "unavailable".to_owned())); }
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
                 // No relay answered in time: asked again soon, not in 45 seconds
-                let time = Instant::now();
+                let time = self.clock.now();
                 if let Some(at) = self.next_feed.get_mut(usize::from(others)) {
                     *at = time.checked_add(FEED_RETRY).unwrap_or(time);
                 }
@@ -2039,7 +2043,7 @@ impl Service {
         // In public previews only an explicit owner action can publish it.
         if cfg!(feature = "preview-public-board") { return; }
         self.seen_on_board();
-        let time = Instant::now();
+        let time = self.clock.now();
         if !self.enabled() || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
@@ -2093,7 +2097,7 @@ impl Service {
 
     fn backup_failed(&mut self) {
         self.backup.state = "failed";
-        self.backup.tried = Some(Instant::now());
+        self.backup.tried = Some(self.clock.now());
     }
 
     fn backup_read(&mut self, purpose: BackupRead, copies: &[fly_paycore_board_pipe::BackupCopy]) {
@@ -2151,12 +2155,12 @@ impl Service {
                 let Some(request) = self.backup_write_request(&plain, created, false) else {
                     self.backup.state = "too_many";
                     // read again no sooner than after a failure
-                    self.backup.tried = Some(Instant::now());
+                    self.backup.tried = Some(self.clock.now());
                     return;
                 };
                 self.backup.state = "writing";
                 self.backup_queued = Some((Job::BackupWrite { seq, created, hash, forget: false }, request));
-                self.backup.queued_at = Some(Instant::now());
+                self.backup.queued_at = Some(self.clock.now());
             }
         }
     }
@@ -2203,7 +2207,7 @@ impl Service {
     /// the window last told of the book; run from `poll` and from the window.
     fn backup_step(&mut self) {
         if let Some(at) = self.backup.queued_at {
-            if at.elapsed() > Duration::from_secs(600) {
+            if self.clock.since(at) > Duration::from_secs(600) {
                 // a job that could not start in ten minutes is given up and tried again later
                 self.backup_queued = None;
                 self.backup.queued_at = None;
@@ -2223,7 +2227,7 @@ impl Service {
             }
             return;
         }
-        if self.backup.tried.is_some_and(|at| at.elapsed() < Duration::from_secs(600)) {
+        if self.backup.tried.is_some_and(|at| self.clock.since(at) < Duration::from_secs(600)) {
             return;
         }
         self.backup.tried = None;
@@ -2236,7 +2240,7 @@ impl Service {
             if let Some(request) = self.backup_write_request(&empty, created, true) {
                 self.backup.state = "erasing";
                 self.backup_queued = Some((Job::BackupWrite { seq, created, hash: String::new(), forget: true }, request));
-                self.backup.queued_at = Some(Instant::now());
+                self.backup.queued_at = Some(self.clock.now());
             }
             return;
         }
@@ -2245,7 +2249,7 @@ impl Service {
             if let Some(read) = self.backup_read_request() {
                 self.backup.state = "looking";
                 self.backup_queued = Some((Job::BackupRead(BackupRead::Offer), read));
-                self.backup.queued_at = Some(Instant::now());
+                self.backup.queued_at = Some(self.clock.now());
             }
             return;
         }
@@ -2257,7 +2261,7 @@ impl Service {
         if let Some(read) = self.backup_read_request() {
             self.backup.state = "writing";
             self.backup_queued = Some((Job::BackupRead(BackupRead::Merge { cards, hash }), read));
-            self.backup.queued_at = Some(Instant::now());
+            self.backup.queued_at = Some(self.clock.now());
         }
     }
 
@@ -2299,7 +2303,7 @@ impl Service {
                     self.backup.state = "looking";
                     self.backup.tried = None;
                     self.backup_queued = Some((Job::BackupRead(BackupRead::Offer), read));
-                    self.backup.queued_at = Some(Instant::now());
+                    self.backup.queued_at = Some(self.clock.now());
                 }
             }
             "restore" => {

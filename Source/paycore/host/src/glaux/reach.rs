@@ -5,6 +5,7 @@
 //!
 //! Everything here talks only to the local network: the router that answers
 //! the UPnP search or the gateway asked by NAT-PMP. Nothing is sent outside.
+#![allow(clippy::disallowed_methods, reason = "sockets of its own: their deadlines are those of the real network")]
 
 use std::io::{self, Read, Write};
 use std::net::{

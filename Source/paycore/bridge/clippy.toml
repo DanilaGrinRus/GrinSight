@@ -1,0 +1,10 @@
+# ADR-092: this crate is handed its clocks (`fly_paycore_clock::LocalClock`) and
+# opens no connection but where a line says why. Checked by the release's clippy run.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "ask the clock this code was given" },
+    { path = "std::time::SystemTime::now", reason = "ask the clock this code was given" },
+    { path = "std::thread::sleep", reason = "wait by the clock this code was given" },
+    { path = "std::net::TcpStream::connect", reason = "only the listed files open connections" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "only the listed files open connections" },
+    { path = "std::net::UdpSocket::bind", reason = "only the listed files open connections" },
+]

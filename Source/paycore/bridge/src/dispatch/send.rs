@@ -81,7 +81,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.send_prepare_delivery(terms.entered, 0, proof_to, to, &mut seal)?
             };
             if auto_finalize {
-                self.auto_finalize.insert(prepared.op, self.ports.clock.monotonic_now());
+                self.auto_finalize.insert(prepared.op, self.ports.local.now());
             }
             // a new payment to a contact gives it a clean slate
             self.strikes.remove(&to);
@@ -248,7 +248,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // the same stored bytes every time; nothing is signed here.
         let outcome = self.ports.broadcaster.post_tx(&fin.tx);
         self.core.send_broadcast_result(&op, outcome)?;
-        self.posted.insert(op, (Instant::now(), outcome));
+        self.posted.insert(op, (self.ports.local.now(), outcome));
         Ok(json!({ "outcome": outcome_name(outcome) }))
     }
 }

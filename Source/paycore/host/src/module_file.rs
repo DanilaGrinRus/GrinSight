@@ -409,7 +409,8 @@ pub(super) fn fixture(route: crate::connection::Route) -> crate::checked::TestRe
         chain: None,
         onion: None,
         device_key: None,
-        tor: crate::chain::TorSet::managed(route),
+        tor: crate::chain::TorSet::managed(route, fly_paycore_clock::LocalClock::system()),
+        clock: fly_paycore_clock::LocalClock::system(),
     };
     let secrets = Secrets {
         network: crate::profile::Network::Automated,

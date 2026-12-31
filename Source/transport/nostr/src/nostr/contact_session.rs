@@ -49,6 +49,7 @@ pub async fn measure_direct_wss(url: &Url, budget: Duration) -> bool {
     let Ok((host, port)) = tor_transport::destination(url, budget) else { return false };
     if host.trim_end_matches('.').ends_with(".onion") || host.trim_end_matches('.') == "localhost" { return false; }
     tokio::time::timeout(budget, async {
+        #[allow(clippy::disallowed_methods, reason = "the direct way the owner chose, to a relay")]
         let stream = tokio::net::TcpStream::connect((host, port)).await.ok()?;
         tokio_tungstenite::client_async_tls_with_config(url.as_str(), stream, None, None).await.ok()
     }).await.is_ok_and(|v| v.is_some())

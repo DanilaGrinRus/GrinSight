@@ -28,6 +28,7 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
             .checked()
         };
         Ok(Service {
+            clock: fly_paycore_clock::LocalClock::system(),
             identity: Some([1; 32]),
             file: Some(file("inbox")?),
             invitation_guard: Some(file("guard")?),

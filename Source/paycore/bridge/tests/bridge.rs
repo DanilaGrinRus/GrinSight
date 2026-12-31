@@ -8,6 +8,7 @@ use chain::{kc, Chain};
 
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, Ports};
 use fly_paycore_bridge::{Bridge, MAX_REQUEST_LEN};
+use fly_paycore_clock::FakeClock;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
@@ -78,6 +79,7 @@ struct Wallet {
     answer: Rc<RefCell<Broadcast>>,
     selected: TipRef,
     tip_moves: Rc<Cell<Option<u32>>>,
+    hands: FakeClock,
     _sim: Sim,
 }
 
@@ -113,6 +115,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
     let answer = Rc::new(RefCell::new(Broadcast::Accepted));
     let selected = TipRef::default();
     let tip_moves = Rc::new(Cell::new(None));
+    let hands = FakeClock::new();
     let ports = Ports {
         broadcaster: Box::new(Net {
             posted: posted.clone(),
@@ -120,6 +123,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         }),
         clock: Box::new(Time(Some(1_000))),
         chain: Box::new(View(rp_authenticated, selected.clone(), tip_moves.clone())),
+        local: hands.clock(),
         codec: Box::new(JsonCodec),
         mailbox: None,
     };
@@ -129,6 +133,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         answer,
         selected,
         tip_moves,
+        hands,
         _sim: sim,
     })
 }
@@ -1628,6 +1633,8 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     };
     let (op1, tx1) = pay(&mut a, &mut b, "2000000000")?;
     let pump = |w: &mut Wallet| -> TestResult<Value> {
+        // rounds follow one another, never at the same moment
+        w.hands.advance(std::time::Duration::from_millis(1));
         Ok(rpc(w, "paycore.send.pump", json!({}))?.checked()?.get("broadcast").checked()?.clone())
     };
     let counts = |w: &mut Wallet, op: &Value| -> TestResult<Value> {
@@ -1655,6 +1662,15 @@ fn finished_transactions_are_handed_to_the_chain_layer() -> TestResult {
     // not again before its time
     assert_eq!(pump(&mut a)?, json!([]));
     assert_eq!(a.posted.borrow().len(), 1);
+    // to the second: the clock of the device, set to anything, does not count
+    a.hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    a.hands.advance(std::time::Duration::from_millis(29_997));
+    a.hands.set_wall(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), 1, "handed over again too early");
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), 2, "not handed over when its time had come");
+    a.posted.borrow_mut().pop();
     // when its time has come: handed over again, and the same outcome is not written again
     a.b.set_broadcast_every(std::time::Duration::ZERO);
     for _ in 0..3 {
@@ -1718,6 +1734,8 @@ fn the_transaction_of_an_invoice_is_handed_over_by_who_issued_it() -> TestResult
     let fin = rpc(&mut b, "paycore.invoice.finalize", json!({"slate_id": (*issued.get("slate_id").checked()?), "slate": (*paid.get("slate").checked()?)}))?.checked()?;
     let tx = unhex((*fin.get("tx").checked()?).as_str().checked()?)?;
     let pump = |w: &mut Wallet| -> TestResult<Value> {
+        // rounds follow one another, never at the same moment
+        w.hands.advance(std::time::Duration::from_millis(1));
         Ok(rpc(w, "paycore.send.pump", json!({}))?.checked()?.get("broadcast").checked()?.clone())
     };
     for w in [&mut a, &mut b] {

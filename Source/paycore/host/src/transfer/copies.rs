@@ -338,7 +338,7 @@ impl Service {
             places: places.clone(),
             own: places.profile.join(crate::session::ui_directory(&secrets.instance))
                 .join(if secrets.network == Network::Main { "main.txt" } else { "test.txt" }),
-            next: Instant::now().checked_add(FIRST).unwrap_or_else(Instant::now),
+            next: places.clock.now().checked_add(FIRST).unwrap_or_else(|| places.clock.now()),
             writing: None,
             lost,
             stopped,
@@ -390,9 +390,9 @@ impl Service {
                 TURN.fetch_add(1, Ordering::SeqCst);
                 self.writing = None;
                 self.stopped.store(false, Ordering::SeqCst);
-                self.next = Instant::now();
+                self.next = self.places.clock.now();
             }
-            "now" => self.next = Instant::now(),
+            "now" => self.next = self.places.clock.now(),
             _ => return Err(bad_params("method")),
         }
         Ok(self.told())
@@ -402,12 +402,12 @@ impl Service {
         self.finish(now);
         self.stopped.store(self.lost || (self.saved.folder.is_some()
             && self.saved.failing.as_ref().is_some_and(|(since, _)| now.saturating_sub(*since) >= STOPPED_AFTER)), Ordering::SeqCst);
-        if self.writing.is_some() || Instant::now() < self.next || self.saved.folder.is_none()
+        if self.writing.is_some() || self.places.clock.now() < self.next || self.saved.folder.is_none()
             || bridge.core().may_receive().is_err()
         {
             return;
         }
-        self.next = Instant::now().checked_add(EVERY).unwrap_or(self.next);
+        self.next = self.places.clock.now().checked_add(EVERY).unwrap_or(self.next);
         if let Err(why) = self.begin(bridge, senders, now) {
             self.failed(now, why);
         }
@@ -415,7 +415,7 @@ impl Service {
 
     fn begin(&mut self, bridge: &HostBridge, senders: &crate::senders::Service, now: u64) -> Result<(), &'static str> {
         let contents = "copy_contents";
-        let (Some(folder), Some(key), Some(name)) = (&self.saved.folder, &self.key, &self.name) else { return Err(contents) };
+        if self.saved.folder.is_none() || self.key.is_none() || self.name.is_none() { return Err(contents); }
         let (mut wallet, unfinished) = bridge.copy_snapshot().map_err(|_| contents)?;
         // Only names beside payments: without them the copy is still whole.
         let _ = senders.name_senders(&mut wallet);

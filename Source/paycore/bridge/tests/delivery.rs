@@ -20,6 +20,7 @@ use fly_paycore_bridge::ports::{
     SigningWait, SlateCodec,
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
+use fly_paycore_clock::FakeClock;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
@@ -247,13 +248,10 @@ impl Broadcaster for Net {
         Broadcast::Accepted
     }
 }
-struct Time(Rc<Cell<Option<u64>>>, Rc<Cell<Option<Instant>>>);
+struct Time(Rc<Cell<Option<u64>>>);
 impl Clock for Time {
     fn confirmed_time(&self) -> Option<u64> {
         self.0.get()
-    }
-    fn monotonic_now(&self) -> Instant {
-        self.1.get().unwrap_or_else(Instant::now)
     }
 }
 struct View {
@@ -314,7 +312,8 @@ struct Wallet {
     sim: Sim,
     post: Post,
     clock: Rc<Cell<Option<u64>>>,
-    monotonic: Rc<Cell<Option<Instant>>>,
+    /// The clocks of this device stand until a test moves them.
+    hands: FakeClock,
     sel: Rc<Cell<Option<Tip>>>,
     state: Rc<Cell<ChainState>>,
     signing_block: Rc<Cell<Option<SigningWait>>>,
@@ -360,7 +359,7 @@ impl Wallet {
             }))),
             clock: Rc::new(Cell::new(Some(1_000))),
             auto_checks: Rc::new(Cell::new(None)),
-            monotonic: Rc::new(Cell::new(None)),
+            hands: FakeClock::new(),
             sel: Rc::new(Cell::new(None)),
             state: Rc::new(Cell::new(ChainState::AtTip)),
             signing_block: Rc::new(Cell::new(None)),
@@ -377,7 +376,8 @@ impl Wallet {
     fn ports(&self) -> Ports {
         Ports {
             broadcaster: Box::new(Net),
-            clock: Box::new(Time(self.clock.clone(), self.monotonic.clone())),
+            clock: Box::new(Time(self.clock.clone())),
+            local: self.hands.clock(),
             chain: Box::new(View {
                 auto_checks: self.auto_checks.clone(),
                 selected: self.sel.clone(), clock: self.clock.clone(), state: self.state.clone(),
@@ -892,12 +892,10 @@ fn a_queued_contact_payment_also_passed_as_text_can_only_credit_one_output() -> 
 #[test]
 fn contact_auto_progress_describes_the_current_open_wallet_session() -> TestResult {
     let World { mut a, mut b, .. } = world(true)?;
-    let start = Instant::now();
-    a.monotonic.set(Some(start));
     let automatic = prepare_auto(&mut a, 2, GRIN, true)?;
     let op = automatic.get("op").checked()?;
     assert_eq!(status(&mut a, op)?.get("auto_finalizing_seconds").and_then(Value::as_u64), Some(0));
-    a.monotonic.set(start.checked_add(Duration::from_secs(63)));
+    a.hands.advance(Duration::from_secs(63));
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
     assert_eq!(b.kinds()?, vec!["payment_answered"]);
     assert_eq!(a.kinds()?, vec!["reply_signed"]);
@@ -1369,18 +1367,18 @@ fn a_refused_envelope_waits_before_it_is_offered_again() -> TestResult {
     }
     assert_eq!(tries(&relay), before + 1);
     // after the first pause it is offered once more, and then waits twice as long
-    std::thread::sleep(first + Duration::from_millis(50));
+    a.hands.advance(first + Duration::from_millis(50));
     assert_eq!(pump(&mut a, false)?, (1, 0));
     assert_eq!(tries(&relay), before + 2);
-    std::thread::sleep(first + Duration::from_millis(50));
+    a.hands.advance(first + Duration::from_millis(50));
     assert_eq!(pump(&mut a, false)?, (0, 1), "the pause did not grow");
-    std::thread::sleep(first);
+    a.hands.advance(first);
     assert_eq!(pump(&mut a, false)?, (1, 0));
     assert_eq!(tries(&relay), before + 3);
     // the pause stops growing at the limit
-    std::thread::sleep(longest + Duration::from_millis(50));
+    a.hands.advance(longest + Duration::from_millis(50));
     assert_eq!(pump(&mut a, false)?, (1, 0));
-    std::thread::sleep(longest + Duration::from_millis(50));
+    a.hands.advance(longest + Duration::from_millis(50));
     assert_eq!(pump(&mut a, false)?, (1, 0), "the pause grew past its limit");
     assert_eq!(tries(&relay), before + 5);
     // the user asks: now
@@ -1391,7 +1389,7 @@ fn a_refused_envelope_waits_before_it_is_offered_again() -> TestResult {
     relay.borrow_mut().mode = Mode::Busy;
     assert_eq!(pump(&mut a, true)?, (1, 0));
     assert_eq!(pump(&mut a, false)?, (0, 1));
-    std::thread::sleep(first + Duration::from_millis(50));
+    a.hands.advance(first + Duration::from_millis(50));
     relay.borrow_mut().mode = Mode::Up;
     let r = a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
     assert_eq!((*(*(*r.get("published").checked()?).get(0).checked()?).get("delivery").checked()?), "relay_accepted");
@@ -1694,6 +1692,13 @@ fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestRes
     assert!(events.iter().any(|event| event.contains("auto_receive_setup_error")), "the background worker reports the failure");
     let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
     assert!(!events.iter().any(|event| event.contains("auto_receive_setup_error")), "the same failure is not repeatedly notified");
+    // half a minute later it is tried again, and not a second sooner; a journal
+    // that failed once refuses until it is opened again, and that is told anew
+    for (seconds, again) in [(29, false), (1, true)] {
+        b.hands.advance(Duration::from_secs(seconds));
+        let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+        assert_eq!(events.iter().any(|event| event.contains("auto_receive_setup_error")), again);
+    }
     Ok(())
 }
 
@@ -2415,7 +2420,7 @@ fn contact_mark_hint_checks_sender_address_age_and_local_mark() -> TestResult {
     let words = world.b.b()?.core().contact_code(&alice).checked()?;
     let first = words.first().checked()?;
     // No wall-clock test fixtures in the wallet data or confirmed chain time.
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    let now = world.b.hands.clock().unix();
     let recent_offline = now.checked_sub(6 * 24 * 60 * 60).checked()?;
     let too_old = now.checked_sub(7 * 24 * 60 * 60 + 1).checked()?;
     let future = now.checked_add(120).checked()?;

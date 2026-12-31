@@ -178,7 +178,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         // Over the budget the sender hears "busy". It never becomes a
         // question to the owner: a flood would then fill the places there.
-        if !self.onion.payouts.budget.take(self.ports.clock.monotonic_now()) {
+        if !self.onion.payouts.budget.take(self.ports.local.now()) {
             return Some(refused(rpc, BUSY));
         }
         let Ok((reply, output)) = self.core.receive_payout(slate, least) else {

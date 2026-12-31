@@ -9,6 +9,7 @@ use checked::{Checked, CheckedError, TestFailure, TestResult};
 use fly_paycore_bridge::chain_port::{BlockFacts, ChainFeed, OldOutputs, OutputFact, Step, Tip, Unknown};
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, Ports};
 use fly_paycore_bridge::{Bridge, MAX_CHAIN_STEPS, MAX_OLD_PIECES};
+use fly_paycore_clock::FakeClock;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
@@ -197,6 +198,7 @@ impl ChainFeed for Shared {
 
 struct Wallet {
     b: Bridge<SimDir, SimGuard, ExtKeychain>,
+    hands: FakeClock,
     sim: Sim,
     chain: Rc<RefCell<Mem>>,
 }
@@ -211,10 +213,12 @@ fn wallet_at(with_feed: bool, tip: Option<Tip>) -> TestResult<Wallet> {
     let sim = Sim::new();
     let id = Identity { network: 2, genesis: [7; 32], instance: [1; 16] };
     let core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id, kc()?, 0, 3).checked()?;
+    let hands = FakeClock::new();
     let ports = Ports {
         broadcaster: Box::new(Net(None)),
         clock: Box::new(Net(None)),
         chain: Box::new(Net(tip)),
+        local: hands.clock(),
         codec: Box::new(JsonCodec),
         mailbox: None,
     };
@@ -223,7 +227,7 @@ fn wallet_at(with_feed: bool, tip: Option<Tip>) -> TestResult<Wallet> {
     if with_feed {
         b.set_chain_feed(Box::new(Shared(chain.clone())));
     }
-    Ok(Wallet { b, sim, chain })
+    Ok(Wallet { b, hands, sim, chain })
 }
 /// An output of the wallet, as a block carries it.
 fn coin(amount: u64, index: u32) -> TestResult<OutputFact> {
@@ -670,10 +674,12 @@ fn pieces_on_their_way_are_not_waited_for_through_the_pause() -> TestResult {
     let r = sync(&mut w)?;
     assert_eq!(r, json!({"chain": [], "tip_height": 102, "more": true, "unknown": false}));
     // and no piece for longer than pieces are waited for
-    w.b.set_old_coming_for(Duration::ZERO);
+    w.hands.advance(Duration::from_millis(4_999));
+    assert_eq!(sync(&mut w)?.get("more"), Some(&json!(true)), "given up too early");
+    w.hands.advance(Duration::from_millis(1));
     let r = sync(&mut w)?;
     assert_eq!(r, json!({"chain": [], "tip_height": 102, "more": false, "unknown": false}));
-    assert_eq!(w.chain.borrow().old_asked, [0, 0, 1, 2, 2, 2]);
+    assert_eq!(w.chain.borrow().old_asked, [0, 0, 1, 2, 2, 2, 2]);
     w.chain.borrow_mut().old_coming = None;
     let r = sync(&mut w)?;
     assert_eq!(((*(*(*r.get("chain").checked()?).get(0).checked()?).get("search").checked()?).get("state").checked()?, r.get("more").checked()?), (&json!("done"), &json!(false)));

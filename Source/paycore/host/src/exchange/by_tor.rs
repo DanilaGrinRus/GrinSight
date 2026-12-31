@@ -134,7 +134,7 @@ impl Service {
     }
 
     pub(super) fn tor_view(&self) -> Value {
-        let draft = self.tor_draft.as_ref().filter(|draft| self.signed_in && draft.made.elapsed() < DRAFT_LIFE).map(|draft| {
+        let draft = self.tor_draft.as_ref().filter(|draft| self.signed_in && self.clock.since(draft.made) < DRAFT_LIFE).map(|draft| {
             json!({"draft_id":draft.id,"amount":draft.amount,"address":draft.address,"own":draft.own,
                 "ready":draft.terms.is_some(),"fee":draft.terms.map(|t| t.0),"receive":draft.terms.map(|t| t.1)})
         });
@@ -187,7 +187,7 @@ impl Service {
         if own {
             listening(bridge)?;
         }
-        let draft = TorDraft { id: review_id()?, amount, terms: None, address, own, made: Instant::now() };
+        let draft = TorDraft { id: review_id()?, amount, terms: None, address, own, made: self.clock.now() };
         let status = self.start(Work::TorQuote, Request::TorWithdrawalQuote { amount });
         if status.is_ok() { self.tor_draft = Some(draft); }
         status.map(|_| self.status())
@@ -201,7 +201,7 @@ impl Service {
     /// The owner read the terms and gave a fresh code.
     pub(super) fn tor_confirm(&mut self, bridge: &mut dyn Wallet, draft_id: &str, totp: Secret) -> Result<Value, HostFail> {
         self.connection();
-        let Some(draft) = self.tor_draft.as_ref().filter(|draft| draft.id == draft_id && draft.made.elapsed() < DRAFT_LIFE) else {
+        let Some(draft) = self.tor_draft.as_ref().filter(|draft| draft.id == draft_id && self.clock.since(draft.made) < DRAFT_LIFE) else {
             return Err(error("exchange_review_required"));
         };
         let Some((_, receive, after)) = draft.terms else { return Err(error("exchange_review_required")) };
@@ -315,8 +315,8 @@ impl Service {
 
     pub(super) fn tor_list_due(&mut self) -> bool {
         let due = self.saved.by_tor.iter().any(|one| !one.stand.over() && self.mine(one))
-            && self.tor_read_at.is_none_or(|at| at.elapsed() >= LIST_EVERY);
-        if due { self.tor_read_at = Some(Instant::now()); }
+            && self.tor_read_at.is_none_or(|at| self.clock.since(at) >= LIST_EVERY);
+        if due { self.tor_read_at = Some(self.clock.now()); }
         due
     }
 
@@ -368,7 +368,7 @@ impl Service {
             let mut given_up = None;
             if new {
                 if one.slates.len() >= MOST_ANSWERS {
-                    if self.tor_answers >= FREE_ANSWERS && self.tor_answered_at.is_some_and(|at| at.elapsed() < ANSWER_PAUSE) { continue; }
+                    if self.tor_answers >= FREE_ANSWERS && self.tor_answered_at.is_some_and(|at| self.clock.since(at) < ANSWER_PAUSE) { continue; }
                     given_up = Some(one.slates.remove(0));
                 }
                 one.slates.push(slate.to_owned());
@@ -380,7 +380,7 @@ impl Service {
             }
             self.tor_tried.insert(id);
             if result(bridge, "paycore.onion.accept", json!({"id":id,"slate_id":slate})).is_some() {
-                self.tor_answered_at = Some(Instant::now());
+                self.tor_answered_at = Some(self.clock.now());
                 self.tor_answers = self.tor_answers.saturating_add(1);
                 self.tor_read_at = None;
             } else if new {

@@ -3,6 +3,7 @@
 //! and the bridge never reach for the network, the clock or the screen
 //! themselves.
 use fly_paycore_wallet::{Broadcast, ChainState};
+pub use fly_paycore_clock::LocalClock;
 pub use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published};
 
 /// Hands a finalized transaction to the network.
@@ -16,11 +17,6 @@ pub trait Broadcaster {
 pub trait Clock {
     /// Seconds of confirmed time, or `None` while the clock is not confirmed.
     fn confirmed_time(&self) -> Option<u64>;
-
-    /// Local monotonic time for work limits, independent of chain time.
-    fn monotonic_now(&self) -> std::time::Instant {
-        std::time::Instant::now()
-    }
 }
 
 /// Evidence for a payment observation, taken from a single chain snapshot.
@@ -287,6 +283,9 @@ pub struct Ports {
     pub broadcaster: Box<dyn Broadcaster>,
     /// Confirmed time.
     pub clock: Box<dyn Clock>,
+    /// The clocks of this device: how long something lasts, and the time shown
+    /// with a message. Never what a payment goes by.
+    pub local: LocalClock,
     /// Chain layer.
     pub chain: Box<dyn ChainView>,
     /// Slate text format.

@@ -47,7 +47,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_contacts_list(&mut self) -> Result<Value, Fail> {
-        let now = Instant::now();
+        let now = self.ports.local.now();
         let list = self
             .core
             .contacts()
@@ -198,7 +198,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if text.starts_with(contact_phrase::PREFIX) {
             return Err(CoreError::Refused("reserved contact comparison message").into());
         }
-        let at = unix_now();
+        let at = self.ports.local.unix();
         if !self.mailboxes.running() { return Err(no_mailbox()); }
         let mailbox = &mut self.mailboxes;
         let mut seal = |wire: &str| mailbox.seal(&to, wire);

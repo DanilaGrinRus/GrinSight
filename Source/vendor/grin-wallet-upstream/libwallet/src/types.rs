@@ -20,7 +20,7 @@ use crate::grin_core::core::hash::Hash;
 use crate::grin_core::core::FeeFields;
 use crate::grin_core::core::{Output, Transaction, TxKernel};
 use crate::grin_core::libtx::{aggsig, secp_ser};
-use crate::grin_core::{global, ser};
+use crate::grin_core::ser;
 use crate::grin_keychain::{Identifier, Keychain};
 use crate::grin_util::secp::key::{PublicKey, SecretKey};
 use crate::grin_util::secp::{pedersen, Secp256k1};
@@ -949,6 +949,7 @@ pub mod option_duration_as_secs {
 
 #[cfg(test)]
 mod tests {
+	use crate::grin_core::global;
 	use super::*;
 	use grin_core::ser::{DeserializationMode, ProtocolVersion, Readable, Reader, StreamingReader};
 	use grin_keychain::{ExtKeychain, ExtKeychainPath};

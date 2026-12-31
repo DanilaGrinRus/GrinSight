@@ -59,7 +59,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let finished = self.core.old_search().is_none_or(|search| search.next.is_none());
             let mut report = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
             if request.get("peer_addresses") == Some(&Value::Bool(true)) {
-                report["peer_addresses"] = Value::Bool(true);
+                if let Some(report) = report.as_object_mut() { report.insert("peer_addresses".into(), Value::Bool(true)); }
             }
             status = report;
             &status

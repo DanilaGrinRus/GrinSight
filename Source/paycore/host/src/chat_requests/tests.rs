@@ -563,7 +563,9 @@ fn a_request_refused_for_want_of_room_is_told_from_the_rest() -> TestResult {
 // there is room and not at every step.
 #[test]
 fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
-    let (_home, places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let (_home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    let hands = fly_paycore_clock::FakeClock::new();
+    places.clock = hands.clock();
     let mut service = Service::new(&places, &secrets);
     assert!(!service.asks_again());
     service.left_at_relay = true;
@@ -571,8 +573,34 @@ fn requests_left_at_the_relay_are_asked_for_again() -> TestResult {
     assert!(!service.asks_again(), "no room yet");
     service.put_off.pop();
     assert!(service.asks_again() && service.asks_again(), "until the listener was closed");
-    service.asked_again = Some(Instant::now());
+    service.asked_again = Some(hands.clock().now());
     assert!(!service.asks_again(), "not at once");
+    hands.advance(Duration::from_secs(59));
+    assert!(!service.asks_again(), "nor before the minute is over");
+    hands.advance(Duration::from_secs(1));
+    assert!(service.asks_again());
+    Ok(())
+}
+
+/// A step that could not be saved is tried again after ten seconds and not at
+/// every look; otherwise there is a step each second.
+#[test]
+fn a_step_that_was_not_saved_is_tried_again_after_a_while() -> TestResult {
+    let hands = fly_paycore_clock::FakeClock::new();
+    let (_home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+    places.clock = hands.clock();
+    let mut service = Service::new(&places, &secrets);
+    assert!(!service.rests());
+    assert!(service.rests(), "twice in one second");
+    service.failed = Some(hands.clock().now());
+    for _ in 0..9 {
+        hands.advance(Duration::from_secs(1));
+        assert!(service.rests(), "too early after the failure");
+    }
+    hands.advance(Duration::from_secs(1));
+    assert!(!service.rests() && service.failed.is_none());
+    hands.advance(Duration::from_secs(1));
+    assert!(!service.rests());
     Ok(())
 }
 

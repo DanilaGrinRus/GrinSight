@@ -4,6 +4,7 @@ mod funding;
 mod transfer;
 pub(crate) use transfer::{ExchangeSnapshot, UNREADABLE};
 
+use fly_paycore_clock::LocalClock;
 use crate::connection::{local_seconds as now, Way};
 use crate::module_file::{ExchangeFile, ModuleDirectGrant, ModuleFile};
 use crate::profile::Secrets;
@@ -196,11 +197,11 @@ fn btc_address_checksums_and_network() {
 }
 
 impl AddressLookup {
-    fn accept(&mut self, asset: &str, network: &str, address: String, minimum: Amount) -> bool {
+    fn accept(&mut self, asset: &str, network: &str, address: String, minimum: Amount, now: Instant) -> bool {
         if self.asset != asset || self.network != network || !minimum.is_positive()
             || !valid_deposit_address(asset, network, &address)
             || (asset == "BTC" && !bitcoin_checksum(&address))
-            || self.started.elapsed() >= Duration::from_secs(120)
+            || now.saturating_duration_since(self.started) >= Duration::from_secs(120)
         {
             return false;
         }
@@ -352,6 +353,7 @@ impl LogoutStatus {
 }
 
 pub(super) struct Service {
+    clock: LocalClock,
     tor: crate::chain::TorSwitch,
     network: crate::profile::Network,
     program: Option<PathBuf>,
@@ -442,9 +444,9 @@ fn field<'a>(params: &'a Value, name: &str) -> Result<&'a str, HostFail> {
         .ok_or_else(|| bad_params(name))
 }
 
-fn close_deadline(movement: Option<&funding::Movement>) -> Option<Instant> {
+fn close_deadline(movement: Option<&funding::Movement>, now: Instant) -> Option<Instant> {
     movement.filter(|movement| movement.closable())
-        .and_then(|_| Instant::now().checked_add(CLOSE_WITHDRAWAL_AFTER))
+        .and_then(|_| now.checked_add(CLOSE_WITHDRAWAL_AFTER))
 }
 
 fn yes(params: &Value, key: &str) -> bool {
@@ -475,7 +477,7 @@ impl Service {
                 saved
             });
         let damaged = saved.is_none();
-        let close_at = saved.as_ref().and_then(|saved| close_deadline(saved.movement.as_ref()));
+        let close_at = saved.as_ref().and_then(|saved| close_deadline(saved.movement.as_ref(), places.clock.now()));
         let legacy = places.tor.route().filter(|r| {
             r.exchange_choice.is_none() && saved.as_ref().is_some_and(|s| s.enabled)
                 && r.way != Way::Pending && !r.exchange_forced_tor()
@@ -493,6 +495,7 @@ impl Service {
             "exchange-direct-only", &secrets.root, b"GrinSight exchange direct only v1",
         ).retain_if(legacy.is_some());
         Self {
+            clock: places.clock.clone(),
             tor: places.tor.clone(),
             network: secrets.network,
             program: helper(),
@@ -620,7 +623,7 @@ impl Service {
         self.forget_account();
         self.work = None;
         self.restore_attempted = false;
-        self.process = Process::Failed(Instant::now());
+        self.process = Process::Failed(self.clock.now());
     }
 
     fn enabled(&self) -> bool {
@@ -720,16 +723,16 @@ impl Service {
         match &mut self.process {
             Process::Starting(starting) => match starting.poll() {
                 Some(Ok(pipe)) => self.process = Process::Ready(pipe),
-                Some(Err(_)) => self.process = Process::Failed(Instant::now()),
+                Some(Err(_)) => self.process = Process::Failed(self.clock.now()),
                 None => {}
             },
             Process::Ready(pipe) if !pipe.alive() => self.connection_lost(),
             Process::Off | Process::Failed(_) => {
-                if matches!(self.process, Process::Failed(at) if at.elapsed() < START_RETRY) {
+                if matches!(self.process, Process::Failed(at) if self.clock.since(at) < START_RETRY) {
                     return;
                 }
                 let Ok(data_dir) = crate::private_dir(&file.directory().join("network")) else {
-                    self.process = Process::Failed(Instant::now());
+                    self.process = Process::Failed(self.clock.now());
                     return;
                 };
                 let config = Config {
@@ -743,7 +746,7 @@ impl Service {
                 };
                 self.process = PipeExchange::spawn_begin(program, &config)
                     .map(Process::Starting)
-                    .unwrap_or_else(|_| Process::Failed(Instant::now()));
+                    .unwrap_or_else(|_| Process::Failed(self.clock.now()));
             }
             Process::Ready(_) => {}
         }
@@ -751,11 +754,11 @@ impl Service {
 
     fn retry_seconds(&self) -> Option<u64> {
         let (since, seconds) = self.cooldown?;
-        seconds.checked_sub(since.elapsed().as_secs()).filter(|s| *s > 0)
+        seconds.checked_sub(self.clock.since(since).as_secs()).filter(|s| *s > 0)
     }
 
     fn limit_requests(&mut self, seconds: u64, known: Option<bool>) {
-        self.cooldown = Some((Instant::now(), seconds.max(1)));
+        self.cooldown = Some((self.clock.now(), seconds.max(1)));
         self.server_retry_known = known;
         self.problem = Some(ErrorCode::RateLimited);
     }
@@ -1173,7 +1176,7 @@ impl Service {
         if let Some(id) = &movement.wallet_id {
             saved.remember(id, movement.kind);
         }
-        let deadline = close_deadline(Some(&movement));
+        let deadline = close_deadline(Some(&movement), self.clock.now());
         saved.movement = Some(movement);
         self.save(saved)?;
         // the wait goes on from the first doubt about the same withdrawal
@@ -1188,7 +1191,7 @@ impl Service {
         self.saved.movement.as_ref().filter(|movement| self.signed_in && !self.work.is_some_and(Work::funding)
             && movement.closable()
             && movement.owner.as_ref().is_none_or(|owner| self.active_owner.as_ref() == Some(owner)))?;
-        Some(self.close_at?.saturating_duration_since(Instant::now()).as_secs())
+        Some(self.close_at?.saturating_duration_since(self.clock.now()).as_secs())
     }
 
     /// The exchange may refuse the signed answer without a word that proves it,
@@ -1662,7 +1665,7 @@ impl Service {
                 let status = self.start(Work::DepositAddress,
                     Request::DepositAddress { asset: asset.into(), network: network.into() })?;
                 self.address_lookup = Some(AddressLookup {
-                    query, asset: asset.into(), network: network.into(), started: Instant::now(), result: None,
+                    query, asset: asset.into(), network: network.into(), started: self.clock.now(), result: None,
                 });
                 Ok(status)
             }
@@ -1750,7 +1753,7 @@ impl Service {
 
     pub(super) fn poll(&mut self, bridge: &mut HostBridge) {
         self.connection();
-        if self.address_lookup.as_ref().is_some_and(|q| q.started.elapsed() >= Duration::from_secs(120)) {
+        if self.address_lookup.as_ref().is_some_and(|q| self.clock.since(q.started) >= Duration::from_secs(120)) {
             self.address_lookup = None;
         }
         if self
@@ -1762,8 +1765,8 @@ impl Service {
             self.funding_id = None;
             self.mark(funding::Stage::Cancelled);
         }
-        if self.work.is_none() && self.next_reconcile.is_none_or(|at| at.elapsed() >= Duration::from_secs(5)) {
-            self.next_reconcile = Some(Instant::now());
+        if self.work.is_none() && self.next_reconcile.is_none_or(|at| self.clock.since(at) >= Duration::from_secs(5)) {
+            self.next_reconcile = Some(self.clock.now());
             self.reconcile_funding(bridge);
         }
         let response = match (&mut self.process, &self.work) {
@@ -1801,7 +1804,7 @@ impl Service {
                     self.logout = Some(LogoutStatus::Unconfirmed);
                     if result.is_err() {
                         self.pause();
-                        self.process = Process::Failed(Instant::now());
+                        self.process = Process::Failed(self.clock.now());
                     }
                 }
                 (Some(Work::Snapshot), Ok(value @ Response::PublicSnapshot { .. })) => {
@@ -1815,8 +1818,9 @@ impl Service {
                     self.available = serde_json::to_value(available).ok();
                 }
                 (Some(Work::DepositAddress), Ok(Response::DepositAddress { asset, network, address, minimum })) => {
+                    let now = self.clock.now();
                     if !self.signed_in || !self.address_lookup.as_mut().is_some_and(|q|
-                        q.accept(&asset, &network, address, minimum))
+                        q.accept(&asset, &network, address, minimum, now))
                     {
                         self.address_lookup = None;
                         self.problem = Some(ErrorCode::ResponseInvalid);
@@ -2207,9 +2211,9 @@ mod status_tests {
                 started: Instant::now(), result: None,
             };
             let address = format!("0x{}", "a".repeat(40));
-            assert!(!lookup.accept("USDT", "ethereum", address.clone(), amount));
-            assert!(!lookup.accept("USDT", "polygon", address.clone(), Amount::ZERO));
-            assert!(lookup.accept("USDT", "polygon", address.clone(), amount));
+            assert!(!lookup.accept("USDT", "ethereum", address.clone(), amount, Instant::now()));
+            assert!(!lookup.accept("USDT", "polygon", address.clone(), Amount::ZERO, Instant::now()));
+            assert!(lookup.accept("USDT", "polygon", address.clone(), amount, Instant::now()));
             service.address_lookup = Some(lookup);
             assert!(!service.status().to_string().contains(&address));
             end(&mut service);
@@ -2242,6 +2246,22 @@ mod status_tests {
         service.cooldown = Some((Instant::now().checked_sub(Duration::from_secs(10)).checked()?, 9));
         assert!(service.retry_seconds().is_none());
         assert!(service.status()["problem"].is_null());
+        Ok(())
+    }
+
+    /// The pause the exchange itself asked for ends to the second.
+    #[test]
+    fn the_pause_an_exchange_asked_for_ends_on_time() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let (_home, mut places, secrets) = crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        places.clock = hands.clock();
+        let mut service = Service::new(&places, &secrets);
+        service.limit_requests(9, Some(true));
+        hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+        hands.advance(Duration::from_secs(8));
+        assert_eq!(service.retry_seconds(), Some(1));
+        hands.advance(Duration::from_secs(1));
+        assert_eq!(service.retry_seconds(), None);
         Ok(())
     }
 

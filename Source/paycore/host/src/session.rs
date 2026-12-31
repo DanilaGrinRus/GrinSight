@@ -47,6 +47,8 @@ pub(crate) struct Places {
     pub device_key: Option<zeroize::Zeroizing<[u8; 32]>>,
     /// The owner's Tor switch, shared with what is started from here.
     pub tor: crate::chain::TorSwitch,
+    /// The clocks of this device, for everything here that waits.
+    pub clock: fly_paycore_clock::LocalClock,
 }
 
 /// What the tail guard's key is tied to: `os_user` - this user on this
@@ -597,6 +599,7 @@ pub(crate) fn open(
                 genesis: identity.genesis,
                 retry: given.retry,
                 tor_off: given.tor_off.clone(),
+                clock: places.clock.clone(),
             };
             Some(crate::chain::Link::start(launcher, chain_report.clone()))
         }
@@ -618,7 +621,7 @@ pub(crate) fn open(
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
         let glaux = crate::glaux::Glaux::new_with_routes(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir, &routes)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
-            .with_connection(places.tor.clone());
+            .with_connection(places.tor.clone(), places.clock.clone());
         #[cfg(feature = "test-chain")]
         let glaux = glaux.with_test_sam(setup.allow_automated);
         Some(glaux)
@@ -628,6 +631,7 @@ pub(crate) fn open(
     let mut bridge = Bridge::new(
         core,
         Ports {
+            local: places.clock.clone(),
             broadcaster,
             clock,
             chain,

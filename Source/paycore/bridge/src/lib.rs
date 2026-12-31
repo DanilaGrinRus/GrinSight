@@ -405,15 +405,6 @@ fn message_state_name(state: MessageState) -> &'static str {
     }
 }
 
-/// Seconds of this computer's clock, for the time shown with a message
-/// only; nothing is decided on it.
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
 fn stage_name(stage: SlateStage) -> &'static str {
     match stage {
         SlateStage::S1 => "S1",

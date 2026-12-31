@@ -62,6 +62,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
+    /// The clocks this bridge was given, for the worker that waits for it.
+    pub(crate) fn local_clock(&self) -> ports::LocalClock {
+        self.ports.local.clone()
+    }
+
     /// Give the bridge the chain layer to take verified blocks from. Without
     /// one, chain facts reach the core only through [`Bridge::core_mut`].
     pub fn set_chain_feed(&mut self, feed: Box<dyn ChainFeed>) {

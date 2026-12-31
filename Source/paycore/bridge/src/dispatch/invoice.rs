@@ -13,7 +13,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         let (inputs, amount, fee) = self.core.invoice_return_plan(&op)?;
         let mut quote = self_payment_quote(&inputs, amount, fee, false);
-        quote["replaces"] = json!(hex(&op));
+        if let Some(quote) = quote.as_object_mut() { quote.insert("replaces".into(), json!(hex(&op))); }
         if plan { return Ok(quote); }
         require_self_payment_quote(p, &quote)?;
         let (replacement, fin) = self.with_signing_chain(|core, selected, current| {

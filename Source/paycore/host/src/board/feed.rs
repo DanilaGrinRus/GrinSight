@@ -1,6 +1,7 @@
 //! The public feed of the board as the owner sees it: joined from what the relays
 //! gave so far, and kept on the disk so that it is there before they answer.
 //! See docs/adr/ADR-087-board-feed-kept.ru.md.
+use fly_paycore_clock::LocalClock;
 use super::{now, Service};
 use crate::{board_identity, module_file::ModuleFile};
 use fly_paycore_board_pipe::{FeedState, Gone, Listing, LISTING_SECS, MAX_FEED};
@@ -73,6 +74,7 @@ pub(super) struct Feeds {
     file: Option<ModuleFile>,
     scopes: [Scope; 2],
     written: Option<Instant>,
+    clock: LocalClock,
     changed: bool,
     /// Something may lie in memory or on the disk.
     any: bool,
@@ -107,9 +109,9 @@ fn joined<'a>(rows: impl Iterator<Item = &'a Listing>, gone: &BTreeMap<String, u
 }
 
 impl Feeds {
-    pub(super) fn new(board: Option<&ModuleFile>, root: &[u8; 32]) -> Self {
+    pub(super) fn new(board: Option<&ModuleFile>, root: &[u8; 32], clock: LocalClock) -> Self {
         let file = board.and_then(|file| ModuleFile::new(file.directory().join("feed"), root, DOMAIN, MAX_FILE).ok());
-        Self { file, scopes: Default::default(), written: None, changed: false, any: true }
+        Self { file, scopes: Default::default(), written: None, clock, changed: false, any: true }
     }
 
     /// The feed of the last time. A cache: a file that does not read, or is of
@@ -133,7 +135,7 @@ impl Feeds {
     fn save(&mut self, feed: &[Vec<Listing>; 2]) {
         let (Some(file), Some(board)) = (&self.file, board_name()) else { return };
         let wait = if self.changed { WRITE_CHANGED } else { WRITE_SAME };
-        if self.written.is_some_and(|at| at.elapsed() < wait) { return; }
+        if self.written.is_some_and(|at| self.clock.since(at) < wait) { return; }
         let mut parts = [Part::default(), Part::default()];
         for ((part, scope), rows) in parts.iter_mut().zip(&self.scopes).zip(feed) {
             part.read_at = scope.read_at;
@@ -143,7 +145,7 @@ impl Feeds {
         }
         // A cache that could not be written is no trouble of the owner's.
         let _ = file.save(&OnDisk { board, parts });
-        self.written = Some(Instant::now());
+        self.written = Some(self.clock.now());
         self.changed = false;
     }
 

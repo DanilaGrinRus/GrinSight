@@ -905,6 +905,7 @@ dependencies = [
  "fly-debug-log",
  "fly-paycore-chain-pipe",
  "fly-paycore-chain-port",
+ "fly-paycore-clock",
  "fly-paycore-keys",
  "fly-paycore-mailbox",
  "fly-paycore-mailbox-pipe",
@@ -930,6 +931,10 @@ dependencies = [
 
 [[package]]
 name = "fly-paycore-chain-port"
+version = "0.1.0"
+
+[[package]]
+name = "fly-paycore-clock"
 version = "0.1.0"
 
 [[package]]

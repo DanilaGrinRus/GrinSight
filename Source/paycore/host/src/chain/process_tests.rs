@@ -22,6 +22,7 @@ fn start(folder: &Path, route: &TorSwitch) -> TestResult<Link> {
     std::fs::write(folder.join("start.json"), record).checked()?;
     std::fs::write(folder.join("start.origin"), origin.write().checked()?).checked()?;
     let launcher = ChainLauncher {
+        clock: fly_paycore_clock::LocalClock::system(),
         program,
         peers: Vec::new(),
         data_dir: folder.to_str().checked()?.into(),
@@ -89,7 +90,7 @@ fn tx_observation_only_queries_the_current_ready_process() -> TestResult {
 #[ignore = "requires FLY_TEST_CHAIN_EXEC built with test-net"]
 fn temporary_sync_filters_reports_without_extending_the_lease() -> TestResult {
     let root = tempfile::tempdir().checked()?;
-    let route = TorSet::managed(Route::pending_answered(0));
+    let route = TorSet::managed(Route::pending_answered(0), fly_paycore_clock::LocalClock::system());
     let mut link = start(root.path(), &route)?;
     let reports = [
         r#"{"action":"status","wallet_ready_at":null}"#,
@@ -141,7 +142,7 @@ fn temporary_sync_filters_reports_without_extending_the_lease() -> TestResult {
 #[ignore = "requires FLY_TEST_CHAIN_EXEC built with test-net"]
 fn temporary_sync_blocks_posting_until_the_route_is_saved() -> TestResult {
     let root = tempfile::tempdir().checked()?;
-    let route = TorSet::managed(Route::pending(0));
+    let route = TorSet::managed(Route::pending(0), fly_paycore_clock::LocalClock::system());
     let mut link = start(root.path(), &route)?;
     assert!(link.status().is_none());
     assert!(route.set_temporary_sync(true));

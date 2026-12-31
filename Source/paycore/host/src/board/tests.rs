@@ -1097,6 +1097,37 @@ fn disabled_board_leaves_only_the_tor_backup_and_no_listing_jobs() -> TestResult
     Ok(())
 }
 
+/// A job of the copy that could not begin is given up after ten minutes, and
+/// tried again ten minutes later; the clock of the device does not count.
+#[test]
+fn a_copy_that_cannot_begin_is_given_up_and_tried_again_on_time() -> TestResult {
+    let hands = fly_paycore_clock::FakeClock::new();
+    let (_home, mut places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    places.clock = hands.clock();
+    let mut service = Service::new(&places, &secrets);
+    service.backup.queued_at = Some(hands.clock().now());
+    hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    hands.advance(Duration::from_secs(600));
+    service.backup_step();
+    assert!(service.backup.queued_at.is_some() && service.backup.tried.is_none());
+    hands.advance(Duration::from_secs(1));
+    service.backup_step();
+    assert!(service.backup.queued_at.is_none() && service.backup.tried.is_some());
+    // a process that worked for five minutes before it stopped did not fail to start
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(299));
+    service.connection_lost();
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(299));
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 2);
+    service.diag.ready_since = Some(hands.clock().now());
+    hands.advance(Duration::from_secs(300));
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 1);
+    Ok(())
+}
+
 #[test]
 fn backup_switch_discards_pending_writes_before_reconnect_in_both_directions() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;

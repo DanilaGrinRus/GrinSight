@@ -9,6 +9,7 @@ use crate::checked::{Checked, TestResult};
 
 use crate::glaux_transport::{usable_signal, validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
 use crate::profile::hex;
+use fly_paycore_clock::LocalClock;
 use fly_paycore_bridge::ports::{Envelope, GlauxAddress, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
 use invitations::Issued;
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const PREFIX: &str = "glaux3:";
 /// An invitation with more than one address; issued only when there are more.
@@ -128,10 +129,7 @@ fn signing_bytes<T: Serialize>(domain: &[u8], invite: &T) -> serde_json::Result<
 }
 
 fn invitation_time() -> Result<u64, String> {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|time| time.as_secs())
-        .map_err(|_| "GlauxMail invitation time is unavailable".into())
+    crate::connection::timestamp().ok_or_else(|| "GlauxMail invitation time is unavailable".into())
 }
 
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
@@ -199,6 +197,7 @@ pub(crate) struct Glaux {
     signal_factory: Option<MailboxFactory>,
     signal: Option<signal::Channel>,
     retry_punch_at: Option<Instant>,
+    clock: LocalClock,
 }
 
 impl GlauxPeer {
@@ -247,6 +246,7 @@ impl Glaux {
             signal_factory: None,
             signal: None,
             retry_punch_at: None,
+            clock: LocalClock::system(),
         };
         match load(&this.dir) {
             Ok(settings) => this.settings = settings,
@@ -257,7 +257,8 @@ impl Glaux {
         Ok(this)
     }
 
-    pub(crate) fn with_connection(mut self, connection: crate::chain::TorSwitch) -> Self {
+    pub(crate) fn with_connection(mut self, connection: crate::chain::TorSwitch, clock: LocalClock) -> Self {
+        self.clock = clock;
         self.connection = Some(connection);
         self
     }
@@ -280,7 +281,7 @@ impl Glaux {
         {
             return;
         }
-        let now = Instant::now();
+        let now = self.clock.now();
         if self.retry_punch_at.is_some_and(|retry| now < retry) {
             return;
         }
@@ -333,10 +334,10 @@ impl Glaux {
         for outgoing in punch.take_signals() {
             let (crate::glaux_transport::Signal::Offer { to, .. } | crate::glaux_transport::Signal::Answer { to, .. }) = &outgoing;
             if let Some((_, key)) = routes.iter().find(|(glaux, _)| glaux == to) {
-                channel.send(key, &outgoing);
+                channel.send(key, &outgoing, self.clock.now());
             }
         }
-        channel.flush();
+        channel.flush(self.clock.now());
         let now = signal::current_time();
         for (from, text) in channel.received() {
             // A contact can name the signal key of another one in its invitation.
@@ -1442,8 +1443,8 @@ mod invitation_tests {
     fn offline_blocks_glaux_and_failed_setup_does_not_grant_direct_access() -> TestResult {
         use crate::connection::{Route, Way};
         let (_dir, alice, _bob) = pair()?;
-        let gate = crate::chain::TorSet::managed(Route::pending_answered(1));
-        let mut a = alice.with_connection(gate.clone());
+        let gate = crate::chain::TorSet::managed(Route::pending_answered(1), fly_paycore_clock::LocalClock::system());
+        let mut a = alice.with_connection(gate.clone(), LocalClock::system());
         a.settings.beside_tor = true;
         assert!(!a.may_connect());
         gate.set_temporary_sync(true);
@@ -1475,8 +1476,8 @@ mod invitation_tests {
         for profile in [RouteProfile::Address, RouteProfile::Custom] {
             let (_dir, alice, _) = pair()?;
             let tor = NetworkRoute::tor(Way::Tor, String::new(), 1, None).checked()?;
-            let gate = crate::chain::TorSet::managed(tor.clone());
-            let mut mail = alice.with_connection(gate.clone());
+            let gate = crate::chain::TorSet::managed(tor.clone(), fly_paycore_clock::LocalClock::system());
+            let mut mail = alice.with_connection(gate.clone(), LocalClock::system());
             let address = std::net::TcpListener::bind("127.0.0.1:0").checked()?.local_addr().checked()?;
             mail.configure_listener(true, &address.to_string(), "", Some(true))?;
             assert!(mail.active() && load(&mail.dir)?.beside_tor);
@@ -1501,8 +1502,8 @@ mod invitation_tests {
     fn i2p_only_is_independent_of_tor_and_still_respects_offline() -> TestResult {
         use crate::connection::{Route as NetworkRoute, RouteProfile, Way};
         let (_dir, alice, _) = pair()?;
-        let gate = crate::chain::TorSet::managed(NetworkRoute::pending_answered(1));
-        let mut a = alice.with_connection(gate.clone());
+        let gate = crate::chain::TorSet::managed(NetworkRoute::pending_answered(1), fly_paycore_clock::LocalClock::system());
+        let mut a = alice.with_connection(gate.clone(), LocalClock::system());
         assert_eq!(a.settings.route, Route::Auto);
         let local = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
         a.sam_port = local.local_addr().checked()?.port();

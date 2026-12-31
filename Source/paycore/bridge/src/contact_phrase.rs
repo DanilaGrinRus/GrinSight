@@ -3,7 +3,7 @@
 //! Roles alternate the six words, then the initiator acknowledges the sixth.
 //! A fresh challenge from the responder prevents a stored transcript from
 //! completing a new check even after the responder restarts.
-use super::{hex, no_mailbox, unhex, unix_now, Bridge, Fail};
+use super::{hex, no_mailbox, unhex, Bridge, Fail};
 use crate::ports::{Envelope, Incoming, Mailbox, Published};
 use fly_paycore_store::{Dir, Guard};
 use fly_paycore_wallet::{CoreError, MAX_CONTACTS, MESSAGE_PREFIX};
@@ -297,10 +297,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.nostr.as_ref()?;
         let binding = self.core.contact_phrase_binding(&peer).ok()?;
         let words = self.core.contact_code(&peer).ok()?;
-        let now = Instant::now();
+        let now = self.ports.local.now();
         let step = Step::Marked;
         let frame = Frame {
-            token: random_nonce().ok()?, challenge: random_nonce().ok()?, started: unix_now(),
+            token: random_nonce().ok()?, challenge: random_nonce().ok()?, started: self.ports.local.unix(),
             step, word: step.word(&words)?.to_owned(),
         };
         self.phrases.notices.insert(peer, Notice {
@@ -313,7 +313,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     fn read_contact_notice(&mut self, peer: Peer, frame: &Frame) -> Option<IncomingPhrase> {
         self.mailboxes.nostr.as_ref()?;
-        let wall = unix_now();
+        let wall = self.ports.local.unix();
         if frame.started > wall.saturating_add(CLOCK_SKEW) || wall.saturating_sub(frame.started) > NOTICE_TTL.as_secs() {
             return None;
         }
@@ -331,13 +331,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let binding = self.core.contact_phrase_binding(&key)?;
         if self.mailboxes.nostr.is_none() { return Err(no_mailbox()); }
         self.invalidate_contact_phrase(&key);
-        let now = Instant::now();
+        let now = self.ports.local.now();
         self.phrases.expire(now);
         if self.phrases.checks.get(&key).is_some_and(|check| check.state.pending()) {
             return Ok(json!({ "check": "waiting" }));
         }
         let mut check = Check {
-            token: random_nonce()?, challenge: NONE, binding, started: unix_now(),
+            token: random_nonce()?, challenge: NONE, binding, started: self.ports.local.unix(),
             deadline: now.checked_add(TTL).ok_or(CoreError::Build)?,
             state: State::Expect(Step::Word(2)), words: self.core.contact_code(&key)?, outbound: None,
         };
@@ -371,7 +371,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if frame.step == Step::Marked {
             return self.read_contact_notice(key, &frame);
         }
-        let now = Instant::now();
+        let now = self.ports.local.now();
         let identity = self.core.identity()?.public;
         let binding = self.core.contact_phrase_binding(&key).ok()?;
         self.invalidate_contact_phrase(&key);
@@ -379,7 +379,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if frame.step == Step::Word(1) {
             // The local monotonic clock limits a live attempt. The sender's
             // clock only suppresses replay of starts from old transcripts.
-            let wall = unix_now();
+            let wall = self.ports.local.unix();
             if frame.started > wall.saturating_add(CLOCK_SKEW)
                 || wall.saturating_sub(frame.started) > TTL.as_secs().saturating_add(CLOCK_SKEW)
                 || self.phrases.recent.contains(&(key, frame.token))
@@ -436,7 +436,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let out = check.outbound.as_mut()?;
         let mailbox = self.mailboxes.nostr.as_mut()?;
         let outcome = out.publish(mailbox.as_mut(), &key, at, self.publish_retry.0)?;
-        let now = Instant::now();
+        let now = self.ports.local.now();
         if now >= check.deadline {
             check.expire(now);
             return (check.state == State::Timeout)

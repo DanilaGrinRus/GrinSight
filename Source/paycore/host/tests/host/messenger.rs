@@ -104,7 +104,8 @@ fn nostr_reconfigures_only_its_mailbox_and_uses_the_saved_policy() -> TestResult
     h.ok("host.nostr", activate)?;
     wait_for("the relay after restoring the Tor route", || Ok(h.phase()? == "ready"))?;
     h.ok("paycore.delivery.pump", json!({"now":true}))?;
-    assert_eq!(h.ok("paycore.send.status", params)?.pointer("/delivery"), Some(&json!("relay_accepted")));
+    // the relay answers in its own time
+    wait_for("the relay to take it", || Ok(h.ok("paycore.send.status", params.clone())?.pointer("/delivery") == Some(&json!("relay_accepted"))))?;
     assert_eq!(h.end()?.0, 0);
     Ok(())
 }

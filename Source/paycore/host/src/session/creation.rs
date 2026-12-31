@@ -355,6 +355,7 @@ pub(crate) fn checkpoint(_extra: &serde_json::Value, _phase: &str) {
         });
         println!("{note}");
         let _ = std::io::stdout().flush();
+        #[allow(clippy::disallowed_methods, reason = "a test kills this process here")]
         std::thread::sleep(std::time::Duration::from_secs(60));
     }
 }

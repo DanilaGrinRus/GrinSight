@@ -109,17 +109,17 @@ impl Channel {
         self.mailbox.ready_for_send()
     }
 
-    pub(crate) fn send(&mut self, to: &[u8; 32], signal: &Signal) {
+    pub(crate) fn send(&mut self, to: &[u8; 32], signal: &Signal, at_now: Instant) {
         if let Ok(envelope) = self.mailbox.seal(to, &encode(signal, now())) {
-            self.pending.push((envelope, Instant::now()));
+            self.pending.push((envelope, at_now));
         }
-        self.flush();
+        self.flush(at_now);
     }
 
-    pub(crate) fn flush(&mut self) {
+    pub(crate) fn flush(&mut self, at_now: Instant) {
         let mailbox = &mut self.mailbox;
         self.pending.retain(|(envelope, at)| {
-            at.elapsed() < KEEP && !matches!(mailbox.publish_chat(envelope), Published::Accepted)
+            at_now.saturating_duration_since(*at) < KEEP && !matches!(mailbox.publish_chat(envelope), Published::Accepted)
         });
     }
 

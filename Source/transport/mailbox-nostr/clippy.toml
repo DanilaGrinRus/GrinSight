@@ -1,0 +1,8 @@
+# ADR-092: a connection is opened only where a line says why. Checked by the release's clippy run.
+disallowed-methods = [
+    { path = "std::net::TcpStream::connect", reason = "only the listed files open connections" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "only the listed files open connections" },
+    { path = "std::net::UdpSocket::bind", reason = "only the listed files open connections" },
+    { path = "tokio::net::TcpStream::connect", reason = "only the listed files open connections" },
+    { path = "tokio::net::UdpSocket::bind", reason = "only the listed files open connections" },
+]

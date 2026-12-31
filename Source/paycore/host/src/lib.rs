@@ -89,7 +89,7 @@ mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use transport::{Launcher, Phase, Report, SharedReport};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -614,6 +614,7 @@ impl Nostr {
         default_relay: String,
         tor: chain::TorSwitch,
         retry: Duration,
+        clock: fly_paycore_clock::LocalClock,
     ) -> Self {
         let default_relays = if default_relay == "wss://relay.floonet.dev" {
             connection::DEFAULT_RELAYS.to_owned()
@@ -632,6 +633,7 @@ impl Nostr {
                 data_dir: String::new(),
                 retry,
                 off: tor,
+                clock,
             },
             default_relays,
             preferences: None,
@@ -685,6 +687,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     if let Some(file) = args.tor_bridges {
         tor_bridges::set_file(file);
     }
+    let clock = fly_paycore_clock::LocalClock::system();
     // one switch for everything that uses Tor (K189, K193)
     if args.managed_test_route && !setup.allow_automated {
         return Err("managed test route is unavailable in the product".into());
@@ -692,10 +695,10 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     let tor = if setup.allow_automated && !args.managed_test_route {
         chain::tor_switch(args.tor_off)
     } else {
-        chain::TorSet::managed(connection::open(&profile))
+        chain::TorSet::managed(connection::open(&profile), clock.clone())
     };
     let nostr = args.launcher.map(|(program, default_relay)| {
-        let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry);
+        let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry, clock.clone());
         nostr.configure(!args.nostr_off, saved_relay_preferences(&profile));
         nostr
     });
@@ -711,6 +714,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         data_dir: String::new(),
         retry: setup.transport_retry,
         off: tor.clone(),
+        clock: clock.clone(),
     });
     Ok(Places {
         profile,
@@ -721,6 +725,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         onion,
         device_key,
         tor,
+        clock,
     })
 }
 
@@ -2221,6 +2226,7 @@ where
                 let reply = match std::str::from_utf8(&buf) {
                     Ok(text) if text.trim().is_empty() => Zeroizing::new(String::new()),
                     Ok(text) => {
+                        #[allow(clippy::disallowed_methods, reason = "only measured, for the log")]
                         let started = std::time::Instant::now();
                         let reply = host.handle(text);
                         note_request(text, started, &reply);
@@ -2388,7 +2394,7 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
 /// slip of the pen: searched by it, the wallet would show no money.
 fn search_from(born: Option<u32>, testnet: bool) -> Result<Option<&'static Mark>, HostFail> {
     let Some(month) = born else { return Ok(None) };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| bad_params("born"))?.as_secs();
+    let now = connection::timestamp().ok_or_else(|| bad_params("born"))?;
     if !(1..=12).contains(&(month % 100)) || month < Mark::launch(testnet) || month > Mark::month_of(now) {
         return Err(bad_params("born"));
     }
@@ -2488,7 +2494,7 @@ mod kept_helpers_tests {
 
     /// As `install_connection` decides it: against the route in force.
     fn kept(old: &Route, new: &Route) -> Kept {
-        kept_helpers(old, new, chain::TorSet::managed(old.clone()).keeps_chain(new))
+        kept_helpers(old, new, chain::TorSet::managed(old.clone(), fly_paycore_clock::LocalClock::system()).keeps_chain(new))
     }
 
     fn obfs4() -> std::io::Result<String> {

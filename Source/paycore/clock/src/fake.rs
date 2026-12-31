@@ -55,6 +55,13 @@ impl FakeClock {
         self.0 .1.notify_all();
     }
 
+    /// The time that only goes forward shows this moment; the clock of the
+    /// device is not touched.
+    pub fn show(&self, now: Instant) {
+        self.hands().now = now;
+        self.0 .1.notify_all();
+    }
+
     /// Somebody sets the clock of the device; how long things last is not touched.
     pub fn set_wall(&self, to: SystemTime) {
         self.hands().wall = to;

@@ -280,7 +280,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "slate": text,
                 "slate_id": hex(&ask.slate_id),
                 "amount": ask.amount.to_string(),
-                "left_secs": hold.saturating_sub(ask.since.elapsed()).as_secs(),
+                "left_secs": hold.saturating_sub(self.ports.local.since(ask.since)).as_secs(),
             }));
         }
         json!({
@@ -332,7 +332,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.onion.sends.len() >= MAX_FAILED {
             self.onion.sends.retain(|_, sending| matches!(sending, Sending::Posted { .. }));
         }
-        self.onion.sends.insert(*op, Sending::Posted { at: Instant::now(), ticket });
+        self.onion.sends.insert(*op, Sending::Posted { at: self.ports.local.now(), ticket });
         Ok(json!({ "op": hex(op), "state": "posted" }))
     }
 
@@ -377,9 +377,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             stays
         });
         // a payment nobody answered in time: the sender has stopped waiting
+        let clock = self.ports.local.clone();
         let hold = self.onion.hold;
         let (late, waiting): (Vec<Ask>, Vec<Ask>) =
-            std::mem::take(&mut self.onion.asks).into_iter().partition(|ask| ask.since.elapsed() >= hold);
+            std::mem::take(&mut self.onion.asks).into_iter().partition(|ask| clock.since(ask.since) >= hold);
         self.onion.asks = waiting;
         for ask in late {
             if let Some(port) = self.onion.port.as_mut() {
@@ -390,7 +391,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a post whose outcome never came
         let within = self.onion.post_within;
         for (op, sending) in self.onion.sends.iter_mut() {
-            if matches!(sending, Sending::Posted { at, .. } if at.elapsed() >= within) {
+            if matches!(sending, Sending::Posted { at, .. } if clock.since(*at) >= within) {
                 *sending = Sending::Failed(OUTCOME_UNKNOWN.into());
                 events.push(json!({ "kind": "tor_failed", "op": hex(op) }));
             }
@@ -506,7 +507,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             slate,
             slate_id: summary.id,
             amount: summary.amount,
-            since: Instant::now(),
+            since: self.ports.local.now(),
             expected,
         });
         (None, json!({ "kind": "needs_approval", "via": "tor", "id": id, "slate_id": hex(&summary.id) }))
@@ -521,7 +522,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             return Err(CoreError::Refused("the sender no longer waits").into());
         };
         let ask = self.onion.asks.remove(at);
-        if ask.since.elapsed() >= self.onion.hold {
+        if self.ports.local.since(ask.since) >= self.onion.hold {
             if let Some(port) = self.onion.port.as_mut() {
                 port.answer(ask.id, &rpc_err(&ask.rpc_id, "the owner of the wallet did not answer in time"));
             }

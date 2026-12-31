@@ -175,8 +175,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // no reply to it was chosen for signing here
                     "unsigned": self.core.send_unsigned(&op),
                 });
-                if let Some(value) = reserved {
-                    row["reserved"] = Value::String(value.to_string());
+                if let (Some(value), Some(row)) = (reserved, row.as_object_mut()) {
+                    row.insert("reserved".into(), Value::String(value.to_string()));
                 }
                 row
             })

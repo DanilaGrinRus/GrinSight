@@ -43,11 +43,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 )
             }
         };
-        let started = std::time::Instant::now();
+        let clock = self.ports.local.clone();
+        let started = clock.now();
         let result = self.dispatch(method, &Params(params));
         // the debug log (`GRINSIGHT_LOG=bridge=...`): the method, the time
         // and the error's kind; never the parameters or the reason
-        let ms = started.elapsed().as_millis();
+        let ms = clock.since(started).as_millis();
         match &result {
             Ok(_) => fly_debug_log::dlog!(Bridge, Trace, "{method} ok {ms} ms"),
             // a part that is not running answers every round the same way: a state, not news
@@ -117,7 +118,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             return None;
         }
         let started = *self.auto_finalize.get(op)?;
-        Some(self.ports.clock.monotonic_now().saturating_duration_since(started).as_secs())
+        Some(self.ports.local.since(started).as_secs())
     }
 
     pub(crate) fn require_signing_tip(&self) -> Result<(), CoreError> {

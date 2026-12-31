@@ -348,6 +348,7 @@ impl Display {
 /// The book is read, changed and written under one lock. It is not waited for
 /// without end: the window may hold it while it asks the worker, and the worker
 /// takes people by itself.
+#[allow(clippy::disallowed_methods, reason = "the other holder is a thread of this program, not a deadline")]
 fn held(display: &std::sync::Mutex<Option<Display>>) -> Result<std::sync::MutexGuard<'_, Option<Display>>> {
     for _ in 0..40 {
         match display.try_lock() {

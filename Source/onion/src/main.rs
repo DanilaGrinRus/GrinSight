@@ -667,6 +667,34 @@ async fn follow<R, F: std::future::Future<Output = ()>>(shared: &Shared, states:
     }
 }
 
+/// Both terms to the second: ten minutes before the address was reachable for
+/// the first time, three minutes once it has been.
+#[tokio::test(start_paused = true)]
+async fn a_silent_tor_is_given_up_on_time_and_not_before() {
+    use tor_hsservice::status::State as Service;
+    let shared = Arc::new(Shared::default());
+    let (tell, told) = futures::channel::mpsc::unbounded();
+    let (_ask, asked) = futures::channel::mpsc::unbounded::<()>();
+    let following = tokio::spawn({
+        let shared = shared.clone();
+        async move { follow(&shared, told, asked, |()| async {}).await }
+    });
+    let phase = || held(&shared.state).phase;
+    let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+    for (before, left) in [(Service::Bootstrapping, 599), (Service::Recovering, 179)] {
+        assert!(tell.unbounded_send(before).is_ok());
+        wait(left).await;
+        assert_eq!(phase(), Phase::Up, "given up too early");
+        wait(2).await;
+        assert_eq!(phase(), Phase::Failed);
+        assert!(tell.unbounded_send(Service::Running).is_ok());
+        wait(1).await;
+        assert_eq!(phase(), Phase::Listening);
+    }
+    drop(tell);
+    assert!(following.await.is_ok());
+}
+
 /// A Tor that goes away while the address listens is told as a failure, and
 /// not held for one that is only slow; one that comes back listens again.
 #[tokio::test(start_paused = true)]

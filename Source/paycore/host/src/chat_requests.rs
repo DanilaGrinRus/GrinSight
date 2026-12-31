@@ -7,6 +7,7 @@ mod presentation;
 mod personal;
 mod welcome;
 
+use fly_paycore_clock::LocalClock;
 use crate::{
     bad_params, fail,
     module_file::ModuleFile,
@@ -703,6 +704,7 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
+    clock: LocalClock,
     invitation_guard: Option<ModuleFile>,
     identity:Option<Key>,
     file: Option<ModuleFile>,
@@ -737,6 +739,7 @@ impl Service {
         )
         .ok();
         Self {
+            clock: places.clock.clone(),
             file,
             invitation_guard: crate::session::guard_path(places, &secrets.instance).ok()
                 .and_then(|dir| ModuleFile::new(dir.join("contact-invitations"), &secrets.root,
@@ -833,7 +836,7 @@ impl Service {
         }
         // One who accepted and could not be saved, as with a full address book, is
         // tried again after a while and not at every step.
-        if requested.is_none() && self.unsaved.is_some_and(|at| at.elapsed() < welcome::TRY_AGAIN)
+        if requested.is_none() && self.unsaved.is_some_and(|at| self.clock.since(at) < welcome::TRY_AGAIN)
             && !s.items.iter().any(|i| i.phase == Phase::Approving)
         {
             return Ok(None);
@@ -887,7 +890,7 @@ impl Service {
             i.packet = i.packet.receipt();
             changed = true;
         }
-        self.unsaved = unsaved.then(Instant::now);
+        self.unsaved = unsaved.then(|| self.clock.now());
         if changed {
             self.save(draft)?
         }
@@ -1014,7 +1017,7 @@ impl Service {
         let index = pending.as_ref().map(|(idx, _)| *idx);
         if let Some(i) = index.and_then(|n| s.items.get(n)) {
             if !self.attempt.as_ref().is_some_and(|(id, _)| id == &i.handle) {
-                self.attempt = Some((i.handle.clone(), Instant::now()));
+                self.attempt = Some((i.handle.clone(), self.clock.now()));
             }
         } else {
             self.attempt = None
@@ -1026,7 +1029,7 @@ impl Service {
         // something is being published the listener cannot be closed: next time.
         if self.asks_again() && bridge.invitation_step(false, None).is_ok() {
             self.left_at_relay = false;
-            self.asked_again = Some(Instant::now());
+            self.asked_again = Some(self.clock.now());
         }
         let Ok((accepted, incoming)) = bridge.invitation_step(listen, pending.map(|(_, p)| p))
         else {
@@ -1038,7 +1041,7 @@ impl Service {
             || self
                 .attempt
                 .as_ref()
-                .is_some_and(|(_, t)| t.elapsed() >= Duration::from_secs(90))
+                .is_some_and(|(_, t)| self.clock.since(*t) >= Duration::from_secs(90))
         {
             if let Some(n) = index {
                 self.cursor = n.saturating_add(1)
@@ -1087,22 +1090,23 @@ impl Service {
     /// the relay, and there is room again.
     fn asks_again(&self) -> bool {
         self.left_at_relay && self.put_off.len() < MAX_PUT_OFF
-            && self.asked_again.is_none_or(|at| at.elapsed() >= ASK_AGAIN_EVERY)
+            && self.asked_again.is_none_or(|at| self.clock.since(at) >= ASK_AGAIN_EVERY)
+    }
+
+    /// Once a second, and only after a while where the last step failed.
+    fn rests(&mut self) -> bool {
+        if self.last.is_some_and(|at| self.clock.since(at) < Duration::from_secs(1)) { return true; }
+        self.last = Some(self.clock.now());
+        if self.failed.is_some_and(|at| self.clock.since(at) < AFTER_FAILURE) { return true; }
+        self.failed = None;
+        false
     }
 
     pub fn poll(&mut self, bridge: &mut HostBridge, now: u64) {
-        if self
-            .last
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
-        {
-            return;
-        }
-        self.last = Some(Instant::now());
-        if self.failed.is_some_and(|at| at.elapsed() < AFTER_FAILURE) { return; }
-        self.failed = None;
+        if self.rests() { return; }
         if self.step(bridge, now).is_err() {
             // a full disk does not make the wallet connect every second
-            self.failed = Some(Instant::now());
+            self.failed = Some(self.clock.now());
             if self.active {
                 let _ = bridge.invitation_step(false, None);
                 self.active = false;

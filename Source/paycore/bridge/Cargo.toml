@@ -7,6 +7,7 @@ description = "Adapter between the payment core and everything outside it: JSON-
 
 [dependencies]
 fly-debug-log = { path = "../../debug-log" }
+fly-paycore-clock = { path = "../clock" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
 fly-paycore-mailbox = { path = "../mailbox" }
@@ -32,6 +33,7 @@ path = "src/bin/bridge-mailbox-stub.rs"
 required-features = ["stub"]
 
 [dev-dependencies]
+fly-paycore-clock = { path = "../clock", features = ["fake"] }
 fly-paycore-store = { path = "../store", features = ["sim"] }
 fly-paycore-keys = { path = "../keys" }
 grin_core = { path = "../../vendor/grin/core" }

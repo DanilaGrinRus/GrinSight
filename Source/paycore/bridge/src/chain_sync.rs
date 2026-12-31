@@ -13,8 +13,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // until this call has run to "nothing new", the wallet may be behind
         self.at_tip = false;
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
-        let began = Instant::now();
-        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(began.elapsed());
+        let clock = self.ports.local.clone();
+        let began = clock.now();
+        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(clock.since(began));
         let resuming = self.chain_sync_tail.take();
         let (mut applied, mut rolled_back, mut reanchored, mut unknown) = (0u32, 0u32, false, false);
         let mut left = MAX_CHAIN_STEPS;
@@ -31,9 +32,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             } else {
                 self.core.tip().map(|(height, hash)| Tip { height, hash })
             };
-            let asking = Instant::now();
+            let asking = clock.now();
             let answer = feed.next_in_slice(at, budget);
-            self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
+            self.asked.steps_took = self.asked.steps_took.saturating_add(clock.since(asking));
             if matches!(answer, Ok(None)) {
                 break true;
             }
@@ -125,13 +126,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // The chain layer fetches pieces as they are read: while pieces
                 // have been coming, the next one is on its way and is asked for
                 // without the pause; once none has come for a while, it is not.
-                let asking = Instant::now();
+                let asking = clock.now();
                 // A wallet that knew its outputs up to a block says so:
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
                 let since = since.filter(|_| !full).map(|(height, hash)| Tip { height, hash });
                 let answer = feed.old_outputs_in_slice(next, since, budget);
-                self.asked.pieces_took = self.asked.pieces_took.saturating_add(asking.elapsed());
+                self.asked.pieces_took = self.asked.pieces_took.saturating_add(clock.since(asking));
                 let old = match answer {
                     Ok(Some(old)) => old,
                     Ok(None) => {
@@ -140,7 +141,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                     Err(_) => {
                         self.asked.not_ready = self.asked.not_ready.saturating_add(1);
-                        more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
+                        more_old = self.old_read_at.is_some_and(|at| clock.since(at) < self.old_coming_for);
                         break;
                     }
                 };
@@ -175,7 +176,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
                 self.core.old_apply(&piece)?;
                 read = read.saturating_add(1);
-                self.old_read_at = Some(Instant::now());
+                self.old_read_at = Some(clock.now());
                 full = false;
                 if !at_tip {
                     break;

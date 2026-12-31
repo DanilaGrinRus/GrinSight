@@ -516,6 +516,8 @@ pub(crate) fn bridge_start_seconds(text: &str, ordinary: u32) -> u32 {
     }
 }
 
+/// The calendar time of this device, for what is written down or shown.
+#[allow(clippy::disallowed_methods, reason = "the one place of the host that asks for the calendar")]
 pub(crate) fn timestamp() -> Option<u64> {
     SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|elapsed| elapsed.as_secs()).filter(|now| *now > 0)
 }
@@ -692,7 +694,7 @@ mod tests {
         let check = Checked { at: 10, network: "test".into(), endpoints: [1; 32] };
         let active = Route::tor(Way::Obfs4, bridges, 1, Some(check.clone()))
             .ok_or_else(|| io::Error::other("obfs4 route"))?;
-        let gate = crate::chain::TorSet::managed(active.clone());
+        let gate = crate::chain::TorSet::managed(active.clone(), fly_paycore_clock::LocalClock::system());
         let turn = crate::chain::bridges_turn(&gate);
         let refreshed = Route { revision: 2, checked: Some(Checked { at: 20, ..check.clone() }), ..active.clone() };
         gate.replace_route(refreshed.clone());

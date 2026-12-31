@@ -1,6 +1,7 @@
 //! Nonblocking Nostr helper lifecycle. The core gets a mailbox immediately.
 //! Until the helper is ready, delivery stays busy and stored replies are
 //! unknown. Restart only after the previous process has released its files.
+use fly_paycore_clock::LocalClock;
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
 use crate::chain::update;
@@ -46,6 +47,8 @@ pub struct Launcher {
     pub retry: Duration,
     /// Current Nostr route, or the legacy Tor switch if no route is configured.
     pub off: crate::chain::TorSwitch,
+    /// The clocks the pauses go by.
+    pub clock: LocalClock,
 }
 
 impl Launcher {
@@ -112,6 +115,7 @@ pub const TOR_OFF: &str = "Tor is switched off";
 
 /// The `Mailbox` the host gives the bridge.
 pub struct HostMailbox {
+    clock: LocalClock,
     launcher: Launcher,
     config: Config,
     contacts_pending: bool,
@@ -148,10 +152,11 @@ impl HostMailbox {
         };
         update(&report, |r| *r = Report::default());
         let mut mailbox = HostMailbox {
+            clock: launcher.clock.clone(),
             launcher: launcher.clone(),
             config,
             contacts_pending: false,
-            stage: Stage::Down(Instant::now()),
+            stage: Stage::Down(launcher.clock.now()),
             report,
             turn: 0,
             failures: 0,
@@ -227,7 +232,7 @@ impl HostMailbox {
 
     /// The helper did not start, or stopped by itself.
     fn fail(&mut self, why: String) {
-        if self.ready_since.is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+        if self.ready_since.is_some_and(|since| self.clock.since(since) >= crate::chain::STEADY) {
             self.failures = 0;
         }
         self.failures = self.failures.saturating_add(1);
@@ -238,7 +243,7 @@ impl HostMailbox {
 
     fn down(&mut self, why: String) {
         self.ready_since = None;
-        self.stage = Stage::Down(Instant::now());
+        self.stage = Stage::Down(self.clock.now());
         update(&self.report, |r| {
             r.phase = Phase::Down;
             r.error = Some(why.chars().take(200).collect());
@@ -257,7 +262,7 @@ impl HostMailbox {
             (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
                 && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
                 // Drop the old helper before opening its files on the new route.
-                self.stage = Stage::Down(Instant::now());
+                self.stage = Stage::Down(self.clock.now());
                 // A new route is a new start: earlier failures do not count against it.
                 self.failures = 0;
                 self.ready_since = None;
@@ -273,7 +278,7 @@ impl HostMailbox {
                 Some(Ok(mut mailbox)) => {
                     mailbox.split_publications();
                     self.stage = Stage::Ready(mailbox);
-                    self.ready_since = Some(Instant::now());
+                    self.ready_since = Some(self.clock.now());
                     if !self.contacts_pending {
                         update(&self.report, |r| r.phase = Phase::Ready);
                     }
@@ -287,7 +292,7 @@ impl HostMailbox {
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= crate::chain::pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
+                if self.clock.since(*since) >= crate::chain::pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -508,6 +513,41 @@ mod tests {
     use crate::checked::{Checked, TestResult};
     use zeroize::Zeroizing;
 
+    /// The program that carries messages, started again by the same rule.
+    #[test]
+    fn a_fallen_transport_is_replaced_after_its_pause_and_not_before() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let launcher = Launcher {
+            clock: hands.clock(),
+            program: std::env::temp_dir().join("no-such-transport-program"),
+            direct_chat: false,
+            payments_without_tor: false,
+            socks_proxy: String::new(),
+            invalid_preferences: false,
+            relay: "wss://relay.example".into(),
+            chat_relay: String::new(),
+            data_dir: String::new(),
+            retry: Duration::from_secs(30),
+            off: crate::chain::TorSwitch::default(),
+        };
+        let spec = TransportSpec {
+            identity_secret: Zeroizing::new([1; 32]),
+            identity_public: [2; 32],
+            store_key: Zeroizing::new([3; 32]),
+            contacts: vec![[4; 32]],
+        };
+        let mut mailbox = HostMailbox::start(&launcher, &spec, SharedReport::default());
+        for (failures, pause) in (1..).zip([30, 60, 120, 120]) {
+            hands.advance(Duration::from_secs(pause - 1));
+            assert!(mailbox.live().is_none());
+            assert_eq!(mailbox.failures, failures, "before the {pause} seconds were over");
+            hands.advance(Duration::from_secs(1));
+            assert!(mailbox.live().is_none());
+            assert_eq!(mailbox.failures, failures + 1, "after {pause} seconds");
+        }
+        Ok(())
+    }
+
     /// With no transport to ask, every answer is the cautious one. Above
     /// all "there is no stored reply" is never said: the core would build
     /// a second reply to a payment it may have answered already.
@@ -515,6 +555,7 @@ mod tests {
     fn a_transport_that_is_not_there_is_never_spoken_for() -> TestResult {
         let report = SharedReport::default();
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             direct_chat: false,
             payments_without_tor: false,
@@ -573,8 +614,9 @@ mod tests {
         const BRIDGE: &str = "obfs4 192.0.2.1:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefgh iat-mode=0";
         use crate::connection::Route;
         let report = SharedReport::default();
-        let off = crate::chain::TorSet::managed(Route::pending(0));
+        let off = crate::chain::TorSet::managed(Route::pending(0), fly_paycore_clock::LocalClock::system());
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             direct_chat: false,
             payments_without_tor: false,
@@ -660,9 +702,10 @@ mod tests {
         let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
             nostr: true, onion: true, board: true, exchange: true };
         let tor = crate::connection::Route::tor(Way::Tor, String::new(), 1, None).checked()?;
-        let off = crate::chain::TorSet::managed(tor.clone());
+        let off = crate::chain::TorSet::managed(tor.clone(), fly_paycore_clock::LocalClock::system());
         let report = SharedReport::default();
         let launcher = Launcher {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-transport-program"),
             relay: "wss://relay.example".to_string(),
             chat_relay: "wss://relay.example".to_string(),

@@ -1,6 +1,7 @@
 //! Opt-in GlauxMail transport over I2P streams, direct TCP, or punched UDP.
 //! The wallet journals the outgoing sealed envelope. A receiver acknowledges only
 //! after storing the authenticated ciphertext; processing and confirmation are separate.
+#![allow(clippy::disallowed_methods, reason = "sockets of its own: their deadlines are those of the real network")]
 mod admission;
 mod crypto;
 mod i2p;

@@ -9,6 +9,7 @@
 #[cfg(test)]
 use crate::checked::{Checked, TestResult};
 
+use fly_paycore_clock::LocalClock;
 use fly_paycore_bridge::onion_pipe::{Config, Event, Onion, Phase, PipeOnion, Starting, State};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -29,6 +30,8 @@ pub struct OnionProgram {
     pub retry: Duration,
     /// The owner's Tor switch: while it is set there is no process.
     pub off: crate::chain::TorSwitch,
+    /// The clocks the pauses go by.
+    pub clock: LocalClock,
 }
 
 /// Said while the owner has Tor switched off.
@@ -79,6 +82,7 @@ impl RequestIds {
 
 /// The `Onion` the host gives the bridge.
 pub struct HostOnion {
+    clock: LocalClock,
     given: OnionProgram,
     secret: Zeroizing<[u8; 32]>,
     public: [u8; 32],
@@ -106,11 +110,13 @@ impl Drop for HostOnion {
 impl HostOnion {
     /// Start the process without waiting for it.
     pub fn start(given: &OnionProgram, secret: &Zeroizing<[u8; 32]>, public: &[u8; 32]) -> HostOnion {
+        let clock = given.clock.clone();
         let mut onion = HostOnion {
+            stage: Stage::Down(clock.now(), String::new()),
+            clock,
             given: given.clone(),
             secret: secret.clone(),
             public: *public,
-            stage: Stage::Down(Instant::now(), String::new()),
             failed_since: None,
             last_check: None,
             tries: 0,
@@ -120,7 +126,7 @@ impl HostOnion {
         };
         onion.given.off.set_tor_up(false);
         if !onion.given.off.onion_allowed() {
-            onion.stage = Stage::Down(Instant::now(), TOR_OFF.to_string());
+            onion.down(TOR_OFF);
         } else {
             onion.launch();
         }
@@ -155,7 +161,7 @@ impl HostOnion {
         // On translated Android ABIs even an installed helper can miss the
         // bounded exec handshake. Only the first spawn gets a short retry.
         // Nothing has been posted and the failed child is already gone.
-        let now = Instant::now();
+        let now = self.clock.now();
         if android && self.tries == 1 && self.given.program.is_file() {
             Stage::RetryLaunch(now)
         } else {
@@ -164,7 +170,7 @@ impl HostOnion {
     }
 
     fn down(&mut self, why: &str) {
-        self.down_since(Instant::now(), why);
+        self.down_since(self.clock.now(), why);
     }
 
     /// The process did not become ready, stopped, or its Tor stayed failed.
@@ -221,7 +227,7 @@ impl HostOnion {
         // K201: the bridges were changed - a new process, on the new lines, at once
         if crate::chain::bridges_turn(&self.given.off) != self.turn {
             // the old one first, to its end: two at once would contend for the same files
-            self.stage = Stage::Down(Instant::now(), String::new());
+            self.stage = Stage::Down(self.clock.now(), String::new());
             // New bridges are a new start: earlier failures do not count against them.
             self.failures = 0;
             self.launch();
@@ -230,20 +236,20 @@ impl HostOnion {
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(onion)) => self.stage = Stage::Ready(onion),
-                Some(Err(why)) => self.fail_since(Instant::now(), &why),
+                Some(Err(why)) => self.fail_since(self.clock.now(), &why),
             },
             Stage::Ready(onion) => {
                 if !onion.alive() {
-                    self.fail_since(Instant::now(), "the Tor process stopped");
+                    self.fail_since(self.clock.now(), "the Tor process stopped");
                 }
             }
             Stage::RetryLaunch(since) => {
-                if since.elapsed() >= Duration::from_secs(1) {
+                if self.clock.since(*since) >= Duration::from_secs(1) {
                     self.launch();
                 }
             }
             Stage::Down(since, _) => {
-                if since.elapsed() >= crate::chain::pause(self.given.retry, self.failures, LONGEST_PAUSE) {
+                if self.clock.since(*since) >= crate::chain::pause(self.given.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -280,7 +286,7 @@ impl Onion for HostOnion {
         // profile_round calls next even while the window sleeps. Readiness
         // must reach the mailbox without a paycore.onion.status request.
         self.live()?;
-        if self.check_due(Instant::now()) {
+        if self.check_due(self.clock.now()) {
             let _ = self.state();
         }
         match self.live()?.next()? {
@@ -302,7 +308,7 @@ impl Onion for HostOnion {
             };
         };
         let state = onion.state();
-        self.observe(&state, Instant::now());
+        self.observe(&state, self.clock.now());
         state
     }
 }
@@ -323,10 +329,11 @@ mod tests {
 
     fn observer() -> TestResult<HostOnion> {
         let given = OnionProgram {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: PathBuf::new(),
             data_dir: String::new(),
             retry: Duration::from_secs(30),
-            off: crate::chain::TorSet::managed(direct()?),
+            off: crate::chain::TorSet::managed(direct()?, fly_paycore_clock::LocalClock::system()),
         };
         let mut onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
         given.off.replace_route(tor("")?);
@@ -437,6 +444,7 @@ mod tests {
     #[test]
     fn a_tor_process_that_is_not_there_is_never_spoken_for() {
         let given = OnionProgram {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-tor-program"),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
@@ -452,13 +460,46 @@ mod tests {
         assert_eq!(state.problem, "the Tor process could not be started");
     }
 
+    /// A Tor program that fell is started again after its pause, not a second
+    /// sooner, whatever becomes of the clock of the device; a night of sleep
+    /// is one attempt, not many.
+    #[test]
+    fn a_fallen_tor_program_is_replaced_after_its_pause_and_not_before() -> TestResult {
+        let hands = fly_paycore_clock::FakeClock::new();
+        let given = OnionProgram {
+            clock: hands.clock(),
+            program: std::env::temp_dir().join("no-such-tor-program"),
+            data_dir: String::new(),
+            retry: Duration::from_secs(30),
+            off: crate::chain::TorSwitch::default(),
+        };
+        let mut onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
+        let mut tries = 1;
+        for pause in [30, 60, 120, 120] {
+            assert_eq!(onion.tries, tries);
+            hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+            hands.advance(Duration::from_secs(pause - 1));
+            assert!(onion.next().is_none());
+            assert_eq!(onion.tries, tries, "before the {pause} seconds were over");
+            hands.advance(Duration::from_secs(1));
+            assert!(onion.next().is_none());
+            tries += 1;
+            assert_eq!(onion.tries, tries, "after {pause} seconds");
+        }
+        hands.advance(Duration::from_secs(3600));
+        for _ in 0..3 { assert!(onion.next().is_none()); }
+        assert_eq!(onion.tries, tries + 1);
+        Ok(())
+    }
+
     /// Working without Tor there is no process and none is tried; with a Tor
     /// route chosen, one is started at once, without the pause between
     /// tries; without Tor again, it is let go at once.
     #[test]
     fn the_tor_process_follows_the_connection() -> TestResult {
-        let off = crate::chain::TorSet::managed(direct()?);
+        let off = crate::chain::TorSet::managed(direct()?, fly_paycore_clock::LocalClock::system());
         let given = OnionProgram {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-tor-program"),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
@@ -504,8 +545,9 @@ mod tests {
         let all = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
             nostr: true, onion: true, board: true, exchange: true };
         let tor = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
-        let off = crate::chain::TorSet::managed(tor.clone());
+        let off = crate::chain::TorSet::managed(tor.clone(), fly_paycore_clock::LocalClock::system());
         let given = OnionProgram {
+            clock: fly_paycore_clock::LocalClock::system(),
             program: std::env::temp_dir().join("no-such-tor-program"),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),

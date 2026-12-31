@@ -206,6 +206,7 @@ impl DirectApi {
         let name = rustls::pki_types::ServerName::try_from(DIRECT_HOST)
             .map_err(|_| Failure::Unavailable)?;
         tokio::time::timeout(CONNECTION_BUDGET, async {
+            #[allow(clippy::disallowed_methods, reason = "the direct way the owner chose, to the exchange alone")]
             let plain = tokio::net::TcpStream::connect((DIRECT_HOST, 443))
                 .await
                 .map_err(|_| Failure::Unavailable)?;

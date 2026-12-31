@@ -1,0 +1,6 @@
+# ADR-092: the payment core opens no connection. Checked by the release's clippy run.
+disallowed-methods = [
+    { path = "std::net::TcpStream::connect", reason = "only the listed files open connections" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "only the listed files open connections" },
+    { path = "std::net::UdpSocket::bind", reason = "only the listed files open connections" },
+]

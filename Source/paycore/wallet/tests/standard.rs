@@ -439,11 +439,25 @@ fn a_spent_coin_that_comes_back_is_told_and_spent_first() -> TestResult {
     assert!(spent.inputs.contains(&coin));
     a.chain_advance(&spent).checked()?;
     assert!(!a.coin_returned());
-    let copy = a.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
+    let mut copy = a.transfer_snapshot(|_| None, std::iter::empty()).checked()?;
     a.chain_rollback(before).checked()?;
     assert!(!a.coin_returned());
     // A wallet made from a copy knows it as well.
     assert!(copy.spent_before.iter().any(|c| c.commit == grin_util::ToHex::to_hex(&coin.0.to_vec())));
+    // It holds so many of them and not one more.
+    let kept = copy.spent_before.len();
+    let mut number = 0u32;
+    while copy.spent_before.len() < fly_paycore_wallet::transfer::MAX_SPENT_COINS {
+        number += 1;
+        copy.spent_before.push(fly_paycore_wallet::transfer::SpentCoin {
+            commit: format!("{number:066x}"), key: "00".repeat(17), amount: 1, pos: 1, returned: false,
+        });
+    }
+    assert_eq!((copy.spent_before.len(), copy.validate()), (16_384, Ok(())));
+    let more = copy.spent_before.last().cloned().map(|last| fly_paycore_wallet::transfer::SpentCoin { commit: "ff".repeat(33), ..last });
+    copy.spent_before.extend(more);
+    assert!(copy.validate().is_err());
+    copy.spent_before.truncate(kept);
     let sc = Sim::new();
     let mut c = create(&sc, 1)?;
     c.transfer_restore(&copy).checked()?;

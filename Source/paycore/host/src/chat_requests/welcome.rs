@@ -234,7 +234,7 @@ impl Service {
         if self.failed.is_some() || self.saved.is_none() || self.note_mismatches(bridge, now).is_err() {
             return;
         }
-        if self.unwelcome.is_some_and(|at| at.elapsed() < TRY_AGAIN) { return; }
+        if self.unwelcome.is_some_and(|at| self.clock.since(at) < TRY_AGAIN) { return; }
         let Some(state) = &self.saved else { return };
         // A contact the owner has removed is not proved when it comes back.
         // Neither is one on hold whose code was revoked with the question about it.
@@ -257,7 +257,7 @@ impl Service {
             // One who cannot be taken does not keep the others waiting.
             if let Err(error) = self.take(bridge, access, item, now) {
                 if friend && error.reason == NOT_ONLY_THE_ADDRESS && self.leave_to_the_owner(&handle).is_ok() { continue; }
-                self.unwelcome = Some(Instant::now());
+                self.unwelcome = Some(self.clock.now());
             }
         }
         let _ = self.apply(bridge);
@@ -277,12 +277,12 @@ impl Service {
         let Some(state) = &self.saved else { return };
         if (!state.address_due && state.address_for.is_empty()) || self.failed.is_some()
             || bridge.core().may_receive().is_err() || !access.open()
-            || self.address_tried.is_some_and(|(at, told)| at.elapsed() < if told { TRY_AGAIN } else { TRY_SOON })
+            || self.address_tried.is_some_and(|(at, told)| self.clock.since(at) < if told { TRY_AGAIN } else { TRY_SOON })
         {
             return;
         }
         let told = self.tell(bridge, access, now).is_ok();
-        self.address_tried = Some((Instant::now(), told));
+        self.address_tried = Some((self.clock.now(), told));
     }
 
     fn tell(&mut self, bridge: &mut HostBridge, access: &Access, now: u64) -> Result<(), HostFail> {

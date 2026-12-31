@@ -16,6 +16,7 @@ use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, GlauxControl, Incoming, JsonCodec, Kept, Mailbox, PaymentBasis, Ports, Published,
 };
 use fly_paycore_bridge::{Bridge, ONION_MAX_ASKS, ONION_MIN_AMOUNT};
+use fly_paycore_clock::{FakeClock, LocalClock};
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
@@ -154,6 +155,8 @@ struct Wallet {
     sim: Sim,
     address: [u8; 32],
     sel: Selected,
+    /// The clocks of this device stand until a test moves them.
+    hands: FakeClock,
 }
 impl Wallet {
     fn new(seed: u8, tor: &Rc<RefCell<Tor>>) -> TestResult<Wallet> {
@@ -162,9 +165,11 @@ impl Wallet {
         let identity = Identity { network: 2, genesis: [7; 32], instance: [seed; 16] };
         let core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), identity, kc(seed)?, 0, 3).checked()?;
         let sel = Rc::new(Cell::new(None));
+        let hands = FakeClock::new();
         let ports = Ports {
             broadcaster: Box::new(Net),
             clock: Box::new(Time),
+            local: hands.clock(),
             chain: Box::new(View(sel.clone())),
             codec: Box::new(JsonCodec),
             mailbox: None,
@@ -173,7 +178,7 @@ impl Wallet {
         let address = b.core().receive_address().checked()?;
         tor.borrow_mut().events.insert(address, VecDeque::new());
         b.set_onion(Box::new(Wire { me: address, tor: tor.clone() }));
-        Ok(Wallet { b, sim, address, sel })
+        Ok(Wallet { b, sim, address, sel, hands })
     }
     fn apply(&mut self, a: &Advance) -> TestResult {
         self.b.core_mut().chain_advance(a).checked()?;
@@ -411,6 +416,7 @@ fn without_tor_the_methods_say_so() -> TestResult {
     let ports = Ports {
         broadcaster: Box::new(Net),
         clock: Box::new(Time),
+        local: LocalClock::system(),
         chain: Box::new(View(Rc::new(Cell::new(None)))),
         codec: Box::new(JsonCodec),
         mailbox: None,
@@ -881,6 +887,33 @@ fn a_late_tor_failure_cannot_take_the_place_of_a_retry() -> TestResult {
         assert_eq!(a.signatures(), 0);
         assert_eq!(a.b.core().balance().reserved, reserved);
     }
+    Ok(())
+}
+
+/// Both waits of a payment through Tor by the product's own terms: the
+/// owner is waited for forty seconds, the outcome of a post three minutes.
+#[test]
+fn the_waits_of_a_payment_through_tor_end_to_the_second() -> TestResult {
+    let World { mut a, mut b, .. } = world()?;
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    b.hands.advance(Duration::from_secs(39));
+    // whoever sets the clock of the device neither ends the wait nor prolongs it
+    b.hands.set_wall(std::time::SystemTime::UNIX_EPOCH);
+    assert!(b.pump()?.is_empty(), "given up too early");
+    assert_eq!(b.status()?["asks"][0]["left_secs"], 1);
+    a.hands.advance(Duration::from_secs(179));
+    assert!(a.pump()?.is_empty(), "the outcome was given up too early");
+    assert_eq!(a.status()?["sends"][0]["state"], "posted");
+    a.hands.advance(Duration::from_secs(1));
+    assert_eq!(a.pump()?, vec!["tor_failed"]);
+    let sends = a.status()?;
+    assert!(sends["sends"][0]["reason"].as_str().checked()?.starts_with("Tor gave no outcome"));
+    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
+    b.hands.advance(Duration::from_secs(1));
+    assert_eq!(b.pump()?, vec!["ask_expired"]);
+    assert_eq!(b.signatures(), 0);
     Ok(())
 }
 
