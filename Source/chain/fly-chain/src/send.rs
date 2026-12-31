@@ -28,6 +28,7 @@ use fly_chain_tips::{Asker, Source};
 use grin_core::core::Transaction;
 use grin_p2p::handshake::Handshake;
 use grin_p2p::types::NetAdapter;
+use fly_chain_tor::Circuit;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -243,7 +244,7 @@ impl Dial {
                 }
                 stop.check()?;
                 let result = tor.as_ref().ok_or(TOR_DOWN)?
-                    .stream_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped()));
+                    .stream_cancellable(host, port, REACH_WITHIN, Circuit::Own, Some(&|| stop.stopped()));
                 // Keep the chosen bridges. Only this client is retired, and
                 // the next eligible retry still has to go through Tor.
                 record_stream(tor, failures, failed_at, result.as_ref().err().copied());
@@ -464,6 +465,8 @@ fn api_outcome(answer: Result<Vec<u8>, String>, held: bool) -> Result<(), Failed
     pushed(&answer.map_err(Failed::tor)?).map_err(Failed::node)
 }
 
+// Every try goes over a circuit of its own (F8): one exit that saw two
+// payments of this wallet could tell that they belong together.
 fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Way, Failed> {
     setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
     let mut why = Failed::tor(NOBODY);
@@ -496,7 +499,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
             let opened = Mutex::new(at);
             let request = asker.clone().with_connector(move |source, within| {
                 let (socket, peer) = if let Some(route) = &route {
-                    route.source(source, within, Some(&|| cancel.stopped()))?
+                    route.source(source, within, Circuit::Own, Some(&|| cancel.stopped()))?
                 } else {
                     opened.lock().ok().and_then(|mut held| held.take())
                         .ok_or_else(|| io::Error::other("the way through Tor is used up"))?
@@ -525,7 +528,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
         // the owner's switch, as above
         setup.dial.check_enabled(&setup.off).map_err(Failed::tor)?;
         let conn = match &setup.dial {
-            Dial::Routed(route) => route.connect_cancellable(&to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
+            Dial::Routed(route) => route.connect_over(&to, REACH_WITHIN, Circuit::Own, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
             _ => setup.dial.open(&to.ip().to_string(), to.port(), stop)
                 .and_then(|(stream, _)| {
                     stop.check()?;
@@ -879,7 +882,7 @@ mod bridge_tests {
         let api = Source::own(&format!("https://localhost:{}", local.port()))
             .ok_or_else(|| io::Error::other("invalid fixture API"))?;
         let wait = Duration::from_secs(1);
-        assert_eq!(route.source(&api, wait, None)?.1, local);
+        assert_eq!(route.source(&api, wait, Circuit::Own, None)?.1, local);
         assert_eq!(route.connect(&local, wait)?.peer_addr()?, local);
         assert!(route.lookup("fixture.invalid", Some(local.port())).is_empty());
         let outside = SocketAddr::from(([192, 0, 2, 1], local.port()));
