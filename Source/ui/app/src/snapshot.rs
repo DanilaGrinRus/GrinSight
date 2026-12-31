@@ -2432,6 +2432,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();

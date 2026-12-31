@@ -218,6 +218,10 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_private_reference" => {
             "board_private_reference"
         }
+        CallError::Rpc { name, .. } if name == "words_first" => "board_words",
+        CallError::Rpc { name, .. } if name == "board_no_key" => "board_no_key",
+        CallError::Rpc { name, .. } if name == "board_glaux_settings" || name == "board_glaux_consent" => "board_glaux",
+        CallError::Rpc { name, .. } if name == "board_direct_relays" => "board_direct_relays",
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",

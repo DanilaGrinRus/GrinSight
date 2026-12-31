@@ -7069,8 +7069,8 @@ msgstr "Und was ist grin1…?"
 msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
 msgstr "Keine Adresse in der Chain, sondern ein Schlüssel, um dich über Tor zu erreichen: Eine andere Wallet findet deine damit. Die Chain sieht ihn nie."
 
-msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
-msgstr "Die 24 Wörter sind das Geld. Wer die Wörter kennt, besitzt die Münzen; sind die Wörter verloren, sind es die Münzen auch."
+msgid "The words of the wallet are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "Die Wörter des Wallets sind das Geld. Wer die Wörter kennt, besitzt die Münzen; sind die Wörter verloren, sind es die Münzen auch."
 
 msgid "What makes Grin private"
 msgstr "Was Grin privat macht"
@@ -12944,8 +12944,8 @@ msgid "This folder does not suit: choose one on this computer, outside the walle
 msgstr "Dieser Ordner passt nicht: Wählen Sie einen auf diesem Computer, außerhalb der Wallet-Ordner."
 
 #. runtime
-msgid "Write down the 24 words first: they open the copy."
-msgstr "Schreiben Sie zuerst die 24 Wörter auf: Sie öffnen die Kopie."
+msgid "Write down the words first: they open the copy."
+msgstr "Schreiben Sie zuerst die Wörter auf: Sie öffnen die Kopie."
 
 #. runtime
 msgid "The copy did not open: it is of another wallet, or the file was changed."
@@ -13302,3 +13302,12 @@ msgstr "Ich habe nachgesehen, nicht mehr verfolgen"
 
 msgid "This is less than the exchange lets out."
 msgstr "Das ist weniger, als die Börse auszahlt."
+
+msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
+msgstr "Schreiben Sie zuerst Ihre Wiederherstellungswörter auf. Die Karte enthält Ihre Adresse, und bis dahin nimmt das Wallet kein Geld an."
+
+msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
+msgstr "Ihr Nachrichtenschlüssel ist noch nicht erstellt, und die Karte enthält ihn. Schalten Sie zuerst Nachrichten im Netzwerkzentrum ein."
+
+msgid "GlauxMail is not set up. Check it in the Network center."
+msgstr "GlauxMail ist nicht eingerichtet. Prüfen Sie es im Netzwerkzentrum."

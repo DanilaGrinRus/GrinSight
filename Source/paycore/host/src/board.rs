@@ -541,7 +541,7 @@ pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {
     Some(bytes)
 }
 
-fn module_error(name: &'static str) -> HostFail { fail(-32055, name, "") }
+pub(super) fn module_error(name: &'static str) -> HostFail { fail(-32055, name, "") }
 
 fn text<'a>(p: &'a Value, name: &str) -> Result<&'a str, HostFail> {
     p.get(name).and_then(Value::as_str).ok_or_else(|| bad_params(name))

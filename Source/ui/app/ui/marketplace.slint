@@ -721,6 +721,8 @@ export global Marketplace {
     }
 
     public function close-thread() {
+        // it was about this conversation: on the board it would say nothing
+        root.board-error = "";
         root.thread-listing = "";
         root.thread-id = "";
         root.thread-draft = "";
@@ -788,6 +790,9 @@ export global Marketplace {
         if code == "busy" { return @tr("An action is already in progress."); }
         if code == "board_direct_relays" { return @tr("No relays are configured for direct classifieds."); }
         if code == "board_private_reference" { return @tr("Remove your wallet address and messaging key. Share contact details with a private contact card."); }
+        if code == "board_words" { return @tr("Write your recovery words down first. The card carries your address, and until then the wallet takes no money."); }
+        if code == "board_no_key" { return @tr("Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."); }
+        if code == "board_glaux" { return @tr("GlauxMail is not set up. Check it in the Network center."); }
         if code == "board_reply_length" { return @tr("Reply is too long. Shorten the text."); }
         if code == "board_listings_full" { return @tr("The active listings limit has been reached."); }
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
@@ -1591,7 +1596,7 @@ export component BoardPanel inherits Card {
     private property <[Listing]> results: Marketplace.board-results;
     // the feed and the people are one tab to the wallet and two to the owner
     private property <int> active-tab: Marketplace.tab * 2 + (Marketplace.people ? 1 : 0);
-    changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; root.drawer = 0; }
+    changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; root.drawer = 0; Marketplace.board-error = ""; }
     // 0 the listings, 1 the filters, 2 the settings of the board
     private property <int> drawer;
     private property <bool> feeding: Marketplace.tab == 1;
@@ -1615,6 +1620,10 @@ export component BoardPanel inherits Card {
     VerticalLayout {
         spacing: 10px;
         padding: root.scrolls ? 0px : 12px;
+        if Marketplace.board-enabled && root.covered: HorizontalLayout {
+            alignment: start;
+            drawer-back := Btn { text: @tr("Back"); size: S; leading-icon: "M 15 6 L 9 12 L 15 18"; clicked => { root.drawer = 0; } }
+        }
         if Marketplace.board-enabled && !root.covered: HorizontalLayout {
             spacing: 6px;
             BoardTabs { horizontal-stretch: 1; max-width: root.stacked ? 10000px : 460px; }
@@ -2414,7 +2423,8 @@ export component BoardThread inherits Sheet {
         }
         Btn {
             text: @tr("Share my contact");
-            size: S; kind: BtnKind.text; link-arrow: false;
+            size: S; kind: root.sharing ? BtnKind.tonal : BtnKind.outline;
+            leading-icon: Icons.person;
             clicked => { root.sharing = !root.sharing; }
         }
     }
@@ -2424,7 +2434,6 @@ export component BoardThread inherits Sheet {
         Btn {
             text: @tr("Send my card");
             size: S;
-            leading-icon: Icons.person;
             enabled: !Marketplace.board-busy && Settings.card-name != "";
             clicked => { Marketplace.send-private("contact_card", Settings.card-name); }
         }

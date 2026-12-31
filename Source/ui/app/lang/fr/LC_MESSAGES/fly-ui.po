@@ -7069,8 +7069,8 @@ msgstr "Et grin1…, c’est quoi ?"
 msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
 msgstr "Pas une adresse dans la chaîne mais une clé pour te joindre via Tor : un autre portefeuille trouve le tien grâce à elle. La chaîne ne la voit jamais."
 
-msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
-msgstr "Les 24 mots sont l’argent. Qui connaît les mots possède les pièces ; perds les mots et les pièces sont perdues."
+msgid "The words of the wallet are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "Les mots du portefeuille sont l’argent. Qui connaît les mots possède les pièces ; perds les mots et les pièces sont perdues."
 
 msgid "What makes Grin private"
 msgstr "Ce qui rend Grin confidentiel"
@@ -12944,8 +12944,8 @@ msgid "This folder does not suit: choose one on this computer, outside the walle
 msgstr "Ce dossier ne convient pas : choisissez-en un sur cet ordinateur, hors des dossiers du portefeuille."
 
 #. runtime
-msgid "Write down the 24 words first: they open the copy."
-msgstr "Notez d’abord les 24 mots : ils ouvrent la copie."
+msgid "Write down the words first: they open the copy."
+msgstr "Notez d’abord les mots : ils ouvrent la copie."
 
 #. runtime
 msgid "The copy did not open: it is of another wallet, or the file was changed."
@@ -13302,3 +13302,12 @@ msgstr "J'ai vérifié, ne plus suivre"
 
 msgid "This is less than the exchange lets out."
 msgstr "C'est moins que ce que la plateforme laisse retirer."
+
+msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
+msgstr "Notez d’abord vos mots de récupération. La carte contient votre adresse, et d’ici là le portefeuille n’accepte pas d’argent."
+
+msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
+msgstr "Votre clé de messagerie n’est pas encore créée, et la carte la contient. Activez d’abord les messages dans le centre réseau."
+
+msgid "GlauxMail is not set up. Check it in the Network center."
+msgstr "GlauxMail n’est pas configuré. Vérifiez-le dans le centre réseau."

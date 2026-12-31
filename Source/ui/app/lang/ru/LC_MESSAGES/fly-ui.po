@@ -3272,8 +3272,8 @@ msgstr "А что такое grin1…?"
 msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
 msgstr "Не адрес в блокчейне, а ключ, чтобы связаться с вами через Tor: по нему другой кошелёк находит ваш. В цепочке его нет."
 
-msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
-msgstr "24 слова — это и есть деньги. Кто знает слова, тот владеет монетами; потерял слова — потерял монеты."
+msgid "The words of the wallet are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "Слова кошелька — это и есть деньги. Кто знает слова, тот владеет монетами; потерял слова — потерял монеты."
 
 msgid "What makes Grin private"
 msgstr "Что делает Grin приватным"
@@ -6973,3 +6973,12 @@ msgstr "Я проверил, больше не следить"
 
 msgid "This is less than the exchange lets out."
 msgstr "Это меньше, чем биржа разрешает вывести."
+
+msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
+msgstr "Сначала запишите слова кошелька. В визитке ваш адрес, а до этого кошелёк не принимает деньги."
+
+msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
+msgstr "Ключ сообщений ещё не создан, а он входит в визитку. Сначала включите сообщения в Центре связи."
+
+msgid "GlauxMail is not set up. Check it in the Network center."
+msgstr "GlauxMail не настроен. Проверьте его в Центре связи."

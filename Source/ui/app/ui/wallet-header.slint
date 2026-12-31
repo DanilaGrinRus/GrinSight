@@ -62,18 +62,8 @@ component VersionTag inherits Muted {
     accessible-label: root.text;
 }
 
-component CompactAction inherits Btn {
-    in property <string> sign;
-    min-width: 44px;
-    max-width: 44px;
-    Icon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        sign: root.sign;
-        tint: root.foreground;
-        size: 19px;
-    }
-}
+// The signs at the right of the header are one kind of button, of one size.
+component CompactAction inherits IconBtn { }
 
 export component WalletActions inherits HorizontalLayout {
     in property <string> version;
@@ -106,7 +96,7 @@ export component WalletActions inherits HorizontalLayout {
     }
     if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
     if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
-    if root.show-problems && !Device.phone: problems-button := Btn {
+    if root.show-problems && !Device.phone && !(root.compact && root.active-problems == 0): problems-button := Btn {
         private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
         text: root.compact ? (root.active-problems > 0 ? "" + root.active-problems : "") : @tr("Problems") + self.count;
         accessible-label: @tr("Problems") + self.count;
@@ -115,8 +105,14 @@ export component WalletActions inherits HorizontalLayout {
         size: BtnSize.S;
         leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
+        min-height: root.compact ? 40px : 36px;
         min-width: root.compact ? max(44px, self.preferred-width) : self.preferred-width;
         horizontal-stretch: 0;
+        clicked => { root.problems(); }
+    }
+    if root.show-problems && !Device.phone && root.compact && root.active-problems == 0: no-problems := IconBtn {
+        sign: Icons.caution;
+        says: @tr("Problems");
         clicked => { root.problems(); }
     }
     if root.show-problems && Device.phone: phone-problems-button := IconBtn {
@@ -145,14 +141,14 @@ export component WalletActions inherits HorizontalLayout {
     }
     if root.show-help && !Device.phone: wallet-guide-compact := CompactAction {
         sign: root.help-sign;
-        accessible-label: @tr("Help");
+        says: @tr("Help");
         clicked => { WalletGuideData.open = true; }
     }
     if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
-    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
-    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
+    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; says: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }

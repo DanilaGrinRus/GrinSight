@@ -414,7 +414,7 @@ impl Native {
 }
 
 impl Node {
-    fn native_inputs(&self) -> Option<(&Boundary, &BlockHeader, u64)> {
+    pub(super) fn native_inputs(&self) -> Option<(&Boundary, &BlockHeader, u64)> {
         if self.chain.net() != Net::Main || self.chain.switch_pending() || !self.gpu_archive_bound()
         {
             return None;

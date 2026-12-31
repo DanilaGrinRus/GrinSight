@@ -25,6 +25,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    crate::glyphs::wire(&app.global());
     crate::live::wire_composer_helpers(&app);
     app.set_page(1);
     app.global::<Device>().set_phone(true);
@@ -106,6 +107,23 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     assert!(m.get_category().is_empty() && m.get_board_search().is_empty());
     assert!(ElementHandle::find_by_accessible_label(&app, "Found: 3").next().is_some());
     press("Show: 3")?;
+    // among people the filters have one line and a way back above it, in a window of any height
+    // the wallet has a page of that name too
+    m.set_people(true);
+    paint(360);
+    press("Filters")?;
+    assert!(button(&app, "Place").is_ok() && button(&app, "Deal").is_err());
+    let back = ElementHandle::find_by_element_id(&app, "BoardPanel::drawer-back").next().ok_or("no way back")?;
+    let place = button(&app, "Place")?;
+    assert!(back.absolute_position().y >= 0. && back.absolute_position().y + back.size().height <= place.absolute_position().y);
+    if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+        crate::snapshot::draw(&window, &std::path::Path::new(&dir).join("board-people-filters-360.bmp"))?;
+    }
+    back.invoke_accessible_default_action();
+    paint(360);
+    assert!(button(&app, "Place").is_err() && button(&app, "Feed").is_ok(), "the board is back");
+    m.set_people(false);
+    paint(360);
     // a press opens a listing: only then its buttons are there
     press("Desk")?;
     assert!(button(&app, "Reply").is_ok() && button(&app, "Bookmark").is_ok());

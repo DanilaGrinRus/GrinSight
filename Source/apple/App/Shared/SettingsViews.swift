@@ -489,7 +489,7 @@ struct CopiesView: View {
         } catch {
             switch (error as? HostError)?.name {
             case "transfer_path": ownError = L("This folder does not suit: choose one on this computer, outside the wallet folders.")
-            case "words_first": ownError = L("Write down the 24 words first: they open the copy.")
+            case "words_first": ownError = L("Write down the words first: they open the copy.")
             default: ownError = Say.error(error)
             }
         }

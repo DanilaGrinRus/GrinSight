@@ -40,6 +40,9 @@ enum Stop {
     Invalid(&'static str),
 }
 
+/// The folder of one comparison point is this and the hash of its block.
+pub(super) const FOLDER: &str = "m5-main-";
+
 fn checked_count(header: &BlockHeader) -> Result<u64, Stop> {
     let size = header.kernel_mmr_size;
     if size == 0 || size > MAX_SIZE || pmmr::peak_map_height(size).1 != 0 {
@@ -207,7 +210,7 @@ impl Gap {
             archive: archive.clone(),
             source: archive.clone(),
             initial: None,
-            requests: Requests::new(root.join(format!("m5-main-{key}"))),
+            requests: Requests::new(root.join(format!("{FOLDER}{key}"))),
             frontier: None,
             segment: None,
             status: GapStatus {
@@ -230,6 +233,11 @@ impl Gap {
             Err(_) => gap.block("m5_size"),
         }
         gap
+    }
+
+    /// The archive it leads to, and the name of its folder.
+    pub(super) fn place(&self) -> (u64, String) {
+        (self.archive.height.min(self.source.height), format!("{FOLDER}{}", tip(&self.base).hash.to_hex()))
     }
 
     fn matches(&self, base: &BlockHeader, archive: &BlockHeader) -> bool {

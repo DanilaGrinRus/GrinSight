@@ -70,7 +70,8 @@ fn problems_button(app: &App) -> TestResult<ElementHandle> {
         app.set_phone_tab(3);
         return element(app, "PhoneMore::problems-row");
     }
-    element(app, "WalletActions::problems-button")
+    // with nothing wrong it is a sign alone, like its neighbours
+    element(app, "WalletActions::problems-button").or_else(|_| element(app, "WalletActions::no-problems"))
 }
 
 fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {

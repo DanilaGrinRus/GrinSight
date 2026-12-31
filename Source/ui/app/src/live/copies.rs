@@ -135,7 +135,7 @@ fn chosen_refusal(err: &CallError) -> String {
             "This folder does not suit: choose one on this computer, outside the wallet folders.",
             "Эта папка не подходит: выберите папку на этом компьютере, вне папок кошелька.").into(),
         CallError::Rpc { name, .. } if name == "words_first" => tr(
-            "Write down the 24 words first: they open the copy.", "Сначала запишите 24 слова: ими открывается копия.").into(),
+            "Write down the words first: they open the copy.", "Сначала запишите слова: ими открывается копия.").into(),
         err => say(err),
     }
 }

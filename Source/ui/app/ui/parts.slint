@@ -59,6 +59,9 @@ global ButtonColors {
     out property <color> tonal-text: Theme.link;
     out property <color> danger: Theme.danger-text;
     out property <color> danger-border: Theme.danger-line;
+    // What a quiet button stands on: a shade of its frame. As bright as the frame
+    // it would read as a second line under the first.
+    public pure function side(edge: color, paint: color) -> color { return edge.mix(paint == transparent ? Theme.bg : paint, 0.3); }
 }
 
 // Keep depth inside the rim. Slint 1.19 expands a root drop shadow at every
@@ -88,7 +91,7 @@ component Cell inherits Rectangle {
     // how far it stands up from the page, and whether it is pressed down
     in property <length> up;
     in property <bool> down;
-    in property <color> side: root.edge != transparent ? root.edge.mix(root.paint == transparent ? Theme.bg : root.paint, 0.55) : root.paint.darker(0.35);
+    in property <color> side: root.edge != transparent ? ButtonColors.side(root.edge, root.paint) : root.paint.darker(0.35);
     // the part that is painted over while the button is held
     in property <float> progress;
     private property <length> face: root.height - root.up;
@@ -154,7 +157,7 @@ component BtnFace inherits Rectangle {
     private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
     private property <length> arrow-room: root.link-arrow ? 18px : 0px;
     // an inactive button lies flat
-    private property <length> up: root.cell && root.standing ? 3px : 0px;
+    private property <length> up: root.cell && root.standing ? (root.height < 40px ? 2px : 3px) : 0px;
     private property <length> travel: root.up > 0px ? (root.depressed ? root.up / 2 : -root.up / 2) : root.depressed ? 1px : 0px;
 
     if root.cell: Cell { width: 100%; height: 100%; paint: root.paint; edge: root.edge; line: root.rim; up: root.up; down: root.depressed; side: root.side; progress: root.holding ? root.progress : 0; }
@@ -258,7 +261,7 @@ export component Btn inherits Rectangle {
     // a pressed cell fills with honey
     private property <bool> full: root.cell && root.interactive && touch.pressed && !root.hold-to-activate
         && root.kind != BtnKind.primary && root.kind != BtnKind.danger;
-    in property <length> inset: (root.compact ? 10px : 12px) + (root.cell ? 2px : 0px);
+    in property <length> inset: (root.compact ? 10px : 12px) + (root.cell ? 5px : 0px);
     private property <duration> held-since;
     private property <bool> holding;
     private property <float> progress: root.holding && root.interactive
@@ -326,7 +329,7 @@ export component Btn inherits Rectangle {
         edge: root.border-color;
         side: root.filled ? root.paint.darker(0.35)
             : root.kind == BtnKind.tonal ? (Theme.button-edge == transparent ? root.paint.darker(0.35) : Theme.accent.mix(Theme.card, 0.35))
-            : root.border-color != transparent ? root.border-color.mix(root.paint == transparent ? Theme.bg : root.paint, 0.55) : root.paint.darker(0.35);
+            : root.border-color != transparent ? ButtonColors.side(root.border-color, root.paint) : root.paint.darker(0.35);
         radius: root.border-radius;
         raised: root.raised && root.interactive;
         bright: root.kind == BtnKind.primary;
@@ -869,7 +872,7 @@ export component IconBtn inherits Rectangle {
         y: (parent.height - self.height) / 2 + (root.up > 0px ? (touch.pressed ? root.up / 2 : -root.up / 2) : root.raised && touch.pressed ? 1px : 0px);
         sign: root.sign;
         size: root.glyph-size;
-        stroke-width: root.glyph-size >= 20px ? 1.7px : 2px;
+        stroke-width: root.glyph-size >= 20px ? 1.7px : 1.8px;
         tint: !root.enabled ? Theme.muted : root.cell && touch.pressed ? Theme.on-fill : root.danger ? ButtonColors.danger : root.ink != transparent ? root.ink : root.highlighted ? Theme.accent : Theme.text;
     }
     focus := FocusScope {

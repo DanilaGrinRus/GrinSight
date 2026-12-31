@@ -7069,8 +7069,8 @@ msgstr "Peki grin1… nedir?"
 msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
 msgstr "Zincirdeki bir adres değil, size Tor üzerinden ulaşmaya yarayan bir anahtardır: başka bir cüzdan sizinkini bununla bulur. Zincir onu hiç görmez."
 
-msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
-msgstr "24 kelime paranın kendisidir. Kelimeleri bilen coinlerin sahibi olur; kelimeleri kaybederseniz coinler de kaybolur."
+msgid "The words of the wallet are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
+msgstr "Cüzdanın kelimeleri paranın kendisidir. Kelimeleri bilen coinlerin sahibi olur; kelimeleri kaybederseniz coinler de kaybolur."
 
 msgid "What makes Grin private"
 msgstr "Grin’i gizli kılan nedir"
@@ -12944,8 +12944,8 @@ msgid "This folder does not suit: choose one on this computer, outside the walle
 msgstr "Bu klasör uygun değil: bu bilgisayarda, cüzdan klasörlerinin dışında birini seçin."
 
 #. runtime
-msgid "Write down the 24 words first: they open the copy."
-msgstr "Önce 24 kelimeyi yazın: kopyayı onlar açar."
+msgid "Write down the words first: they open the copy."
+msgstr "Önce kelimeleri yazın: kopyayı onlar açar."
 
 #. runtime
 msgid "The copy did not open: it is of another wallet, or the file was changed."
@@ -13302,3 +13302,12 @@ msgstr "Kontrol ettim, izlemeyi bırak"
 
 msgid "This is less than the exchange lets out."
 msgstr "Bu, borsanın izin verdiği en düşük çekimden az."
+
+msgid "Write your recovery words down first. The card carries your address, and until then the wallet takes no money."
+msgstr "Önce kurtarma kelimelerinizi yazın. Kart adresinizi taşır ve o zamana kadar cüzdan para almaz."
+
+msgid "Your message key is not made yet, and the card carries it. Turn on messages in the Network center first."
+msgstr "Mesaj anahtarınız henüz oluşturulmadı ve kart onu taşır. Önce Ağ merkezinde mesajları açın."
+
+msgid "GlauxMail is not set up. Check it in the Network center."
+msgstr "GlauxMail kurulmamış. Ağ merkezinde kontrol edin."
