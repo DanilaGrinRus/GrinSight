@@ -128,7 +128,7 @@ def verified(release, read=download):
         asset = files.get(name)
         require(asset and asset["state"] == "uploaded" and
                 asset["browser_download_url"] == prefix + name and
-                0 < asset["size"] <= 180 * 1024 * 1024, "Missing or invalid asset: " + name)
+                0 < asset["size"] <= 300 * 1024 * 1024, "Missing or invalid asset: " + name)
     manifest = read(prefix + SUMS, 65536)
     signature = read(prefix + SIG, 64)
     authenticate(manifest, signature)

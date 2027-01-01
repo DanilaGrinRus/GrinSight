@@ -113,8 +113,8 @@
     if (!file) return;
     const seq = ++request;
     result.dataset.state = '';
-    if (file.size > 180 * 1024 * 1024 || file.size === 0) {
-      result.textContent = text('Выберите непустой пакет до 180 МБ.', 'Select a nonempty package up to 180 MB.');
+    if (file.size > 300 * 1024 * 1024 || file.size === 0) {
+      result.textContent = text('Выберите непустой пакет до 300 МБ.', 'Select a nonempty package up to 300 MB.');
       return;
     }
     result.textContent = text('Вычисляем SHA-256…', 'Calculating SHA-256…');

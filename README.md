@@ -36,12 +36,12 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 <!-- versions:start -->
 | Version | In short | See |
 |---|---|---|
+| **0.6.9**, 2027-01-02 | Quick coin search, GlauxMail and a new main screen | [what is new](Documents/RELEASE-0.6.9.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/36ef91bd8f996be2664c69c60d31fe94ea31a48f) · [commits: 33](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.8...v0.6.9) |
 | **0.6.8**, 2026-12-31 | Calm payments, Tor by itself and two rounds of review | [what is new](Documents/RELEASE-0.6.8.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/5e5a0f9f2e08b702054c0820b13f6329e13c5802) · [commits: 30](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8) |
 | **0.6.7**, 2026-12-30 | Security, finding Tor and honeycomb buttons | [what is new](Documents/RELEASE-0.6.7.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/5a77ce5499ecb2f32d9045186b91e275452b8c50) · [commits: 91](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.6...v0.6.7) |
 | **0.6.6**, 2026-12-28 | A calmer main screen and a calculator | [what is new](Documents/RELEASE-0.6.6.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/f06c735bff048c3363a59cf7582903d927b4cf0d) · [commits: 32](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5T...v0.6.6) |
 | **0.6.5T**, 2026-12-27 | Simple view and a steady connection on Android | [what is new](Documents/RELEASE-0.6.5T.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/228d452bb84734bccdade662da0158ce2244d2b0) · [commits: 82](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5...v0.6.5T) |
 | **0.6.5**, 2026-12-26 | Security and Linux | [what is new](Documents/RELEASE-0.6.5.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/c4f1e159aba1d1513bf487fd43a489b3a2b9c52c) · [commits: 44](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.4...v0.6.5) |
-| **0.6.4**, 2026-12-24 | For miners and the till | [what is new](Documents/RELEASE-0.6.4.md#en) · [all code changes](https://github.com/DanilaGrinRus/GrinSight/commit/bf248bb0fe72b78910f350a5fcf621bfc60ac0f4) · [commits: 12](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.3...v0.6.4) |
 <!-- versions:end -->
 
 “All code changes” is one page with everything between two versions. [All versions](https://github.com/DanilaGrinRus/GrinSight/commits/versions) are one commit each; [separate commits](Documents/COMMITS.md) are listed too.

@@ -4,6 +4,48 @@
 
 Коммиты слияния не показаны. Самая новая версия сверху. / Merge commits are left out. The newest version comes first.
 
+## GrinSight 0.6.9 · 2027-01-02
+
+[v0.6.9](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.9) · [v0.6.8 → v0.6.9](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.8...v0.6.9) · [одним коммитом / in one commit](https://github.com/DanilaGrinRus/GrinSight/commit/36ef91bd8f996be2664c69c60d31fe94ea31a48f)
+
+<details><summary>Коммиты / Commits: 33</summary>
+
+- [`f934c8ca`](https://github.com/DanilaGrinRus/GrinSight/commit/f934c8cab5a3) GrinSight: «Центр связи» судит о платежах только по истории новой ветки
+- [`bd6260a1`](https://github.com/DanilaGrinRus/GrinSight/commit/bd6260a18930) GrinSight: знаки сот по центру и в одном стиле, «Сканировать» только там, где работает
+- [`2e49c4e2`](https://github.com/DanilaGrinRus/GrinSight/commit/2e49c4e216cf) GrinSight: центр связи доделан по заданию
+- [`5bbfd382`](https://github.com/DanilaGrinRus/GrinSight/commit/5bbfd382a2a4) GrinSight: новый «Центр связи»
+- [`314608b1`](https://github.com/DanilaGrinRus/GrinSight/commit/314608b13b09) GrinSight: соты на телефоне и новый фон
+- [`6edcf9c4`](https://github.com/DanilaGrinRus/GrinSight/commit/6edcf9c4c070) GrinSight: снимки нового вида на сайте
+- [`78667d2c`](https://github.com/DanilaGrinRus/GrinSight/commit/78667d2c9b48) GrinSight: разобрать RUSTSEC-2026-0752 в zbus
+- [`d45dcce8`](https://github.com/DanilaGrinRus/GrinSight/commit/d45dcce8cab9) GrinSight: японские и корейские фразы знаками встроенного шрифта
+- [`4d75bfb3`](https://github.com/DanilaGrinRus/GrinSight/commit/4d75bfb3d979) GrinSight: убрать 50 забытых фраз, проверка переводов не верит прошлым сборкам
+- [`e4fd4a70`](https://github.com/DanilaGrinRus/GrinSight/commit/e4fd4a7086d0) GrinSight 0.6.9: номер версии, описание выпуска, документы
+- [`0b6a592a`](https://github.com/DanilaGrinRus/GrinSight/commit/0b6a592ae0ac) GrinSight: исправить находки проверки перед 0.6.9
+- [`140fe470`](https://github.com/DanilaGrinRus/GrinSight/commit/140fe470739b) GrinSight: встроенная проверка ждёт сверку нового контакта без окна
+- [`48a0ace1`](https://github.com/DanilaGrinRus/GrinSight/commit/48a0ace1c466) GrinSight: соты для главных действий, узор на фоне, мягкие кнопки
+- [`faf402a3`](https://github.com/DanilaGrinRus/GrinSight/commit/faf402a3ad9a) GrinSight: GlauxMail включён по умолчанию и идёт первым, Nostr в запасе
+- [`60c2bde8`](https://github.com/DanilaGrinRus/GrinSight/commit/60c2bde89b7a) GrinSight: вопрос стоит в ленте, люди и беседа рядом с деньгами
+- [`d7168a90`](https://github.com/DanilaGrinRus/GrinSight/commit/d7168a909dc6) GrinSight: поиск пути Tor не замирает при оплате и не обрывает платёж
+- [`6556b740`](https://github.com/DanilaGrinRus/GrinSight/commit/6556b7406489) GrinSight: один список людей и доска в том же виде
+- [`dbdf113a`](https://github.com/DanilaGrinRus/GrinSight/commit/dbdf113a2381) GrinSight: одна переписка на человека, один статус перевода, простой колокольчик
+- [`d4685963`](https://github.com/DanilaGrinRus/GrinSight/commit/d46859630fa9) GrinSight: письмо идёт вторым путём, если первый не доставил
+- [`671b300c`](https://github.com/DanilaGrinRus/GrinSight/commit/671b300c5729) GrinSight: платёж контакту идёт вторым путём, если первый не доставил
+- [`44d17b81`](https://github.com/DanilaGrinRus/GrinSight/commit/44d17b81ca75) GrinSight: простой кошелёк, решения на странице, добавление по имени
+- [`d9be51ef`](https://github.com/DanilaGrinRus/GrinSight/commit/d9be51ef4b5d) GrinSight: меньше лишних нажатий с контактами и доской
+- [`344c244f`](https://github.com/DanilaGrinRus/GrinSight/commit/344c244ffb40) GrinSight: Центр связи не мешает кошельку искать Tor
+- [`2e056d09`](https://github.com/DanilaGrinRus/GrinSight/commit/2e056d09d1b8) GrinSight: доска не ждёт молчащих реле
+- [`7e3bb01f`](https://github.com/DanilaGrinRus/GrinSight/commit/7e3bb01f0a74) GrinSight: один контакт на человека и реле адресной книги
+- [`8e67fe76`](https://github.com/DanilaGrinRus/GrinSight/commit/8e67fe7647ef) GrinSight: быстрый поиск монет при восстановлении
+- [`937f2e0d`](https://github.com/DanilaGrinRus/GrinSight/commit/937f2e0d5356) GrinSight: год создания кошелька одним нажатием вверху страницы восстановления
+- [`cb5d7527`](https://github.com/DanilaGrinRus/GrinSight/commit/cb5d7527f4e7) GrinSight: как сообщить об уязвимости, об ошибке и как помочь
+- [`1ddc3c5d`](https://github.com/DanilaGrinRus/GrinSight/commit/1ddc3c5d4fd8) GrinSight: изменения от версии к версии на видном месте
+- [`1cd586ba`](https://github.com/DanilaGrinRus/GrinSight/commit/1cd586ba478b) GrinSight: одна сота и в карточках над главной, сумма в кассе не обрывается
+- [`9be78ccb`](https://github.com/DanilaGrinRus/GrinSight/commit/9be78ccba1f7) GrinSight: одна сота на страницу в окне Mac и iPhone
+- [`d2e9bc2c`](https://github.com/DanilaGrinRus/GrinSight/commit/d2e9bc2c4ff9) GrinSight: одна сота на экран
+- [`d54c407e`](https://github.com/DanilaGrinRus/GrinSight/commit/d54c407e9eee) GrinSight: визитку и GlauxMail можно отправить первым сообщением
+
+</details>
+
 ## GrinSight 0.6.8 · 2026-12-31
 
 [v0.6.8](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.8) · [v0.6.7 → v0.6.8](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8) · [одним коммитом / in one commit](https://github.com/DanilaGrinRus/GrinSight/commit/5e5a0f9f2e08b702054c0820b13f6329e13c5802)

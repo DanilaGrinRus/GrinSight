@@ -138,6 +138,21 @@ class Downloads(unittest.TestCase):
         html = build.render(source, "0.6.8", later, True, ("0.6.7", *packages[name], build.UNIVERSAL))
         self.assertEqual(html.count(f'/download/v0.6.7/{name}" data-sha="{digest}"'), 1)
 
+    def test_size_limit_is_that_of_the_wallet(self):
+        wallet = build.SITE.parent / "Source/update/src/lib.rs"
+        if wallet.exists():  # the site is built without the sources of the wallet
+            self.assertIn("MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;", wallet.read_text(encoding="utf-8"))
+        limit = 300 * 1024 * 1024
+        for size, fits in [(193_929_764, True), (limit, True), (limit + 1, False), (0, False)]:
+            release, files = release_fixture("0.6.8")
+            next(a for a in release["assets"] if a["name"].endswith(build.MAC))["size"] = size
+            with patch.object(build, "authenticate"):
+                if fits:
+                    build.verified(release, lambda url, limit: files[url])
+                else:
+                    with self.assertRaisesRegex(ValueError, "Missing or invalid asset"):
+                        build.verified(release, lambda url, limit: files[url])
+
     def test_incomplete_or_mismatched_compat_files(self):
         for name in ["GrinSight-0.5.6-linux-compat-amd64.deb", "PKGBUILD.compat"]:
             release, files = release_fixture("0.5.6")
