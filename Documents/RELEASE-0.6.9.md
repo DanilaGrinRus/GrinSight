@@ -28,6 +28,15 @@
 - **Вопросы ждут там, где вы их решаете:** платежи первой строкой в ленте, просьбы людей в «Людях». Числа у «Кошелька» и «Людей» показывают, сколько их.
 - **Состояние перевода называется одинаково** в ленте, беседе и подробностях.
 
+### Центр связи собран заново
+
+- **Одна фраза вместо схемы:** можно ли сейчас платить и получать, и что сделать, если нельзя. Большая сота ведёт прямо туда, где это исправить.
+- **Четыре раздела:** «Обзор», «Сеть Grin», «Маршруты» и «Журнал». Мосты, реле, узлы и контрольные точки внутри, с прежними подтверждениями.
+- **«Не платите повторно».** Если блок с вашим платежом вышел из цепи, кошелёк скажет об этом первым и откроет этот платёж. Сам он ничего не отправляет второй раз.
+- **Смены ветви, время между блоками и качество связи** видны за текущий сеанс.
+- **География узлов** определяется на вашем устройстве, адреса никуда не отправляются. Список стран добавил около 3 МБ.
+- **Отчёт без личных данных** можно посмотреть, скопировать или сохранить. Адресов, имён, сумм и сообщений в нём нет.
+
 ### Tor и доска
 
 - **Поиск пути Tor не замирает, пока открыта оплата,** и не обрывает платёж, который уже идёт.
@@ -35,7 +44,7 @@
 
 ### Mac
 
-Один пакет для Apple silicon с macOS 26 и для Intel с macOS 15. GlauxMail, быстрый поиск монет и запасной путь платежа есть и в нём. Новый главный экран с сотами появился пока только в Windows, Linux и Android. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет.
+Один пакет для Apple silicon с macOS 26 и для Intel с macOS 15. GlauxMail, быстрый поиск монет и запасной путь платежа есть и в нём. Новый главный экран с сотами и новый центр связи появились пока только в Windows, Linux и Android. Для более старых систем остаётся [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T), этих исправлений в ней нет.
 
 ### Обновление
 
@@ -47,6 +56,8 @@
 
 Известные ограничения:
 
+- «Не платите повторно» опирается на то, что кошелёк видел с последнего запуска программы. Того, что было раньше, он не знает: проверяйте состояние платежа в его подробностях.
+- Страна узла показывает, где зарегистрирован адрес, и может отличаться от настоящего места.
 - После перезапуска кошелёк может ещё раз спросить о платеже, который вы уже приняли или отклонили, если его копия пришла вторым путём. Дважды деньги не приходят и не уходят.
 - I2P после запуска готовится две-три минуты. До этого письма ждут или идут через Nostr.
 - Вставленный адрес grin1 оплачивается через Tor, даже если это адрес вашего контакта. Чтобы платёж шёл через GlauxMail, выберите самого человека.
@@ -80,6 +91,15 @@ A simpler and faster wallet: old coins are found in seconds, letters and payment
 - **Questions wait where you answer them:** payments in the first line of the feed, people's requests in People. The numbers at Wallet and People tell how many there are.
 - **The state of a payment has the same name** in the feed, the conversation and the details.
 
+### The network center, put together anew
+
+- **One sentence instead of a diagram:** whether you can pay and receive now, and what to do if not. The large cell leads straight to where it is mended.
+- **Four sections:** Overview, Grin network, Routes and Journal. Bridges, relays, nodes and checkpoints are inside, with the same confirmations as before.
+- **“Do not pay again”.** If the block with your payment leaves the chain, the wallet says so before anything else and opens that payment. It sends nothing a second time by itself.
+- **Changes of branch, the time between blocks and the quality of the connection** are shown for the current session.
+- **The geography of the nodes** is found on your device, and no address is sent anywhere. The list of countries added about 3 MB.
+- **A report without personal data** can be looked at, copied or saved. It has no addresses, names, amounts or messages.
+
 ### Tor and the board
 
 - **The search for a way through Tor goes on while a payment is open** and does not break off a payment on its way.
@@ -87,7 +107,7 @@ A simpler and faster wallet: old coins are found in seconds, letters and payment
 
 ### Mac
 
-One package for Apple silicon with macOS 26 and for Intel with macOS 15. GlauxMail, the quick search for coins and the second way of a payment are in it too. The new main screen with honeycomb cells is so far only in Windows, Linux and Android. For older systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes.
+One package for Apple silicon with macOS 26 and for Intel with macOS 15. GlauxMail, the quick search for coins and the second way of a payment are in it too. The new main screen with honeycomb cells and the new network center are so far only in Windows, Linux and Android. For older systems [0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains, without these fixes.
 
 ### Updating
 
@@ -99,6 +119,8 @@ The tests of the wallet, chain, delivery and interface pass. Independent reviewe
 
 Known limits:
 
+- “Do not pay again” rests on what the wallet has seen since the program was started. It does not know what happened before: look at the state of a payment in its details.
+- The country of a node is where its address is registered and can differ from its real place.
 - After a restart the wallet may ask once more about a payment you have already accepted or declined, if its copy came the second way. No money moves twice.
 - I2P needs two or three minutes after the start. Until then letters wait or go over Nostr.
 - A pasted grin1 address is paid over Tor, even if it belongs to your contact. To pay over GlauxMail, choose the person.

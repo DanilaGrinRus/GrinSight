@@ -4146,6 +4146,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-centergeography"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-centergrin"
 version = "0.1.0"
 dependencies = [
@@ -4369,6 +4380,7 @@ dependencies = [
  "fly-ui-part-centerchain",
  "fly-ui-part-centerdelivery",
  "fly-ui-part-centerforks",
+ "fly-ui-part-centergeography",
  "fly-ui-part-centergrin",
  "fly-ui-part-centerjournallinks",
  "fly-ui-part-centeroverview",

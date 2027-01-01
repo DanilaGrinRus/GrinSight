@@ -3170,13 +3170,14 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
         tell(&good, 1, 1);
         crate::center::watch(&app, &watch);
         crate::center::nodes(&app, &rows);
+        crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "FI": 1, "JP": 1, "BR": 1}, "onion": 1, "local": 0, "unknown": 0}));
         app.set_peer_rows(crate::model(fly_ui_rules::peers::sorted(&rows, 0).into_iter().map(|p| crate::ui::PeerRow {
             address: p.address.into(), down: p.down.into(), up: p.up.into(), delay: p.delay.map(|ms| format!("{ms} ms")).unwrap_or_default().into(), role: p.role.into(), state: p.state.into(),
             can_replace: true, total_down: "738.3".into(), total_up: "23.4".into(), height_label: "4196870".into(), ..Default::default()
         }).collect()));
         check.set_center_open(true);
         for (page, name) in [(At::Overview, "01-overview"), (At::Grin, "02-grin"), (At::Nodes, "03-nodes"), (At::Chain, "04-chain"), (At::Forks, "05-forks"), (At::Routes, "06-routes"),
-            (At::Delivery, "07-delivery"), (At::Profile, "08-profile"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"), (At::Journal, "11-journal"), (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report")] {
+            (At::Delivery, "07-delivery"), (At::Profile, "08-profile"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"), (At::Journal, "11-journal"), (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report"), (At::Geography, "16-geography")] {
             center.invoke_go(page);
             shot(name)?;
         }
@@ -3187,8 +3188,10 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
         shot("22-no-tor")?;
         tell(&good, 1, 2);
         shot("23-no-contacts")?;
-        tell(&sync::Facts { coin_returned: true, ..good.clone() }, 1, 1);
+        center.set_returned(true);
+        tell(&good, 1, 1);
         shot("24-returned")?;
+        center.set_returned(false);
         tell(&sync::Facts { peer_discovery: good.peer_discovery.clone().map(|p| sync::PeerDiscovery { connected: 0, last_failure: Some(sync::PeerFailure::Timeout), ..p }), ..good.clone() }, 1, 1);
         shot("25-no-nodes")?;
         tell(&good, 1, 1);

@@ -6,7 +6,7 @@ import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
 import { Center, CenterPage } from "center-state.slint";
-import { CenterOverview, CenterGrin, CenterChain, CenterRoutes, CenterDelivery, CenterForks, CenterQuality, CenterReport, CenterJournalLinks } from "center-pages.slint";
+import { CenterOverview, CenterGrin, CenterChain, CenterRoutes, CenterDelivery, CenterForks, CenterQuality, CenterReport, CenterJournalLinks, CenterGeography } from "center-pages.slint";
 import { RouteProfiles } from "route-profiles.slint";
 import { BearMap, BearLog, ModuleHealth } from "bear-center.slint";
 import { TorMenu, BearBridges, BearRelays } from "bear-transport.slint";
@@ -310,12 +310,13 @@ export component Dashboard inherits Rectangle {
         || (ConnectionCheck.exchange-forced-tor && Marketplace.exchange-route == "direct")
         || (ConnectionCheck.route-profile == 1 && Lamps.nostr-route == "socks5"));
     changed link-open => {
-        if root.link-open { root.show-asked(); }
+        // the first look at once, the report and the overview need it
+        if root.link-open { root.show-asked(); if !root.peer-busy { root.peer-refresh(false, false); } }
         if !root.link-open {
             Marketplace.center-service = 0;
             root.peers-masked = true;
             if Files.export-kind == "network" { Files.clear-export(); }
-            if !ConnectionCheck.back-to-center { Center.reset(); }
+            if !ConnectionCheck.back-to-center && !Center.returning { Center.reset(); }
         }
     }
     // a request for one service's permission opens the place where it is given
@@ -435,11 +436,11 @@ export component Dashboard inherits Rectangle {
     // One word for the whole state. A problem is named by its own
     // title; a connection without Tor and a new block are not problems.
     private property <bool> settled: root.verified-good || root.verified-calm;
-    private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
-    private property <string> one-word: root.state-note != "" ? root.state-note
+    private property <bool> one-good: !Center.returned && root.active-problems == 0 && root.state-note == "" && root.settled;
+    private property <string> one-word: Center.returned ? @tr("Do not pay again") : root.state-note != "" ? root.state-note
         : root.active-problems > 0 ? @tr("There are problems")
         : ConnectionCheck.searching ? @tr("Looking for Tor")
-        : root.settled ? @tr("Everything works") : root.verified-chip;
+        : root.settled ? @tr("Everything works") : Center.headline == 2 ? Center.title : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
@@ -570,10 +571,11 @@ export component Dashboard inherits Rectangle {
                                 private property <string> status: self.timed
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
+                                accessible-description: @tr("Network center");
                                 accessible-action-default => { self.look(); }
                                 function look() {
                                     // one mark for the connection and for what is wrong with it
-                                    if Settings.detailed && (root.active-problems > 0 || root.state-note != "") { root.open(19); }
+                                    if Settings.detailed && !Center.returned && (root.active-problems > 0 || root.state-note != "") { root.open(19); }
                                     else { root.link-open = true; }
                                 }
                                 status-line := HorizontalLayout {
@@ -1470,7 +1472,7 @@ export component Dashboard inherits Rectangle {
     // the chain process answers from its memory: no node is asked because of this
     Timer {
         interval: 4s;
-        running: root.link-open && !root.peer-busy && (Center.page == CenterPage.overview || Center.page == CenterPage.grin || Center.page == CenterPage.chain || Center.page == CenterPage.forks);
+        running: root.link-open && !root.peer-busy && (Center.page == CenterPage.overview || Center.page == CenterPage.grin || Center.page == CenterPage.chain || Center.page == CenterPage.forks || Center.page == CenterPage.geography);
         triggered => { root.peer-refresh(false, false); }
     }
     if root.link-open: connection-window := CenterFrame {
@@ -1489,15 +1491,17 @@ export component Dashboard inherits Rectangle {
             tor: root.tor-state; room: connection-window.map-room + 82px;
             problems: root.active-problems;
             open-problems => { root.link-open = false; root.open(19); }
+            open-payments => { root.link-open = false; root.open(21); }
             write-words => { root.link-open = false; root.open(4); }
         }
         if Center.page == CenterPage.grin: CenterGrin { }
         if Center.page == CenterPage.chain: CenterChain {
             details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
         }
-        if Center.page == CenterPage.forks: CenterForks { open-problems => { root.link-open = false; root.open(19); } }
+        if Center.page == CenterPage.forks: CenterForks { open-payments => { root.link-open = false; root.open(21); } }
+        if Center.page == CenterPage.geography: CenterGeography { }
         if Center.page == CenterPage.routes: CenterRoutes { tor: root.tor-state; setup => { root.set-up(); } }
-        if Center.page == CenterPage.delivery: CenterDelivery { address: root.addr-tone == 1 ? 4 : root.addr-tone == 2 ? 5 : root.addr-tone == 3 ? 3 : 1; }
+        if Center.page == CenterPage.delivery: CenterDelivery { }
         if Center.page == CenterPage.tor: BearBridges {
             masked: root.masked; on: root.tor-on;
             requested <=> root.requested-method;

@@ -13170,9 +13170,6 @@ msgstr "서명한 결제는 허용한 경로로 게시될 때까지 기다립니
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "상대방과 Slatepack 텍스트를 직접 주고받으세요."
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "Slatepack 텍스트로는 계속 받을 수 있습니다."
-
 msgid "Payments to an address do not depend on this."
 msgstr "주소로 보내는 결제는 이와 무관합니다."
 
@@ -13190,9 +13187,6 @@ msgstr "아직 내 주소에 연결할 수 없습니다."
 
 msgid "Nothing needs to be done."
 msgstr "할 일이 없습니다."
-
-msgid "Open problems"
-msgstr "문제 열기"
 
 msgid "Show nodes"
 msgstr "노드 보기"
@@ -13371,9 +13365,6 @@ msgstr "내 결제"
 msgid "Look at them"
 msgstr "확인하세요"
 
-msgid "All in the chain"
-msgstr "모두 체인에 있음"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "지갑이 결제를 지켜봅니다. 저절로 체인에 돌아올 수 있습니다."
 
@@ -13445,3 +13436,45 @@ msgstr "보기, 복사 또는 저장"
 
 msgid "Your words"
 msgstr "내 단어"
+
+msgid "Open the payment"
+msgstr "결제 열기"
+
+msgid "Geography"
+msgstr "지역"
+
+msgid "Found on this device, no address is sent"
+msgstr "이 기기에서 찾으며 주소를 보내지 않음"
+
+msgid "No changes found"
+msgstr "변경 없음"
+
+msgid "Geography of the nodes"
+msgstr "노드 지역"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "주소가 등록된 국가입니다. 이 기기에서 찾으며 주소를 어디에도 보내지 않습니다."
+
+msgid "Countries: {}"
+msgstr "국가: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Tor 내부 노드"
+
+msgid "An onion address has no country"
+msgstr "onion 주소에는 국가가 없음"
+
+msgid "Country not known"
+msgstr "국가 알 수 없음"
+
+msgid "A local address or one the list does not have"
+msgstr "로컬 주소이거나 목록에 없음"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "보내기도 Tor를 기다릴 수 있습니다. Slatepack 텍스트로는 계속 받을 수 있습니다."
+
+msgid "Cannot be established"
+msgstr "확인할 수 없음"
+
+msgid "Not confirmed yet"
+msgstr "아직 확인되지 않음"

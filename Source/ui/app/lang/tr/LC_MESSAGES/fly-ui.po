@@ -13170,9 +13170,6 @@ msgstr "İmzalı ödeme, izin verdiğiniz yoldan yayımlanana kadar bekler."
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "Slatepack metnini karşı tarafla kendiniz paylaşın."
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "Size hâlâ Slatepack metniyle ödeme yapılabilir."
-
 msgid "Payments to an address do not depend on this."
 msgstr "Adrese yapılan ödemeler buna bağlı değil."
 
@@ -13190,9 +13187,6 @@ msgstr "Adresinize henüz ulaşılamıyor."
 
 msgid "Nothing needs to be done."
 msgstr "Yapılacak bir şey yok."
-
-msgid "Open problems"
-msgstr "Sorunları aç"
 
 msgid "Show nodes"
 msgstr "Düğümleri göster"
@@ -13371,9 +13365,6 @@ msgstr "Ödemeleriniz"
 msgid "Look at them"
 msgstr "Bakın"
 
-msgid "All in the chain"
-msgstr "Hepsi zincirde"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "Cüzdan ödemeyi izliyor: kendiliğinden zincire dönebilir."
 
@@ -13445,3 +13436,45 @@ msgstr "Bakın, kopyalayın veya kaydedin"
 
 msgid "Your words"
 msgstr "Sözcükleriniz"
+
+msgid "Open the payment"
+msgstr "Ödemeyi aç"
+
+msgid "Geography"
+msgstr "Coğrafya"
+
+msgid "Found on this device, no address is sent"
+msgstr "Bu cihazda bulunur, adres gönderilmez"
+
+msgid "No changes found"
+msgstr "Değişiklik bulunmadı"
+
+msgid "Geography of the nodes"
+msgstr "Düğümlerin coğrafyası"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "Adresin kayıtlı olduğu ülke. Bu cihazda bulunur, hiçbir adres gönderilmez."
+
+msgid "Countries: {}"
+msgstr "Ülke: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Tor içindeki düğümler"
+
+msgid "An onion address has no country"
+msgstr "Onion adresinin ülkesi olmaz"
+
+msgid "Country not known"
+msgstr "Ülke bilinmiyor"
+
+msgid "A local address or one the list does not have"
+msgstr "Yerel adres ya da listede yok"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "Gönderme de Tor'u bekleyebilir. Size hâlâ Slatepack metniyle ödeme yapılabilir."
+
+msgid "Cannot be established"
+msgstr "Belirlenemiyor"
+
+msgid "Not confirmed yet"
+msgstr "Henüz doğrulanmadı"

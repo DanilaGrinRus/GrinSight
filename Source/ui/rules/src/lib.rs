@@ -24,6 +24,7 @@ pub mod center;
 pub mod chain;
 pub mod channel;
 pub mod commands;
+pub mod countries;
 pub mod coverage;
 pub mod errors;
 pub mod group;

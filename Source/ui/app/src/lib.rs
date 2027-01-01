@@ -34,6 +34,8 @@ mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
 mod center;
+#[cfg(all(test, feature = "layout-audit"))]
+mod center_tests;
 mod event_log;
 mod export;
 #[cfg(any(target_os = "android", test))]
@@ -273,6 +275,7 @@ fn set_language(app: &App, code: &str) {
         "\nInter\n", include_str!("../fonts/LICENSE-Inter.txt"),
         "\nDejaVu Sans Mono\n", include_str!("../fonts/LICENSE-DejaVu.txt"),
         "\nTabler Icons · https://github.com/tabler/tabler-icons\n", include_str!("../LICENSE-Tabler.txt"),
+        "\nIPFire Location\n", include_str!("../../../chain/fly-chain/data/LICENSE-countries.md"),
     ).into());
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }

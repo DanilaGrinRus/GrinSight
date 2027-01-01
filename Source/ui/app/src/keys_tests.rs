@@ -28,6 +28,9 @@ slint::slint! {
 pub(crate) struct Plain(pub Rc<MinimalSoftwareWindow>);
 
 impl Platform for Plain {
+    fn duration_since_start(&self) -> std::time::Duration {
+        BEGAN.with(std::time::Instant::elapsed) + SKIPPED.with(std::cell::Cell::get)
+    }
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.0.clone())
     }
@@ -39,6 +42,12 @@ pub(crate) fn window() -> Result<Rc<MinimalSoftwareWindow>, slint::platform::Set
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Plain(window.clone())))?;
     Ok(window)
+}
+
+/// Lets time pass for a window made by [`window`], without waiting for it.
+pub(crate) fn skip(time: std::time::Duration) {
+    SKIPPED.with(|skipped| skipped.set(skipped.get() + time));
+    slint::platform::update_timers_and_animations();
 }
 
 /// Draws the whole window at its present size. Timers and `changed` handlers

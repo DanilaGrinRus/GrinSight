@@ -125,6 +125,7 @@ export component PhoneStatus inherits Rectangle {
     background: mark-touch.pressed ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;
+    accessible-description: @tr("Network center");
     accessible-action-default => { root.clicked(); }
     mark-touch := TouchArea { clicked => { root.clicked(); } }
     mark-row := HorizontalLayout {

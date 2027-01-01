@@ -14,6 +14,7 @@ export global CenterSigns {
     out property <string> nodes: "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 7 M 6 17 H 7";
     out property <string> points: "M 12 2 L 22 7 L 12 12 L 2 7 Z M 2 12 L 12 17 L 22 12 M 2 17 L 12 22 L 22 17";
     out property <string> fork: "M 6 3 V 21 M 6 13 Q 6 9 11 9 H 14 Q 18 9 18 5 V 3 M 15 6 L 18 3 L 21 6";
+    out property <string> globe: "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 3 12 H 21 M 12 3 Q 17 12 12 21 Q 7 12 12 3";
     out property <string> home: "M 3 11 L 12 3 L 21 11 M 5 10 V 20 H 19 V 10 M 10 20 V 14 H 14 V 20";
 }
 
@@ -90,14 +91,14 @@ component CenterCells inherits Rectangle {
     in property <int> problems;
     callback act();
     callback open-problems();
-    private property <bool> third: root.problems > 0 && Center.action != 0;
+    private property <bool> third: root.problems > 0;
     private property <length> across: max(0px, min(128px, (root.width - 14px) / 3));
     private property <length> step: root.across + 7px;
     private property <length> first: (root.width - root.across - (root.third ? 2 : 1) * root.step) / 2;
     height: root.across * 1.1547 + 12px;
     center-act := HiveCell {
         x: root.first; y: 4px; across: root.across; main: true; enabled: !root.busy; says: root.says;
-        text: root.busy ? @tr("Checking…") : Center.action == 0 ? @tr("Problems") : Center.action == 1 ? @tr("Nodes") : Center.action == 2 ? @tr("Blockchain")
+        text: root.busy ? @tr("Checking…") : Center.action == 0 ? @tr("Payment") : Center.action == 1 ? @tr("Nodes") : Center.action == 2 ? @tr("Blockchain")
             : Center.action == 3 ? @tr("Fix Tor") : Center.action == 4 ? @tr("Delivery") : Center.action == 5 ? @tr("Your words") : @tr("Check");
         sign: Center.action == 0 ? Icons.caution : Center.action == 1 ? CenterSigns.nodes : Center.action == 2 ? CenterSigns.chain
             : Center.action == 3 ? Icons.shield : Center.action == 4 ? Icons.send : Center.action == 5 ? Icons.file-text : Icons.retry;
@@ -141,12 +142,13 @@ export component CenterOverview inherits VerticalLayout {
     private property <string> act-text: Center.action == 6 && ConnectionCheck.searching ? @tr("Looking for Tor") : Center.button;
     private property <bool> act-busy: Center.action == 6 && ConnectionCheck.busy && !ConnectionCheck.searching;
     callback open-problems();
+    callback open-payments();
     callback write-words();
     spacing: 4px;
     in property <int> tor;
     private property <bool> checked: Center.headline != 1 && Center.headline != 2 && Center.headline != 3 && Lamps.chain-verified;
     function act() {
-        if Center.action == 0 { root.open-problems(); }
+        if Center.action == 0 { if Center.open-returned() { ConnectionCheck.center-open = false; } else { root.open-payments(); } }
         else if Center.action == 1 { Center.go(CenterPage.nodes); }
         else if Center.action == 2 { Center.go(CenterPage.chain); }
         else if Center.action == 3 { Center.go(CenterPage.tor); }
@@ -211,6 +213,8 @@ export component CenterGrin inherits VerticalLayout {
         clicked => { Center.go(CenterPage.chain); } }
     CenterRow { sign: CenterSigns.fork; title: @tr("Changes of branch"); note: @tr("Reorganisations seen in this session"); value: Center.forks-known ? Center.forks-total : @tr("No data");
         clicked => { Center.go(CenterPage.forks); } }
+    CenterRow { sign: CenterSigns.globe; title: @tr("Geography"); note: @tr("Found on this device, no address is sent"); value: Center.places-known ? Center.places.length : @tr("No data");
+        clicked => { Center.go(CenterPage.geography); } }
     CenterRow { sign: CenterSigns.points; title: @tr("GSZKR checkpoints"); note: @tr("Proof of the chain, receiving and sharing"); value: "GSZKR"; last: true;
         clicked => { Center.go(CenterPage.points); } }
 }
@@ -285,7 +289,7 @@ export component CenterRoutes inherits VerticalLayout {
 }
 
 export component CenterDelivery inherits VerticalLayout {
-    in property <int> address;
+    private property <int> address: Center.address;
     CenterTitle { text: @tr("What works now"); note: @tr("A way that is ready here does not prove that the other person has the message."); }
     Rectangle { height: 10px; }
     if Glaux.available: CenterRow { sign: Icons.send; title: "GlauxMail"; note: @tr("The main way to contacts"); value: Center.word(Center.mail); tone: Center.mail == 4 ? 1 : Center.mail == 5 ? 2 : 0;
@@ -295,7 +299,7 @@ export component CenterDelivery inherits VerticalLayout {
     CenterRow { sign: Icons.shield; title: @tr("Your address"); note: @tr("Payments arrive through Tor");
         value: root.address == 4 && WordsFirst.due ? @tr("First write down your words") : Center.word(root.address); tone: root.address == 4 && !WordsFirst.due ? 1 : root.address == 5 ? 2 : 0;
         clicked => { Center.go(CenterPage.tor); } }
-    CenterRow { sign: CenterSigns.chain; title: @tr("Publishing a payment"); note: @tr("A signed payment goes to the Grin network"); value: Center.word(Center.publish); tone: Center.publish == 4 ? 1 : Center.publish == 5 ? 2 : 0;
+    CenterRow { sign: CenterSigns.chain; title: @tr("Publishing a payment"); note: @tr("A signed payment goes to the Grin network"); value: Center.publish == 0 ? @tr("Not confirmed yet") : Center.word(Center.publish); tone: Center.publish == 4 ? 1 : Center.publish == 5 ? 2 : 0;
         clicked => { Center.go(CenterPage.checks); } }
     CenterRow { leads: false; sign: Icons.copy; title: @tr("Slatepack by hand"); note: @tr("Copy the text and send it in any messenger"); value: @tr("Always"); last: true; }
     if Marketplace.board-available || Marketplace.exchange-available: VerticalLayout {
@@ -323,7 +327,7 @@ component ForkPicture inherits Rectangle {
 }
 
 export component CenterForks inherits VerticalLayout {
-    callback open-problems();
+    callback open-payments();
     spacing: 6px;
     CenterTitle { text: @tr("Changes of branch"); note: @tr("Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."); }
     Rectangle { height: 4px; }
@@ -333,12 +337,12 @@ export component CenterForks inherits VerticalLayout {
         CenterRow { leads: false; sign: CenterSigns.chain; title: @tr("Most blocks replaced at once"); value: Center.forks-deepest; }
         fork-payments := CenterRow {
             leads: Center.forks-payments == 2; sign: Icons.send; title: @tr("Your payments"); last: true;
-            value: Center.forks-payments == 2 ? @tr("Look at them") : Center.forks-payments == 1 ? @tr("All in the chain") : @tr("Checking…");
+            value: Center.forks-payments == 2 ? @tr("Look at them") : Center.forks-payments == 1 ? @tr("No changes found") : Center.forks-payments == 3 ? @tr("Cannot be established") : @tr("Checking…");
             tone: Center.forks-payments == 2 ? 2 : Center.forks-payments == 1 ? 1 : 0;
-            clicked => { root.open-problems(); }
+            clicked => { if Center.open-returned() { ConnectionCheck.center-open = false; } else { root.open-payments(); } }
         }
     }
-    if Center.forks-payments == 2: Muted { text: Theme.caution + @tr("Do not pay again") + ". " + @tr("The wallet follows the payment: it may return to the chain by itself."); color: Theme.warn; }
+    if Center.forks-payments == 2: Muted { text: Theme.caution + (Center.returned ? @tr("Do not pay again") + ". " : "") + @tr("The wallet follows the payment: it may return to the chain by itself."); color: Theme.warn; }
     for fork in Center.forks: Rectangle {
         background: Theme.card; border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.frame;
         VerticalLayout {
@@ -382,7 +386,7 @@ export component CenterQuality inherits VerticalLayout {
         spacing: 4px;
         HorizontalLayout {
             Text { text: row.name; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
-            Text { text: row.broken ? "! " + @tr("No connection") : row.breaks == 0 ? @tr("No breaks") : @tr("Breaks: {}", row.breaks); color: row.broken ? Theme.warn : Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: row.broken ? "! " + @tr("No connection") : row.last == "" ? @tr("No answer yet") : row.breaks == 0 ? @tr("No breaks") : @tr("Breaks: {}", row.breaks); color: row.broken ? Theme.warn : Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
         }
         strip := Rectangle {
             height: 22px; border-radius: 5px; clip: true; background: Theme.line;
@@ -430,4 +434,35 @@ export component CenterReport inherits VerticalLayout {
 export component CenterJournalLinks inherits VerticalLayout {
     CenterRow { sign: CenterSigns.pulse; title: @tr("Quality of the connection"); note: @tr("Breaks and how long they lasted"); clicked => { Center.go(CenterPage.quality); } }
     CenterRow { sign: Icons.file-text; title: @tr("Report without personal data"); note: @tr("Look at it, copy or save it"); last: true; clicked => { Center.go(CenterPage.report); } }
+}
+
+// Where the connected nodes are, roughly. An onion has no place, and neither
+// this computer nor a way through Tor is put on the drawing.
+export component CenterGeography inherits VerticalLayout {
+    spacing: 8px;
+    CenterTitle { text: @tr("Geography of the nodes"); note: @tr("The country an address is registered in. It is looked up on this device, and no address is sent anywhere."); }
+    if !Center.places-known: Muted { text: @tr("Not available in this version"); }
+    if Center.places-known: drawing := Rectangle {
+        height: root.width * Center.land-height / Center.land-width;
+        clip: true;
+        accessible-role: AccessibleRole.image;
+        accessible-label: @tr("Countries: {}", Center.places.length);
+        Path {
+            x: 0px; y: 0px; width: drawing.width; height: drawing.height; viewbox-width: Center.land-width; viewbox-height: Center.land-height;
+            commands: Center.land; fill: Theme.muted.with-alpha(0.45);
+        }
+        for place in Center.places: Rectangle {
+            private property <length> size: 11px + min(9px, place.nodes * 1.5px);
+            x: drawing.width * place.x - self.size / 2; y: drawing.height * place.y - self.size / 2; width: self.size; height: self.size; border-radius: self.size / 2;
+            background: Theme.accent.with-alpha(0.28);
+            Rectangle { width: parent.size * 0.55; height: self.width; border-radius: self.width / 2; background: Theme.accent; }
+        }
+    }
+    if Center.places-known && Center.places.length == 0 && Center.places-onion == 0 && Center.places-other == 0: Muted { text: @tr("No connected peers."); }
+    VerticalLayout {
+        for place[i] in Center.places: CenterRow { leads: false; sign: CenterSigns.globe; title: place.name; value: place.nodes; last: i == Center.places.length - 1; }
+        if Center.places-onion > 0: CenterRow { leads: false; sign: Icons.shield; title: @tr("Nodes inside Tor"); note: @tr("An onion address has no country"); value: Center.places-onion; }
+        if Center.places-other > 0: CenterRow { leads: false; sign: CenterSigns.nodes; title: @tr("Country not known"); note: @tr("A local address or one the list does not have"); value: Center.places-other; last: true; }
+    }
+    if Center.places-known: Muted { text: "IPFire Location, " + Center.places-dated + " · CC BY-SA 4.0"; }
 }

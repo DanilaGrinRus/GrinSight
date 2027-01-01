@@ -7034,9 +7034,6 @@ msgstr "Платёж подождёт, пока его можно будет о�
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "Обменяйтесь текстом Slatepack с собеседником сами."
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "Вам по-прежнему могут заплатить через текст Slatepack."
-
 msgid "Payments to an address do not depend on this."
 msgstr "Платежи на адрес от этого не зависят."
 
@@ -7054,9 +7051,6 @@ msgstr "Ваш адрес пока недоступен."
 
 msgid "Nothing needs to be done."
 msgstr "Ничего делать не нужно."
-
-msgid "Open problems"
-msgstr "Открыть неполадки"
 
 msgid "Show nodes"
 msgstr "Показать узлы"
@@ -7238,9 +7232,6 @@ msgstr "Ваши платежи"
 msgid "Look at them"
 msgstr "Посмотрите"
 
-msgid "All in the chain"
-msgstr "Все в цепи"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "Кошелёк следит за платежом: он может вернуться в цепь сам."
 
@@ -7315,3 +7306,48 @@ msgstr "Посмотреть, скопировать или сохранить"
 
 msgid "Your words"
 msgstr "Ваши слова"
+
+msgid "Open the payment"
+msgstr "Открыть платёж"
+
+msgid "Payment"
+msgstr "Платёж"
+
+msgid "Geography"
+msgstr "География"
+
+msgid "Found on this device, no address is sent"
+msgstr "Ищется на устройстве, адреса не отправляются"
+
+msgid "No changes found"
+msgstr "Изменений не найдено"
+
+msgid "Geography of the nodes"
+msgstr "География узлов"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "Страна, где зарегистрирован адрес. Ищется на этом устройстве, адреса никуда не отправляются."
+
+msgid "Countries: {}"
+msgstr "Стран: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Узлы внутри Tor"
+
+msgid "An onion address has no country"
+msgstr "У адреса .onion нет страны"
+
+msgid "Country not known"
+msgstr "Страна неизвестна"
+
+msgid "A local address or one the list does not have"
+msgstr "Местный адрес или такого нет в списке"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "Отправка тоже может подождать Tor. Вам по-прежнему могут заплатить через текст Slatepack."
+
+msgid "Cannot be established"
+msgstr "Не удалось установить"
+
+msgid "Not confirmed yet"
+msgstr "Пока не подтверждено"

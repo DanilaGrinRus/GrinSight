@@ -62,7 +62,7 @@ export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, Group
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Center, CenterPage, HeightGroup, ForkRow, QualityRow } from "center-state.slint";
+export { Center, CenterPage, HeightGroup, ForkRow, QualityRow, CountryRow } from "center-state.slint";
 import { Center, CenterPage } from "center-state.slint";
 export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
 export { ContactPayment, GoblinRow }
@@ -406,7 +406,13 @@ export component App inherits Window {
     in-out property <bool> return-busy;
     callback return-payment(string, bool);
     callback close-signing(string, bool);
-    changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
+    changed op-detail => {
+        OpCancel.error = ""; root.return-amount = "";
+        if root.op-detail < 0 && Center.returning {
+            Center.returning = false;
+            if root.page == 1 && root.sheet == 0 && !root.private-screen { ConnectionCheck.center-open = true; }
+        }
+    }
     private property <bool> history-overlay: (root.page == 1 || root.page == 4) && root.sheet == 21;
     private property <bool> details-open: (root.history-overlay || (root.page == 1 && root.sheet == 0))
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
@@ -509,6 +515,8 @@ export component App inherits Window {
         // the next "Receive", which asks for the password again
         if root.sheet-was == 4 && root.sheet != 4 { WordsFirst.forget(); }
         if root.sheet == 28 && root.sheet-was != 28 && CopyItself.available && root.transfer-path == "" { root.transfer-mode = 2; }
+        // a window of a payment that opens late does not stay under the center
+        if root.sheet != 0 && ConnectionCheck.center-open { Center.returning = false; ConnectionCheck.center-open = false; }
         if root.sheet-was == 28 {
             root.transfer-mode = 0;
             root.transfer-mode-changed();

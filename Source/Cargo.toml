@@ -114,6 +114,7 @@ fly-ui-part-centercells = { incremental = false, debug = 0 }
 fly-ui-part-centerchain = { incremental = false, debug = 0 }
 fly-ui-part-centerdelivery = { incremental = false, debug = 0 }
 fly-ui-part-centerforks = { incremental = false, debug = 0 }
+fly-ui-part-centergeography = { incremental = false, debug = 0 }
 fly-ui-part-centergrin = { incremental = false, debug = 0 }
 fly-ui-part-centerjournallinks = { incremental = false, debug = 0 }
 fly-ui-part-centeroverview = { incremental = false, debug = 0 }
@@ -205,6 +206,7 @@ fly-ui-part-centercells = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centerchain = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centerdelivery = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centerforks = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-centergeography = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centergrin = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centerjournallinks = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centeroverview = { opt-level = "z", codegen-units = 1 }

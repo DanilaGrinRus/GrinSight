@@ -20,6 +20,7 @@ pub mod adapter;
 mod bootstrap;
 mod independent;
 pub(crate) mod bulk_peers;
+mod countries;
 pub use bootstrap::check_exported_pair;
 pub use bootstrap::{decline_genesis_transfer, genesis_transfer_status};
 pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};

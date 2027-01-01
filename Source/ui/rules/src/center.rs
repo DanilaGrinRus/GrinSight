@@ -165,6 +165,57 @@ pub fn verdict(facts: &Facts) -> Verdict {
     say(Headline::CanPay, Action::Check, if facts.address == State::Off { Tone::Good } else { Tone::Quiet })
 }
 
+/// What the checked history says of one payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// It is in a block.
+    InBlock,
+    /// It waits for a block.
+    Waiting,
+    /// It is cancelled or over: nothing is waited for.
+    Over,
+    /// The wallet cannot place it: the owner is asked to look.
+    Review,
+    /// The history does not say now, for the chain is being read.
+    Unclear,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Since { InBlock, Lost, Unsure }
+
+/// Payments that were in a block and are in none now. Only the checked
+/// history decides; one look at a height proves nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Payments { known: std::collections::BTreeMap<String, Since>, begun: Option<u64> }
+
+impl Payments {
+    /// The whole list as it is now: the name of each payment and where it stands.
+    pub fn look(&mut self, now: u64, all: impl IntoIterator<Item = (String, Standing)>) {
+        self.begun.get_or_insert(now);
+        let before = std::mem::take(&mut self.known);
+        for (name, standing) in all {
+            if name.is_empty() { continue; }
+            let since = match (standing, before.get(&name).copied()) {
+                (Standing::InBlock, _) => Since::InBlock,
+                (Standing::Waiting, Some(_)) => Since::Lost,
+                (Standing::Review, Some(Since::InBlock)) => Since::Unsure,
+                (Standing::Unclear | Standing::Review, Some(was)) => was,
+                _ => continue,
+            };
+            self.known.insert(name, since);
+        }
+    }
+
+    /// Those whose block left the chain.
+    pub fn lost(&self) -> impl Iterator<Item = &str> { self.known.iter().filter(|(_, since)| **since == Since::Lost).map(|(name, _)| name.as_str()) }
+
+    /// Nothing is lost: known for sure only if every payment can be placed and
+    /// the list was read before the first of the changes, whose times are given.
+    pub fn untouched(&self, changes: impl IntoIterator<Item = u64>) -> bool {
+        self.begun.is_some_and(|begun| changes.into_iter().all(|at| at >= begun)) && self.known.values().all(|since| *since == Since::InBlock)
+    }
+}
+
 /// The middle of the measured answers. Without any there is no number.
 pub fn median(answers: impl IntoIterator<Item = u64>) -> Option<u64> {
     let mut sorted: Vec<u64> = answers.into_iter().collect();
@@ -251,5 +302,32 @@ mod tests {
         assert_eq!(median([u64::MAX, u64::MAX]), Some(u64::MAX));
         assert_eq!(heights([Some(7), None, Some(9), Some(7)]), (vec![(9, 1), (7, 2)], 1));
         assert_eq!(heights([]), (Vec::new(), 0));
+    }
+
+    #[test]
+    fn a_payment_whose_block_left_is_known_until_it_is_back() {
+        use Standing::{InBlock, Over, Review, Unclear, Waiting};
+        let mut all = Payments::default();
+        let lost = |all: &Payments| all.lost().map(str::to_owned).collect::<Vec<_>>();
+        let list = |rows: &[(&str, Standing)]| rows.iter().map(|(name, at)| ((*name).to_owned(), *at)).collect::<Vec<_>>();
+        assert!(!all.untouched([]), "nothing was read yet");
+        // waiting for its first block is no loss
+        all.look(10, list(&[("a", Waiting), ("b", InBlock), ("c", InBlock), ("", InBlock)]));
+        assert!(lost(&all).is_empty() && all.untouched([]) && all.untouched([10, 12]) && !all.untouched([9]));
+        all.look(20, list(&[("a", InBlock), ("b", Waiting), ("c", InBlock)]));
+        assert!(lost(&all) == ["b"] && !all.untouched([]));
+        // while the chain is read again nothing is taken back and nothing added
+        all.look(21, list(&[("a", Unclear), ("b", Unclear), ("c", Unclear)]));
+        assert_eq!(lost(&all), ["b"]);
+        all.look(22, list(&[("a", InBlock), ("b", Review), ("c", InBlock)]));
+        assert_eq!(lost(&all), ["b"], "a loss stays one until it is settled");
+        all.look(23, list(&[("a", InBlock), ("b", InBlock), ("c", Review)]));
+        assert!(lost(&all).is_empty() && !all.untouched([]), "one that cannot be placed is not fine");
+        all.look(24, list(&[("a", InBlock), ("b", InBlock), ("c", Waiting)]));
+        assert_eq!(lost(&all), ["c"]);
+        all.look(25, list(&[("a", InBlock), ("b", InBlock), ("c", Over)]));
+        assert!(lost(&all).is_empty() && all.untouched([30]));
+        all.look(26, list(&[("c", Waiting)]));
+        assert!(lost(&all).is_empty(), "a payment that is over does not come back as a loss");
     }
 }

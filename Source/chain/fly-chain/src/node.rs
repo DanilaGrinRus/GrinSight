@@ -667,6 +667,8 @@ struct Node {
     switched_from: Option<(SocketAddr, u64)>,
     /// The pace of the last blocks, for the tip it was read at.
     pace: Option<([u8; 32], serde_json::Value)>,
+    /// Where the connected nodes are registered, looked up once for each.
+    places: std::collections::BTreeMap<std::net::IpAddr, crate::countries::Place>,
     switch_retry: Option<(SocketAddr, Instant, Duration)>,
     chain: HeaderChain,
     point: crate::PointKind,
@@ -1171,6 +1173,7 @@ fn run_generation(
         Err(error) => (cursor_history::CursorHistory::default(),
             Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
+    switches::begin(chain.net());
     let mut node = Node {
         onion_dials: Arc::new(()),
         peer_swap: Default::default(),
@@ -1190,6 +1193,7 @@ fn run_generation(
         recovery: None,
         switched_from: None,
         pace: None,
+        places: std::collections::BTreeMap::new(),
         switch_retry: None,
         chain,
         point: settings.point,

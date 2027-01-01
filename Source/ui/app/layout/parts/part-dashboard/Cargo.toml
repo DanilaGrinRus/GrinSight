@@ -22,6 +22,7 @@ fly-ui-part-cellword = { path = "../part-cellword" }
 fly-ui-part-centerchain = { path = "../part-centerchain" }
 fly-ui-part-centerdelivery = { path = "../part-centerdelivery" }
 fly-ui-part-centerforks = { path = "../part-centerforks" }
+fly-ui-part-centergeography = { path = "../part-centergeography" }
 fly-ui-part-centergrin = { path = "../part-centergrin" }
 fly-ui-part-centerjournallinks = { path = "../part-centerjournallinks" }
 fly-ui-part-centeroverview = { path = "../part-centeroverview" }

@@ -13170,9 +13170,6 @@ msgstr "Eine signierte Zahlung wartet, bis sie auf dem von Ihnen erlaubten Weg v
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "Tauschen Sie den Slatepack-Text selbst mit der anderen Person aus."
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "Sie können weiterhin per Slatepack-Text bezahlt werden."
-
 msgid "Payments to an address do not depend on this."
 msgstr "Zahlungen an eine Adresse hängen davon nicht ab."
 
@@ -13190,9 +13187,6 @@ msgstr "Ihre Adresse ist noch nicht erreichbar."
 
 msgid "Nothing needs to be done."
 msgstr "Es ist nichts zu tun."
-
-msgid "Open problems"
-msgstr "Probleme öffnen"
 
 msgid "Show nodes"
 msgstr "Knoten anzeigen"
@@ -13371,9 +13365,6 @@ msgstr "Ihre Zahlungen"
 msgid "Look at them"
 msgstr "Bitte ansehen"
 
-msgid "All in the chain"
-msgstr "Alle in der Chain"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "Die Wallet beobachtet die Zahlung: Sie kann von selbst in die Chain zurückkehren."
 
@@ -13445,3 +13436,45 @@ msgstr "Ansehen, kopieren oder speichern"
 
 msgid "Your words"
 msgstr "Ihre Wörter"
+
+msgid "Open the payment"
+msgstr "Zahlung öffnen"
+
+msgid "Geography"
+msgstr "Geografie"
+
+msgid "Found on this device, no address is sent"
+msgstr "Auf diesem Gerät ermittelt, keine Adresse wird gesendet"
+
+msgid "No changes found"
+msgstr "Keine Änderungen gefunden"
+
+msgid "Geography of the nodes"
+msgstr "Geografie der Knoten"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "Das Land, in dem eine Adresse registriert ist. Es wird auf diesem Gerät ermittelt, keine Adresse wird gesendet."
+
+msgid "Countries: {}"
+msgstr "Länder: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Knoten innerhalb von Tor"
+
+msgid "An onion address has no country"
+msgstr "Eine Onion-Adresse hat kein Land"
+
+msgid "Country not known"
+msgstr "Land unbekannt"
+
+msgid "A local address or one the list does not have"
+msgstr "Eine lokale Adresse oder nicht in der Liste"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "Auch das Senden muss eventuell auf Tor warten. Per Slatepack-Text können Sie weiterhin bezahlt werden."
+
+msgid "Cannot be established"
+msgstr "Nicht feststellbar"
+
+msgid "Not confirmed yet"
+msgstr "Noch nicht bestätigt"

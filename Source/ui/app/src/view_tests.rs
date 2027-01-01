@@ -269,6 +269,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         app.show()?;
         window.set_size(slint::PhysicalSize::new(width, 800));
         let center = app.global::<Center>();
+        crate::center::wire(&app);
         let check = app.global::<ConnectionCheck>();
         let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
         let mut facts = crate::sync::Facts { answered: true, status_answered: true, wallet_height: Some(4_196_852), selected_height: Some(4_196_870), ..Default::default() };
@@ -301,10 +302,23 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         assert_eq!((center.get_median().as_str(), center.get_silent()), ("245", 1));
         assert_eq!(said(), "Blocks left to check: 18", "{width}");
         // a payment whose block left the chain comes before everything else
-        facts.coin_returned = true;
-        crate::center::observe(&app, &facts);
-        crate::keys_tests::draw(&window);
+        let payment = |name: &str, incoming: bool, phase| crate::ui::OpLine { operation_id: if incoming { "" } else { name }.into(), slate_id: name.into(), who: "Ann".into(), incoming, phase, ..Default::default() };
+        use crate::ui::PaymentPhase as Phase;
+        let history = |lines: Vec<crate::ui::OpLine>| { crate::center::payments(&app, &lines); app.set_all_ops(crate::model(lines)); crate::center::observe(&app, &facts); crate::keys_tests::draw(&window); };
+        history(vec![payment("in", true, Phase::Confirming), payment("out", false, Phase::Recorded)]);
+        assert_ne!(said(), "Do not pay again", "{width}");
+        // money that came may wait for its block again: that is no reason to warn of paying twice
+        history(vec![payment("in", true, Phase::Pending), payment("out", false, Phase::Recorded)]);
+        assert!(said() != "Do not pay again" && center.get_forks_payments() == 2, "{width}");
+        history(vec![payment("in", true, Phase::Recorded), payment("out", false, Phase::Broadcast)]);
         assert_eq!(said(), "Do not pay again", "{width}");
+        // the cell opens that payment and nothing else, and closing it leads back here
+        ElementHandle::find_by_accessible_label(&app, "Open the payment").next().ok_or("no way to the payment")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(!check.get_center_open() && app.get_op_detail() == 1, "{width}");
+        app.set_op_detail(-1);
+        crate::keys_tests::paint(&window);
+        assert!(check.get_center_open() && center.get_page() == CenterPage::Overview, "{width}");
         for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
             crate::set_language(&app, lang);
             crate::keys_tests::draw(&window);
@@ -324,10 +338,16 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         check.set_center_open(true);
         crate::keys_tests::draw(&window);
         assert!(by_id("Dashboard::center-map").is_some(), "{width}");
+        // countries are told without any node or address; two letters nobody knows are counted apart
+        crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "ZZ": 2}, "onion": 1, "local": 1, "unknown": 0}));
+        center.invoke_go(CenterPage::Geography);
+        crate::keys_tests::draw(&window);
+        assert!(ElementHandle::find_by_accessible_label(&app, "Germany: 3").next().is_some(), "{width}");
+        assert_eq!((center.get_places_onion(), center.get_places_other()), (1, 3));
+        crate::center::countries(&app, &serde_json::Value::Null);
+        assert!(!center.get_places_known());
         // the report is the text that is shown, and no word of a service gets into it
-        crate::center::wire(&app);
         app.global::<crate::ui::Glaux>().set_problem("secret.b32.i2p key=abc".into());
-        facts.coin_returned = false;
         facts.onion_failed = vec!["grin1secretaddress".into()];
         facts.chain.problem = "C:\\Users\\owner 192.0.2.7".into();
         if let Some(peers) = &mut facts.peer_discovery { peers.addresses = vec!["192.0.2.7:3414".into()]; }

@@ -52,6 +52,9 @@ fn seen<T>(net: Net, work: impl FnOnce(&mut Seen) -> T) -> T {
     }
 }
 
+/// The watch begins with the loop, not with the first question about it.
+pub(super) fn begin(net: Net) { seen(net, |_| ()); }
+
 /// The time and the work of headers that follow one another, oldest first.
 fn pace(headers: &[(u64, i64, u64)]) -> Value {
     let spans: Vec<i64> = headers.windows(2).filter_map(|w| match w {
@@ -87,6 +90,34 @@ impl Node {
         }
         json!({"switches": seen(self.chain.net(), |seen| seen.told()), "height": tip.height,
             "pace": self.pace.as_ref().map(|(_, told)| told.clone())})
+    }
+}
+
+/// How many nodes of which country. No address and no node by itself: an onion
+/// has no country, and neither has an address of a home network.
+fn by_country(places: impl Iterator<Item = Option<crate::countries::Place>>) -> Value {
+    use crate::countries::Place;
+    let (mut named, mut onion, mut local, mut unknown) = (std::collections::BTreeMap::<String, u64>::new(), 0u64, 0u64, 0u64);
+    for place in places {
+        let count = match place {
+            None => &mut onion,
+            Some(Place::Local) => &mut local,
+            Some(Place::Unknown) => &mut unknown,
+            Some(Place::Country(code)) => named.entry(String::from_utf8_lossy(&code).into_owned()).or_default(),
+        };
+        *count = count.saturating_add(1);
+    }
+    json!({"dated": crate::countries::dated(), "nodes": named, "onion": onion, "local": local, "unknown": unknown})
+}
+
+impl Node {
+    pub(super) fn countries(&mut self) -> Value {
+        let nodes: Vec<Option<std::net::IpAddr>> = self.links.iter().filter(|l| l.peer.is_connected())
+            .map(|l| self.onion(l.addr).is_none().then(|| l.addr.ip())).collect();
+        self.places.retain(|ip, _| nodes.contains(&Some(*ip)));
+        let new: Vec<_> = nodes.iter().flatten().filter(|ip| !self.places.contains_key(ip)).copied().collect();
+        if !new.is_empty() { self.places.extend(crate::countries::places(&new)); }
+        by_country(nodes.into_iter().map(|ip| ip.map(|ip| self.places.get(&ip).copied().unwrap_or(crate::countries::Place::Unknown))))
     }
 }
 
@@ -128,5 +159,12 @@ mod tests {
         assert_eq!(pace(&[(10, 1_000, 500), (11, 1_060, 600), (13, 1_100, 700)]), Value::Null);
         assert_eq!(pace(&[(10, 1_000, 500)]), Value::Null);
         assert_eq!(pace(&[]), Value::Null);
+    }
+
+    #[test]
+    fn countries_are_counted_without_an_address() {
+        use crate::countries::Place;
+        let told = by_country([Some(Place::Country(*b"DE")), None, Some(Place::Country(*b"DE")), Some(Place::Local), Some(Place::Unknown), Some(Place::Country(*b"CA"))].into_iter());
+        assert_eq!(told, json!({"dated": "2026-12-02", "nodes": {"CA": 1, "DE": 2}, "onion": 1, "local": 1, "unknown": 1}));
     }
 }

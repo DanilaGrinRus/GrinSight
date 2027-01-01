@@ -13170,9 +13170,6 @@ msgstr "已签名的付款会等待，直到能按您允许的方式发布。"
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "请自行与对方交换 Slatepack 文本。"
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "仍可通过 Slatepack 文本收款。"
-
 msgid "Payments to an address do not depend on this."
 msgstr "向地址付款不受此影响。"
 
@@ -13190,9 +13187,6 @@ msgstr "您的地址暂时无法访问。"
 
 msgid "Nothing needs to be done."
 msgstr "无需任何操作。"
-
-msgid "Open problems"
-msgstr "打开问题"
 
 msgid "Show nodes"
 msgstr "查看节点"
@@ -13371,9 +13365,6 @@ msgstr "您的付款"
 msgid "Look at them"
 msgstr "请查看"
 
-msgid "All in the chain"
-msgstr "均在链上"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "钱包会留意该付款：它可能自行回到链上。"
 
@@ -13445,3 +13436,45 @@ msgstr "查看、复制或保存"
 
 msgid "Your words"
 msgstr "您的助记词"
+
+msgid "Open the payment"
+msgstr "打开付款"
+
+msgid "Geography"
+msgstr "地理分布"
+
+msgid "Found on this device, no address is sent"
+msgstr "在本设备上查找，不发送地址"
+
+msgid "No changes found"
+msgstr "未发现变化"
+
+msgid "Geography of the nodes"
+msgstr "节点地理分布"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "地址注册所在的国家。在本设备上查找，不会发送任何地址。"
+
+msgid "Countries: {}"
+msgstr "国家：{}"
+
+msgid "Nodes inside Tor"
+msgstr "Tor 内的节点"
+
+msgid "An onion address has no country"
+msgstr "onion 地址没有国家"
+
+msgid "Country not known"
+msgstr "国家未知"
+
+msgid "A local address or one the list does not have"
+msgstr "本地地址或不在列表中"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "发送也可能需要等待 Tor。仍可通过 Slatepack 文本收款。"
+
+msgid "Cannot be established"
+msgstr "无法确定"
+
+msgid "Not confirmed yet"
+msgstr "尚未确认"

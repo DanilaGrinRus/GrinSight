@@ -13170,9 +13170,6 @@ msgstr "署名済みの支払いは、許可した経路で公開できるまで
 msgid "Exchange the Slatepack text with the other person yourself."
 msgstr "Slatepackのテキストを相手と直接やり取りしてください。"
 
-msgid "You can still be paid with a Slatepack text."
-msgstr "Slatepackのテキストでなら受け取れます。"
-
 msgid "Payments to an address do not depend on this."
 msgstr "アドレスへの支払いには影響しません。"
 
@@ -13190,9 +13187,6 @@ msgstr "アドレスにはまだ届きません。"
 
 msgid "Nothing needs to be done."
 msgstr "何もする必要はありません。"
-
-msgid "Open problems"
-msgstr "問題を開く"
 
 msgid "Show nodes"
 msgstr "ノードを表示"
@@ -13371,9 +13365,6 @@ msgstr "あなたの支払い"
 msgid "Look at them"
 msgstr "確認してください"
 
-msgid "All in the chain"
-msgstr "すべてチェーン内"
-
 msgid "The wallet follows the payment: it may return to the chain by itself."
 msgstr "ウォレットが支払いを見守ります。自然にチェーンへ戻ることがあります。"
 
@@ -13445,3 +13436,45 @@ msgstr "表示、コピー、保存"
 
 msgid "Your words"
 msgstr "あなたの単語"
+
+msgid "Open the payment"
+msgstr "支払いを開く"
+
+msgid "Geography"
+msgstr "国別"
+
+msgid "Found on this device, no address is sent"
+msgstr "この端末で調べ、アドレスは送信しません"
+
+msgid "No changes found"
+msgstr "変更は見つかりません"
+
+msgid "Geography of the nodes"
+msgstr "ノードの国別分布"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "アドレスが登録されている国です。この端末で調べ、アドレスはどこにも送信しません。"
+
+msgid "Countries: {}"
+msgstr "国: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Tor内のノード"
+
+msgid "An onion address has no country"
+msgstr "onionアドレスに国はありません"
+
+msgid "Country not known"
+msgstr "国は不明"
+
+msgid "A local address or one the list does not have"
+msgstr "ローカルアドレス、または一覧にないもの"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "送信もTorを待つことがあります。Slatepackのテキストでなら受け取れます。"
+
+msgid "Cannot be established"
+msgstr "確認できません"
+
+msgid "Not confirmed yet"
+msgstr "まだ確認できていません"

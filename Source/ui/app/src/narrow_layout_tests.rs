@@ -132,7 +132,7 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
             center.set_center_open(true);
             for (page, part) in [(At::Overview, "CenterOverview"), (At::Checks, "LinkCard"), (At::Grin, "CenterGrin"), (At::Nodes, "BearPeers"),
                 (At::Chain, "CenterChain"), (At::Points, "GszkrPanel"), (At::Routes, "CenterRoutes"), (At::Profile, "BearMap"), (At::Tor, "BearBridges"),
-                (At::Nostr, "BearRelays"), (At::Delivery, "CenterDelivery"), (At::Journal, "BearLog"), (At::Quality, "CenterQuality"), (At::Report, "CenterReport"), (At::Forks, "CenterForks")] {
+                (At::Nostr, "BearRelays"), (At::Delivery, "CenterDelivery"), (At::Journal, "BearLog"), (At::Quality, "CenterQuality"), (At::Report, "CenterReport"), (At::Forks, "CenterForks"), (At::Geography, "CenterGeography")] {
                 app.global::<crate::ui::Center>().invoke_go(page);
                 look.at(&format!("center {part}"), part)?;
             }
