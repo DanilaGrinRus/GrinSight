@@ -358,15 +358,15 @@ final class Session {
 
     /// Notices are kept and call for nobody.
     var muted: Bool { settings["notices"] == "off" }
-    /// The owner asked for notices of the system, for this wallet.
-    var systemNotices: Bool { personal["system-notices"] == "on" }
+    /// Notices of the system, for this wallet; on until they are turned off.
+    var systemNotices: Bool { personal["system-notices"] != "off" }
 
     func turn(systemNotices on: Bool) async {
         guard let scope else { return }
         if on, !(await SystemNotices.ask()) { return note = L("The system does not allow GrinSight to show notifications. Allow it in System Settings.") }
         if !on { SystemNotices.clear() }
         do {
-            personal = try Place.personal(profile: profile, scope: scope, network: network, ["system-notices": on ? "on" : nil])
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["system-notices": on ? nil : "off"])
         } catch { note = Say.error(error) }
     }
 

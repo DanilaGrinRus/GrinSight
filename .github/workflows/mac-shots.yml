@@ -33,7 +33,7 @@ jobs:
           python3 Source/tools-audit/release-cargo-sources.py prepare
           python3 Source/tools-release/prepare-macos.py
       - name: Compile the window and run its tests
-        run: /bin/bash Source/build-macos-swiftui.sh window
+        run: /bin/bash Source/build-macos-swiftui.sh look
       - name: Take the pictures
         run: |
           set -euo pipefail
@@ -49,8 +49,16 @@ jobs:
           install -m 755 .github/scripts/mac_shots_host.py "$M/bin/grinsight-host"
           mkdir -p "$RUNNER_TEMP/shots"
           GRINSIGHT_SHOTS="$RUNNER_TEMP/shots" "$M/grinsight" & pid=$!
-          for s in $(seq 1 420); do kill -0 $pid 2>/dev/null || break; sleep 1; done
-          kill $pid 2>/dev/null || true
+          last=0; same=0
+          for s in $(seq 1 420); do
+            kill -0 $pid 2>/dev/null || break
+            now=$(ls "$RUNNER_TEMP/shots" | wc -l)
+            if [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; last=$now; fi
+            # it stands still: where, is worth more than waiting
+            if [ "$same" = 90 ]; then sample $pid 3 2>/dev/null | head -120; break; fi
+            sleep 1
+          done
+          kill $pid 2>/dev/null || true; sleep 2; kill -9 $pid 2>/dev/null || true
           ls -la "$RUNNER_TEMP/shots"
         env:
           GH_TOKEN: ${{ github.token }}

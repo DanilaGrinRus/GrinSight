@@ -3931,6 +3931,7 @@ dependencies = [
  "url",
  "webbrowser",
  "windows",
+ "zbus",
  "zeno",
  "zeroize",
 ]

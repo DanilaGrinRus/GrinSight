@@ -11593,9 +11593,6 @@ msgstr "Reddedildi"
 msgid "Events"
 msgstr "Olaylar"
 
-msgid "Nothing waits for you."
-msgstr "Sizi bekleyen bir şey yok."
-
 #. runtime
 msgid "chat request"
 msgstr "sohbet isteği"
@@ -13478,3 +13475,17 @@ msgstr "Belirlenemiyor"
 
 msgid "Not confirmed yet"
 msgstr "Henüz doğrulanmadı"
+
+msgid "Notifications of the system"
+msgstr "Sistem bildirimleri"
+
+msgid "Shown when the window is not in front. They name no person, no sum and no message."
+msgstr "Pencere önde değilken gösterilir. Kişi, tutar veya mesaj içeriği yazılmaz."
+
+#. runtime
+msgid "Something in the wallet waits for you"
+msgstr "Cüzdanda sizi bekleyen bir şey var"
+
+#. runtime
+msgid "New message in the wallet"
+msgstr "Cüzdanda yeni bir mesaj var"

@@ -413,7 +413,8 @@ export component PhoneMore inherits VerticalLayout {
     }
     // the places are cells, as in the same window on the computer; what is rare stays a line
     more-hive := Rectangle {
-        private property <bool> board: !Settings.detailed && (Marketplace.board-available || Marketplace.board-enabled);
+        // below there is a place for it only while it is on
+        private property <bool> board: !(Settings.detailed && Marketplace.board-enabled) && (Marketplace.board-available || Marketplace.board-enabled);
         private property <bool> exchange: Marketplace.exchange-available || Marketplace.exchange-enabled;
         private property <bool> upper: self.board || self.exchange;
         // the light around a cell needs its place at the sides of the page

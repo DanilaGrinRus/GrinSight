@@ -11593,9 +11593,6 @@ msgstr "已拒绝"
 msgid "Events"
 msgstr "事件"
 
-msgid "Nothing waits for you."
-msgstr "没有待您处理的事项。"
-
 #. runtime
 msgid "chat request"
 msgstr "聊天请求"
@@ -13478,3 +13475,17 @@ msgstr "无法确定"
 
 msgid "Not confirmed yet"
 msgstr "尚未确认"
+
+msgid "Notifications of the system"
+msgstr "系统通知"
+
+msgid "Shown when the window is not in front. They name no person, no sum and no message."
+msgstr "窗口不在最前面时显示。其中不包含姓名、金额或消息内容。"
+
+#. runtime
+msgid "Something in the wallet waits for you"
+msgstr "钱包中有事项等待您处理"
+
+#. runtime
+msgid "New message in the wallet"
+msgstr "钱包中有新消息"

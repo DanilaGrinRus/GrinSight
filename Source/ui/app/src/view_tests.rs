@@ -1445,7 +1445,27 @@ fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std:
         crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
         for _ in 0..3 { crate::keys_tests::paint(&window); }
         assert!(by_id("BookList::contact-entry").is_some() && app.get_chat_index() == -1, "{width}: back to the people");
-        by_id("FlowRail::rail-people").ok_or("the rail")?.invoke_accessible_default_action();
+        // neither another press of People nor the cell takes an open conversation away
+        by_id("BookList::contact-entry").ok_or("no Anna")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        for id in ["FlowRail::rail-people", "Dashboard::flow-people"] {
+            let Some(press) = by_id(id) else { continue };
+            press.invoke_accessible_default_action();
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
+            assert!(by_id("PeoplePage::chat-person").is_some() && app.get_chat_index() == 0, "{width}: {id} took the conversation away");
+        }
+        // the handle folds the part away, and the conversation is back with it
+        for _ in 0..2 {
+            by_id("Dashboard::side-handle").ok_or("the handle")?.invoke_accessible_default_action();
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
+            assert!(!people.get_open() && !app.global::<Settings>().get_side_open() && app.get_chat_index() == -1, "{width}: folded away, and nothing is read unseen");
+            by_id("FlowRail::rail-people").ok_or("the rail")?.invoke_accessible_default_action();
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
+            assert!(by_id("PeoplePage::chat-person").is_some() && app.get_chat_index() == 0, "{width}: the same conversation");
+        }
+        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        by_id("Dashboard::side-handle").ok_or("the handle")?.invoke_accessible_default_action();
         for _ in 0..3 { crate::keys_tests::paint(&window); }
         assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}: folded away");
     }
@@ -1529,6 +1549,40 @@ fn the_sign_and_its_word_stand_in_the_middle_of_a_cell() -> Result<(), Box<dyn s
                     assert!((above - below).abs() <= tall * 0.07, "{lang} {width}: {above} above, {below} below of {tall}");
                 }
             }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// Wherever the window is narrow or wide, simple or detailed, and the board on
+/// or off: there is a way to it, in the places below or beside, or in More.
+#[test]
+fn there_is_always_a_way_to_the_board() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::there_is_always_a_way_to_the_board");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    let ways = || i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().find_all().into_iter()
+        .filter(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button) && e.size().height > 1.)
+        .filter(|e| e.accessible_label().is_some_and(|label| label == "Board" || label.starts_with("Board ·"))).count();
+    for (width, phone) in [(390u32, true), (700, false), (1000, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(slint::PhysicalSize::new(width, 860));
+        for (detailed, on) in [(false, false), (false, true), (true, false), (true, true)] {
+            app.global::<Settings>().set_detailed(detailed);
+            market.set_board_enabled(on);
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
+            crate::package01_tests::button(&app, "More")?.invoke_accessible_default_action();
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
+            assert_eq!(ways(), 1, "{width} detailed {detailed} on {on}");
+            crate::package01_tests::button(&app, if width < 760 { "Wallet" } else { "Close" })?.invoke_accessible_default_action();
+            for _ in 0..3 { crate::keys_tests::paint(&window); }
         }
     }
     app.hide()?;

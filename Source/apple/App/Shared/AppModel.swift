@@ -50,6 +50,7 @@ final class AppModel {
     @ObservationIgnored private var wallet: Wallet?
     @ObservationIgnored private var profile = ""
     @ObservationIgnored private var notes: Task<Void, Never>?
+    @ObservationIgnored private var tellsOfNews = false
     @ObservationIgnored private var generation = 0
     /// The latest unlocking. One that a lock has overtaken changes nothing more.
     @ObservationIgnored private var attempt = 0
@@ -154,7 +155,12 @@ final class AppModel {
     /// What the wallet says by itself, and the end of its process.
     private func listen(_ client: HostClient, _ turn: Int) {
         notes = Task { [weak self] in
-            for await note in client.notes { self?.session?.heard(note) }
+            for await note in client.notes {
+                // a locked window has no session: the word of the last one stays
+                if let session = self?.session { self?.tellsOfNews = session.systemNotices && !session.muted }
+                if self?.tellsOfNews == true { SystemNotices.hear(note) }
+                self?.session?.heard(note)
+            }
             guard !Task.isCancelled else { return }
             await self?.lost(turn)
         }

@@ -63,6 +63,12 @@ slint = { version = "=1.19.1", default-features = false, features = ["unstable-w
 [target.'cfg(target_os = "linux")'.dependencies]
 skia-bindings = { version = "=0.157.0", optional = true, default-features = false, features = ["binary-cache", "no-compile"] }
 
+# Notices of the desktop; the crate is there for accessibility already
+[target.'cfg(target_os = "linux")'.dependencies.zbus]
+version = "=5.19.2"
+default-features = false
+features = ["async-io", "blocking-api"]
+
 # If the pinned local binary is missing, stop before Skia's source download.
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }

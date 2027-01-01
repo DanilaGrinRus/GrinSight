@@ -1,5 +1,6 @@
 package org.grinsight.fly;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -87,6 +88,9 @@ public class CoreService extends Service {
     // A reply about a listing; one notice, replaced by the next
     private static final String BOARD_CHANNEL = "board-replies";
     private static final String BOARD_TAG = "board-reply";
+    private static final String PERSON_CHANNEL = "messages";
+    private static final String PERSON_TAG = "person";
+    private final PersonNotices personNotices = new PersonNotices();
     private static final int NOTICE_ID = 1;
     /** A request of the window. */
     private static final int MAX_LINE = 1024 * 1024 + 1024;
@@ -263,6 +267,25 @@ public class CoreService extends Service {
                 PaymentNoticeText::boardChannel, PaymentNoticeText::boardReply);
     }
 
+    // While the window is before the owner, it shows what came by itself.
+    private boolean windowInFront() {
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        List<ActivityManager.RunningAppProcessInfo> processes = manager == null ? null : manager.getRunningAppProcesses();
+        if (processes == null) return false;
+        for (ActivityManager.RunningAppProcessInfo process : processes) {
+            if (getPackageName().equals(process.processName)
+                    && process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return true;
+        }
+        return false;
+    }
+
+    private void publishPersonNotice(JSONObject event) {
+        PersonNotices.What what = event == null ? null : personNotices.heard(event.optString("kind"), event.optString("id"));
+        if (what == null || windowInFront()) return;
+        publishPrivateNotice(PERSON_CHANNEL, PERSON_TAG, android.R.drawable.stat_notify_chat,
+                PersonNotices::channel, language -> PersonNotices.text(language, what));
+    }
+
     private void publishPrivateNotice(String channelId, String tag, int icon,
             Function<String, String> channelName, Function<String, String> body) {
         if (stopping) return;
@@ -338,6 +361,13 @@ public class CoreService extends Service {
                 if (activeOutput != source) return;
             }
             publishBoardNotice();
+            return;
+        }
+        if (params != null && "events".equals(params.opt("source"))) {
+            synchronized (windowLock) {
+                if (activeOutput != source) return;
+            }
+            publishPersonNotice(params.optJSONObject("event"));
             return;
         }
         if (params == null || !"broadcast".equals(params.opt("source"))) return;

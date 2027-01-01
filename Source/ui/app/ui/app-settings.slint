@@ -729,6 +729,15 @@ export component SettingsSheet inherits Sheet {
                         on: !Settings.notices-muted;
                         toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
                     }
+                    // a phone has the system's own page for it
+                    if !Settings.notices-muted && !Device.phone: RowLine { }
+                    if !Settings.notices-muted && !Device.phone: SwitchRow {
+                        sign: RowSigns.mic;
+                        title: @tr("Notifications of the system");
+                        detail: @tr("Shown when the window is not in front. They name no person, no sum and no message.");
+                        on: Settings.system-notices;
+                        toggled(v) => { Settings.system-notices = v; Settings.save(); }
+                    }
                 }
                 if root.live: RowGroup {
                     caption: @tr("For sellers");

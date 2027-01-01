@@ -10,6 +10,7 @@ fn chain_notice(note: &HostNote) -> bool {
 // Only the newest chain wakeup matters. Keep the bounded queue available
 // for approvals and messages even during a sustained catch-up.
 fn enqueue(notes: &Notes, value: Value) {
+    crate::system_notice::heard(&value);
     let Ok(mut q) = notes.lock() else { return };
     let note = HostNote::from(value);
     if chain_notice(&note) || q.len() >= MAX_NOTES {

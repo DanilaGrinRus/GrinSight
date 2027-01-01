@@ -11,7 +11,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
 stage=${1:-all}
-case "$stage" in all|window) ;; *) echo "Usage: $0 [window]" >&2; exit 2;; esac
+case "$stage" in all|window|look) ;; *) echo "Usage: $0 [window|look]" >&2; exit 2;; esac
 [[ $(uname -s) == Darwin ]] || { echo "Requires macOS." >&2; exit 2; }
 arch=$(uname -m)
 say() { echo "$(date +%H:%M:%S) $*"; }
@@ -84,6 +84,8 @@ LOG="$CARGO_TARGET_DIR/swift-window.log"
 say "window: $(xcrun swift --version 2>/dev/null | head -1)"
 # tests that need the wallet are skipped here and run at the end
 swift_package test debug 2>&1 | tee -a "$LOG"
+# `look`: only what the pictures of the window are taken with
+if [[ "$stage" == look ]]; then say "the window is compiled for a look"; exit 0; fi
 swift_package build release 2>&1 | tee -a "$LOG"
 WINDOW="$CARGO_TARGET_DIR/swift-release/$arch-apple-macosx/release/GrinSight"
 [[ -f "$WINDOW" ]] || { say "The window was not built"; exit 1; }

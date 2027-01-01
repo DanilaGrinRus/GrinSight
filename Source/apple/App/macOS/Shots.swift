@@ -44,8 +44,11 @@ final class Shots {
         let camera = Process()
         camera.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         camera.arguments = ["-x", "-o", "-l" + String(window.windowNumber), file.path]
-        try? camera.run()
-        camera.waitUntilExit()
+        say("picture " + name)
+        do { try camera.run() } catch { say("no camera: \(error)") }
+        // never waited for on the thread that draws: the camera may need an answer from it
+        for _ in 0..<50 where camera.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
+        if camera.isRunning { camera.terminate() }
         if FileManager.default.fileExists(atPath: file.path) { return }
         // the system lets nobody photograph its screen here: the view draws itself
         guard let view = window.contentView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return say("no picture of " + name) }
@@ -59,7 +62,9 @@ final class Shots {
     }
 
     private func walk() async {
+        say("walk begins")
         guard await reached(.locked, within: 90) else { return say("the wallet did not start") }
+        say("the wallet is there")
         NSRunningApplication.current.activate(options: .activateAllWindows)
         NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
         await size(1040, 720)

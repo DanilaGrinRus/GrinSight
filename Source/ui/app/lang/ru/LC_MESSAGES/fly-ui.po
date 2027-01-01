@@ -5996,9 +5996,6 @@ msgstr "Отклонено"
 msgid "Events"
 msgstr "События"
 
-msgid "Nothing waits for you."
-msgstr "Ничего не ждёт вашего решения."
-
 msgid "Chat request"
 msgstr "Запрос на переписку"
 
@@ -7351,3 +7348,15 @@ msgstr "Не удалось установить"
 
 msgid "Not confirmed yet"
 msgstr "Пока не подтверждено"
+
+msgid "Notifications of the system"
+msgstr "Уведомления системы"
+
+msgid "Shown when the window is not in front. They name no person, no sum and no message."
+msgstr "Появляются, когда окно не на переднем плане. В них нет ни имён, ни сумм, ни текста сообщений."
+
+msgid "Something in the wallet waits for you"
+msgstr "В кошельке что-то ждёт вас"
+
+msgid "New message in the wallet"
+msgstr "В кошельке новое сообщение"

@@ -461,15 +461,33 @@ export component Dashboard inherits Rectangle {
     changed side-folded => { Settings.side-turned(root.side-folded); }
     private property <length> side-width: root.side-folded ? 0px : root.people-width;
     private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
+    // The conversation that stood in the right part when it was folded
+    private property <int> kept-chat: -1;
+    private property <string> kept-key;
+    function show-people() {
+        if People.open { return; }
+        People.tab = 0;
+        People.open = true;
+        if root.kept-chat >= 0 && root.kept-chat < ContactRoutes.rows.length && ContactRoutes.rows[root.kept-chat].key == root.kept-key { root.chat(root.kept-chat); }
+        root.kept-chat = -1;
+    }
+    // «People» shows them and never takes a conversation away: what is open stays.
     function turn-people() {
-        if !Settings.detailed { root.turn-side(); }
-        else if People.open { People.open = false; root.close-chat(); }
-        else { People.tab = 0; People.open = true; }
+        // the detailed view has no handle: there a second press closes the list
+        if Settings.detailed && People.open && !root.flow-chat { People.open = false; return; }
+        if !Settings.detailed && !Settings.side-open { Settings.side-open = true; Settings.save(); }
+        root.show-people();
     }
     function turn-side() {
         Settings.side-open = root.side-folded;
-        if Settings.side-open { People.tab = 0; People.open = true; }
-        else { root.phone-details = false; People.open = false; root.close-chat(); }
+        if Settings.side-open { root.show-people(); }
+        else {
+            root.kept-chat = root.flow-chat && root.picked-at-start < ContactRoutes.rows.length ? root.picked-at-start : -1;
+            root.kept-key = root.kept-chat >= 0 ? ContactRoutes.rows[root.kept-chat].key : "";
+            root.phone-details = false;
+            People.open = false;
+            root.close-chat();
+        }
         Settings.save();
     }
     // 0 means no filter. Never keep a filter that has lost its button.

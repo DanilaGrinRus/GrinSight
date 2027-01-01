@@ -11593,9 +11593,6 @@ msgstr "拒否済み"
 msgid "Events"
 msgstr "イベント"
 
-msgid "Nothing waits for you."
-msgstr "対応待ちはありません。"
-
 #. runtime
 msgid "chat request"
 msgstr "チャットの依頼"
@@ -13478,3 +13475,17 @@ msgstr "確認できません"
 
 msgid "Not confirmed yet"
 msgstr "まだ確認できていません"
+
+msgid "Notifications of the system"
+msgstr "システムの通知"
+
+msgid "Shown when the window is not in front. They name no person, no sum and no message."
+msgstr "ウィンドウが前面にないときに表示されます。人名、金額、メッセージの内容は含まれません。"
+
+#. runtime
+msgid "Something in the wallet waits for you"
+msgstr "ウォレットであなたの対応を待っているものがあります"
+
+#. runtime
+msgid "New message in the wallet"
+msgstr "ウォレットに新しいメッセージがあります"

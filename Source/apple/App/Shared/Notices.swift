@@ -145,9 +145,9 @@ final class Notices {
     }
 }
 
-/// Notices of the system, only for a window that is not in front. Off until
-/// the owner turns them on; the system asks for its own permission then. The
-/// lock screen shows them, so they name no sum, no person and no message.
+/// Notices of the system, only for a window that is not in front. On until the
+/// owner turns them off; the system asks for its own permission at the first
+/// one. The lock screen shows them, so they name no sum, no person and no message.
 @MainActor
 enum SystemNotices {
     private static let one = "GrinSight.notice"
@@ -157,8 +157,29 @@ enum SystemNotices {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
+    private static var told = Date.distantPast
+    /// What waits for an answer is told of by the wallet again at every round.
+    private static var heard: [String] = []
+
+    /// The wallet says it by itself, behind a locked window as well.
+    static func hear(_ note: HostNote) {
+        guard case .event(let source, let event) = note, source == "events", let kind = event["kind"].string, ["message", "needs_approval", "reply_held"].contains(kind) else { return }
+        if let id = event["id"].filled {
+            if heard.contains(id) { return }
+            heard.append(id)
+            if heard.count > 256 { heard.removeFirst() }
+        }
+        tell(decides: kind != "message")
+    }
+
     static func tell(decides: Bool) {
-        guard !Platform.isInFront else { return }
+        // the page that hears of the same thing a moment later does not repeat it
+        guard !Platform.isInFront, Date().timeIntervalSince(told) > 10 else { return }
+        told = Date()
+        Task { if await ask() { show(decides: decides) } }
+    }
+
+    private static func show(decides: Bool) {
         let content = UNMutableNotificationContent()
         content.title = "GrinSight"
         content.body = decides ? L("Something in the wallet waits for you") : L("There is news in the wallet")

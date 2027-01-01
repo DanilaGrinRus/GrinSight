@@ -2538,6 +2538,7 @@ impl Live {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
                 idle_lock::tick(&app);
+                crate::system_notice::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
                 let now = crate::clock::now();

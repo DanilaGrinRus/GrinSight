@@ -11593,9 +11593,6 @@ msgstr "Refusé"
 msgid "Events"
 msgstr "Événements"
 
-msgid "Nothing waits for you."
-msgstr "Rien n’attend votre décision."
-
 #. runtime
 msgid "chat request"
 msgstr "demande de discussion"
@@ -13478,3 +13475,17 @@ msgstr "Impossible à établir"
 
 msgid "Not confirmed yet"
 msgstr "Pas encore confirmé"
+
+msgid "Notifications of the system"
+msgstr "Notifications du système"
+
+msgid "Shown when the window is not in front. They name no person, no sum and no message."
+msgstr "Affichées quand la fenêtre n’est pas au premier plan. Elles ne citent ni personne, ni somme, ni message."
+
+#. runtime
+msgid "Something in the wallet waits for you"
+msgstr "Quelque chose vous attend dans le portefeuille"
+
+#. runtime
+msgid "New message in the wallet"
+msgstr "Nouveau message dans le portefeuille"
