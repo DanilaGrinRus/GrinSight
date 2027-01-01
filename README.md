@@ -2,16 +2,16 @@
 
 <p align="center"><img src="site/app-mark.png" width="96" height="96" alt="GrinSight"></p>
 
-# GrinSight 0.6.8
+# GrinSight 0.6.9
 
 A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your address, pay a contact or exchange payment messages manually. You can use the wallet without installing a separate full node.
 
-[Download 0.6.8](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [Check your download](Documents/VERIFY_EN.md) · [All documents](Documents/README.md)
+[Download 0.6.9](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.9) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [Check your download](Documents/VERIFY_EN.md) · [All documents](Documents/README.md)
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="site/shot-phone-en.png">
-    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.6.8 showing a balance, a payment request and recent transactions on Testnet">
+    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.6.9 showing a balance, a payment request and recent transactions on Testnet">
   </picture>
 </p>
 <p align="center">
@@ -50,19 +50,19 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-windows-x64-portable.exe) |
-| macOS: Apple silicon 26+, Intel 15+ | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-macos-universal.dmg) |
-| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-x86_64.tar.gz) |
-| Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-linux-compat-x86_64.tar.gz) |
-| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/GrinSight-0.6.8-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-windows-x64-portable.exe) |
+| macOS: Apple silicon 26+, Intel 15+ | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-macos-universal.dmg) |
+| Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-x86_64.tar.gz) |
+| Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-linux-compat-x86_64.tar.gz) |
+| Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/GrinSight-0.6.9-android-arm64.apk) |
 
 A Mac with Apple silicon needs macOS 26, one with Intel macOS 15 or later. For Apple silicon with macOS 14–15 and Intel with macOS 11–14, [version 0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) remains.
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.8/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.8.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.9) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.9/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.9.zip)
 
 **Updating?** Keep your recovery words and the backups you need. Install the new version over the old one. Windows portable looks for a `data` folder next to the program. From 0.6.7 on, the wallet can download a new version and check its signature when you press “Download the update”; you install it yourself. On Android it gives a link.
 
-**Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.6.8 alone does not upgrade your cards. A profile restored from a transfer file with earlier payments can no longer be opened in 0.5.6. Once you confirm the switch, version 0.5.5 can no longer open that profile.
+**Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.6.9 alone does not upgrade your cards. A profile restored from a transfer file with earlier payments can no longer be opened in 0.5.6. Once you confirm the switch, version 0.5.5 can no longer open that profile.
 
 The Windows and macOS packages have no publisher certificate. [Check your download](Documents/VERIFY_EN.md) explains how to verify the signature on the list and compare the checksum for your file.
 
@@ -74,7 +74,7 @@ The bundled Mainnet point proves the history up to its block: headers, kernels, 
 
 ## Release checks
 
-[Checks and limits of 0.6.8](Documents/RELEASE-0.6.8.md#en) · [Security fixes in 0.6.7](Documents/RELEASE-0.6.7.md#en) · [Report a vulnerability](SECURITY.md). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
+[Checks and limits of 0.6.9](Documents/RELEASE-0.6.9.md#en) · [Security fixes in 0.6.7](Documents/RELEASE-0.6.7.md#en) · [Report a vulnerability](SECURITY.md). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
 ## Code map
 
@@ -102,4 +102,4 @@ The programs that produce and check the chain history proofs live in a repositor
 
 ## License
 
-GrinSight's own code is available under [MIT](LICENSE). The guides and diagrams use [CC BY 4.0](LICENSE-DOCS.md). Credit DanilaBear as the author. [Third-party components](NOTICE.md) keep their own licences. Packages that include Slint are distributed as a whole under GPL version 3. [Source for 0.6.8](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.8).
+GrinSight's own code is available under [MIT](LICENSE). The guides and diagrams use [CC BY 4.0](LICENSE-DOCS.md). Credit DanilaBear as the author. [Third-party components](NOTICE.md) keep their own licences. Packages that include Slint are distributed as a whole under GPL version 3. [Source for 0.6.9](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.9).

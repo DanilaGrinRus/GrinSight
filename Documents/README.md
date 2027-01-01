@@ -1,8 +1,8 @@
 # GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.8 / Download 0.6.8](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.9 / Download 0.6.9](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.9)
 
-## Кошелёк 0.6.8 / Using 0.6.8
+## Кошелёк 0.6.9 / Using 0.6.9
 
 | Русский | English |
 | --- | --- |
@@ -18,6 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
+| 0.6.9 · Выпущена / Released | [Быстрый поиск монет, GlauxMail и новый главный экран](RELEASE-0.6.9.md#ru) | [Quick coin search, GlauxMail and a new main screen](RELEASE-0.6.9.md#en) |
 | 0.6.8 · Выпущена / Released | [Спокойные платежи, Tor сам и второй круг проверки](RELEASE-0.6.8.md#ru) | [Calm payments, Tor by itself and two rounds of review](RELEASE-0.6.8.md#en) |
 | 0.6.7 · Выпущена / Released | [Безопасность, поиск Tor и соты](RELEASE-0.6.7.md#ru) | [Security, finding Tor and honeycomb buttons](RELEASE-0.6.7.md#en) |
 | 0.6.6 · Выпущена / Released | [Спокойная главная и калькулятор](RELEASE-0.6.6.md#ru) | [A calmer main screen and a calculator](RELEASE-0.6.6.md#en) |

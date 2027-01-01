@@ -1,6 +1,6 @@
-# First steps with GrinSight 0.6.8
+# First steps with GrinSight 0.6.9
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.8) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.9) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
 ## A copy of contacts and history
 
@@ -21,7 +21,7 @@
 | Your situation | What to do |
 | --- | --- |
 | This is your first Grin wallet | Create a wallet and choose a password. Right after that the wallet offers to write down the recovery words: there are 12, 18 or 24. Record them in order, away from the device. You can put it off, but until then the wallet takes no money. |
-| You have the words for an existing wallet | Restore from your words: 12, 18 or 24. If you remember when the wallet was made, name the month: the search starts there and downloads less. Not sure? Leave it empty. Coins older than the month you name appear only after a full search (“Find coins”). Use Mainnet for real coins. Testnet is a separate network for testing. |
+| You have the words for an existing wallet | Restore from your words: 12, 18 or 24. The wallet looks for old coins by itself, and you need not name the date it was made. Use Mainnet for real coins. Testnet is a separate network for testing. |
 | You only remember the password | The password opens a local profile. Keep your app data and check which profile is selected before reinstalling anything. |
 
 **Keep recovery words private.** Contact verification uses six different words. To receive a payment, share your address or use a delivery method below.
@@ -46,13 +46,13 @@ New wallets default to direct sync and direct Nostr. Peers and relays can see yo
 
 Open People and choose which details to share on your personal card. The password is asked only when you unlock the wallet. The card for a website or the board is under My contact card → A card for everyone. You can rotate the code in the ⋯ menu. The old code will stop accepting new requests.
 
-To meet somebody, press My contact card → A link for one person and send it in any messenger, or show the QR code when you meet. They press **Add** and appear in your contacts by themselves. Each person needs a link of their own: if somebody else comes by the same one, the wallet asks which of them is your person.
+To meet somebody, open People → Add and press Send my link, or Show a QR code in person when you meet. A name works too: turn on People can find me by name there, and a friend finds you. They press **Add** and appear in your contacts by themselves. Each person needs a link of their own: if somebody else comes by the same one, the wallet asks which of them is your person.
 
 Version 0.5.5 does not open a profile with v2 cards.
 
 To add a person, paste their contact card and press **Add**. You can write to them at once; the address for payments appears after they reply.
 
-The wallet checks by itself that the key and the address belong to whoever answered your link. If you want to be sure, compare six words by phone or in person: People → the person → Compare six words. Chat supports Nostr and GlauxMail. To pay, press Send and choose the person: the wallet takes a channel by itself, and you can change it on the same screen. It prefers Nostr, then a Grin address over Tor and finally GlauxMail. Check the status of any existing payment before trying again.
+The wallet checks by itself that the key and the address belong to whoever answered your link. If you want to be sure, compare six words by phone or in person: People → the person → Compare six words. Chat supports Nostr and GlauxMail. To pay, press Send and choose the person: the wallet takes a channel by itself, and you can change it on the same screen. GlauxMail comes first, then Nostr and a Grin address over Tor. If the first way does not deliver, the wallet sends a copy of the same payment the second way: it cannot go through twice. GlauxMail needs two or three minutes after the start. Check the status of any existing payment before trying again.
 
 <a id="recovery"></a>
 ## I restored my wallet and see zero
@@ -97,11 +97,11 @@ Open **All payments** and select the payment. A delivered message alone cannot t
 
 Recovery words let you search for unspent coins again. They do not bring back contacts, messages and history: choose a folder for the copy, as described above. Before uninstalling, check that the copies are available on another device. Removing the app from a phone may erase local data.
 
-New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail supports direct delivery. Funds on the exchange are held by the exchange while you trade.
+New wallets enable classifieds. Publishing requires your action. A name on a listing does not establish identity. GlauxMail is on from the start and delivers over I2P, without relays. Funds on the exchange are held by the exchange while you trade.
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.8. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.9. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -124,4 +124,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.6.8.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.9.md#en) · [All documents](README.md)

@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.9 · Быстрый поиск монет, GlauxMail и новый главный экран / Quick coin search, GlauxMail and a new main screen
+
+[Заметки к выпуску](Documents/RELEASE-0.6.9.md#ru) · [Release notes](Documents/RELEASE-0.6.9.md#en) · [v0.6.8 → v0.6.9](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.8...v0.6.9)
+
+Старые монеты находятся за секунды: сведения о них лежат в самой программе. Письма и платежи контактам первым несёт GlauxMail через I2P, Nostr в запасе. Человека можно добавить по имени, с каждым одна беседа рядом с деньгами. Главные действия стали сотами, вопросы ждут в ленте и в «Людях». Поиск Tor не замирает во время оплаты.
+
+Old coins are found in seconds: what is needed to find them comes with the program. Letters and payments to contacts go first over GlauxMail on I2P, with Nostr in reserve. A person can be added by name, with one conversation each beside your money. The main actions are honeycomb cells, and questions wait in the feed and in People. The search for Tor goes on while a payment is open.
+
 ## 0.6.8 · Спокойные платежи, Tor сам и второй круг проверки / Calm payments, Tor by itself and two rounds of review
 
 [Заметки к выпуску](Documents/RELEASE-0.6.8.md#ru) · [Release notes](Documents/RELEASE-0.6.8.md#en) · [v0.6.7 → v0.6.8](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.7...v0.6.8)
