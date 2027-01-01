@@ -892,12 +892,19 @@ mod tests {
     fn a_broken_connection_is_gone_on_with_without_a_press() -> Result<()> {
         const CUT: std::result::Result<(), AssetError> = Err(AssetError::Interrupted);
         const AWAY: std::result::Result<(), AssetError> = Err(AssetError::Network);
-        let run = |told: &Told| {
+        // what came of it, and the part that was kept
+        type Seen = (Result<Vec<u8>>, Option<Vec<u8>>);
+        let run = |told: &Told| -> Result<Seen> {
             let dir = storage(tempfile::tempdir())?;
             let store = Store::open(dir.path())?;
             let steady = Steady { source: told, cancelled: &|| false, pause: |_| Duration::ZERO };
+            let name = trusted()?.asset.filename().to_owned();
             let done = download(&store, &steady, &wanted(), trusted()?, &|| false, |_, _| Ok(()));
-            Ok((done.map(|ready| fs::read(ready.join(trusted().map(|t| t.asset.filename().to_owned()).unwrap_or_default())).unwrap_or_default()), fs::read(dir.path().join(PART)).ok()))
+            let whole = match done {
+                Ok(ready) => Ok(storage(fs::read(ready.join(name)))?),
+                Err(error) => Err(error),
+            };
+            Ok((whole, fs::read(dir.path().join(PART)).ok()))
         };
         let told = Told::new(&[(0, b"", AWAY), (0, b"ab", CUT), (0, b"", AWAY), (2, b"cd", CUT), (4, b"ef", Ok(()))]);
         assert_eq!(run(&told)?, (Ok(GOOD.to_vec()), None));
