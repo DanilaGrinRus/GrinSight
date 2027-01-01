@@ -3168,6 +3168,7 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
             lamps.set_chain_verified(facts.wallet_height == facts.selected_height);
             crate::event_log::observe_network(&app, facts);
             crate::center::observe(&app, facts);
+            crate::center::settle(&app);
         };
         tell(&good, 1, 1);
         crate::center::watch(&app, &watch);

@@ -177,6 +177,7 @@ pub(super) fn fill_sample(app: &App) {
     app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
     app.set_tor_line(tr("Tor is connected · messages and transactions go through it", "Tor подключён · сообщения и транзакции идут через него").into());
     show_sync(app, &sample_facts(), &sample_journal());
+    crate::center::settle(app);
     app.set_auto_known(true);
     app.set_auto_on(true);
     app.set_auto_receive(tr("Verified Nostr contacts are accepted automatically. Direct Tor payments require your approval.", "Платежи от подтверждённых контактов Nostr принимаются автоматически. Входящие напрямую по Tor требуют вашего согласия.").into());

@@ -183,19 +183,53 @@ pub enum Standing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Since { InBlock, Lost, Unsure }
 
+/// One change of branch: when it was seen and the heights of both branches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// When the chain process took the other branch.
+    pub seen: u64,
+    /// The top of the branch that was left.
+    pub old: u64,
+    /// The top of the branch that was taken.
+    pub new: u64,
+}
+
+impl Change {
+    /// A history checked up to `tip` has the new branch in it. No history of the
+    /// old one goes above its top, however late its answer comes; one as high
+    /// as that may be of either.
+    fn is_in(&self, tip: u64) -> bool { tip >= self.new && tip > self.old }
+}
+
+/// What the changes of branch did to the payments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touched {
+    /// The history was checked along the new branch, and every payment kept its block.
+    No,
+    /// The block of a payment left the chain.
+    Lost,
+    /// The history along the new branch is not read yet.
+    Checking,
+    /// It cannot be told: a payment cannot be placed, or a change came before the first history.
+    Unknown,
+}
+
 /// Payments that were in a block and are in none now. Only the checked
-/// history decides; one look at a height proves nothing.
+/// history decides; one look at a height proves nothing. Where a payment stood
+/// last is one thing, and whether the last answer is about the present chain another.
 #[derive(Clone, Debug, Default)]
-pub struct Payments { known: std::collections::BTreeMap<String, Since>, begun: Option<u64> }
+pub struct Payments { known: std::collections::BTreeMap<String, Since>, begun: Option<u64>, read: Option<(u64, u64)>, clear: bool }
 
 impl Payments {
     /// The whole list as it is now: the name of each payment and where it stands.
-    pub fn look(&mut self, now: u64, all: impl IntoIterator<Item = (String, Standing)>) {
-        self.begun.get_or_insert(now);
-        let before = std::mem::take(&mut self.known);
+    /// `tip` is the height up to which the wallet has checked this very history.
+    pub fn look(&mut self, now: u64, tip: Option<u64>, all: impl IntoIterator<Item = (String, Standing)>) {
+        let mut before = std::mem::take(&mut self.known);
+        self.clear = true;
         for (name, standing) in all {
             if name.is_empty() { continue; }
-            let since = match (standing, before.get(&name).copied()) {
+            if standing == Standing::Unclear { self.clear = false; }
+            let since = match (standing, before.remove(&name)) {
                 (Standing::InBlock, _) => Since::InBlock,
                 (Standing::Waiting, Some(_)) => Since::Lost,
                 (Standing::Review, Some(Since::InBlock)) => Since::Unsure,
@@ -204,15 +238,24 @@ impl Payments {
             };
             self.known.insert(name, since);
         }
+        // one that has vanished from the list cannot be placed any more
+        self.known.extend(before.into_keys().map(|name| (name, Since::Unsure)));
+        self.read = tip.map(|tip| (now, tip));
+        // the watch begins with the first answer that places every payment
+        if self.clear && tip.is_some() { self.begun.get_or_insert(now); }
     }
 
     /// Those whose block left the chain.
     pub fn lost(&self) -> impl Iterator<Item = &str> { self.known.iter().filter(|(_, since)| **since == Since::Lost).map(|(name, _)| name.as_str()) }
 
-    /// Nothing is lost: known for sure only if every payment can be placed and
-    /// the list was read before the first of the changes, whose times are given.
-    pub fn untouched(&self, changes: impl IntoIterator<Item = u64>) -> bool {
-        self.begun.is_some_and(|begun| changes.into_iter().all(|at| at >= begun)) && self.known.values().all(|since| *since == Since::InBlock)
+    /// What these changes did. "No" only after the history was read along each of them.
+    pub fn touched(&self, changes: &[Change]) -> Touched {
+        if self.lost().next().is_some() { return Touched::Lost; }
+        let (Some(begun), Some((read, tip))) = (self.begun, self.read) else { return Touched::Checking };
+        if changes.iter().any(|change| change.seen < begun) || (!changes.is_empty() && self.known.values().any(|since| *since == Since::Unsure)) {
+            return Touched::Unknown;
+        }
+        if changes.is_empty() || (self.clear && changes.iter().all(|change| read >= change.seen && change.is_in(tip))) { Touched::No } else { Touched::Checking }
     }
 }
 
@@ -304,30 +347,76 @@ mod tests {
         assert_eq!(heights([]), (Vec::new(), 0));
     }
 
+    fn list(rows: &[(&str, Standing)]) -> Vec<(String, Standing)> { rows.iter().map(|(name, at)| ((*name).to_owned(), *at)).collect() }
+
+    fn lost(all: &Payments) -> Vec<String> { all.lost().map(str::to_owned).collect() }
+
     #[test]
     fn a_payment_whose_block_left_is_known_until_it_is_back() {
         use Standing::{InBlock, Over, Review, Unclear, Waiting};
         let mut all = Payments::default();
-        let lost = |all: &Payments| all.lost().map(str::to_owned).collect::<Vec<_>>();
-        let list = |rows: &[(&str, Standing)]| rows.iter().map(|(name, at)| ((*name).to_owned(), *at)).collect::<Vec<_>>();
-        assert!(!all.untouched([]), "nothing was read yet");
+        let later = [Change { seen: 15, old: 99, new: 100 }];
+        assert_eq!(all.touched(&[]), Touched::Checking, "nothing was read yet");
         // waiting for its first block is no loss
-        all.look(10, list(&[("a", Waiting), ("b", InBlock), ("c", InBlock), ("", InBlock)]));
-        assert!(lost(&all).is_empty() && all.untouched([]) && all.untouched([10, 12]) && !all.untouched([9]));
-        all.look(20, list(&[("a", InBlock), ("b", Waiting), ("c", InBlock)]));
-        assert!(lost(&all) == ["b"] && !all.untouched([]));
+        all.look(10, Some(99), list(&[("a", Waiting), ("b", InBlock), ("c", InBlock), ("", InBlock)]));
+        assert!(lost(&all).is_empty() && all.touched(&[]) == Touched::No);
+        all.look(20, Some(100), list(&[("a", InBlock), ("b", Waiting), ("c", InBlock)]));
+        assert!(lost(&all) == ["b"] && all.touched(&[]) == Touched::Lost);
         // while the chain is read again nothing is taken back and nothing added
-        all.look(21, list(&[("a", Unclear), ("b", Unclear), ("c", Unclear)]));
+        all.look(21, Some(100), list(&[("a", Unclear), ("b", Unclear), ("c", Unclear)]));
         assert_eq!(lost(&all), ["b"]);
-        all.look(22, list(&[("a", InBlock), ("b", Review), ("c", InBlock)]));
+        all.look(22, Some(100), list(&[("a", InBlock), ("b", Review), ("c", InBlock)]));
         assert_eq!(lost(&all), ["b"], "a loss stays one until it is settled");
-        all.look(23, list(&[("a", InBlock), ("b", InBlock), ("c", Review)]));
-        assert!(lost(&all).is_empty() && !all.untouched([]), "one that cannot be placed is not fine");
-        all.look(24, list(&[("a", InBlock), ("b", InBlock), ("c", Waiting)]));
+        all.look(23, Some(101), list(&[("a", InBlock), ("b", InBlock), ("c", Review)]));
+        assert!(lost(&all).is_empty() && all.touched(&later) == Touched::Unknown, "one that cannot be placed is not fine");
+        all.look(24, Some(101), list(&[("a", InBlock), ("b", InBlock), ("c", Waiting)]));
         assert_eq!(lost(&all), ["c"]);
-        all.look(25, list(&[("a", InBlock), ("b", InBlock), ("c", Over)]));
-        assert!(lost(&all).is_empty() && all.untouched([30]));
-        all.look(26, list(&[("c", Waiting)]));
+        all.look(25, Some(101), list(&[("a", InBlock), ("b", InBlock), ("c", Over)]));
+        assert!(lost(&all).is_empty() && all.touched(&later) == Touched::No);
+        all.look(26, Some(101), list(&[("a", InBlock), ("b", InBlock), ("c", Waiting)]));
         assert!(lost(&all).is_empty(), "a payment that is over does not come back as a loss");
+        // one that vanished from the list is not said to be fine
+        all.look(27, Some(101), list(&[("a", InBlock)]));
+        assert!(lost(&all).is_empty() && all.touched(&later) == Touched::Unknown);
+    }
+
+    #[test]
+    fn a_change_is_answered_only_by_a_history_of_the_new_branch() {
+        use Standing::{InBlock, Unclear, Waiting};
+        let paid = |at| list(&[("p", at)]);
+        let mut all = Payments::default();
+        let first = Change { seen: 15, old: 103, new: 104 };
+        all.look(10, Some(103), paid(InBlock));
+        assert_eq!(all.touched(&[first]), Touched::Checking, "the history is from before the change");
+        // an answer of the old branch that comes late, and a chain on its way along the new one
+        for tip in [None, Some(103), Some(100), Some(102)] {
+            all.look(20, tip, paid(InBlock));
+            assert_eq!(all.touched(&[first]), Touched::Checking, "{tip:?}");
+        }
+        all.look(21, Some(104), paid(Unclear));
+        assert_eq!(all.touched(&[first]), Touched::Checking, "an answer that says nothing proves nothing");
+        all.look(22, Some(104), paid(InBlock));
+        assert_eq!(all.touched(&[first]), Touched::No);
+        // a second one; as high as the branch that was left it may be of either
+        let second = Change { seen: 30, old: 105, new: 105 };
+        assert_eq!(all.touched(&[second, first]), Touched::Checking, "a new change takes the answer back");
+        all.look(31, Some(105), paid(InBlock));
+        assert_eq!(all.touched(&[second, first]), Touched::Checking);
+        all.look(32, Some(106), paid(Waiting));
+        assert_eq!(all.touched(&[second, first]), Touched::Lost);
+        all.look(33, Some(107), paid(InBlock));
+        assert_eq!(all.touched(&[second, first]), Touched::No);
+        // a shorter branch with more work
+        let third = Change { seen: 40, old: 107, new: 106 };
+        for (tip, told) in [(106, Touched::Checking), (107, Touched::Checking), (108, Touched::No)] {
+            all.look(41, Some(tip), paid(InBlock));
+            assert_eq!(all.touched(&[third, second, first]), told, "{tip}");
+        }
+        // what was before the first history that placed every payment is not known
+        assert_eq!(all.touched(&[Change { seen: 9, ..first }]), Touched::Unknown);
+        let mut late = Payments::default();
+        late.look(10, Some(104), paid(Unclear));
+        late.look(20, Some(104), paid(InBlock));
+        assert_eq!(late.touched(&[first]), Touched::Unknown);
     }
 }

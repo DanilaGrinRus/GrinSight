@@ -81,23 +81,29 @@ impl Track {
     }
 
     /// The period in numbers. Not working from the start, a sleep, a switch
-    /// and the owner's "off" are no breaks.
+    /// and the owner's "off" are no breaks: only a change that was watched is
+    /// one. Of a break the part inside the period counts.
     pub fn told(&self, now: u64, period: u64) -> Told {
         let from = now.saturating_sub(period);
-        let (mut worked, mut broken) = (false, false);
+        let (mut worked, mut broken, mut counted) = (false, false, false);
         let mut told = Told { since_up: self.last_up.map(|at| now.saturating_sub(at)), cut: self.cut && self.spans.front().is_some_and(|&(at, _)| at > from), ..Told::default() };
         for (start, state, end) in self.spans.iter().zip(self.spans.iter().skip(1).map(|&(at, _)| at).chain([now])).map(|(&(start, state), end)| (start, state, end)) {
             match state {
                 Seen::Up => { worked = true; broken = false; }
                 Seen::Off => { worked = false; broken = false; }
-                Seen::Unseen => broken = false,
+                // what was before nobody watched says nothing of what comes after
+                Seen::Unseen => { worked = false; broken = false; }
                 Seen::Down if worked || broken => {
-                    if !broken && end >= from { told.breaks = told.breaks.saturating_add(1); }
+                    if !broken { counted = false; }
                     broken = true;
                     worked = false;
                 }
                 // trying again is a part of the break
                 Seen::Checking | Seen::Down => {}
+            }
+            if broken && !counted && (end > from || start >= from) {
+                counted = true;
+                told.breaks = told.breaks.saturating_add(1);
             }
             if broken { told.down = told.down.saturating_add(end.saturating_sub(start.max(from))); }
         }
@@ -158,6 +164,41 @@ mod tests {
         let told = all.told(60, 60);
         assert_eq!((told.breaks, told.down, told.broken), (2, 40, true));
         assert_eq!(told.since_up, Some(20));
+    }
+
+    #[test]
+    fn only_a_watched_change_is_a_break() {
+        let mut slept = Track::default();
+        for (at, state) in [(0, Seen::Up), (12, Seen::Up), (4000, Seen::Down)] { slept.look(at, state); }
+        let told = slept.told(4000, 900);
+        assert_eq!((told.breaks, told.down, told.broken), (0, 0, false));
+        // but it is seen at once that it does not work
+        assert_eq!(slept.columns(4000, 900, 9).last(), Some(&Seen::Down));
+        slept.look(4010, Seen::Up);
+        slept.look(4020, Seen::Down);
+        assert_eq!(slept.told(4020, 900).breaks, 1);
+    }
+
+    #[test]
+    fn of_a_break_the_part_inside_the_period_counts() {
+        let over = track(&[(0, Seen::Up), (5, Seen::Down), (10, Seen::Up), (20, Seen::Up)]);
+        assert_eq!((over.told(20, 10).breaks, over.told(20, 10).down), (0, 0));
+        assert_eq!((over.told(20, 11).breaks, over.told(20, 11).down), (1, 1));
+        // one that began before the period and goes on, also where it is being tried again
+        for state in [Seen::Down, Seen::Checking] {
+            let on = track(&[(0, Seen::Up), (5, Seen::Down), (10, state), (20, state)]);
+            let told = on.told(20, 10);
+            assert_eq!((told.breaks, told.down, told.broken), (1, 10, true), "{state:?}");
+        }
+        // one shorter than a second, in the first second of a session
+        let mut first = Track::default();
+        for state in [Seen::Up, Seen::Down] { first.look(0, state); }
+        assert_eq!((first.told(0, 1).breaks, first.told(0, 1).broken), (1, true));
+        first.look(0, Seen::Up);
+        assert_eq!((first.told(0, 1).breaks, first.told(0, 1).broken), (1, false));
+        // one that begins at this very moment
+        let now = track(&[(0, Seen::Up), (20, Seen::Down)]);
+        assert_eq!((now.told(20, 10).breaks, now.told(20, 10).broken), (1, true));
     }
 
     #[test]

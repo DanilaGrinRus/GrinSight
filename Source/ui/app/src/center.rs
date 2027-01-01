@@ -5,7 +5,7 @@
 
 use crate::sync::{Facts, Part};
 use crate::ui::{App, Center, CountryRow, ForkRow, OpLine, PaymentPhase, Glaux, HeightGroup, Lamps, QualityRow, WordsFirst};
-use fly_ui_rules::center::{self, Action, Chain, Headline, Payments, Standing, State, Tone};
+use fly_ui_rules::center::{self, Action, Chain, Change, Headline, Payments, Standing, State, Tone, Touched};
 use fly_ui_rules::quality::{Seen, Track};
 use slint::{ComponentHandle, Model};
 use std::cell::RefCell;
@@ -14,11 +14,11 @@ use std::time::Instant;
 const SERVICES: [&str; 4] = ["Grin", "Tor", "GlauxMail", "Nostr"];
 const COLUMNS: usize = 60;
 
-/// The session of this window: when it began, by both clocks, and four services.
-struct Watched { clock: Instant, since: u64, tracks: [Track; 4] }
+/// The session of this window: when it began, by both clocks, four services and what was found out last.
+struct Watched { clock: Instant, since: u64, tracks: [Track; 4], facts: center::Facts }
 
 impl Watched {
-    fn new() -> Self { Self { clock: crate::clock::now(), since: crate::live::unix_now(), tracks: Default::default() } }
+    fn new() -> Self { Self { clock: crate::clock::now(), since: crate::live::unix_now(), tracks: Default::default(), facts: center::Facts::default() } }
 }
 
 thread_local! {
@@ -29,8 +29,8 @@ thread_local! {
 }
 
 thread_local! {
-    // when the chain process saw the changes of branch
-    static CHANGES: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    // the changes of branch the chain process has told of
+    static CHANGES: RefCell<Vec<Change>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The wallet that is open, by its folder and network.
@@ -101,11 +101,13 @@ fn mail(app: &App) -> State {
     if mail.get_i2p_failed() { State::Failed } else { State::Checking }
 }
 
+/// Takes down what the wallet has found out. What follows from it is said by
+/// `settle`, once the payments of the same moment are known too.
 pub(crate) fn observe(app: &App, facts: &Facts) {
     let center = app.global::<Center>();
     let (mail, relays) = (mail(app), if facts.answered { lamp(facts.nostr_off, app.global::<Lamps>().get_nostr_tone()) } else { State::Unknown });
     let known = center::Facts {
-        returned: center.get_returned(),
+        returned: false, // `settle` asks the payments
         chain: chain(facts, app.get_verified_calm()),
         address: if facts.answered { lamp(facts.tor_off || !facts.onion.configured, app.get_addr_tone()) } else { State::Unknown },
         words_first: app.global::<WordsFirst>().get_due(),
@@ -124,7 +126,25 @@ pub(crate) fn observe(app: &App, facts: &Facts) {
     WATCHED.with_borrow_mut(|w| {
         let now = crate::clock::now().saturating_duration_since(w.clock).as_secs();
         for (track, state) in w.tracks.iter_mut().zip([nodes, seen(tor), seen(mail), seen(relays)]) { track.look(now, state); }
+        w.facts = known;
     });
+    center.set_address_off(known.address == State::Off);
+    center.set_words_first(known.words_first && known.address == State::Ready);
+    center.set_publish(code(known.publish));
+    center.set_contacts(code(center::contacts(mail, relays)));
+    center.set_mail(code(mail));
+    center.set_relays(code(relays));
+    center.set_address(code(known.address));
+    center.set_checked_height(facts.selected_height.map(spaced).unwrap_or_default().into());
+    center.set_wallet_height(facts.wallet_height.map(spaced).unwrap_or_default().into());
+    center.set_nodes(facts.peer_discovery.as_ref().map(|p| p.connected.to_string()).unwrap_or_default().into());
+}
+
+/// The first line, the main button and the answer about the payments, all from
+/// one moment: after the facts, the history and the changes of branch are in.
+pub(crate) fn settle(app: &App) {
+    let center = app.global::<Center>();
+    let known = center::Facts { returned: center.get_returned(), ..WATCHED.with_borrow(|w| w.facts) };
     let said = center::verdict(&known);
     center.set_headline(match said.headline {
         Headline::Returned => 0, Headline::NoNodes => 1, Headline::Behind(_) => 2, Headline::Checking => 3, Headline::NoPublishing => 4,
@@ -135,43 +155,43 @@ pub(crate) fn observe(app: &App, facts: &Facts) {
         Action::Payment => 0, Action::Nodes => 1, Action::Chain => 2, Action::Tor => 3, Action::Delivery => 4, Action::Words => 5, Action::Check => 6,
     });
     center.set_tone(match said.tone { Tone::Good => 0, Tone::Quiet => 1, Tone::Trouble => 2 });
-    center.set_address_off(known.address == State::Off);
-    center.set_words_first(known.words_first && known.address == State::Ready);
-    center.set_publish(code(known.publish));
-    center.set_contacts(code(center::contacts(mail, relays)));
-    center.set_mail(code(mail));
-    center.set_relays(code(relays));
     // from the history the wallet has checked, never from the heights alone
-    let changes = CHANGES.with_borrow(Clone::clone);
-    center.set_forks_payments(if center.get_payments_lost() { 2 } else if known.chain != Chain::Ready { 0 }
-        else if center.get_payments_read() && PAYMENTS.with_borrow(|all| all.get(&wallet(app)).is_some_and(|p| p.untouched(changes))) { 1 } else { 3 });
-    center.set_address(code(known.address));
-    center.set_checked_height(facts.selected_height.map(spaced).unwrap_or_default().into());
-    center.set_wallet_height(facts.wallet_height.map(spaced).unwrap_or_default().into());
-    center.set_nodes(facts.peer_discovery.as_ref().map(|p| p.connected.to_string()).unwrap_or_default().into());
+    let touched = if center.get_payments_read() {
+        CHANGES.with_borrow(|changes| PAYMENTS.with_borrow(|all| all.get(&wallet(app)).map_or(Touched::Checking, |payments| payments.touched(changes))))
+    } else { Touched::Checking };
+    center.set_forks_payments(match touched {
+        Touched::Lost => 2,
+        _ if known.chain != Chain::Ready => 0,
+        Touched::Checking => 0, Touched::No => 1, Touched::Unknown => 3,
+    });
 }
 
 fn standing(line: &OpLine) -> Standing {
     match line.phase {
         PaymentPhase::Recorded | PaymentPhase::Confirming | PaymentPhase::Found => Standing::InBlock,
-        PaymentPhase::Accepted | PaymentPhase::Broadcast | PaymentPhase::Issuer | PaymentPhase::Pending | PaymentPhase::ReplySaved => Standing::Waiting,
         PaymentPhase::Review => Standing::Review,
         PaymentPhase::Cancelled | PaymentPhase::Abandoned | PaymentPhase::External | PaymentPhase::Copied => Standing::Over,
-        _ => Standing::Unclear,
+        PaymentPhase::Syncing => Standing::Unclear,
+        // signed or not yet, an invoice or a reply: it stands in no block
+        _ => Standing::Waiting,
     }
 }
 
-/// Money that came has no operation of the wallet's own, only its slate.
+/// Money that came has no operation of the wallet's own, only its slate; found
+/// money has its output alone.
 fn name(line: &OpLine) -> String {
-    if !line.operation_id.is_empty() { line.operation_id.to_string() } else if line.slate_id.is_empty() { String::new() } else { format!("slate {}", line.slate_id) }
+    if !line.operation_id.is_empty() { return line.operation_id.to_string(); }
+    if !line.slate_id.is_empty() { return format!("slate {}", line.slate_id); }
+    if line.output_commit.is_empty() { String::new() } else { format!("output {}", line.output_commit) }
 }
 
 /// The list of payments as the wallet has just checked it, those the owner has hidden too. Nothing is signed,
 /// sent or changed here: a payment that lost its block is only pointed at.
-pub(crate) fn payments(app: &App, lines: &[OpLine]) {
+/// `tip` is the height this very history was checked up to.
+pub(crate) fn payments(app: &App, lines: &[OpLine], tip: Option<u64>) {
     let (any, returned) = PAYMENTS.with_borrow_mut(|all| {
         let payments = all.entry(wallet(app)).or_default();
-        payments.look(crate::live::unix_now(), lines.iter().map(|line| (name(line), standing(line))));
+        payments.look(crate::live::unix_now(), tip, lines.iter().map(|line| (name(line), standing(line))));
         // paying again is a danger only where the owner has paid
         let lost: Vec<&str> = payments.lost().collect();
         (!lost.is_empty(), lines.iter().any(|line| !line.incoming && lost.contains(&name(line).as_str())))
@@ -315,7 +335,11 @@ fn minutes(seconds: u64) -> String { format!("{}:{:02}", seconds / 60, seconds %
 pub(crate) fn watch(app: &App, told: &serde_json::Value) {
     use serde_json::Value;
     let center = app.global::<Center>();
-    CHANGES.with_borrow_mut(|all| *all = told.pointer("/switches/last").and_then(Value::as_array).into_iter().flatten().filter_map(|row| row.get("seen")?.as_u64()).collect());
+    CHANGES.with_borrow_mut(|all| *all = told.pointer("/switches/last").and_then(Value::as_array).into_iter().flatten().filter_map(|row| {
+        let at = |key: &str| row.get(key)?.as_u64();
+        let shared = at("shared")?;
+        Some(Change { seen: at("seen")?, old: shared.checked_add(at("removed")?)?, new: shared.checked_add(at("added")?)? })
+    }).collect());
     let number = |from: &Value, key: &str| from.get(key).and_then(Value::as_u64);
     let small = |n: u64| i32::try_from(n).unwrap_or(i32::MAX);
     let switches = told.get("switches").filter(|s| number(s, "total").is_some());
@@ -346,6 +370,7 @@ pub(crate) fn watch(app: &App, told: &serde_json::Value) {
     center.set_pace_heights(match (number(pace, "from"), number(pace, "to")) { (Some(from), Some(to)) => format!("{} – {}", spaced(from), spaced(to)), _ => String::new() }.into());
     center.set_tip_time(number(pace, "time").map(time).unwrap_or_default().into());
     center.set_difficulty(number(pace, "difficulty").map(spaced).unwrap_or_default().into());
+    settle(app);
 }
 
 /// The wallet is closed: nothing of its session stays.
@@ -360,6 +385,7 @@ pub(crate) fn forget(app: &App) {
     watch(app, &serde_json::Value::Null);
     countries(app, &serde_json::Value::Null);
     WATCHED.with_borrow_mut(|w| *w = Watched::new());
+    settle(app);
     center.set_quality(crate::model(Vec::new()));
     center.set_report("".into());
     center.set_returning(false);

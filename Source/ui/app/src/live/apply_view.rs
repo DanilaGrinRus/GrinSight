@@ -115,6 +115,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let now = waiting::show(app, f, &view, waits);
         people::show_list(app, f, &mut view, payments, now)
     });
+    // the state of the network and the payments above are of the same answer
+    crate::center::settle(app);
     super::sheets::read_amounts(app);
     super::till::show(app, &view);
     super::miner::show(app, &view);

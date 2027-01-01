@@ -274,6 +274,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
         let mut facts = crate::sync::Facts { answered: true, status_answered: true, wallet_height: Some(4_196_852), selected_height: Some(4_196_870), ..Default::default() };
         crate::center::observe(&app, &facts);
+        crate::center::settle(&app);
         check.set_center_open(true);
         crate::keys_tests::draw(&window);
         let said = || by_id("CenterOverview::center-word").and_then(|e| e.accessible_label()).unwrap_or_default();
@@ -304,7 +305,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         // a payment whose block left the chain comes before everything else
         let payment = |name: &str, incoming: bool, phase| crate::ui::OpLine { operation_id: if incoming { "" } else { name }.into(), slate_id: name.into(), who: "Ann".into(), incoming, phase, ..Default::default() };
         use crate::ui::PaymentPhase as Phase;
-        let history = |lines: Vec<crate::ui::OpLine>| { crate::center::payments(&app, &lines); app.set_all_ops(crate::model(lines)); crate::center::observe(&app, &facts); crate::keys_tests::draw(&window); };
+        let history = |lines: Vec<crate::ui::OpLine>| { crate::center::payments(&app, &lines, Some(4_196_852)); app.set_all_ops(crate::model(lines)); crate::center::observe(&app, &facts); crate::center::settle(&app); crate::keys_tests::draw(&window); };
         history(vec![payment("in", true, Phase::Confirming), payment("out", false, Phase::Recorded)]);
         assert_ne!(said(), "Do not pay again", "{width}");
         // money that came may wait for its block again: that is no reason to warn of paying twice
@@ -352,6 +353,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         facts.chain.problem = "C:\\Users\\owner 192.0.2.7".into();
         if let Some(peers) = &mut facts.peer_discovery { peers.addresses = vec!["192.0.2.7:3414".into()]; }
         crate::center::observe(&app, &facts);
+        crate::center::settle(&app);
         center.invoke_go(CenterPage::Report);
         crate::keys_tests::draw(&window);
         let report = center.get_report();

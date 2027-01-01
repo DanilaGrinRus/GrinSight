@@ -83,6 +83,7 @@ impl Stage {
         post.set_i2p_state(if mail { "ready" } else { "error" }.into());
         crate::event_log::observe_network(&self.app, facts);
         crate::center::observe(&self.app, facts);
+        crate::center::settle(&self.app);
         self.paint();
     }
 
@@ -109,10 +110,14 @@ impl Stage {
             .filter_map(|e| e.accessible_label()).find(|label| label.starts_with(name)).map(|label| label.to_string())
     }
 
-    fn pay(&self, phase: PaymentPhase) {
+    fn pay(&self, phase: PaymentPhase) { self.pay_at(phase, 4_196_870); }
+
+    /// The history as the wallet has checked it up to this height.
+    fn pay_at(&self, phase: PaymentPhase, tip: u64) {
         let lines = vec![OpLine { operation_id: "op".into(), who: "Ann".into(), phase, ..Default::default() }];
-        crate::center::payments(&self.app, &lines);
+        crate::center::payments(&self.app, &lines, Some(tip));
         self.app.set_all_ops(crate::model(lines));
+        crate::center::settle(&self.app);
     }
 
     fn breaks(&self, service: usize) -> (i32, bool) {
@@ -181,6 +186,7 @@ scenario!(s03_the_count_goes_down_with_the_checked_height, |stage| {
     stage.app.set_verified_calm(false);
     stage.app.global::<Lamps>().set_chain_verified(false);
     crate::center::observe(&stage.app, &good());
+    crate::center::settle(&stage.app);
     stage.paint();
     assert_eq!(stage.said(), "Checking the chain");
     stage.tell(&good(), 1, 1, true);
@@ -221,15 +227,23 @@ scenario!(s05_the_spare_way_counts_only_where_it_is_ready, |stage| {
 });
 
 scenario!(s06_a_change_of_branch_without_payments_is_no_alarm, |stage| {
-    stage.pay(PaymentPhase::Recorded);
-    let told = serde_json::json!({"switches": {"since": 1, "total": 1, "deepest": 3, "last": [{"number": 1, "seen": crate::live::unix_now() + 5, "shared": 4_196_840, "removed": 3, "added": 4}]}});
+    stage.pay_at(PaymentPhase::Recorded, 4_196_843);
+    let told = serde_json::json!({"switches": {"since": 1, "total": 1, "deepest": 3, "last": [{"number": 1, "seen": crate::live::unix_now(), "shared": 4_196_840, "removed": 3, "added": 4}]}});
     // the same answer again and again is one change
     for _ in 0..4 { crate::center::watch(&stage.app, &told); stage.tell(&good(), 1, 1, true); }
     stage.open(At::Overview);
     assert_eq!(stage.said(), "The connection is fine");
     stage.open(At::Forks);
     let center = stage.app.global::<Center>();
-    assert_eq!((center.get_forks_total(), center.get_forks().row_count(), center.get_forks_payments()), (1, 1, 1));
+    // nothing is said of the payments until their history was read along the new branch
+    assert_eq!((center.get_forks_total(), center.get_forks().row_count(), center.get_forks_payments()), (1, 1, 0));
+    assert_eq!(stage.line("Your payments").as_deref(), Some("Your payments: Checking…"));
+    for (phase, tip, told) in [(PaymentPhase::Recorded, 4_196_843, 0), (PaymentPhase::Syncing, 4_196_844, 0), (PaymentPhase::Recorded, 4_196_844, 1)] {
+        stage.pay_at(phase, tip);
+        stage.paint();
+        assert_eq!(center.get_forks_payments(), told, "{tip}");
+    }
+    assert_eq!(stage.line("Your payments").as_deref(), Some("Your payments: No changes found"));
     // a change from before the payments were read proves nothing about them
     crate::center::watch(&stage.app, &serde_json::json!({"switches": {"since": 1, "total": 1, "deepest": 3, "last": [{"number": 1, "seen": 2, "shared": 4_196_840, "removed": 3, "added": 4}]}}));
     stage.tell(&good(), 1, 1, true);
