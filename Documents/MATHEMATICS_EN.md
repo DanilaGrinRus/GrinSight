@@ -1,8 +1,8 @@
-# GrinSight 0.6.8 · Verification and assumptions
+# GrinSight 0.6.9 · Verification and assumptions
 
 [Plain-language explanation](PROOFS_EN.md) · [Run the verifier](VERIFY_EN.md#point) · [All documents](README.md) · [Русский](MATHEMATICS_RU.md)
 
-## What each check establishes in 0.6.8
+## What each check establishes in 0.6.9
 
 | Question | Evidence | Limit |
 | --- | --- | --- |
@@ -12,9 +12,9 @@
 | Which outputs belong to me? | The wallet tries to rewind each relevant range proof locally and checks what it recovered. | Recognising an output does not validate every historical transaction. |
 | Did my payment reach a block? | The wallet looks for the transaction kernel in the selected chain and counts confirmations. | Signing or delivering a message alone cannot establish inclusion. |
 
-The formulas and assumptions below apply to the published 0.6.8 release.
+The formulas and assumptions below apply to the published 0.6.9 release.
 
-> Points of earlier versions were made for RISC Zero 3.1.0, whose receipts can be forged. Version 0.6.8 does not take them. [Details](RELEASE-0.6.2.md#en).
+> Points of earlier versions were made for RISC Zero 3.1.0, whose receipts can be forged. Version 0.6.9 does not take them. [Details](RELEASE-0.6.2.md#en).
 
 Let $H_h$ denote the header at height $h$ and $S_h$ the chain state after that block. The header commits to outputs, range proofs and kernels through the corresponding tree roots. Write $\operatorname{work}(H_h)$ for the block work, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ for cumulative work and $r_h$ for the header tree (MMR) root in $H_h$.
 

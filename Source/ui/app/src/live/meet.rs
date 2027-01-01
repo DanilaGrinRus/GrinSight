@@ -27,6 +27,7 @@ fn trouble(state: &str) -> &'static str {
 
 fn give(app: &App, purpose: &str, name: &str) {
     let meet = app.global::<Meet>();
+    if purpose == "name" && meet.get_open() && meet.get_view() == 1 { return super::find_people::name_given(app, name); }
     if !meet.get_open() || meet.get_busy() || !matches!(purpose, "link" | "meeting") { return; }
     let Some(client) = client() else { return };
     let name = name.trim();
@@ -67,6 +68,7 @@ fn give(app: &App, purpose: &str, name: &str) {
 
 /// The people and the questions of the last status of the requests.
 pub(super) fn apply(app: &App, status: &Value) {
+    super::find_people::links_used(app, status);
     let meet = app.global::<Meet>();
     let key = |v: &Value| v.as_str().filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_owned);
     let rows = |name: &str| status.get(name).and_then(Value::as_array).into_iter().flatten().take(16);
@@ -162,6 +164,7 @@ pub(super) fn forget(app: &App) {
 }
 
 pub(super) fn wire(app: &App) {
+    super::find_people::wire(app);
     let meet = app.global::<Meet>();
     let weak = app.as_weak();
     meet.on_give(move |purpose, name| { if let Some(app) = weak.upgrade() { give(&app, &purpose, &name); } });
@@ -180,6 +183,49 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         with(|f| f.meet = f.meet.wrapping_add(1));
         app.global::<Meet>().set_link(SharedString::new());
+    });
+    let people = app.global::<crate::ui::People>();
+    let weak = app.as_weak();
+    people.on_look(move || { if let Some(app) = weak.upgrade() { marketplace::book_people(&app, false); } });
+    let weak = app.as_weak();
+    people.on_ask(move || {
+        let Some(app) = weak.upgrade() else { return };
+        app.global::<crate::ui::People>().set_asking(true);
+        marketplace::book_people(&app, true);
+        // a relay that never answers does not hold the button
+        let back = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_secs(25), move || {
+            if let Some(app) = back.upgrade() { app.global::<crate::ui::People>().set_asking(false); }
+        });
+    });
+    let weak = app.as_weak();
+    people.on_hide(move |id| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.global::<crate::ui::People>().get_found().iter().any(|p| p.id == id) {
+            app.global::<crate::ui::Marketplace>().invoke_board_action("hide".into(), id, false);
+        }
+    });
+    let weak = app.as_weak();
+    meet.on_add(move |text| { if let Some(app) = weak.upgrade() { card_ui::add_pasted(&app, &text); } });
+    let weak = app.as_weak();
+    meet.on_board(move || {
+        let Some(app) = weak.upgrade() else { return };
+        app.global::<Meet>().invoke_dismiss();
+        let board = app.global::<crate::ui::Marketplace>();
+        if !board.get_board_enabled() { return board.invoke_open_service(1); }
+        // those of the board stand in the one list of people
+        let people = app.global::<crate::ui::People>();
+        people.set_tab(0);
+        people.set_open(true);
+        people.invoke_ask();
+    });
+    let weak = app.as_weak();
+    meet.on_other(move || {
+        let Some(app) = weak.upgrade() else { return };
+        app.global::<Meet>().invoke_dismiss();
+        card_ui::reset(&app);
+        app.set_sheet_error(SharedString::new());
+        app.set_sheet(6);
     });
     let weak = app.as_weak();
     meet.on_everyone(move || {

@@ -16,4 +16,3 @@ fly-ui-base = { path = "../base" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-textbox = { path = "../part-textbox" }
-fly-ui-part-walletnamebutton = { path = "../part-walletnamebutton" }

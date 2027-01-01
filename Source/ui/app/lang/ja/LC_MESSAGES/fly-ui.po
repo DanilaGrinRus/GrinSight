@@ -506,9 +506,6 @@ msgstr "ウォレットを削除"
 msgid "Delete the wallet for good"
 msgstr "ウォレットを永久に削除"
 
-msgid "Delete with the conversation"
-msgstr "会話と一緒に削除"
-
 msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
 msgstr "設定で配送を「手動」に設定しているため、ここでは連絡先や Tor を選べません。"
 
@@ -548,9 +545,6 @@ msgstr "すべて非表示です"
 
 msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
 msgstr "このパソコンに保存するウォレットのデータはすべて最初のフォルダーにあります。復元用の単語は平文で保存されません。パスワードなしではファイルを使用できません。2 番目のフォルダーには、ウォレットが古いコピーに戻されるのを防ぐための小さなファイルがあります。"
-
-msgid "Find a contact"
-msgstr "連絡先を検索"
 
 msgid "Find by name"
 msgstr "名前で検索"
@@ -869,9 +863,6 @@ msgstr "ブリッジ行がありません：1 行以上貼り付けてくださ�
 #. runtime
 msgid "No connection to the chain"
 msgstr "チェーンに接続していません"
-
-msgid "No contacts yet"
-msgstr "まだ連絡先がありません"
 
 msgid "No contacts yet."
 msgstr "まだ連絡先がありません。"
@@ -2710,9 +2701,6 @@ msgstr "あなたが付ける呼び名"
 msgid "working"
 msgstr "稼働中"
 
-msgid "you have paid them: a payment is in a block"
-msgstr "支払い実績あり · 支払いはブロックに収録済み"
-
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
 msgstr "grin18z5…9h2ykvからの{} GRINを受け取りますか？"
@@ -3001,9 +2989,6 @@ msgstr "保存済みの連絡先を開き、「編集」を選んで招待状を
 #. runtime
 msgid "Edit this contact to replace its old GlauxMail invitation."
 msgstr "この連絡先を編集し、古い GlauxMail 招待状を更新してください。"
-
-msgid "Update invitation"
-msgstr "招待状を更新"
 
 msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
 msgstr "保存済みの支払い応答の配信期限が切れました。「すべての支払い」で支払いを確認してください。"
@@ -3430,9 +3415,6 @@ msgstr "メッセージキーの QR コードを隠す"
 #. runtime
 msgid "Nostr relays"
 msgstr "Nostrリレー"
-
-msgid "Open conversation with {}"
-msgstr "{} との会話を開く"
 
 #. runtime
 msgid "Payments"
@@ -4047,6 +4029,7 @@ msgstr "{} への配信を待機中"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "保存するとすべての Nostr チャットのリレー接続が変わります。待機中の支払いを直接届けるには、Tor を使わない支払いも有効にしてください。"
 
+#. runtime
 msgid "Send again"
 msgstr "送り直す"
 
@@ -4968,8 +4951,12 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor はオフです。アドレスへの支払いは手動になり、トランザクションはノードへ直接送られます。このウィンドウで Tor をオンにしてください。"
 
 #. runtime
-msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
-msgstr "Tor に接続できません。自動受け取りの横の「確認」を押してください。ネットワークが Tor を遮断している場合は Tor ブリッジを試してください。"
+msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
+msgstr "Tor に接続できません。「接続を確認」を押すと、ウォレットが Tor への別の経路を試します。"
+
+#. runtime
+msgid "Messages wait for Tor. They start again as soon as Tor connects."
+msgstr "メッセージは Tor を待っています。Tor がつながると自動的に再開します。"
 
 #. runtime
 msgid "Tor is starting. The first connection can take a few minutes."
@@ -5270,9 +5257,6 @@ msgstr "画面をスクリーンショットから保護できませんでした
 
 msgid "Protecting the screen…"
 msgstr "画面を保護しています…"
-
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "外観、セキュリティ、支払い、復元、更新"
 
 msgid "Another wallet"
 msgstr "別のウォレット"
@@ -5906,9 +5890,6 @@ msgstr "確認する…"
 msgid "Later"
 msgstr "後で"
 
-msgid "The automatic check passed. Do you confirm it?"
-msgstr "自動確認に成功しました。確認しますか？"
-
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "{} 本人がこのリンクを送ったことを確かめてください。次に6つの単語を照合すると「本人確認済み」になります。"
 
@@ -6144,9 +6125,6 @@ msgstr "自分の連絡先を公開"
 
 msgid "My contact in the address book"
 msgstr "アドレス帳の自分の連絡先"
-
-msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
-msgstr "見つけてもらうことを選んだ人たちです。鍵やアドレスはここには表示されません。「連絡する」で非公開の会話が開き、連絡先カードを送るかどうかはそれぞれが決めます。名前の背後に誰がいるかは誰も確認しません。支払う前に確認ワードを照合してください。"
 
 msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
 msgstr "他の人に見えるのは名前と下の言葉だけです。メッセージ鍵とウォレットアドレスは公開されません。連絡先カードは、あなたが選んだ相手に非公開の返信で自分で送ります。"
@@ -6765,9 +6743,6 @@ msgstr "{} GRIN をリクエストしました"
 msgid "Asks you for {} GRIN"
 msgstr "{} GRIN を求めています"
 
-msgid "Notifications"
-msgstr "通知"
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "発行したままの請求書です。支払う人に渡し、その返答を下に貼り付けてください。支払われるまでは支払い一覧で取り消せます。"
@@ -6862,9 +6837,6 @@ msgstr "ネットワーク検査がありません"
 #. runtime
 msgid "Pavel"
 msgstr "パーヴェル"
-
-msgid "Wallets"
-msgstr "ウォレット"
 
 #. runtime
 msgid "received · in block {}"
@@ -7433,9 +7405,6 @@ msgstr "最初のメッセージを書いてください"
 msgid "The message is too long for a group: shorten it"
 msgstr "グループには長すぎるメッセージです。短くしてください"
 
-msgid "My contacts"
-msgstr "自分の連絡先"
-
 msgid "Find people"
 msgstr "人を探す"
 
@@ -7445,26 +7414,14 @@ msgstr "掲示板にはまだ誰もいません。"
 msgid "The board is starting…"
 msgstr "掲示板を起動しています…"
 
-msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
-msgstr "見つけてほしい人は掲示板に連絡先を公開しています。見るには掲示板をオンにしてください。"
-
-msgid "No one checks who is behind a name: compare the check words before you pay."
-msgstr "名前の裏に誰がいるかは誰も確認しません。支払う前に確認用の単語を照合してください。"
-
 msgid "Create my contact"
 msgstr "自分の連絡先を作る"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "公開中：作業証明のあと、リレーへ送ります。Tor 経由では最大 1 分かかります。"
 
-msgid "you"
-msgstr "あなた"
-
 msgid "My"
 msgstr "自分"
-
-msgid "My address, key and backup"
-msgstr "自分のアドレス、鍵とバックアップ"
 
 msgid "Backup"
 msgstr "バックアップ"
@@ -7780,9 +7737,6 @@ msgstr "公開されていません"
 msgid "Nothing yet in this session."
 msgstr "このセッションではまだありません。"
 
-msgid "Compare new contacts"
-msgstr "新しい連絡先を照合"
-
 #. runtime
 msgid "Contact added: {}"
 msgstr "連絡先を追加しました：{}"
@@ -7828,9 +7782,6 @@ msgstr "問い合わせ中…"
 
 msgid "Already in your contacts."
 msgstr "すでに連絡先にあります。"
-
-msgid "Ours"
-msgstr "こちら"
 
 msgid "Check the name"
 msgstr "名前を確認"
@@ -8428,9 +8379,6 @@ msgstr "メッセージを相互に受信するには、お互いを連絡先に
 
 msgid "No new members to add."
 msgstr "追加できる新しいメンバーはいません。"
-
-msgid "Activity settings"
-msgstr "アクティビティ設定"
 
 msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
 msgstr "どちらも名前と Nostr 公開鍵を送信します。承認後にフレーズを照合するには Grin アドレスを含めてください。"
@@ -9247,6 +9195,9 @@ msgstr "お気に入りを解除"
 msgid "No matching listings."
 msgstr "条件に合う投稿はありません。"
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "連絡先はすでに公開されています。先に取り下げてから、新しいものを公開してください。"
+
 msgid "Remove a bookmark to save another listing."
 msgstr "新しく追加するには、先にお気に入りを1件削除してください。"
 
@@ -9574,9 +9525,6 @@ msgstr " · ほか {} 件"
 msgid "Dismiss notification"
 msgstr "通知を閉じる"
 
-msgid "Show events"
-msgstr "イベントを表示"
-
 msgid "Compare six words"
 msgstr "6 単語を照合"
 
@@ -9871,38 +9819,14 @@ msgstr "I2P経由"
 msgid "Add contact"
 msgstr "連絡先を追加"
 
-msgid "Ask relays again"
-msgstr "リレーに再照会"
-
-msgid "Blocked"
-msgstr "ブロック中"
-
-msgid "Conversations"
-msgstr "チャット"
-
-msgid "Export book"
-msgstr "アドレス帳を保存"
-
 msgid "GlauxMail only"
 msgstr "GlauxMail のみ"
-
-msgid "Hidden"
-msgstr "非表示"
 
 msgid "IP may be visible"
 msgstr "IP が見える場合があります"
 
-msgid "Import book"
-msgstr "アドレス帳を読み込む"
-
 msgid "Nostr only"
 msgstr "Nostr のみ"
-
-msgid "Requests"
-msgstr "リクエスト"
-
-msgid "Who can contact me first"
-msgstr "最初に連絡できる人"
 
 msgid "Details missing"
 msgstr "未登録"
@@ -9960,44 +9884,17 @@ msgstr "ブロック中の連絡先"
 msgid "Choose Tor for a single payment when sending."
 msgstr "送金時にその支払いだけ Tor を選べます。"
 
-msgid "Confirmation required"
-msgstr "確認が必要です"
-
-msgid "Delete all contacts"
-msgstr "すべての連絡先を削除"
-
-msgid "File or text"
-msgstr "ファイルまたはテキスト"
-
 msgid "Filters"
 msgstr "フィルター"
-
-msgid "Keys and addresses"
-msgstr "鍵とアドレス"
 
 msgid "Messages only. Payments are unaffected."
 msgstr "メッセージのみ。支払いには影響しません。"
 
-msgid "Name, key or address"
-msgstr "名前、鍵、アドレス"
-
-msgid "Refresh names"
-msgstr "名前を更新"
-
 msgid "Request"
 msgstr "請求"
 
-msgid "Restore missing contacts"
-msgstr "不足している連絡先を復元"
-
-msgid "With or without a password"
-msgstr "パスワードの有無を選択"
-
 msgid "Write"
 msgstr "メッセージ"
-
-msgid "alice@service"
-msgstr "alice@service"
 
 msgid "Contact verified"
 msgstr "照合済み"
@@ -10005,26 +9902,8 @@ msgstr "照合済み"
 msgid "Contact not verified"
 msgstr "未照合"
 
-msgid "Verified contacts"
-msgstr "照合済み"
-
-msgid "Who to show"
-msgstr "表示する相手"
-
-msgid "Except hidden"
-msgstr "非表示の相手を除く"
-
 msgid "Six words match"
 msgstr "6 単語が一致"
-
-msgid "Group conversations"
-msgstr "グループの会話"
-
-msgid "Hidden from the main list"
-msgstr "一覧には表示されません"
-
-msgid "{} of {}"
-msgstr "{} / {}"
 
 msgid "Manual text"
 msgstr "テキストを手動で渡す"
@@ -11206,6 +11085,7 @@ msgstr "ウォレットで出金を閉じました。取引所が後から送金
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "同じように見える名前の連絡先がすでにあります。この連絡先は「{}」として保存されました。支払う前に名前を確認してください。"
 
+#. runtime
 msgid "Received"
 msgstr "受取済み"
 
@@ -11702,32 +11582,19 @@ msgstr "連絡先カードに返信しました"
 msgid "wants to be in your contacts"
 msgstr "連絡先に追加してほしいそうです"
 
+#. runtime
 msgid "Accepted"
 msgstr "承認済み"
 
-msgid "Contact card, key or address"
-msgstr "連絡先カード、キー、アドレス"
-
-msgid "Copy of the book"
-msgstr "連絡先のコピー"
-
+#. runtime
 msgid "Declined"
 msgstr "拒否済み"
 
 msgid "Events"
 msgstr "イベント"
 
-msgid "Hidden and blocked"
-msgstr "非表示とブロック"
-
 msgid "Nothing waits for you."
 msgstr "対応待ちはありません。"
-
-msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "一覧はウォレットを閉じるまで残ります。承認した支払いは「すべての支払い」に残ります。"
-
-msgid "Your decisions"
-msgstr "あなたの判断"
 
 #. runtime
 msgid "chat request"
@@ -11740,9 +11607,6 @@ msgstr "連絡先カード"
 #. runtime
 msgid "Over Tor"
 msgstr "Tor 経由"
-
-msgid "Decisions"
-msgstr "判断"
 
 msgid "More options"
 msgstr "その他の設定"
@@ -12263,9 +12127,6 @@ msgstr "{}（2 番目）"
 msgid "{} left"
 msgstr "残り {}"
 
-msgid "By a link, in person or by six words"
-msgstr "リンク、対面、または 6 単語で確認"
-
 msgid "A link for another person"
 msgstr "別の人用のリンク"
 
@@ -12392,9 +12253,6 @@ msgstr "連絡先を追加しました。相手がオンラインになれば、
 #. runtime
 msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "カードを発行できませんでした。確認済みの時刻と選択したチャネルを確認してください。名前を短くするか、リレーを減らしてください。"
-
-msgid "A link, a QR code or a card for everyone"
-msgstr "リンク、QR コード、または全員向けのカード"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "このリンクで多くの人が来ました。リンクが公開されています。相手のために新しいリンクを作成してください。"
@@ -12729,15 +12587,6 @@ msgstr "まだ何もコピーされていません。先に支払いテキスト
 msgid "What you copied is not an address, a card or a payment of Grin."
 msgstr "コピーした内容はGrinのアドレス、カード、支払いのいずれでもありません。"
 
-msgid "When was the wallet made? (optional)"
-msgstr "ウォレットの作成時期は？（任意）"
-
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "年だけでも入力できます：2025 または 03.2025。それより古い部分を飛ばすので、ダウンロードが最大で数百MB減ります。不確かな場合は、もっと前の日付を入力するか空欄のままにしてください。"
-
-msgid "I do not remember: search everything"
-msgstr "わからない：すべて検索"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "{} 以降のコインはありません。最初から検索"
 
@@ -12747,22 +12596,6 @@ msgstr "コインは {} 以降を検索しました。それより古い部分�
 #. runtime
 msgid "from {} on · found {} · spent {}"
 msgstr "{} 以降 · 検出 {} · 使用済み {}"
-
-#. runtime
-msgid "Write a year or a month with a year, for example 2025 or 03.2025."
-msgstr "年、または年を含む日付を入力してください。例：2025 または 03.2025。"
-
-#. runtime
-msgid "Grin did not exist yet then: it began in January 2019."
-msgstr "そのときGrinはまだありませんでした。01.2019 に始まりました。"
-
-#. runtime
-msgid "This month has not come yet."
-msgstr "この日付はまだ来ていません。"
-
-#. runtime
-msgid "The wallet looks for its coins from {} on, and a month earlier to be sure."
-msgstr "ウォレットは {} 以降のコインを検索します。確実にするため、少し前から始めます。"
 
 msgid "Do you want to write down the words?"
 msgstr "単語を書き留めますか？"
@@ -13084,3 +12917,564 @@ msgstr "チェーンの追加検証は終了しました"
 #. runtime
 msgid "A file in the folder of this wallet had asked for an extra check before every payment. That check is no longer part of the wallet: payments go by the usual checks, the same as in every GrinSight wallet. Nothing is needed from you. This message goes away in a week."
 msgstr "このウォレットのフォルダーにあるファイルが、支払いのたびに追加の検証を求めていました。この検証はウォレットからなくなりました。支払いは、すべての GrinSight ウォレットと同じ通常の検証に従います。操作は必要ありません。このメッセージは 7 日後に消えます。"
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "ハッシュタグは文字と数字からなる1語です。複数はスペースで区切ってください。"
+
+msgid "Contact sent"
+msgstr "連絡先を送信しました"
+
+msgid "Only save theirs"
+msgstr "保存のみ"
+
+msgid "Decline this payment?"
+msgstr "この支払いを拒否しますか？"
+
+msgid "Add a person"
+msgstr "人を追加"
+
+msgid "Send my link"
+msgstr "自分のリンクを送る"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "どちらか一方が相手のリンクを開けば十分です。お互いの一覧に表示されます。"
+
+msgid "Or paste the link they sent you"
+msgstr "または受け取ったリンクを貼り付ける"
+
+msgid "Find new people on the board"
+msgstr "掲示板で新しい人を探す"
+
+#. runtime
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "これはウォレットアドレスで、人ではありません。支払うにはメイン画面の「送る」を押してください。"
+
+#. runtime
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "これは人へのリンクではありません。相手のウォレットの「人を追加」のリンクを送ってもらってください。"
+
+#. runtime
+msgid "sent you {} GRIN"
+msgstr "から {} GRIN が届きました"
+
+msgid "Decline?"
+msgstr "拒否しますか？"
+
+msgid "wants to write to you"
+msgstr "があなたにメッセージを送りたがっています"
+
+msgid "Choose a person on the left to write or pay."
+msgstr "一覧から人を選ぶと、メッセージや支払いができます。"
+
+msgid "Save a copy of the wallet"
+msgstr "ウォレットのコピーを保存"
+
+msgid "Show everything"
+msgstr "すべて表示"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "接続、フィルター、コイン、その他の詳細"
+
+msgid "People can find me by name"
+msgstr "名前で私を見つけられるようにする"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "相手が「{}」と入力して「追加」を押し、あなたが承認します。この名前は誰にでも見えます。"
+
+msgid "Putting your name on the board…"
+msgstr "掲示板に名前を載せています…"
+
+msgid "Taking your name off the board…"
+msgstr "掲示板から名前を外しています…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "リンクは不要になります。相手が名前を入力して「追加」を押し、あなたが承認します。"
+
+msgid "Asked: waiting for their answer"
+msgstr "リクエスト済み：返事を待っています"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "掲示板につながり次第、送ります"
+
+msgid "Your question may not have gone"
+msgstr "リクエストが届いていない可能性があります"
+
+msgid "Ask again"
+msgstr "もう一度送る"
+
+msgid "In your list"
+msgstr "リストにいます"
+
+msgid "Find a person"
+msgstr "人を探す"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "「追加」であなたの連絡先が相手だけに送られます。名前の本人確認は誰もしていません。まず話してから支払ってください。"
+
+#. runtime
+msgid "found you by name and wants to add you"
+msgstr "名前であなたを見つけ、追加を求めています"
+
+#. runtime
+msgid "is in your list, but your contact may not have reached them"
+msgstr "リストにいますが、あなたの連絡先が届いていない可能性があります"
+
+#. runtime
+msgid "The board did not take it. Try again in a minute."
+msgstr "掲示板が受け付けませんでした。1分後にもう一度お試しください。"
+
+#. runtime
+msgid "Choose a name people will know you by."
+msgstr "相手に分かる名前を入力してください。"
+
+#. runtime
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "掲示板はまだ接続されていません。1分後にもう一度お試しください。"
+
+#. runtime
+msgid "The person was not added. Try again in a minute."
+msgstr "追加できませんでした。1分後にもう一度お試しください。"
+
+msgid "To the newest"
+msgstr "最新へ"
+
+#. runtime
+msgid "Being sent"
+msgstr "送信中"
+
+#. runtime
+msgid "Waiting for a reply"
+msgstr "返信待ち"
+
+#. runtime
+msgid "No reply came"
+msgstr "返信がありませんでした"
+
+#. runtime
+msgid "Waiting for the sender"
+msgstr "送金者を待っています"
+
+#. runtime
+msgid "Needs your decision"
+msgstr "あなたの判断が必要です"
+
+#. runtime
+msgid "On its way"
+msgstr "送金中"
+
+#. runtime
+msgid "Sent"
+msgstr "送金済み"
+
+#. runtime
+msgid "Cancelled"
+msgstr "取り消し済み"
+
+#. runtime
+msgid "Confirming"
+msgstr "承認中"
+
+#. runtime
+msgid "Confirming: {} of {}"
+msgstr "承認中: {} / {}"
+
+#. runtime
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "承認中 · ウォレットがチェーンに追いついています"
+
+#. runtime
+msgid "{} GRIN is being sent to you"
+msgstr "{} GRIN があなたに送金されています"
+
+msgid "You have two entries for this person"
+msgstr "この人の登録が2件あります"
+
+msgid "Join them"
+msgstr "まとめる"
+
+msgid "Copy and move contacts"
+msgstr "連絡先のコピーと移行"
+
+msgid "Requests and blocked"
+msgstr "リクエストとブロック"
+
+msgid "Find by a Goblin name"
+msgstr "Goblin名で探す"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "後からでもできます：「人々」→「追加」→「名前で私を見つけられるようにする」。"
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "プロバイダーにはI2Pの利用が見えますが、連絡先にあなたのIPは見えません。スマートフォンでは電池の消費が増えます。"
+
+msgid "Scan"
+msgstr "スキャン"
+
+msgid "History"
+msgstr "履歴"
+
+msgid "Link"
+msgstr "リンク"
+
+msgid "My card"
+msgstr "自分のカード"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "リンクはどのメッセンジャーでも7日間、QRコードは10分間有効です。"
+
+msgid "Do not pay again"
+msgstr "もう一度支払わないでください"
+
+msgid "No connection to Grin nodes"
+msgstr "Grinノードに接続していません"
+
+msgid "Blocks left to check: {}"
+msgstr "確認が残っているブロック: {}"
+
+msgid "Checking the chain"
+msgstr "チェーンを確認しています"
+
+msgid "Payments cannot be sent now"
+msgstr "今は支払いを送信できません"
+
+msgid "Payments by hand only"
+msgstr "手動での支払いのみ"
+
+msgid "Your address cannot be reached"
+msgstr "あなたのアドレスに届きません"
+
+msgid "Contacts cannot be reached"
+msgstr "連絡先に届きません"
+
+msgid "The connection is fine"
+msgstr "接続は正常です"
+
+msgid "You can pay"
+msgstr "支払えます"
+
+msgid "Checking what works"
+msgstr "動作を確認しています"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "支払いを含むブロックがチェーンから外れました。支払いを開いて状態を確認してください。"
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "表示中の高さは最後の確認時のものです。ウォレットはノードを探し続けています。"
+
+msgid "The wallet does this by itself."
+msgstr "ウォレットが自動で行います。"
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "署名済みの支払いは、許可した経路で公開できるまで待ちます。"
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Slatepackのテキストを相手と直接やり取りしてください。"
+
+msgid "Payments to an address do not depend on this."
+msgstr "アドレスへの支払いには影響しません。"
+
+msgid "You can send and receive GRIN."
+msgstr "GRINを送受信できます。"
+
+msgid "To receive at your address, first write down your words."
+msgstr "アドレスで受け取るには、先に単語を書き留めてください。"
+
+msgid "Receiving at your address is off."
+msgstr "アドレスでの受け取りはオフです。"
+
+msgid "Your address is not reachable yet."
+msgstr "アドレスにはまだ届きません。"
+
+msgid "Nothing needs to be done."
+msgstr "何もする必要はありません。"
+
+msgid "Show nodes"
+msgstr "ノードを表示"
+
+msgid "Show progress"
+msgstr "進み具合を表示"
+
+msgid "Fix Tor"
+msgstr "Torを直す"
+
+msgid "Show other ways"
+msgstr "ほかの方法を表示"
+
+msgid "No data"
+msgstr "データなし"
+
+msgid "Messages to people"
+msgstr "連絡先"
+
+msgid "Nodes: {}"
+msgstr "ノード: {}"
+
+msgid "Blockchain"
+msgstr "ブロックチェーン"
+
+msgid "Height {}"
+msgstr "高さ {}"
+
+msgid "Checked"
+msgstr "確認済み"
+
+msgid "Out of date"
+msgstr "古い情報"
+
+msgid "Connections"
+msgstr "接続"
+
+msgid "Median response of the nodes"
+msgstr "ノード応答の中央値"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "連絡先、アドレス、Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "このセッションでウォレットが見た内容"
+
+msgid "Speed, work and replacement"
+msgstr "速度、役割、交換"
+
+msgid "Checked height and what the nodes name"
+msgstr "確認済みの高さとノードの申告"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "チェーンの証明、受信と共有"
+
+msgid "Headers checked by the wallet"
+msgstr "ウォレットが確認したヘッダー"
+
+msgid "Your history is checked up to"
+msgstr "履歴の確認済み位置"
+
+msgid "Heights the nodes name"
+msgstr "ノードが申告する高さ"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "これはノードの申告です。ウォレットは自分でチェーンを確認し、多数決はしません。"
+
+msgid "Nodes that name no height: {}"
+msgstr "高さを申告しないノード: {}"
+
+msgid "Services work independently of each other."
+msgstr "各サービスは互いに独立して動きます。"
+
+msgid "Connection profile"
+msgstr "接続プロファイル"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Tor経由と直接接続の区別"
+
+msgid "Without Tor"
+msgstr "Torなし"
+
+msgid "Payments to an address"
+msgstr "アドレスへの支払い"
+
+msgid "The main way to contacts"
+msgstr "連絡先への主な経路"
+
+msgid "The spare way to contacts"
+msgstr "連絡先への予備の経路"
+
+msgid "What works now"
+msgstr "今使えるもの"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "連絡先、アドレス、Slatepack、公開"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "経路が使えても、相手に届いた証明にはなりません。"
+
+msgid "Payments arrive through Tor"
+msgstr "支払いはTor経由で届きます"
+
+msgid "Publishing a payment"
+msgstr "支払いの公開"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "署名済みの支払いをGrinネットワークへ送ります"
+
+msgid "Slatepack by hand"
+msgstr "手動のSlatepack"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "テキストをコピーして任意のメッセンジャーで送信"
+
+msgid "Always"
+msgstr "いつでも"
+
+msgid "Other services"
+msgstr "その他のサービス"
+
+msgid "Overview"
+msgstr "概要"
+
+msgid "Journal"
+msgstr "履歴"
+
+msgid "Last events"
+msgstr "最近の出来事"
+
+msgid "Open the journal"
+msgstr "履歴を開く"
+
+msgid "Changes of branch"
+msgstr "ブランチの切り替え"
+
+msgid "Reorganisations seen in this session"
+msgstr "このセッションで見た再編成"
+
+msgid "Time between blocks"
+msgstr "ブロック間の時間"
+
+msgid "Usual {}, longest {}"
+msgstr "通常{}、最長{}"
+
+msgid "Time of the last block"
+msgstr "最新ブロックの時刻"
+
+msgid "As its miner wrote it"
+msgstr "マイナーが記録した時刻"
+
+msgid "Average difficulty of a block"
+msgstr "ブロックの平均難易度"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "同じブロックでの値です。ネットワークの速度は推定しません。"
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "同時に2つのブロックが見つかると、チェーンはより重いブランチで続きます。これを再編成と呼びます。"
+
+msgid "Not available in this version"
+msgstr "このバージョンでは利用できません"
+
+msgid "Seen in this session"
+msgstr "このセッションで確認"
+
+msgid "Since {}. What was before is not known."
+msgstr "{}以降。それ以前は不明です。"
+
+msgid "Most blocks replaced at once"
+msgstr "一度に置き換わった最大ブロック数"
+
+msgid "Your payments"
+msgstr "あなたの支払い"
+
+msgid "Look at them"
+msgstr "確認してください"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "ウォレットが支払いを見守ります。自然にチェーンへ戻ることがあります。"
+
+msgid "Shared block {}"
+msgstr "共通ブロック {}"
+
+msgid "taken off: {}"
+msgstr "外れた数: {}"
+
+msgid "put on: {}"
+msgstr "加わった数: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "直近{}件の詳細を保持しています。"
+
+msgid "15 minutes"
+msgstr "15分"
+
+msgid "1 hour"
+msgstr "1時間"
+
+msgid "Quality of the connection"
+msgstr "接続の状況"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "ウォレットを開いてからの記録です。このためにネットワークへ問い合わせません。"
+
+msgid "No breaks"
+msgstr "切断なし"
+
+msgid "Breaks: {}"
+msgstr "切断: {}"
+
+msgid "No answer yet"
+msgstr "まだ応答なし"
+
+msgid "Last answer {} ago"
+msgstr "最後の応答: {}前"
+
+msgid "without connection {}"
+msgstr "接続なし {}"
+
+msgid "the beginning is not kept"
+msgstr "最初の部分は保存されていません"
+
+msgid "Works"
+msgstr "動作中"
+
+msgid "Does not work"
+msgstr "動作していません"
+
+msgid "Was being checked"
+msgstr "確認中"
+
+msgid "Not watched"
+msgstr "未観測"
+
+msgid "Report without personal data"
+msgstr "個人情報を含まないレポート"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "アドレス、名前、金額、メッセージは含みません。自動で送信されることはありません。"
+
+msgid "Breaks and how long they lasted"
+msgstr "切断とその長さ"
+
+msgid "Look at it, copy or save it"
+msgstr "表示、コピー、保存"
+
+msgid "Your words"
+msgstr "あなたの単語"
+
+msgid "Open the payment"
+msgstr "支払いを開く"
+
+msgid "Geography"
+msgstr "国別"
+
+msgid "Found on this device, no address is sent"
+msgstr "この端末で調べ、アドレスは送信しません"
+
+msgid "No changes found"
+msgstr "変更は見つかりません"
+
+msgid "Geography of the nodes"
+msgstr "ノードの国別分布"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "アドレスが登録されている国です。この端末で調べ、アドレスはどこにも送信しません。"
+
+msgid "Countries: {}"
+msgstr "国: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Tor内のノード"
+
+msgid "An onion address has no country"
+msgstr "onionアドレスに国はありません"
+
+msgid "Country not known"
+msgstr "国は不明"
+
+msgid "A local address or one the list does not have"
+msgstr "ローカルアドレス、または一覧にないもの"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "送信もTorを待つことがあります。Slatepackのテキストでなら受け取れます。"
+
+msgid "Cannot be established"
+msgstr "確認できません"
+
+msgid "Not confirmed yet"
+msgstr "まだ確認できていません"

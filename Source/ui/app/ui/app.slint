@@ -1,6 +1,7 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, IconBtn, MenuItem, OpCancelLine, Choice } from "parts.slint";
-import { People, PaymentMethods, PayRoute } from "people.slint";
-export { People, PeopleFilter } from "people.slint";
+import { PaymentMethods, PayRoute } from "people.slint";
+import { People } from "book-list.slint";
+export { People, PeopleFilter, PersonFound } from "book-list.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
@@ -11,7 +12,7 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn, CopyItself, WordsMade } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Glyphs, Help, Find, Gauge, Money, Scene, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn, CopyItself } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
@@ -61,12 +62,16 @@ export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, Group
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself, WordsMade }
+export { Center, CenterPage, HeightGroup, ForkRow, QualityRow, CountryRow } from "center-state.slint";
+import { Center, CenterPage } from "center-state.slint";
+export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
-export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
-export { Activity, NoticeRow, DecisionRow } from "activity.slint";
+export { NoticeFeed, NoticeGroup, NoticeItem, NoticeLine } from "notice-popups.slint";
+export { Activity } from "activity.slint";
+import { Decisions } from "decisions.slint";
+export { Decisions }
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
@@ -250,7 +255,7 @@ export component App inherits Window {
     callback invoice-pay();
     in property <string> rel-note;
     callback release-payment();
-    in property <string> wait-note;
+    in-out property <string> wait-note <=> Decisions.note;
     in property <string> signed-notice;
     out property <bool> contact-delivery: !Settings.by-hand && Settings.contact-route(root.tor-on, root.nostr-on);
     callback send-prepare(string, int, string, bool);
@@ -401,7 +406,13 @@ export component App inherits Window {
     in-out property <bool> return-busy;
     callback return-payment(string, bool);
     callback close-signing(string, bool);
-    changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
+    changed op-detail => {
+        OpCancel.error = ""; root.return-amount = "";
+        if root.op-detail < 0 && Center.returning {
+            Center.returning = false;
+            if root.page == 1 && root.sheet == 0 && !root.private-screen { ConnectionCheck.center-open = true; }
+        }
+    }
     private property <bool> history-overlay: (root.page == 1 || root.page == 4) && root.sheet == 21;
     private property <bool> details-open: (root.history-overlay || (root.page == 1 && root.sheet == 0))
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
@@ -504,6 +515,8 @@ export component App inherits Window {
         // the next "Receive", which asks for the password again
         if root.sheet-was == 4 && root.sheet != 4 { WordsFirst.forget(); }
         if root.sheet == 28 && root.sheet-was != 28 && CopyItself.available && root.transfer-path == "" { root.transfer-mode = 2; }
+        // a window of a payment that opens late does not stay under the center
+        if root.sheet != 0 && ConnectionCheck.center-open { Center.returning = false; ConnectionCheck.center-open = false; }
         if root.sheet-was == 28 {
             root.transfer-mode = 0;
             root.transfer-mode-changed();
@@ -721,7 +734,7 @@ export component App inherits Window {
     in property <[string]> address-groups;
     in property <string> phrase;
     in property <string> phrase-label: @tr("Phrase to find you in Nostr");
-    in property <[Waiting]> waiting;
+    in-out property <[Waiting]> waiting <=> Decisions.rows;
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
@@ -824,13 +837,18 @@ export component App inherits Window {
     changed log-board => { if root.log-board != "" { root.log-note(@tr("Board"), root.log-board); } }
     private property <string> log-cancel: OpCancel.error;
     changed log-cancel => { if root.log-cancel != "" { root.log-note(@tr("Payments"), root.log-cancel); } }
-    callback act(int, bool);
+    callback act <=> Decisions.act;
     // The window with everything incoming
     callback leave();
     out property <bool> private-screen;
     private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
         || (root.page != 1 && root.page != 4)
         || root.sheet == 3 || root.sheet == 5 || root.sheet == 10 || root.sheet == 11 || ConnectionCheck.reviewing;
+    private property <int> people-asked: Marketplace.people-ask;
+    changed people-asked => {
+        // nobody can be found while the board is off: it is offered instead
+        if !Marketplace.board-enabled { root.page = 1; Marketplace.open-service(1); return; }
+        Marketplace.modules-open = false; root.page = 1; People.tab = 0; People.open = true; }
     private property <bool> mute-notices: Settings.notices-muted;
     changed mute-notices => { NoticeFeed.mute-changed(); }
     changed alerts-paused => { NoticeFeed.pause(root.alerts-paused); }
@@ -963,7 +981,7 @@ export component App inherits Window {
         if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.tor-menu { ConnectionCheck.tor-menu = false; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
-            ConnectionCheck.center-open = false;
+            if !Center.back() { ConnectionCheck.center-open = false; }
             return true;
         }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
@@ -1242,6 +1260,7 @@ export component App inherits Window {
             contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
             incoming-all => { Activity.open = 3; }
+            act-waiting(i, yes) => { root.act(i, yes); }
             signed-notice: root.signed-notice;
             contacts: root.contacts;
             unread-contacts: root.unread-contacts;
@@ -1257,7 +1276,8 @@ export component App inherits Window {
             auto-receive: root.auto-receive;
             leave => { root.leave(); }
             open(n) => {
-                if n == 14 { People.tab = 1; People.open = true; }
+                if n == 14 { People.tab = 0; People.open = true; }
+                else if n == 6 { Meet.show(); }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
                 else if n == 914 && !Device.phone { root.address-book(); }
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
@@ -1365,7 +1385,6 @@ export component App inherits Window {
             property <bool> technical: false;
             title: @tr("Payment details");
             card-width: 520px;
-            close-icon: true;
             close => { root.op-detail = -1; }
             HorizontalLayout {
                 spacing: 12px;
@@ -1811,15 +1830,10 @@ export component App inherits Window {
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 14: ContactsSheet {
             contacts: root.contacts;
-            needs-signed-invite: root.needs-signed-invite;
             note: root.contacts-note;
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.finish-sheet(); }
-            // on to another place: the window before this one does not come back over it
-            chat(i) => { root.sheet-back = 0; root.finish-sheet(); root.open-chat(ContactRoutes.preferred(i)); }
-            remove(i) => { root.contact-remove(i); }
-            renew(i) => { root.contact-edit(i); }
             remove-all => { root.contacts-remove-all(); }
             add-list(keys, addresses) => { root.contacts-add-list(keys, addresses); }
             book-busy: root.contact-book-busy;
@@ -2022,7 +2036,7 @@ export component App inherits Window {
         if root.page == 1 && Commands.guide: CommandsGuide {
             close => { Commands.guide = false; }
         }
-        if root.page == 1 && root.sheet == 27: MySheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 27: MySheet {
             wallet-name: root.wallet-name;
             address-full: root.address-full;
             phrase: root.phrase;
@@ -2267,7 +2281,7 @@ export component App inherits Window {
             inbox: root.contact-v2-inbox;
             review-request(i) => { root.contact-v2-read(i); }
             show-tool(i) => { root.contact-v2-show-tool(i); }
-            board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
+            board => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.people-ask += 1; }
             goblin => { root.sheet-back = 0; root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
             close => { root.finish-sheet(); }
             add(n, k, a) => { root.contact-add(n, k, a); }
@@ -2299,7 +2313,9 @@ export component App inherits Window {
             alias: root.contact-edit-name;
             words-due: WordsFirst.due;
         }
-        if (root.page == 1 || root.page == 4) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet { }
+        if (root.page == 1 || root.page == 4) && Meet.open && !ChatRequests.open && !NewWallet.open: MeetSheet {
+            prepare => { if !root.identity-made { root.make-identity(); } }
+        }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
         if root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle {
@@ -2321,7 +2337,7 @@ export component App inherits Window {
                     Text { text: root.contacts[root.menu-for].name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     Rectangle { height: 8px; }
                     MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.choose-payment(root.menu-for); root.menu-for = -1; } }
-                    if root.contacts[root.menu-for].phrase >= 0 && root.contacts[root.menu-for].phrase != 1: MenuItem {
+                    if root.contacts[root.menu-for].phrase >= 0: MenuItem {
                         sign: Icons.shield;
                         text: @tr("Compare the check code");
                         clicked => {
@@ -2643,12 +2659,6 @@ export component App inherits Window {
             }
         }
         if !root.alerts-paused && Activity.open >= 0: ActivityJournal {
-            auto-on: root.auto-on; auto-known: root.auto-known;
-            set-auto(v) => { root.set-auto(v); }
-            waiting: root.waiting;
-            act-waiting(i) => { root.act(i, true); }
-            decline-waiting(i) => { root.act(i, false); }
-            note: root.wait-note;
             payments: root.contact-payments;
             payment-action(op, which) => { root.contact-payment-action(op, which); }
         }

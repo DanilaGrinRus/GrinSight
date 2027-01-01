@@ -253,10 +253,23 @@ final class Session {
                 updates.look(connection: connection, verified: home.good)
                 tor.look()
                 rememberEverything()
+                await startMail()
             }
             // three seconds, or at once after something the owner did
             for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
         }
+    }
+
+    @ObservationIgnored private var mailStarted = false
+    @ObservationIgnored private var mailTried = Date.distantPast
+
+    /// Payments by hand, an unanswered connection and "everything over Tor"
+    /// are choices as well: there GlauxMail does not switch itself on.
+    private func startMail() async {
+        guard !mailStarted, !byHandOnly, let connection, !connection.isPending, !connection.mailPaused,
+              Date().timeIntervalSince(mailTried) > 60 else { return }
+        mailTried = Date()
+        mailStarted = await wallet.startMailOnce()
     }
 
     func refresh() { poked = true }

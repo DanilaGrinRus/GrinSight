@@ -9,6 +9,10 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
     let said = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
     match name {
         "status" => status(args.get("status").cloned().ok_or("bad_call")?),
+        "first" => {
+            let read = Status::read(args.get("status").cloned().ok_or("bad_call")?).ok_or("unreadable")?;
+            Ok(mail::first_start(&read).unwrap_or(Value::Null))
+        }
         "configure" => mail::configure_route(text(args, "route")?, flag(args, "enabled"), said("listen"), said("advertise")).ok_or("addresses"),
         "invitation" => Ok(json!(mail::signed_invite(text(args, "text")?.trim()))),
         // where the wallet of a signed invitation is reached: read before it is taken
@@ -74,6 +78,8 @@ mod tests {
         assert_eq!(ask("mail.issued", json!({ "card": mixed, "route": "i2p" })), Err("invitation"));
         assert_eq!(ask("mail.issued", json!({ "card": strict, "route": "i2p" })), Ok(json!(format!("I2P · {b32}"))));
         assert_eq!(ask("mail.status", json!({ "status": { "enabled": true, "listen": "x" } })), Err("unreadable"));
+        assert_eq!(ask("mail.first", json!({ "status": { "enabled": false, "chosen": true } })), Ok(Value::Null));
+        assert_eq!(ask("mail.first", json!({ "status": { "enabled": false, "chosen": false } })).map(|p| p["first"].clone()), Ok(json!(true)));
     }
 
     #[test]

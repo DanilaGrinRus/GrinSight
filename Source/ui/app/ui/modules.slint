@@ -66,7 +66,7 @@ export component ModulesWindow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
                 // The window width controls the toolbar. The theme only controls the card columns.
-                max-width: 1400px;
+                max-width: 920px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 wide: root.width >= 900px;
@@ -88,7 +88,7 @@ export component ModulesWindow inherits Rectangle {
     }
     if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
     if !root.apart: modules-card := Card {
-        width: min(1180px, root.width - (Device.phone ? 0px : 24px));
+        width: min(Marketplace.modules-shown == 2 ? 1180px : 920px, root.width - (Device.phone ? 0px : 24px));
         height: root.height - (Device.phone ? 0px : 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -105,7 +105,6 @@ export component ModulesWindow inherits Rectangle {
             inset: Device.phone ? 14px : 18px;
             title: Marketplace.modules-shown == 2 ? @tr("Exchange service") : @tr("Board");
             can-close: true;
-            close-icon: true;
             close => { Marketplace.modules-open = false; }
         }
         VerticalLayout {

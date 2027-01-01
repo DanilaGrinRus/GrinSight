@@ -115,7 +115,7 @@ impl Progress {
         }
     }
 
-    fn card(self, row: &SendRow, who: &str, route: &str, time: &str, retry_available: bool) -> ContactPayment {
+    fn card(self, row: &SendRow, who: &str, route: &str, status: &str, time: &str, retry_available: bool) -> ContactPayment {
         let queued = fill(tr("Queued for {}", "В очереди для {}"), &[who]);
         let waiting = matches!(self, Self::AwaitingReply | Self::ReplyRouteDown);
         let sent = if waiting && route == "Nostr" {
@@ -138,7 +138,7 @@ impl Progress {
             Self::Queued | Self::AwaitingReply => fill(
                 tr("Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.",
                    "Не запирайте кошелёк, пока {} не ответит: иначе платёж не подтвердить."), &[who]),
-            Self::Lapsed => format!("{who} {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
+            Self::Lapsed => format!("{who} · {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
             Self::DeliveryIssue | Self::ReplyRouteDown => tr("Delivery is delayed. Check Nostr in Problems. The funds remain reserved.",
                                       "Доставка задерживается. Проверьте Nostr в «Неполадках». Сумма остаётся в резерве.").into(),
             Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",
@@ -155,14 +155,8 @@ impl Progress {
                                   "Ответ не соответствует этому платежу. Попросите у контакта правильный ответ, прежде чем подтверждать.").into(),
             _ => String::new(),
         };
-        let status = match self {
-            Self::Broadcasting => tr("Ready · waiting for the network", "Готов · ждём сеть").to_owned(),
-            Self::InNetwork => tr("On its way · in the network", "В пути · в сети").to_owned(),
-            Self::InBlock => in_block.to_owned(),
-            Self::Expired => tr("The exchange was cut short", "Обмен прервался").to_owned(),
-            _ if !time.is_empty() => fill(tr("sending · {}", "отправка · {}"), &[time]),
-            _ => tr("Payment", "Платёж").to_owned(),
-        };
+        // the same words as in the feed and in the conversation
+        let status = if time.is_empty() || self == Self::InBlock { status.to_owned() } else { format!("{status} · {time}") };
         let step = match self {
             Self::Queued | Self::DeliveryIssue => 1,
             Self::AwaitingReply | Self::ReplyRouteDown | Self::Lapsed => 2,
@@ -215,12 +209,13 @@ pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment>
             ("Nostr", !view.sync.nostr_off)
         };
         let who = payee(f, row);
+        let status = super::outgoing_caption(row, view.history_tip, view.k_conf).0;
         if expired {
-            cards.push(Progress::Expired.card(row, &who, route, "", contact.is_some()));
+            cards.push(Progress::Expired.card(row, &who, route, &status, "", contact.is_some()));
         } else if let Some(attempt) = tracked.get_mut(&row.op) {
             if let Some(progress) = Progress::of(row, attempt, view, now, via_nostr) {
                 let time = when(attempt.started_at, time);
-                cards.push(progress.card(row, &who, route, &time, false));
+                cards.push(progress.card(row, &who, route, &status, &time, false));
             } else {
                 tracked.remove(&row.op);
             }
@@ -294,8 +289,9 @@ pub(super) fn sample(shot: usize) -> ContactPayment {
         3 => (Progress::DeliveryTor, "prepared"),
         _ => (Progress::AwaitingReply, "prepared"),
     };
-    let row = SendRow { op: "sample".into(), state: state.into(), amount: 1_500_000_000, ..SendRow::default() };
-    progress.card(&row, tr("Anna", "Аня"), "Nostr", tr("just now", "только что"), true)
+    let row = SendRow { op: "sample".into(), state: state.into(), amount: 1_500_000_000, session_expired: shot == 2,
+        delivery: Some(if shot == 3 { "waiting_relay" } else { "relay_accepted" }.into()), ..SendRow::default() };
+    progress.card(&row, tr("Anna", "Аня"), "Nostr", &super::outgoing_caption(&row, None, 10).0, tr("just now", "только что"), true)
 }
 
 #[test]
@@ -345,7 +341,7 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     view.sync.transport.problem = "Payments: relay refused".into();
     view.sync.problem_channel = "payments".into();
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::DeliveryIssue));
-    let failed = Progress::DeliveryIssue.card(&row, "A", "Nostr", "", false);
+    let failed = Progress::DeliveryIssue.card(&row, "A", "Nostr", "", "", false);
     assert!(!failed.bridges && !failed.nostr_direct && failed.pass_text);
     view.sync.transport.phase = "down".into();
     view.sync.transport.problem.clear();
@@ -355,7 +351,7 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     row.delivery = Some("relay_accepted".into());
     let down = Progress::of(&row, &mut attempt, &view, time, true).checked()?;
     assert_eq!(down, Progress::ReplyRouteDown);
-    let card = down.card(&row, "DB", "Nostr", "", false);
+    let card = down.card(&row, "DB", "Nostr", "", "", false);
     assert_eq!(card.step, 2);
     assert!(card.warning.contains("Nostr") && !card.nostr_direct && !card.pass_text);
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, false), Some(Progress::AwaitingReply));
@@ -364,7 +360,7 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     row.delivery_until = Some(super::unix_now().saturating_sub(1));
     let lapsed = Progress::of(&row, &mut attempt, &view, time, true).checked()?;
     assert_eq!(lapsed, Progress::Lapsed);
-    let card = lapsed.card(&row, "DB", "Nostr", "", false);
+    let card = lapsed.card(&row, "DB", "Nostr", "", "", false);
     assert!(card.can_cancel && !card.reserve_note && card.warning.starts_with("DB "));
     row.held = true;
     view.signing_wait = SigningWait::CatchUp;

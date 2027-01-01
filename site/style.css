@@ -99,7 +99,7 @@ h3{font-size:23px;letter-spacing:-.032em}
 .screens{margin:42px 0 6px;border-radius:28px;overflow:hidden;background:repeating-radial-gradient(ellipse at 103% 0,transparent 0 28px,#75560c1c 29px,transparent 30px),#ffce3d}
 .screen{display:flex;flex-direction:column;align-items:center;gap:26px;padding:clamp(20px,4vw,65px) 0 28px}
 .enlarge{cursor:zoom-in;position:relative;box-shadow:0 22px 48px -16px #42310e77;border-radius:16px;overflow:hidden;background:#111}
-.enlarge img{width:min(66vw,890px);max-width:100%;height:auto}
+.enlarge img{width:min(66vw,640px);max-width:100%;height:auto}
 .phone .enlarge{border:7px solid #1b1b1b;border-radius:32px;overflow:visible}
 .phone .enlarge img{width:min(30vw,300px);border-radius:calc(32px - 7px)}
 .enlarge span,.dismiss{background:var(--paper);color:var(--black);display:grid;place-items:center;position:absolute;top:14px;right:14px;border-radius:50%;width:42px;height:42px}

@@ -1,53 +1,109 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Back, Help } from "theme.slint";
-import { Btn, Icon, Icons } from "parts.slint";
-import { SyncRow } from "app-types.slint";
-import { CenterHeader } from "center-header.slint";
+import { Theme, Back, Help, Device } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons, Muted } from "parts.slint";
+import { Center, CenterPage } from "center-state.slint";
+import { CenterSigns } from "center-pages.slint";
+import { BearJournal } from "bear-center.slint";
+import { Lamps } from "theme.slint";
+import { HiveBackdrop } from "hive.slint";
 
-// Only the body scrolls. Keep navigation and the latest check result reachable.
+component Tool inherits IconBtn {
+    border-color: root.highlighted ? Theme.frame-strong : transparent;
+    ink: root.highlighted ? Theme.accent : Theme.muted;
+    paint: root.highlighted ? Theme.soft : transparent;
+}
+
+// One of the four sections, in the left column or in the bar under the page
+export component CenterTab inherits Rectangle {
+    in property <int> index;
+    in property <bool> below;
+    private property <bool> chosen: Center.section == root.index;
+    private property <string> title: root.index == 0 ? @tr("Overview") : root.index == 1 ? @tr("Grin network") : root.index == 2 ? @tr("Routes") : @tr("Journal");
+    callback clicked();
+    height: root.below ? 58px : 48px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    accessible-role: tab;
+    accessible-label: root.title;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    border-radius: Theme.corner(10px);
+    background: root.chosen && !root.below ? Theme.card : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
+    focus := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    private property <string> sign: root.index == 0 ? CenterSigns.home : root.index == 1 ? Icons.relay : root.index == 2 ? CenterSigns.routes : Icons.file-text;
+    if root.below: VerticalLayout {
+        alignment: center; spacing: 4px; padding-left: 2px; padding-right: 2px;
+        HorizontalLayout { alignment: center; Icon { size: 20px; sign: root.sign; tint: root.chosen ? Theme.accent : Theme.muted; } }
+        Text { text: root.title; color: root.chosen ? Theme.accent : Theme.muted; font-size: 12px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+    }
+    if !root.below: HorizontalLayout {
+        padding-left: 14px; padding-right: 10px; spacing: 12px;
+        VerticalLayout { alignment: center; Icon { size: 20px; sign: root.sign; tint: root.chosen ? Theme.accent : Theme.muted; } }
+        Text { text: root.title; color: root.chosen ? Theme.accent : Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+    }
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    height: 34px; spacing: 8px;
+    Text { text: root.name; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+    Text { text: root.value; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+}
+
+// Only the body scrolls. The sections and the way out stay reachable.
 export component CenterFrame inherits Rectangle {
-    in property <int> tab;
     in property <bool> masked;
-    in property <bool> checks;
+    in property <bool> has-mask;
+    in property <string> network;
     in property <string> help-title;
     in property <string> help-text;
-    in property <string> readiness;
-    in property <bool> ready;
-    in property <[SyncRow]> stages;
     out property <length> map-room: body.visible-height - 82px;
-    callback navigate(int);
     callback toggle-mask();
     callback go-back();
     callback close();
-    callback setup();
-    callback details();
+    private property <bool> narrow: root.width < 680px;
+    private property <bool> wide: root.width >= 960px;
+    private property <length> left: root.narrow ? 0px : root.wide ? 212px : 184px;
+    // tables and editors need the width
+    private property <bool> broad: Center.page == CenterPage.nodes || Center.page == CenterPage.profile || Center.page == CenterPage.checks || Center.by-hand;
+    private property <bool> summary: root.wide && (root.width >= 1480px || !root.broad);
+    private property <length> right: root.summary ? 276px : 0px;
     private property <int> serial;
     private property <int> ask: Back.ask;
     private property <int> go: Back.go;
+    private property <CenterPage> page: Center.page;
     init => { Back.serial += 1; root.serial = Back.serial; }
     changed ask => { if root.serial > Back.claim { Back.claim = root.serial; } }
     changed go => { if Back.chosen == root.serial { root.go-back(); } }
-    changed tab => { body.content-y = 0px; }
-    changed checks => { body.content-y = 0px; }
+    changed page => { body.content-y = 0px; }
     background: Theme.backdrop;
     TouchArea {}
-    bar := CenterHeader {
-        y: 0px;
-        width: root.width;
-        height: self.preferred-height;
-        tab: root.tab;
-        masked: root.masked;
-        navigate(i) => { root.navigate(i); }
-        toggle-mask => { root.toggle-mask(); }
-        back => { root.go-back(); }
-        close => { root.close(); }
-        setup => { root.setup(); }
-        help => { Help.title = root.help-title; Help.text = root.help-text; Help.open = true; }
+    HiveBackdrop { width: 100%; height: 100%; }
+    bar := Rectangle {
+        y: 0px; width: root.width; height: 56px; background: Theme.glass;
+        HorizontalLayout {
+            padding-left: root.narrow ? 8px : 20px; padding-right: root.narrow ? 6px : 14px; padding-top: 6px; padding-bottom: 6px; spacing: 6px;
+            if !Center.root-page: center-back := Tool { sign: "M 20 12 H 4 M 11 5 L 4 12 L 11 19"; says: @tr("Back"); clicked => { root.go-back(); } }
+            if Center.root-page: Rectangle { width: 6px; }
+            Text { text: @tr("Network center"); accessible-role: text; accessible-label: self.text; color: Theme.text; font-size: 17px; font-weight: 700;
+                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            if root.has-mask: Tool { says: root.masked ? @tr("Show addresses") : @tr("Hide addresses"); sign: root.masked ? Icons.eye-off : Icons.eye; clicked => { root.toggle-mask(); } }
+            Tool { sign: Icons.help-sign; says: @tr("How the wallet goes online"); clicked => { Help.title = root.help-title; Help.text = root.help-text; Help.open = true; } }
+            Tool { sign: Icons.close; says: @tr("Close"); clicked => { root.close(); } }
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     }
+    if !root.narrow: VerticalLayout {
+        x: 0px; y: bar.height; width: root.left; padding: 14px; padding-top: 20px; spacing: 6px; alignment: start;
+        for i in 4: CenterTab { index: i; clicked => { root.section(i); } }
+    }
+    function section(i: int) { Center.go(i == 0 ? CenterPage.overview : i == 1 ? CenterPage.grin : i == 2 ? CenterPage.routes : CenterPage.journal); }
     body := ScrollView {
-        y: bar.height;
-        width: root.width;
-        height: max(0px, root.height - bar.height - strip.height);
+        x: root.left; y: bar.height;
+        width: root.width - root.left - root.right;
+        height: max(0px, root.height - bar.height - below.height);
         horizontal-scrollbar-policy: always-off;
         content-width: self.visible-width;
         content-height: max(self.visible-height, inner.preferred-height);
@@ -55,54 +111,44 @@ export component CenterFrame inherits Rectangle {
             y: 0px;
             width: body.visible-width;
             height: self.preferred-height;
-            padding-top: root.width < 700px ? 10px : 16px;
-            padding-bottom: 12px;
-            padding-left: max(root.width < 700px ? 12px : 24px, (body.visible-width - 1420px)/2);
+            padding-top: root.narrow ? 16px : 24px;
+            padding-bottom: 20px;
+            padding-left: max(root.narrow ? 14px : 18px, (body.visible-width - (root.broad ? 1180px : 640px)) / 2);
             padding-right: self.padding-left;
             spacing: 10px;
             @children
         }
     }
-    strip := Rectangle {
-        height: root.tab != 0 ? 0px : root.width < 820px ? 54px : 70px;
-        visible: root.tab == 0;
-        y: root.height - self.height;
-        width: root.width;
-        background: Theme.glass;
+    if root.summary: VerticalLayout {
+        x: root.width - root.right; y: bar.height; width: root.right; padding: 16px; padding-top: 24px; spacing: 14px; alignment: start;
+        Rectangle {
+            background: Theme.card; border-radius: Theme.corner(14px); border-width: 1px; border-color: Theme.frame;
+            VerticalLayout {
+                padding: 14px;
+                Text { text: @tr("This session") + " · " + root.network; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                Rectangle { height: 6px; }
+                Fact { name: @tr("Nodes"); value: Center.nodes == "" ? "—" : Center.nodes; }
+                Fact { name: @tr("Block"); value: Center.checked-height == "" ? "—" : Center.checked-height; }
+                Fact { name: @tr("Messages to people"); value: Center.mail == 4 ? "GlauxMail" : Center.relays == 4 ? "Nostr" : Center.word(Center.contacts); }
+                Fact { name: "Tor"; value: Lamps.tor; }
+            }
+        }
+        Text { text: @tr("Last events"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        if BearJournal.history.length == 0: Muted { text: @tr("No events"); }
+        for i in min(4, BearJournal.history.length): VerticalLayout {
+            spacing: 2px;
+            Muted { text: BearJournal.history[i].when; font-size: 12px; }
+            Text { text: BearJournal.history[i].source + " · " + BearJournal.history[i].text; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        }
+        if Center.section != 3: Btn { size: S; wrap-label: true; text: @tr("Open the journal"); clicked => { Center.go(CenterPage.journal); } }
+    }
+    below := Rectangle {
+        height: root.narrow ? 64px : 0px; visible: root.narrow;
+        y: root.height - self.height; width: root.width; background: Theme.glass;
         Rectangle { y: 0px; height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            padding-left: root.width < 700px ? 12px : 24px;
-            padding-right: self.padding-left;
-            spacing: 10px;
-            VerticalLayout { alignment: center; Icon { size: 21px; tint: root.ready ? Theme.state-ok : Theme.muted;
-                sign: root.ready ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 8 12 L 11 15 L 16 9" : Icons.spinner;
-            } }
-            Text {
-                text: root.readiness;
-                font-size: root.width < 390px ? 13px : 15px; font-weight: 600; color: root.ready ? Theme.state-ok : Theme.muted;
-                wrap: root.width < 390px ? word-wrap : no-wrap;
-                vertical-alignment: center; overflow: elide; min-width: 0px;
-                max-width: root.width < 820px ? root.width : 210px;
-            }
-            if root.width >= 820px: HorizontalLayout {
-                spacing: 10px;
-                horizontal-stretch: 1;
-                for stage in root.stages: HorizontalLayout {
-                    spacing: 6px;
-                    VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.line; min-width: 4px; horizontal-stretch: 1; } }
-                    Text {
-                        text: stage.tone == 1 ? "✓" : stage.tone == 2 ? "!" : "○";
-                        font-size: 14px; vertical-alignment: center;
-                        color: stage.tone == 1 ? Theme.state-ok : stage.tone == 2 ? Theme.warn : Theme.muted;
-                    }
-                    Text { text: stage.label; min-width: 0px; font-size: 13px; overflow: elide; color: Theme.text; vertical-alignment: center; }
-                }
-            }
-            VerticalLayout { alignment: center;
-                Btn { text: root.checks ? @tr("Map") : @tr("All checks"); size: S; kind: text;
-                    clicked => { root.details(); }
-                }
-            }
+        if root.narrow: HorizontalLayout {
+            padding: 3px; spacing: 2px;
+            for i in 4: CenterTab { index: i; below: true; clicked => { root.section(i); } }
         }
     }
 }

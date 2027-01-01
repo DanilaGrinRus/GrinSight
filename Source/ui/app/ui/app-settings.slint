@@ -392,7 +392,6 @@ export component SettingsSheet inherits Sheet {
     back-navigates: root.back-label != "";
     go-back => { root.page = SimplePage.list; }
     row-spacing: 10px;
-    close-icon: true;
 
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
     GridLayout {
@@ -807,6 +806,13 @@ export component SettingsSheet inherits Sheet {
                         detail: root.has-key ? @tr("Show the key to carry it to another wallet, or bring one from there")
                             : @tr("Bring the key from another wallet");
                         clicked => { root.open(26); }
+                    }
+                    RowLine {}
+                    one-file-copy := LinkRow {
+                        sign: Icons.file-text;
+                        title: @tr("Backup…");
+                        detail: @tr("The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file.");
+                        clicked => { root.open(27); }
                     }
                 }
                 if root.more-copies: RowGroup {

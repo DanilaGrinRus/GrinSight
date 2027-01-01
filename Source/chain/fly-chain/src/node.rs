@@ -51,6 +51,7 @@ mod cursor_history;
 mod rolling;
 mod peers;
 mod peer_panel;
+mod switches;
 mod peer_survey;
 mod handle;
 mod archive;
@@ -664,6 +665,10 @@ struct Node {
     house_kept: u64,
     recovery: Option<(SocketAddr, u64)>,
     switched_from: Option<(SocketAddr, u64)>,
+    /// The pace of the last blocks, for the tip it was read at.
+    pace: Option<([u8; 32], serde_json::Value)>,
+    /// Where the connected nodes are registered, looked up once for each.
+    places: std::collections::BTreeMap<std::net::IpAddr, crate::countries::Place>,
     switch_retry: Option<(SocketAddr, Instant, Duration)>,
     chain: HeaderChain,
     point: crate::PointKind,
@@ -740,6 +745,8 @@ struct Node {
     rotation_note: Option<String>,
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
+    /// The file by which a first search is quick (ADR-094).
+    quick: Option<crate::old::heads::Heads<'static>>,
     ranges: range_history::Ranges,
     /// The stricter check this wallet had has ended, and its owner is told.
     stricter_ended: bool,
@@ -1166,6 +1173,7 @@ fn run_generation(
         Err(error) => (cursor_history::CursorHistory::default(),
             Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
+    switches::begin(chain.net());
     let mut node = Node {
         onion_dials: Arc::new(()),
         peer_swap: Default::default(),
@@ -1184,6 +1192,8 @@ fn run_generation(
         house_kept: crate::adapter::heard_clock(),
         recovery: None,
         switched_from: None,
+        pace: None,
+        places: std::collections::BTreeMap::new(),
         switch_retry: None,
         chain,
         point: settings.point,
@@ -1242,6 +1252,7 @@ fn run_generation(
         blocks_retry: None,
         rotation_note: None,
         old: Old::for_profile(&cache),
+        quick: crate::old::heads::built_in(&cache, net == Net::Main),
         ranges: range_history::Ranges::open(&cache),
         stricter_ended: strict::retire(&cache),
         history_kernels: kernel_history::HistoryKernels::new(&cache),

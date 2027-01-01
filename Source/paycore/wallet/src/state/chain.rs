@@ -41,7 +41,12 @@ impl State {
                 }
             }
         }
-        self.old = Some(OldSearch::start_since(since));
+        self.old = Some(self.search_anew(since));
+    }
+
+    /// A search from the first piece; one the owner asked for stays one.
+    pub(super) fn search_anew(&self, since: Option<(u64, Vec<u8>)>) -> OldSearch {
+        OldSearch { whole: self.old.as_ref().is_some_and(|search| search.whole), ..OldSearch::start_since(since) }
     }
 
     /// Signatures, exposed paths, in-flight operations and the association
@@ -257,6 +262,7 @@ impl State {
         // existed by the time each piece was complete, and that none of
         // them showed, was spent in blocks the wallet did not see.
         let floor = search.floor.unwrap_or(before);
+        search.whole = false;
         let again = std::mem::take(&mut search.again);
         let seen = std::mem::take(&mut search.seen);
         if again {
@@ -624,7 +630,7 @@ impl State {
                     }
                 }
                 // what the wallet knew before the gap it still knows
-                *search = OldSearch::start_since(search.since.take());
+                *search = OldSearch { whole: search.whole, ..OldSearch::start_since(search.since.take()) };
             } else if let Some(first) = search.runs.iter().position(|(read_at, _)| *read_at > to) {
                 // What was read above that block said what was unspent on
                 // the branch that is gone: an output spent there, and so

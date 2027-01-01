@@ -75,10 +75,8 @@ public struct Wallet: Sendable {
         }
     }
 
-    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?, born: UInt64? = nil) async throws -> JSONValue {
+    public func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: TransferFile?) async throws -> JSONValue {
         var params: [String: JSONValue] = ["network": .string(network.rawValue), "allow_short_password": .bool(allowShort)]
-        // what is older than the words is not searched
-        if let born { params["born"] = .unsigned(born) }
         guard let copy else {
             return try await host.call("host.profile.restore", .object(params),
                                        secrets: [Secret("password", password), Secret("mnemonic", words)], wait: .slow)
@@ -999,7 +997,7 @@ public struct Wallet: Sendable {
             retryable = value["retryable_publication"].isTrue
             notifies = value["notifications"].isTrue
             unseen = value["unseen"].uint ?? 0
-            tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
+            tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" && $0 != "grinsightlink" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
             created = value["created_at"].uint ?? 0
             icon = value["icon"].filled ?? "other"
             price = value["price"].filled.flatMap { try? Rules.amount(typed: $0) }.flatMap { UInt64($0.nano) }

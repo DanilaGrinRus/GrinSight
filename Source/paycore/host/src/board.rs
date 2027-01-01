@@ -469,6 +469,9 @@ pub(super) struct Service {
     queued: Option<(Job, Request)>,
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
+    /// The question being answered: the listing, the person, their card. Not
+    /// kept: after a start the question is simply asked again.
+    answering: Option<(String, String, String)>,
     feed: [Vec<Listing>; 2],
     feeds: feed::Feeds,
     feed_read: [Option<bool>; 2],
@@ -486,6 +489,8 @@ pub(super) struct Service {
     next_renew: Instant,
     /// The keys of the copy, from the seed; never written anywhere.
     backup_keys: Option<crate::backup::Keys>,
+    /// The key of the published contact, from the seed too.
+    contact_key: Option<Key>,
     backup_queued: Option<(Job, Request)>,
     backup: BackupView,
 }
@@ -655,11 +660,18 @@ fn live_board_invitation(text: &str, time: u64) -> bool {
         .is_some_and(|expires| expires > time)
 }
 
+/// The name every published contact is kept under.
+const CONTACT: &str = "contact";
+
 fn secret_key() -> Result<(Key, String), HostFail> {
+    with_author(Key(*crate::random::<32>()?))
+}
+
+/// The key and its public half, as a listing names its author.
+fn with_author(key: Key) -> Result<(Key, String), HostFail> {
     use grin_util::secp::{key::{PublicKey, SecretKey}, Secp256k1};
-    let bytes = crate::random::<32>()?;
     let secp = Secp256k1::new();
-    let mut secret = SecretKey::from_slice(&secp, bytes.as_ref()).map_err(|_| module_error("board_key"))?;
+    let mut secret = SecretKey::from_slice(&secp, &key.0).map_err(|_| module_error("board_key"))?;
     let public = PublicKey::from_secret_key(&secp, &secret);
     // The legacy secp library exposes its key buffer and does not wipe it.
     use zeroize::Zeroize;
@@ -667,7 +679,8 @@ fn secret_key() -> Result<(Key, String), HostFail> {
     let public = public.map_err(|_| module_error("board_key"))?;
     let public = public.serialize_vec(&secp, true);
     let x = public.get(1..33).ok_or_else(|| module_error("board_key"))?;
-    Ok((Key(*bytes), hex(x)))
+    let author = hex(x);
+    Ok((key, author))
 }
 
 fn listing_id(public: &str, identifier: &str) -> Result<String, HostFail> {
@@ -751,10 +764,11 @@ impl Service {
             witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
-            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
+            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None, answering: None,
             feed: [Vec::new(), Vec::new()], feeds, feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time, inbox_empty: 0,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
+            contact_key: crate::backup::contact_secret(&secrets.seed, secrets.network).map(|key| Key(*key)),
             backup_keys: crate::backup::derive(&secrets.seed, secrets.network), backup_queued: None,
             backup: BackupView::default(),
         };
@@ -816,8 +830,8 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
-            chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
+            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: board_identity::tor_relays(),
+            chat_relays: chat.into_iter().collect(), direct_relays, book_relays: board_identity::book_relays(), data_dir,
         })
     }
 
@@ -969,7 +983,7 @@ impl Service {
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "feed_saved_at": self.feeds.read_at(self.selected_scope),
-            "unseen": self.saved.unseen(),
+            "unseen": self.saved.unseen(), "people": self.people(),
             "diag": {
                 "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
                 "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
@@ -1261,6 +1275,10 @@ impl Service {
         let limit = fly_paycore_board_pipe::hashtag_limit(draft.price.is_some(), draft.location.is_some(),
             draft.category == fly_paycore_board_pipe::Category::People,
             usize::from(!draft.icon.is_empty()));
+        if draft.category == fly_paycore_board_pipe::Category::People && draft.tags.len() < limit
+            && !draft.tags.iter().any(|tag| tag == people::READS_LINKS) {
+            draft.tags.push(people::READS_LINKS.into());
+        }
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
         }
@@ -1285,10 +1303,26 @@ impl Service {
         if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
             return Err(module_error("board_listings_full"));
         }
-        let (key, author) = secret_key()?;
-        let identifier = hex(crate::random::<16>()?.as_ref());
+        let time = now();
+        let person = draft.category == fly_paycore_board_pipe::Category::People;
+        // One contact of a wallet: a second one beside it would be a double in the book.
+        if person && self.saved.own.values().any(|entry| entry.draft.category == draft.category
+            && !entry.archived && entry.view.expires_at > time) {
+            return Err(module_error("board_contact_exists"));
+        }
+        // A listing has a key of its own. A contact always has the same key and
+        // name, so that on every relay the new one takes the place of the former.
+        let ((key, author), identifier) = match self.contact_key.clone().filter(|_| person) {
+            Some(key) => (with_author(key)?, CONTACT.to_owned()),
+            None => (secret_key()?, hex(crate::random::<16>()?.as_ref())),
+        };
         let id = listing_id(&author, &identifier)?;
-        let created_at = now();
+        let mut saved = self.saved.clone();
+        // The former one under this name: its letters and refusals go on.
+        let former = saved.own.remove(&id);
+        let created_at = former.as_ref().map_or(time, |entry| time.max(entry.view.created_at.saturating_add(1)));
+        let (threads, waiting, overflow, blocked) = former
+            .map(|entry| (entry.threads, entry.waiting, entry.overflow, entry.blocked)).unwrap_or_default();
         let view = Listing {
             id:id.clone(), event_id:String::new(), author, identifier:identifier.clone(),
             title:tag_room(&draft.title), text:tag_room(&draft.text), category:Some(draft.category),
@@ -1299,9 +1333,8 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads:BTreeMap::new(), waiting:Vec::new(), overflow:false, blocked:Vec::new(),
+            publication_token:token, publication_pending:true, pending_change:None, archived:false, notifications, threads, waiting, overflow, blocked,
         };
-        let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
         self.store(saved)?;
         self.confirm_direct_inbox(&id, direct_confirmed);
@@ -1500,9 +1533,7 @@ impl Service {
         let direct_confirmed = self.ready_for_action(params)?;
         let id = text(params, "id")?.to_owned();
         let thread = params.get("thread").and_then(Value::as_str);
-        if method != "reply" && !self.saved.own.contains_key(&id) && !self.saved.favorites.contains_key(&id) {
-            return Err(bad_params("private thread"));
-        }
+        // Anything may open a conversation, a card or an offer as well as words.
         let (key, recipient, favorite) = self.peer_for(&id, thread)?;
         let ticket = hex(crate::random::<16>()?.as_ref());
         if method == "glaux_offer" {
@@ -1532,8 +1563,14 @@ impl Service {
                 }
                 Message { kind:MessageKind::Text, text:body }
             }
+            // A wallet that said it reads them gets a link for one person, with
+            // the keys of every way; an earlier one gets the plain card.
             "contact_card" => Message {
-                kind:MessageKind::ContactCard, text:crate::board_contact::make_card(bridge, params, self.network)?,
+                kind:MessageKind::ContactCard, text:match params.get("link").and_then(Value::as_str) {
+                    Some(link) if crate::contact_v2::one_time(link, self.network).is_some() => link.to_owned(),
+                    Some(_) => return Err(bad_params("link")),
+                    None => crate::board_contact::make_card(bridge, params, self.network)?,
+                },
             },
             "glaux_offer" => {
                 let bytes = hash_bytes(&id).ok_or_else(|| bad_params("listing"))?;
@@ -1546,6 +1583,12 @@ impl Service {
         if let Some(result) = self.retry_reply(&id, &recipient, message.kind, Some(&message.text), &ticket, direct_confirmed) {
             return Ok(result);
         }
+        self.post(id, (key, recipient, favorite), message, ticket, direct_confirmed)
+    }
+
+    /// Queue a new message; the first one to a listing starts its conversation.
+    fn post(&mut self, id: String, (key, recipient, favorite): (Key, String, Option<Favorite>), message: Message,
+            ticket: String, direct_confirmed: bool) -> Result<Value, HostFail> {
         if let Some(favorite) = favorite {
             let mut saved = self.saved.clone();
             saved.favorites.insert(id.clone(), favorite);
@@ -1713,6 +1756,7 @@ impl Service {
             }
             "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
+            "answer_ask" if self.enabled() => self.answer_ask(bridge, &params),
             "accept_card" | "accept_glaux" | "done" if self.enabled() => self.review(bridge, method, &params),
             "hide" if self.enabled() => self.hide(&params),
             "hidden" => Ok(self.hidden_page(page_offset(&params))),
@@ -1968,7 +2012,10 @@ impl Service {
                 }
                 let logged = Chat { id:event_id.clone(),kind:message.kind,text:message.text,incoming:false,
                     created_at:now(),delivery:Some(Delivery::Unknown),retry_envelope:Some(envelope.clone()),reviewed:false,accepted:false,unseen:false };
+                let card = message.kind == MessageKind::ContactCard;
                 if self.append(&id, &thread, logged).is_ok() {
+                    // not saved: the question stays, and is answered again
+                    if card { let _ = self.card_back_goes(&id, &thread); }
                     self.deliver(id, thread, event_id, envelope, ticket, direct_confirmed);
                 } else { self.finish("refused"); }
             }
@@ -1998,6 +2045,7 @@ impl Service {
                     self.pending_done.push_back(outer_id);
                     return None;
                 }
+                let kind = message.kind;
                 let stored = self.append(&listing, &sender, Chat {
                     id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,retry_envelope:None,reviewed:false,accepted:false,unseen:true,
                 });
@@ -2005,7 +2053,7 @@ impl Service {
                     self.pending_done.push_back(outer_id);
                     if notify {
                         return Some(json!({"jsonrpc":"2.0","method":"paycore.event","params":{
-                            "source":"board","event":{"listing":listing}
+                            "source":"board","event":{"listing":listing,"kind":kind}
                         }}).to_string());
                     }
                 }
@@ -2382,5 +2430,6 @@ impl Service {
 
 mod direct_inbox;
 mod feed;
+mod people;
 #[cfg(test)]
 mod tests;

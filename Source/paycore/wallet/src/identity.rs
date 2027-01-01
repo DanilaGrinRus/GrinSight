@@ -150,7 +150,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
-    /// The other transport explicitly grouped with this key, for the contact picker only.
+    /// The other transport the owner explicitly joined with this key: the same person.
     pub fn contact_linked_key(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
         self.st.contact_links.iter().find_map(|pair| pair.other(key))
     }

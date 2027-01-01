@@ -170,14 +170,19 @@ component Junction inherits Rectangle {
     border-radius: compact ? self.height / 2 : 12px;
     background: tint.with-alpha(active || hit.has-hover ? 0.24 : 0.1);
     in property <string> note;
+    // a long word takes the room of the arrow, and a long name smaller letters
+    private property <bool> tight: !root.compact && whole.preferred-width > root.width - 65px;
+    private property <bool> no-arrow: root.compact || root.tight || said.preferred-width > root.width - 60px;
+    whole := Text { visible: false; text: root.name; font-size: 15px; font-weight: 700; }
     Icon { sign: root.sign; tint: root.tint; x: root.compact ? (parent.width - self.width)/2 : 14px; y: (parent.height - self.height)/2; size: 21px; }
-    Text { text: root.name; x: root.compact ? -12px : 44px; y: root.compact ? root.height + 3px : 0px;
-        height: root.compact ? 18px : root.height - 20px; width: root.compact ? root.width + 24px : root.width - 65px;
-        horizontal-alignment: center; vertical-alignment: center; color: Theme.text; font-size: root.compact ? 12px : 15px; font-weight: 700;
+    Text { text: root.name; x: root.compact ? -12px : root.tight ? 38px : 44px; y: root.compact ? root.height + 3px : 0px;
+        height: root.compact ? 18px : root.height - 20px; width: root.compact ? root.width + 24px : root.width - (root.tight ? 44px : 65px);
+        horizontal-alignment: center; vertical-alignment: center; color: Theme.text; font-size: root.compact || root.tight ? 12px : 15px; font-weight: 700; overflow: elide;
     }
-    if !root.compact: Text { text: root.note; x: 41px; y: root.height / 2 + 4px; width: root.width - 60px;
+    said := Text { visible: false; text: root.note; font-size: 12px; }
+    if !root.compact: Text { text: root.note; x: root.no-arrow ? 38px : 41px; y: root.height / 2 + 4px; width: root.width - (root.no-arrow ? 44px : 60px);
         horizontal-alignment: center; color: root.tint; font-size: 12px; overflow: elide; }
-    if !root.compact: Icon { sign: Icons.chevron; tint: root.tint; x: root.width - 21px; y: (root.height - self.height)/2; size: 14px; }
+    if !root.no-arrow: Icon { sign: Icons.chevron; tint: root.tint; x: root.width - 21px; y: (root.height - self.height)/2; size: 14px; }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.tapped(); } }
 }
 
@@ -396,7 +401,7 @@ export component BearMap inherits Rectangle {
                 }
                 if root.editing != i || !row.changeable: VerticalLayout { alignment: center;
                     Rectangle {
-                        width: root.small ? 68px : 102px; height: root.small ? 44px : 34px; border-radius: 8px;
+                        width: root.small ? (row.changeable ? 96px : 68px) : 102px; height: root.small ? 44px : 34px; border-radius: 8px;
                         background: row.ink-color.with-alpha(route-hit.has-hover ? 0.18 : 0.08);
                         border-color: row.ink-color.with-alpha(0.3); border-width: 1px;
                         HorizontalLayout {

@@ -14,7 +14,7 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    BackupCopy, Config, Delivery, Edit, ErrorCode, FeedState, Gone, Key, Listing, Message, MessageKind, Request, Response, Route,
+    BackupCopy, Category, Config, Delivery, Edit, ErrorCode, FeedState, Gone, Key, Listing, Message, MessageKind, Request, Response, Route,
     PrivateReply, MAX_BACKUP, MAX_EVENT, MAX_FEED, MAX_REPLY, MAX_REPLY_BYTES, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
@@ -40,6 +40,13 @@ const FEED_WAIT: Duration = Duration::from_secs(2);
 /// After one relay answered, the quick ones beside it are waited for.
 const FEED_SETTLE: Duration = Duration::from_millis(300);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
+/// After the first relay took an event, how long the others are still listened to.
+const SEND_SETTLE: Duration = Duration::from_secs(1);
+/// The longest one relay is offered an event in the background.
+const OFFER_LIFE: Duration = Duration::from_secs(60);
+const SEND_TRIES: u32 = 3;
+/// Between two looks at a relay that is not connected.
+const CONNECT_LOOK: Duration = Duration::from_millis(100);
 // A publication answers within this, under the pipe's 45 s
 const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
 /// How long a relay's last answer to the feed stands in for it.
@@ -49,7 +56,7 @@ const PAGE_BYTES: usize = 160 * 1024;
 /// How long a finished reading waits for the host to come for it.
 const ROUND_KEPT: Duration = Duration::from_secs(300);
 const RECORD_EVERY: Duration = Duration::from_secs(600);
-const MAX_RELAYS: usize = 16;
+const MAX_RELAYS: usize = 20;
 
 #[derive(Deserialize)]
 struct Record {
@@ -62,6 +69,10 @@ struct Board {
     config: Config,
     read: Client,
     interact: Client,
+    /// The relays of published contacts. A client of their own: neither
+    /// listings nor letters are sent there or asked for.
+    book: Client,
+    book_urls: BTreeSet<RelayUrl>,
     record: Event,
     coordinate: String,
     last_record_lookup: Instant,
@@ -223,7 +234,7 @@ impl Board {
         }
         if config.data_dir.is_empty() || !Path::new(&config.data_dir).is_absolute()
             || config.chat_relays.len() > MAX_RELAYS || config.direct_relays.len() > MAX_RELAYS
-            || config.tor_relays.len() > MAX_RELAYS
+            || config.tor_relays.len() > MAX_RELAYS || config.book_relays.len() > MAX_RELAYS
             || !matches!(config.identity.identifier.as_str(), "grinsight-board-v1" | "grinsight-board-test")
         {
             return Err("board_configuration");
@@ -273,12 +284,21 @@ impl Board {
         };
         let read = client(tor.as_ref());
         let interact = client(tor.as_ref());
+        let book = client(tor.as_ref());
         if !config.backup_only {
+            // The loopback build speaks to its one local relay only.
+            if !cfg!(feature = "loopback-test") {
+                for relay in config.book_relays.iter().filter(|url| relay_host(url).is_some() && !relays.contains(url)) {
+                    let _ = book.add_relay(relay.as_str()).await;
+                    let _ = read.add_relay(relay.as_str()).await;
+                }
+            }
             Self::add_relays(&read, &interact, &relays).await;
         }
+        let book_urls = book.relays().await.into_keys().collect();
         let now = Instant::now();
         Ok(Self {
-            config, read, interact, record, coordinate, pages: Vec::new(),
+            config, read, interact, book, book_urls, record, coordinate, pages: Vec::new(),
             page_others: false, page_state: FeedState::Reading, rounds: BTreeMap::new(), answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), delivery_order:std::collections::VecDeque::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
             last_record_lookup: now.checked_sub(RECORD_EVERY).unwrap_or(now),
@@ -402,7 +422,9 @@ impl Board {
         let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
         // A pool fetch discards individual relay failures: each relay is read by itself.
         let mut reads = tokio::task::JoinSet::new();
-        let relays = self.read.relays().await;
+        let mut relays = self.read.relays().await;
+        // other boards have no contacts of ours
+        if others { relays.retain(|url, _| !self.book_urls.contains(url)); }
         let asked = relays.len();
         for (url, relay) in relays {
             let query = filter.clone();
@@ -467,56 +489,31 @@ impl Board {
         } else {
             None
         };
+        let person = draft.category == Category::People;
         // The two events share one pipe deadline. Keep time for the sold listing.
         let first = first_deadline(deadline, deletion.is_some());
-        let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
-        let budget = remaining(first).saturating_sub(WRITE_BUDGET).min(wait);
-        if !budget.is_zero() {
-            let _ = tokio::time::timeout(budget, async {
-                self.interact.connect().and_wait(budget).await;
-            }).await;
-        }
         let deletion = match deletion {
-            Some(event) => Some(self.send_everywhere(event, first).await),
+            Some(event) => Some(self.send_everywhere(event, person, first).await),
             None => None,
         };
-        let status = self.send_everywhere(event, deadline).await;
+        let status = self.send_everywhere(event, person, deadline).await;
         Response::Published { status, deletion, listing: view }
     }
 
-    /// Sends to every relay; those that did not take the event are
-    /// tried again later. Accepted when at least one relay took it.
-    /// Bound all attempts, including setup. A fast refusal must not spin.
-    async fn send_everywhere(&mut self, event: Event, deadline: Option<Instant>) -> Delivery {
-        let mut taken = BTreeSet::new();
-        let mut required = None;
-        let _ = tokio::time::timeout(remaining(deadline), async {
-            required = Some(self.interact.relays().await.len());
-            for attempt in 0..=2 {
-                if attempt > 0 {
-                    let pause = Duration::from_secs(1 << attempt);
-                    if remaining(deadline) < pause.saturating_add(WRITE_BUDGET) { break; }
-                    tokio::time::sleep(pause).await;
-                    let wait = remaining(deadline).saturating_sub(WRITE_BUDGET).min(LOOK_BUDGET);
-                    if wait.is_zero() {
-                        self.interact.connect().await;
-                    } else {
-                        let _ = tokio::time::timeout(wait, async {
-                            self.interact.connect().and_wait(wait).await;
-                        }).await;
-                    }
-                }
-                if remaining(deadline).is_zero() { break; }
-                taken = send_output(&self.interact, &event).await;
-                if !taken.is_empty() { break; }
-            }
-        }).await;
+    /// Sends to every relay. Answers soon after the first one took the event: a
+    /// silent relay holds nobody up. Those that did not take it are tried again
+    /// later. A published contact goes to the relays of the book too.
+    async fn send_everywhere(&mut self, event: Event, person: bool, deadline: Option<Instant>) -> Delivery {
+        let mut relays = all_relays(&self.interact).await;
+        if person { relays.extend(all_relays(&self.book).await); }
+        let count = relays.len();
+        let taken = deliver(relays, &event, SEND_TRIES, remaining(deadline)).await;
         let status = if taken.is_empty() { Delivery::Unknown } else { Delivery::Accepted };
-        if taken.is_empty() || required.is_none_or(|count| taken.len() < count) {
+        if taken.len() < count {
             self.resend.retain(|item| item.event.id != event.id);
             let now = Instant::now();
             if self.resend.len() >= MAX_RESEND { self.resend.remove(0); }
-            self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
+            self.resend.push(Resend { event, person, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
         }
         status
     }
@@ -525,8 +522,8 @@ impl Board {
     async fn resend_due(&mut self) {
         let now = Instant::now();
         if !self.resend.iter().any(|item| item.next <= now) { return; }
-        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
-        self.interact.connect().await;
+        let board = all_relays(&self.interact).await;
+        let book = if self.resend.iter().any(|item| item.person) { all_relays(&self.book).await } else { Vec::new() };
         // The whole retry queue shares one write budget. A slow relay must
         // not make a feed call wait for 32 consecutive seven-second writes.
         let deadline = now.checked_add(WRITE_BUDGET);
@@ -534,16 +531,16 @@ impl Board {
         for mut item in std::mem::take(&mut self.resend) {
             let left = remaining(deadline);
             if item.next <= now && !left.is_zero() {
-                let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
-                if let Ok(Ok(output)) = tokio::time::timeout(left, self.interact.send_event(&item.event).to(missing)).await {
-                    if output.value == item.event.id { item.taken.extend(acknowledged(output)); }
-                }
+                // One that is not there now is not waited for: its turn comes again.
+                let ready = lacking(&item, &board, &book).filter(|relay| relay.status().is_connected()).cloned().collect();
+                item.taken.extend(deliver(ready, &item.event, 1, left).await);
                 item.tries = item.tries.saturating_add(1);
                 let later = RESEND_FIRST.checked_mul(u32::from(item.tries).saturating_add(1)).unwrap_or(RESEND_FIRST);
                 let time = Instant::now();
                 item.next = time.checked_add(later).unwrap_or(time);
             }
-            if item.tries < RESEND_TRIES && relays.difference(&item.taken).next().is_some() { kept.push(item); }
+            let missing = lacking(&item, &board, &book).next().is_some();
+            if item.tries < RESEND_TRIES && missing { kept.push(item); }
         }
         self.resend = kept;
     }
@@ -573,7 +570,6 @@ impl Board {
             || event.tags.as_slice() != [Tag::public_key(recipient)] || event.verify().is_err() {
             return error(ErrorCode::BadRequest);
         }
-        client.connect().and_wait(LOOK_BUDGET).await;
         Response::Sent { status: send(client, &event).await, id: event.id.to_hex() }
     }
 
@@ -592,7 +588,10 @@ impl Board {
         self.interact.connect().await;
         // A failed pool read can look like an empty page and reset the cursor,
         // so an intermittent relay would keep us on the newest replies.
-        let Some(Replies { events, before }) = completed_page(&self.interact, filter, LOOK_BUDGET, MAX_WRAP).await else {
+        // While one relay is there, those that are not are not waited for: the next look asks them.
+        let mut relays: Vec<Relay> = self.interact.relays().await.into_values().collect();
+        if relays.iter().any(|relay| relay.status().is_connected()) { relays.retain(|relay| relay.status().is_connected()); }
+        let Some(Replies { events, before }) = completed_page(relays, filter, LOOK_BUDGET, MAX_WRAP).await else {
             return error(ErrorCode::Unavailable);
         };
         for event in events {
@@ -660,7 +659,7 @@ impl Board {
         let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
         // As the feed: no copy is an answer only when a relay finished its
         // stored events; a pool fetch would take failures for no copy.
-        let Some(Replies { events, .. }) = completed_page(&client, filter, FEED_BUDGET_TOR, usize::MAX).await else {
+        let Some(Replies { events, .. }) = completed_page(client.relays().await.into_values().collect(), filter, FEED_BUDGET_TOR, usize::MAX).await else {
             return error(ErrorCode::Unavailable);
         };
         let now = Timestamp::now().as_secs();
@@ -686,7 +685,6 @@ impl Board {
             return error(ErrorCode::BadRequest);
         };
         let client = self.backup_client().await;
-        client.connect().and_wait(LOOK_BUDGET).await;
         let status = send(&client, &event).await;
         if forget && status == Delivery::Accepted {
             let coordinate = format!("30078:{}:{d}", keys.public_key().to_hex());
@@ -767,9 +765,9 @@ struct Replies {
 
 /// Merge independently completed subscriptions. Only EOSE can establish
 /// an empty answer. A refusal or disconnection is not a successful read.
-async fn completed_page(client: &Client, filter: Filter, budget: Duration, largest: usize) -> Option<Replies> {
+async fn completed_page(relays: Vec<Relay>, filter: Filter, budget: Duration, largest: usize) -> Option<Replies> {
     let mut reads = tokio::task::JoinSet::new();
-    for relay in client.relays().await.into_values() {
+    for relay in relays {
         reads.spawn(read_relay_feed(relay, filter.clone(), budget, largest));
     }
     let limit = filter.limit.unwrap_or(usize::MAX);
@@ -924,11 +922,13 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     gone.sort_unstable_by_key(|mark| std::cmp::Reverse(mark.at));
     gone.truncate(MAX_FEED);
     items.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.event_id.cmp(&b.event_id)));
-    let mut per_author = BTreeMap::<String, usize>::new();
+    let mut per_author = BTreeMap::<(String, bool), usize>::new();
     items.retain(|view| {
-        let kept = per_author.entry(view.author.clone()).or_default();
+        // one person, one contact: the newest
+        let person = view.category == Some(Category::People);
+        let kept = per_author.entry((view.author.clone(), person)).or_default();
         *kept = kept.saturating_add(1);
-        *kept <= AUTHOR_LISTINGS
+        *kept <= if person { 1 } else { AUTHOR_LISTINGS }
     });
     items.truncate(MAX_FEED);
     (items, gone)
@@ -996,22 +996,55 @@ fn withdrawal_preserves_time_for_the_listing() {
     assert!(remaining(None).is_zero());
 }
 
-/// The relays that took an event.
-fn acknowledged(output: SendEventOutput) -> BTreeSet<RelayUrl> {
-    output.success.into_iter()
-        .filter_map(|(url, status)| status.is_ack().then_some(url)).collect()
+/// Every relay of a client, being connected to if it was not.
+async fn all_relays(client: &Client) -> Vec<Relay> {
+    client.connect().await;
+    client.relays().await.into_values().collect()
 }
 
-async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
-    match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
-        Ok(Ok(output)) if output.value == event.id => acknowledged(output),
-        _ => BTreeSet::new(),
+/// Offers the event to each relay on its own and names those that took it,
+/// a moment after the first one did. The others go on in the background: one
+/// that connects slowly still gets the event, and one that is gone delays nobody.
+async fn deliver(relays: Vec<Relay>, event: &Event, tries: u32, budget: Duration) -> BTreeSet<RelayUrl> {
+    let mut offers = tokio::task::JoinSet::new();
+    for relay in relays {
+        let event = event.clone();
+        offers.spawn(async move {
+            tokio::time::timeout(OFFER_LIFE, offer(&relay, &event, tries)).await.unwrap_or(false).then(|| relay.url().clone())
+        });
     }
+    let mut taken = BTreeSet::new();
+    let mut end = Instant::now().checked_add(budget);
+    while let Ok(Some(result)) = tokio::time::timeout(remaining(end), offers.join_next()).await {
+        let Ok(Some(url)) = result else { continue };
+        if taken.is_empty() { end = end.min(Instant::now().checked_add(SEND_SETTLE)); }
+        taken.insert(url);
+    }
+    offers.detach_all();
+    taken
+}
+
+/// Whether one relay took the event. It is waited for while it connects; after a
+/// refusal it is asked again, more slowly each time.
+async fn offer(relay: &Relay, event: &Event, tries: u32) -> bool {
+    for attempt in 1..=tries {
+        while !relay.status().is_connected() { relay.wait_for_connection(LOOK_BUDGET).await; tokio::time::sleep(CONNECT_LOOK).await; }
+        if matches!(tokio::time::timeout(WRITE_BUDGET, relay.send_event(event)).await, Ok(Ok(output)) if output.status().is_ack()) { return true; }
+        if attempt < tries { tokio::time::sleep(Duration::from_secs(1 << attempt)).await; }
+    }
+    false
+}
+
+/// The relays that lack an event waiting to be sent again.
+fn lacking<'a>(item: &'a Resend, board: &'a [Relay], book: &'a [Relay]) -> impl Iterator<Item = &'a Relay> {
+    board.iter().chain(book.iter().filter(|_| item.person)).filter(|relay| !item.taken.contains(relay.url()))
 }
 
 /// A published event, the relays that took it, and its next try.
 struct Resend {
     event: Event,
+    /// A published contact: the relays of the book want it too.
+    person: bool,
     taken: BTreeSet<RelayUrl>,
     tries: u8,
     next: Instant,
@@ -1021,8 +1054,9 @@ const RESEND_FIRST: Duration = Duration::from_secs(120);
 const RESEND_TRIES: u8 = 8;
 const MAX_RESEND: usize = 32;
 
+/// One try at every relay, for what its sender repeats by itself.
 async fn send(client: &Client, event: &Event) -> Delivery {
-    if send_output(client, event).await.is_empty() { Delivery::Unknown } else { Delivery::Accepted }
+    if deliver(all_relays(client).await, event, 1, LOOK_BUDGET.saturating_add(WRITE_BUDGET)).await.is_empty() { Delivery::Unknown } else { Delivery::Accepted }
 }
 
 fn main() -> ExitCode {

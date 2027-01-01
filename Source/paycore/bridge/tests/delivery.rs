@@ -15,6 +15,8 @@ use contact_fixture::{contact, secret};
 mod glaux_payment_dial;
 #[path = "support/delivery_storm.rs"]
 mod storm;
+#[path = "support/two_ways.rs"]
+mod two_ways;
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, Mailbox, PaymentBasis, Ports, Published,
     SigningWait, SlateCodec,

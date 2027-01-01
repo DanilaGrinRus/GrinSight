@@ -70,6 +70,8 @@ pub(super) fn clear(app: &App) {
     routes.set_editing_name(Default::default());
     routes.set_count(-1);
     routes.set_linked(false);
+    routes.set_joining(false);
+    routes.set_join_error(Default::default());
 }
 
 pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
@@ -90,11 +92,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let blocked: std::collections::HashSet<_> = app.global::<crate::ui::ChatRequests>()
         .get_blocked_contacts().iter().map(|k| k.to_string()).collect();
     let mut choices = HashMap::new();
-    let mut hidden = std::collections::HashSet::new();
     for row in old.iter() {
-        if row.hidden {
-            hidden.insert(row.key.to_string());
-        }
         if row.mode == 0 || row.peer < 0 {
             continue;
         }
@@ -152,7 +150,6 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             chat_cooling: reach.chat.cooling(now),
             pay_cooling: reach.pay.cooling(now),
             tor_cooling: tor.cooling(now),
-            hidden: hidden.contains(&c.key),
             blocked: blocked.contains(&c.key),
             npub: c.npub.as_str().into(),
             preview: preview.map(|(_, line)| line.as_str()).unwrap_or_default().into(),
@@ -199,6 +196,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             peer: other.and_then(|(j, ..)| i32::try_from(j).ok()).unwrap_or(-1),
             address: addr.unwrap_or_default().into(),
             unread,
+            joins: if row.mismatch { Default::default() } else {
+                joins(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.key.as_str()).unwrap_or_default().into()
+            },
         });
     }
     crate::people_filter::coverage(&mut endpoints);
@@ -231,6 +231,28 @@ pub(super) fn editor(app: &App, f: &Flow, c: &ContactRec) {
             })
             .collect(),
     ));
+}
+
+/// Another entry of the same person: the other kind of key, the same address,
+/// and both compared with the person. A name proves nothing, and an address
+/// alone is only what a card says: joined entries are paid as one.
+pub(super) fn joins<'a>(f: &'a Flow, c: &ContactRec) -> Option<&'a ContactRec> {
+    let fit = |c: &ContactRec| c.checked && c.channel_active && !c.needs_signed_invite && !f.links.contains_key(&c.key)
+        && !f.moved.contains(&c.key);
+    if !fit(c) || c.address.as_deref().is_none_or(str::is_empty) { return None; }
+    let mut others = f.contacts.iter().filter(|o| o.glaux != c.glaux && o.address == c.address && fit(o));
+    // more than one is a question for the owner, not for one press
+    others.next().filter(|_| others.next().is_none())
+}
+
+fn join_params(f: &Flow, key: &str) -> Option<Value> {
+    let a = f.contacts.iter().find(|c| c.key == key)?;
+    let b = joins(f, a)?;
+    // and the same from the other side
+    if joins(f, b)?.key != a.key { return None; }
+    let (n, g) = if a.glaux { (b, a) } else { (a, b) };
+    let address = payment_address_key(n.address.as_deref(), f.testnet?).ok()?.map(|k| hex(&k))?;
+    Some(json!({"nostr":n.key, "glaux":g.key, "linked":true, "nostr_address":address, "glaux_address":address}))
 }
 
 fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) -> Option<Value> {
@@ -279,16 +301,6 @@ fn tor_enabled(app: &App) -> bool {
 pub(super) fn wire(app: &App) {
     crate::people_filter::wire(app);
     let weak = app.as_weak();
-    app.global::<ContactRoutes>().on_hide(move |key, hidden| {
-        let Some(app) = weak.upgrade() else { return };
-        let routes = app.global::<ContactRoutes>();
-        let mut rows: Vec<_> = routes.get_rows().iter().collect();
-        if let Some(row) = rows.iter_mut().find(|r| r.key == key) {
-            row.hidden = hidden;
-            routes.set_rows(model(rows));
-        }
-    });
-    let weak = app.as_weak();
     app.global::<ContactRoutes>().on_payment(move |key, tor| {
         let Some(app) = weak.upgrade() else { return };
         if key.is_empty() || app.get_sheet() != 0 || app.get_sheet_busy() || app.get_send_contact_retry() {
@@ -331,6 +343,22 @@ pub(super) fn wire(app: &App) {
         row.mode = mode;
         peer.mode = mode;
         routes.set_rows(model(rows));
+    });
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>().on_join(move |key| {
+        let Some(app) = weak.upgrade() else { return };
+        let routes = app.global::<ContactRoutes>();
+        if routes.get_joining() { return; }
+        let Some(params) = with(|f| join_params(f, &key)) else { return };
+        let Some(client) = client() else { return };
+        routes.set_joining(true);
+        routes.set_join_error(SharedString::new());
+        spawn(&app, move || client.call("paycore.contacts.link", params, QUICK), |app, out| {
+            let routes = app.global::<ContactRoutes>();
+            routes.set_joining(false);
+            if let Err(e) = out { routes.set_join_error(say(&e).into()); }
+            refresh(app);
+        });
     });
     let weak = app.as_weak();
     app.global::<ContactRoutes>()
@@ -445,6 +473,39 @@ mod tests {
     }
 
     #[test]
+    fn two_entries_are_joined_in_one_press_only_when_both_were_compared() -> Result<(), Box<dyn std::error::Error>> {
+        let mut contacts = pair().contacts;
+        let address = address_of_key(&[7; 32], true);
+        for c in &mut contacts { c.address = Some(address.clone()); c.checked = true; }
+        let flow = |contacts: Vec<ContactRec>| Flow { contacts, testnet: Some(true), ..Flow::default() };
+        let (g, n) = (contacts[0].key.clone(), contacts[1].key.clone());
+        let f = flow(contacts.clone());
+        for key in [&g, &n] {
+            let params = join_params(&f, key).ok_or("the same person")?;
+            assert_eq!((params["nostr"].as_str(), params["glaux"].as_str()), (Some(n.as_str()), Some(g.as_str())));
+            assert_eq!(params["nostr_address"], "07".repeat(32));
+        }
+        // a name is never enough, and neither is a copied address
+        let other = address_of_key(&[8; 32], true);
+        let spoil: [&dyn Fn(&mut Vec<ContactRec>); 5] = [
+            &|c| c[0].checked = false,
+            &|c| c[1].checked = false,
+            &|c| c[0].address = Some(other.clone()),
+            &|c| c.iter_mut().for_each(|c| c.address = None),
+            &|c| { let mut third = c[0].clone(); third.key = "33".repeat(32); c.push(third); },
+        ];
+        for (i, spoil) in spoil.iter().enumerate() {
+            let mut rows = contacts.clone();
+            spoil(&mut rows);
+            assert!(join_params(&flow(rows), &n).is_none(), "{i}");
+        }
+        let mut linked = flow(contacts);
+        linked.links = Links::from([(n.clone(), g.clone()), (g, n.clone())]);
+        assert!(join_params(&linked, &n).is_none());
+        Ok(())
+    }
+
+    #[test]
     fn automatic_chat_uses_a_healthy_fallback_and_keeps_manual_selection() -> Result<(), Box<dyn std::error::Error>> {
         crate::keys_tests::window()?;
         let app = App::new()?;
@@ -453,7 +514,10 @@ mod tests {
             ContactEndpoint { key: "n".into(), peer: 1, mode, nostr: true, available: true, chat_down: n_down, route: via.into(), ..Default::default() },
             ContactEndpoint { key: "g".into(), peer: 0, mode, glaux: true, available: true, chat_down: g_down, i2p: true, ..Default::default() },
         ]));
+        // both work: GlauxMail; it is down or would show the IP: Nostr
         update(false, false, 0, "tor");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        update(false, true, 0, "tor");
         assert_eq!(routes.invoke_preferred(1), 0);
         assert!(!routes.invoke_direct_risk(0));
         update(true, false, 0, "");
@@ -480,8 +544,14 @@ mod tests {
         assert_eq!(routes.invoke_preferred(0), 1);
         assert!(routes.invoke_direct_risk(0));
         assert!(!routes.invoke_direct_risk(1));
-        update(false, false, 0, "socks5");
+        update(false, true, 0, "socks5");
         assert_eq!(routes.invoke_preferred(1), 0);
+        routes.set_rows(crate::model(vec![
+            ContactEndpoint { peer: 1, nostr: true, available: true, route: "tor".into(), ..Default::default() },
+            ContactEndpoint { peer: 0, glaux: true, available: true, i2p: false, ..Default::default() },
+        ]));
+        assert_eq!(routes.invoke_preferred(1), 0);
+        update(false, false, 0, "socks5");
         assert!(!routes.invoke_direct_risk(0));
         Ok(())
     }
@@ -544,25 +614,29 @@ mod tests {
                 tor_cooling: t, ..ContactEndpoint::default() };
             routes.set_rows(crate::model(vec![
                 ContactEndpoint { peer: 1, nostr: true, pay_cooling: n, chat_cooling: n, ..common.clone() },
-                ContactEndpoint { peer: 0, glaux: true, pay_cooling: g, chat_cooling: g, ..common },
+                ContactEndpoint { peer: 0, glaux: true, i2p: true, pay_cooling: g, chat_cooling: g, ..common },
             ]));
         };
         for entry in [0, 1] {
             let choose = |n, t, g| routes.invoke_payment_choice(entry, n, t, g).to_string();
             set(false, false, false, 0);
-            assert_eq!(choose(true, true, true), "Nostr");
-            set(true, false, false, 0);
-            assert_eq!(choose(true, true, true), "Tor");
+            assert_eq!(choose(true, true, true), "GlauxMail");
             assert_eq!(routes.invoke_preferred(entry), 1);
+            assert_eq!(choose(true, true, false), "Nostr");
+            set(false, false, true, 0);
+            assert_eq!(choose(true, true, true), "Nostr");
+            assert_eq!(routes.invoke_preferred(entry), 0);
+            set(true, false, true, 0);
+            assert_eq!(choose(true, true, true), "Tor");
             assert_eq!(choose(true, false, false), "Nostr");
             assert_eq!(choose(false, false, false), "");
             set(true, true, false, 2);
             assert_eq!(choose(true, true, true), "GlauxMail");
             assert_eq!(routes.invoke_preferred(entry), 0);
             set(true, true, true, 0);
-            assert_eq!(choose(true, true, true), "Nostr");
-            assert_eq!(choose(false, true, true), "Tor");
-            assert_eq!(choose(false, false, true), "GlauxMail");
+            assert_eq!(choose(true, true, true), "GlauxMail");
+            assert_eq!(choose(true, true, false), "Nostr");
+            assert_eq!(choose(false, true, false), "Tor");
             assert_eq!(routes.invoke_preferred(entry), 0);
         }
         Ok(())
@@ -628,11 +702,6 @@ mod tests {
         assert_eq!((g.peer, g.unread), (0, 3));
         assert_eq!(g.address, crate::SAMPLE_ADDRESS);
         wire(&app);
-        routes.invoke_hide(g.key.clone(), true);
-        show(&app, &f, &mut rows);
-        assert!(routes.get_rows().row_data(1).ok_or("hidden")?.hidden);
-        routes.invoke_hide(g.key.clone(), false);
-        assert!(!routes.get_rows().row_data(1).ok_or("restored")?.hidden);
         routes.invoke_prefer(g.key.clone(), 2);
         show(&app, &f, &mut rows);
         assert_eq!(routes.get_rows().row_data(0).ok_or("Nostr")?.mode, 2);

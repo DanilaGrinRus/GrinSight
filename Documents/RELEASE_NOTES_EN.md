@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.8](RELEASE-0.6.8.md#en) · [Compare source](../CHANGELOG.md) · [0.6.8 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.9](RELEASE-0.6.9.md#en) · [Compare source](../CHANGELOG.md) · [0.6.9 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.9
+
+Old coins are found in seconds: what is needed to find them comes with the program. Letters and payments to contacts go first over GlauxMail on I2P, with Nostr in reserve. A person can be added by name, with one conversation each beside your money. The main actions are honeycomb cells, and questions wait in the feed and in People. The search for Tor goes on while a payment is open. [In detail](RELEASE-0.6.9.md#en).
 
 ## GrinSight 0.6.8
 

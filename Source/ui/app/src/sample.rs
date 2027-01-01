@@ -49,9 +49,9 @@ pub(super) fn fill_sample_sheets(app: &App) {
         when: when.into(),
         state: state.into(),
         warn,
-        kind: 0, link: Default::default(),
+        kind: 0, link: Default::default(), mark: 0,
     };
-    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default() };
+    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default(), mark: 0 };
     app.set_chat_lines(model(vec![
         mark(2, tr("Today", "Сегодня"), ""),
         line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),
@@ -159,8 +159,8 @@ pub(super) fn fill_sample(app: &App) {
     app.set_phrase("npub1…".into());
 
     app.set_waiting(model(vec![
-        Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — you need to confirm", "ответил на платёж {} GRIN — нужно ваше подтверждение"), &[&amount(NANO / 2)]).into(), action: tr("Confirm", "Подтвердить").into(), second: "".into() },
-        Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into() },
+        Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — you need to confirm", "ответ на платёж {} GRIN получен — нужно ваше подтверждение"), &[&amount(NANO / 2)]).into(), action: tr("Confirm", "Подтвердить").into(), second: "".into(), ..Default::default() },
+        Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into(), ..Default::default() },
     ]));
     app.set_contacts(model(vec![
         Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting to be confirmed", "ждёт подтверждения").into(), attention: true, traded: false, checked: false, mismatch: false, phrase: 0, peer_check_hint: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
@@ -177,6 +177,7 @@ pub(super) fn fill_sample(app: &App) {
     app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
     app.set_tor_line(tr("Tor is connected · messages and transactions go through it", "Tor подключён · сообщения и транзакции идут через него").into());
     show_sync(app, &sample_facts(), &sample_journal());
+    crate::center::settle(app);
     app.set_auto_known(true);
     app.set_auto_on(true);
     app.set_auto_receive(tr("Verified Nostr contacts are accepted automatically. Direct Tor payments require your approval.", "Платежи от подтверждённых контактов Nostr принимаются автоматически. Входящие напрямую по Tor требуют вашего согласия.").into());

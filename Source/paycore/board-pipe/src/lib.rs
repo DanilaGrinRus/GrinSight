@@ -129,6 +129,9 @@ pub struct Config {
     pub tor_relays: Vec<String>,
     pub chat_relays: Vec<String>,
     pub direct_relays: Vec<String>,
+    /// Relays of published contacts only: no listing and no letter goes there.
+    #[serde(default)]
+    pub book_relays: Vec<String>,
     pub data_dir: String,
 }
 

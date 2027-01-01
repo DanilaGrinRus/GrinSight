@@ -20,6 +20,7 @@ pub mod adapter;
 mod bootstrap;
 mod independent;
 pub(crate) mod bulk_peers;
+mod countries;
 pub use bootstrap::check_exported_pair;
 pub use bootstrap::{decline_genesis_transfer, genesis_transfer_status};
 pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};
@@ -54,7 +55,7 @@ pub(crate) fn invalid_because(why: impl Into<String>) -> std::io::Error {
 }
 
 /// Version advertised to peers over Tor. Must match the UI version.
-pub const GRINSIGHT_VERSION: &str = "0.6.8";
+pub const GRINSIGHT_VERSION: &str = "0.6.9";
 
 /// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {

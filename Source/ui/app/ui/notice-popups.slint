@@ -2,6 +2,9 @@
 import { Theme } from "theme.slint";
 import { IconBtn, Btn, CountBadge, Icons } from "parts.slint";
 
+// One line of the bell. sign: 0 people, 1 a payment, 2 the board, 3 the
+// exchange, 4 the connection, 5 accepted, 6 declined.
+export struct NoticeLine { token: int, sign: int, who: string, text: string, when: string, leads: bool }
 export struct NoticeItem { token: int, text: string, when: string }
 export struct NoticeGroup {
     token: int, revision: int, label: string, text: string, decisions: int,
@@ -9,10 +12,9 @@ export struct NoticeGroup {
 }
 
 export global NoticeFeed {
-    in-out property <[NoticeGroup]> groups;
+    in-out property <[NoticeLine]> lines;
     in-out property <[NoticeGroup]> floating;
     in-out property <int> count;
-    in-out property <int> expanded;
     in-out property <string> new-contact;
     callback switch-draft(string, string, string) -> string;
     callback navigate(int);
@@ -90,5 +92,6 @@ component NoticeToast inherits Rectangle {
 
 export component NoticeStack inherits VerticalLayout {
     spacing: 6px;
-    for row in NoticeFeed.floating: NoticeToast { entry: row; }
+    // a decision has its own line and is not said twice
+    for row in NoticeFeed.floating: VerticalLayout { if row.decisions == 0: NoticeToast { entry: row; } }
 }

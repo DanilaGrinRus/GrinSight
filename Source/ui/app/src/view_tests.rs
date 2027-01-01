@@ -182,6 +182,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
+    crate::people_filter::wire(&app);
     app.set_page(1);
     app.set_balance("7.50".into());
     app.show()?;
@@ -203,15 +204,18 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
         app.set_waiting(crate::model(Vec::new()));
         app.set_verified_good(false);
         crate::keys_tests::draw(&window);
-        assert!(shows("Nothing waits for you.") && !shows("Waiting for you"), "{width}: one line");
         assert!(!shows("in reserve"), "{width}: the reserve waits behind the amount");
-        let still = (place("Send")?, place("Receive")?);
         app.set_waiting(crate::model(vec![crate::ui::Waiting {
-            who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
-        }]));
+            who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(), ..Default::default() }]));
         crate::keys_tests::draw(&window);
-        assert!(shows("Waiting for you") && shows("has sent you a payment"));
-        assert_eq!((place("Send")?, place("Receive")?), still, "{width}: a decision moved the buttons");
+        assert!(shows("has sent you a payment"));
+        // the page has moved: nothing can be pressed until the eye catches up
+        let moving = || ElementHandle::find_by_element_id(&app, "Dashboard::moving").next().is_some();
+        assert!(moving(), "{width}");
+        let still = (place("Send")?, place("Receive")?);
+        crate::package01_tests::let_it_settle();
+        crate::keys_tests::draw(&window);
+        assert!(!moving(), "{width}");
         for good in [true, false, true] {
             app.set_verified_good(good);
             crate::keys_tests::draw(&window);
@@ -254,69 +258,113 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::the_simple_center_says_the_state_and_leads_to_everything");
-    use crate::ui::{ConnectionCheck, Lamps, Marketplace};
+    use crate::ui::{ConnectionCheck, Marketplace};
     let window = crate::keys_tests::window()?;
-    for width in [360u32, 1280] {
+    use crate::ui::{Center, CenterPage};
+    for width in [360u32, 760, 1280] {
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.set_live(true);
         app.set_page(1);
         app.show()?;
         window.set_size(slint::PhysicalSize::new(width, 800));
-        let lamps = app.global::<Lamps>();
-        lamps.set_chain_running(true);
-        lamps.set_tor_tone(1);
-        lamps.set_nostr_tone(1);
-        app.global::<ConnectionCheck>().set_center_open(true);
-        crate::keys_tests::draw(&window);
+        let center = app.global::<Center>();
+        crate::center::wire(&app);
+        let check = app.global::<ConnectionCheck>();
         let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
-        let press = |id: &str| -> Result<(), Box<dyn std::error::Error>> {
-            by_id(id).ok_or_else(|| format!("{width}: no {id}"))?.invoke_accessible_default_action();
+        let mut facts = crate::sync::Facts { answered: true, status_answered: true, wallet_height: Some(4_196_852), selected_height: Some(4_196_870), ..Default::default() };
+        crate::center::observe(&app, &facts);
+        crate::center::settle(&app);
+        check.set_center_open(true);
+        crate::keys_tests::draw(&window);
+        let said = || by_id("CenterOverview::center-word").and_then(|e| e.accessible_label()).unwrap_or_default();
+        assert_eq!(said(), "Blocks left to check: 18", "{width}");
+        // the three branches and the lines lead where they say, and Back comes to the same place
+        for (kind, name, page) in [("Branch", "Grin: ", CenterPage::Nodes), ("Branch", "Tor: ", CenterPage::Tor), ("Branch", "Messages to people: ", CenterPage::Delivery),
+            ("CenterRow", "Blockchain: ", CenterPage::Chain), ("CenterRow", "Delivery: ", CenterPage::Delivery)] {
+            let part = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name(kind).find_all().into_iter()
+                .find(|e| e.accessible_label().is_some_and(|label| label.starts_with(name))).ok_or_else(|| format!("{width}: no {name}"))?;
+            part.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            Ok(())
-        };
-        assert!(by_id("Dashboard::center-word").is_some() && by_id("Dashboard::center-map").is_none(), "{width}");
-        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: nothing is broken");
-        let brief = by_id("Dashboard::connection-brief").ok_or("no window over the wallet")?;
-        let everything = by_id("Dashboard::center-everything").ok_or("no way to the details")?;
-        assert!(brief.size().width >= width as f32 && by_id("Dashboard::connection-window").is_none(), "{width}: not a page");
-        let edge = everything.absolute_position().x + everything.size().width;
-        assert!(width < 600 || edge <= width as f32 / 2. + 230., "{width}: in the middle");
+            assert_eq!(center.get_page(), page, "{width} {name}");
+            crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(center.get_page() == CenterPage::Overview && check.get_center_open(), "{width} {name}");
+        }
+        // one level at a time, and the last one closes it
+        center.invoke_go(CenterPage::Grin);
+        center.invoke_go(CenterPage::Nodes);
+        center.invoke_go(CenterPage::Tor);
+        for page in [CenterPage::Nodes, CenterPage::Grin] { assert!(center.invoke_back()); assert_eq!(center.get_page(), page); }
+        assert!(!center.invoke_back());
+        center.invoke_reset();
+        // the height of a node is no height of the wallet
+        crate::center::nodes(&app, &[serde_json::json!({"address": "#1", "delay": 90, "height": 4_196_999}), serde_json::json!({"address": "#2", "delay": 400})]);
+        assert_eq!((center.get_median().as_str(), center.get_silent()), ("245", 1));
+        assert_eq!(said(), "Blocks left to check: 18", "{width}");
+        // a payment whose block left the chain comes before everything else
+        let payment = |name: &str, incoming: bool, phase| crate::ui::OpLine { operation_id: if incoming { "" } else { name }.into(), slate_id: name.into(), who: "Ann".into(), incoming, phase, ..Default::default() };
+        use crate::ui::PaymentPhase as Phase;
+        let history = |lines: Vec<crate::ui::OpLine>| { crate::center::payments(&app, &lines, Some(4_196_852)); app.set_all_ops(crate::model(lines)); crate::center::observe(&app, &facts); crate::center::settle(&app); crate::keys_tests::draw(&window); };
+        history(vec![payment("in", true, Phase::Confirming), payment("out", false, Phase::Recorded)]);
+        assert_ne!(said(), "Do not pay again", "{width}");
+        // money that came may wait for its block again: that is no reason to warn of paying twice
+        history(vec![payment("in", true, Phase::Pending), payment("out", false, Phase::Recorded)]);
+        assert!(said() != "Do not pay again" && center.get_forks_payments() == 2, "{width}");
+        history(vec![payment("in", true, Phase::Recorded), payment("out", false, Phase::Broadcast)]);
+        assert_eq!(said(), "Do not pay again", "{width}");
+        // the cell opens that payment and nothing else, and closing it leads back here
+        ElementHandle::find_by_accessible_label(&app, "Open the payment").next().ok_or("no way to the payment")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(!check.get_center_open() && app.get_op_detail() == 1, "{width}");
+        app.set_op_detail(-1);
+        crate::keys_tests::paint(&window);
+        assert!(check.get_center_open() && center.get_page() == CenterPage::Overview, "{width}");
         for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
             crate::set_language(&app, lang);
             crate::keys_tests::draw(&window);
-            for id in ["Dashboard::center-setup", "Dashboard::center-everything"] {
-                let part = by_id(id).ok_or_else(|| format!("{lang} {width}: no {id}"))?;
-                let (at, size) = (part.absolute_position(), part.size());
-                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800., "{lang} {width}: {id} is cut");
+            for index in 0..4 {
+                let tabs = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name("CenterTab").find_all();
+                let tab = tabs.get(index).ok_or_else(|| format!("{lang} {width}: {} sections", tabs.len()))?;
+                let (at, size) = (tab.absolute_position(), tab.size());
+                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800. && size.width >= 44. && size.height >= 44., "{lang} {width}: section {index}");
             }
         }
-        // working without Tor is the owner's choice and needs no repair
-        app.set_tor_on(false);
-        lamps.set_tor_tone(2);
+        // closing starts anew; a service that asks for a permission opens the place where it is given
+        center.invoke_go(CenterPage::Chain);
+        check.set_center_open(false);
         crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: Tor is off by choice");
-        app.set_tor_on(true);
-        crate::keys_tests::draw(&window);
-        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-            crate::set_language(&app, "ru");
-            crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("center-{width}.bmp")))?;
-            crate::set_language(&app, "en");
-            crate::keys_tests::draw(&window);
-        }
-        press("Dashboard::center-repair")?;
-        assert!(by_id("Dashboard::center-word").is_none(), "{width}: the bridges are open");
-        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        press("Dashboard::center-everything")?;
-        assert!(by_id("Dashboard::center-map").is_some(), "{width}: everything is one press away");
-        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::center-word").is_some() && app.global::<ConnectionCheck>().get_center_open(), "{width}: Back returns to the state");
-        // a service that asks for a permission opens the place where it is given
+        assert!(center.get_page() == CenterPage::Overview);
         app.global::<Marketplace>().set_center_service(2);
+        check.set_center_open(true);
         crate::keys_tests::draw(&window);
         assert!(by_id("Dashboard::center-map").is_some(), "{width}");
+        // countries are told without any node or address; two letters nobody knows are counted apart
+        crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "ZZ": 2}, "onion": 1, "local": 1, "unknown": 0}));
+        center.invoke_go(CenterPage::Geography);
+        crate::keys_tests::draw(&window);
+        assert!(ElementHandle::find_by_accessible_label(&app, "Germany: 3").next().is_some(), "{width}");
+        assert_eq!((center.get_places_onion(), center.get_places_other()), (1, 3));
+        crate::center::countries(&app, &serde_json::Value::Null);
+        assert!(!center.get_places_known());
+        // the report is the text that is shown, and no word of a service gets into it
+        app.global::<crate::ui::Glaux>().set_problem("secret.b32.i2p key=abc".into());
+        facts.onion_failed = vec!["grin1secretaddress".into()];
+        facts.chain.problem = "C:\\Users\\owner 192.0.2.7".into();
+        if let Some(peers) = &mut facts.peer_discovery { peers.addresses = vec!["192.0.2.7:3414".into()]; }
+        crate::center::observe(&app, &facts);
+        crate::center::settle(&app);
+        center.invoke_go(CenterPage::Report);
+        crate::keys_tests::draw(&window);
+        let report = center.get_report();
+        assert!(report.contains("headers checked: 4 196 870") && report.contains("nodes at 4 196 999: 1") && report.contains("changes of branch: no data"), "{report}");
+        for secret in ["secret", "key=", "grin1", "192.0.2.7", "Users", "#1"] { assert!(!report.contains(secret), "{secret}: {report}"); }
+        center.invoke_go(CenterPage::Quality);
+        crate::keys_tests::draw(&window);
+        assert_eq!(slint::Model::row_count(&center.get_quality()), 4);
+        // nothing of a session stays after it
+        crate::center::forget(&app);
+        assert!(center.get_checked_height().is_empty() && center.get_median().is_empty() && center.get_headline() == 10);
         app.hide()?;
     }
     Ok(())
@@ -472,8 +520,8 @@ fn the_time_of_the_check_is_never_cut_off() -> Result<(), Box<dyn std::error::Er
 /// People who have published their contact are a tab of the board, beside the
 /// listings, and its name fits in every language.
 #[test]
-fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::people_are_a_tab_of_the_board");
+fn the_board_has_no_second_list_of_people() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_board_has_no_second_list_of_people");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_live(true);
@@ -491,16 +539,16 @@ fn people_are_a_tab_of_the_board() -> Result<(), Box<dyn std::error::Error>> {
             crate::set_language(&app, language);
             market.invoke_open_service(1);
             crate::keys_tests::draw(&window);
-            let (feed, people) = (tab("feed")?, tab("people")?);
-            assert_eq!((feed.accessible_checked(), people.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
-            assert!(people.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
-            people.invoke_accessible_default_action();
+            let (feed, mine) = (tab("feed")?, tab("mine")?);
+            assert_eq!((feed.accessible_checked(), mine.accessible_checked()), (Some(true), Some(false)), "{language}/{width}");
+            assert!(mine.absolute_position().x >= feed.absolute_position().x + feed.size().width, "{language}/{width}");
+            mine.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            assert!(market.get_people() && market.get_tab() == 1, "{language}/{width}");
-            assert_eq!(tab("people")?.accessible_checked(), Some(true), "{language}/{width}");
+            assert_eq!(market.get_tab(), 2, "{language}/{width}");
+            assert!(tab("people").is_err(), "people stand in one list, not on the board too");
             tab("feed")?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            assert!(!market.get_people(), "{language}/{width}");
+            assert_eq!(market.get_tab(), 1, "{language}/{width}");
         }
         market.set_modules_open(false);
         crate::keys_tests::draw(&window);
@@ -525,36 +573,30 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
     app.show()?;
     let settings = app.global::<Settings>();
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
-    let cards = || ElementHandle::find_by_element_type_name(&app, "WaitingCard").filter(|card| card.size().width > 1.).collect::<Vec<_>>();
     let handle = || by_id("Dashboard::side-handle").ok_or("no handle");
     for width in [780u32, 1000, 1280, 1920] {
         window.set_size(slint::PhysicalSize::new(width, 900));
         for waiting in [false, true] {
-            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }] } else { vec![] }));
+            app.set_waiting(crate::model(if waiting { vec![crate::ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into(), ..Default::default() }] } else { vec![] }));
             crate::keys_tests::draw(&window);
             let folded = handle()?;
             assert_eq!(folded.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
             assert!(folded.absolute_position().x + folded.size().width <= width as f32, "{width}");
             let pane = by_id("Dashboard::people-scroll");
             assert!(pane.is_none_or(|pane| pane.size().width < 1.), "{width}: folded");
-            let card = cards().into_iter().find(|card| card.absolute_position().x + card.size().width <= width as f32).ok_or("what waits is out of sight")?;
-            assert!(card.absolute_position().x + card.size().width <= folded.absolute_position().x + 0.5, "{width}: under the handle");
-            assert!(card.absolute_position().y + card.size().height < 900., "{width}");
+            let asked = by_id("DecisionRow::decision-who").filter(|who| who.size().height > 1. && who.accessible_label().as_deref() == Some("Anna"));
+            assert_eq!(asked.is_some(), waiting, "{width}");
+            let send = by_id("Dashboard::flow-send").ok_or("send")?.absolute_position().y;
+            assert!(asked.is_none_or(|who| who.absolute_position().y > send), "{width}: a line of the feed");
             folded.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert!(settings.get_side_open() && std::fs::read_to_string(&path)?.lines().any(|line| line == "side=open"), "{width}: kept");
-            assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: open");
+            for _ in 0..2 { crate::keys_tests::paint(&window); }
+            assert!(by_id("BookHead::book-add").is_some(), "{width}: the people are open");
             handle()?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
         }
-        // the contact card needs the right part, and gives it back
-        by_id("Dashboard::flow-details").ok_or("no card button")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: the contact card");
-        handle()?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert_eq!(handle()?.accessible_label().as_deref(), Some("Open the side panel"), "{width}");
         settings.set_detailed(true);
         crate::keys_tests::draw(&window);
         assert!(handle().is_err() && by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: detailed");
@@ -1076,13 +1118,6 @@ fn the_bear_is_seen_in_a_window_of_any_size() -> Result<(), Box<dyn std::error::
             if !inside("SyncScene::idle-bear", None) { missing.push(format!("{width} {amount}: the bear")); }
             scene.set_frozen_act(1);
             run();
-            // the scene in the line above lies on none of its neighbours
-            if let (Some(scene), Some(card)) = (find("SyncScene::picture"), find("Dashboard::flow-details")) {
-                let (at, to, size) = (scene.absolute_position(), card.absolute_position(), card.size());
-                if at.x < to.x + size.width && at.x + 56. > to.x && at.y < to.y + size.height && at.y + 36. > to.y {
-                    missing.push(format!("{width} {amount}: the scene lies on the button"));
-                }
-            }
             // half of its size is the least a scene is drawn at
             if !inside("SyncScene::picture", Some(56.)) { missing.push(format!("{width} {amount}: the scene")); }
         }
@@ -1237,5 +1272,265 @@ fn icons_of_windows_are_never_drawn() -> Result<(), Box<dyn std::error::Error>> 
         }
     }
     assert_eq!(windows, 4, "every window has its icon");
+    Ok(())
+}
+
+/// A name typed in "People", one press, and nothing to write by hand.
+#[test]
+fn a_person_is_found_by_name_and_added_with_one_press() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_person_is_found_by_name_and_added_with_one_press");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    crate::people_filter::wire(&app);
+    app.global::<Settings>().set_detailed(false);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    let people = app.global::<crate::ui::People>();
+    let person = |id: &str, name: &str, state: &str| crate::ui::PersonFound { id: id.into(), name: name.into(), words: "hello".into(), state: state.into() };
+    people.set_found(crate::model(vec![person("1", "Boris", ""), person("2", "Vera", "asked")]));
+    let pressed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = pressed.clone();
+    people.on_add(move |id| seen.borrow_mut().push(id.to_string()));
+    let there = |name: &str| ElementHandle::find_by_accessible_label(&app, name).next().is_some();
+    for width in [360u32, 1280] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        people.set_open(true);
+        crate::keys_tests::draw(&window);
+        assert!(there("Boris") && there("Vera"), "{width}");
+        crate::package01_tests::button(&app, "Add: Boris")?.invoke_accessible_default_action();
+        assert!(!there("Add: Vera"), "{width}: a person is not asked twice");
+        people.set_open(false);
+        crate::keys_tests::draw(&window);
+    }
+    assert_eq!(*pressed.borrow(), ["1", "1"]);
+    let query = |name: &str| people.get_found().iter().filter(|p| people.invoke_matches(p.clone(), name.into())).count();
+    assert_eq!((query(""), query(" bor"), query("VERA"), query("nobody")), (2, 1, 1, 0));
+    // being found is one switch in the window that adds a person
+    let meet = app.global::<crate::ui::Meet>();
+    let word = std::rc::Rc::new(std::cell::Cell::new(None));
+    let heard = word.clone();
+    meet.on_find_me(move |on| heard.set(Some(on)));
+    meet.invoke_show();
+    crate::keys_tests::draw(&window);
+    let switch = |app: &App| ElementHandle::find_by_accessible_label(app, "People can find me by name").next();
+    switch(&app).ok_or("no switch")?.invoke_accessible_default_action();
+    assert_eq!(word.get(), Some(true));
+    meet.set_findable("on".into());
+    crate::keys_tests::draw(&window);
+    let on = switch(&app).ok_or("no switch")?;
+    assert_eq!(on.accessible_checked(), Some(true));
+    on.invoke_accessible_default_action();
+    assert_eq!(word.get(), Some(false));
+    Ok(())
+}
+
+/// Every sign of the main page has one place, and "Find" makes the line come and go.
+#[test]
+fn commands_are_words_and_the_search_opens_by_a_press() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::commands_are_words_and_the_search_opens_by_a_press");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let commands = app.global::<crate::ui::Commands>();
+    let taken = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = taken.clone();
+    commands.on_pasted(move |_| count.set(count.get() + 1));
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let line = |width: u32| by_id(if width < 760 { "Dashboard::phone-command" } else { "Dashboard::flow-command" }).map_or(0., |line| line.size().height);
+    let mut pasted = 0;
+    for (width, detailed) in [(360u32, false), (360, true), (900, false), (900, true), (1280, true)] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        app.global::<Settings>().set_detailed(detailed);
+        crate::keys_tests::draw(&window);
+        // a computer has the line in sight with the paste in it, a phone opens it by "Find"
+        let wide = width >= 760;
+        assert_eq!(line(width) >= 40., wide, "{width}");
+        let names: &[&str] = if wide { &["CommandLine::line-paste", "Dashboard::flow-send", "Dashboard::flow-receive"] }
+            else { &["CommandRow::command-paste", "CommandRow::command-find"] };
+        for name in names {
+            let at = by_id(name).ok_or(*name)?;
+            assert!(at.absolute_position().x >= 0. && at.absolute_position().x + at.size().width <= width as f32, "{name} {width}");
+        }
+        by_id(names[0]).ok_or("paste")?.invoke_accessible_default_action();
+        pasted += 1;
+        assert_eq!(taken.get(), pasted, "{width}");
+        if wide {
+            let field = by_id("Dashboard::flow-command").ok_or("line")?;
+            assert!(field.size().width <= 421. && field.size().width >= 200., "{width}: {}", field.size().width);
+        } else {
+            by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(commands.get_open() && line(width) >= 40., "{width}");
+            by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!commands.get_open() && line(width) < 1., "{width}");
+        }
+        if width >= 760 {
+            by_id("FlowRail::rail-more").ok_or("more")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            for name in ["Network center", "Problems", "Hide personal data", "Help"] { crate::package01_tests::button(&app, name)?; }
+            crate::package01_tests::button(&app, "Close")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+        }
+    }
+    Ok(())
+}
+
+/// On a computer the people and a conversation stand beside the money: the
+/// main page is never left for them, at any width of the window.
+#[test]
+fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::people_and_a_conversation_stand_beside_the_money");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::people_filter::wire(&app);
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    app.set_contacts(crate::model(vec![crate::ui::Contact { name: "Anna".into(), initial: "A".into(), ..Default::default() }]));
+    app.global::<crate::ui::ContactRoutes>().set_rows(crate::model(vec![crate::ui::ContactEndpoint {
+        key: "anna".into(), nostr: true, available: true, peer: -1, ..Default::default()
+    }]));
+    let weak = app.as_weak();
+    app.on_open_chat(move |i| if let Some(app) = weak.upgrade() {
+        app.set_chat_index(i);
+        app.set_chat_name("Anna".into());
+        app.set_chat_key("anna".into());
+        app.set_chat_can_write(true);
+    });
+    let weak = app.as_weak();
+    app.on_chat_closed(move || if let Some(app) = weak.upgrade() {
+        app.set_chat_index(-1);
+        app.set_chat_key("".into());
+    });
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).find(|e| e.size().width > 1. && e.size().height > 1.);
+    app.global::<Commands>().set_can_picture(true);
+    let people = app.global::<crate::ui::People>();
+    for width in [780u32, 1000, 1280, 1920] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        crate::keys_tests::paint(&window);
+        assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}");
+        by_id("FlowRail::rail-people").ok_or("no way to the people")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(people.get_open() && app.global::<Settings>().get_side_open(), "{width}: kept");
+        let feed = by_id("Dashboard::flow-feed").ok_or("the feed is gone")?;
+        let head = by_id("BookHead::book-add").ok_or("no people")?;
+        assert!(feed.absolute_position().x + feed.size().width <= head.absolute_position().x, "{width}: beside, not over the feed");
+        assert!(feed.size().width >= 200., "{width}: the feed keeps its room");
+        // the line and the cells that are there end before the people, also in long words
+        for lang in ["de", "fr", "ru", "en"] {
+            crate::set_language(&app, lang);
+            crate::keys_tests::paint(&window);
+            for id in ["Dashboard::flow-command", "Dashboard::flow-receive", "Dashboard::flow-scan", "Dashboard::flow-history"] {
+                let Some(at) = by_id(id) else { continue };
+                assert!(at.absolute_position().x + at.size().width <= head.absolute_position().x, "{width} {lang}: {id} goes under the people");
+            }
+        }
+        let send = by_id("Dashboard::flow-send").ok_or("the money is gone")?;
+        assert!(send.absolute_position().x + send.size().width < head.absolute_position().x, "{width}");
+        by_id("BookList::contact-entry").ok_or("no Anna")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        let talk = by_id("PeoplePage::chat-person").ok_or("no conversation")?;
+        assert!(talk.absolute_position().x > feed.absolute_position().x + feed.size().width, "{width}: in the same place");
+        assert!(by_id("BookList::contact-entry").is_none() && by_id("Dashboard::flow-send").is_some(), "{width}");
+        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(by_id("BookList::contact-entry").is_some() && app.get_chat_index() == -1, "{width}: back to the people");
+        by_id("FlowRail::rail-people").ok_or("the rail")?.invoke_accessible_default_action();
+        for _ in 0..3 { crate::keys_tests::paint(&window); }
+        assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}: folded away");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The third cell asks for a picture with a code. Where no picture can be
+/// chosen (Android) there is no such cell, and the other two stand in the middle.
+#[test]
+fn no_cell_stands_for_what_the_device_cannot_do() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::no_cell_stands_for_what_the_device_cannot_do");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).find(|e| e.size().width > 1. && e.size().height > 1.);
+    let asked = Rc::new(Cell::new(0));
+    let seen = asked.clone();
+    app.global::<Commands>().on_picture(move || seen.set(seen.get() + 1));
+    for first in [true, false] {
+        app.global::<Settings>().set_first_steps_due(first);
+        for width in [320u32, 390, 480] {
+            window.set_size(slint::PhysicalSize::new(width, 860));
+            for can in [false, true] {
+                app.global::<Commands>().set_can_picture(can);
+                for _ in 0..2 { crate::keys_tests::draw(&window); }
+                let mut cells = vec![by_id("Dashboard::pay-send").ok_or("send")?, by_id("Dashboard::pay-receive").ok_or("receive")?];
+                let scan = by_id("Dashboard::pay-scan");
+                assert_eq!(scan.is_some(), can, "{width}");
+                if let Some(scan) = scan {
+                    let before = asked.get();
+                    scan.invoke_accessible_default_action();
+                    assert_eq!(asked.get(), before + 1, "{width}: the cell does what it says");
+                    app.global::<Commands>().set_open(false);
+                    crate::keys_tests::draw(&window);
+                    cells.push(by_id("Dashboard::pay-scan").ok_or("scan")?);
+                }
+                let left = cells.iter().map(|c| c.absolute_position().x).fold(f32::MAX, f32::min);
+                let right = cells.iter().map(|c| c.absolute_position().x + c.size().width).fold(0., f32::max);
+                assert!((left + right - width as f32).abs() <= 2., "{width} {can}: not in the middle, {left}..{right}");
+                assert!(left >= 0. && right <= width as f32, "{width} {can}");
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// A sign and its word stand in the middle of a cell together, in every language.
+#[test]
+fn the_sign_and_its_word_stand_in_the_middle_of_a_cell() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_sign_and_its_word_stand_in_the_middle_of_a_cell");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.global::<Commands>().set_can_picture(true);
+    app.show()?;
+    let all = |id: &str| ElementHandle::find_by_element_id(&app, id).filter(|e| e.size().width > 1. && e.size().height > 1.).collect::<Vec<_>>();
+    for lang in ["en", "ru", "de", "fr", "es", "tr", "ja", "zh"] {
+        crate::set_language(&app, lang);
+        for (width, phone) in [(360u32, true), (412, true), (890, false), (1440, false)] {
+            app.global::<crate::ui::Device>().set_phone(phone);
+            window.set_size(slint::PhysicalSize::new(width, 960));
+            for _ in 0..2 { crate::keys_tests::draw(&window); }
+            let (signs, words, faces) = (all("HiveCell::mark"), all("HiveCell::word"), all("HiveCell::body"));
+            assert!(signs.len() >= 3 && signs.len() == words.len() && signs.len() == faces.len(), "{lang} {width}: {} cells", signs.len());
+            for ((sign, word), face) in signs.iter().zip(&words).zip(&faces) {
+                let tall = face.size().width * 1.1547;
+                let (top, left) = (face.absolute_position().y, face.absolute_position().x);
+                let across = sign.absolute_position().x + sign.size().width / 2. - left - face.size().width / 2.;
+                assert!(across.abs() <= 1., "{lang} {width}: the sign is {across} aside");
+                // a tenth of the sign's box is empty on each side
+                let above = sign.absolute_position().y + sign.size().height * 0.1 - top;
+                let below = top + tall - word.absolute_position().y - word.size().height;
+                assert!(below > 0. && word.absolute_position().y >= sign.absolute_position().y + sign.size().height * 0.9, "{lang} {width}");
+                if word.size().height < tall * 0.3 {
+                    assert!((above - below).abs() <= tall * 0.07, "{lang} {width}: {above} above, {below} below of {tall}");
+                }
+            }
+        }
+    }
+    app.hide()?;
     Ok(())
 }

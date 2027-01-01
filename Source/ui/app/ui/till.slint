@@ -100,7 +100,6 @@ export component TillSheet inherits Sheet {
     title: @tr("Point of sale");
     title-icon: Icons.incoming-payment;
     full-page: true;
-    close-icon: true;
     can-close: !Till.busy;
     card-width: 620px;
     row-spacing: 14px;
@@ -191,7 +190,7 @@ export component TillSheet inherits Sheet {
     }
     if Till.view == 1 && Till.current.state == 0 && Till.arrived: Btn {
         kind: primary; size: L; busy: Till.busy; busy-text: @tr("Accepting…");
-        text: @tr("Payment arrived: accept {} GRIN", Till.current.amount);
+        text: @tr("Payment arrived: accept {} GRIN", Till.current.amount); wrap-label: true;
         clicked => { Till.accept(); }
     }
     if Till.view == 1 && Till.current.state == 0 && !Till.arrived: HorizontalLayout {

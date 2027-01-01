@@ -2,13 +2,15 @@ import { Btn, Muted, Heading } from "parts.slint";
 import { Theme, Lamps } from "theme.slint";
 
 export struct ContactEndpoint {
-    preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
+    preview: string, short-address: string, npub: string, blocked: bool,
     verified: bool, address-verified: bool, fully-verified: bool, partial: bool, level: int, automatic: bool,
     pay-ready: bool, tor-ready: bool,
     pay-stats: string, tor-stats: string, chat-stats: string,
     pay-cooling: bool, tor-cooling: bool, chat-cooling: bool,
     mismatch: bool, mode: int, available: bool, i2p: bool, route: string, reason: string,
     key: string, glaux: bool, nostr: bool, chat-down: bool, peer: int, address: string, unread: int,
+    // the key of another entry of the same person, which may be joined with this one
+    joins: string,
 }
 
 export struct LinkChoice {
@@ -32,8 +34,11 @@ export global ContactRoutes {
     in-out property <string> pending-text;
     callback payment(string, bool);
     callback prefer(string, int);
+    callback join(string);
+    in-out property <bool> joining;
+    in-out property <string> join-error;
+    public pure function joinable(i: int) -> bool { return i >= 0 && i < self.rows.length && self.rows[i].joins != ""; }
     callback goblin();
-    callback hide(string, bool);
     in-out property <int> book-action;
     public pure function complete(i: int, fallback: bool) -> bool {
         return i >= 0 && i < self.rows.length ? self.rows[i].fully-verified : fallback;
@@ -51,6 +56,9 @@ export global ContactRoutes {
     public pure function automatic(i: int) -> int {
         let g = self.endpoint(i, true);
         let n = self.endpoint(i, false);
+        // GlauxMail first, except where it would show the IP: that is only the
+        // owner's choice. What is not received there goes over Nostr as well.
+        if self.chat-ready(g) && self.rows[g].i2p && !self.rows[g].chat-cooling { return g; }
         // A pending probe alone is not a reason to change transports.
         if self.chat-ready(n) && !self.rows[n].chat-cooling { return n; }
         if self.chat-ready(g) && !self.rows[g].chat-cooling { return g; }
@@ -67,10 +75,10 @@ export global ContactRoutes {
         let has-n = nostr && n >= 0;
         let has-t = tor && self.address(i) != "";
         let has-g = glaux && g >= 0;
+        if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
         if has-n && !self.rows[n].pay-cooling { return "Nostr"; }
         if has-t && !self.rows[i].tor-cooling { return "Tor"; }
-        if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
-        return has-n ? "Nostr" : has-t ? "Tor" : has-g ? "GlauxMail" : "";
+        return has-g ? "GlauxMail" : has-n ? "Nostr" : has-t ? "Tor" : "";
     }
     // Another conversation of the same person that works while this one does not.
     public pure function better(i: int) -> int {

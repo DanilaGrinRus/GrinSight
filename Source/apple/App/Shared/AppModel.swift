@@ -430,11 +430,11 @@ final class AppModel {
         if phase == .open, let session { session.askAboutWords(password: again) } else { again.wipe() }
     }
 
-    func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?, born: UInt64?) async throws {
+    func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?) async throws {
         guard phase == .restore, let wallet else { throw HostError.gone }
         busy = true
         defer { busy = false }
-        let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy, born: born)
+        let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy)
         hasProfile = true
         made.insert(profile)
         wallets = try? place?.wallets()

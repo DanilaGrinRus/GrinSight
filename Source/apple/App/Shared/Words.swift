@@ -234,6 +234,7 @@ enum Say {
         case "board_glaux_settings", "board_glaux_consent": return L("GlauxMail is not set up. Check it in Connection.")
         case "board_reply_length": return L("Reply is too long. Shorten the text.")
         case "board_listings_full": return L("The active listings limit has been reached.")
+        case "board_contact_exists": return L("Your contact is published already. Withdraw it first, then publish a new one.")
         case "board_favorites_full": return L("The saved listings limit has been reached.")
         case "board_hidden_full": return L("The hidden list is full. Unhide an author to make room.")
         case "board_bookmarks_full": return L("Remove a bookmark to save another listing.")

@@ -4,6 +4,7 @@
 //! commitment must match and the message and proof must both verify. Nothing here proves that the output is in the chain,
 //! unspent or mature: that is the business of the verified state (Level 5).
 use crate::path::{classify, KeyPath};
+use crate::quick::{self, QUICK_LEN};
 use grin_core::consensus::{
     HARD_FORK_INTERVAL, TESTING_HARD_FORK_INTERVAL, TESTNET_FIRST_HARD_FORK, WEEK_HEIGHT,
 };
@@ -102,6 +103,27 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         }
     }
 
+    /// The same by the 64 bytes a quick search has of the proof (ADR-094). The
+    /// commitment is of the verified chain; that it opens with the wallet's own
+    /// key is the whole test, the range of the amount is the chain's business.
+    pub fn rewind_quick(&self, commit: Commitment, quick: &[u8; QUICK_LEN]) -> Result<Option<Found>, ScanError> {
+        let modern = || self.try_quick(&self.modern, commit, quick, Format::Modern);
+        let legacy = || self.legacy.as_ref().map_or(Ok(None), |builder| self.try_quick(builder, commit, quick, Format::Legacy));
+        let first = if self.legacy_first { legacy()? } else { modern()? };
+        match first {
+            Some(found) => Ok(Some(found)),
+            None if self.legacy_first => modern(),
+            None => legacy(),
+        }
+    }
+
+    fn try_quick<B: ProofBuild>(&self, builder: &B, commit: Commitment, quick: &[u8; QUICK_LEN], format: Format) -> Result<Option<Found>, ScanError> {
+        let secp = self.keychain.secp();
+        let nonce = builder.rewind_nonce(secp, &commit).map_err(|_| ScanError)?;
+        let Some((amount, message)) = quick::open(secp, &nonce, quick) else { return Ok(None) };
+        self.check_rewound(builder, format, commit, None, amount, message)
+    }
+
     // Grin's convenience rewind returns None both on a nonce miss and
     // when check_output rejects an opened message. Keep the distinction
     // without replacing its format-specific decoders or key derivation.
@@ -117,7 +139,7 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         let Ok(info) = secp.rewind_bullet_proof(commit, nonce, None, proof) else {
             return Ok(None);
         };
-        self.check_rewound(builder, format, commit, proof, info.value, info.message)
+        self.check_rewound(builder, format, commit, Some(proof), info.value, info.message)
     }
 
     fn check_rewound<B: ProofBuild>(
@@ -125,7 +147,7 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         builder: &B,
         format: Format,
         commit: Commitment,
-        proof: RangeProof,
+        proof: Option<RangeProof>,
         amount: u64,
         message: ProofMessage,
     ) -> Result<Option<Found>, ScanError> {
@@ -168,7 +190,7 @@ impl<'a, K: Keychain> OutputRewinder<'a, K> {
         }
         // Rewind is not a range check. Verify each recognized proof in
         // addition to the chain layer's independent coverage guarantees.
-        proof::verify(secp, commit, proof, None).map_err(|_| ScanError)?;
+        if let Some(proof) = proof { proof::verify(secp, commit, proof, None).map_err(|_| ScanError)?; }
         let path = classify(&key_id);
         Ok(Some(Found {
             amount,
@@ -201,12 +223,12 @@ mod tests {
         let rp =
             proof::create(&local, &r.modern, 42, &id, kind, owned, None).map_err(|_| ScanError)?;
         assert_eq!(
-            r.check_rewound(&r.modern, Format::Modern, foreign, rp, 42, candidate)?,
+            r.check_rewound(&r.modern, Format::Modern, foreign, Some(rp), 42, candidate)?,
             None
         );
         let invalid = ProofMessage::from_bytes(&[255; 20]);
         assert_eq!(
-            r.check_rewound(&r.modern, Format::Modern, foreign, rp, 42, invalid)?,
+            r.check_rewound(&r.modern, Format::Modern, foreign, Some(rp), 42, invalid)?,
             None
         );
         let legacy = r.legacy.as_ref().ok_or(ScanError)?;
@@ -214,7 +236,7 @@ mod tests {
             .proof_message(local.secp(), &id, kind)
             .map_err(|_| ScanError)?;
         assert_eq!(
-            r.check_rewound(legacy, Format::Legacy, foreign, rp, 42, old)?,
+            r.check_rewound(legacy, Format::Legacy, foreign, Some(rp), 42, old)?,
             None
         );
         assert_eq!(r.rewind(owned, rp)?.ok_or(ScanError)?.key_id, id);

@@ -66,6 +66,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// Payments to a contact that no way has delivered yet, also after the
+    /// letter of the first way ran out: the same request can still be sent
+    /// another way, and nothing about the payment changes by that.
+    pub fn undelivered(&self) -> Vec<OpId> {
+        let tip = self.st.tip.as_ref().map(|(tip, _)| *tip);
+        self.st.sends.values()
+            .filter(|s| s.delivery.as_ref().is_some_and(|d| d.accepted == 0) && !s.locked && s.held.is_none())
+            .filter(|s| self.st.send_status(&s.op) == Some(SendStatus::Prepared))
+            .filter(|s| slates::s1_ttl(&s.s1).is_ok_and(|ttl| ttl == 0 || tip.is_none_or(|tip| tip < ttl)))
+            .map(|s| s.op)
+            .collect()
+    }
+
     /// Record what happened to a publication. Changes no reserve and no
     /// signing right; a relay's answer says nothing about the payment.
     pub fn delivery_note(&mut self, op: &OpId, note: DeliveryNote) -> Result<(), CoreError> {

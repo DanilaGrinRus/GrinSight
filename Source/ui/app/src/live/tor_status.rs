@@ -64,11 +64,18 @@ pub(super) fn tor_outcome(shown: bool, held: bool, failed: Option<&str>) -> TorO
     }
 }
 
+/// Whether a new way to Tor would cut a payment off: one sent and not answered
+/// yet, or one that came and waits for the owner.
+fn under_way(view: &View) -> bool {
+    !view.onion_asks.is_empty() || view.onion_sends.iter().any(|(_, failed, _)| !failed)
+}
+
 /// Shows the outcome of a payment sent over Tor in the window it was sent
 /// from, as soon as the wallet knows it.
 pub(super) fn tor_step(app: &App, view: &View) {
     let open = app.get_sheet() == 2;
     let step = with(|f| {
+        f.tor_under_way = under_way(view);
         let op = f.tor_wait.clone()?;
         let mine = f.send.as_ref().filter(|s| s.op == op).cloned();
         let held = view.sends.iter().any(|s| s.op == op && s.held);
@@ -103,4 +110,14 @@ pub(super) const TOR_ASK: &str = "tor:";
 /// The number of such a payment, if `id` names one.
 pub(super) fn tor_ask(id: &str) -> Option<u64> {
     id.strip_prefix(TOR_ASK)?.parse().ok()
+}
+
+#[cfg(test)]
+#[test]
+fn a_payment_under_way_is_one_without_an_outcome() {
+    let sent = |failed| View { onion_sends: vec![("op".into(), failed, String::new())], ..View::default() };
+    assert!(!under_way(&View::default()));
+    assert!(under_way(&sent(false)));
+    assert!(!under_way(&sent(true)), "it did not get through and waits for nothing");
+    assert!(under_way(&View { onion_asks: vec![("tor:1".into(), String::new())], ..View::default() }));
 }

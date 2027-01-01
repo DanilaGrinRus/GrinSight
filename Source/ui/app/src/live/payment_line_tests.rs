@@ -25,10 +25,10 @@ fn outgoing_caption_follows_the_wallet_threshold_in_history_and_chat() {
         ..SendRow::default()
     };
     for (tip, target, expected) in [
-        (100, 1, "in block 100"),
-        (101, 3, "in a block · confirmations: 2"),
-        (102, 3, "in block 100"),
-        (109, 12, "in a block · confirmations: 10"),
+        (100, 1, "Sent"),
+        (101, 3, "Confirming: 2 of 3"),
+        (102, 3, "Sent"),
+        (109, 12, "Confirming: 10 of 12"),
     ] {
         assert_eq!(outgoing_caption(&row, Some(tip), target).0, expected);
         let chat = plaques(std::slice::from_ref(&row), Some(tip), target, 2_000);
@@ -48,14 +48,14 @@ fn confirmations_are_counted_and_said() {
     assert_eq!(confirmations(None, Some(100)), None);
     assert_eq!(confirmations(Some(100), None), None);
     let row = |status: &str, kernel: Option<u64>| IncomingRow { value: 5, status: status.into(), slate_id: "a".into(), kernel_height: kernel, ..IncomingRow::default() };
-    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, false), ("in a block · confirmations: 3 of 10".into(), 2));
-    assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · in block 100".into(), 1));
-    assert_eq!(incoming_words(&row("confirmed", None), Some(111), 10, false), ("received".into(), 1));
-    assert_eq!(incoming_words(&row("preliminary", None), Some(111), 10, false), ("preliminary".into(), 2));
-    assert_eq!(incoming_words(&row("not_confirmed", Some(100)), Some(111), 10, false), ("not in a block yet".into(), 2));
+    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, false), ("Confirming: 3 of 10".into(), 2));
+    assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("Received".into(), 1));
+    assert_eq!(incoming_words(&row("confirmed", None), Some(111), 10, false), ("Received".into(), 1));
+    assert_eq!(incoming_words(&row("preliminary", None), Some(111), 10, false), ("On its way".into(), 2));
+    assert_eq!(incoming_words(&row("not_confirmed", Some(100)), Some(111), 10, false), ("Waiting for the sender".into(), 2));
     // O44: catching up is not "unconfirmed" for a payment that is in a block
-    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, true), ("in a block · the wallet is catching up with the tip".into(), 0));
-    assert_eq!(incoming_words(&row("not_confirmed", None), Some(102), 10, true), ("not in a block yet".into(), 2));
+    assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, true), ("Confirming · the wallet is catching up with the chain".into(), 0));
+    assert_eq!(incoming_words(&row("not_confirmed", None), Some(102), 10, true), ("Waiting for the sender".into(), 2));
     assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, true).1, 0, "an old confirmed snapshot cannot certify the current branch");
     // O50: hidden is what has ended at or below that block - never
     // what is under way, and nothing while nothing was hidden
@@ -63,12 +63,12 @@ fn confirmations_are_counted_and_said() {
     // O49: money with no payment record has its words, and every
     // operation its place in time
     let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase, ..FoundRow::default() };
-    assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · in block 100".into(), 1));
-    assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("in a block · confirmations: 3 of 10 · no payment record".into(), 2));
-    assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("a block reward · in block 100".into(), 1));
-    assert_eq!(found_words(&found(100, false, false), Some(102), 10, true), ("in a block · the wallet is catching up with the tip · no payment record".into(), 0));
+    assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("Received".into(), 1));
+    assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("Confirming: 3 of 10".into(), 2));
+    assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("Received · a block reward".into(), 1));
+    assert_eq!(found_words(&found(100, false, false), Some(102), 10, true), ("Confirming · the wallet is catching up with the chain".into(), 0));
     assert_eq!(found_words(&found(100, true, false), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
-    assert_eq!(found_words(&found(100, false, false), None, 10, false), ("in a block · no payment record".into(), 2));
+    assert_eq!(found_words(&found(100, false, false), None, 10, false), ("Confirming".into(), 2));
     assert_eq!(found_words(&found(100, false, false), Some(100), 0, false).1, 1, "one confirmation is the least");
     assert_eq!((op_time(Some(7), Some(5), true), op_time(None, Some(5), true), op_time(None, Some(5), false), op_time(None, None, false)), (7, u64::MAX, 5, 0));
     // O47: the time of this opening
@@ -87,7 +87,28 @@ fn confirmations_are_counted_and_said() {
     let found = |settled| IncomingRow { found_by: Some(100), found_settled: settled, ..expired.clone() };
     assert_eq!(incoming_words(&found(true), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
     assert_eq!(incoming_words(&found(false), Some(102), 10, false).1, 2);
-    assert_eq!(incoming_words(&found(true), Some(111), 10, true), ("in a block · the wallet is catching up with the tip".into(), 0));
+    assert_eq!(incoming_words(&found(true), Some(111), 10, true), ("Confirming · the wallet is catching up with the chain".into(), 0));
     let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
-    assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
+    assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("Received".into(), 1));
+}
+
+/// A payment is called the same in the feed, in its card and in the
+/// conversation, at every step.
+#[test]
+fn one_payment_has_one_status_everywhere() {
+    let base = SendRow { op: "op".into(), to: Some("peer".into()), amount: 5, state: "prepared".into(), auto_finalizing_seconds: Some(1), ..SendRow::default() };
+    let sync = || crate::sync::Facts { answered: true, ..crate::sync::Facts::default() };
+    for (row, words) in [
+        (SendRow { delivery: Some("queued".into()), ..base.clone() }, "Being sent"),
+        (SendRow { delivery: Some("relay_accepted".into()), ..base.clone() }, "Waiting for a reply"),
+        (SendRow { delivery: Some("expired".into()), ..base.clone() }, "No reply came"),
+        (SendRow { state: "finalized".into(), signed: true, ..base.clone() }, "On its way"),
+    ] {
+        let view = View { sends: vec![row.clone()], sync: sync(), history_tip: Some(100), k_conf: 10, ..View::default() };
+        assert_eq!(outgoing_caption(&row, Some(100), 10).0, words);
+        let card = contact_payment::cards(&mut Flow::default(), &view, 100);
+        assert_eq!(card.first().map(|c| c.status.split(" · ").next().unwrap_or_default().to_owned()).as_deref(), Some(words));
+        let talk = plaques(&[row], Some(100), 10, 100);
+        assert_eq!(talk.get("peer").and_then(|p| p.first()).map(|p| p.state.as_str()), Some(words));
+    }
 }

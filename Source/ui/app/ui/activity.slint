@@ -1,43 +1,17 @@
-import { Divider, Heading, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge, RowKeys } from "parts.slint";
-// What goes on around the conversations, in a block of its own under
-// them: the board and a publication, the notices of the address book, of the
-// contacts and of the listings, what waits for the owner, and three switches.
-// Each kind of notice has its journal; nothing here blocks the wallet.
-import { ChatRequests } from "request-state.slint";
-import { Theme, Tint, Settings } from "theme.slint";
-import { Switch, RowSigns } from "setting-rows.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, RowKeys } from "parts.slint";
+// The modules, how a publication goes, and the window of the bell.
+import { Theme, Tint } from "theme.slint";
+import { RowSigns } from "setting-rows.slint";
 import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { Sheet } from "flows.slint";
-import { NoticeFeed } from "notice-popups.slint";
-import { Waiting } from "app-types.slint";
+import { NoticeFeed, NoticeLine } from "notice-popups.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
-// What the owner accepted or declined in this session.
-export struct DecisionRow { accepted: bool, who: string, what: string, when: string }
-
-export struct NoticeRow {
-    // 0 the address book, 1 a contact, 2 the listings
-    category: int,
-    text: string,
-    when: string,
-}
-
 export global Activity {
-    in-out property <[NoticeRow]> journal;
-    in-out property <[DecisionRow]> decisions;
-    // notices not seen yet, by kind
-    in-out property <int> book;
-    in-out property <int> contacts;
-    in-out property <int> board;
-    // the journal open: -1 none, 0..2 a kind of notice; the center of events:
-    // 3 what waits for you, 4 the journal
+    // the window of the bell: -1 shut, 3 the payments on their way and the
+    // events, 4 the events
     in-out property <int> open: -1;
-    // a kind of notice opened: its notices are seen, and put in `journal`
-    callback seen(int);
-    callback act(int);
 }
-
-// a round sign, soft behind it
 
 // The module status is independent of its activity journal. Opening it
 // never grants consent, acknowledges a notice or submits a request.
@@ -128,77 +102,6 @@ export component ModuleTile inherits Rectangle {
     area := TouchArea { enabled: root.available; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// A count appears only when there is a new notice. The whole tile opens the journal.
-component NoticeTile inherits Rectangle {
-    in property <string> sign;
-    in property <string> label;
-    in property <int> count;
-    callback clicked;
-    horizontal-stretch: 1;
-    preferred-width: 1px;
-    height: 44px;
-    border-radius: Theme.corner(10px);
-    background: area.has-hover ? Theme.soft : Theme.bg;
-    border-width: 1px;
-    border-color: Theme.accent.with-alpha(0.6);
-    accessible-role: button;
-    accessible-label: root.label + " · " + root.count;
-    accessible-action-default => { root.clicked(); }
-    HorizontalLayout {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        padding-top: 6px;
-        padding-left: root.width < 110px ? 2px : 6px;
-        padding-right: root.width < 110px ? 2px : 6px;
-        spacing: 4px;
-        if root.width >= 110px: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 14px; tint: Theme.muted; } }
-        Text {
-            text: root.label; color: Theme.text;
-            font-size: 11px; wrap: word-wrap; overflow: elide; vertical-alignment: center; horizontal-alignment: center;
-            horizontal-stretch: 1; min-width: 0px;
-        }
-    }
-    CountBadge {
-        visible: self.count > 0;
-        count: root.count;
-        x: parent.width - self.width - 4px;
-        y: -6px;
-        accessible-role: none;
-    }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-// a switch with its sign and words, for the last lines of the block
-component SwitchCell inherits Rectangle {
-    in property <string> sign;
-    in property <string> label;
-    in property <bool> on;
-    in property <bool> enabled: true;
-    callback toggled(bool);
-    horizontal-stretch: 1;
-    preferred-width: 1px;
-    height: 40px;
-    border-radius: Theme.corner(10px);
-    background: touch.has-hover && root.enabled ? Theme.soft.with-alpha(0.6) : transparent;
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    accessible-label: root.label;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
-    RowKeys { enabled: root.enabled; pressed => { root.toggled(!root.on); } }
-    private property <bool> small: root.width < 155px;
-    HorizontalLayout {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        padding-left: root.small ? 3px : 6px;
-        padding-right: root.small ? 3px : 6px;
-        spacing: root.small ? 5px : 8px;
-        if !root.small: VerticalLayout { alignment: center; Icon { sign: root.sign; size: 15px; tint: root.on ? Theme.accent : Theme.muted; } }
-        Text { text: root.label; color: root.enabled ? Theme.text : Theme.muted; font-size: root.small ? 11px : 12px; vertical-alignment: center; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
-        VerticalLayout { alignment: center; Switch { small: true; on: root.on; enabled: root.enabled; } }
-    }
-}
-
 export component ActivityBlock inherits Rectangle {
     private property <string> phase: Marketplace.publish-state;
     private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
@@ -244,168 +147,61 @@ export component ActivityBlock inherits Rectangle {
                 }
             }
         }
-        // Keep only unread categories here. Opening the chooser never marks anything seen.
-        if ChatRequests.incoming.length > 0: Btn {
-            size: BtnSize.S;
-            kind: BtnKind.tonal;
-            text: @tr("Chat requests") + " · " + ChatRequests.incoming.length;
-            clicked => { ChatRequests.show(false); }
-        }
-        if !Settings.notices-muted && (Activity.book > 0 || Activity.contacts > 0 || Activity.board > 0): HorizontalLayout {
-            spacing: 8px;
-            if Activity.book > 0: NoticeTile { sign: RowSigns.book; label: @tr("Address book"); count: Activity.book; clicked => { Activity.open = 0; Activity.seen(0); } }
-            if Activity.contacts > 0: NoticeTile { sign: RowSigns.chat; label: @tr("Contacts"); count: Activity.contacts; clicked => { Activity.open = 1; Activity.seen(1); } }
-            if Activity.board > 0: NoticeTile { sign: RowSigns.board; label: @tr("Listings"); count: Activity.board; clicked => { Activity.open = 2; Activity.seen(2); } }
-        }
+
     }
 }
 
-// the journal of one kind of notice, or of what waits for the owner
+// One thing that happened: a sign, who, what and when. Pressing it leads there.
+component EventLine inherits Rectangle {
+    in property <NoticeLine> line;
+    callback clicked;
+    border-radius: Theme.corner(10px);
+    background: root.line.leads && area.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-enabled: root.line.leads;
+    accessible-label: root.line.who + " · " + root.line.text;
+    accessible-action-default => { if root.line.leads { root.clicked(); } }
+    area := TouchArea { enabled: root.line.leads; mouse-cursor: root.line.leads ? pointer : default; clicked => { root.clicked(); } }
+    RowKeys { enabled: root.line.leads; pressed => { root.clicked(); } }
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 17px;
+                tint: root.line.sign == 5 ? Theme.state-ok : Theme.muted;
+                sign: root.line.sign == 0 ? RowSigns.book : root.line.sign == 1 ? RowSigns.payments : root.line.sign == 2 ? RowSigns.board
+                    : root.line.sign == 3 ? Icons.swap : root.line.sign == 4 ? RowSigns.network : root.line.sign == 5 ? Icons.tick : Icons.close;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; spacing: 2px; alignment: center;
+            Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: root.line.text; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        }
+        Text { text: root.line.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+}
+
+// The window of the bell: what happened, a line each. What waits for an
+// answer is not here: it stands where it belongs, in the feed or at the people.
 export component ActivityJournal inherits Sheet {
-    in property <bool> auto-on;
-    in property <bool> auto-known;
-    callback set-auto(bool);
-    private property <bool> expanded;
-    in property <[Waiting]> waiting;
-    callback act-waiting(int);
-    callback decline-waiting(int);
-    in property <string> note;
     in property <[ContactPayment]> payments;
     callback payment-action(string, int);
-    private property <int> asked: root.waiting.length + ChatRequests.incoming.length;
-    title: Activity.open == 0 ? @tr("Address book") : Activity.open == 1 ? @tr("Contacts")
-        : Activity.open == 2 ? @tr("Listings") : @tr("Events");
+    title: @tr("Events");
     card-width: 520px;
-    close-icon: true;
     close => { Activity.open = -1; }
-    if Activity.open >= 3: HorizontalLayout {
-        spacing: 8px;
-        for part in [3, 4]: event-tab := Btn {
-            size: S; horizontal-stretch: 1;
-            kind: Activity.open == part ? tonal : outline;
-            text: part == 3 ? @tr("Waiting for you") + (root.asked > 0 ? " · " + root.asked : "") : @tr("Decisions");
-            clicked => { Activity.open = part; }
-        }
-    }
-    if Activity.open == 4: VerticalLayout {
-        spacing: 8px;
-        if Activity.decisions.length > 0: Heading { text: @tr("Your decisions"); font-size: 14px; }
-        for d in Activity.decisions: HorizontalLayout {
-            spacing: 10px;
-            VerticalLayout { alignment: center; Icon { sign: d.accepted ? Icons.tick : Icons.close; size: 16px; tint: d.accepted ? Theme.state-ok : Theme.muted; } }
-            decision := Text {
-                text: (d.accepted ? @tr("Accepted") : @tr("Declined")) + " · " + d.who + (d.what != "" ? " · " + d.what : "");
-                color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; min-width: 0px;
-                accessible-role: text; accessible-label: self.text;
-            }
-            Text { text: d.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-        }
-        if NoticeFeed.groups.length > 0: Heading { text: @tr("Notifications"); font-size: 14px; }
-        activity-options := Btn {
-            size: S; kind: outline; leading-icon: Icons.settings;
-            text: @tr("Activity settings");
-            clicked => { root.expanded = !root.expanded; }
-        }
-        if root.expanded: VerticalLayout {
-            spacing: 6px;
-            Divider {}
-            SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
-            SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
-            SwitchCell {
-                sign: Settings.notices-muted ? RowSigns.mic-off : RowSigns.mic;
-                label: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
-                on: !Settings.notices-muted;
-                toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
-            }
-        }
-        if NoticeFeed.groups.length == 0 && Activity.decisions.length == 0: Text {
-            text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px;
-        }
-        for group in NoticeFeed.groups: VerticalLayout {
-            spacing: 6px;
-            HorizontalLayout {
-                spacing: 6px;
-                Btn {
-                    horizontal-stretch: 1;
-                    wrap-label: true;
-                    text: group.label + "\n" + NoticeFeed.summary(group);
-                    clicked => { NoticeFeed.open(group); }
-                }
-                IconBtn {
-                    sign: Icons.chevron;
-                    says: @tr("Show events") + " · " + group.label;
-                    clicked => {
-                        NoticeFeed.expanded = NoticeFeed.expanded == group.token ? 0 : group.token;
-                    }
-                }
-            }
-            if NoticeFeed.expanded == group.token: VerticalLayout {
-                spacing: 4px;
-                padding-left: 12px;
-                for item in group.items: Btn {
-                    kind: text;
-                    text: item.when + " · " + item.text;
-                    wrap-label: true;
-                    clicked => { NoticeFeed.navigate(item.token); }
-                }
-            }
-        }
-    }
-    // Rust puts here the notices of the kind opened, newest first
-    if Activity.open < 3 && Activity.journal.length == 0: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
-    if Activity.open < 3: VerticalLayout {
-        spacing: 2px;
-        for n[i] in Activity.journal: Rectangle {
-            border-radius: 10px;
-            background: row.has-hover ? Theme.card : transparent;
-            accessible-role: button;
-            accessible-label: n.text;
-            accessible-action-default => { Activity.act(i); }
-            row := TouchArea { mouse-cursor: pointer; clicked => { Activity.act(i); } }
-            RowKeys { pressed => { Activity.act(i); } }
-            HorizontalLayout {
-                padding: 10px;
-                spacing: 12px;
-                VerticalLayout { alignment: center; Icon { sign: n.category == 0 ? RowSigns.book : n.category == 1 ? RowSigns.chat : RowSigns.board; size: 15px; tint: Theme.accent; } }
-                Text { text: n.text; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-                Text { text: n.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Icon { sign: Icons.chevron; size: 12px; tint: Theme.muted; } }
-            }
-        }
-    }
-    if Activity.open == 4: Text {
-        text: @tr("The list lasts until the wallet is closed. Accepted payments stay in “All payments”.");
-        color: Theme.muted; font-size: 12px; wrap: word-wrap;
-    }
-    if Activity.open == 3: VerticalLayout {
+    if Activity.open == 3 && root.payments.length > 0: VerticalLayout {
         spacing: 10px;
-        if root.note != "": Text { text: root.note; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-        if root.asked == 0 && root.payments.length == 0: Text { text: @tr("Nothing waits for you."); color: Theme.muted; font-size: 13px; }
-        for w[i] in root.waiting: VerticalLayout {
-            spacing: 6px;
-            Text { text: w.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 8px; alignment: start;
-                if w.action != "": event-act := Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => {
-                    root.act-waiting(i);
-                    // asked to press once more: the button stays where it is
-                    if root.note == "" { Activity.open = -1; }
-                } }
-                if w.second != "": event-second := Btn { size: BtnSize.S; text: w.second; clicked => { root.decline-waiting(i); } }
-            }
-            Divider {}
-        }
-        for r in ChatRequests.incoming: VerticalLayout {
-            spacing: 6px;
-            Text { text: r.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: @tr("Chat request") + (r.message != "" ? " · " + r.message : ""); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            HorizontalLayout { alignment: start; Btn { size: BtnSize.S; kind: BtnKind.primary; text: @tr("Look"); clicked => { Activity.open = -1; ChatRequests.show(false); } } }
-            Divider {}
-        }
         for payment in root.payments: ContactPaymentCard {
             payment: payment;
             action(op, which) => { root.payment-action(op, which); }
         }
+    }
+    if NoticeFeed.lines.length == 0 && Activity.open != 3: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }
+    VerticalLayout {
+        spacing: 2px;
+        for line in NoticeFeed.lines: event-line := EventLine { line: line; clicked => { NoticeFeed.navigate(line.token); } }
     }
 }

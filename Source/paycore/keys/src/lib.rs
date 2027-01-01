@@ -6,6 +6,7 @@
 //!   that a path is handed out at most once (invariant K7), with a new branch
 //!   after a detected rollback or move (K15).
 //! * [`automatic`] - standard keys for replies without a record, each used once.
+//! * [`quick`] - knowing an own output by 64 bytes of its range proof.
 //! * [`scan`] - rewinding a range proof with the wallet seed and classifying
 //!   the output it belongs to.
 #![forbid(unsafe_code)]
@@ -22,4 +23,5 @@
 pub mod automatic;
 pub mod ledger;
 pub mod path;
+pub mod quick;
 pub mod scan;

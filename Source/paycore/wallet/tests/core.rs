@@ -4036,6 +4036,29 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
     Ok(())
 }
 
+/// A letter that names another one as its original is measured against the
+/// letters of the same person only.
+#[test]
+fn a_copy_hides_no_letter_of_another_person() -> TestResult {
+    net();
+    let mut wallet = create(&Sim::new(), 1)?;
+    wallet.identity_import(&[7; 32], false).checked()?;
+    let anna = create(&Sim::new(), 2)?.identity_create(false).checked()?;
+    let mallory = create(&Sim::new(), 3)?.identity_create(false).checked()?;
+    wallet.contact_set(anna, "Anna", None).checked()?;
+    wallet.contact_set(mallory, "Mallory", None).checked()?;
+    // Mallory saw the number of Anna's letter on the relay and is read first
+    assert!(wallet.letter_received(mallory, [50; 32], Some([9; 32]), "forged", 1).checked()?);
+    assert!(wallet.letter_received(anna, [9; 32], None, "real", 2).checked()?);
+    // the two copies of one letter are one letter, in either order
+    assert!(!wallet.letter_received(anna, [51; 32], Some([9; 32]), "real", 3).checked()?);
+    assert!(wallet.letter_received(anna, [52; 32], Some([10; 32]), "second", 4).checked()?);
+    assert!(!wallet.letter_received(anna, [10; 32], None, "second", 5).checked()?);
+    assert!(!wallet.letter_received(anna, [53; 32], Some([10; 32]), "second", 6).checked()?);
+    assert_eq!(wallet.messages(&anna).iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["real", "second"]);
+    Ok(())
+}
+
 #[test]
 fn group_choice_survives_clear_trim_restart_and_identity_change() -> TestResult {
     net();

@@ -55,7 +55,7 @@ export global WalletGuideData {
         },
         {
             title: @tr("What is GlauxMail?"),
-            answer: @tr("GlauxMail: exchange invitations to connect over I2P or directly.") + " " + Glaux.i2p-help + " " + Glaux.auto-warning,
+            answer: @tr("GlauxMail: exchange invitations to connect over I2P or directly.") + " " + Glaux.i2p-help + " " + Glaux.i2p-cost + " " + Glaux.auto-warning,
             action: "GlauxMail", go: -3, shown: Glaux.available,
         },
         {
@@ -118,7 +118,8 @@ component TopicRow inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked();
-    min-height: Device.phone ? 48px : 38px;
+    // a long title takes two lines, and the row grows with it
+    height: max(Device.phone ? 48px : 38px, words.preferred-height + 12px);
     border-radius: Theme.corner(8px);
     background: root.selected ? Theme.soft : touch.has-hover ? Theme.soft : transparent;
     accessible-role: button;
@@ -131,7 +132,7 @@ component TopicRow inherits Rectangle {
         padding-right: 10px;
         padding-top: 6px;
         padding-bottom: 6px;
-        Text {
+        words := Text {
             text: root.text;
             color: root.selected ? Theme.accent : Theme.text;
             font-size: 14px;

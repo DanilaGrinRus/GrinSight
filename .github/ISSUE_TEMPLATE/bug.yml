@@ -1,0 +1,36 @@
+name: Something does not work · Что-то не работает
+description: A bug in the wallet, the site or a package · Ошибка в кошельке, на сайте или в пакете
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never post recovery words, passwords or keys.** An address or a transaction shows others your payments: cover them in pictures.
+        **Никогда не публикуйте слова для восстановления, пароли и ключи.** Адрес и номер платежа выдают ваши переводы: закройте их на снимках.
+  - type: input
+    id: version
+    attributes:
+      label: Version · Версия
+      description: It is shown at the bottom of the main page · Написана внизу главной страницы
+      placeholder: "0.6.9"
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: System · Система
+      options: [Windows, Android, Linux, macOS, Website · Сайт]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens and what you expected · Что происходит и чего вы ждали
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to repeat it · Как повторить
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures and details · Снимки и подробности
+      description: Tor or direct connection, what “Problems” in the wallet says · Tor или прямое соединение, что написано в «Неполадках»

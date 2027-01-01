@@ -50,7 +50,37 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     g.set_beside_tor(status.is_some_and(|s| s.beside_tor));
 }
 
+thread_local! {
+    static TRIED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Switches GlauxMail on where nobody has chosen yet. Payments by hand, an
+/// unanswered connection and "everything over Tor" are choices as well.
+fn starts_by_itself(app: &App, status: Option<&Status>) -> Option<Value> {
+    let g = app.global::<Glaux>();
+    if paused(app) || g.get_busy() || app.global::<Settings>().get_by_hand() { return None; }
+    mail::first_start(status?)
+}
+
+pub(super) fn start_once(app: &App, status: Option<&Status>) {
+    let Some(params) = starts_by_itself(app, status) else { return };
+    let Some(c) = client() else { return };
+    if TRIED.get().is_some_and(|at| crate::clock::since(at) < std::time::Duration::from_secs(60)) { return; }
+    TRIED.set(Some(crate::clock::now()));
+    let g = app.global::<Glaux>();
+    g.set_busy(true);
+    spawn(app, move || c.call("host.glaux.configure", params, QUICK), |app, result| {
+        app.global::<Glaux>().set_busy(false);
+        // A failure is tried again in a minute; until then Nostr carries everything.
+        if let Ok(reply) = result {
+            show(app, Status::read(reply).as_ref());
+            refresh(app);
+        }
+    });
+}
+
 pub(super) fn clear(app: &App) {
+    TRIED.set(None);
     show(app, None);
     let g = app.global::<Glaux>();
     g.set_allow_beside_tor(false);
@@ -706,6 +736,7 @@ mod tests {
         for (phone, width) in [(false, 1280), (true, 360)] {
             let app = App::new()?;
             crate::set_language(&app, "en");
+            app.global::<crate::ui::Settings>().set_detailed(true);
             app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
             app.global::<crate::ui::Device>().set_phone(phone);
             app.set_page(1);
@@ -713,8 +744,10 @@ mod tests {
             app.global::<Settings>().set_by_hand(true);
             wire(&app);
             app.show()?;
-            window.set_size(slint::PhysicalSize::new(width, 800));
-            ElementHandle::find_by_element_id(&app, if phone { "PhoneBalance::my-details" } else { "Dashboard::flow-details" }).next().checked()?.invoke_accessible_default_action();
+            // on a phone the details stand under the cells: the page is scrolled to them
+            window.set_size(slint::PhysicalSize::new(width, if phone { 1100 } else { 800 }));
+            if phone { ElementHandle::find_by_element_id(&app, "PhoneBalance::my-details").next().checked()?.invoke_accessible_default_action(); }
+            else { assert!(crate::package01_tests::turn_card(&app)); }
             slint::platform::update_timers_and_animations();
             let action = ElementHandle::find_by_accessible_label(&app, "GlauxMail")
                 .find(|e| e.accessible_role() == Some(AccessibleRole::Button)).checked()?;
@@ -766,6 +799,41 @@ mod tests {
             *response.get_mut("endpoint").checked()? = bad.into();
             assert!(Review::read(&response, &key).is_none());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn glauxmail_starts_by_itself_only_where_nobody_has_chosen() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let read = |more: Value| {
+            let mut reply = json!({"enabled":false,"configured_enabled":false,"route":"auto"});
+            if let (Some(all), Some(more)) = (reply.as_object_mut(), more.as_object()) { all.extend(more.clone()); }
+            Status::read(reply)
+        };
+        let fresh = read(json!({"chosen":false}));
+        assert_eq!(super::starts_by_itself(&app, fresh.as_ref()),
+            Some(json!({"enabled":true,"route":"i2p","listen":"","advertise":"","first":true})));
+        // switched off by the owner, running, a helper that does not say
+        for other in [json!({"chosen":true}), json!({"chosen":false,"configured_enabled":true}), json!({}), json!({"chosen":"no"})] {
+            assert!(super::starts_by_itself(&app, read(other).as_ref()).is_none());
+        }
+        assert!(super::starts_by_itself(&app, None).is_none());
+        let settings = app.global::<Settings>();
+        settings.set_by_hand(true);
+        assert!(super::starts_by_itself(&app, fresh.as_ref()).is_none());
+        settings.set_by_hand(false);
+        let check = app.global::<ConnectionCheck>();
+        check.set_pending(true);
+        assert!(super::starts_by_itself(&app, fresh.as_ref()).is_none());
+        check.set_pending(false);
+        check.set_glaux_paused(true);
+        assert!(super::starts_by_itself(&app, fresh.as_ref()).is_none());
+        check.set_glaux_paused(false);
+        app.global::<Glaux>().set_busy(true);
+        assert!(super::starts_by_itself(&app, fresh.as_ref()).is_none());
+        app.global::<Glaux>().set_busy(false);
+        assert!(super::starts_by_itself(&app, fresh.as_ref()).is_some());
         Ok(())
     }
 

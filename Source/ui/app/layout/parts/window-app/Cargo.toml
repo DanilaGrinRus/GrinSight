@@ -30,6 +30,8 @@ fly-ui-part-exchangeexplanationsheet = { path = "../part-exchangeexplanationshee
 fly-ui-part-exchangesheet = { path = "../part-exchangesheet" }
 fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
 fly-ui-part-glauxsheet = { path = "../part-glauxsheet" }
+fly-ui-part-ground = { path = "../part-ground" }
+fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
 fly-ui-part-keysheet = { path = "../part-keysheet" }
 fly-ui-part-linkcard = { path = "../part-linkcard" }
 fly-ui-part-login = { path = "../part-login" }
@@ -39,7 +41,6 @@ fly-ui-part-onboardingwindow = { path = "../part-onboardingwindow" }
 fly-ui-part-outputscansheet = { path = "../part-outputscansheet" }
 fly-ui-part-pathline = { path = "../part-pathline" }
 fly-ui-part-profiletransfersheet = { path = "../part-profiletransfersheet" }
-fly-ui-part-releasemenu = { path = "../part-releasemenu" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-routeconfirmation = { path = "../part-routeconfirmation" }
 fly-ui-part-securitysheet = { path = "../part-securitysheet" }

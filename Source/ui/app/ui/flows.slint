@@ -1,6 +1,7 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
+import { HiveBackdrop } from "hive.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself, WordsMade } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -538,7 +539,6 @@ export component SheetHeader inherits Rectangle {
     in property <string> help-title;
     in property <string> help-text;
     in property <bool> can-close;
-    in property <bool> close-icon;
     callback go-back();
     callback close();
     height: heading-row.y + heading-row.height + 14px;
@@ -601,8 +601,6 @@ export component SheetHeader inherits Rectangle {
             clicked => { Help.title = root.help-title != "" ? root.help-title : root.title; Help.text = root.help-text; Help.open = true; }
         }
         dismiss := SheetTool {
-            border-color: root.close-icon || self.highlighted ? Theme.frame-strong : transparent;
-            paint: self.highlighted ? Theme.soft : root.close-icon ? Theme.button-raised : transparent;
             sign: Icons.close;
             says: @tr("Close");
             enabled: root.can-close;
@@ -680,7 +678,6 @@ export component Sheet inherits Rectangle {
     in property <bool> full-page;
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
-    in property <bool> close-icon;
     // An explanation behind a «?» by the cross, in a window of its own
     in property <string> help-title;
     in property <string> help-text;
@@ -746,7 +743,6 @@ export component Sheet inherits Rectangle {
             help-title: root.help-title;
             help-text: root.help-text;
             can-close: root.can-close;
-            close-icon: root.close-icon;
             go-back => { root.go-back(); }
             close => { root.close(); }
         }
@@ -1008,6 +1004,7 @@ export component CreatePage inherits Rectangle {
         root.make(root.pw1, root.pw2, root.allow-short-password);
     }
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     Flickable {
         // scrolls on a small screen and when the keyboard is up
         width: parent.width;
@@ -1197,6 +1194,7 @@ export component RestorePage inherits Rectangle {
     // on the phone the words are not in the cells: new cells would erase them
     changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     restore-scroll := ScrollView {
         // Keep the wheel active in the margins as well as over the fields.
         width: parent.width;
@@ -1289,19 +1287,6 @@ export component RestorePage inherits Rectangle {
                 password: root.pw1;
                 enabled: !root.busy;
                 checked <=> root.allow-short-password;
-            }
-            words-made := Field {
-                label: @tr("When was the wallet made? (optional)");
-                help: @tr("A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty.");
-                hint: @tr("I do not remember: search everything");
-                plain: true;
-                enabled: !root.busy;
-                text <=> WordsMade.month;
-            }
-            if WordsMade.month != "": words-made-note := Muted {
-                text: (WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.caution : "") + WordsMade.says(WordsMade.month, root.testnet);
-                color: WordsMade.wrong(WordsMade.month, root.testnet) ? Theme.warn : Theme.muted;
-                font-size: 12px; wrap: word-wrap;
             }
             if CopyIn.available: WalletCheckBox {
                 text: @tr("I also have a transfer file (.gst)");

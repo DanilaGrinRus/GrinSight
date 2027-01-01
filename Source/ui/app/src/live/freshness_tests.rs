@@ -242,3 +242,41 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
     }
     Ok(())
 }
+
+/// The warning, the button and the line about the payments are of the same
+/// answer as the list: no later answer about the network is needed for them.
+#[test]
+fn the_network_center_follows_the_payments_at_once() -> Result<(), Box<dyn std::error::Error>> {
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::center::forget(&app);
+    let center = app.global::<crate::ui::Center>();
+    let chain = |sends: Vec<SendRow>, incoming: Vec<IncomingRow>, tip: u64| {
+        let mut view = View { sends, incoming, history_loaded: true, history_at_tip: Some(true), history_tip: Some(tip), k_conf: 10, testnet: Some(false), ..View::default() };
+        view.sync.answered = true;
+        view.sync.status_answered = true;
+        view.sync.state = Some("at_tip".into());
+        view.sync.wallet_height = Some(tip);
+        view.sync.selected_height = Some(tip);
+        view.sync.confirmed_time = Some(CONFIRMED_TIME);
+        apply(&app, view);
+        (center.get_headline() == 0, center.get_action() == 0, center.get_forks_payments() == 2)
+    };
+    let sent = |block: Option<u64>| vec![SendRow::read(&json!({"op":"out", "slate_id":"1", "amount":"6", "fee":"1", "signed":true, "broadcast_accepted":true,
+        "state":if block.is_some() {"confirmed"} else {"finalized"}, "kernel_height":block, "settled":block.is_some()}))];
+    let came = |block: Option<u64>| vec![IncomingRow::read(&json!({"slate_id":"in", "amount":"4", "kernel_height":block, "reply_kept":true,
+        "status":if block.is_some() {"confirmed"} else {"not_confirmed"}, "settled":block.is_some()}))];
+    let (calm, twice, late) = ((false, false, false), (true, true, true), (false, false, true));
+    assert_eq!(chain(sent(Some(95)), came(Some(90)), 120), calm);
+    assert_eq!(chain(sent(None), came(Some(90)), 121), twice, "the owner could pay again");
+    assert_eq!(chain(sent(Some(121)), came(Some(90)), 122), calm);
+    // money that came is only looked at: nobody pays it twice here
+    assert_eq!(chain(sent(Some(121)), came(None), 123), late);
+    assert_eq!(chain(sent(Some(121)), came(Some(123)), 124), calm);
+    // an answer without a history changes nothing of it
+    assert_eq!(chain(sent(None), came(Some(123)), 125), twice);
+    apply(&app, View { testnet: Some(false), ..View::default() });
+    assert!(center.get_returned() && center.get_headline() == 0);
+    crate::center::forget(&app);
+    Ok(())
+}

@@ -109,6 +109,15 @@ public struct Mail: Sendable, Equatable {
 extension Wallet {
     public func mail() async throws -> Mail { Mail(try Rules.call("mail.status", ["status": try await host.call("host.glaux.status")])) }
 
+    /// GlauxMail over I2P is on where nobody has chosen yet. The helper looks
+    /// once more, so a choice made meanwhile stays. True: nothing is left to do.
+    public func startMailOnce() async -> Bool {
+        guard let status = try? await host.call("host.glaux.status"),
+              let params = try? Rules.call("mail.first", ["status": status]) else { return false }
+        guard params.object != nil else { return true }
+        return (try? await host.call("host.glaux.configure", params)) != nil
+    }
+
     /// `besideTor`: the owner agreed that contacts see the address of this
     /// computer although the wallet uses Tor.
     public func configureMail(_ on: Bool, route: Mail.Route, listen: String, advertise: String, besideTor: Bool) async throws -> Mail {

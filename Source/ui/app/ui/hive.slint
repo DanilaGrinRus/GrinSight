@@ -1,0 +1,222 @@
+// The honeycomb of the main page: what a person does most, each a cell with a
+// sign and a word. One of them is filled, the one that sends.
+import { Theme, Tint, Glyphs, Settings } from "theme.slint";
+import { Icon, CountBadge } from "parts.slint";
+
+// The six of the main page are drawn from the sides of a cell, in one size
+export global HiveSigns {
+    out property <string> send: "M 12 14.6 V 2.6 M 7 7.6 L 12 2.6 L 17 7.6 M 3.6 11.4 V 15.7 Q 3.6 16.7 4.5 17.2 L 11.1 20.9 Q 12 21.4 12.9 20.9 L 19.5 17.2 Q 20.4 16.7 20.4 15.7 V 11.4";
+    out property <string> receive: "M 12 2.6 V 14.6 M 7 9.6 L 12 14.6 L 17 9.6 M 3.6 11.4 V 15.7 Q 3.6 16.7 4.5 17.2 L 11.1 20.9 Q 12 21.4 12.9 20.9 L 19.5 17.2 Q 20.4 16.7 20.4 15.7 V 11.4";
+    out property <string> scan: "M 9.33 3.77 L 11.16 2.72 Q 12 2.23 12.84 2.72 L 14.67 3.77 M 17.79 5.58 L 19.62 6.63 Q 20.46 7.12 20.46 8.08 L 20.46 10.2 M 20.46 13.8 L 20.46 15.92 Q 20.46 16.88 19.62 17.37 L 17.79 18.42 M 14.67 20.23 L 12.84 21.28 Q 12 21.77 11.16 21.28 L 9.33 20.23 M 6.21 18.42 L 4.38 17.37 Q 3.54 16.88 3.54 15.92 L 3.54 13.8 M 3.54 10.2 L 3.54 8.08 Q 3.54 7.12 4.38 6.63 L 6.21 5.58 M 7.95 7.95 H 10.68 V 10.68 H 7.95 Z M 13.32 7.95 H 16.05 V 10.68 H 13.32 Z M 7.95 13.32 H 10.68 V 16.05 H 7.95 Z M 13.5 13.5 V 13.51 M 15.87 15.87 V 15.89 M 15.87 13.5 V 13.51 M 13.5 15.87 V 15.89";
+    out property <string> request: "M 4.4 4.3 Q 4.4 2.6 6.1 2.6 L 17.9 2.6 Q 19.6 2.6 19.6 4.3 L 19.6 15.3 Q 19.6 17 18.13 17.85 L 13.47 20.55 Q 12 21.4 10.53 20.55 L 5.87 17.85 Q 4.4 17 4.4 15.3 Z M 8.6 7.6 H 15.4 M 8.6 12 H 15.4";
+    out property <string> people: "M 7.95 3.35 Q 8.9 2.8 9.85 3.35 L 11.76 4.45 Q 12.71 5 12.71 6.1 L 12.71 8.3 Q 12.71 9.4 11.76 9.95 L 9.85 11.05 Q 8.9 11.6 7.95 11.05 L 6.04 9.95 Q 5.09 9.4 5.09 8.3 L 5.09 6.1 Q 5.09 5 6.04 4.45 Z M 2.6 20.8 L 2.6 18.4 Q 2.6 16.9 3.96 16.27 L 7.54 14.63 Q 8.9 14 10.26 14.63 L 13.84 16.27 Q 15.2 16.9 15.2 18.4 L 15.2 20.8 M 15.4 3.2 L 17.94 4.65 Q 18.9 5.2 18.9 6.3 L 18.9 8.1 Q 18.9 9.2 17.94 9.75 L 15.4 11.2 M 18 14.9 L 20.06 15.93 Q 21.4 16.6 21.4 18.1 L 21.4 20.8";
+    out property <string> create: "M 12 5 V 19 M 5 12 H 19";
+    out property <string> words: "M 4 5 H 20 V 19 H 4 Z M 7.5 9 H 10.5 M 13.5 9 H 16.5 M 7.5 12 H 10.5 M 13.5 12 H 16.5 M 7.5 15 H 10.5 M 13.5 15 H 16.5";
+    out property <string> link: "M 10 14 L 14 10 M 11 7.5 L 13.2 5.3 A 3.9 3.9 0 0 1 18.7 10.8 L 16.5 13 M 13 16.5 L 10.8 18.7 A 3.9 3.9 0 0 1 5.3 13.2 L 7.5 11";
+    out property <string> history: "M 10.53 3.15 Q 12 2.3 13.47 3.15 L 18.93 6.3 Q 20.4 7.15 20.4 8.85 L 20.4 15.15 Q 20.4 16.85 18.93 17.7 L 13.47 20.85 Q 12 21.7 10.53 20.85 L 5.07 17.7 Q 3.6 16.85 3.6 15.15 L 3.6 8.85 Q 3.6 7.15 5.07 6.3 Z M 12 7 V 12.4 L 15.6 14.5";
+}
+
+// An empty cell, only to be seen beside the others
+export component HiveGhost inherits Rectangle {
+    in property <length> across;
+    in property <color> tone: Theme.line.with-alpha(0.45);
+    width: root.across;
+    height: root.across * 1.1547;
+    if Glyphs.ready: Image {
+        width: 100%; height: 100%; image-fit: fill; colorize: root.tone;
+        source: Glyphs.hexagon(root.width / 1phx, root.height / 1phx, 1.5px / 1phx, 0);
+    }
+}
+
+// One large pane of the ground: a little lighter above, darker below, with light
+// along its edge; some are cut like a stone
+component HivePane inherits Rectangle {
+    in property <length> across;
+    in property <bool> cut;
+    private property <bool> day: Theme.tint == Tint.day;
+    private property <length> tall: root.across * 1.1547;
+    width: root.across;
+    height: root.tall;
+    for coat in [
+        { line: 0px, fade: 1, tone: Theme.hive-light.with-alpha(root.day ? 0.42 : 0.060) },
+        { line: 0px, fade: -1, tone: Theme.hive-dark.with-alpha(root.day ? 0.030 : 0.17) },
+        { line: 1.25px, fade: 0, tone: Theme.hive-pane.with-alpha(root.day ? 0.30 : 0.13) },
+    ]: Rectangle {
+        if Glyphs.ready: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: coat.tone;
+            source: Glyphs.hexagon(root.across / 1phx, root.tall / 1phx, coat.line / 1phx, coat.fade);
+        }
+    }
+    if Glyphs.ready: Image {
+        width: 100%; height: 100%; image-fit: fill;
+        colorize: Theme.hive-pane.with-alpha(root.day ? 0.16 : 0.10);
+        source: Glyphs.glow(root.across / 1phx, root.across * -0.16 / 1phx);
+    }
+    if Glyphs.ready && root.cut: Image {
+        x: (parent.width - self.width) / 2;
+        width: root.tall; height: root.tall; image-fit: fill;
+        colorize: Theme.hive-pane.with-alpha(root.day ? 0.15 : 0.055);
+        source: Glyphs.picture("M 12 12 L 12 1.4 M 12 12 L 21.1 6.7 M 12 12 L 21.1 17.3 M 12 12 L 12 22.6 M 12 12 L 2.9 17.3 M 12 12 L 2.9 6.7", 24, root.tall / 1phx, 1.25px / 1phx);
+    }
+}
+
+// The material of the wallet's ground: a fine matte grain and large panes of glass in it
+export component HiveBackdrop inherits Rectangle {
+    in property <bool> rail;
+    private property <float> scale: root.rail || root.width > 600px ? 1 : 0.7;
+    clip: true;
+    if Glyphs.ready && !root.rail: Image {
+        width: 100%; height: 100%; source: Glyphs.grain();
+        horizontal-tiling: repeat; vertical-tiling: repeat;
+        opacity: Theme.tint == Tint.day ? 0.030 : 0.034;
+    }
+    // neighbours share a side: 7px apart, as the cells that are pressed
+    for cell in root.rail ? [
+        { x: -0.72, y: 0.44, dx: 0px, dy: 0px, side: 140px, cut: false }, { x: -0.72, y: 0.44, dx: 73px, dy: 127px, side: 140px, cut: true },
+    ] : [
+        { x: 0.42, y: 0, dx: 0px, dy: -130px, side: 200px, cut: false }, { x: 0.42, y: 0, dx: 207px, dy: -130px, side: 200px, cut: true },
+        { x: 0.84, y: 0.20, dx: 0px, dy: 0px, side: 300px, cut: false }, { x: 0.84, y: 0.20, dx: -153px, dy: 266px, side: 300px, cut: true },
+        { x: 0.24, y: 0.88, dx: 0px, dy: 0px, side: 300px, cut: false },
+    ]: HivePane {
+        x: root.width * cell.x + cell.dx * root.scale; y: root.height * cell.y + cell.dy * root.scale;
+        across: cell.side * root.scale; cut: cell.cut;
+    }
+}
+
+// The body of a cell. Of glass: seen through, with light along its edge and around
+// it. Or a block: a lit face that stands on a side and throws a shadow.
+export component HiveBody inherits Rectangle {
+    in property <length> across;
+    in property <bool> block;
+    in property <bool> main;
+    in property <color> edge;
+    in property <bool> lit;
+    in property <bool> pressed;
+    in property <bool> strong;
+    out property <length> depth: root.block ? max(4px, root.across * 0.075) : 2px;
+    out property <length> face-height: root.across * 1.1547;
+    out property <length> down: root.pressed ? (root.block ? root.depth - 1px : 2px) : 0px;
+    private property <bool> day: Theme.tint == Tint.day;
+    private property <color> paint: root.main ? (root.lit ? Theme.accent-fill.brighter(0.08) : Theme.accent-fill) : root.lit ? Theme.hive-lit : Theme.card;
+    private property <length> halo: root.main ? 18px : 11px;
+    width: root.across;
+    height: root.face-height + root.depth;
+    if !Glyphs.ready: Rectangle { background: root.paint; border-width: 1px; border-color: root.edge; border-radius: root.across * 0.25; }
+    if Glyphs.ready && !root.block: Image {
+        x: -root.halo; y: root.down - root.halo;
+        width: root.across + 2 * root.halo; height: root.face-height + 2 * root.halo; image-fit: fill;
+        colorize: (root.main ? Theme.accent-fill : root.edge).with-alpha(root.main ? (root.lit ? 0.75 : 0.55) : root.lit ? 0.55 : 0.30);
+        source: Glyphs.glow(root.across / 1phx, root.halo / 1phx);
+    }
+    if Glyphs.ready && root.block: Image {
+        y: root.depth + 3px;
+        width: 100%; height: root.face-height; image-fit: fill; colorize: Theme.hive-shadow;
+        source: Glyphs.hexagon(root.across / 1phx, root.face-height / 1phx, 0, 0);
+    }
+    if Glyphs.ready && root.block: Image {
+        y: root.depth;
+        width: 100%; height: root.face-height; image-fit: fill; colorize: Theme.hive-side;
+        source: Glyphs.hexagon(root.across / 1phx, root.face-height / 1phx, 0, 0);
+    }
+    if Glyphs.ready && root.block: Image {
+        y: root.depth;
+        width: 100%; height: root.face-height; image-fit: fill; colorize: root.edge.darker(0.35);
+        source: Glyphs.hexagon(root.across / 1phx, root.face-height / 1phx, 1px / 1phx, 0);
+    }
+    Rectangle {
+        x: 0px; y: root.down; width: root.across; height: root.face-height;
+        if Glyphs.ready: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: root.block || root.main || root.day ? root.paint : root.paint.with-alpha(0.72);
+            source: Glyphs.hexagon(self.width / 1phx, self.height / 1phx, 0, 0);
+        }
+        // light from above and shade below; on a block its rim catches them too
+        for coat in [
+            { line: 0, fade: 1, tone: Theme.hive-light.with-alpha(root.main ? 0.24 : root.day ? 0.7 : root.block ? 0.13 : 0.06) },
+            { line: 0, fade: -1, tone: Theme.hive-dark.with-alpha(root.main ? 0.10 : root.day ? 0.06 : root.block ? 0.34 : 0.22) },
+            { line: 1, fade: 1, tone: Theme.hive-light.with-alpha(!root.block ? 0 : root.day ? 0.9 : 0.24) },
+            { line: 1, fade: -1, tone: Theme.hive-dark.with-alpha(!root.block ? 0 : root.day ? 0.12 : 0.30) },
+        ]: Rectangle {
+            if Glyphs.ready && (root.block || coat.line == 0): Image {
+                width: 100%; height: 100%; image-fit: fill; colorize: coat.tone;
+                source: Glyphs.hexagon(self.width / 1phx, self.height / 1phx, coat.line * 3px / 1phx, coat.fade);
+            }
+        }
+        if Glyphs.ready && !root.block && !root.main: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: root.edge.with-alpha(root.lit ? 0.60 : 0.38);
+            source: Glyphs.glow(root.across / 1phx, -15px / 1phx);
+        }
+        if Glyphs.ready: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: root.edge;
+            source: Glyphs.hexagon(self.width / 1phx, self.height / 1phx, (root.strong ? 2.5px : 1.25px) / 1phx, 0);
+        }
+    }
+}
+
+export component HiveCell inherits Rectangle {
+    in property <length> across;
+    in property <string> text;
+    in property <string> sign;
+    in property <bool> main;
+    // the other colour of the edge
+    in property <bool> second;
+    // what a listener hears, where the cell has room for one word only
+    in property <string> says: root.text;
+    in property <bool> enabled: true;
+    in property <int> count;
+    callback clicked;
+    width: root.across;
+    height: body.height;
+    accessible-role: button;
+    accessible-label: root.says + (root.count > 0 ? " · " + root.count : "");
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    body := HiveBody {
+        x: 0px; y: 0px; across: root.across; main: root.main && root.enabled; opacity: root.enabled ? 1 : 0.55;
+        edge: !root.enabled ? Theme.line-strong : focus.has-focus ? Theme.text : root.main ? Theme.accent-fill.mix(Theme.hive-light, 0.62) : root.second ? Theme.hive-second : Theme.hive-edge;
+        strong: focus.has-focus; lit: touch.has-hover; pressed: touch.pressed;
+    }
+    // the sign and its word stand in the middle of the cell together; a second
+    // line of the word takes the room from above, where the cell is wide
+    measure := Text { visible: false; text: root.text; font-family: word.font-family; font-size: word.font-size; font-weight: word.font-weight; accessible-role: none; }
+    private property <bool> long: measure.preferred-width > root.width - 14px;
+    mark := Icon {
+        x: (parent.width - self.width) / 2;
+        y: body.face-height * (root.long ? 0.15 : 0.205) + body.down;
+        size: round(root.across * 0.4 / 1px) * 1px;
+        stroke-width: self.size * 0.078;
+        sign: root.sign;
+        tint: !root.enabled ? Theme.disabled-fg : root.main ? Theme.on-fill : Theme.accent;
+    }
+    word := Text {
+        x: 7px;
+        y: body.face-height * (root.long ? 0.57 : 0.625) + body.down;
+        width: parent.width - 14px;
+        height: root.long ? body.face-height * 0.32 : measure.preferred-height;
+        text: root.text;
+        color: !root.enabled ? Theme.disabled-fg : root.main ? Theme.on-fill : Theme.text;
+        font-family: Settings.font-family;
+        font-size: root.across < 88px ? 11px : root.across < 100px ? 12px : root.across > 125px ? 15px : 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: top;
+        wrap: word-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+    if root.count > 0: CountBadge { x: parent.width * 0.76 - self.width / 2; y: body.face-height * 0.12; count: root.count; }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    // the cells of two rows stand between each other: a press belongs to one of them
+    touch := TouchArea {
+        y: body.face-height / 8;
+        height: body.face-height * 3 / 4;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { focus.focus(); root.clicked(); }
+    }
+}

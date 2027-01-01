@@ -98,6 +98,34 @@ pub(crate) fn chat_time(at: u64, now: u64) -> String {
     }
 }
 
+/// The time of a line; its day stands above the lines of that day.
+fn clock_time(at: u64) -> String {
+    use chrono::{Local, TimeZone};
+    i64::try_from(at).ok().and_then(|t| Local.timestamp_opt(t, 0).single()).map(|t| t.format("%H:%M").to_string()).unwrap_or_default()
+}
+
+/// One conversation of a person who has two ways: the lines of both by time.
+/// What GlauxMail delivered is in their wallet; what a relay took is not yet.
+pub(super) fn both_ways(own: &[Said], glaux: bool, other: &[Said]) -> Vec<Said> {
+    let of = |lines: &[Said], glaux: bool| -> Vec<Said> {
+        lines.iter().cloned().map(|(out, at, words, state)| {
+            let state = if glaux && out && state == "relay_accepted" { "delivered".to_owned() } else { state };
+            (out, at, words, state)
+        }).collect()
+    };
+    let mut all = of(own, glaux);
+    all.extend(of(other, !glaux));
+    all.sort_by_key(|(_, at, ..)| *at);
+    all
+}
+
+/// The payments of a person, whichever of their keys or their address was paid.
+pub(super) fn payments_of(f: &Flow, payments: &std::collections::BTreeMap<String, Vec<Plaque>>, key: &str) -> Vec<Plaque> {
+    let mut all: Vec<Plaque> = payments.get(key).cloned().unwrap_or_default();
+    if let Some(other) = f.links.get(key) { all.extend(payments.get(other).into_iter().flatten().cloned()); }
+    all
+}
+
 /// The date of a moment, day.month.year (UTC).
 pub(crate) fn civil_date(at: u64) -> String {
     let (y, m, d, ..) = crate::files::civil(at);
@@ -157,10 +185,13 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, k_conf: u64, now: u64
     out
 }
 
+/// The money is not here yet, so it is not called received.
+fn coming() -> &'static str { tr("{} GRIN is being sent to you", "Вам переводят {} GRIN") }
+
 fn automatic_status(receipt: Receipt, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, bool) {
     if k_conf > 0 && tip.is_some() {
         match receipt {
-            Receipt::Waiting => return (tr("Reply sent. Money not received yet.", "Ответ отправлен. Деньги ещё не поступили.").into(), false),
+            Receipt::Waiting => return (status::awaits_sender().into(), false),
             Receipt::Expired => return (tr("No payment received in seven days.", "За семь дней платёж не поступил.").into(), false),
             Receipt::Observed { height, by_search, settled, checked } => {
                 if let Some(have) = confirmations(Some(height), tip) {
@@ -171,11 +202,7 @@ fn automatic_status(receipt: Receipt, tip: Option<u64>, k_conf: u64, catching_up
                         let row = FoundRow { height, by_search, ..Default::default() };
                         return (found_words(&row, tip, k_conf, false).0, received);
                     }
-                    let state = if received {
-                        fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)])
-                    } else {
-                        fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have.min(k_conf)), &crate::sync::spaced(k_conf)])
-                    };
+                    let state = if received { status::received().into() } else { status::confirming(have, k_conf) };
                     return (state, received);
                 }
             }
@@ -196,7 +223,7 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         if got.receipt != Receipt::Manual {
             let (state, confirmed) = automatic_status(got.receipt, tip, k_conf, catching_up);
             let title = if confirmed { tr("You received {} GRIN", "Вы получили {} GRIN") }
-                else { tr("Automatic reply · {} GRIN", "Автоответ · {} GRIN") };
+                else { coming() };
             out.entry(got.from.clone()).or_default().push(Plaque {
                 id: got.slate_id.clone(), at: if got.at == 0 { now } else { got.at.min(now) },
                 text: fill(title, &[&amount(got.value)]), state, warn: !confirmed,
@@ -221,7 +248,7 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
                 _ => now,
             }
         };
-        let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
+        let text = fill(if warn { coming() } else { tr("You received {} GRIN", "Вы получили {} GRIN") }, &[&amount(got.value)]);
         out.entry(got.from.clone()).or_default().push(Plaque {
             id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
             confirmed: !got.slate_id.is_empty() && row.is_some_and(|r| {
@@ -283,12 +310,22 @@ pub(super) fn pending_read(viewport: &crate::ui::ChatRead<'_>, key: &str, receiv
     viewport.set_watermark(received.filter(|&count| count > seen).map(|count| count.to_string()).unwrap_or_default().into());
 }
 
+/// The new lines of the person's other way: read together with these.
+pub(super) fn pending_other(viewport: &crate::ui::ChatRead<'_>, key: &str, received: Option<u64>) {
+    if !viewport.get_watermark().is_empty() { return; }
+    let seen = with(|f| f.seen.get(key).map_or(0, |mark| mark.displayed));
+    if let Some(count) = received.filter(|&count| count > seen) { viewport.set_watermark(format!("other:{count}").into()); }
+}
+
 pub(super) fn acknowledge_display(app: &App, viewport: &crate::ui::ChatRead<'_>, key: &str, watermark: &str) {
     use slint::Model;
     if app.get_private_screen() { return; }
     if viewport.get_key().as_str() != key || viewport.get_watermark().as_str() != watermark { return; }
-    let Ok(count) = watermark.parse::<u64>() else { return };
+    let other = watermark.strip_prefix("other:");
+    let Ok(count) = other.unwrap_or(watermark).parse::<u64>() else { return };
     viewport.set_watermark(SharedString::new());
+    let whose = if other.is_some() { with(|f| f.links.get(key).cloned()) } else { None };
+    let key = whose.as_deref().unwrap_or(key);
     let update = with(|f| {
         let index = f.contacts.iter().position(|c| c.key == key)?;
         let mark = f.seen.entry(key.to_owned()).or_default();
@@ -296,7 +333,7 @@ pub(super) fn acknowledge_display(app: &App, viewport: &crate::ui::ChatRead<'_>,
         Some((index, i32::try_from(mark.summary.saturating_sub(mark.displayed)).unwrap_or(i32::MAX)))
     });
     if let Some((index, unread)) = update {
-        notices::displayed(app, key, count, unread);
+        notices::displayed(app, key, unread);
         let rows = app.get_contacts();
         if let Some(mut row) = rows.row_data(index) {
             row.unread = unread;
@@ -367,10 +404,10 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
         };
         let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
             else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
-        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into() }));
+        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into(), mark: 0 }));
     }
     for p in pays {
-        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default(), mark: 0 }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -381,7 +418,7 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
         let at = on_the_wall(at);
         if last_day != Some(at / 86_400) {
             last_day = Some(at / 86_400);
-            out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2, link: Default::default() });
+            out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2, link: Default::default(), mark: 0 });
         }
         out.push(line);
     }
@@ -391,10 +428,18 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
 /// One line of a conversation for the screen (О9): the words through
 /// `foreign_text` (О1–О5), the state honest (О10).
 pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool) -> ChatLine {
+    let mark = match (out, state) {
+        (true, "delivered") => 3,
+        (true, "relay_accepted") if glaux => 3,
+        (true, "relay_accepted") => 2,
+        (true, "archived" | "expired") | (false, _) => 0,
+        (true, _) => 1,
+    };
     let (state, warn) = match (out, state) {
         // Brought back from the owner's contact book
         (_, "archived") => (tr("from the archive", "из архива"), false),
         (false, _) => ("", false),
+        (true, "delivered") => (tr("Contact’s wallet accepted the message", "Кошелёк контакта принял сообщение"), false),
         (true, "relay_accepted") if glaux => (tr("Contact’s wallet accepted the message", "Кошелёк контакта принял сообщение"), false),
         (true, "relay_accepted") => (tr("Relay accepted the message", "Релей принял сообщение"), false),
         (true, "expired") => (tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
@@ -402,7 +447,7 @@ pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, 
     };
     // An invitation to a direct channel is a card of the conversation, not a line of letters
     if glaux::signed_invite(words.trim()) {
-        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3, link: Default::default() };
+        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3, link: Default::default(), mark: 0 };
     }
     let shown = foreign_text(words, MESSAGE_CHARS);
     let notice = text_notice(&shown);
@@ -410,7 +455,24 @@ pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, 
         ("", text) | (text, "") => text.into(),
         _ => format!("{state} · {notice}").into(),
     };
-    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0, link: Default::default() }
+    ChatLine { mark, mine: out, text: shown.text.into(), when: clock_time(at).into(), state: label, warn: warn || !notice.is_empty(), kind: 0, link: Default::default() }
 }
 
 // ----- windows
+
+#[cfg(test)]
+mod both_ways_tests {
+    use super::*;
+
+    #[test]
+    fn the_lines_of_both_ways_are_one_conversation_with_their_own_marks() {
+        let nostr: Vec<Said> = vec![(true, 10, "one".into(), "relay_accepted".into()), (false, 30, "three".into(), String::new())];
+        let glaux: Vec<Said> = vec![(true, 20, "two".into(), "relay_accepted".into()), (true, 40, "four".into(), "waiting".into())];
+        for (own, own_glaux, other) in [(&nostr, false, &glaux), (&glaux, true, &nostr)] {
+            let lines = both_ways(own, own_glaux, other);
+            assert_eq!(lines.iter().map(|(_, _, words, _)| words.as_str()).collect::<Vec<_>>(), ["one", "two", "three", "four"]);
+            let marks: Vec<i32> = chat_view(&lines, &[], 100, false).iter().filter(|l| l.kind == 0).map(|l| l.mark).collect();
+            assert_eq!(marks, [2, 3, 0, 1], "left for them, their wallet has it, theirs, waiting");
+        }
+    }
+}

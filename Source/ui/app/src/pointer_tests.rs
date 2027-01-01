@@ -103,7 +103,8 @@ fn presses_on_the_people_page_never_reach_the_feed_under_it() -> UiResult {
     app.global::<crate::ui::Activity>().set_open(-1);
     slint::platform::update_timers_and_animations();
     assert!(!opened(), "nothing is open before the page is checked");
-    for (x, y) in grid() {
+    // the people stand beside the feed: only their own part is theirs
+    for (x, y) in grid().filter(|(x, y)| *x > 1280. - 420. && *y > 70.) {
         app.set_sheet(0);
         people.set_open(true);
         slint::platform::update_timers_and_animations();
@@ -211,6 +212,23 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     Ok(())
 }
 
+// A section of the network center, by its name
+fn section(app: &App, name: &str) -> UiResult {
+    let tab = ElementHandle::find_by_accessible_label(app, name).find(|e| e.accessible_role() == Some(AccessibleRole::Tab))
+        .ok_or_else(|| TestFailure::new(format!("no section {name}")))?;
+    tap(app, tab);
+    Ok(())
+}
+
+// A line of the network center; its label also says the state
+fn row(app: &App, name: &str) -> UiResult {
+    let line = i_slint_backend_testing::ElementQuery::from_root(app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
+        .find(|e| e.accessible_label().is_some_and(|said| said == name || said.starts_with(&format!("{name}: "))))
+        .ok_or_else(|| TestFailure::new(format!("no line {name}")))?;
+    tap(app, line);
+    Ok(())
+}
+
 #[test]
 fn network_submenus_by_pointer() -> UiResult {
     crate::package01_tests::own_process!("pointer_tests::network_submenus_by_pointer");
@@ -230,16 +248,19 @@ fn network_submenus_by_pointer() -> UiResult {
             click(&app, "More")?;
             click(&app, "Connection")?;
         } else {
-            click(&app, "Network center")?;
+            crate::package01_tests::open_center(&app);
         }
         assert!(center.get_center_open());
-        click(&app, "Tor bridges")?;
+        section(&app, "Routes")?;
+        row(&app, "Tor and bridges")?;
         control(&app, "WebTunnel")?;
-        click(&app, "Nostr relays")?;
+        click(&app, "Back")?;
+        row(&app, "Nostr relays")?;
         click(&app, "Add relay")?;
         click(&app, "Cancel")?;
         control(&app, "Add relay")?;
-        click(&app, "Nodes")?;
+        section(&app, "Grin network")?;
+        row(&app, "Nodes")?;
         click(&app, "Thresholds")?;
         let rate = app.get_peer_min_rate();
         let delay = app.get_peer_max_delay();
@@ -250,13 +271,15 @@ fn network_submenus_by_pointer() -> UiResult {
         tap(&app, plus);
         assert_eq!(app.get_peer_min_rate(), rate + 8);
         assert_eq!(app.get_peer_max_delay(), delay);
-        click(&app, "Logs")?;
+        section(&app, "Journal")?;
         control(&app, "Export .txt")?;
-        click(&app, "GSZKR")?;
+        section(&app, "Grin network")?;
+        row(&app, "GSZKR checkpoints")?;
         assert!(control(&app, "Export .txt").is_err());
         click(&app, "Back")?;
-        control(&app, "Export .txt")?;
-        click(&app, "Map")?;
+        row(&app, "Nodes")?;
+        section(&app, "Routes")?;
+        row(&app, "Connection profile")?;
         by_id(&app, "Dashboard::center-map")?;
         click(&app, "Close")?;
         assert!(!center.get_center_open());
@@ -424,6 +447,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.global::<crate::ui::Settings>().set_side_open(true);
     app.set_page(1);
     app.set_live(true);
@@ -447,7 +471,6 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(1024, 720));
     for (id, sheet) in [
-        ("flow-add-contact", 6),
         ("flow-receive", 4),
         ("flow-send", 1),
     ] {
@@ -455,26 +478,20 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
         assert_eq!(app.get_sheet(), sheet);
         dismiss(&app, 0)?;
     }
-    click(&app, "Address book")?;
-    assert!(people.get_open());
-    assert_eq!(people.get_tab(), 1);
-    assert!(control(&app, "Back").is_err());
-    click(&app, "Wallet")?;
-    assert_eq!(book.get(), 0);
     tap(&app, by_id(&app, "FlowRail::rail-people")?);
     assert!(people.get_open());
     assert_eq!(people.get_tab(), 0);
+    tap(&app, by_id(&app, "BookHead::book-more")?);
     click(&app, "New group")?;
     assert!(groups.get_open());
     assert!(people.get_creating());
     click(&app, "Cancel")?;
     assert!(!groups.get_open());
-    click(&app, "All contacts")?;
-    assert_eq!(people.get_tab(), 1);
-    assert!(control(&app, "Back").is_err());
-    click(&app, "Wallet")?;
+    // the same button folds them away; the money was in sight all the time
+    assert!(control(&app, "Send").is_ok());
+    tap(&app, by_id(&app, "FlowRail::rail-people")?);
     assert!(!people.get_open());
-    tap(&app, by_id(&app, "FlowRail::rail-settings")?);
+    tap(&app, by_id(&app, "WalletActions::settings-action")?);
     assert_eq!(app.get_sheet(), 16);
     dismiss(&app, 0)?;
     for (id, initial) in [("rail-board", 1), ("rail-exchange", 2)] {

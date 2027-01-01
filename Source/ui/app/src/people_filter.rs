@@ -31,44 +31,48 @@ pub(crate) fn coverage(rows: &mut [ContactEndpoint]) {
     }
 }
 
+fn says(person: &crate::ui::PersonFound, query: &str) -> bool {
+    let query = fly_paycore_board_pipe::lower(query.trim());
+    query.is_empty() || [&person.name, &person.words].iter().any(|s| fly_paycore_board_pipe::lower(s).contains(&query))
+}
+
+/// Every line by its own name, in the order they stand in.
+pub(crate) fn line_order(rows: &slint::ModelRc<crate::ui::Waiting>, asks: &slint::ModelRc<crate::ui::ChatRequestRow>) -> slint::SharedString {
+    let mut order = String::new();
+    for row in rows.iter() {
+        if row.token.is_empty() { order.push_str(&format!("{}|{}\n", row.who, row.what)); } else { order.push_str(&format!("{}\n", row.token)); }
+    }
+    for ask in asks.iter() { order.push_str(&format!("+{}\n", ask.token)); }
+    order.into()
+}
+
 pub(crate) fn wire(app: &App) {
-    app.global::<People>().on_filter_list(|contacts, routes, groups, count, chats, query, filter| {
-        let query = fly_paycore_board_pipe::lower(&query);
-        let matches = |s: &str| query.is_empty() || fly_paycore_board_pipe::lower(s).contains(&query);
-        let mut all = 0i32;
-        let mut verified = 0i32;
-        let mut hidden = 0i32;
-        let mut group_count = 0i32;
-        let mut visible = Vec::new();
-        for (i, c) in contacts.iter().take(count.max(0) as usize).enumerate() {
-            let r = routes.row_data(i).unwrap_or_default();
-            let found = (!chats || r.nostr || r.glaux)
-                && (matches(&c.name) || matches(&r.address) || matches(&r.key) || matches(&r.npub));
-            if found {
-                if r.hidden { hidden = hidden.saturating_add(1); }
-                else {
-                    all = all.saturating_add(1);
-                    if r.fully_verified || r.level >= 2 { verified = verified.saturating_add(1); }
-                }
-            }
-            visible.push(found && match filter {
-                0 => !r.hidden,
-                1 => !r.hidden && (r.fully_verified || r.level >= 2),
-                3 => r.hidden,
-                _ => false,
-            });
-        }
-        let mut shown_groups = Vec::new();
-        for g in groups.iter() {
-            let found = matches(&g.name);
-            if found { group_count = group_count.saturating_add(1); }
-            shown_groups.push(found && matches!(filter, 0 | 2));
-        }
-        PeopleFilter {
-            counts: model(vec![all.saturating_add(group_count), verified, group_count, hidden]),
-            contacts: model(visible), groups: model(shown_groups),
-        }
-    });
+    app.global::<crate::ui::Decisions>().on_line_order(|rows, asks| line_order(&rows, &asks));
+    app.global::<People>().on_matches(|person, query| says(&person, &query));
+    app.global::<People>().on_any_found(|people, query| people.iter().any(|person| says(&person, &query)));
+    app.global::<People>().on_filter_list(|contacts, routes, groups, count, query| list(&contacts, &routes, &groups, count, &query));
+}
+
+type Rows<T> = slint::ModelRc<T>;
+
+/// Whose rows the list shows: by a name, a key or an address.
+fn list(contacts: &Rows<crate::ui::Contact>, routes: &Rows<ContactEndpoint>, groups: &Rows<crate::ui::GroupRow>, count: i32, query: &str) -> PeopleFilter {
+    let query = fly_paycore_board_pipe::lower(query.trim());
+    let matches = |s: &str| query.is_empty() || fly_paycore_board_pipe::lower(s).contains(&query);
+    let people: Vec<bool> = contacts.iter().take(usize::try_from(count).unwrap_or(0)).enumerate().map(|(i, c)| {
+        let r = routes.row_data(i).unwrap_or_default();
+        matches(&c.name) || matches(&r.address) || matches(&r.key) || matches(&r.npub)
+    }).collect();
+    let talks: Vec<bool> = groups.iter().map(|g| matches(&g.name)).collect();
+    PeopleFilter { any: people.iter().chain(&talks).any(|shown| *shown), contacts: model(people), groups: model(talks) }
+}
+
+/// The window of its own has the same list and the same search.
+pub(crate) fn wire_window(book: &crate::ui::AddressBookWindow) {
+    let people = book.global::<People>();
+    people.on_matches(|person, query| says(&person, &query));
+    people.on_any_found(|people, query| people.iter().any(|person| says(&person, &query)));
+    people.on_filter_list(|contacts, routes, groups, count, query| list(&contacts, &routes, &groups, count, &query));
 }
 
 #[cfg(test)]
@@ -111,4 +115,16 @@ mod tests {
             assert_eq!(rows[1].address_verified, !address.is_empty());
         }
     }
+}
+
+/// A line replaced in the middle is a change too: the list then takes no press for a moment.
+#[test]
+fn every_line_counts_in_the_order_of_questions() {
+    let row = |token: &str| crate::ui::Waiting { token: token.into(), ..Default::default() };
+    let order = |rows: &[&str], asks: &[&str]| line_order(&model(rows.iter().map(|t| row(t)).collect()),
+        &model(asks.iter().map(|t| crate::ui::ChatRequestRow { token: (*t).into(), ..Default::default() }).collect()));
+    assert_eq!(order(&["a", "b", "c"], &["x", "y"]), order(&["a", "b", "c"], &["x", "y"]));
+    assert_ne!(order(&["a", "b", "c"], &[]), order(&["a", "d", "c"], &[]));
+    assert_ne!(order(&["a"], &["x", "y"]), order(&["a"], &["x", "z"]));
+    assert_ne!(order(&["a"], &[]), order(&[], &["a"]));
 }

@@ -5,7 +5,7 @@ import { ContactRoutes } from "contact-routes.slint";
 
 import { ChatRequests } from "request-state.slint";
 import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
-import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
@@ -455,7 +455,7 @@ export component ConversationCard inherits Card {
                         spacing: 4px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase >= 0 && root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
+                        if root.current.phrase >= 0: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(root.picked); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Divider {}
@@ -473,14 +473,6 @@ export component ConversationCard inherits Card {
             Btn { size: S; leading-icon: Icons.ask; text: @tr("Ask for GRIN"); wrap-label: true; elide-label: true;
                 clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); }
             }
-        }
-        if root.selected: ContactConfirmOffer {
-            phrase: root.current.phrase;
-            checked: ContactRoutes.complete(root.picked, root.current.checked);
-            name: root.thread-state.name;
-            padding-left: 18px;
-            padding-right: 14px;
-            confirm => { root.compare(root.picked); }
         }
         if root.selected && root.current.phrase > 0 && root.current.phrase != 2: VerticalLayout {
             padding-left: 18px;
@@ -616,7 +608,7 @@ export component GlauxSheet inherits Sheet {
             }
             }
             if root.route != "direct": Muted {
-                text: Glaux.i2p-help;
+                text: root.route == "i2p" ? Glaux.i2p-help + " " + Glaux.i2p-cost : Glaux.i2p-help;
                 accessible-role: text; accessible-label: self.text;
                 wrap: word-wrap;
             }
@@ -817,15 +809,11 @@ export component ContactsSheet inherits Sheet {
         ContactRoutes.book-action = 0;
     }
     in property <[Contact]> contacts;
-    in property <[bool]> needs-signed-invite;
     in property <string> note;
     in property <bool> busy;
     in property <string> error;
-    callback remove(int);
-    callback renew(int);
     callback remove-all();
     callback add-list(string, string);
-    callback chat(int);
     // The book as a file: out with or without the conversations and
     // the owner's own card, under a password of the file or without one
     in property <bool> book-busy;
@@ -845,30 +833,14 @@ export component ContactsSheet inherits Sheet {
     property <string> book-wallet-password;
     property <string> book-password;
     property <string> book-text;
-    property <int> asking: -1;
-    // whom the question is about: the list may change under it
-    property <string> asking-name;
     property <bool> asking-all: false;
     property <bool> adding: false;
     property <string> keys;
     property <string> addresses;
-    property <string> search;
-    title: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length);
-    close-icon: true;
+    title: @tr("Copy and move contacts");
     card-width: 620px;
     private property <bool> slim: Device.phone || root.width < 540px;
     private property <bool> working: root.busy || root.book-busy;
-    if root.contacts.length > 0: Field {
-        input-label: @tr("Find a contact"); hint: @tr("Find by name");
-        text <=> root.search; input-height: 42px;
-    }
-    Btn {
-        size: S; leading-icon: FlowSigns.groups;
-        kind: BtnKind.outline;
-        text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
-        enabled: !root.working;
-        clicked => { ChatRequests.show(false); }
-    }
     if !Marketplace.backup-available: BackupStatus { }
     if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; }
     if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
@@ -883,68 +855,6 @@ export component ContactsSheet inherits Sheet {
         Muted { text: @tr("{} is now called “{}” on the board", u.name, u.now); horizontal-stretch: 1; vertical-alignment: center; }
         Btn { size: S; text: @tr("Use the new name"); clicked => { Marketplace.contact-update(u.key, true); } }
         Btn { size: S; kind: BtnKind.text; text: @tr("Keep"); clicked => { Marketplace.contact-update(u.key, false); } }
-    }
-    if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
-    for c[i] in root.contacts: Rectangle {
-        private property <bool> matches: i < ContactRoutes.size(root.contacts.length) && (root.search == "" || Find.matches(c.name, root.search));
-        visible: self.matches;
-        height: self.matches ? contact-row.preferred-height : 0px;
-        border-radius: Theme.corner(12px);
-        background: book-row.has-hover ? Theme.soft : Theme.bg;
-        border-width: 1px;
-        border-color: Theme.frame;
-        clip: true;
-        book-row := TouchArea {
-            enabled: !root.working && root.asking != i;
-            mouse-cursor: pointer;
-            clicked => { root.chat(i); }
-        }
-        contact-row := VerticalLayout {
-            visible: parent.matches;
-            padding: 10px;
-            spacing: 8px;
-            HorizontalLayout {
-                spacing: root.slim ? 8px : 12px;
-                VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 38px; } }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    spacing: 3px;
-                    Text { text: c.name; color: Theme.text; font-size: 15px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; }
-                    if c.last != "": Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                    if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { index: i; c: c; show-tick: true; font-size: 12px; min-width: 0px; }
-                    if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; min-width: 0px; }
-                }
-                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
-                if !root.slim && root.asking != i: VerticalLayout {
-                    alignment: center;
-                    IconBtn { sign: Icons.send; ink: Theme.accent; enabled: !root.working; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
-                }
-                if root.asking != i: VerticalLayout {
-                    alignment: center;
-                    IconBtn { sign: Icons.edit; enabled: !root.working; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.renew(i); } }
-                }
-                if root.asking != i: VerticalLayout {
-                    alignment: center;
-                    IconBtn { sign: Icons.trash; says: @tr("Delete") + " · " + c.name; enabled: !root.working; danger: true; clicked => { root.asking-all = false; root.asking-name = c.name; root.asking = i; } }
-                }
-            }
-            if root.asking != i && i < root.needs-signed-invite.length && root.needs-signed-invite[i]: Btn {
-                size: S; enabled: !root.working; text: @tr("Update invitation"); clicked => { root.renew(i); }
-            }
-            if root.asking == i && root.asking-name == c.name: HorizontalLayout {
-                spacing: 8px;
-                Btn { danger-filled: true; enabled: !root.working; kind: danger; size: S; min-width: 0px; text: @tr("Delete with the conversation"); clicked => { root.asking = -1; root.remove(i); } }
-                Btn { size: S; text: @tr("No"); clicked => { root.asking = -1; } }
-            }
-        }
-    }
-    Divider {}
-    HorizontalLayout {
-        spacing: 8px;
-        Icon { sign: FlowSigns.people; tint: Theme.muted; size: 18px; }
-        Heading { text: @tr("Address book"); font-size: 15px; horizontal-stretch: 1; }
     }
     if Marketplace.backup-available || Marketplace.board-enabled: HorizontalLayout {
         spacing: 8px;
@@ -1044,7 +954,7 @@ export component ContactsSheet inherits Sheet {
             alignment: end;
             Btn {
                 size: S; kind: danger; danger-quiet: true; leading-icon: Icons.trash; text: @tr("Delete all"); enabled: !root.working;
-                clicked => { root.asking = -1; root.asking-all = true; }
+                clicked => { root.asking-all = true; }
             }
         }
         if root.asking-all: HorizontalLayout {

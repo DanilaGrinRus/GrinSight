@@ -46,6 +46,16 @@ fn old_search_skips_busy_connections_and_reserves_pending_slots() {
 }
 
 impl Node {
+    /// Piece `piece` out of the file inside the program (ADR-094). Nothing if the
+    /// piece has to be read by range proofs.
+    pub(super) fn quick_piece(&mut self, piece: u64, now: Instant) -> Option<fly_paycore_chain_port::OldOutputs> {
+        let (height, hash) = self.quick.as_ref().map(|file| (file.height, file.hash))?;
+        let leaves = self.leaves_after(Tip { height, hash })?;
+        if piece >= crate::old::full_pieces(leaves) { return None; }
+        let heads = self.quick.as_ref()?.piece(usize::try_from(piece).ok()?)?;
+        self.old.quick_piece(piece, leaves, heads, now, self.follow.as_ref()?.live())
+    }
+
     /// Fetch the outputs older than the blocks, while a wallet reads them.
     pub(super) fn tend_old(&mut self, now: Instant) {
         let Some(follow) = self.follow.as_ref() else {

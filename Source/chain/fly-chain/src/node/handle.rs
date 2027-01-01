@@ -222,7 +222,14 @@ impl Node {
                 };
                 let _ = reply.try_send(answer);
             }
-            Event::AskOld { piece, since, reply } => {
+            Event::AskOld { piece, since, quick, reply } => {
+                if quick && self.gpu_basis_ready() && !self.waypoint.conflict() && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain)) {
+                    self.old_search_measured(true);
+                    if let Some(old) = self.quick_piece(piece, Instant::now()) {
+                        let _ = reply.try_send(Ok(old));
+                        return;
+                    }
+                }
                 let known = since.and_then(|since| self.leaves_after(since));
                 if self.follow.is_some() {
                     self.old_search_measured(true);

@@ -1,0 +1,139 @@
+// Where the network center stands and what it says. The words are chosen by the
+// table in ui/rules/src/center.rs; this file only puts them into the language.
+export enum CenterPage { overview, checks, grin, nodes, chain, forks, geography, points, routes, profile, tor, nostr, delivery, journal, quality, report }
+
+export struct HeightGroup { height: string, nodes: int }
+
+// How a service did over the chosen period. cells: 0 not watched, 1 off, 2 checking, 3 works, 4 does not
+export struct QualityRow { name: string, cells: [int], breaks: int, down: string, broken: bool, last: string, cut: bool }
+
+// A country with nodes, and its place on the drawing as a part of its width and height
+export struct CountryRow { name: string, nodes: int, x: float, y: float }
+
+// One accepted change of branch
+export struct ForkRow { number: int, when: string, shared: string, removed: int, added: int, before: string, after: string }
+
+export global Center {
+    in-out property <CenterPage> page;
+    // the page a page was opened from: Back returns there, then one level up
+    private property <CenterPage> from;
+    // 0 overview, 1 Grin network, 2 routes, 3 journal
+    out property <int> section: root.section-of(root.page);
+    out property <bool> root-page: root.page == CenterPage.overview || root.page == CenterPage.grin || root.page == CenterPage.routes || root.page == CenterPage.journal;
+    // bridges and relays are being set up by hand: a search of the wallet's own does not put its find in
+    // the same while nodes are looked over and a checkpoint is handed on
+    out property <bool> by-hand: root.page == CenterPage.tor || root.page == CenterPage.nostr || root.page == CenterPage.nodes || root.page == CenterPage.points;
+    pure function section-of(page: CenterPage) -> int {
+        return page == CenterPage.overview || page == CenterPage.checks ? 0
+            : page == CenterPage.journal || page == CenterPage.quality || page == CenterPage.report ? 3
+            : page == CenterPage.routes || page == CenterPage.profile || page == CenterPage.tor || page == CenterPage.nostr || page == CenterPage.delivery ? 2 : 1;
+    }
+    pure function home(page: CenterPage) -> CenterPage {
+        return root.section-of(page) == 1 ? CenterPage.grin : root.section-of(page) == 2 ? CenterPage.routes
+            : root.section-of(page) == 3 ? CenterPage.journal : CenterPage.overview;
+    }
+    public function go(page: CenterPage) {
+        if page != root.page { root.from = root.page; root.page = page; }
+    }
+    // false: this was the last level, the center closes
+    public function back() -> bool {
+        if root.root-page { return false; }
+        if root.from != root.page { root.page = root.from; }
+        else { root.page = root.home(root.page); }
+        // a second step back goes up, never to and fro
+        root.from = root.page;
+        return true;
+    }
+    public function reset() { root.page = CenterPage.overview; root.from = CenterPage.overview; }
+
+    // the answer of the table
+    // nothing is known before the first answer
+    in property <int> headline: 10;
+    in property <int> action: 6;
+    in property <int> tone: 1;
+    in property <string> left;
+    in property <bool> address-off;
+    in property <bool> words-first;
+    in property <bool> publish-known;
+    in property <int> publish;
+    in property <int> contacts;
+    in property <int> mail;
+    in property <int> relays;
+    in property <string> checked-height;
+    in property <string> wallet-height;
+    in property <string> nodes;
+    in property <string> median;
+    in property <[HeightGroup]> heights;
+    in property <int> silent;
+    // told by the chain process; an older one does not
+    in property <bool> forks-known;
+    in property <int> forks-total;
+    in property <int> forks-deepest;
+    in property <string> forks-since;
+    in property <[ForkRow]> forks;
+    // what a payment of the owner has to do with them: 0 not checked, 1 none has lost its block, 2 one has, 3 it cannot be said
+    in property <int> forks-payments;
+    // the last intervals between blocks, as parts of the longest
+    in property <[float]> pace;
+    in property <string> pace-heights;
+    in property <string> pace-usual;
+    in property <string> pace-longest;
+    in property <string> tip-time;
+    in property <string> difficulty;
+    // countries are looked up on this computer; an older chain process does not
+    in property <bool> places-known;
+    in property <[CountryRow]> places;
+    in property <int> places-onion;
+    in property <int> places-other;
+    in property <string> places-dated;
+    in property <string> land;
+    in property <float> land-width: 360;
+    in property <float> land-height: 150;
+    // a payment that was in a block and is in none now
+    in property <bool> returned;
+    // any payment, money that came too; and whether the list was read in this session
+    in-out property <bool> payments-lost;
+    in-out property <bool> payments-read;
+    in property <int> address;
+    callback open-returned() -> bool;
+    // its details were opened from here: closed, they lead back
+    in-out property <bool> returning;
+    // 0 fifteen minutes, 1 an hour, 2 the session
+    in-out property <int> period;
+    in property <[QualityRow]> quality;
+    in property <string> quality-from;
+    in property <string> quality-to;
+    callback show-quality();
+    // put together once from a list of allowed fields: what is shown is what is saved
+    in-out property <string> report;
+    callback make-report();
+    out property <string> title: root.headline == 0 ? @tr("Do not pay again")
+        : root.headline == 1 ? @tr("No connection to Grin nodes")
+        : root.headline == 2 ? @tr("Blocks left to check: {}", root.left)
+        : root.headline == 3 ? @tr("Checking the chain")
+        : root.headline == 4 ? @tr("Payments cannot be sent now")
+        : root.headline == 5 ? @tr("Payments by hand only")
+        : root.headline == 6 ? @tr("Your address cannot be reached")
+        : root.headline == 7 ? @tr("Contacts cannot be reached")
+        : root.headline == 8 ? @tr("The connection is fine")
+        : root.headline == 9 ? @tr("You can pay") : @tr("Checking what works");
+    out property <string> hint: root.headline == 0 ? @tr("The block with a payment left the chain. Open the payment and check its state.")
+        : root.headline == 1 ? @tr("The height shown is from the last check. The wallet keeps looking for nodes.")
+        : root.headline == 2 || root.headline == 3 ? @tr("The wallet does this by itself.")
+        : root.headline == 4 ? @tr("A signed payment waits until it can be published the way you allowed.")
+        : root.headline == 5 ? @tr("Exchange the Slatepack text with the other person yourself.")
+        : root.headline == 6 ? @tr("Sending may have to wait for Tor too. You can still be paid with a Slatepack text.")
+        : root.headline == 7 ? @tr("Payments to an address do not depend on this.")
+        : root.headline == 8 ? @tr("You can send and receive GRIN.")
+        : root.headline == 9 ? (root.words-first ? @tr("To receive at your address, first write down your words.")
+            : root.address-off ? @tr("Receiving at your address is off.") : @tr("Your address is not reachable yet."))
+        : @tr("Nothing needs to be done.");
+    out property <string> button: root.action == 0 ? @tr("Open the payment") : root.action == 1 ? @tr("Show nodes")
+        : root.action == 2 ? @tr("Show progress") : root.action == 3 ? @tr("Fix Tor") : root.action == 4 ? @tr("Show other ways")
+        : root.action == 5 ? @tr("Write down the words") : @tr("Check the connection");
+    // 0 unknown, 1 off, 2 held by the profile, 3 starting, 4 ready, 5 failed
+    public pure function word(state: int) -> string {
+        return state == 1 ? @tr("Off") : state == 2 ? @tr("Paused by profile") : state == 3 ? @tr("Connecting…")
+            : state == 4 ? @tr("Ready") : state == 5 ? @tr("Unavailable") : @tr("No data");
+    }
+}

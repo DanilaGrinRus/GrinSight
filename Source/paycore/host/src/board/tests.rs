@@ -111,6 +111,39 @@ fn mine_keeps_unconfirmed_contact_distinct_after_restart() -> TestResult {
     Ok(())
 }
 
+/// A contact published anew takes the place of the former one on every relay:
+/// the same key and name, a later time. Its letters go on, and there is never a second.
+#[test]
+fn a_wallet_has_one_contact_and_always_under_the_same_key() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    board.contact_key = crate::backup::contact_secret(&[7; 32], secrets.network).map(|key| Key(*key));
+    let mut contact = draft();
+    contact.category = Category::People;
+    success(board.publish_draft(contact.clone(), "en".into(), None, true, false))?;
+    let (_, Request::Publish { identifier, published_at: Some(first), .. }) = board.queued.take().checked()? else { return Err(TestFailure::new("publish")) };
+    assert_eq!(identifier, CONTACT);
+    let id = board.saved.own.keys().next().checked()?.clone();
+    contact.text = "Other words".into();
+    let refused = board.publish_draft(contact.clone(), "en".into(), None, true, false);
+    assert_eq!(refused.err().map(|error| error.kind), Some(module_error("board_contact_exists").kind));
+    // taken off within the same second, with someone blocked
+    let entry = board.saved.own.get_mut(&id).checked()?;
+    entry.archived = true;
+    entry.view.created_at = first + 2;
+    entry.blocked.push("c".repeat(64));
+    success(board.publish_draft(contact.clone(), "en".into(), None, true, false))?;
+    assert_eq!(board.saved.own.len(), 1);
+    let entry = board.saved.own.get(&id).checked()?;
+    assert!(entry.view.created_at > first + 2 && !entry.archived && entry.draft == contact);
+    assert_eq!(entry.blocked.len(), 1);
+    // an ordinary listing keeps a key of its own
+    success(board.publish_draft(draft(), "en".into(), None, true, false))?;
+    let authors: std::collections::BTreeSet<_> = board.saved.own.values().map(|entry| entry.view.author.clone()).collect();
+    assert_eq!(authors.len(), 2);
+    Ok(())
+}
+
 #[test]
 fn expired_uncertain_listing_can_be_extended_with_its_original_identity() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
@@ -256,6 +289,26 @@ fn uncertain_publication_uses_same_identity_and_event_inputs_after_restart() -> 
     let mut changed = draft();
     changed.title.push('!');
     assert!(restored.publish_draft(changed, "en".into(), token, true, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_card_may_be_the_first_message_to_a_person() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let (listing, author) = ("a".repeat(64), "b".repeat(64));
+    let mut person = view(&listing, &author, now());
+    person.category = Some(Category::People);
+    board.feed.first_mut().checked()?.push(person);
+    let peer = success(board.peer_for(&listing, Some(&author)))?;
+    assert!(peer.2.is_some(), "nothing was said to this person yet");
+    let card = Message { kind:MessageKind::ContactCard, text:"synthetic card".into() };
+    success(board.post(listing.clone(), peer, card, "first".into(), true))?;
+    let (_, request) = board.queued.take().checked()?;
+    assert!(matches!(request, Request::PrepareReply { ref recipient, message:Message { kind:MessageKind::ContactCard, .. }, .. } if *recipient == author));
+    drop(board);
+    let reopened = Service::new(&places, &secrets);
+    assert_eq!(reopened.saved.favorites.get(&listing).checked()?.view.author, author, "the conversation is kept");
     Ok(())
 }
 

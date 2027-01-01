@@ -13,6 +13,11 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
+fly-ui-part-booklist = { path = "../part-booklist" }
+fly-ui-part-bookrow = { path = "../part-bookrow" }
 fly-ui-part-chatbox = { path = "../part-chatbox" }
-fly-ui-part-mailentry = { path = "../part-mailentry" }
+fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
+fly-ui-part-hivebody = { path = "../part-hivebody" }
+fly-ui-part-hivecell = { path = "../part-hivecell" }
+fly-ui-part-ordernotes = { path = "../part-ordernotes" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

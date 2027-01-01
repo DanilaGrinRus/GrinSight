@@ -75,7 +75,6 @@ export component GroupsSheet inherits Sheet {
     callback show-card();
     title: Groups.view == 4 ? @tr("Exchange contacts") : Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : Groups.view == 3 ? @tr("Members and name") : @tr("Groups");
     card-width: 560px;
-    close-icon: true;
     back-label: Groups.view == 1 ? @tr("Groups") : Groups.view == 2 ? @tr("Groups") : Groups.view == 3 || Groups.view == 4 ? Groups.title : "";
     back-navigates: Groups.view == 4;
     go-back => {

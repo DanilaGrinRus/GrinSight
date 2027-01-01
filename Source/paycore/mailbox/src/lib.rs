@@ -33,6 +33,33 @@ pub fn reserved_invitation(text: &str) -> bool {
     text.strip_prefix(MESSAGE_PREFIX).unwrap_or(text).starts_with(INVITATION_PREFIX)
 }
 
+/// A letter that also goes a second way names the letter it repeats, so that
+/// it is shown once. Between the wallet and its mailbox the number stands
+/// before the words; on the relays it is a tag older wallets do not read.
+pub fn letter_copy(of: &[u8; 32], body: &str) -> String {
+    let id: String = of.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{MESSAGE_PREFIX}\u{2}{id}\u{3}{body}")
+}
+
+/// The number of 64 lower-case hex digits, as [`letter_copy`] writes it.
+pub fn letter_number(text: &str) -> Option<[u8; 32]> {
+    if text.len() != 64 || !text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) { return None; }
+    let mut id = [0u8; 32];
+    for (at, byte) in id.iter_mut().enumerate() {
+        let from = at.checked_mul(2)?;
+        *byte = u8::from_str_radix(text.get(from..from.checked_add(2)?)?, 16).ok()?;
+    }
+    Some(id)
+}
+
+/// The words of a letter, and the number of the one it repeats.
+pub fn read_letter(text: &str) -> Option<(Option<[u8; 32]>, &str)> {
+    let body = text.strip_prefix(MESSAGE_PREFIX)?;
+    let copy = body.strip_prefix('\u{2}').and_then(|rest| rest.split_once('\u{3}'))
+        .and_then(|(id, words)| Some((letter_number(id)?, words)));
+    Some(copy.map_or((None, body), |(id, words)| (Some(id), words)))
+}
+
 /// Bound the wire representation before copying it across the pipe. The
 /// bridge parses JSON and the host checks its schema and author binding.
 pub fn invitation_frame(text: &str) -> bool {

@@ -226,7 +226,9 @@ fn select_card(app: &App, status: &Value) -> bool {
 
 fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     let ui = app.global::<ChatRequests>();
-    if !ui.get_open() || !ui.get_ready() || ui.get_busy() {
+    // an answer is given in the list of people as well, without the window of requests
+    let answer = matches!(string(&params, "action"), "accept" | "decline" | "block");
+    if !(ui.get_open() || answer) || !ui.get_ready() || ui.get_busy() {
         return;
     }
     let Some(client) = client() else {
@@ -234,6 +236,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     };
     ui.set_busy(true);
     ui.set_failed(false);
+    if answer { app.set_wait_note(SharedString::new()); }
     let accepting = string(&params, "action") == "accept";
     let decided = matches!(string(&params, "action"), "accept" | "decline" | "block").then(|| {
         let id = string(&params, "id").to_owned();
@@ -263,7 +266,10 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
                         ui.invoke_dismiss();
                     }
                 }
-                Err(_) => ui.set_failed(true),
+                Err(err) => {
+                    ui.set_failed(true);
+                    if answer { app.set_wait_note(super::say(&err).into()); }
+                }
             }
             // Invalidates any refresh that started before this answer.
             refresh(app);
@@ -441,6 +447,26 @@ mod tests {
         assert!(!valid_sender(&"я".repeat(33)));
         assert!(valid_sender(&"a".repeat(64)));
         assert!(!valid_sender("   "));
+    }
+
+    /// The list of people gives the answer itself. Without a host it fails, and
+    /// that is seen: a press that did nothing said nothing.
+    #[test]
+    fn a_request_is_answered_without_its_window() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::chat_requests::tests::a_request_is_answered_without_its_window");
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        app.set_page(1);
+        wire(&app);
+        let ui = app.global::<ChatRequests>();
+        ui.set_ready(true);
+        for (action, reaches) in [("rotate", false), ("accept", true), ("decline", true), ("block", true)] {
+            ui.set_failed(false);
+            assert!(!ui.get_open());
+            ui.invoke_act(action.into(), "deadbeef".into());
+            assert_eq!(ui.get_failed(), reaches, "{action}");
+        }
+        Ok(())
     }
 
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";

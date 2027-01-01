@@ -33,6 +33,9 @@ mod clock;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
+mod center;
+#[cfg(all(test, feature = "layout-audit"))]
+mod center_tests;
 mod event_log;
 mod export;
 #[cfg(any(target_os = "android", test))]
@@ -272,6 +275,7 @@ fn set_language(app: &App, code: &str) {
         "\nInter\n", include_str!("../fonts/LICENSE-Inter.txt"),
         "\nDejaVu Sans Mono\n", include_str!("../fonts/LICENSE-DejaVu.txt"),
         "\nTabler Icons · https://github.com/tabler/tabler-icons\n", include_str!("../LICENSE-Tabler.txt"),
+        "\nIPFire Location\n", include_str!("../../../chain/fly-chain/data/LICENSE-countries.md"),
     ).into());
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }
@@ -1142,7 +1146,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.8";
+pub const APP_VERSION: &str = "0.6.9";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1230,6 +1234,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_addr_line(address.0.into());
     app.set_addr_good(address.1);
     event_log::observe_network(app, facts);
+    center::observe(app, facts);
     let mut words = sync::chain_words(facts);
     words.extend(sync::address_words(facts));
     app.set_sync_words(model(words.into_iter().map(SharedString::from).collect()));
@@ -1343,11 +1348,17 @@ fn random_card_name() -> String {
     format!("#{:07}", hasher.finish() % 10_000_000)
 }
 
+/// A hash sign and seven digits: the wallet made it up, nobody chose it.
+pub(crate) fn is_random_card_name(name: &str) -> bool {
+    name.strip_prefix('#').is_some_and(|rest| rest.len() == 7 && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[test]
 fn a_made_up_card_name_is_kept_and_looks_like_a_number() {
     let name = random_card_name();
     assert_eq!(card_name_kept(&name), Some(name.as_str()));
-    assert!(name.len() == 8 && name.starts_with('#') && name.chars().skip(1).all(|c| c.is_ascii_digit()), "{name}");
+    assert!(is_random_card_name(&name), "{name}");
+    assert!(!["", "#12", "#12345678", "Danila", "1234567", "#12345я"].iter().any(|name| is_random_card_name(name)));
 }
 
 /// The name the owner goes by on a contact card: the one chosen, or the

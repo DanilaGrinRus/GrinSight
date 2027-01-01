@@ -13,3 +13,16 @@ taken. Before a release both of these must pass on the very tree that is built:
 
     cargo run --release --locked --manifest-path Source/chain/base-point/Cargo.toml -- Source/chain/fly-chain/point/base.gszkr
     cargo test --locked -p fly-chain --lib node::base::tests::the_built_in_point_passes
+
+# The coins of the quick search
+
+`old-coins.bin` (about 24 MB) has 64 bytes for every output unspent at one block
+of Mainnet, and `old-coins.bin.sha256` its SHA-256 (ADR-094). A wallet restored
+from its words finds its coins by it in seconds. Optimised builds carry the file,
+and a release needs it. It is made from the verified chain, without a wallet:
+
+    fly-chain old --network main --data <empty folder> --as wallet --make-quick old-coins.bin
+
+The block has to be at or above the start of the headers (`headers/points/main.json`);
+the build says so if it is not. Coins younger than the block are read from the
+nodes, so an older file only means more to download.

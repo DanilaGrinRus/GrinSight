@@ -245,7 +245,7 @@ fn an_expired_invoice_is_not_shown_as_received_until_the_chain_confirms_it() {
     row.status = "confirmed".into();
     row.kernel_height = Some(12);
     let (paid, status) = incoming_words(&row, Some(15), 3, false);
-    assert!(paid.contains("received"));
+    assert!(paid == status::received());
     assert_eq!(status, 1);
     assert!(!OpRef::Reply("regular-s1".into()).cancels());
 }

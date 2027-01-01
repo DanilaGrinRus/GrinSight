@@ -112,7 +112,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let (mut read, mut more_old) = (0usize, false);
         if at_tip || matches!(resuming, Some(SyncTail::OldOutputs { .. })) {
             let mut full = resuming == Some(SyncTail::OldOutputs { full: true });
-            while let Some((next, since)) = self.core.old_search().and_then(|s| Some((s.next?, s.since))) {
+            while let Some((next, since, whole)) = self.core.old_search().and_then(|s| Some((s.next?, s.since, s.whole))) {
                 self.old_cache_released = false;
                 let budget = remaining();
                 if read >= MAX_OLD_PIECES || budget.is_zero() {
@@ -131,7 +131,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
                 let since = since.filter(|_| !full).map(|(height, hash)| Tip { height, hash });
-                let answer = feed.old_outputs_in_slice(next, since, budget);
+                let quick = since.is_none() && !full && !whole;
+                let answer = if quick { feed.old_outputs_quick_in_slice(next, budget) } else { feed.old_outputs_in_slice(next, since, budget) };
                 self.asked.pieces_took = self.asked.pieces_took.saturating_add(clock.since(asking));
                 let old = match answer {
                     Ok(Some(old)) => old,
@@ -146,7 +147,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                 };
                 self.asked.pieces = self.asked.pieces.saturating_add(1);
-                if !(if since.is_some() { old.answers_since(next) } else { old.answers(next) }) {
+                if !(if quick { old.answers_quick(next) } else if since.is_some() { old.answers_since(next) } else { old.answers(next) }) {
                     break;
                 }
                 if self.core.tip() != Some((old.at.height, old.at.hash)) {

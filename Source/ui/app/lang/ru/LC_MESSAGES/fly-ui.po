@@ -138,9 +138,6 @@ msgstr "Комиссия сети"
 msgid "To"
 msgstr "Кому"
 
-msgid "No contacts yet"
-msgstr "Контактов пока нет"
-
 msgid "Bear crafts"
 msgstr "Медвежьи поделки"
 
@@ -678,12 +675,6 @@ msgstr "Открыть переписку в отдельном окне"
 msgid "Add"
 msgstr "Добавить"
 
-msgid "you have paid them: a payment is in a block"
-msgstr "вы ему платили: платёж в блоке"
-
-msgid "Delete with the conversation"
-msgstr "Удалить вместе с перепиской"
-
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
 msgstr "Ключи для сообщений — по одному в строке; адреса кошельков — по одному в строке, каждый в строке своего ключа (строку можно оставить пустой). Контакты получат имена «Контакт 1», «Контакт 2»…"
 
@@ -779,9 +770,6 @@ msgstr "Другие программы могут прочитать буфер
 
 msgid "No contacts yet."
 msgstr "Контактов пока нет."
-
-msgid "Find a contact"
-msgstr "Найти контакт"
 
 msgid "Find by name"
 msgstr "Найти по имени"
@@ -945,9 +933,6 @@ msgstr "Попросите у контакта новое подписанное
 msgid "Listener state unknown"
 msgstr "Состояние слушателя неизвестно"
 
-msgid "Update invitation"
-msgstr "Обновить приглашение"
-
 msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
 msgstr "Срок доставки сохранённого ответа на платёж истёк. Проверьте платёж в разделе «Все операции»."
 
@@ -1079,9 +1064,6 @@ msgstr "Скрыть QR-код ключа Nostr"
 
 msgid "Nostr relays"
 msgstr "Релеи Nostr"
-
-msgid "Open conversation with {}"
-msgstr "Открыть переписку с {}"
 
 msgid "Payments"
 msgstr "Операции"
@@ -2321,9 +2303,6 @@ msgstr "Защищаем экран…"
 msgid "Wallet"
 msgstr "Кошелёк"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Оформление, безопасность, платежи, восстановление, обновления"
-
 msgid "Another wallet"
 msgstr "Другой кошелёк"
 
@@ -2645,9 +2624,6 @@ msgstr "Подтвердить…"
 msgid "Later"
 msgstr "Позже"
 
-msgid "The automatic check passed. Do you confirm it?"
-msgstr "Автоматическая проверка прошла. Подтверждаете?"
-
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — появится отметка «Сверен»."
 
@@ -2758,9 +2734,6 @@ msgstr "Опубликовать мой контакт"
 
 msgid "My contact in the address book"
 msgstr "Мой контакт в адресной книге"
-
-msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
-msgstr "Люди, которые захотели, чтобы их нашли. Ничьи ключи и адреса здесь не показаны: «Связаться» открывает личную переписку, где каждый сам решает, отправлять ли карточку контакта. Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
 
 msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
 msgstr "Другие увидят только имя и слова ниже. Ваш ключ сообщений и адрес кошелька не публикуются: карточку контакта вы отправляете сами, в личном ответе, тому, кому решите."
@@ -3104,9 +3077,6 @@ msgstr "Отправить запрос"
 msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
 msgstr "Запрос уйдёт в ваш разговор с {}. Контакт увидит сумму и оплатит или откажется; вы можете отменить запрос, пока он не оплачен."
 
-msgid "Notifications"
-msgstr "Уведомления"
-
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
 
@@ -3145,9 +3115,6 @@ msgstr "Доска пока недоступна: ей нужна служба �
 
 msgid "The board is not reachable yet: waiting for Nostr."
 msgstr "Доска пока недоступна: ждём Nostr."
-
-msgid "Wallets"
-msgstr "Кошельки"
 
 msgid "Messages"
 msgstr "Сообщения"
@@ -3539,9 +3506,6 @@ msgstr "Первое сообщение"
 msgid "Create and send"
 msgstr "Создать и отправить"
 
-msgid "My contacts"
-msgstr "Мои контакты"
-
 msgid "Find people"
 msgstr "Найти людей"
 
@@ -3551,26 +3515,14 @@ msgstr "На доске пока никого нет."
 msgid "The board is starting…"
 msgstr "Доска запускается…"
 
-msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
-msgstr "Люди, которые хотят, чтобы их нашли, публикуют свой контакт на доске. Включите доску, чтобы их увидеть."
-
-msgid "No one checks who is behind a name: compare the check words before you pay."
-msgstr "Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
-
 msgid "Create my contact"
 msgstr "Создать мой контакт"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "Публикуем: доказательство работы, затем релеи. Через Tor это занимает до минуты."
 
-msgid "you"
-msgstr "вы"
-
 msgid "My"
 msgstr "Моё"
-
-msgid "My address, key and backup"
-msgstr "Мой адрес, ключ и резервная копия"
 
 msgid "Backup"
 msgstr "Резервная копия"
@@ -3857,9 +3809,6 @@ msgstr "Не опубликовано"
 msgid "Nothing yet in this session."
 msgstr "В этом сеансе пока ничего."
 
-msgid "Compare new contacts"
-msgstr "Сверять новых"
-
 msgid "Notices on"
 msgstr "Уведомления"
 
@@ -3877,9 +3826,6 @@ msgstr "Запрашиваю…"
 
 msgid "Already in your contacts."
 msgstr "Уже в ваших контактах."
-
-msgid "Ours"
-msgstr "Наши"
 
 msgid "Check the name"
 msgstr "Проверить имя"
@@ -4258,9 +4204,6 @@ msgstr "Чтобы получать сообщения друг друга, до
 
 msgid "No new members to add."
 msgstr "Все участники уже в контактах."
-
-msgid "Activity settings"
-msgstr "Настройки активности"
 
 msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
 msgstr "В обоих случаях собеседник получит ваше имя и ключ Nostr. Для сверки фразы после принятия запроса добавьте свой адрес Grin."
@@ -4794,6 +4737,9 @@ msgstr "Убрать из избранного"
 msgid "No matching listings."
 msgstr "По этим фильтрам ничего не найдено."
 
+msgid "Your contact is published already. Withdraw it first, then publish a new one."
+msgstr "Ваш контакт уже опубликован. Сначала снимите его, затем публикуйте новый."
+
 msgid "Remove a bookmark to save another listing."
 msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."
 
@@ -4998,9 +4944,6 @@ msgstr " · ещё {}"
 
 msgid "Dismiss notification"
 msgstr "Закрыть уведомление"
-
-msgid "Show events"
-msgstr "Показать события"
 
 msgid "Compare six words"
 msgstr "Сверить шесть слов"
@@ -5219,38 +5162,14 @@ msgstr "Через I2P"
 msgid "Add contact"
 msgstr "Добавить контакт"
 
-msgid "Ask relays again"
-msgstr "Запросить у релеев снова"
-
-msgid "Blocked"
-msgstr "Заблокированные"
-
-msgid "Conversations"
-msgstr "Беседы"
-
-msgid "Export book"
-msgstr "Сохранить книгу"
-
 msgid "GlauxMail only"
 msgstr "Только GlauxMail"
-
-msgid "Hidden"
-msgstr "Скрытые"
 
 msgid "IP may be visible"
 msgstr "IP может быть виден"
 
-msgid "Import book"
-msgstr "Загрузить книгу"
-
 msgid "Nostr only"
 msgstr "Только Nostr"
-
-msgid "Requests"
-msgstr "Запросы"
-
-msgid "Who can contact me first"
-msgstr "Кто может писать первым"
 
 msgid "Details missing"
 msgstr "Нет реквизитов"
@@ -5300,44 +5219,17 @@ msgstr "Заблокированные контакты"
 msgid "Choose Tor for a single payment when sending."
 msgstr "Для разового платежа через Tor выберите его при отправке."
 
-msgid "Confirmation required"
-msgstr "С подтверждением"
-
-msgid "Delete all contacts"
-msgstr "Удалить все контакты"
-
-msgid "File or text"
-msgstr "Файл или текст"
-
 msgid "Filters"
 msgstr "Фильтры"
-
-msgid "Keys and addresses"
-msgstr "Ключи и адреса"
 
 msgid "Messages only. Payments are unaffected."
 msgstr "Только сообщения. Платежи продолжат поступать."
 
-msgid "Name, key or address"
-msgstr "Имя, ключ или адрес"
-
-msgid "Refresh names"
-msgstr "Обновить имена"
-
 msgid "Request"
 msgstr "Запросить"
 
-msgid "Restore missing contacts"
-msgstr "Вернуть недостающие контакты"
-
-msgid "With or without a password"
-msgstr "С паролем или без"
-
 msgid "Write"
 msgstr "Написать"
-
-msgid "alice@service"
-msgstr "алиса@сервис"
 
 msgid "Contact verified"
 msgstr "Сверен"
@@ -5345,26 +5237,8 @@ msgstr "Сверен"
 msgid "Contact not verified"
 msgstr "Не сверен"
 
-msgid "Verified contacts"
-msgstr "Сверенные"
-
-msgid "Who to show"
-msgstr "Кого показать"
-
-msgid "Except hidden"
-msgstr "Кроме скрытых"
-
 msgid "Six words match"
 msgstr "Шесть слов совпали"
-
-msgid "Group conversations"
-msgstr "Общие беседы"
-
-msgid "Hidden from the main list"
-msgstr "В общем списке не видны"
-
-msgid "{} of {}"
-msgstr "{} из {}"
 
 msgid "Manual text"
 msgstr "Текстом вручную"
@@ -6116,38 +5990,20 @@ msgstr "Ответ на вашу визитку"
 msgid "Accepted"
 msgstr "Принято"
 
-msgid "Contact card, key or address"
-msgstr "Визитка, ключ или адрес"
-
-msgid "Copy of the book"
-msgstr "Копия книги"
-
 msgid "Declined"
 msgstr "Отклонено"
 
 msgid "Events"
 msgstr "События"
 
-msgid "Hidden and blocked"
-msgstr "Скрытые и заблокированные"
-
 msgid "Nothing waits for you."
 msgstr "Ничего не ждёт вашего решения."
-
-msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "Список хранится до закрытия кошелька. Принятые платежи остаются в «Все операции»."
-
-msgid "Your decisions"
-msgstr "Ваши решения"
 
 msgid "Chat request"
 msgstr "Запрос на переписку"
 
 msgid "Look"
 msgstr "Посмотреть"
-
-msgid "Decisions"
-msgstr "Решения"
 
 msgid "More options"
 msgstr "Дополнительно"
@@ -6509,9 +6365,6 @@ msgstr "{} — второй ответ"
 msgid "{} left"
 msgstr "Осталось {}"
 
-msgid "By a link, in person or by six words"
-msgstr "По ссылке, при встрече или по шести словам"
-
 msgid "A link for another person"
 msgstr "Ссылка для другого человека"
 
@@ -6601,9 +6454,6 @@ msgstr "Человек снимает код и нажимает «Добави�
 
 msgid "The wallet has not confirmed yet who has this key."
 msgstr "Кошелёк ещё не подтвердил, кому принадлежит этот ключ."
-
-msgid "A link, a QR code or a card for everyone"
-msgstr "Ссылка, QR или визитка для всех"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "По этой ссылке пришло много людей: её опубликовали. Сделайте для своего человека новую ссылку."
@@ -6782,15 +6632,6 @@ msgstr "Сохранённые объявления, {}. Релеи пока н�
 msgid "Copy the Slatepack"
 msgstr "Скопировать Slatepack"
 
-msgid "When was the wallet made? (optional)"
-msgstr "Когда создан кошелёк? (необязательно)"
-
-msgid "A year or a month is enough: 2025 or 03.2025. The wallet then skips what is older and downloads up to several hundred megabytes less. If you are not sure, name an earlier date or leave the field empty."
-msgstr "Достаточно года или месяца: 2025 или 03.2025. Тогда кошелёк пропустит всё, что старше, и скачает меньше, иногда на несколько сотен мегабайт. Если не уверены, назовите дату раньше или оставьте поле пустым."
-
-msgid "I do not remember: search everything"
-msgstr "Не помню: искать с начала"
-
 msgid "No coins since {}. Search from the beginning"
 msgstr "Монет с {} не нашлось. Искать с начала"
 
@@ -6961,3 +6802,552 @@ msgstr "Получение"
 
 msgid "Another account of the exchange has an operation that is not finished. Sign in to that account to finish it."
 msgstr "У другого аккаунта биржи есть незаконченная операция. Войдите в тот аккаунт, чтобы её завершить."
+
+msgid "A hashtag is one word of letters and digits. Several go through a space."
+msgstr "Хештег — одно слово из букв и цифр. Несколько пишите через пробел."
+
+msgid "Contact sent"
+msgstr "Контакт отправлен"
+
+msgid "Only save theirs"
+msgstr "Только сохранить"
+
+msgid "Decline this payment?"
+msgstr "Отклонить этот платёж?"
+
+msgid "Add a person"
+msgstr "Добавить человека"
+
+msgid "Send my link"
+msgstr "Отправить свою ссылку"
+
+msgid "It is enough if one of you opens the other's link: you both appear in each other's list."
+msgstr "Достаточно, чтобы ссылку открыл один из вас: вы появитесь друг у друга в списке."
+
+msgid "Or paste the link they sent you"
+msgstr "Или вставьте ссылку, которую прислали вам"
+
+msgid "Find new people on the board"
+msgstr "Найти новых людей на доске"
+
+msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
+msgstr "Это адрес кошелька, а не человек. Чтобы заплатить на него, нажмите «Отправить» на главном экране."
+
+msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
+msgstr "Это не ссылка на человека. Попросите ссылку из «Добавить человека» в его кошельке."
+
+msgid "sent you {} GRIN"
+msgstr "переводит вам {} GRIN"
+
+msgid "Decline?"
+msgstr "Точно отклонить?"
+
+msgid "wants to write to you"
+msgstr "хочет написать вам"
+
+msgid "Choose a person on the left to write or pay."
+msgstr "Выберите человека слева, чтобы написать или заплатить."
+
+msgid "Save a copy of the wallet"
+msgstr "Сохранить копию кошелька"
+
+msgid "Show everything"
+msgstr "Показать всё"
+
+msgid "Connection, filters, coins and the other details"
+msgstr "Связь, фильтры, монеты и другие подробности"
+
+msgid "People can find me by name"
+msgstr "Меня можно найти по имени"
+
+msgid "They type “{}”, press “Add”, and you accept. Everybody can see this name."
+msgstr "Человек вводит «{}», нажимает «Добавить», а вы принимаете. Это имя видно всем."
+
+msgid "Putting your name on the board…"
+msgstr "Публикуем ваше имя на доске…"
+
+msgid "Taking your name off the board…"
+msgstr "Снимаем ваше имя с доски…"
+
+msgid "Then no link is needed: they type your name and press “Add”, and you accept."
+msgstr "Тогда ссылка не нужна: человек вводит ваше имя, нажимает «Добавить», а вы принимаете."
+
+msgid "Asked: waiting for their answer"
+msgstr "Запрос отправлен, ждём ответа"
+
+msgid "Will be asked as soon as the board connects"
+msgstr "Отправим, как только подключится доска"
+
+msgid "Your question may not have gone"
+msgstr "Запрос мог не дойти"
+
+msgid "Ask again"
+msgstr "Отправить ещё раз"
+
+msgid "In your list"
+msgstr "Уже в списке"
+
+msgid "Find a person"
+msgstr "Найти человека"
+
+msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
+msgstr "«Добавить» отправит человеку ваш контакт, его увидит только он. Кто стоит за именем, никто не проверяет: сначала поговорите, потом платите."
+
+msgid "found you by name and wants to add you"
+msgstr "хочет добавить вас в контакты"
+
+msgid "is in your list, but your contact may not have reached them"
+msgstr "уже в вашем списке, но ваш контакт мог не дойти"
+
+msgid "The board did not take it. Try again in a minute."
+msgstr "Доска не приняла. Повторите через минуту."
+
+msgid "Choose a name people will know you by."
+msgstr "Укажите имя, по которому вас узнают."
+
+msgid "The board is not connected yet. Try again in a minute."
+msgstr "Доска ещё не подключилась. Повторите через минуту."
+
+msgid "The person was not added. Try again in a minute."
+msgstr "Человек не добавлен. Повторите через минуту."
+
+msgid "To the newest"
+msgstr "К последним"
+
+msgid "Being sent"
+msgstr "Отправляется"
+
+msgid "Waiting for a reply"
+msgstr "Ждём ответа"
+
+msgid "No reply came"
+msgstr "Ответа не было"
+
+msgid "Waiting for the sender"
+msgstr "Ждём отправителя"
+
+msgid "Needs your decision"
+msgstr "Нужно ваше решение"
+
+msgid "On its way"
+msgstr "В пути"
+
+msgid "Sent"
+msgstr "Отправлено"
+
+msgid "Cancelled"
+msgstr "Отменён"
+
+msgid "Confirming"
+msgstr "Подтверждается"
+
+msgid "Confirming: {} of {}"
+msgstr "Подтверждается: {} из {}"
+
+msgid "Confirming · the wallet is catching up with the chain"
+msgstr "Подтверждается · кошелёк догоняет цепь"
+
+msgid "{} GRIN is being sent to you"
+msgstr "Вам переводят {} GRIN"
+
+msgid "You have two entries for this person"
+msgstr "У вас две записи этого человека"
+
+msgid "Join them"
+msgstr "Объединить"
+
+msgid "Copy and move contacts"
+msgstr "Копия и перенос контактов"
+
+msgid "Requests and blocked"
+msgstr "Запросы и заблокированные"
+
+msgid "Find by a Goblin name"
+msgstr "Найти по имени Goblin"
+
+msgid "You can do it later too: People, Add, “People can find me by name”."
+msgstr "Это можно сделать и позже: «Люди», «Добавить», «Меня можно найти по имени»."
+
+msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
+msgstr "Провайдер видит, что вы пользуетесь I2P, а контакты ваш IP не видят. На телефоне больше расход батареи."
+
+msgid "Scan"
+msgstr "Сканировать"
+
+msgid "History"
+msgstr "История"
+
+msgid "Link"
+msgstr "Ссылка"
+
+msgid "My card"
+msgstr "Визитка"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "Ссылка работает 7 дней в любом мессенджере, QR-код 10 минут."
+
+msgid "Do not pay again"
+msgstr "Не платите повторно"
+
+msgid "No connection to Grin nodes"
+msgstr "Нет связи с узлами Grin"
+
+msgid "Blocks left to check: {}"
+msgstr "Осталось проверить блоков: {}"
+
+msgid "Checking the chain"
+msgstr "Проверяем цепь"
+
+msgid "Payments cannot be sent now"
+msgstr "Сейчас нельзя отправить платёж"
+
+msgid "Payments by hand only"
+msgstr "Платежи только вручную"
+
+msgid "Your address cannot be reached"
+msgstr "Ваш адрес недоступен"
+
+msgid "Contacts cannot be reached"
+msgstr "Контакты недоступны"
+
+msgid "The connection is fine"
+msgstr "Связь в порядке"
+
+msgid "You can pay"
+msgstr "Можно платить"
+
+msgid "Checking what works"
+msgstr "Проверяем, что работает"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "Блок с платежом вышел из цепи. Откройте платёж и проверьте его состояние."
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "Высота показана по последней проверке. Кошелёк продолжает искать узлы."
+
+msgid "The wallet does this by itself."
+msgstr "Кошелёк делает это сам."
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "Платёж подождёт, пока его можно будет отправить разрешённым вами путём."
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Обменяйтесь текстом Slatepack с собеседником сами."
+
+msgid "Payments to an address do not depend on this."
+msgstr "Платежи на адрес от этого не зависят."
+
+msgid "You can send and receive GRIN."
+msgstr "Можно платить и получать GRIN."
+
+msgid "To receive at your address, first write down your words."
+msgstr "Чтобы получать на адрес, сначала запишите слова."
+
+msgid "Receiving at your address is off."
+msgstr "Приём на адрес выключен."
+
+msgid "Your address is not reachable yet."
+msgstr "Ваш адрес пока недоступен."
+
+msgid "Nothing needs to be done."
+msgstr "Ничего делать не нужно."
+
+msgid "Show nodes"
+msgstr "Показать узлы"
+
+msgid "Show progress"
+msgstr "Показать ход проверки"
+
+msgid "Fix Tor"
+msgstr "Исправить Tor"
+
+msgid "Show other ways"
+msgstr "Показать другие способы"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "Messages to people"
+msgstr "Контакты"
+
+msgid "Nodes: {}"
+msgstr "Узлов: {}"
+
+msgid "Blockchain"
+msgstr "Блокчейн"
+
+msgid "Height {}"
+msgstr "Высота {}"
+
+msgid "Checked"
+msgstr "Проверен"
+
+msgid "Out of date"
+msgstr "Устарел"
+
+msgid "Connections"
+msgstr "Соединения"
+
+msgid "Median response of the nodes"
+msgstr "Медиана отклика узлов"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "Контакты, ваш адрес и Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "Что кошелёк видел за этот сеанс"
+
+msgid "Speed, work and replacement"
+msgstr "Скорость, работа и замена"
+
+msgid "Checked height and what the nodes name"
+msgstr "Проверенная высота и что называют узлы"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "Доказательство цепи, приём и раздача"
+
+msgid "Headers checked by the wallet"
+msgstr "Заголовки, проверенные кошельком"
+
+msgid "Your history is checked up to"
+msgstr "Ваша история проверена до блока"
+
+msgid "Heights the nodes name"
+msgstr "Какие высоты называют узлы"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "Это слова узлов. Кошелёк проверяет цепь сам и голоса не считает."
+
+msgid "Nodes that name no height: {}"
+msgstr "Узлов без указания высоты: {}"
+
+msgid "Services work independently of each other."
+msgstr "Службы работают независимо друг от друга."
+
+msgid "Connection profile"
+msgstr "Профиль связи"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Что идёт через Tor, а что напрямую"
+
+msgid "Without Tor"
+msgstr "Без Tor"
+
+msgid "Tor and bridges"
+msgstr "Tor и мосты"
+
+msgid "Payments to an address"
+msgstr "Платежи на адрес"
+
+msgid "The main way to contacts"
+msgstr "Основной путь к контактам"
+
+msgid "The spare way to contacts"
+msgstr "Запасной путь к контактам"
+
+msgid "What works now"
+msgstr "Что работает сейчас"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "Контакты, адрес, Slatepack и отправка в сеть"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "Готовый путь ещё не значит, что собеседник получил сообщение."
+
+msgid "Payments arrive through Tor"
+msgstr "Платежи приходят через Tor"
+
+msgid "Publishing a payment"
+msgstr "Отправка платежа в сеть"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "Готовый платёж уходит в сеть Grin"
+
+msgid "Slatepack by hand"
+msgstr "Slatepack вручную"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "Скопируйте текст и отправьте в любом мессенджере"
+
+msgid "Always"
+msgstr "Всегда"
+
+msgid "Other services"
+msgstr "Другие сервисы"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Journal"
+msgstr "Журнал"
+
+msgid "Last events"
+msgstr "Последние события"
+
+msgid "Open the journal"
+msgstr "Открыть журнал"
+
+msgid "Changes of branch"
+msgstr "Смены ветви"
+
+msgid "Reorganisations seen in this session"
+msgstr "Реорганизации за этот сеанс"
+
+msgid "Time between blocks"
+msgstr "Время между блоками"
+
+msgid "Usual {}, longest {}"
+msgstr "Обычно {}, дольше всего {}"
+
+msgid "Time of the last block"
+msgstr "Время последнего блока"
+
+msgid "As its miner wrote it"
+msgstr "Так его записал майнер"
+
+msgid "Average difficulty of a block"
+msgstr "Средняя сложность блока"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "По тем же блокам. Скорость сети не оценивается."
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "Иногда два блока находят одновременно, и цепь продолжается по более тяжёлой ветви. Это называют реорганизацией."
+
+msgid "Not available in this version"
+msgstr "Недоступно в этой версии"
+
+msgid "Seen in this session"
+msgstr "Замечено за этот сеанс"
+
+msgid "Since {}. What was before is not known."
+msgstr "С {}. Что было раньше, неизвестно."
+
+msgid "Most blocks replaced at once"
+msgstr "Больше всего заменено за раз"
+
+msgid "Your payments"
+msgstr "Ваши платежи"
+
+msgid "Look at them"
+msgstr "Посмотрите"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "Кошелёк следит за платежом: он может вернуться в цепь сам."
+
+msgid "Shared block {}"
+msgstr "Общий блок {}"
+
+msgid "taken off: {}"
+msgstr "снято: {}"
+
+msgid "put on: {}"
+msgstr "принято: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "Подробности хранятся о последних сменах: {}."
+
+msgid "{} ms"
+msgstr "{} мс"
+
+msgid "15 minutes"
+msgstr "15 минут"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "Quality of the connection"
+msgstr "Качество связи"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "С открытия кошелька. Сеть ради этого не опрашивается."
+
+msgid "No breaks"
+msgstr "Без разрывов"
+
+msgid "Breaks: {}"
+msgstr "Разрывов: {}"
+
+msgid "No answer yet"
+msgstr "Ответа ещё не было"
+
+msgid "Last answer {} ago"
+msgstr "Последний ответ {} назад"
+
+msgid "without connection {}"
+msgstr "без связи {}"
+
+msgid "the beginning is not kept"
+msgstr "начало не сохранилось"
+
+msgid "Works"
+msgstr "Работает"
+
+msgid "Does not work"
+msgstr "Не работает"
+
+msgid "Was being checked"
+msgstr "Проверялось"
+
+msgid "Not watched"
+msgstr "Не наблюдалось"
+
+msgid "Report without personal data"
+msgstr "Отчёт без личных данных"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "Без адресов, имён, сумм и сообщений. Сам никуда не отправляется."
+
+msgid "Breaks and how long they lasted"
+msgstr "Разрывы и сколько они длились"
+
+msgid "Look at it, copy or save it"
+msgstr "Посмотреть, скопировать или сохранить"
+
+msgid "Your words"
+msgstr "Ваши слова"
+
+msgid "Open the payment"
+msgstr "Открыть платёж"
+
+msgid "Payment"
+msgstr "Платёж"
+
+msgid "Geography"
+msgstr "География"
+
+msgid "Found on this device, no address is sent"
+msgstr "Ищется на устройстве, адреса не отправляются"
+
+msgid "No changes found"
+msgstr "Изменений не найдено"
+
+msgid "Geography of the nodes"
+msgstr "География узлов"
+
+msgid "The country an address is registered in. It is looked up on this device, and no address is sent anywhere."
+msgstr "Страна, где зарегистрирован адрес. Ищется на этом устройстве, адреса никуда не отправляются."
+
+msgid "Countries: {}"
+msgstr "Стран: {}"
+
+msgid "Nodes inside Tor"
+msgstr "Узлы внутри Tor"
+
+msgid "An onion address has no country"
+msgstr "У адреса .onion нет страны"
+
+msgid "Country not known"
+msgstr "Страна неизвестна"
+
+msgid "A local address or one the list does not have"
+msgstr "Местный адрес или такого нет в списке"
+
+msgid "Sending may have to wait for Tor too. You can still be paid with a Slatepack text."
+msgstr "Отправка тоже может подождать Tor. Вам по-прежнему могут заплатить через текст Slatepack."
+
+msgid "Cannot be established"
+msgstr "Не удалось установить"
+
+msgid "Not confirmed yet"
+msgstr "Пока не подтверждено"

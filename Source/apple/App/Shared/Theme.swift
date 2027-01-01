@@ -25,8 +25,8 @@ enum Tint: String, CaseIterable, Identifiable {
 struct Palette: Sendable {
     let isLight: Bool
     let bg, card, line, strong, text, muted, accent, low, high, disabled: Color
-    /// The main button: its fill, its words and its edge.
-    let fill, onFill, edge: Color
+    /// The main button: its fill and its words.
+    let fill, onFill: Color
     let ok, warn, failure: Color
     /// The middle of the page behind the cards.
     let backdrop: [Gradient.Stop]
@@ -53,7 +53,6 @@ struct Palette: Sendable {
         self.disabled = Self.hex(disabled)
         fill = Self.hex(light ? 0xF99D1B : button ?? accent)
         onFill = Self.hex(light ? 0x0B2F40 : ink)
-        edge = light ? Self.hex(0xA86200) : .clear
         // the colours of a state are the same in every dark theme
         ok = Self.hex(light ? 0x0A6E44 : 0x3DDC97)
         warn = Self.hex(light ? 0xA84400 : 0xFF8A3D)
@@ -116,21 +115,52 @@ enum Paint: ShapeStyle {
     }
 }
 
-/// The one button of a page that does what the page is for.
+/// A cell of the honeycomb, as on the sign of the wallet: a point at each side,
+/// the corners a little rounded.
+struct CellShape: Shape {
+    func path(in box: CGRect) -> Path {
+        guard box.width > 0, box.height > 0 else { return Path() }
+        let tip = min(14, box.height * 0.2887, box.width / 2)
+        let soft = min(4, box.height * 0.1)
+        let corners = [CGPoint(x: box.minX + tip, y: box.minY), CGPoint(x: box.maxX - tip, y: box.minY), CGPoint(x: box.maxX, y: box.midY),
+                       CGPoint(x: box.maxX - tip, y: box.maxY), CGPoint(x: box.minX + tip, y: box.maxY), CGPoint(x: box.minX, y: box.midY)]
+        var path = Path()
+        path.move(to: CGPoint(x: box.midX, y: box.minY))
+        for (number, corner) in corners.enumerated().dropFirst() {
+            path.addArc(tangent1End: corner, tangent2End: corners[(number + 1) % corners.count], radius: soft)
+        }
+        path.addArc(tangent1End: corners[0], tangent2End: corners[1], radius: soft)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Whether a thing stands in a card. A button there is not the main one of its page.
+private struct InCardKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var isInCard: Bool {
+        get { self[InCardKey.self] }
+        set { self[InCardKey.self] = newValue }
+    }
+}
+
+/// What a page is for is done by one cell of the honeycomb; in a card the same
+/// button is rounded like the card, so that a page does not show several cells.
 struct MainButtonStyle: ButtonStyle {
     @Environment(\.palette) private var palette
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var size
+    @Environment(\.isInCard) private var isInCard
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8)
+        let shape = isInCard ? AnyShape(RoundedRectangle(cornerRadius: 10)) : AnyShape(CellShape())
         configuration.label
             .fontWeight(.semibold)
             .foregroundStyle(isEnabled ? palette.onFill : palette.disabled)
-            .padding(.horizontal, size == .large ? 18 : 12)
+            .padding(.horizontal, (size == .large ? 18 : 12) + (isInCard ? 0 : 5))
             .padding(.vertical, size == .large ? 9 : 5)
             .background(isEnabled ? palette.fill : palette.card, in: shape)
-            .overlay(shape.strokeBorder(isEnabled ? palette.edge : palette.line))
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(shape)
     }
@@ -155,7 +185,8 @@ extension View {
 
     /// A thing of its own on the page.
     func carded(radius: CGFloat = 12) -> some View {
-        background(Paint.card, in: RoundedRectangle(cornerRadius: radius)).overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Paint.line))
+        environment(\.isInCard, true)
+            .background(Paint.card, in: RoundedRectangle(cornerRadius: radius)).overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Paint.line))
     }
 
     /// The whole window in one theme, whatever the system has.
@@ -163,6 +194,7 @@ extension View {
         let palette = Palette.of(tint)
         return foregroundStyle(palette.text)
             .tint(palette.accent)
+            .buttonBorderShape(.roundedRectangle(radius: 10))
             .environment(\.palette, palette)
             .preferredColorScheme(palette.isLight ? .light : .dark)
     }

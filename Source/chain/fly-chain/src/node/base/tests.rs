@@ -212,6 +212,30 @@ fn a_folder_that_cannot_be_read_does_not_take_the_built_in_point_away() -> TestR
 #[path = "../../../build.rs"]
 mod build;
 
+/// The coins of the quick search: whole, named, and never of a block below the
+/// first header, where a wallet could not check it and would search slowly.
+#[test]
+fn a_build_stops_at_coins_of_a_block_below_the_headers() {
+    let folder = tempfile::tempdir().unwrap();
+    let start = folder.path().join("main.json");
+    fs::write(&start, r#"{"version":1,"height":500,"header_hash":[1]}"#).unwrap();
+    let build = || build::coins(folder.path(), &start);
+    assert_eq!(build(), Ok(false));
+    let put = |height: u64, named: bool| {
+        let file = [b"GSOLD001".as_slice(), &height.to_le_bytes(), &[7; 40]].concat();
+        let name = Sha256::digest(&file).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        fs::write(folder.path().join("old-coins.bin"), &file).unwrap();
+        fs::write(folder.path().join("old-coins.bin.sha256"), if named { name } else { "00".repeat(32) }).unwrap();
+    };
+    for (height, named, fits) in [(500, true, true), (900, true, true), (499, true, false), (900, false, false)] {
+        put(height, named);
+        assert_eq!(build().is_ok(), fits, "{height} {named}");
+    }
+    fs::write(&start, "{}").unwrap();
+    put(900, true);
+    assert!(build().is_err());
+}
+
 #[test]
 fn a_release_stops_without_a_whole_named_point() {
     let folder = tempfile::tempdir().unwrap();

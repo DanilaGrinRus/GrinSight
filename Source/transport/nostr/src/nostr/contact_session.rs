@@ -365,6 +365,17 @@ pub async fn seal_chat(keys: &Keys, contact: PublicKey, text: &str, delivery_win
     seal_rumor(keys, contact, text.to_owned(), Vec::new(), delivery_window).await
 }
 
+/// The tag that names the letter a chat message repeats.
+pub const COPY_TAG: &str = "gs-copy";
+
+/// The same for a letter that already goes another way.
+pub async fn seal_chat_copy(keys: &Keys, contact: PublicKey, text: &str, of: &str, delivery_window: Duration)
+    -> Result<PreparedMessage, SessionError> {
+    if text.is_empty() || text.starts_with(invitations::PREFIX) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
+    let tag = Tag::parse([COPY_TAG, of]).map_err(|_| SessionError::InvalidInput)?;
+    seal_rumor(keys, contact, text.to_owned(), vec![tag], delivery_window).await
+}
+
 async fn seal_rumor(keys: &Keys, contact: PublicKey, content: String, tags: Vec<Tag>, delivery_window: Duration)
     -> Result<PreparedMessage, SessionError> {
     if content.is_empty() || content.len() > protocol::MAX_RUMOR_CONTENT { return Err(SessionError::InvalidInput); }

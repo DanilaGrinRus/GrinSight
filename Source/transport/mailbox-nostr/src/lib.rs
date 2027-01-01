@@ -20,10 +20,10 @@ mod invitations;
 pub mod store;
 
 use fly_nostr::nostr::contact_session::{
-    seal_chat, seal_payment, Note, Publication, SessionError, MAX_DEFERRED,
+    seal_chat, seal_chat_copy, seal_payment, COPY_TAG, Note, Publication, SessionError, MAX_DEFERRED,
 };
 use fly_nostr::nostr::protocol;
-use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
+use fly_paycore_mailbox::{letter_copy, letter_number, read_letter, reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 pub use fly_nostr::nostr::contact_session::{Audience, RelayInbox};
 use ::nostr::prelude::{Event, EventId, Keys, PublicKey};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -143,7 +143,8 @@ impl Opening {
 /// How long a sealed chat message may wait at relays, whatever the payment
 /// window is. A conversation recognises a repeated message only among the
 /// messages it still keeps, so a relay must not hand back older ones after
-/// every restart.
+/// every restart. The second way of a letter waits as long as a payment: it is
+/// for somebody who is away, and is remembered as taken all that time.
 pub const CHAT_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// Ids of messages that were marked done, kept so that the same message
@@ -842,7 +843,7 @@ impl<C: Connector> NostrMailbox<C> {
         };
         let id = *message.envelope_id().as_bytes();
         // done already, taken from another relay: let go here too
-        if self.finished.contains(&id) || !message.deliverable_at(now().max(self.replies.expiry_floor())) {
+        if self.finished.contains(&id) || self.replies.letter_taken(&id) || !message.deliverable_at(now().max(self.replies.expiry_floor())) {
             if session.acknowledge_received(&key, message.envelope_id()).is_err() {
                 return Some(Err(()));
             }
@@ -857,7 +858,10 @@ impl<C: Connector> NostrMailbox<C> {
             // A malformed request cannot fall through to either regular parser.
             None
         } else if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
-            (self.chat_relays.contains(&relay) && !body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| content.clone())
+            (self.chat_relays.contains(&relay) && !body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| {
+                message.rumor().tags.iter().map(|tag| tag.as_slice()).find(|tag| tag.first().is_some_and(|name| name == COPY_TAG))
+                    .and_then(|tag| letter_number(tag.get(1)?)).map_or_else(|| content.clone(), |of| letter_copy(&of, body))
+            })
         } else if !self.chat_only && self.payment_relays.contains(&relay) {
             protocol::extract_slatepack(content)
         } else {
@@ -958,11 +962,19 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             return Err("not a contact".into());
         }
         let contact = PublicKey::from_slice(to).map_err(|_| "not a contact".to_string())?;
-        let prepared = if let Some(body) = text.strip_prefix(MESSAGE_PREFIX) {
-            if body.is_empty() || body.len() > MAX_MESSAGE_LEN {
+        let prepared = if let Some((copy, body)) = read_letter(text) {
+            let plain = format!("{MESSAGE_PREFIX}{body}");
+            if body.is_empty() || body.len() > MAX_MESSAGE_LEN || reserved_invitation(&plain) {
                 return Err("the chat message is not usable".into());
             }
-            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window.min(CHAT_WINDOW)))
+            let window = self.timing.delivery_window.min(CHAT_WINDOW);
+            match copy {
+                Some(of) => {
+                    let of: String = of.iter().map(|byte| format!("{byte:02x}")).collect();
+                    self.rt.block_on(seal_chat_copy(&self.keys, contact, &plain, &of, self.timing.delivery_window))
+                }
+                None => self.rt.block_on(seal_chat(&self.keys, contact, text, window)),
+            }
         } else if self.chat_only {
             return Err("this route carries chat only".into());
         } else {
@@ -1128,6 +1140,13 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
     fn done(&mut self, incoming: &[u8; 32]) {
         let Some(at) = self.held.iter().position(|h| h.message.id == *incoming) else { return };
         if let Some(held) = self.held.remove(at) {
+            let floor = now().max(self.replies.expiry_floor());
+            // A letter that waits longer would come back after a restart.
+            if let Some(until) = held.deadline.filter(|until| *until > floor.saturating_add(CHAT_WINDOW.as_secs())
+                && held.message.text.starts_with(MESSAGE_PREFIX))
+            {
+                let _ = self.replies.take_letter(incoming, until, floor);
+            }
             self.finish(&held.message.from, incoming);
         }
     }

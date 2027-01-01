@@ -215,6 +215,11 @@ fn parse(raw: &str, network: Network) -> Result<(String, [u8; 32], [u8; 32]), Ho
     Ok((name, key, address))
 }
 
+/// The name a card gives itself, if it is a card of this network.
+pub(super) fn card_name(raw: &str, network: Network) -> Option<String> {
+    parse(raw, network).ok().map(|(name, ..)| name)
+}
+
 pub(super) fn accept_card(
     bridge: &mut HostBridge,
     raw: &str,

@@ -1,4 +1,5 @@
 import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment, RowKeys } from "parts.slint";
+import { HiveBackdrop, HiveCell, HiveSigns } from "hive.slint";
 import { PerchedBear } from "sync-scene.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
@@ -639,6 +640,7 @@ export component Login inherits Rectangle {
     }
 
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     // the theme at the left, the language at the right; on a phone they get
     // their own strip above the content
     Btn {
@@ -819,10 +821,20 @@ export component Login inherits Rectangle {
                     root.cancel-opening();
                 }
             }
-            if !root.has-profile: Btn { enabled: !root.busy; kind: primary; size: L; text: @tr("Create a wallet"); clicked => { root.create(); } }
-            // O58: the three buttons stand together above the options, so that
-            // restoring is seen without scrolling, whatever the options take
-            if !root.has-profile || !root.live: login-restore := Btn { enabled: !root.busy; text: root.has-profile ? (Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words")) : @tr("I have the words"); clicked => { root.restore(); } }
+            if !root.has-profile: Rectangle {
+                // the open options need the height of a short window
+                private property <length> across: root.options-open && root.height < 900px ? 82px : 138px;
+                height: self.across * 1.1547 + (self.across < 100px ? 5px : 13px);
+                login-create := HiveCell {
+                    x: parent.width / 2 - self.width - 4px; y: (parent.height - self.height) / 2; across: parent.across; main: true; text: @tr("Create"); says: @tr("Create a wallet"); sign: HiveSigns.create;
+                    enabled: !root.busy; clicked => { root.create(); }
+                }
+                login-words := HiveCell {
+                    x: parent.width / 2 + 4px; y: (parent.height - self.height) / 2; across: parent.across; second: true; text: @tr("Restore"); says: @tr("I have the words"); sign: HiveSigns.words;
+                    enabled: !root.busy; clicked => { root.restore(); }
+                }
+            }
+            if root.has-profile && !root.live: login-restore := Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
             // nothing to choose from while there is no wallet at all
             if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
                 enabled: !root.busy && !root.profile-search-busy;

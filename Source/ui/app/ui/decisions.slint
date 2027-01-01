@@ -1,0 +1,129 @@
+import { Theme, Money } from "theme.slint";
+import { Btn, Icon, Icons } from "parts.slint";
+import { Waiting } from "app-types.slint";
+import { ChatRequests, ChatRequestRow } from "request-state.slint";
+
+// What waits for the owner's answer. A payment that asks is a payment: it is
+// the first line of the feed and stands in the conversation with its sender.
+// A person who asks is the first line of the people.
+export global Decisions {
+    in-out property <[Waiting]> rows;
+    callback act(int, bool);
+    // how many wait at the wallet and how many at the people, for the bar of places
+    in-out property <int> money;
+    in-out property <int> people;
+    // the refusal the owner is asked about: by its own name, so that the
+    // question never passes to another line
+    in-out property <string> asked;
+    // the line answered last, and what the wallet said to it
+    in-out property <string> pressed;
+    in-out property <string> note;
+    pure callback line-order([Waiting], [ChatRequestRow]) -> string;
+    // it changes when a line comes, goes or takes the place of another
+    out property <string> order: root.line-order(root.rows, ChatRequests.incoming);
+    public pure function key(w: Waiting) -> string { return w.token != "" ? w.token : w.who + "|" + w.what; }
+}
+
+component DecisionAnswers inherits HorizontalLayout {
+    in property <string> action;
+    in property <string> second;
+    // said after the word of the button: several lines have the same words
+    in property <string> about;
+    in property <bool> sure;
+    callback yes();
+    callback no();
+    callback ask();
+    callback back();
+    spacing: 8px; alignment: start;
+    if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; text: root.action; accessible-label: self.text + ": " + root.about; clicked => { root.yes(); } }
+    if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; accessible-label: self.text + ": " + root.about; clicked => { root.ask(); } }
+    if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; accessible-label: self.text + ": " + root.about; clicked => { root.no(); } }
+    if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
+}
+
+component DecisionRow inherits Rectangle {
+    in property <string> key;
+    in property <string> who;
+    in property <string> what;
+    in property <string> action;
+    in property <string> second;
+    in property <bool> person;
+    in property <string> note;
+    callback yes();
+    callback no();
+    private property <bool> sure: root.key != "" && Decisions.asked == root.key;
+    // the answers stand under the words where a line is narrow
+    in property <bool> tight;
+    in property <bool> fresh;
+    background: Theme.card;
+    border-radius: Theme.corner(12px);
+    clip: true;
+    Rectangle { x: 0px; width: 3px; background: Theme.accent; }
+    HorizontalLayout {
+        padding: 11px; padding-left: 15px; spacing: 12px;
+        if !root.tight: VerticalLayout { alignment: center; Icon { sign: root.person ? Icons.person : Icons.incoming-payment; tint: Theme.accent; size: 20px; } }
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+            decision-who := Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; accessible-role: text; accessible-label: self.text; }
+            decision-what := Text {
+                text: root.sure ? @tr("Decline?") : root.what;
+                color: root.sure ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text;
+            }
+            if root.note != "": decision-note := Text { text: root.note; color: Theme.text; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
+            if root.tight: HorizontalLayout { padding-top: 8px; DecisionAnswers {
+                action: root.action; second: root.second; about: root.who; sure: root.sure;
+                yes => { root.yes(); }
+                no => { Decisions.asked = ""; root.no(); }
+                ask => { Decisions.asked = root.key; }
+                back => { Decisions.asked = ""; }
+            } }
+        }
+        if !root.tight: VerticalLayout { alignment: center; DecisionAnswers {
+                action: root.action; second: root.second; about: root.who; sure: root.sure;
+                yes => { root.yes(); }
+                no => { Decisions.asked = ""; root.no(); }
+                ask => { Decisions.asked = root.key; }
+                back => { Decisions.asked = ""; }
+            } }
+    }
+    if root.fresh: TouchArea { }
+}
+
+export component DecisionList inherits VerticalLayout {
+    // 0 the payments and the wallet, 1 the people, 2 what one person asks
+    in property <int> part;
+    in property <string> peer;
+    in property <bool> tight: true;
+    spacing: 6px;
+    pure function fits(w: Waiting) -> bool {
+        return root.part == 2 ? root.peer != "" && (w.peer == root.peer || w.other == root.peer) : w.person == (root.part == 1);
+    }
+    private property <string> order: Decisions.order;
+    private property <bool> fresh;
+    changed order => { root.fresh = true; Decisions.asked = ""; }
+    // what has just come takes no press: a finger on its way to one answer must not land on another
+    Timer { interval: 700ms; running: root.fresh; triggered => { root.fresh = false; } }
+    for w[i] in Decisions.rows: HorizontalLayout {
+        // on a wide page the answers stay beside the words
+        if root.fits(w): DecisionRow {
+                horizontal-stretch: 100; max-width: root.tight ? 100000px : 560px;
+                tight: root.tight; fresh: root.fresh;
+                key: Decisions.key(w); who: w.who; what: Money.display(w.what); action: w.action; second: w.second; person: w.person;
+                note: root.part != 0 && Decisions.pressed == self.key ? Decisions.note : "";
+                yes => { Decisions.pressed = self.key; Decisions.act(i, true); }
+                // the wallet asks for a second press of its own: it has been given in the line
+                no => { Decisions.pressed = self.key; Decisions.act(i, false); Decisions.act(i, false); }
+        }
+        if root.fits(w) && !root.tight: Rectangle { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; }
+    }
+    for r in ChatRequests.incoming: VerticalLayout {
+        if root.part == 1: DecisionRow {
+                tight: root.tight; fresh: root.fresh;
+                key: r.token; who: r.name; what: @tr("wants to write to you") + (r.message != "" ? ": " + r.message : "");
+                action: @tr("Accept"); second: @tr("Decline"); person: true;
+                note: Decisions.pressed == self.key ? Decisions.note : "";
+                yes => { Decisions.pressed = self.key; ChatRequests.act("accept", r.token); }
+                no => { Decisions.pressed = self.key; ChatRequests.act("decline", r.token); }
+        }
+    }
+}

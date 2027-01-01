@@ -451,7 +451,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing { marked_sold: false, way: "".into(), tags: "".into(),
+            let listing = ui::Listing { marked_sold: false, reads_links: false, way: "".into(), tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),
@@ -614,14 +614,11 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_feed_state("ready".into());
             market.set_feed(feed);
             // The address book of the board and a contact for it
-            market.set_people(true);
-            shot("modules-people")?;
             market.set_compose_kind("people".into());
             market.set_compose(true);
             shot("modules-people-compose")?;
             market.set_compose(false);
             market.set_compose_kind("".into());
-            market.set_people(false);
             market.set_tab(2);
             shot("modules-mine")?;
             market.set_compose(true);
@@ -681,9 +678,9 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 glaux.set_offer_invite("".into());
                 let lines = app.get_chat_lines();
                 app.set_chat_lines(model(vec![
-                    ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default() },
-                    ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default() },
-                    ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default() },
+                    ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default(), mark: 0 },
+                    ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default(), mark: 0 },
+                    ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default(), mark: 0 },
                 ]));
                 app.set_page(4);
                 shot("direct-chat")?;
@@ -1125,7 +1122,7 @@ fn chat_examples(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, lang
         if long_message {
             let long = "242".repeat(100);
             let message = |text: String| ChatLine {
-                mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(),
+                mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(), mark: 0,
             };
             let mut example = contacts;
             if let Some(contact) = example.first_mut() { contact.name = long.clone().into(); }
@@ -1489,7 +1486,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
     app.set_addr_good(true);
     app.set_addr_tone(1);
     app.set_link_good(true);
-    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into() }]));
+    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into(), ..Default::default() }]));
     app.set_all_ops(model([("Борис", "+12.00"), ("Аня", "−1.50"), ("Вера", "+0.75")].into_iter().map(|(who, amount)| ui::OpLine {
         who: who.into(), sub: "В блоке".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Сегодня".into(),
         ..Default::default()
@@ -1738,7 +1735,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_verified_chip(tr("Synced", "Синхронизирован").into());
             app.set_active_problems(0);
             shot("home-good")?;
-            assert!(label(tr("Everything works", "Всё работает")) && label(tr("Network center", "Центр связи")), "{lang} {width}");
+            assert!(label(tr("Everything works", "Всё работает")), "{lang} {width}");
             // the word opened: what the owner can do, and the four lines it rests on
             app.set_tor_on(true);
             app.set_nostr_on(true);
@@ -1812,11 +1809,13 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
-    for lang in ["ru", "en", "tr", "es"] {
+    // the other themes in English only, under names of their own
+    for (lang, tint, mark) in [("ru", ui::Tint::Aurora, ""), ("en", ui::Tint::Aurora, ""), ("tr", ui::Tint::Aurora, ""), ("es", ui::Tint::Aurora, ""), ("de", ui::Tint::Aurora, ""),
+        ("en", ui::Tint::Forest, "-forest"), ("en", ui::Tint::Honey, "-honey"), ("en", ui::Tint::Day, "-day")] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
-        theme.set_tint(ui::Tint::Aurora);
+        theme.set_tint(tint);
         app.global::<ui::Welcome>().set_open(false);
         app.global::<ui::Settings>().set_first_steps_hidden(true);
         app.set_wallet_name(tr("Main", "Основной").into());
@@ -1838,14 +1837,17 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
         market.set_exchange_enabled(true);
         market.set_exchange_ready(true);
         market.set_exchange_route("tor".into());
-        for (width, height, scale, sheet, name) in [(1320_u32, 840_u32, 1_u32, 0, "flow"), (1440, 900, 1, 1, "main"), (412, 912, 2, 0, "phone")] {
-            app.global::<Device>().set_phone(width == 412);
+        for (width, height, scale, sheet, name) in // the computer in the size of the first window (side_window.rs)
+            [(890_u32, 960_u32, 2_u32, 0, "flow"), (890, 960, 2, 1, "main"), (412, 912, 2, 0, "phone"), (360, 780, 2, 0, "narrow"), (360, 780, 2, 0, "more")] {
+            app.global::<Device>().set_phone(width < 760);
+            app.global::<ui::Commands>().set_can_picture(width >= 760); // as on Android
             window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
             window.set_size(PhysicalSize::new(width.saturating_mul(scale), height.saturating_mul(scale)));
             app.set_page(1);
+            app.set_phone_tab(if name == "more" { 3 } else { 0 });
             app.set_sheet(sheet);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
-            draw(&window, &dir.join(format!("shot-{name}-{lang}.bmp")))?;
+            draw(&window, &dir.join(format!("shot-{name}-{lang}{mark}.bmp")))?;
             app.set_sheet(0);
         }
     }
@@ -1876,6 +1878,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
     let tints = [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)];
     for (phone, (name, tint)) in [true, false].into_iter().flat_map(|phone| tints.map(|tint| (phone, tint))) {
         app.global::<Device>().set_phone(phone);
+        app.global::<ui::Commands>().set_can_picture(!phone); // as on Android
         window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
         window.set_size(if phone { PhysicalSize::new(824, 1824) } else { PhysicalSize::new(1920, 1290) });
         fill_sample(&app);
@@ -1894,7 +1897,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         app.set_tor_on(true);
         app.set_addr_good(true);
         app.set_addr_tone(1);
-        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into() }]));
+        app.set_waiting(model(vec![ui::Waiting { who: "Anna".into(), what: "5 GRIN".into(), action: "Review".into(), second: "".into(), ..Default::default() }]));
         app.set_all_ops(model([("Boris", "+12.00"), ("Anna", "−1.50"), ("Vera", "+0.75"), ("Coffee shop", "−0.12")].into_iter().map(|(who, amount)| ui::OpLine {
             who: who.into(), sub: "In a block".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Today".into(), ..Default::default()
         }).collect()));
@@ -1914,7 +1917,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
         market.set_can_deposit(true);
         market.set_can_withdraw(true);
         sample_market(&market);
-        market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+        market.on_board_rows(|rows, _, _, _, _, _, _, _| rows);
         let shot = |what: &str| {
             for _ in 0..6 {
                 slint::platform::update_timers_and_animations();
@@ -2257,14 +2260,14 @@ fn review_meeting() -> Result<(), Box<dyn std::error::Error>> {
             // the people: one who has just come, and what is known of each
             let routes = app.global::<ui::ContactRoutes>();
             let rows: Vec<_> = app.get_contacts().iter().enumerate().map(|(i, c)| ui::ContactEndpoint {
-                key: format!("{i:064}").into(), nostr: true, available: true, peer: -1, route: "tor".into(),
+                key: format!("{i:064}").into(), nostr: i != 0, available: true, peer: -1, route: "tor".into(),
                 level: [2, 1, 4, 3, 0][i % 5], address: "grin1sample".into(), preview: c.last, ..Default::default()
             }).collect();
             routes.set_rows(model(rows));
             routes.set_count(-1);
             app.set_auto_on(true);
             meet.set_newcomers(model(vec![ui::Newcomer { key: "0".repeat(64).into(), name: boris.into(), held: false }]));
-            app.global::<ui::People>().set_tab(1);
+            app.global::<ui::People>().set_tab(0);
             app.global::<ui::People>().set_open(true);
             shot("4-people")?;
             let first = app.get_contacts().row_data(0).ok_or("a contact")?.name;
@@ -2981,7 +2984,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
                 route: "direct".into(), short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
             ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, verified: true, nostr: true, available: true, pay_ready: true, ..Default::default() },
-            ui::ContactEndpoint { key: "coffee".into(), peer: -1, hidden: true, glaux: true, available: false, i2p: true, ..Default::default() },
+            ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
         ];
         crate::people_filter::coverage(&mut endpoints);
@@ -2990,8 +2993,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.set_verified_chip(tr("Synced", "Синхронизирован").into());
         app.set_waiting(model(vec![ui::Waiting {
             who: tr("Anna", "Аня").into(), what: "5 GRIN".into(),
-            action: tr("Review", "Проверить").into(), second: "".into(),
-        }]));
+            action: tr("Review", "Проверить").into(), second: "".into(), ..Default::default() }]));
         market.set_board_available(true);
         market.set_exchange_available(true);
         market.set_board_enabled(true);
@@ -3035,33 +3037,27 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                             .invoke_accessible_default_action();
                         Ok(())
                     };
-                    let details = if width < 760 { "PhoneBalance::my-details" } else { "Dashboard::flow-details" };
-                    activate(details)?;
+                    if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     shot("details")?;
                     for id in ["BalanceTools::coins", "BalanceTools::scan"] {
                         assert!(i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id).next().is_some(), "{lang} {width}: {id}");
                     }
-                    activate(details)?;
+                    if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     slint::platform::update_timers_and_animations();
                     people.set_tab(0);
                     people.set_open(true);
                     shot("chats")?;
-                    people.set_tab(1);
+                    activate("BookHead::book-more")?;
+                    shot("rare")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    // the contact that has an address alone opens the page of the person
+                    let mut rows: Vec<_> = routes.get_rows().iter().collect();
+                    let before = rows.clone();
+                    for row in &mut rows { row.nostr = false; row.glaux = false; }
+                    routes.set_rows(model(rows));
                     slint::platform::update_timers_and_animations();
-                    let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
-                    activate("PeoplePage::people-filters")?;
-                    shot("filters")?;
-                    let filters: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::filter-option").collect();
-                    assert_eq!(filters.len(), 4);
-                    filters[1].invoke_accessible_default_action();
-                    shot("filtered")?;
-                    activate("PeoplePage::clear-filter")?;
-                    slint::platform::update_timers_and_animations();
-                    activate("PeoplePage::people-book")?;
-                    shot("book")?;
-                    if compact { activate("PeoplePage::book-back")?; }
-                    shot("people")?;
-                    activate("PeoplePage::contact-entry")?;
+                    activate("BookList::contact-entry")?;
+                    routes.set_rows(model(before));
                     shot("contact")?;
                     let mut right = 0.;
                     for id in ["PeoplePage::write-contact","PeoplePage::payment-methods","PeoplePage::request-contact"] {
@@ -3111,6 +3107,108 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The network center on a phone and on a computer, in the states it has to tell.
+#[test]
+#[ignore = "pictures for a look"]
+fn review_center() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Center, CenterPage as At, ConnectionCheck, Glaux, Lamps, Marketplace};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::glyphs::wire(&app.global());
+    crate::event_log::wire(&app);
+    app.show()?;
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.set_live(true);
+    set_language(&app, "ru");
+    fill_sample(&app);
+    app.set_page(1);
+    app.set_network("Testnet".into());
+    let (center, check, lamps, mail, market) = (app.global::<Center>(), app.global::<ConnectionCheck>(), app.global::<Lamps>(), app.global::<Glaux>(), app.global::<Marketplace>());
+    check.set_available(true);
+    check.set_uses_tor(true);
+    check.set_route_profile(2);
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), ..Default::default() };
+    let good = sync::Facts { answered: true, status_answered: true, chain: part("ready"), transport: part("ready"), onion: part("listening"),
+        wallet_height: Some(4_196_870), selected_height: Some(4_196_870),
+        peer_discovery: Some(sync::PeerDiscovery { connected: 8, known: 60, pending: 0, resolving: false, tor: false, last_failure: None, clock_wrong: false, addresses: Vec::new() }),
+        ..Default::default() };
+    let rows: Vec<serde_json::Value> = (1..=8u64).map(|i| serde_json::json!({"address": format!("#{i}"), "delay": 90 + i * 18, "height": 4_196_870 - u64::from(i == 8) * 31 + u64::from(i < 3),
+        "down": i * 21_000, "up": 3_000, "age": i * 700, "role": if i > 6 { "bulk" } else { "sync" }, "state": if i == 8 { "rate" } else { "active" }, "window": 60, "received": i * 900_000, "sent": 90_000})).collect();
+    let spans: Vec<i64> = (0..120i64).map(|i| 12 + (i * 7919) % 97 + if i % 17 == 0 { 120 } else { 0 }).collect();
+    let watch = serde_json::json!({"switches": {"since": 1_798_800_000u64, "total": 2, "deepest": 6, "last": [
+        {"number": 2, "seen": 1_798_804_000u64, "shared": 4_196_840u64, "removed": 6, "added": 7}, {"number": 1, "seen": 1_798_801_000u64, "shared": 4_196_790u64, "removed": 1, "added": 2}]},
+        "pace": {"from": 4_196_750u64, "to": 4_196_870u64, "time": 1_798_804_300u64, "spans": spans, "difficulty": 1_234_567u64}});
+    for (look, phone, width, height, scale) in [("phone", true, 390u16, 844u16, 2.0f32), ("small", true, 320, 568, 2.0), ("wide", false, 1280, 844, 1.5), ("middle", false, 760, 640, 1.5)] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        window.set_size(PhysicalSize::new((f32::from(width) * scale) as u32, (f32::from(height) * scale) as u32));
+        let shot = |name: &str| -> Result<(), String> {
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))
+        };
+        let tell = |facts: &sync::Facts, tor: i32, post: i32| {
+            lamps.set_chain_running(true);
+            lamps.set_tor_known(true);
+            lamps.set_tor_tone(tor);
+            lamps.set_tor(if tor == 1 { "Готов" } else { "Нет связи" }.into());
+            lamps.set_nostr_tone(post);
+            mail.set_available(true);
+            mail.set_known(true);
+            mail.set_enabled(true);
+            mail.set_route("i2p".into());
+            mail.set_i2p("a.b32.i2p".into());
+            mail.set_i2p_state(if post == 1 { "ready" } else { "error" }.into());
+            app.set_addr_tone(tor);
+            app.set_verified_calm(facts.wallet_height == facts.selected_height);
+            lamps.set_chain_verified(facts.wallet_height == facts.selected_height);
+            crate::event_log::observe_network(&app, facts);
+            crate::center::observe(&app, facts);
+            crate::center::settle(&app);
+        };
+        tell(&good, 1, 1);
+        crate::center::watch(&app, &watch);
+        crate::center::nodes(&app, &rows);
+        crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "FI": 1, "JP": 1, "BR": 1}, "onion": 1, "local": 0, "unknown": 0}));
+        app.set_peer_rows(crate::model(fly_ui_rules::peers::sorted(&rows, 0).into_iter().map(|p| crate::ui::PeerRow {
+            address: p.address.into(), down: p.down.into(), up: p.up.into(), delay: p.delay.map(|ms| format!("{ms} ms")).unwrap_or_default().into(), role: p.role.into(), state: p.state.into(),
+            can_replace: true, total_down: "738.3".into(), total_up: "23.4".into(), height_label: "4196870".into(), ..Default::default()
+        }).collect()));
+        check.set_center_open(true);
+        for (page, name) in [(At::Overview, "01-overview"), (At::Grin, "02-grin"), (At::Nodes, "03-nodes"), (At::Chain, "04-chain"), (At::Forks, "05-forks"), (At::Routes, "06-routes"),
+            (At::Delivery, "07-delivery"), (At::Profile, "08-profile"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"), (At::Journal, "11-journal"), (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report"), (At::Geography, "16-geography")] {
+            center.invoke_go(page);
+            shot(name)?;
+        }
+        center.invoke_reset();
+        tell(&sync::Facts { wallet_height: Some(4_196_852), ..good.clone() }, 1, 1);
+        shot("21-behind")?;
+        tell(&sync::Facts { onion: part("failed"), ..good.clone() }, 2, 1);
+        shot("22-no-tor")?;
+        tell(&good, 1, 2);
+        shot("23-no-contacts")?;
+        center.set_returned(true);
+        tell(&good, 1, 1);
+        shot("24-returned")?;
+        center.set_returned(false);
+        tell(&sync::Facts { peer_discovery: good.peer_discovery.clone().map(|p| sync::PeerDiscovery { connected: 0, last_failure: Some(sync::PeerFailure::Timeout), ..p }), ..good.clone() }, 1, 1);
+        shot("25-no-nodes")?;
+        tell(&good, 1, 1);
+        for (tint, name) in [(ui::Tint::Forest, "31-forest"), (ui::Tint::Day, "32-day"), (ui::Tint::Honey, "33-honey")] {
+            app.global::<Theme>().set_tint(tint);
+            shot(name)?;
+        }
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        check.set_center_open(false);
+        shot("40-wallet")?;
+    }
+    Ok(())
+}
+
 /// The start page as a person without a wallet sees it.
 #[test]
 #[ignore = "pictures for a look"]
@@ -3144,8 +3242,6 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
             draw(&window, &dir.join(format!("{look}-{name}.bmp")))?;
         }
     }
-    crate::live::wire_words_made(&app);
-    app.global::<ui::WordsMade>().set_month("03.2025".into());
     for (phone, lang, name) in [(false, "ru", "restore"), (true, "ru", "phone-restore")] {
         set_language(&app, lang);
         app.global::<Device>().set_phone(phone);
@@ -3162,13 +3258,14 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     fill_sample(&app);
     app.set_page(1);
     app.global::<ui::Settings>().set_side_open(true);
+    app.global::<ui::Settings>().set_detailed(true);
     app.global::<ui::WordsFirst>().set_due(true);
     app.global::<Theme>().set_tint(ui::Tint::Aurora);
     app.global::<Device>().set_phone(false);
     window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
     window.set_size(PhysicalSize::new(1920, 1290));
     draw(&window, &dir.join("address-before-words.bmp"))?;
-    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-details").next().ok_or("details")?.invoke_accessible_default_action();
+    if !crate::package01_tests::turn_card(&app) { return Err("details".into()); }
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("address-before-words.bmp"))?;
     // the wallet finds its way to Tor by itself; the choice stands behind "By hand"
@@ -3185,6 +3282,36 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         draw(&window, &dir.join(format!("{name}.bmp")))?;
     }
     app.set_sheet(0);
+    // Tor is lost: what the network center says, before the wallet's own search and in it
+    let lamps = app.global::<ui::Lamps>();
+    let before = (app.global::<ui::Settings>().get_detailed(), app.get_tor_on(), app.get_nostr_on(), lamps.get_tor_tone(), lamps.get_nostr_tone());
+    app.global::<ui::Settings>().set_detailed(true);
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    lamps.set_tor_tone(2);
+    lamps.set_tor(tr("unavailable", "недоступен").into());
+    lamps.set_tor_hint(tr("Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor.",
+        "Tor не может подключиться. Нажмите «Проверить подключение»: кошелёк попробует другие пути к Tor.").into());
+    lamps.set_nostr_tone(2);
+    lamps.set_nostr(tr("not working", "не работает").into());
+    lamps.set_nostr_hint(tr("Messages wait for Tor. They start again as soon as Tor connects.", "Сообщения ждут Tor. Они заработают сами, как только он подключится.").into());
+    window.set_size(PhysicalSize::new(1230, 1290));
+    check.set_center_open(true);
+    for (name, searching) in [("center-tor-lost", false), ("center-tor-search", true)] {
+        check.set_searching(searching);
+        check.set_busy(searching);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    check.set_searching(false);
+    check.set_busy(false);
+    check.set_center_open(false);
+    app.global::<ui::Settings>().set_detailed(before.0);
+    app.set_tor_on(before.1);
+    app.set_nostr_on(before.2);
+    lamps.set_tor_tone(before.3);
+    lamps.set_nostr_tone(before.4);
+    window.set_size(PhysicalSize::new(1920, 1290));
     // a new wallet asks about the words
     let asked = app.global::<ui::WordsFirst>();
     asked.set_due(true);
@@ -3198,6 +3325,164 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     }
     asked.set_question(false);
     asked.set_due(false);
+    // adding a person, and what waits for the owner, on a computer and on a phone
+    crate::package01_tests::turn_card(&app);
+    app.global::<ui::Settings>().set_detailed(false);
+    app.global::<ui::Settings>().set_side_open(false);
+    app.set_identity_made(true);
+    app.global::<ui::People>().set_found(model(vec![
+        ui::PersonFound { id: "1".into(), name: "Nevermind".into(), words: "grin grin".into(), state: "".into() },
+        ui::PersonFound { id: "2".into(), name: "Вера".into(), words: "Меняю книги на грины".into(), state: "asked".into() },
+    ]));
+    crate::people_filter::wire(&app);
+    app.global::<ui::Marketplace>().set_board_enabled(true);
+    app.global::<ui::Marketplace>().set_board_available(true);
+    let decision = |second: &str| model(vec![
+        ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "переводит вам {} GRIN").replace("{}", "1 000").into(), action: tr("Accept", "Принять").into(), second: second.into(), ..Default::default() },
+        ui::Waiting { who: "Аня".into(), what: tr("found you by name and wants to add you", "хочет добавить вас в контакты").into(), action: tr("Look", "Посмотреть").into(), second: "".into(), person: true, ..Default::default() },
+    ]);
+    for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        let settle = || for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
+        app.set_waiting(model(Vec::new()));
+        // as the wallet opens for the first time: without the right part, 890 by 960
+        if !phone { window.set_size(PhysicalSize::new(1335, 1440)); }
+        settle();
+        draw(&window, &dir.join(format!("{look}-home.bmp")))?;
+        app.set_waiting(decision(tr("Decline", "Отклонить")));
+        app.global::<ui::Decisions>().set_money(1);
+        app.global::<ui::Decisions>().set_people(1);
+        settle();
+        draw(&window, &dir.join(format!("{look}-home-asks.bmp")))?;
+        for (name, tint) in [("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)] {
+            app.global::<Theme>().set_tint(tint);
+            draw(&window, &dir.join(format!("{look}-home-{name}.bmp")))?;
+        }
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        if !phone { window.set_size(PhysicalSize::new(1920, 1290)); }
+        app.global::<ui::People>().set_open(true);
+        settle();
+        draw(&window, &dir.join(format!("{look}-people.bmp")))?;
+        app.set_waiting(model(Vec::new()));
+        app.global::<ui::Meet>().invoke_show();
+        settle();
+        draw(&window, &dir.join(format!("{look}-add.bmp")))?;
+        app.global::<ui::Meet>().set_open(false);
+        app.global::<ui::People>().set_open(false);
+        let more = if phone { "PhoneNav::nav-more" } else { "FlowRail::rail-more" };
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, more).next().ok_or("more")?.invoke_accessible_default_action();
+        settle();
+        draw(&window, &dir.join(format!("{look}-more.bmp")))?;
+        if !phone { crate::package01_tests::button(&app, tr("Close", "Закрыть"))?.invoke_accessible_default_action(); settle(); }
+    }
+    // the conversation with a payment in it, and the window of the bell
+    for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+        let settle = || for _ in 0..8 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
+        let say = |mine: bool, text: &str, when: &str, mark: i32| ui::ChatLine { mine, text: text.into(), when: when.into(), mark, ..Default::default() };
+        let paid = |mine: bool, text: &str, state: &str| ui::ChatLine { mine, kind: 1, text: text.into(), state: state.into(), when: "14:21".into(), ..Default::default() };
+        app.set_chat_lines(model(vec![
+            ui::ChatLine { kind: 2, text: tr("Today", "Сегодня").into(), ..Default::default() },
+            say(false, "Привет! Скинешь за обед?", "14:18", 0),
+            say(true, "Да, сейчас", "14:19", 3),
+            paid(true, "Вы отправили 12.5 GRIN", "Отправлено"),
+            say(false, "Пришло, спасибо 🙂", "14:25", 0),
+            paid(false, "Вам переводят 3 GRIN", "Подтверждается: 4 из 10"),
+            say(true, "Вижу, жду подтверждений", "14:40", 2),
+            say(true, "Завтра в то же время?", "14:41", 1),
+        ]));
+        app.set_chat_name("Борис".into());
+        app.set_chat_key("boris".into());
+        app.set_waiting(model(vec![ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "переводит вам {} GRIN").replace("{}", "5").into(),
+            action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into(), peer: "boris".into(), ..Default::default() }]));
+        app.set_chat_can_write(true);
+        if phone {
+            app.set_page(4);
+            settle();
+            draw(&window, &dir.join(format!("{look}-chat.bmp")))?;
+        } else {
+            // on a computer the conversation stands beside the money, at any width of the window
+            let routes = app.global::<ui::ContactRoutes>();
+            routes.set_rows(model(app.get_contacts().iter().enumerate().map(|(i, _)| ui::ContactEndpoint {
+                key: if i == 0 { "boris".into() } else { format!("{i}").into() }, nostr: true, available: true, level: 2, peer: -1, ..Default::default()
+            }).collect()));
+            app.set_chat_index(0);
+            app.global::<ui::People>().set_open(true);
+            for width in [1920u32, 1530, 1170] {
+                window.set_size(PhysicalSize::new(width, 1290));
+                settle();
+                draw(&window, &dir.join(format!("{look}-chat-{width}.bmp")))?;
+            }
+            // the card of the person behind the name of the conversation
+            if let Some(name) = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::chat-person").next() {
+                name.invoke_accessible_default_action();
+                settle();
+                draw(&window, &dir.join(format!("{look}-person.bmp")))?;
+                app.global::<ui::People>().set_tab(0);
+            }
+            window.set_size(PhysicalSize::new(1920, 1290));
+            app.global::<ui::People>().set_open(false);
+            app.set_chat_index(-1);
+            app.set_chat_key("".into());
+        }
+        app.set_page(1);
+        let line = |sign: i32, who: &str, text: &str, when: &str| ui::NoticeLine { token: sign, sign, who: who.into(), text: text.into(), when: when.into(), leads: sign < 5 };
+        app.global::<ui::NoticeFeed>().set_lines(model(vec![
+            line(1, "Борис", "Вам переводят 3 GRIN", "14:39"),
+            line(5, "Борис", "Принято · 3 GRIN", "14:39"),
+            line(0, "Вера", "Теперь вы в контактах", "13:02"),
+            line(2, "Объявления", "Новые ответы на доске: 2", "12:40"),
+            line(4, "Связь", "Связь с пирами восстановлена", "12:05"),
+        ]));
+        app.global::<ui::Activity>().set_open(4);
+        settle();
+        draw(&window, &dir.join(format!("{look}-events.bmp")))?;
+        app.global::<ui::Activity>().set_open(-1);
+    }
+    // the board, drawn like the list of people
+    {
+        let m = app.global::<ui::Marketplace>();
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        crate::live::wire_board_rows(&m);
+        let listing = |id: &str, title: &str, words: &str, category: &str, price: &str, own: bool| ui::Listing {
+            id: id.repeat(64).into(), title: title.into(), description: words.into(), category: category.into(), price: price.into(),
+            place: "Осло".into(), search: title.into(), own, ..Default::default()
+        };
+        m.set_feed(model(vec![
+            listing("1", "Настольная лампа", "Почти новая, самовывоз", "sell", "12", false),
+            listing("2", "Ищу книги по Rust", "Можно на английском", "buy", "", false),
+            listing("3", "Сайт под ключ", "Пишите, обсудим", "services", "150", true),
+        ]));
+        for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
+            app.global::<Device>().set_phone(phone);
+            window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+            window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
+            m.invoke_open_service(1);
+            m.invoke_pick(1);
+            for _ in 0..8 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-board.bmp")))?;
+            m.set_modules_open(false);
+        }
+    }
+    // the detailed page of a computer, and the line that "Find" opens
+    app.global::<Device>().set_phone(false);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+    window.set_size(PhysicalSize::new(1392, 1417));
+    app.global::<ui::Settings>().set_detailed(true);
+    app.global::<ui::Marketplace>().set_exchange_enabled(true);
+    app.set_verified_good(true);
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("detailed-home.bmp"))?;
+    app.global::<ui::Commands>().set_open(true);
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("detailed-find.bmp"))?;
+    app.global::<ui::Commands>().set_open(false);
+    app.global::<ui::Settings>().set_detailed(true);
     // a payment as a text: the sum, the fee and both ways on one page
     app.set_tor_address(true);
     app.set_send_amount("1.5".into());
@@ -3237,7 +3522,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     market.set_board_phase("starting".into());
     market.set_board_route("tor".into());
     market.set_tor_waiting(true);
-    market.on_board_rows(|rows, _, _, _, _, _, _, _, _| rows);
+    market.on_board_rows(|rows, _, _, _, _, _, _, _| rows);
     app.set_page(1);
     market.set_modules_open(true);
     for (phone, look) in [(false, "board-kept"), (true, "phone-board-kept")] {

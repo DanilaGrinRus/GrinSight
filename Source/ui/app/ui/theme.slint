@@ -59,7 +59,7 @@ export global Theme {
     // Only the trim is translucent. Content remains opaque over the wallet.
     out property <brush> backdrop: root.light ? @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high)
         : root.aurora
-        ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
+        ? @linear-gradient(61deg, root.palette.low, #102f36 17%, #0f1c29 40%, #101826 64%, #1a2134 86%, #2c2d47)
         : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
     out property <brush> glass: root.light ? root.card.with-alpha(0.7)
         : root.aurora
@@ -99,7 +99,19 @@ export global Theme {
     out property <color> chosen-edge: root.light ? transparent : root.accent.with-alpha(0.35);
     out property <color> button-edge: root.light ? transparent : root.line-strong;
     out property <color> button-fill: root.light ? root.warmth : transparent;
-    out property <color> button-raised: root.light ? root.warmth : root.card;
+    // a button that is not the main one: a shade off what it lies on, without a frame
+    out property <color> button-quiet: root.light ? root.warmth : root.card.mix(root.text, 0.88);
+    // The honeycomb of the main page: a gold and a green edge, and a cell under the pointer
+    out property <color> hive-edge: root.light ? #b9a468 : root.tint == Tint.aurora ? #8d7a45 : root.tint == Tint.forest ? #57996f : #86703a;
+    out property <color> hive-second: root.light ? #4d8f80 : root.tint == Tint.aurora ? #3fa57c : root.tint == Tint.forest ? #a9d68c : #7d8187;
+    // what a cell stands on, and its shadow
+    out property <color> hive-side: root.light ? #cbb98a : root.tint == Tint.aurora ? #0a111b : root.tint == Tint.forest ? #06140d : #070708;
+    out property <color> hive-light: #ffffff;
+    out property <color> hive-dark: #000000;
+    // light along the panes of the ground
+    out property <color> hive-pane: root.light ? #a08a4c : root.tint == Tint.aurora ? #b9d3ea : root.tint == Tint.forest ? #bfe3c8 : #e2d3ae;
+    out property <color> hive-shadow: root.light ? #0b2f4026 : #00000070;
+    out property <color> hive-lit: root.light ? #ffffff : root.card.mix(root.text, 0.92);
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
     out property <color> disabled-fg: root.palette.disabled;
@@ -107,11 +119,10 @@ export global Theme {
     // The main button has a fill, words and an edge of its own.
     out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
     out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
-    out property <color> fill-edge: transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
         : root.aurora
-        ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
+        ? @linear-gradient(113deg, #143d3e, root.card 52%, #262c42)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
     public pure function corner(r: length) -> length {
         return min(r, 14px);
@@ -174,14 +185,6 @@ export global Theme {
     out property <color> swatch-edge: root.light ? #0b2f4040 : #ffffff36;
     out property <bool> has-header-shine: root.aurora;
     out property <brush> header-shine: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
-    out property <brush> press-depth: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f400d 14%, #0b2f4005 100%)
-        : @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%);
-    out property <brush> gloss-bright: root.light ? transparent
-        : @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 93%, #00000062 100%);
-    out property <brush> gloss: root.light ? transparent
-        : @linear-gradient(180deg, #ffffff36 0%, #ffffff16 5%, #ffffff08 87%, #00000042 100%);
-    out property <brush> gloss-hover: root.light ? #0b2f400d
-        : @linear-gradient(180deg, #ffffff4c 0%, #ffffff20 5%, #ffffff08 87%, #00000042 100%);
     out property <brush> switch-groove: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f4005 20%, #0b2f4000 100%)
         : @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
     out property <brush> knob: @linear-gradient(180deg, #ffffff, #d2d9e1);
@@ -481,15 +484,6 @@ export global Words {
 
 // A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
-// When the words of a wallet being restored were made: what is older is not
-// searched. Empty: everything is.
-export global WordsMade {
-    in-out property <string> month;
-    // what the month typed leads to, or why it cannot be taken; the network is said
-    pure callback says(string, bool) -> string;
-    pure callback wrong(string, bool) -> bool;
-}
-
 export global CopyIn {
     in property <bool> available: true;
     // the system's window copies the chosen file for the wallet: no path to type
@@ -553,12 +547,15 @@ export global Glyphs {
     in property <bool> ready;
     // outline, side of its square view box, side and line in physical pixels
     pure callback picture(string, float, float, float) -> image;
-    // the cell of a honeycomb a button is: width, height, depth of its two points and
-    // the line around it, in physical pixels; a line of 0 is the cell filled
-    pure callback cell(float, float, float, float) -> image;
-    // the side of a cell that stands up: what is seen of it under the face. Width, height
-    // of both together, depth of the points, how far the cell stands up
-    pure callback cell-side(float, float, float, float) -> image;
+    // a cell of the honeycomb with a point above and below: width, height and the line
+    // around it, in physical pixels; a line of 0 is the cell filled. The last one
+    // is 1 for what fades from the top down, -1 from the bottom up, 0 for neither
+    pure callback hexagon(float, float, float, float) -> image;
+    // the light around a cell of this width, larger by the second number on every
+    // side, or inside its edge when that is below 0
+    pure callback glow(float, float) -> image;
+    // a tile of fine matte grain, light and dark points
+    pure callback grain() -> image;
 }
 
 // O75: finding a contact by a part of its name, as the program compares
@@ -738,6 +735,7 @@ export global Glaux {
         : root.i2p-state == "off" ? @tr("Off") : @tr("Unavailable");
     out property <string> route-label: root.route == "i2p" ? @tr("I2P only")
         : root.route == "auto" ? @tr("I2P, then direct") : @tr("Direct only");
+    out property <string> i2p-cost: @tr("Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery.");
     out property <string> i2p-help: @tr("When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.");
     out property <bool> i2p-failed: root.i2p-state == "unavailable" || root.i2p-state == "error" || root.i2p-state == "key_error";
     out property <string> i2p-note: root.i2p-state == "key_error"

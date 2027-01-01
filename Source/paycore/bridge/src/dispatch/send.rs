@@ -147,6 +147,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         } else {
             self.core.send_cancel(&op)?;
         }
+        self.drop_reserve(&op);
         self.forget_onion_send(&op);
         Ok(json!({}))
     }
@@ -173,7 +174,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "reserve": obs.reserve,
             "conflict": obs.conflict,
             "broadcasts": { "accepted": accepted, "rejected": rejected, "unknown": unknown },
-            "delivery": self.core.delivery_status(&op).map(delivery_name),
+            "delivery": self.delivery_told(&op).0,
             "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
             "reply_needs_signature": self.reply_needs_signature(&op),
             "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),

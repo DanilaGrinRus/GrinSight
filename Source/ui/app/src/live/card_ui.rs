@@ -42,6 +42,31 @@ pub(super) fn wire_import(app: &App) {
     });
 }
 
+/// What was pasted in the window where people are added. A card opens its
+/// preview, where one press adds the person; anything else is said right there.
+pub(super) fn add_pasted(app: &App, text: &str) {
+    let meet = app.global::<crate::ui::Meet>();
+    if !meet.get_open() || meet.get_busy() || app.get_sheet_busy() { return; }
+    let Some(testnet) = with(|f| f.testnet) else { return };
+    let signed = text.contains("contact?v=2");
+    let card = contact_card::paste(text, testnet);
+    if !signed && card.is_err() {
+        use crate::recognise::What;
+        return meet.set_error(match (card, crate::recognise::what(text)) {
+            (Err(contact_card::Error::OtherNetwork), _) => tr("An address of the other network", "Адрес из другой сети"),
+            (_, What::Address) => tr("This is a wallet address, not a person. To pay it, press Send on the main screen.",
+                "Это адрес кошелька, а не человек. Чтобы заплатить на него, нажмите «Отправить» на главном экране."),
+            _ => tr("This is not a link to a person. Ask for the link from “Add a person” in their wallet.",
+                "Это не ссылка на человека. Попросите ссылку из «Добавить человека» в его кошельке."),
+        }.into());
+    }
+    meet.invoke_dismiss();
+    reset(app);
+    app.set_sheet_error(SharedString::new());
+    app.set_sheet(6);
+    if !signed::preview(app, text, testnet) { fill_editor(app, card); }
+}
+
 #[cfg(target_os = "android")]
 pub(super) fn poll_android(app: &App) {
     if app.global::<crate::ui::ChatRequests>().get_open() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 0 || app.get_sheet_busy() {

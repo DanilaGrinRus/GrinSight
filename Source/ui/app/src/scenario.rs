@@ -628,7 +628,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.set_security_note("".into());
     run.close_to_main(&app);
 
-    // Only complete details can start a comparison automatically.
+    // A new contact is compared behind the scenes; the six words open only when asked for.
     app.global::<Settings>().set_compare_new(true);
     app.set_sheet(6);
     app.invoke_contact_add("Окно".into(), NPUB2.into(), "".into());
@@ -643,9 +643,12 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.close_to_main(&app);
     app.set_sheet(6);
     app.invoke_contact_add("Сверка".into(), NPUB3.into(), mine.clone().into());
-    let compared = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 2
-        && a.get_contact_comparing() && !a.get_sheet_busy() && !a.get_contact_code().is_empty());
-    run.check("a new contact with both details automatically shows the six words",
+    let listed = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 2 && !a.get_sheet_busy() && !a.get_busy());
+    run.check("a new contact with both details is compared without a window",
+        listed && app.get_sheet() == 0 && !app.get_contact_comparing(), &format!("sheet {}", app.get_sheet()));
+    app.invoke_contact_compare(at(&app, "Сверка"));
+    let compared = run.pump(&app, QUICK, |a| a.get_contact_comparing() && !a.get_sheet_busy() && !a.get_contact_code().is_empty());
+    run.check("manual comparison of a complete contact shows the six words",
         compared && app.get_sheet() == 6 && app.get_contact_stored_key() == NPUB3
             && app.get_contact_stored_address() == mine.as_str() && app.get_sheet_error().is_empty()
             && app.get_contact_code().split(" – ").count() == 6, "");

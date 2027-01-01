@@ -174,7 +174,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
         let y = e.absolute_position().y;
         y >= 0. && y + e.size().height <= h as f32 + 1.
     };
-    for (w, h) in [(1280, 1100), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1100)] {
+    for (w, h) in [(1280, 1300), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1300)] {
         window.set_size(PhysicalSize::new(w, h));
         paint();
         let back = || button(&app, "Назад");
@@ -190,7 +190,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
             }
             Ok(())
         };
-        if h == 1100 {
+        if h == 1300 {
             assert!(inside(&title()?, h) && inside(&back()?, h));
             assert!(handle().is_none());
             continue;
@@ -275,39 +275,19 @@ fn a_new_wallet_asks_whether_to_write_the_words_down() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// The month of the words is one optional field; what it leads to is said at
-/// once, and a search by it that found nothing is not called the whole search.
+/// A wallet restored in 0.6.8 may have been searched from a date: one that found
+/// nothing that way says so, and is not called searched whole.
 #[test]
-fn a_restore_asks_for_the_month_and_says_where_the_search_began() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("login_layout_tests::a_restore_asks_for_the_month_and_says_where_the_search_began");
-    use crate::ui::WordsMade;
+fn a_search_from_a_date_that_found_nothing_offers_the_whole_one() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::a_search_from_a_date_that_found_nothing_offers_the_whole_one");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
-    crate::live::wire_words_made(&app);
     app.show()?;
-    let made = app.global::<WordsMade>();
     let element = |app: &App, id: &str| ElementHandle::find_by_element_id(app, id).next().ok_or_else(|| TestFailure::new(format_args!("no {id}")));
     let paint = || { slint::platform::update_timers_and_animations(); crate::keys_tests::draw(&window); };
     for (width, phone) in [(320u32, true), (900, false)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 2400));
-        app.set_page(3);
-        for lang in ["ru", "de", "fr", "es", "tr", "zh", "ja", "ko", "en"] {
-            crate::set_language(&app, lang);
-            made.set_month("".into());
-            paint();
-            assert!(element(&app, "RestorePage::words-made-note").is_err(), "{lang}: nothing typed, nothing said");
-            for (typed, wrong) in [("2025", false), ("03.2025", false), ("march", true), ("2018", true), ("2999", true)] {
-                made.set_month(typed.into());
-                paint();
-                assert_eq!(made.invoke_wrong(typed.into(), false), wrong, "{typed}");
-                let note = element(&app, "RestorePage::words-made-note")?;
-                assert!(!made.invoke_says(typed.into(), false).is_empty());
-                assert!(note.absolute_position().x >= 0. && note.absolute_position().x + note.size().width <= width as f32, "{lang} {width}");
-            }
-        }
-        assert!(made.invoke_says("03.2025".into(), false).contains("03.2025"));
-        assert!(made.invoke_wrong("2018".into(), false) && !made.invoke_wrong("2018".into(), true), "Testnet is older");
         // the main screen: only a search that began at a date and found nothing speaks up
         app.set_page(1);
         let money = app.global::<crate::ui::Money>();
@@ -722,6 +702,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let app = App::new()?;
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_live(true);
     app.set_page(1);
     app.set_tor_on(false);
@@ -736,7 +717,9 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let paint = || { crate::keys_tests::draw(&window); };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
-    button(&app, "My contact card")?.invoke_accessible_default_action();
+    app.global::<crate::ui::Settings>().set_detailed(true);
+    paint();
+    assert!(crate::package01_tests::turn_card(&app));
     paint();
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();
@@ -759,7 +742,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(true));
     let built_in = "When enabled, the built-in router connects to I2P without Tor. The first connection may take a while.";
-    assert!(exists(built_in));
+    assert!(exists(&format!("{built_in} {}", g.get_i2p_cost())));
     g.set_i2p_state("starting".into());
     assert_eq!(g.get_i2p_note().as_str(), built_in);
     g.set_i2p_state("unavailable".into());
@@ -889,6 +872,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_check_code("ABCD EFGH".into());
     assert!(!exists("Save GlauxMail contact"), "receipt for different text must not enable saving");
     app.set_page(4);
+    app.global::<crate::ui::Settings>().set_detailed(false);
     app.set_sheet(1);
     app.set_send_ways_open(true);
     app.set_contact_names(slint::ModelRc::from([slint::SharedString::from("Ada"), slint::SharedString::from("Mira")].as_slice()));

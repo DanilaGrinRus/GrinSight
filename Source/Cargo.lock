@@ -3975,6 +3975,8 @@ name = "fly-ui-part-bearhead"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-hivebackdrop",
+ "fly-ui-part-hivebody",
  "fly-ui-part-pathline",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
@@ -3987,7 +3989,7 @@ name = "fly-ui-part-bearpeers"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-ground",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-walletnamebutton",
@@ -4000,7 +4002,10 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearbridges",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-hiveghost",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
  "slint",
@@ -4011,8 +4016,8 @@ name = "fly-ui-part-boardfeed"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-ground",
  "fly-ui-part-pathline",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4023,7 +4028,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-boardfeed",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-ground",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "slint",
@@ -4034,13 +4039,52 @@ name = "fly-ui-part-boardthread"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "slint",
 ]
 
 [[package]]
-name = "fly-ui-part-chatbox"
+name = "fly-ui-part-bookhead-root-1-2"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-ordernotes",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-booklist"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-chatbox",
+ "fly-ui-part-decisionlist",
+ "fly-ui-part-face",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-bookrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-ordernotes",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-branch"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-cellword"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
@@ -4049,7 +4093,183 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-centerbear"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centercells"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerchain"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerdelivery"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerforks"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-forkpicture",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centergeography"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centergrin"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerjournallinks"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centeroverview"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-branch",
+ "fly-ui-part-centerbear",
+ "fly-ui-part-centercells",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerquality"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-cellword",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerreport"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerroutes"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centertab"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centertitle"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-chatbox"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-decisionlist",
+ "fly-ui-part-lettermark",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-check"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-commandrow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
@@ -4080,13 +4300,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-contactcheckaction"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-contactcheckv2"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-bearrelays",
  "fly-ui-part-chatbox",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-contactcheckaction",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
  "fly-ui-part-sheetheader",
  "fly-ui-part-walletnamebutton",
  "slint",
@@ -4110,7 +4340,6 @@ dependencies = [
  "fly-ui-part-chatbox",
  "fly-ui-part-contactcardface",
  "fly-ui-part-fundingsteps",
- "fly-ui-part-releasemenu",
  "fly-ui-part-requisitescard",
  "fly-ui-part-sheetheader",
  "slint",
@@ -4134,7 +4363,6 @@ dependencies = [
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4147,15 +4375,73 @@ dependencies = [
  "fly-ui-part-bearhead",
  "fly-ui-part-bearpeers",
  "fly-ui-part-bearrelays",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-cellword",
+ "fly-ui-part-centerchain",
+ "fly-ui-part-centerdelivery",
+ "fly-ui-part-centerforks",
+ "fly-ui-part-centergeography",
+ "fly-ui-part-centergrin",
+ "fly-ui-part-centerjournallinks",
+ "fly-ui-part-centeroverview",
+ "fly-ui-part-centerquality",
+ "fly-ui-part-centerreport",
+ "fly-ui-part-centerroutes",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertab",
+ "fly-ui-part-centertitle",
  "fly-ui-part-chatbox",
+ "fly-ui-part-commandrow",
+ "fly-ui-part-decisionlist",
+ "fly-ui-part-fact",
+ "fly-ui-part-ground",
  "fly-ui-part-gszkrpanel",
+ "fly-ui-part-hivebackdrop",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-hiveghost",
  "fly-ui-part-linkcard",
- "fly-ui-part-mailentry",
  "fly-ui-part-peoplepage",
- "fly-ui-part-releasemenu",
  "fly-ui-part-requisitescard",
  "fly-ui-part-sheetheader",
  "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-decisionanswers"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-decisionlist"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-decisionrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-decisionrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-decisionanswers",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-eventline"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4164,8 +4450,9 @@ name = "fly-ui-part-exchangeexplanationsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-bookrow",
+ "fly-ui-part-eventline",
  "fly-ui-part-fundingsteps",
- "fly-ui-part-mailentry",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4175,10 +4462,36 @@ name = "fly-ui-part-exchangesheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-bookhead-root-1-2",
+ "fly-ui-part-bookrow",
  "fly-ui-part-fundingsteps",
  "fly-ui-part-ordernotes",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-face"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fact"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-forkpicture"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4202,15 +4515,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-ground"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-gszkrpanel"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearrelays",
  "fly-ui-part-chatbox",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivebackdrop"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivepane",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivebody"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivecell"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-sheetheader",
+ "fly-ui-part-walletnamebutton",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hiveghost"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivepane"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4219,9 +4584,19 @@ name = "fly-ui-part-keysheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
  "fly-ui-part-linkcard",
- "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-lettermark"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4231,7 +4606,6 @@ name = "fly-ui-part-linkcard"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "fly-ui-part-walletnamebutton",
  "slint",
@@ -4242,21 +4616,15 @@ name = "fly-ui-part-login"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
  "fly-ui-part-onboardingwindow",
  "fly-ui-part-pathline",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
  "fly-ui-part-walletnamebutton",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-mailentry"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4266,6 +4634,9 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearrelays",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-pathline",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
@@ -4289,7 +4660,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-check",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-ground",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
@@ -4331,8 +4702,13 @@ name = "fly-ui-part-peoplepage"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-booklist",
+ "fly-ui-part-bookrow",
  "fly-ui-part-chatbox",
- "fly-ui-part-mailentry",
+ "fly-ui-part-hivebackdrop",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-ordernotes",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4345,15 +4721,6 @@ dependencies = [
  "fly-ui-part-addressline",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-releasemenu"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4376,7 +4743,6 @@ dependencies = [
  "fly-ui-part-boardfeed",
  "fly-ui-part-linkcard",
  "fly-ui-part-pathline",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4386,7 +4752,7 @@ name = "fly-ui-part-routeconfirmation"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-mailentry",
+ "fly-ui-part-bookrow",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4407,9 +4773,10 @@ name = "fly-ui-part-sendcontactpicker"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
  "fly-ui-part-keysheet",
  "fly-ui-part-pathline",
- "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
@@ -4458,8 +4825,6 @@ name = "fly-ui-part-torsheet"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-fundingsteps",
- "fly-ui-part-releasemenu",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "slint",
@@ -4508,6 +4873,8 @@ name = "fly-ui-window-addressbookwindow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-booklist",
+ "fly-ui-part-ordernotes",
  "fly-ui-part-sheetheader",
  "fly-ui-part-torsheet",
  "fly-ui-part-walletnamebutton",
@@ -4536,6 +4903,8 @@ dependencies = [
  "fly-ui-part-exchangesheet",
  "fly-ui-part-fundingsteps",
  "fly-ui-part-glauxsheet",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
  "fly-ui-part-keysheet",
  "fly-ui-part-linkcard",
  "fly-ui-part-login",
@@ -4545,7 +4914,6 @@ dependencies = [
  "fly-ui-part-outputscansheet",
  "fly-ui-part-pathline",
  "fly-ui-part-profiletransfersheet",
- "fly-ui-part-releasemenu",
  "fly-ui-part-rendererchoice",
  "fly-ui-part-routeconfirmation",
  "fly-ui-part-securitysheet",
@@ -4568,7 +4936,8 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-chatbox",
  "fly-ui-part-contactcheckv2",
- "fly-ui-part-releasemenu",
+ "fly-ui-part-ground",
+ "fly-ui-part-hivebackdrop",
  "fly-ui-part-routeconfirmation",
  "fly-ui-part-sheetheader",
  "fly-ui-part-torsheet",
@@ -4585,7 +4954,6 @@ dependencies = [
  "fly-ui-part-contactpreviewv2",
  "fly-ui-part-keysheet",
  "fly-ui-part-meetsheet",
- "fly-ui-part-releasemenu",
  "fly-ui-part-routeconfirmation",
  "fly-ui-part-securitysheet",
  "fly-ui-part-sheetheader",

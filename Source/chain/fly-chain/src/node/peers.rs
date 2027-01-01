@@ -405,6 +405,7 @@ impl Node {
             }
         }
         if matches!(offered.outcome, Outcome::Switched { .. }) {
+            self.note_switch(&offered.outcome);
             self.switched_from = Some((from, previous_work));
             if self.chain.switch_pending() && self.switch_retry.is_none() {
                 self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
@@ -528,7 +529,8 @@ impl Node {
             cursors.before_switch(dir, chain, follow, shared, height)
         });
         match switched {
-            Ok(Outcome::Switched { .. }) => {
+            Ok(outcome @ Outcome::Switched { .. }) => {
+                self.note_switch(&outcome);
                 self.switch_retry = self.chain.switch_pending()
                     .then_some((from, later(now, RETRY_FIRST), RETRY_FIRST));
                 self.file_trouble = false;

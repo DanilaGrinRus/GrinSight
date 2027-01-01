@@ -155,7 +155,7 @@ export component BearPeers inherits VerticalLayout {
             size: S; wrap-label: true; text: PeerTools.summary; kind: root.editing ? tonal : outline;
             clicked => { root.editing = !root.editing; }
         }
-        if root.wide: Rectangle { horizontal-stretch: 1; }
+        Rectangle { horizontal-stretch: 1; }
     }
     if root.show-editor: VerticalLayout {
         spacing: 6px;
@@ -179,11 +179,12 @@ export component BearPeers inherits VerticalLayout {
     }
     if !root.wide || root.configuring || root.column >= 4: HorizontalLayout {
         spacing: 6px;
-        Btn { size: S; horizontal-stretch: 1; wrap-label: true;
+        Btn { size: S; wrap-label: true;
             text: @tr("Sort") + " · " + root.labels[root.column];
             clicked => { root.sort-by(mod(root.column + 1, 6)); }
         }
         Btn { size: S; min-width: Device.phone ? 44px : 36px; text: (root.sort-key >= 6) == (root.column == 0) ? "↓" : "↑"; clicked => { root.sort-by(root.column); } }
+        Rectangle { horizontal-stretch: 1; }
     }
     if root.status != "": Muted { text: root.status; }
     if root.rows.length == 0 && root.status == "": Muted { text: root.busy && PeerTools.route == "" ? @tr("Checking peers…") : @tr("No connected peers."); }

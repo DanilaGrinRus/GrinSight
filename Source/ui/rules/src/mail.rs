@@ -139,6 +139,8 @@ pub struct Status {
     pub i2p_state: String,
     pub enabled: bool,
     pub configured_enabled: bool,
+    /// The owner, or the wallet at its first start, has already switched it on or off.
+    pub chosen: bool,
     pub auto: bool,
     pub reach: String,
     pub carrier_nat: bool,
@@ -185,6 +187,7 @@ impl Status {
             route, i2p: i2p.to_owned(), i2p_state: i2p_state.to_owned(),
             enabled,
             configured_enabled: reply.get("configured_enabled").and_then(Value::as_bool).unwrap_or(enabled),
+            chosen: reply.get("chosen").and_then(Value::as_bool).unwrap_or(true),
             auto: reply.get("auto").and_then(Value::as_bool) == Some(true),
             reach: reply.get("reach").and_then(Value::as_str)
                 .filter(|way| matches!(*way, "off" | "searching" | "public" | "router" | "ipv6" | "local" | "none"))
@@ -224,6 +227,15 @@ pub fn configure_route(route: &str, enabled: bool, listen: &str, advertise: &str
         configure_params(enabled, listen, advertise)?
     };
     params.as_object_mut()?.insert("route".into(), selected.name().into());
+    Some(params)
+}
+
+/// GlauxMail over I2P is on for everybody who has not chosen otherwise. The
+/// helper looks once more: a choice made meanwhile is never undone.
+pub fn first_start(status: &Status) -> Option<Value> {
+    if status.chosen || status.configured_enabled || status.enabled { return None; }
+    let mut params = configure_route("i2p", true, "", "")?;
+    params.as_object_mut()?.insert("first".into(), true.into());
     Some(params)
 }
 

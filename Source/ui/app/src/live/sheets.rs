@@ -169,6 +169,8 @@ pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
 /// O65: what is said of the address a payment names, against the address
 /// saved for the contact it came from: another address is said aloud -
 /// and louder when the saved one was compared by the check code.
+pub(super) fn another_address(saved: Option<&str>, declared: &str) -> bool { saved.is_some_and(|saved| saved != declared) }
+
 pub(super) fn address_note(saved: Option<&str>, checked: bool, declared: &str) -> &'static str {
     match saved {
         Some(saved) if saved != declared && checked => tr("Careful: the payment names another address than the one you checked with this contact", "Осторожно: в платеже другой адрес, не тот, что вы сверяли с этим контактом"),
@@ -249,19 +251,53 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                 flow.tor_slate_id = Some(slate_id);
             }
             let sender = text(&read, "sender_address").as_deref().and_then(hex32);
-            with(|f| {
+            let warned = with(|f| {
+                let saved = flow.id.as_deref().and_then(|id| f.incoming.iter().find(|i| i.id == id)).and_then(|i| f.contacts.iter().find(|c| c.key == i.from)).and_then(|c| c.address.clone());
+                let warned = view_address(sender, f.testnet).is_some_and(|declared| another_address(saved.as_deref(), &declared));
                 let (from, note, groups) = incoming_sender(f, flow.id.as_deref(), sender);
                 app.set_in_amount(amount(value).into());
                 app.set_in_from(from.into());
                 app.set_in_from_note(note.into());
                 app.set_in_from_groups(model(groups));
                 f.receive = Some(flow);
+                warned
             });
             app.set_sheet_busy(false);
             app.set_sheet_error(SharedString::new());
             app.set_sheet(5);
+            // the amount and the sender stood beside the button that was pressed;
+            // another address than the saved one did not, and it is read first
+            let at_once = with(|f| f.accept_at_once.take().is_some_and(|id| f.receive.as_ref().and_then(|r| r.id.as_ref()) == Some(&id)));
+            if at_once && !warned { app.invoke_incoming_accept(); }
         },
     );
+}
+
+/// The amount of a payment that waits, once it has been read from its text.
+pub(super) fn waiting_amount(id: &str) -> Option<u64> { with(|f| f.incoming_amounts.get(id).copied().flatten()) }
+
+/// Reads the amounts of what came since the last look, one time each.
+pub(super) fn read_amounts(app: &App) {
+    let Some(client) = client() else { return };
+    let new: Vec<(String, String)> = with(|f| {
+        let known: Vec<String> = f.incoming.iter().map(|i| i.id.clone()).collect();
+        f.incoming_amounts.retain(|id, _| known.contains(id));
+        let new: Vec<_> = f.incoming.iter().filter(|i| !f.incoming_amounts.contains_key(&i.id)).map(|i| (i.id.clone(), i.slate.clone())).collect();
+        for (id, _) in &new { f.incoming_amounts.insert(id.clone(), None); }
+        new
+    });
+    if new.is_empty() { return; }
+    spawn(app, move || new.into_iter().map(|(id, slate)| {
+        let read = client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok();
+        let value = read.filter(|r| r.get("stage").and_then(Value::as_str) == Some("S1"))
+            .and_then(|r| r.get("amount")?.as_str()?.parse::<u64>().ok());
+        (id, value)
+    }).collect::<Vec<_>>(), |app, read| {
+        with(|f| for (id, value) in read {
+            if let Some(slot) = f.incoming_amounts.get_mut(&id) { *slot = value; }
+        });
+        refresh(app);
+    });
 }
 
 enum InvoiceRead {

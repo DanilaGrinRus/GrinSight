@@ -155,6 +155,8 @@ pub enum Event {
         /// The block the wallet says it knew its outputs up to, if it
         /// named one.
         since: Option<fly_paycore_chain_port::Tip>,
+        /// It takes 64 bytes in place of a range proof (ADR-094).
+        quick: bool,
         /// Where the answer goes.
         reply: SyncSender<Result<fly_paycore_chain_port::OldOutputs, fly_paycore_chain_port::Unknown>>,
     },

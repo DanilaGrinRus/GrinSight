@@ -28,6 +28,9 @@ slint::slint! {
 pub(crate) struct Plain(pub Rc<MinimalSoftwareWindow>);
 
 impl Platform for Plain {
+    fn duration_since_start(&self) -> std::time::Duration {
+        BEGAN.with(std::time::Instant::elapsed) + SKIPPED.with(std::cell::Cell::get)
+    }
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.0.clone())
     }
@@ -39,6 +42,12 @@ pub(crate) fn window() -> Result<Rc<MinimalSoftwareWindow>, slint::platform::Set
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Plain(window.clone())))?;
     Ok(window)
+}
+
+/// Lets time pass for a window made by [`window`], without waiting for it.
+pub(crate) fn skip(time: std::time::Duration) {
+    SKIPPED.with(|skipped| skipped.set(skipped.get() + time));
+    slint::platform::update_timers_and_animations();
 }
 
 /// Draws the whole window at its present size. Timers and `changed` handlers
@@ -193,6 +202,7 @@ fn what_was_copied_opens_by_one_press_and_the_made_text_is_copied() -> Result<()
     slint::platform::set_platform(Box::new(WithClipboard { window: window.clone(), held: held.clone() }))?;
     let app = App::new()?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     crate::live::wire_commands(&app);
     app.set_page(1);
     app.show()?;
@@ -203,7 +213,7 @@ fn what_was_copied_opens_by_one_press_and_the_made_text_is_copied() -> Result<()
         let settle = || { slint::platform::update_timers_and_animations(); draw(&window); };
         settle();
         let paste = || -> Result<(), Box<dyn std::error::Error>> {
-            let button = ElementHandle::find_by_element_id(&app, "CommandLine::flow-paste").next().ok_or("no Paste")?;
+            let button = ElementHandle::find_by_element_id(&app, if width < 760 { "CommandRow::command-paste" } else { "CommandLine::line-paste" }).next().ok_or("no Paste")?;
             assert!(button.absolute_position().x + button.size().width <= width as f32, "{width}");
             button.invoke_accessible_default_action();
             Ok(())

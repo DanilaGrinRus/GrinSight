@@ -262,6 +262,7 @@ pub(super) fn show(
 ) -> Vec<Wait> {
     let Rows { mut order, mut details, waits } = rows(app, f, view, now, history_catching_up);
     f.history_tip = view.history_tip;
+    if view.history_loaded { crate::center::payments(app, &details, view.history_tip); }
     let all = order.len();
     order.retain(|row| !hidden(row.time, through));
     app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));

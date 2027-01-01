@@ -91,8 +91,6 @@ pub(crate) mod idle_lock;
 mod transfer_file;
 #[cfg(target_os = "android")]
 pub(crate) use transfer_file::sweep_copies;
-#[cfg(test)]
-pub(crate) use wallet_open::wire_words_made;
 mod network;
 mod wallet_open;
 mod host;
@@ -100,9 +98,13 @@ mod command_bar;
 mod new_wallet;
 mod groups;
 mod chat_requests;
+mod find_people;
 mod meet;
 mod words_first;
 mod notices;
+mod status;
+#[cfg(test)]
+pub(crate) use marketplace::wire_board_rows;
 pub(crate) use self::messages::*;
 use self::view::*;
 pub(crate) use self::chain_status::*;
@@ -260,6 +262,8 @@ enum Wait {
     Unsent(String),
     /// Somebody's signed card, or the answer to the owner's own.
     Card { id: String, reply: bool, name: String },
+    /// Somebody found the owner by name and pressed "Add".
+    Ask(find_people::Ask),
     /// Several people came by a link made for one.
     Doubt { id: String, names: String },
     /// Blocks since the active starting point.
@@ -379,17 +383,15 @@ fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>
 /// for an incoming payment; found by the search, by which block it was in the
 /// chain.
 fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    let kind = if row.coinbase { tr("a block reward", "награда за блок") } else if row.from.is_some() { tr("accepted by itself", "принят автоматически") } else { tr("no payment record", "без записи о платеже") };
     let (state, tone) = FoundState::in_history(row, tip, k_conf, catching_up);
     let words = match state {
         FoundState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
-        FoundState::CatchingUp => fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]),
-        // Show the block height after the required confirmations.
-        FoundState::Settled(height) if row.coinbase => fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(height)]),
-        FoundState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
-        FoundState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need), kind]),
-        FoundState::InBlock => fill(tr("in a block · {}", "в блоке · {}"), &[kind]),
+        FoundState::CatchingUp => tr("Confirming · the wallet is catching up with the chain", "Подтверждается · кошелёк догоняет цепь").into(),
+        FoundState::Settled(_) => status::received().into(),
+        FoundState::Gaining(have, need) => status::confirming(have, need),
+        FoundState::InBlock => status::settling().into(),
     };
+    let words = if row.coinbase && !row.by_search { format!("{words} · {}", tr("a block reward", "награда за блок")) } else { words };
     (words, shade(tone))
 }
 
@@ -440,14 +442,13 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
         IncomingState::KeyReused => tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(),
         IncomingState::Abandoned => tr("abandoned", "брошен").into(),
         IncomingState::SessionEnded => tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(),
-        IncomingState::CatchingUp => tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(),
+        IncomingState::CatchingUp => tr("Confirming · the wallet is catching up with the chain", "Подтверждается · кошелёк догоняет цепь").into(),
         IncomingState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
-        IncomingState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
-        IncomingState::Received => tr("received", "получено").into(),
-        IncomingState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need)]),
-        IncomingState::Preliminary => tr("preliminary", "предварительно").into(),
+        IncomingState::Settled(_) | IncomingState::Received => status::received().into(),
+        IncomingState::Gaining(have, need) => status::confirming(have, need),
+        IncomingState::Preliminary => status::under_way().into(),
         IncomingState::Rechecking => tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(),
-        IncomingState::NotInBlock => tr("not in a block yet", "ещё не в блоке").into(),
+        IncomingState::NotInBlock => status::awaits_sender().into(),
     };
     (words, shade(tone))
 }
@@ -565,6 +566,10 @@ struct Flow {
     /// The payment whose cancelling or declining was asked for once.
     wait_asked: Option<(String, Instant)>,
     incoming: Vec<Incoming>,
+    /// What each waiting payment brings, read from its text once: `None` while it is read or cannot be.
+    incoming_amounts: HashMap<String, Option<u64>>,
+    /// The payment accepted from the line at the top: its window needs no second press.
+    accept_at_once: Option<String>,
     my_address: String,
     send: Option<SendFlow>,
     send_attempt: Option<SendAttempt>,
@@ -587,6 +592,8 @@ struct Flow {
     card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
     /// Signed cards and replies that wait for the owner: id, a reply, the name on the card.
     introductions: Vec<(String, bool, String)>,
+    /// People who found the owner by name on the board and wait for a word.
+    board_asks: Vec<find_people::Ask>,
     /// Which of the asked links the window waits for.
     meet: u32,
     /// Links made for one that several people came by.
@@ -623,6 +630,9 @@ struct Flow {
     /// The payment that went over Tor from the text window that is still
     /// open: its outcome is shown there, not only in the lists.
     tor_wait: Option<String>,
+    /// A payment is on its way through Tor, or one that came waits for the
+    /// owner's word. A new way to Tor would cut both off.
+    tor_under_way: bool,
     // Only the affected payment may show a refusal or disable its retry button.
     tor_retries: std::collections::BTreeMap<String, sheets::TorRetry>,
     /// K200: the incoming payments whose sender's text the wallet keeps.
@@ -901,6 +911,7 @@ fn end_session(app: Option<&App>) {
     if let Some(app) = app {
         card_ui::clear_v2(app);
         marketplace::clear(app);
+        find_people::clear(app);
         // The answers of this session are dropped, and with them the end of what it ran.
         app.set_collect_busy(false);
         app.set_return_busy(false);
@@ -914,6 +925,7 @@ fn end_session(app: Option<&App>) {
         let connection = app.global::<crate::ui::ConnectionCheck>();
         connection.set_masked(false);
         connection.set_center_open(false);
+        crate::center::forget(app);
         connection.set_tor_menu(false);
         connection.set_back_to_center(false);
         app.global::<crate::ui::Onboarding>().set_ways_open(false);
@@ -1102,21 +1114,20 @@ fn send_words(state: SendState) -> &'static str {
         SendState::BeforeRestore => tr("from before the restore — cannot be confirmed, the money is reserved", "до восстановления — подтвердить нельзя, деньги в резерве"),
         SendState::Released => tr("reserve released manually; the payment may still go through", "резерв снят вручную, платёж всё ещё мог уйти"),
         SendState::WithIssuer => tr("you confirmed — whoever issued the invoice sends it to the network", "вы подтвердили — в сеть платёж отправляет тот, кто выставил счёт"),
-        SendState::Prepared => tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
-        SendState::Cancelled => tr("cancelled", "отменён"),
+        SendState::Prepared => status::awaits_reply(),
+        SendState::Cancelled => status::cancelled(),
         SendState::OutcomeUnknown => tr("It is not known whether this payment went out. Check it before trying again.", "Неизвестно, ушёл ли платёж. Проверьте его, прежде чем платить снова."),
         SendState::AwaitsChain => tr("The wallet is checking the chain and will then finish. Funds are reserved.", "Кошелёк проверяет цепь, затем закончит платёж. Средства в резерве."),
-        SendState::Signed => tr("going to the network", "уходит в сеть"),
+        SendState::Signed | SendState::InNetwork => status::under_way(),
         SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
-            tr("in a block", "в блоке"),
+            status::settling(),
         SendState::Contested => tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно."),
         SendState::Stopped => tr("not sent by itself — decide what to do with it", "сам не отправится — решите, что с ним делать"),
         SendState::Failed => tr("failed", "не прошёл"),
         SendState::Interrupted => interrupted_signing(),
         SendState::SessionEnded => tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."),
-        SendState::AwaitsOwner => tr("waiting for you to confirm", "ждёт вашего подтверждения"),
-        SendState::AwaitsWallet => tr("The wallet will confirm it itself", "Кошелёк подтвердит сам"),
-        SendState::InNetwork => tr("On its way · in the network", "В пути · в сети"),
+        SendState::AwaitsOwner => status::yours(),
+        SendState::AwaitsWallet => status::sending(),
         SendState::Uncovered => tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна."),
         SendState::ReadingHistory => tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…"),
         SendState::Unrecognised => tr("state unknown", "состояние неизвестно"),
@@ -1145,8 +1156,14 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>, k_conf: u64) -> (String, i3
         SendState::ProvedAtLeast(have) => fill(tr("Kernel proved in history · at least {} confirmations", "Ядро доказано по истории · не менее {} подтверждений"), &[&crate::sync::spaced(have)]),
         SendState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
         SendState::Proved(have) => fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        SendState::Settled(height) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
-        SendState::Gaining(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        SendState::Settled(_) => status::sent().into(),
+        SendState::Gaining(have) => status::confirming(have, k_conf),
+        // the wallet's own mail says whether the request has left and whether it still waits
+        SendState::Prepared => match row.delivery.as_deref() {
+            Some("expired") => status::no_reply(),
+            Some("queued" | "waiting_relay" | "queue_busy" | "queue_full") => status::sending(),
+            _ => status::awaits_reply(),
+        }.into(),
         other => send_words(other).to_string(),
     };
     (sub, shade(tone))
@@ -1843,6 +1860,7 @@ fn install_rest(app: &App) {
         let final_step = match (&wait, yes) {
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => Some(op.clone()),
             (Wait::Incoming(inc), false) => Some(inc.id.clone()),
+            (Wait::Ask(ask), false) => Some(ask.thread.clone()),
             _ => None,
         };
         // a press of long ago is no first press
@@ -1855,6 +1873,7 @@ fn install_rest(app: &App) {
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
             (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
+            (Wait::Ask(ask), yes) => find_people::answer(&app, ask, yes),
             (Wait::Doubt { id, .. }, _) => meet::ask(&app, &id),
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
@@ -1880,6 +1899,10 @@ fn install_rest(app: &App) {
                 with(|f| f.release = Some(op));
                 app.set_sheet_busy(false);
                 app.set_sheet(11);
+            }
+            (Wait::Incoming(inc), true) if waiting_amount(&inc.id).is_some() && !app.global::<crate::ui::WordsFirst>().get_due() => {
+                with(|f| f.accept_at_once = Some(inc.id.clone()));
+                open_incoming(&app, ReceiveFlow { slate: inc.slate, id: Some(inc.id), tor_slate_id: None });
             }
             (Wait::Incoming(inc), true) => open_incoming(&app, ReceiveFlow { slate: inc.slate, id: Some(inc.id), tor_slate_id: None }),
             (Wait::Incoming(inc), false) => {

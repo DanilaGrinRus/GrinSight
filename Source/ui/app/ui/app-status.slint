@@ -1,4 +1,6 @@
 import { NoticeBell } from "notice-popups.slint";
+import { Decisions } from "decisions.slint";
+import { ChatRequests } from "request-state.slint";
 // The chain gauge, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
@@ -9,6 +11,7 @@ import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 import { FlowSigns } from "flow.slint";
+import { HiveCell, HiveGhost } from "hive.slint";
 import { Marketplace } from "marketplace.slint";
 import { WalletNameButton } from "wallet-name.slint";
 
@@ -122,6 +125,7 @@ export component PhoneStatus inherits Rectangle {
     background: mark-touch.pressed ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;
+    accessible-description: @tr("Network center");
     accessible-action-default => { root.clicked(); }
     mark-touch := TouchArea { clicked => { root.clicked(); } }
     mark-row := HorizontalLayout {
@@ -288,7 +292,7 @@ export component PhoneBalance inherits VerticalLayout {
         spacing: 8px;
         if root.details-shown: PrivacyButton { clicked => { root.privacy(); } }
         Rectangle { horizontal-stretch: 1; }
-        my-details := Btn {
+        if Settings.detailed: my-details := Btn {
             kind: root.details-shown ? tonal : text;
             size: S;
             min-height: 44px;
@@ -342,11 +346,11 @@ export component PhoneNav inherits Rectangle {
         padding-right: 8px;
         padding-top: 6px;
         padding-bottom: 22px;
-        PhoneNavItem { sign: FlowSigns.wallet; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
-        PhoneNavItem { sign: FlowSigns.people; label: @tr("People"); on: root.tab == 2; count: root.unread-contacts; clicked => { root.pick(2); } }
-        if Marketplace.board-enabled: PhoneNavItem { sign: FlowSigns.board; label: @tr("Board"); count: Marketplace.unseen; clicked => { root.pick(4); } }
-        if Marketplace.exchange-enabled: PhoneNavItem { sign: FlowSigns.exchange; label: @tr("Markets"); clicked => { root.pick(5); } }
-        PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
+        PhoneNavItem { sign: FlowSigns.wallet; label: @tr("Wallet"); on: root.tab == 0; count: Decisions.money; clicked => { root.pick(0); } }
+        PhoneNavItem { sign: FlowSigns.people; label: @tr("People"); on: root.tab == 2; count: root.unread-contacts + Decisions.people + ChatRequests.incoming.length; clicked => { root.pick(2); } }
+        if Settings.detailed && Marketplace.board-enabled: PhoneNavItem { sign: FlowSigns.board; label: @tr("Board"); count: Marketplace.unseen; clicked => { root.pick(4); } }
+        if Settings.detailed && Marketplace.exchange-enabled: PhoneNavItem { sign: FlowSigns.exchange; label: @tr("Markets"); clicked => { root.pick(5); } }
+        nav-more := PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
     }
 }
 
@@ -393,6 +397,7 @@ export component PhoneMore inherits VerticalLayout {
     callback connection();
     callback settings();
     callback problems();
+    callback privacy();
     spacing: 12px;
     HorizontalLayout {
         Heading { text: @tr("More"); font-size: 22px; horizontal-stretch: 1; vertical-alignment: center; }
@@ -406,25 +411,37 @@ export component PhoneMore inherits VerticalLayout {
             }
         }
     }
-    // the exchange is offered before it is switched on: pressing it asks for the consent the module needs
-    if Marketplace.exchange-available || Marketplace.exchange-enabled: Card {
+    // the places are cells, as in the same window on the computer; what is rare stays a line
+    more-hive := Rectangle {
+        private property <bool> board: !Settings.detailed && (Marketplace.board-available || Marketplace.board-enabled);
+        private property <bool> exchange: Marketplace.exchange-available || Marketplace.exchange-enabled;
+        private property <bool> upper: self.board || self.exchange;
+        // the light around a cell needs its place at the sides of the page
+        private property <length> across: max(0px, min(112px, (self.width - 36px) / 3));
+        private property <length> step: self.across + 7px;
+        private property <length> first: (self.width - self.across - 2 * self.step) / 2;
+        private property <length> drop: self.upper ? self.across * 0.866 + 7px : 0px;
+        height: self.across * 1.1547 + self.drop + 10px;
+        if self.board: more-board := HiveCell { x: parent.first + parent.step * 0.5; y: 4px; across: parent.across; second: true; text: @tr("Board"); sign: FlowSigns.board; count: Marketplace.unseen; clicked => { Marketplace.open-service(1); } }
+        // the exchange is offered before it is switched on: pressing it asks for the consent the module needs
+        if self.exchange: more-exchange := HiveCell { x: parent.first + parent.step * (parent.board ? 1.5 : 0.5); y: 4px; across: parent.across; second: true; text: @tr("Markets"); says: @tr("Exchange"); sign: FlowSigns.exchange; clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.open-service(2); } } }
+        if self.board != self.exchange: HiveGhost { x: parent.first + parent.step * 1.5; y: 4px; across: parent.across; }
+        more-settings := HiveCell { x: parent.first; y: 4px + parent.drop; across: parent.across; text: @tr("Settings"); sign: Icons.settings; clicked => { root.settings(); } }
+        more-privacy := HiveCell { x: parent.first + parent.step; y: 4px + parent.drop; across: parent.across; text: @tr("Hide"); says: @tr("Hide personal data"); sign: Icons.eye-off; clicked => { root.privacy(); } }
+        help-row := HiveCell { x: parent.first + parent.step * 2; y: 4px + parent.drop; across: parent.across; text: @tr("Help"); sign: Icons.help-sign; clicked => { WalletGuideData.open = true; } }
+    }
+    if Settings.detailed || root.active-problems > 0: Card {
         VerticalLayout {
-            PhoneRow { sign: "M 4 8 L 18 8 M 14 4 L 18 8 L 14 12 M 20 16 L 6 16 M 10 12 L 6 16 L 10 20"; title: @tr("Exchange"); note: Marketplace.exchange-enabled ? "GRIN / BTC · GRIN / USDT" : @tr("Off"); last: true; clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.open-service(2); } } }
+            if Settings.detailed: PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
+            if Settings.detailed: PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
+            if Settings.detailed || root.active-problems > 0: problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
+            if Settings.detailed: PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.open(13); } }
+            if Settings.detailed: PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: true; clicked => { root.open(22); } }
         }
     }
-    Card {
+    if !Settings.detailed: Card {
         VerticalLayout {
-            PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
-            PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
-            problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
-            PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.open(13); } }
-            PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: true; clicked => { root.open(22); } }
-        }
-    }
-    Card {
-        VerticalLayout {
-            PhoneRow { sign: Icons.settings; title: @tr("Settings"); note: @tr("Appearance, security, payments, recovery, updates"); clicked => { root.settings(); } }
-            help-row := PhoneRow { sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 17 L 12 17.2"; title: @tr("Help"); last: true; clicked => { WalletGuideData.open = true; } }
+            phone-more-all := PhoneRow { sign: Icons.sliders; title: @tr("Show everything"); note: @tr("Connection, filters, coins and the other details"); last: true; clicked => { Settings.detailed = true; Settings.save(); } }
         }
     }
 }

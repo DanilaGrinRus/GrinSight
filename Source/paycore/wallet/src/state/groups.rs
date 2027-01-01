@@ -35,6 +35,9 @@ pub(crate) struct GroupText {
     k: String,
 }
 
+/// Whether these are words said in a group.
+pub(crate) fn is_group(text: &str) -> bool { text.starts_with(PREFIX) }
+
 impl GroupText {
     pub(crate) fn read(text: &str, sender: &[u8]) -> Option<Self> {
         let mut w: Self = serde_json::from_str(text.strip_prefix(PREFIX)?).ok()?;

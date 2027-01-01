@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction: room for the largest block.
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 19;
+pub const VERSION: u8 = 20;
 
 // requests
 pub(crate) const STATUS: u8 = 0x01;
@@ -17,6 +17,7 @@ pub(crate) const OLD_SINCE: u8 = 0x06;
 pub(crate) const POINT: u8 = 0x07;
 pub(crate) const CHECKPOINT: u8 = 0x0A;
 pub(crate) const KERNEL: u8 = 0x0B;
+pub(crate) const OLD_QUICK: u8 = 0x0C;
 // answers
 pub(crate) const STATUS_IS: u8 = 0x81;
 pub(crate) const NOTHING: u8 = 0x82;
@@ -331,9 +332,28 @@ pub fn decode_old_since(payload: &[u8]) -> Option<(u64, Tip)> {
 /// if it is beyond the limits of the port or makes no sense as that
 /// answer.
 pub fn encode_old(old: &OldOutputs, asked: u64, since: bool) -> Option<Vec<u8>> {
-    if !(if since { old.answers_since(asked) } else { old.answers(asked) }) {
-        return None;
+    write_old(old, asked, if since { OldAsk::Since } else { OldAsk::Whole })
+}
+
+/// The same for a request that takes a quick piece.
+pub fn encode_old_quick(old: &OldOutputs, asked: u64) -> Option<Vec<u8>> { write_old(old, asked, OldAsk::Quick) }
+
+/// What a request for a piece allows in its answer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OldAsk { Whole, Since, Quick }
+
+impl OldAsk {
+    fn takes(self, old: &OldOutputs, asked: u64) -> bool {
+        match self {
+            OldAsk::Whole => old.answers(asked),
+            OldAsk::Since => old.answers_since(asked),
+            OldAsk::Quick => old.answers_quick(asked),
+        }
     }
+}
+
+fn write_old(old: &OldOutputs, asked: u64, how: OldAsk) -> Option<Vec<u8>> {
+    if !how.takes(old, asked) { return None; }
     let mut out = Vec::new();
     // the number of the piece goes along: the same bytes are not the
     // answer to any other question
@@ -361,6 +381,13 @@ pub fn encode_old(old: &OldOutputs, asked: u64, since: bool) -> Option<Vec<u8>> 
 /// the port before anything is allocated, every byte must be accounted
 /// for, and the piece must make sense as that answer.
 pub fn decode_old(payload: &[u8], asked: u64, since: bool) -> Option<OldOutputs> {
+    read_old(payload, asked, if since { OldAsk::Since } else { OldAsk::Whole })
+}
+
+/// The same for a request that takes a quick piece.
+pub fn decode_old_quick(payload: &[u8], asked: u64) -> Option<OldOutputs> { read_old(payload, asked, OldAsk::Quick) }
+
+pub(crate) fn read_old(payload: &[u8], asked: u64, how: OldAsk) -> Option<OldOutputs> {
     use fly_paycore_chain_port::{MAX_OLD_OUTPUTS, MAX_PROOF_LEN};
     let mut c = Cut(payload);
     if c.u64()? != asked {
@@ -379,7 +406,7 @@ pub fn decode_old(payload: &[u8], asked: u64, since: bool) -> Option<OldOutputs>
     };
     let bare = match c.u8()? {
         0 => false,
-        1 if since => true,
+        1 if how == OldAsk::Since => true,
         _ => return None,
     };
     let n = usize::try_from(c.u32()?).ok().filter(|n| *n <= MAX_OLD_OUTPUTS)?;
@@ -412,7 +439,7 @@ pub fn decode_old(payload: &[u8], asked: u64, since: bool) -> Option<OldOutputs>
         next,
         pieces,
     };
-    (c.done() && if since { old.answers_since(asked) } else { old.answers(asked) }).then_some(old)
+    (c.done() && how.takes(&old, asked)).then_some(old)
 }
 
 pub(crate) fn posted_code(p: Posted) -> u8 {

@@ -9,6 +9,7 @@
 //! can also skip proofs for complete pieces it already scanned on this
 //! branch. In both cases the local state supplies the unspent positions.
 pub(crate) mod cache;
+pub mod heads;
 #[cfg(test)]
 #[path = "../../../paycore/wallet/tests/support/v1_archive.rs"]
 mod v1_archive;
@@ -548,7 +549,7 @@ impl Old {
         let pieces = self.at.as_ref().map(|at| at.pieces).ok_or(Unknown)?;
         self.bare = known_leaves.map_or(0, full_pieces).min(pieces);
         if piece < self.bare {
-            return self.bare_piece(piece, live);
+            return self.cut_piece(piece, None, live);
         }
         if piece >= pieces {
             return Err(Unknown);
@@ -613,11 +614,28 @@ impl Old {
         Ok(old)
     }
 
+    /// Piece `piece` with 64 bytes for every output in place of its range proof
+    /// (ADR-094). `leaves` were in the output MMR at the block `heads` are of, a
+    /// block of the chain followed here. Nothing if the stretch was not full by
+    /// then or an output unspent now has no record: then it is read by proofs.
+    pub(crate) fn quick_piece(&mut self, piece: u64, leaves: u64, heads: Vec<heads::Head>, now: Instant, live: &Live) -> Option<OldOutputs> {
+        let pieces = self.at.as_ref()?.pieces;
+        let full = full_pieces(leaves).min(pieces);
+        if piece >= full { return None; }
+        let old = self.cut_piece(piece, Some(heads), live).ok()?;
+        // what follows the file is on its way before it is asked for
+        self.completed = false;
+        self.asked = Some((piece, now));
+        self.bare = full;
+        Some(old)
+    }
+
     /// Piece `piece` without range proofs: everything in its stretch that
-    /// is unspent in `live` now. It is complete up to the last block
+    /// is unspent in `live` now, each output with its record out of `heads` if
+    /// they are given. It is complete up to the last block
     /// applied; it says "up to the archive header", as the pieces with
     /// range proofs do, so that the wallet reads all pieces alike.
-    fn bare_piece(&mut self, piece: u64, live: &Live) -> Result<OldOutputs, Unknown> {
+    fn cut_piece(&mut self, piece: u64, heads: Option<Vec<heads::Head>>, live: &Live) -> Result<OldOutputs, Unknown> {
         let at = self.at.as_ref().ok_or(Unknown)?;
         let id = SegmentIdentifier {
             height: SEGMENT_HEIGHT,
@@ -625,20 +643,29 @@ impl Old {
         };
         let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
         let (before, pieces) = (at.header.height, at.pieces);
+        let bare = heads.is_none();
+        let base = piece.checked_shl(u32::from(SEGMENT_HEIGHT)).ok_or(Unknown)?;
+        let mut records = heads.unwrap_or_default().into_iter().peekable();
+        let mut record = |pos: u64| -> Option<Vec<u8>> {
+            let leaf = u16::try_from(pmmr::pmmr_leaf_to_insertion_index(pos)?.checked_sub(base)?).ok()?;
+            while records.next_if(|head| head.leaf < leaf).is_some() {}
+            records.next_if(|head| head.leaf == leaf).map(|head| head.proof.to_vec())
+        };
         let outputs = self
             .sorted_unspent(live)
             .between(first, last)
             .into_iter()
-            .map(|(pos, commit, coinbase)| OutputFact {
+            .map(|(pos, commit, coinbase)| Some(OutputFact {
                 commit,
-                proof: Vec::new(),
+                proof: if bare { Vec::new() } else { record(pos)? },
                 pos,
                 coinbase,
-            })
-            .collect();
+            }))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Unknown)?;
         let old = OldOutputs {
             outputs,
-            bare: true,
+            bare,
             at: Tip {
                 height: live.header().height,
                 hash: hash_bytes(live.header()),
@@ -647,7 +674,7 @@ impl Old {
             next: piece.checked_add(1).filter(|next| *next < pieces),
             pieces,
         };
-        if !old.answers_since(piece) || !self.at.as_ref().is_some_and(|at| at.covers(piece, live, &old.outputs)) {
+        if !(if bare { old.answers_since(piece) } else { old.answers_quick(piece) }) || !self.at.as_ref().is_some_and(|at| at.covers(piece, live, &old.outputs)) {
             self.unspent = None;
             return Err(Unknown);
         }
@@ -737,6 +764,39 @@ mod tests {
         assert!(old.answered.is_empty());
         assert!(old.schedule.retrying(id));
         assert_eq!(old.held(), 0);
+    }
+
+    /// The quick piece names the outputs the whole one does, and a record that
+    /// is missing is not passed over in silence.
+    #[test]
+    fn a_quick_piece_has_every_output_or_is_none() {
+        use heads::{of_piece, Head};
+        let (live, segment) = archive_sample();
+        let mut old = Old::new();
+        let a = SocketAddr::from(([127,0,0,1], 1));
+        let now = Instant::now();
+        old.serve_at(live.header(), &live);
+        assert!(old.ask(0, None, now, &live).is_err());
+        old.plan(now, &[a]);
+        assert_eq!(old.arrived(a, live.header().hash(), segment, &live), Came::Taken);
+        let whole = old.ask(0, None, now, &live).unwrap();
+        let heads = of_piece(0, &whole).unwrap();
+        assert_eq!(heads.len(), 3);
+        let full = u64::from(heads::LEAVES);
+        let quick = old.quick_piece(0, full, heads.clone(), now, &live).unwrap();
+        assert!(quick.answers_quick(0) && !quick.answers(0) && !whole.answers_since(1));
+        let names = |old: &OldOutputs| old.outputs.iter().map(|o| (o.pos, o.commit, o.coinbase)).collect::<Vec<_>>();
+        assert_eq!((names(&quick), quick.at, quick.before, quick.pieces), (names(&whole), whole.at, whole.before, whole.pieces));
+        for (output, head) in quick.outputs.iter().zip(&heads) { assert_eq!(output.proof, head.proof); }
+        // spent since the file was made: a record too many is no harm
+        let more: Vec<Head> = heads.iter().cloned().chain([Head { leaf: 2_000, proof: [1; heads::HEAD] }]).collect();
+        assert_eq!(old.quick_piece(0, full, more, now, &live), Some(quick));
+        for gone in 0..3 {
+            let mut fewer = heads.clone();
+            fewer.remove(gone);
+            assert_eq!(old.quick_piece(0, full, fewer, now, &live), None, "{gone}");
+        }
+        assert_eq!(old.quick_piece(0, full - 1, heads, now, &live), None, "the stretch was not full by that block");
     }
 
     #[test]

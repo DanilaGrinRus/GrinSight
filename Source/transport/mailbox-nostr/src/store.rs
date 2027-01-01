@@ -27,6 +27,10 @@ const AAD_V2: &[u8] = b"fly stored reply v2";
 const AAD: &[u8] = b"fly stored reply v3";
 const FLOOR_FILE: &str = "confirmed-expiry";
 const RETIRED: &str = "expired";
+const LETTERS_FILE: &str = "letters-taken";
+/// Letters remembered as taken until their time at the relays is over.
+const MAX_LETTERS: usize = 4096;
+const LETTER_RECORD: usize = 24;
 
 /// Why a reply could not be stored.
 #[derive(Debug)]
@@ -66,6 +70,30 @@ mod tests {
         let new = StoredReply { deadline: 130, ..record };
         reopened.put_for_request(&[9; 32], &new, Some(115)).map_err(|e| io::Error::other(format!("{e:?}")))?;
         assert_eq!(reopened.get(&[9; 32])?, Some(new));
+        Ok(())
+    }
+
+    #[test]
+    fn letters_taken_are_remembered_until_the_relays_let_them_go() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let mut store = ReplyStore::open(directory.path(), [31; 32])?;
+        store.take_letter(&[1; 32], 100, 10)?;
+        store.take_letter(&[2; 32], 200, 10)?;
+        drop(store);
+        let mut store = ReplyStore::open(directory.path(), [31; 32])?;
+        assert!(store.letter_taken(&[1; 32]) && store.letter_taken(&[2; 32]) && !store.letter_taken(&[3; 32]));
+        store.take_letter(&[3; 32], 300, 150)?;
+        assert!(!store.letter_taken(&[1; 32]) && store.letter_taken(&[2; 32]));
+        let file = directory.path().join(LETTERS_FILE);
+        assert!(!fs::read(&file)?.windows(32).any(|part| part == [2; 32]), "the file names no letter");
+        // a damaged list never stops the mailbox
+        let mut bytes = fs::read(&file)?;
+        if let Some(last) = bytes.last_mut() { *last ^= 1; }
+        fs::write(&file, bytes)?;
+        let mut store = ReplyStore::open(directory.path(), [31; 32])?;
+        assert!(!store.letter_taken(&[2; 32]));
+        store.take_letter(&[2; 32], 300, 150)?;
+        assert!(ReplyStore::open(directory.path(), [31; 32])?.letter_taken(&[2; 32]));
         Ok(())
     }
 
@@ -212,6 +240,8 @@ pub struct ReplyStore {
     /// Live replies by contact. The files are sealed, so they are counted
     /// once, when first needed, and again after some were let go.
     live: std::cell::RefCell<Option<std::collections::HashMap<[u8; 32], usize>>>,
+    /// Letters that were read, by a name that says nothing about them, and until when a relay may return them.
+    letters: std::collections::BTreeMap<[u8; 16], u64>,
 }
 
 fn invalid() -> io::Error {
@@ -261,7 +291,10 @@ impl ReplyStore {
             key: Zeroizing::new(key),
             expiry_floor: 0,
             live: std::cell::RefCell::new(None),
+            letters: std::collections::BTreeMap::new(),
         };
+        // Without this list a letter may be shown again; nothing else depends on it.
+        store.letters = store.read_letters().unwrap_or_default();
         match File::open(dir.join(FLOOR_FILE)) {
             Ok(mut file) => {
                 let mut record = [0; 40];
@@ -302,6 +335,57 @@ impl ReplyStore {
         temp.persist(self.dir.join(FLOOR_FILE)).map_err(|error| error.error)?;
         settle_dir(&self.dir);
         self.expiry_floor = time;
+        Ok(())
+    }
+
+    fn letters_mac(&self, list: &[u8]) -> io::Result<Hmac<Sha256>> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.key.as_ref()).map_err(|_| invalid())?;
+        mac.update(b"GrinSight Nostr letters taken v1");
+        mac.update(list);
+        Ok(mac)
+    }
+
+    fn letter_name(&self, id: &[u8; 32]) -> io::Result<[u8; 16]> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.key.as_ref()).map_err(|_| invalid())?;
+        mac.update(b"GrinSight Nostr letter name v1");
+        mac.update(id);
+        mac.finalize().into_bytes().first_chunk::<16>().copied().ok_or_else(invalid)
+    }
+
+    fn read_letters(&self) -> io::Result<std::collections::BTreeMap<[u8; 16], u64>> {
+        let limit = MAX_LETTERS.saturating_mul(LETTER_RECORD).saturating_add(32);
+        let mut record = Vec::new();
+        File::open(self.dir.join(LETTERS_FILE))?.take(u64::try_from(limit).map_err(|_| invalid())?).read_to_end(&mut record)?;
+        let (tag, list) = record.split_first_chunk::<32>().ok_or_else(invalid)?;
+        self.letters_mac(list)?.verify_slice(tag).map_err(|_| invalid())?;
+        let (rows, rest) = list.as_chunks::<LETTER_RECORD>();
+        if !rest.is_empty() { return Err(invalid()); }
+        rows.iter().map(|row| {
+            let (name, until) = row.split_first_chunk::<16>().ok_or_else(invalid)?;
+            Ok((*name, u64::from_le_bytes(until.try_into().map_err(|_| invalid())?)))
+        }).collect()
+    }
+
+    /// Whether this letter was read before, also before a restart.
+    pub(crate) fn letter_taken(&self, id: &[u8; 32]) -> bool {
+        !self.letters.is_empty() && self.letter_name(id).is_ok_and(|name| self.letters.contains_key(&name))
+    }
+
+    /// Remember a letter until the relays let it go.
+    pub(crate) fn take_letter(&mut self, id: &[u8; 32], until: u64, now: u64) -> io::Result<()> {
+        self.letters.retain(|_, end| *end > now);
+        if self.letters.len() >= MAX_LETTERS {
+            if let Some(first) = self.letters.iter().min_by_key(|(_, end)| **end).map(|(name, _)| *name) { self.letters.remove(&first); }
+        }
+        let name = self.letter_name(id)?;
+        self.letters.insert(name, until);
+        let list: Vec<u8> = self.letters.iter().flat_map(|(name, end)| name.iter().copied().chain(end.to_le_bytes())).collect();
+        let mut temp = tempfile::NamedTempFile::new_in(&self.dir)?;
+        temp.write_all(&self.letters_mac(&list)?.finalize().into_bytes())?;
+        temp.write_all(&list)?;
+        temp.as_file().sync_all()?;
+        temp.persist(self.dir.join(LETTERS_FILE)).map_err(|error| error.error)?;
+        settle_dir(&self.dir);
         Ok(())
     }
 

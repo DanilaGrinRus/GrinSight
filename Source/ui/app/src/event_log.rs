@@ -250,6 +250,7 @@ pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
 }
 
 pub(crate) fn wire(app: &App) {
+    crate::center::wire(app);
     let weak = app.as_weak();
     app.global::<crate::ui::BearJournal>().on_select(move |filter| {
         if let Some(app) = weak.upgrade() { network_view(&app, filter); }

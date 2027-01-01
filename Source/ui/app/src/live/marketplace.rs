@@ -53,6 +53,9 @@ struct State {
     saved_as: BTreeMap<String, String>,
     publication_id: String,
     last_publish: Option<Value>,
+    /// The conversation whose card is being saved and is to get mine back:
+    /// the listing, the person, and the owner's word for the direct route.
+    swap: Option<(String, String, bool)>,
     exchange_loaded_at: u64,
     refresh: Refresh,
     exchange_snapshot_at: u64,
@@ -118,6 +121,7 @@ fn stable_id(id: &str) -> bool {
 
 pub(super) fn reply_arrived(app: &App, event: &Value) {
     let listing = field(event, "listing");
+    if super::find_people::is_asked(event) { return; }
     if stable_id(listing) && matches!(app.get_page(), 1 | 4) {
         app.global::<Marketplace>().set_reply_notice(listing.into());
         let peer = field(event, "from");
@@ -156,7 +160,7 @@ fn listing(value: &Value) -> Option<Listing> {
         let tag = foreign_line(tag, 32).text;
         // this one is added to every listing by the board itself
         // and the place has a field of its own
-        if tag != "grinsight" && tag != place_tag { own_tags.extend(canonical_tag(&tag)); }
+        if !matches!(tag.as_str(), "grinsight" | super::find_people::READS_LINKS) && tag != place_tag { own_tags.extend(canonical_tag(&tag)); }
         // Search matches tags with or without the leading #.
         search.push_str(&format!(" {tag} #{tag}"));
     }
@@ -190,6 +194,7 @@ fn listing(value: &Value) -> Option<Listing> {
         // set on screen: this runs in a worker, away from the marks
         marked_sold: false,
         way: way_of(&own_tags.join(",")).into(),
+        reads_links: tags.into_iter().flatten().take(8).any(|tag| tag.as_str() == Some(super::find_people::READS_LINKS)),
         tags: own_tags.join(",").into(),
     })
 }
@@ -224,6 +229,7 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_direct_relays" => "board_direct_relays",
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
+        CallError::Rpc { name, .. } if name == "board_contact_exists" => "board_contact_exists",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
         CallError::Rpc { name, .. } if name == "board_bookmarks_full" => "board_bookmarks_full",
         CallError::Rpc { name, .. } if name == "board_hidden_full" => "board_hidden_full",
@@ -271,6 +277,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     };
     let enabled = flag(&reply, "enabled");
+    let people = reply.clone();
     m.set_board_available(
         reply
             .get("available")
@@ -343,6 +350,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         if state == "accepted" { super::deals::published(app); }
     }
     super::notices::publication(app);
+    super::find_people::apply(app, if enabled { &people } else { &Value::Null });
     if !enabled {
         m.set_reply_notice("".into());
         m.set_feed(model(Vec::new()));
@@ -473,7 +481,6 @@ fn check_own_contact(app: &App) {
                     } else {
                         m.set_own_contact("no".into());
                         if m.get_board_phase() == "ready" && !m.get_board_busy() {
-                            m.set_people(true);
                             m.set_publish_state("".into());
                             m.set_publication_token("".into());
                             m.set_compose_kind("people".into());
@@ -591,6 +598,7 @@ fn load_feed(app: &App) {
                     publish(m.get_feed(), feed, |rows| m.set_feed(rows));
                     super::deals::show_searches(&m);
                     super::address_book::refresh(app);
+                    if app.global::<crate::ui::People>().get_open() { book_people(app, false); }
                 }
                 load_contact_updates(app);
             }
@@ -1192,6 +1200,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
         });
         if fresh {
             m.set_publish_kind(field(&params, "category").into());
+            if field(&params, "category") == "people" { take_the_name(app, field(&params, "title")); }
             m.set_retry_text(format!("{}\n{}", field(&params, "title"), field(&params, "text")).into());
         } else {
             m.set_publish_kind(match method {
@@ -1286,6 +1295,12 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                             super::contact_phrase::after_add(app, field(&reply, "key").to_owned());
                         }
                         super::refresh(app);
+                        let swap = STATE.with_borrow_mut(|state| state.swap.take());
+                        // the conversation may have been left meanwhile: then nothing is sent
+                        if let Some((_, _, confirmed)) = swap.filter(|(id, thread, _)| m.get_thread_listing() == id.as_str() && m.get_thread_id() == thread.as_str()) {
+                            let name = crate::card_name(app);
+                            thread_action(app, "contact_card", &name, confirmed);
+                        }
                     }
                     let activity = reply.get("activity").unwrap_or(&reply);
                     let state = activity_state(activity);
@@ -1519,6 +1534,28 @@ fn hashtag_limit(price: bool, place: bool, people: bool) -> usize {
     fly_paycore_board_pipe::hashtag_limit(price, place, people, usize::from(!people))
 }
 
+/// The tags with those typed taken in. `grin` and `grinsight` stand on every
+/// listing by themselves, so they are dropped, not refused.
+fn typed_tags(tags: &str, entry: &str, limit: usize) -> Option<String> {
+    let mut items: Vec<String> = tag_values(tags).map(str::to_owned).collect();
+    for word in entry.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';')).filter(|word| !word.is_empty()) {
+        let bare = word.trim_start_matches('#').to_lowercase();
+        if matches!(bare.as_str(), "grin" | "grinsight") { continue; }
+        let tag = canonical_tag(word)?;
+        if !items.contains(&tag) { items.push(tag); }
+    }
+    (items.len() <= limit).then(|| items.join(","))
+}
+
+#[test]
+fn typed_words_become_tags_without_a_press() {
+    assert_eq!(typed_tags("", "grin", 5).as_deref(), Some(""));
+    assert_eq!(typed_tags("nepal", "#Music, grin  coffee;nepal", 5).as_deref(), Some("nepal,music,coffee"));
+    assert_eq!(typed_tags("nepal", "", 5).as_deref(), Some("nepal"));
+    assert_eq!(typed_tags("a1,b1", "c1", 2), None);
+    assert_eq!(typed_tags("", "grin1abc", 5), None);
+}
+
 /// What is looked for on the board: the feed and the saved searches read a
 /// listing by the same rule.
 pub(super) struct Wanted {
@@ -1547,7 +1584,7 @@ impl Wanted {
 }
 
 // The counter and every display column consume this same ordered model.
-pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
+pub(crate) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_board_icon(icons::render);
     m.on_board_icons(icons::names);
     m.on_valid_price(|price| parse_amount(price.trim()).is_ok_and(|v| v > 0));
@@ -1559,11 +1596,11 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
         .and_then(|at| i32::try_from(at).ok()).unwrap_or(-1));
     m.on_way_of(|tags| way_of(&tags).into());
     m.on_set_way(|tags, way| set_way(&tags, &way).into());
-    m.on_board_rows(|rows, search, place, category, way, people, others, saved, sort| {
-        let wanted = Wanted::new(&search, &place, if people { "" } else { &category });
+    m.on_board_rows(|rows, search, place, category, way, others, saved, sort| {
+        let wanted = Wanted::new(&search, &place, &category);
         let mut visible: Vec<_> = rows.iter().filter(|row| {
-            (saved || others == row.external) && (people == (row.category == "people"))
-                && (people || way.is_empty() || row.way == way) && wanted.fits(row)
+            (saved || others == row.external) && row.category != "people"
+                && (way.is_empty() || row.way == way) && wanted.fits(row)
         }).collect();
         visible.sort_by_cached_key(|row| {
             let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };
@@ -1583,6 +1620,10 @@ pub(crate) fn wire_composer_helpers(app: &App) {
     });
     m.on_canonical_tag(|tag| canonical_tag(&tag).unwrap_or_default().into());
     m.on_tag_chips(|tags| model(tag_values(&tags).map(SharedString::from).collect()));
+    m.on_typed_tags(|tags, entry, limit| {
+        typed_tags(&tags, &entry, usize::try_from(limit).unwrap_or_default()).unwrap_or_else(|| "?".into()).into()
+    });
+    m.on_card_sent(|messages| messages.iter().any(|row| !row.incoming && row.kind == "contact_card"));
     m.on_add_tag(|tags, entry| {
         let Some(entry) = canonical_tag(&entry) else { return tags };
         let mut items: Vec<_> = tag_values(&tags).collect();
@@ -1651,6 +1692,17 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
         params.as_object_mut()?.insert("icon".into(), json!(fly_paycore_board_pipe::board_icon(draft.icon)));
     }
     Some(params)
+}
+
+/// Whoever publishes a contact under a name goes by it: the made-up number the
+/// wallet gave the card at first gives way to it. A name chosen earlier stays.
+fn take_the_name(app: &App, title: &str) {
+    let settings = app.global::<crate::ui::Settings>();
+    let Some(name) = crate::card_name_kept(title) else { return };
+    if crate::is_random_card_name(settings.get_card_name().as_str()) {
+        settings.set_card_name(name.into());
+        settings.invoke_save();
+    }
 }
 
 /// A card is sent under the name its owner chose. Without one the name given now
@@ -1732,16 +1784,18 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
             params.remove("thread");
             "host.board.unblock_senders"
         }
-        "accept_card" | "accept_glaux" | "decline" if !thread.is_empty() && stable_id(value) => {
+        "accept_card" | "swap_cards" | "accept_glaux" | "decline" if !thread.is_empty() && stable_id(value) => {
             params.insert("message_id".into(), value.into());
             match action {
-                "accept_card" => "host.board.accept_card",
+                "accept_card" | "swap_cards" => "host.board.accept_card",
                 "accept_glaux" => "host.board.accept_glaux",
                 _ => "host.board.done",
             }
         }
         _ => return,
     };
+    // their card is saved first; mine goes only after that
+    STATE.with_borrow_mut(|state| state.swap = (action == "swap_cards").then(|| (id.to_string(), thread.to_string(), confirmed)));
     board_call(app, method, Value::Object(params), false);
 }
 
