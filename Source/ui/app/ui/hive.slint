@@ -27,18 +27,58 @@ export component HiveGhost inherits Rectangle {
     }
 }
 
-// Large pale cells on the ground of the wallet
+// One large pane of the ground: a little lighter above, darker below, with light
+// along its edge; some are cut like a stone
+component HivePane inherits Rectangle {
+    in property <length> across;
+    in property <bool> cut;
+    private property <bool> day: Theme.tint == Tint.day;
+    private property <length> tall: root.across * 1.1547;
+    width: root.across;
+    height: root.tall;
+    for coat in [
+        { line: 0px, fade: 1, tone: Theme.hive-light.with-alpha(root.day ? 0.42 : 0.060) },
+        { line: 0px, fade: -1, tone: Theme.hive-dark.with-alpha(root.day ? 0.030 : 0.17) },
+        { line: 1.25px, fade: 0, tone: Theme.hive-pane.with-alpha(root.day ? 0.30 : 0.13) },
+    ]: Rectangle {
+        if Glyphs.ready: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: coat.tone;
+            source: Glyphs.hexagon(root.across / 1phx, root.tall / 1phx, coat.line / 1phx, coat.fade);
+        }
+    }
+    if Glyphs.ready: Image {
+        width: 100%; height: 100%; image-fit: fill;
+        colorize: Theme.hive-pane.with-alpha(root.day ? 0.16 : 0.10);
+        source: Glyphs.glow(root.across / 1phx, root.across * -0.16 / 1phx);
+    }
+    if Glyphs.ready && root.cut: Image {
+        x: (parent.width - self.width) / 2;
+        width: root.tall; height: root.tall; image-fit: fill;
+        colorize: Theme.hive-pane.with-alpha(root.day ? 0.15 : 0.055);
+        source: Glyphs.picture("M 12 12 L 12 1.4 M 12 12 L 21.1 6.7 M 12 12 L 21.1 17.3 M 12 12 L 12 22.6 M 12 12 L 2.9 17.3 M 12 12 L 2.9 6.7", 24, root.tall / 1phx, 1.25px / 1phx);
+    }
+}
+
+// The material of the wallet's ground: a fine matte grain and large panes of glass in it
 export component HiveBackdrop inherits Rectangle {
     in property <bool> rail;
+    private property <float> scale: root.rail || root.width > 600px ? 1 : 0.7;
     clip: true;
+    if Glyphs.ready && !root.rail: Image {
+        width: 100%; height: 100%; source: Glyphs.grain();
+        horizontal-tiling: repeat; vertical-tiling: repeat;
+        opacity: Theme.tint == Tint.day ? 0.030 : 0.034;
+    }
+    // neighbours share a side: 7px apart, as the cells that are pressed
     for cell in root.rail ? [
-        { x: -0.62, y: 0.43, side: 118px }, { x: -0.55, y: 0.68, side: 150px },
+        { x: -0.72, y: 0.44, dx: 0px, dy: 0px, side: 140px, cut: false }, { x: -0.72, y: 0.44, dx: 73px, dy: 127px, side: 140px, cut: true },
     ] : [
-        { x: 0.40, y: -0.11, side: 170px }, { x: 0.86, y: 0.17, side: 230px }, { x: 0.20, y: 0.90, side: 240px },
-        { x: 0.63, y: 0.55, side: 300px }, { x: 0.05, y: 0.30, side: 200px },
-    ]: HiveGhost {
-        x: root.width * cell.x; y: root.height * cell.y; across: cell.side;
-        tone: Theme.text.with-alpha(Theme.tint == Tint.day ? 0.07 : 0.055);
+        { x: 0.42, y: 0, dx: 0px, dy: -130px, side: 200px, cut: false }, { x: 0.42, y: 0, dx: 207px, dy: -130px, side: 200px, cut: true },
+        { x: 0.84, y: 0.20, dx: 0px, dy: 0px, side: 300px, cut: false }, { x: 0.84, y: 0.20, dx: -153px, dy: 266px, side: 300px, cut: true },
+        { x: 0.24, y: 0.88, dx: 0px, dy: 0px, side: 300px, cut: false },
+    ]: HivePane {
+        x: root.width * cell.x + cell.dx * root.scale; y: root.height * cell.y + cell.dy * root.scale;
+        across: cell.side * root.scale; cut: cell.cut;
     }
 }
 

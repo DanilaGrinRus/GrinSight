@@ -1247,14 +1247,17 @@ export component Dashboard inherits Rectangle {
                             show-contact-card => { Meet.show(); }
                         }
                         if root.phone-details: BalanceTools { open(n) => { root.open(n); } }
-                        pay-row := HorizontalLayout {
-                            spacing: 8px;
+                        // the same honeycomb as on the computer, one row of it
+                        pay-row := Rectangle {
                             // A new wallet has nothing to send: receiving comes first
                             private property <bool> fresh: Settings.first-steps-due && root.ops.length == 0;
-                            if pay-row.fresh: Btn { kind: primary; size: L; text: @tr("Receive"); leading-icon: Icons.qr; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
-                            Btn { kind: pay-row.fresh ? BtnKind.outline : BtnKind.primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
-                            if !pay-row.fresh: Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.qr; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
-                            // the exchange has its place in the row of ways under the payments
+                            private property <length> across: max(0px, min(112px, (self.width - 14px) / 3));
+                            private property <length> step: self.across + 7px;
+                            private property <length> first: (self.width - self.across - 2 * self.step) / 2;
+                            height: self.across * 1.1547 + 2px;
+                            pay-send := HiveCell { x: parent.first + (parent.fresh ? parent.step : 0px); y: 0px; across: parent.across; main: !parent.fresh; text: @tr("Send"); sign: HiveSigns.send; clicked => { root.open(1); } }
+                            pay-receive := HiveCell { x: parent.first + (parent.fresh ? 0px : parent.step); y: 0px; across: parent.across; main: parent.fresh; text: @tr("Receive"); sign: HiveSigns.receive; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            pay-scan := HiveCell { x: parent.first + parent.step * 2; y: 0px; across: parent.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
                         }
                         // A finished check is said once, by the word above the card.
                         // The row stands under the buttons: neither its end nor its return moves them

@@ -4003,6 +4003,9 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearbridges",
  "fly-ui-part-ground",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-hiveghost",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
  "slint",
@@ -4333,7 +4336,7 @@ name = "fly-ui-part-hivebackdrop"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-hiveghost",
+ "fly-ui-part-hivepane",
  "slint",
 ]
 
@@ -4358,6 +4361,14 @@ dependencies = [
 
 [[package]]
 name = "fly-ui-part-hiveghost"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivepane"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",

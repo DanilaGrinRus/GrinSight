@@ -10,14 +10,14 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="site/shot-phone-en.png">
-    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.6.9 showing a balance, a payment request and recent transactions on Testnet">
+    <source media="(max-width: 600px)" srcset="site/shot-phone-en.jpg">
+    <img src="site/shot-flow-en.jpg" width="620" alt="GrinSight 0.6.9 showing a balance, a payment request and recent transactions on Testnet">
   </picture>
 </p>
 <p align="center">
-  <a href="site/shot-flow-en.png">Desktop</a> ·
-  <a href="site/shot-main-en.png">How to send GRIN</a> ·
-  <a href="site/shot-phone-en.png">Android</a>
+  <a href="site/shot-flow-en.jpg">Desktop</a> ·
+  <a href="site/shot-main-en.jpg">How to send GRIN</a> ·
+  <a href="site/shot-phone-en.jpg">Android</a>
   <br><em>Screenshots use sample Testnet data.</em>
 </p>
 

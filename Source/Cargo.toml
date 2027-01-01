@@ -134,6 +134,7 @@ fly-ui-part-hivebackdrop = { incremental = false, debug = 0 }
 fly-ui-part-hivebody = { incremental = false, debug = 0 }
 fly-ui-part-hivecell = { incremental = false, debug = 0 }
 fly-ui-part-hiveghost = { incremental = false, debug = 0 }
+fly-ui-part-hivepane = { incremental = false, debug = 0 }
 fly-ui-part-keysheet = { incremental = false, debug = 0 }
 fly-ui-part-lettermark = { incremental = false, debug = 0 }
 fly-ui-part-linkcard = { incremental = false, debug = 0 }
@@ -206,6 +207,7 @@ fly-ui-part-hivebackdrop = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivebody = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivecell = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hiveghost = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivepane = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-keysheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-lettermark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-linkcard = { opt-level = "z", codegen-units = 1 }

@@ -13,4 +13,4 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-hiveghost = { path = "../part-hiveghost" }
+fly-ui-part-hivepane = { path = "../part-hivepane" }

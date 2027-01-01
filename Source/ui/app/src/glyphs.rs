@@ -16,12 +16,14 @@ thread_local! {
     // Every row of a list shows the same few icons.
     static KEPT: RefCell<HashMap<Key, Image>> = RefCell::default();
     static CELLS: RefCell<HashMap<[u32; 4], Image>> = RefCell::default();
+    static GRAIN: Image = Image::from_rgba8(draw_grain());
 }
 
 pub(crate) fn wire(glyphs: &crate::ui::Glyphs) {
     glyphs.on_picture(|outline, view, side, line| picture(&outline, view, side, line));
     glyphs.on_hexagon(hexagon);
     glyphs.on_glow(glow);
+    glyphs.on_grain(|| GRAIN.with(Image::clone));
     glyphs.set_ready(true);
 }
 
@@ -72,6 +74,25 @@ fn draw_glow(width: f32, spread: f32) -> SharedPixelBuffer<Rgba8Pixel> {
             let part = part.clamp(0., 1.);
             *pixel = Rgba8Pixel { r: 255, g: 255, b: 255, a: (part * part * 255.) as u8 };
         }
+    }
+    picture
+}
+
+/// Side of the tile of grain; the eye does not find where it repeats.
+const GRAIN_SIDE: u32 = 160;
+
+/// Light and dark points, the same at every start.
+fn draw_grain() -> SharedPixelBuffer<Rgba8Pixel> {
+    let mut picture = SharedPixelBuffer::<Rgba8Pixel>::new(GRAIN_SIDE, GRAIN_SIDE);
+    let mut state = 0x9E37_79B9_u32;
+    for pixel in picture.make_mut_slice() {
+        // xorshift: looks random, needs nothing from the system
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        let [point, ..] = state.to_be_bytes();
+        let tone = if point > 127 { 255 } else { 0 };
+        *pixel = Rgba8Pixel { r: tone, g: tone, b: tone, a: point.abs_diff(127).saturating_mul(2) };
     }
     picture
 }
@@ -245,6 +266,15 @@ mod tests {
         let inner = draw_glow(100., -12.);
         assert!(at(&inner, 1, 57) > 180 && at(&inner, 8, 57) < 60 && at(&inner, 50, 57) == 0);
         for (width, spread) in [(0., 5.), (100., 0.), (f32::NAN, 5.), (100., f32::NAN), (1e9, 5.), (10., 50.)] { assert_eq!(glow(width, spread).size().width, 0); }
+    }
+
+    #[test]
+    fn the_grain_has_as_much_light_as_dark_and_no_rows() {
+        let grain = draw_grain();
+        let light = |part: &[Rgba8Pixel]| part.iter().filter(|p| p.r == 255).count();
+        let all = light(grain.as_slice());
+        assert!((11_800..13_800).contains(&all), "{all}");
+        for row in grain.as_slice().chunks(GRAIN_SIDE as usize) { assert!((45..115).contains(&light(row)), "{}", light(row)); }
     }
 
     #[test]

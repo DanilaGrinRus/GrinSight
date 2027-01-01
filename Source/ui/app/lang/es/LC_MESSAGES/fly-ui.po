@@ -5258,9 +5258,6 @@ msgstr "No se pudo proteger la pantalla contra capturas. Cierra GrinSight y vuel
 msgid "Protecting the screen…"
 msgstr "Protegiendo la pantalla…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Apariencia, seguridad, pagos, recuperación, actualizaciones"
-
 msgid "Another wallet"
 msgstr "Otro monedero"
 

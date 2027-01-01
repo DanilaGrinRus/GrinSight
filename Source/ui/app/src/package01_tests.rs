@@ -479,11 +479,6 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         app.global::<crate::ui::Device>().set_phone(width < 760);
         app.set_phone_tab(if width < 760 { 3 } else { 0 });
         slint::platform::update_timers_and_animations();
-        if width < 760 {
-            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-                position: slint::LogicalPosition::new(150., 350.), delta_x: 0., delta_y: -4000.,
-            });
-        }
         let control = if width < 760 { by_id(&app, "PhoneMore::help-row")? } else { { by_id(&app, "FlowRail::rail-more")?.invoke_accessible_default_action(); slint::platform::update_timers_and_animations(); by_id(&app, "Dashboard::more-help")? } };
         let x = control.absolute_position().x;
         assert!(x >= 0. && x + control.size().width <= f32::from(width));

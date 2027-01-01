@@ -5258,9 +5258,6 @@ msgstr "Ekran, ekran görüntülerine karşı korunamadı. GrinSight’ı kapat�
 msgid "Protecting the screen…"
 msgstr "Ekran korunuyor…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Görünüm, güvenlik, ödemeler, kurtarma, güncellemeler"
-
 msgid "Another wallet"
 msgstr "Başka bir cüzdan"
 

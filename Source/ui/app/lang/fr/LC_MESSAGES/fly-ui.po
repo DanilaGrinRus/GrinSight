@@ -5258,9 +5258,6 @@ msgstr "L’écran n’a pas pu être protégé contre les captures. Fermez Grin
 msgid "Protecting the screen…"
 msgstr "Protection de l’écran…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Apparence, sécurité, paiements, récupération, mises à jour"
-
 msgid "Another wallet"
 msgstr "Autre portefeuille"
 

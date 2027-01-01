@@ -23,7 +23,8 @@
 
 ### Главный экран
 
-- **Главные действия стали сотами** с картинкой и подписью. «Помощь» и «Настройки» стоят рядом с замком.
+- **Главные действия стали сотами** с картинкой и подписью. На телефоне они стоят под балансом и в «Ещё». «Помощь» и «Настройки» на компьютере рядом с замком.
+- **Новый фон** во всех четырёх темах: большие стеклянные соты и мелкое зерно. В «Сиянии» меньше фиолетового.
 - **Вопросы ждут там, где вы их решаете:** платежи первой строкой в ленте, просьбы людей в «Людях». Числа у «Кошелька» и «Людей» показывают, сколько их.
 - **Состояние перевода называется одинаково** в ленте, беседе и подробностях.
 
@@ -74,7 +75,8 @@ A simpler and faster wallet: old coins are found in seconds, letters and payment
 
 ### Main screen
 
-- **The main actions are now honeycomb cells** with a picture and a caption. Help and Settings stand beside the lock.
+- **The main actions are now honeycomb cells** with a picture and a caption. On the phone they are under the balance and in More. On the computer Help and Settings stand beside the lock.
+- **A new background** in all four themes: large cells of glass and a fine grain. Aurora has less purple.
 - **Questions wait where you answer them:** payments in the first line of the feed, people's requests in People. The numbers at Wallet and People tell how many there are.
 - **The state of a payment has the same name** in the feed, the conversation and the details.
 

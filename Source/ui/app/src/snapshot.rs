@@ -1809,11 +1809,13 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
-    for lang in ["ru", "en", "tr", "es"] {
+    // the other themes in English only, under names of their own
+    for (lang, tint, mark) in [("ru", ui::Tint::Aurora, ""), ("en", ui::Tint::Aurora, ""), ("tr", ui::Tint::Aurora, ""), ("es", ui::Tint::Aurora, ""), ("de", ui::Tint::Aurora, ""),
+        ("en", ui::Tint::Forest, "-forest"), ("en", ui::Tint::Honey, "-honey"), ("en", ui::Tint::Day, "-day")] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
-        theme.set_tint(if std::env::var_os("GRINSIGHT_REVIEW_DAY").is_some() { ui::Tint::Day } else { ui::Tint::Aurora });
+        theme.set_tint(tint);
         app.global::<ui::Welcome>().set_open(false);
         app.global::<ui::Settings>().set_first_steps_hidden(true);
         app.set_wallet_name(tr("Main", "Основной").into());
@@ -1835,14 +1837,16 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
         market.set_exchange_enabled(true);
         market.set_exchange_ready(true);
         market.set_exchange_route("tor".into());
-        for (width, height, scale, sheet, name) in [(1320_u32, 840_u32, 1_u32, 0, "flow"), (1440, 900, 1, 1, "main"), (412, 912, 2, 0, "phone")] {
-            app.global::<Device>().set_phone(width == 412);
+        for (width, height, scale, sheet, name) in // the computer in the size of the first window (side_window.rs)
+            [(890_u32, 960_u32, 2_u32, 0, "flow"), (890, 960, 2, 1, "main"), (412, 912, 2, 0, "phone"), (360, 780, 2, 0, "narrow"), (360, 780, 2, 0, "more")] {
+            app.global::<Device>().set_phone(width < 760);
             window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
             window.set_size(PhysicalSize::new(width.saturating_mul(scale), height.saturating_mul(scale)));
             app.set_page(1);
+            app.set_phone_tab(if name == "more" { 3 } else { 0 });
             app.set_sheet(sheet);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
-            draw(&window, &dir.join(format!("shot-{name}-{lang}.bmp")))?;
+            draw(&window, &dir.join(format!("shot-{name}-{lang}{mark}.bmp")))?;
             app.set_sheet(0);
         }
     }

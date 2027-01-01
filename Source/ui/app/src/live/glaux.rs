@@ -744,7 +744,8 @@ mod tests {
             app.global::<Settings>().set_by_hand(true);
             wire(&app);
             app.show()?;
-            window.set_size(slint::PhysicalSize::new(width, 800));
+            // on a phone the details stand under the cells: the page is scrolled to them
+            window.set_size(slint::PhysicalSize::new(width, if phone { 1100 } else { 800 }));
             if phone { ElementHandle::find_by_element_id(&app, "PhoneBalance::my-details").next().checked()?.invoke_accessible_default_action(); }
             else { assert!(crate::package01_tests::turn_card(&app)); }
             slint::platform::update_timers_and_animations();

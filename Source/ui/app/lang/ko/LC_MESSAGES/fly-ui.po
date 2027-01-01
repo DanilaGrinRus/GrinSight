@@ -5258,9 +5258,6 @@ msgstr "화면을 스크린샷으로부터 보호하지 못했습니다. GrinSig
 msgid "Protecting the screen…"
 msgstr "화면을 보호하는 중…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "모양, 보안, 결제, 복구, 업데이트"
-
 msgid "Another wallet"
 msgstr "다른 지갑"
 

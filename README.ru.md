@@ -10,14 +10,14 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="site/shot-phone-ru.png">
-    <img src="site/shot-flow-ru.png" width="860" alt="GrinSight 0.6.9 с балансом, запросом на оплату и лентой операций в Testnet">
+    <source media="(max-width: 600px)" srcset="site/shot-phone-ru.jpg">
+    <img src="site/shot-flow-ru.jpg" width="620" alt="GrinSight 0.6.9 с балансом, запросом на оплату и лентой операций в Testnet">
   </picture>
 </p>
 <p align="center">
-  <a href="site/shot-flow-ru.png">На компьютере</a> ·
-  <a href="site/shot-main-ru.png">Как отправить GRIN</a> ·
-  <a href="site/shot-phone-ru.png">Android</a>
+  <a href="site/shot-flow-ru.jpg">На компьютере</a> ·
+  <a href="site/shot-main-ru.jpg">Как отправить GRIN</a> ·
+  <a href="site/shot-phone-ru.jpg">Android</a>
   <br><em>На снимках показаны учебные данные Testnet.</em>
 </p>
 

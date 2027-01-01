@@ -59,7 +59,7 @@ export global Theme {
     // Only the trim is translucent. Content remains opaque over the wallet.
     out property <brush> backdrop: root.light ? @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high)
         : root.aurora
-        ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
+        ? @linear-gradient(61deg, root.palette.low, #102f36 17%, #0f1c29 40%, #101826 64%, #1a2134 86%, #2c2d47)
         : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
     out property <brush> glass: root.light ? root.card.with-alpha(0.7)
         : root.aurora
@@ -108,6 +108,8 @@ export global Theme {
     out property <color> hive-side: root.light ? #cbb98a : root.tint == Tint.aurora ? #0a111b : root.tint == Tint.forest ? #06140d : #070708;
     out property <color> hive-light: #ffffff;
     out property <color> hive-dark: #000000;
+    // light along the panes of the ground
+    out property <color> hive-pane: root.light ? #a08a4c : root.tint == Tint.aurora ? #b9d3ea : root.tint == Tint.forest ? #bfe3c8 : #e2d3ae;
     out property <color> hive-shadow: root.light ? #0b2f4026 : #00000070;
     out property <color> hive-lit: root.light ? #ffffff : root.card.mix(root.text, 0.92);
     out property <color> line-strong: root.palette.strong;
@@ -120,7 +122,7 @@ export global Theme {
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
         : root.aurora
-        ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
+        ? @linear-gradient(113deg, #143d3e, root.card 52%, #262c42)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
     public pure function corner(r: length) -> length {
         return min(r, 14px);
@@ -552,6 +554,8 @@ export global Glyphs {
     // the light around a cell of this width, larger by the second number on every
     // side, or inside its edge when that is below 0
     pure callback glow(float, float) -> image;
+    // a tile of fine matte grain, light and dark points
+    pure callback grain() -> image;
 }
 
 // O75: finding a contact by a part of its name, as the program compares

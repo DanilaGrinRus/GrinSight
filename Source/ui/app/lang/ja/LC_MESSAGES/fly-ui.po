@@ -5258,9 +5258,6 @@ msgstr "画面をスクリーンショットから保護できませんでした
 msgid "Protecting the screen…"
 msgstr "画面を保護しています…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "外観、セキュリティ、支払い、復元、更新"
-
 msgid "Another wallet"
 msgstr "別のウォレット"
 

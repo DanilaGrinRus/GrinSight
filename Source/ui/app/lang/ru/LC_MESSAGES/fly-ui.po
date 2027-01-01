@@ -2303,9 +2303,6 @@ msgstr "Защищаем экран…"
 msgid "Wallet"
 msgstr "Кошелёк"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Оформление, безопасность, платежи, восстановление, обновления"
-
 msgid "Another wallet"
 msgstr "Другой кошелёк"
 

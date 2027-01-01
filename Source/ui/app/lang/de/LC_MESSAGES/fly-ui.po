@@ -5258,9 +5258,6 @@ msgstr "Der Bildschirm konnte nicht vor Screenshots geschützt werden. Schließe
 msgid "Protecting the screen…"
 msgstr "Bildschirm wird geschützt…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "Aussehen, Sicherheit, Zahlungen, Wiederherstellung, Updates"
-
 msgid "Another wallet"
 msgstr "Anderes Wallet"
 

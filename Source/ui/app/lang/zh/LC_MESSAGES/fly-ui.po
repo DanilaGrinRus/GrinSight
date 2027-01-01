@@ -5258,9 +5258,6 @@ msgstr "无法阻止对屏幕截图。请关闭 GrinSight 后重新打开。"
 msgid "Protecting the screen…"
 msgstr "正在保护屏幕…"
 
-msgid "Appearance, security, payments, recovery, updates"
-msgstr "外观、安全、付款、恢复、更新"
-
 msgid "Another wallet"
 msgstr "另一个钱包"
 
