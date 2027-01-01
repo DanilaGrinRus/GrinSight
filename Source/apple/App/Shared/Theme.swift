@@ -195,6 +195,7 @@ extension View {
         return foregroundStyle(palette.text)
             .tint(palette.accent)
             .buttonBorderShape(.roundedRectangle(radius: 10))
+            .disclosureGroupStyle(RowDisclosure())
             .environment(\.palette, palette)
             .preferredColorScheme(palette.isLight ? .light : .dark)
     }

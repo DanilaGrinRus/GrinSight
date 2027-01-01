@@ -1,0 +1,64 @@
+# Compiles the window of the working branch and takes a picture of every page,
+# with the released programs of the wallet behind it. Releases nothing.
+name: Pictures of the macOS window
+on:
+  push:
+    branches: ['work/*-mac']
+    paths: ['Source/apple/**', '.github/workflows/mac-shots.yml', '.github/scripts/mac_shots_host.py']
+permissions:
+  contents: read
+concurrency:
+  group: mac-shots-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      GRINSIGHT_WITH_EXCHANGE: '1'
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the words and the Swift sources
+        run: |
+          python3 Source/apple/scripts/check_swift.py
+          python3 Source/apple/scripts/strings.py check
+      - name: Prepare pinned inputs
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+          python3 Source/tools-release/prepare-macos.py
+      - name: Compile the window and run its tests
+        run: /bin/bash Source/build-macos-swiftui.sh window
+      - name: Take the pictures
+        run: |
+          set -euo pipefail
+          gh release download v0.6.9 --pattern '*macos-universal.dmg' --dir /tmp/dmg
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/gs /tmp/dmg/*.dmg >/dev/null
+          cp -R /tmp/gs/GrinSight.app /tmp/GrinSight.app
+          hdiutil detach /tmp/gs >/dev/null
+          M=/tmp/GrinSight.app/Contents/MacOS
+          window=$(find Source/target-macos/swift-debug -type f -name GrinSight -perm -u+x -path '*debug*' | head -1)
+          cp "$window" "$M/grinsight"
+          cp -R Source/target-macos/words/out/ /tmp/GrinSight.app/Contents/Resources/
+          mv "$M/bin/grinsight-host" "$M/bin/grinsight-host-real"
+          install -m 755 .github/scripts/mac_shots_host.py "$M/bin/grinsight-host"
+          mkdir -p "$RUNNER_TEMP/shots"
+          GRINSIGHT_SHOTS="$RUNNER_TEMP/shots" "$M/grinsight" & pid=$!
+          for s in $(seq 1 420); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          kill $pid 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/shots"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mac-shots
+          path: |
+            ${{ runner.temp }}/shots/*.png
+            Source/target-macos/swift-window.log
+          if-no-files-found: warn

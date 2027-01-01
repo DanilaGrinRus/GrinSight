@@ -112,6 +112,72 @@ struct Line: View {
     }
 }
 
+/// A long value that is passed on: a press anywhere on it copies it whole.
+struct CopyLine: View {
+    let name: String
+    let value: String
+    @State private var copies = 0
+    @State private var copied = false
+
+    init(_ name: String, _ value: String) {
+        self.name = name
+        self.value = value
+    }
+
+    var body: some View {
+        Button {
+            Platform.copy(value)
+            copies += 1
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(name).foregroundStyle(Paint.muted)
+                    Spacer(minLength: 16)
+                    Label(copied ? L("Copied") : L("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.caption).foregroundStyle(copied ? Paint.ok : Paint.accent)
+                }
+                Text(value).font(.system(.callout, design: .monospaced)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name + " " + value)
+        .accessibilityValue(copied ? L("Copied") : "")
+        .accessibilityHint(L("Copy"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { copies += 1; Platform.copy(value) }
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            copied = true
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = false }
+        }
+    }
+}
+
+/// What opens below its name. The whole row opens it: the system's own one
+/// answers on a Mac only to a press on the small arrow.
+struct RowDisclosure: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { configuration.isExpanded.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.bold()).foregroundStyle(Paint.muted).frame(width: 12).accessibilityHidden(true)
+                    configuration.label
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? L("expanded") : L("collapsed"))
+            if configuration.isExpanded { configuration.content.frame(maxWidth: .infinity, alignment: .leading) }
+        }
+    }
+}
+
 /// An address in groups of four, to be compared by eye, and copied whole.
 struct AddressView: View {
     let address: Rules.Address

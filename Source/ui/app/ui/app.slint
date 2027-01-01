@@ -1474,9 +1474,21 @@ export component App inherits Window {
                     PathLine { path: op-details.line.kernel-excess; compact-copy: true; }
                 }
                 if op-details.line.kernel-excess == "": Muted { text: @tr("Kernel ID is unavailable for this record."); }
-                if op-details.line.slate-id != "": OpFact { label: @tr("Slate ID"); value: op-details.line.slate-id; }
-                if op-details.line.operation-id != "": OpFact { label: @tr("Operation ID"); value: op-details.line.operation-id; }
-                if op-details.line.output-commit != "": OpFact { label: @tr("Output commitment"); value: op-details.line.output-commit; }
+                if op-details.line.slate-id != "": VerticalLayout {
+                    spacing: 2px;
+                    Muted { text: @tr("Slate ID"); font-size: 12px; }
+                    PathLine { path: op-details.line.slate-id; compact-copy: true; }
+                }
+                if op-details.line.operation-id != "": VerticalLayout {
+                    spacing: 2px;
+                    Muted { text: @tr("Operation ID"); font-size: 12px; }
+                    PathLine { path: op-details.line.operation-id; compact-copy: true; }
+                }
+                if op-details.line.output-commit != "": VerticalLayout {
+                    spacing: 2px;
+                    Muted { text: @tr("Output commitment"); font-size: 12px; }
+                    PathLine { path: op-details.line.output-commit; compact-copy: true; }
+                }
             }
             HorizontalLayout {
                 spacing: 8px;

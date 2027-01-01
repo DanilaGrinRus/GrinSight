@@ -2132,5 +2132,25 @@
   },
   "received · in block {}": {
     "ru": "получено · в блоке {}"
+  },
+  "expanded": {
+    "de": "ausgeklappt",
+    "es": "desplegado",
+    "fr": "déplié",
+    "ja": "展開中",
+    "ko": "펼침",
+    "ru": "раскрыто",
+    "tr": "açık",
+    "zh": "已展开"
+  },
+  "collapsed": {
+    "de": "eingeklappt",
+    "es": "plegado",
+    "fr": "replié",
+    "ja": "折りたたみ中",
+    "ko": "접힘",
+    "ru": "свёрнуто",
+    "tr": "kapalı",
+    "zh": "已折叠"
   }
 }

@@ -279,7 +279,7 @@ struct PlainCardView: View {
     var body: some View {
         Panel(title: L("New contact")) {
             if let saved { Text(L("Already in contacts: {}", saved.name.text)) } else { TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder) }
-            Line(L("Message key"), card.npub)
+            CopyLine(L("Message key"), card.npub)
             if let address = card.address { AddressView(address: address) }
             if let saved, let address = card.address, saved.address != address {
                 Hint(L("Current address") + ": " + (saved.address?.full ?? L("Missing")))

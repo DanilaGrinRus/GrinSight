@@ -941,9 +941,9 @@ struct PaymentView: View {
                 if !note.isEmpty { Hint(note) }
                 DisclosureGroup(L("Technical details")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let op = payment.op { Line(L("Payment ID"), op) }
-                        if !payment.slate.isEmpty { Line("Slate ID", payment.slate) }
-                        if let excess = payment.excess { Line(L("Kernel ID (excess)"), excess) }
+                        if let op = payment.op { CopyLine(L("Payment ID"), op) }
+                        if !payment.slate.isEmpty { CopyLine("Slate ID", payment.slate) }
+                        if let excess = payment.excess { CopyLine(L("Kernel ID (excess)"), excess) }
                     }
                     .padding(.top, 8)
                 }

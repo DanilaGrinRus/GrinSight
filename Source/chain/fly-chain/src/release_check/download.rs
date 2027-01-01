@@ -47,6 +47,11 @@ const DNS_WAIT: Duration = Duration::from_secs(12);
 const TOR_BOOT: Duration = Duration::from_secs(75);
 const TOR_BRIDGE: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(500);
+/// A connection that breaks is gone on with by itself. Given up only after so
+/// many in a row that brought nothing: about a minute of silence.
+const IN_VAIN: u32 = 8;
+/// How long all of it may take, with the new beginnings.
+const WHOLE: Duration = Duration::from_secs(2 * 60 * 60);
 
 type Sink<'a> = dyn FnMut(u64, u64, &[u8]) -> std::result::Result<(), AssetError> + 'a;
 
@@ -224,6 +229,54 @@ impl<C: Fn() -> bool> Source for Connection<'_, C> {
     }
 }
 
+/// Goes on from the place where a connection broke. Over Tor a large file
+/// seldom comes in one piece, and nobody has to press a button for that.
+struct Steady<'a, S, C> {
+    source: &'a S,
+    cancelled: &'a C,
+    /// Before the next try, by how many in a row were in vain.
+    pause: fn(u32) -> Duration,
+}
+
+fn pause(in_vain: u32) -> Duration { Duration::from_secs(1u64.checked_shl(in_vain).unwrap_or(u64::MAX).min(15)) }
+
+impl<S: Source, C: Fn() -> bool> Source for Steady<'_, S, C> {
+    fn receive(&self, request: &AssetRequest<'_>, sink: &mut Sink<'_>) -> std::result::Result<(), AssetError> {
+        let until = Instant::now().checked_add(WHOLE).ok_or(AssetError::Network)?;
+        let (mut at, mut in_vain) = (request.offset, 0u32);
+        loop {
+            let before = at;
+            let part = AssetRequest { version: request.version, filename: request.filename, limit: request.limit, offset: at };
+            let error = match self.source.receive(&part, &mut |offset, total, bytes| {
+                sink(offset, total, bytes)?;
+                at = u64::try_from(bytes.len()).ok().and_then(|more| offset.checked_add(more)).ok_or(AssetError::Size)?;
+                Ok(())
+            }) {
+                // the rest is refused now: the whole file is asked for again
+                Err(AssetError::Response) if before != request.offset => {
+                    at = 0;
+                    AssetError::Interrupted
+                }
+                Err(error @ (AssetError::Interrupted | AssetError::Network)) => error,
+                done => return done,
+            };
+            in_vain = if at > before { 0 } else { in_vain.saturating_add(1) };
+            let wait = (self.pause)(in_vain);
+            if in_vain >= IN_VAIN || Instant::now().checked_add(wait).is_none_or(|then| then >= until) {
+                // what has come is kept for the next press
+                return Err(if at == 0 { error } else { AssetError::Interrupted });
+            }
+            let then = Instant::now().checked_add(wait).ok_or(AssetError::Network)?;
+            loop {
+                if (self.cancelled)() { return Err(AssetError::Cancelled); }
+                let left = then.saturating_duration_since(Instant::now());
+                if left.is_zero() { break; }
+                std::thread::sleep(left.min(POLL));
+            }
+        }
+    }
+}
+
 fn metadata(source: &impl Source, version: &str, filename: &str, limit: usize) -> Result<Vec<u8>> {
     let limit = u64::try_from(limit).map_err(|_| Problem::Size)?;
     let mut bytes = Vec::new();
@@ -235,7 +288,10 @@ fn metadata(source: &impl Source, version: &str, filename: &str, limit: usize) -
                 limit,
                 offset: 0,
             },
-            &mut |_, _, more| {
+            &mut |at, _, more| {
+                // begun anew, or gone on with from where it broke
+                if at == 0 { bytes.clear(); }
+                if u64::try_from(bytes.len()).ok() != Some(at) { return Err(AssetError::Response); }
                 let size = bytes.len().saturating_add(more.len());
                 if u64::try_from(size).map_err(|_| AssetError::Size)? > limit {
                     return Err(AssetError::Size);
@@ -547,6 +603,7 @@ fn handle(current: &str, config: &Update<'_>, store: &Store<'_>, cancelled: &imp
         route: route?,
         cancelled,
     };
+    let source = Steady { source: &source, cancelled, pause };
     let trusted = Trusted::read(current, config, &source, signing::verify_release)?;
     let directory = download(store, &source, config, trusted, cancelled, |downloaded, total| {
         emit(json!({"state": "progress", "downloaded": downloaded, "total": total}))
@@ -808,6 +865,72 @@ mod tests {
         );
         assert!(regular(&dir.path().join(PART))?.is_none());
         Ok(())
+    }
+
+    /// Answers as it is told, one line of the list for each request.
+    struct Told {
+        answers: std::cell::RefCell<std::collections::VecDeque<(u64, &'static [u8], std::result::Result<(), AssetError>)>>,
+        asked: std::cell::RefCell<Vec<u64>>,
+    }
+
+    impl Told {
+        fn new(answers: &[(u64, &'static [u8], std::result::Result<(), AssetError>)]) -> Self {
+            Self { answers: std::cell::RefCell::new(answers.iter().copied().collect()), asked: std::cell::RefCell::default() }
+        }
+    }
+
+    impl Source for Told {
+        fn receive(&self, request: &AssetRequest<'_>, sink: &mut Sink<'_>) -> std::result::Result<(), AssetError> {
+            self.asked.borrow_mut().push(request.offset);
+            let (at, bytes, end) = self.answers.borrow_mut().pop_front().unwrap_or((0, b"", Err(AssetError::Network)));
+            if !bytes.is_empty() { sink(at, 6, bytes)?; }
+            end
+        }
+    }
+
+    #[test]
+    fn a_broken_connection_is_gone_on_with_without_a_press() -> Result<()> {
+        const CUT: std::result::Result<(), AssetError> = Err(AssetError::Interrupted);
+        const AWAY: std::result::Result<(), AssetError> = Err(AssetError::Network);
+        let run = |told: &Told| {
+            let dir = storage(tempfile::tempdir())?;
+            let store = Store::open(dir.path())?;
+            let steady = Steady { source: told, cancelled: &|| false, pause: |_| Duration::ZERO };
+            let done = download(&store, &steady, &wanted(), trusted()?, &|| false, |_, _| Ok(()));
+            Ok((done.map(|ready| fs::read(ready.join(trusted().map(|t| t.asset.filename().to_owned()).unwrap_or_default())).unwrap_or_default()), fs::read(dir.path().join(PART)).ok()))
+        };
+        let told = Told::new(&[(0, b"", AWAY), (0, b"ab", CUT), (0, b"", AWAY), (2, b"cd", CUT), (4, b"ef", Ok(()))]);
+        assert_eq!(run(&told)?, (Ok(GOOD.to_vec()), None));
+        assert_eq!(*told.asked.borrow(), [0, 0, 2, 2, 4]);
+        // the server gives the whole file instead of the rest, or refuses the rest
+        for answers in [[(0, &b"abc"[..], CUT), (0, GOOD, Ok(())), (0, b"", AWAY)], [(0, b"abc", CUT), (0, b"", Err(AssetError::Response)), (0, GOOD, Ok(()))]] {
+            assert_eq!(run(&Told::new(&answers))?, (Ok(GOOD.to_vec()), None));
+        }
+        // nobody answers: it ends, and what has come is kept for the next press
+        let silent = Told::new(&[(0, b"abc", CUT)]);
+        assert_eq!(run(&silent)?, (Err(Problem::Interrupted), Some(b"abc".to_vec())));
+        assert_eq!(silent.asked.borrow().len(), usize::try_from(IN_VAIN).map_err(|_| Problem::Size)?.saturating_add(1));
+        assert_eq!(run(&Told::new(&[]))?, (Err(Problem::Network), None));
+        // what is no broken connection is not tried again
+        let refused = Told::new(&[(0, b"", Err(AssetError::Missing))]);
+        assert_eq!((run(&refused)?.0, refused.asked.borrow().len()), (Err(Problem::Unsigned), 1));
+        // the signed list may break as well
+        let list = Told::new(&[(0, b"abc", CUT), (3, b"def", Ok(()))]);
+        assert_eq!(metadata(&Steady { source: &list, cancelled: &|| false, pause: |_| Duration::ZERO }, LATEST, SUMS, 6)?, GOOD);
+        Ok(())
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_between_two_tries() {
+        let stopped = AtomicBool::new(false);
+        let told = Told::new(&[]);
+        let steady = Steady { source: &told, cancelled: &|| stopped.swap(true, Ordering::AcqRel), pause: |_| Duration::from_secs(3600) };
+        let began = Instant::now();
+        let request = AssetRequest { version: LATEST, filename: SUMS, limit: 6, offset: 0 };
+        // the whole time is shorter than this pause would be with what is left
+        assert_eq!(steady.receive(&request, &mut |_, _, _| Ok(())), Err(AssetError::Cancelled));
+        assert!(began.elapsed() < Duration::from_secs(30));
+        assert_eq!((pause(1), pause(3), pause(40)), (Duration::from_secs(2), Duration::from_secs(8), Duration::from_secs(15)));
     }
 
     #[test]
