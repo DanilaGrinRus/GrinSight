@@ -36,7 +36,18 @@ fn says(person: &crate::ui::PersonFound, query: &str) -> bool {
     query.is_empty() || [&person.name, &person.words].iter().any(|s| fly_paycore_board_pipe::lower(s).contains(&query))
 }
 
+/// Every line by its own name, in the order they stand in.
+pub(crate) fn line_order(rows: &slint::ModelRc<crate::ui::Waiting>, asks: &slint::ModelRc<crate::ui::ChatRequestRow>) -> slint::SharedString {
+    let mut order = String::new();
+    for row in rows.iter() {
+        if row.token.is_empty() { order.push_str(&format!("{}|{}\n", row.who, row.what)); } else { order.push_str(&format!("{}\n", row.token)); }
+    }
+    for ask in asks.iter() { order.push_str(&format!("+{}\n", ask.token)); }
+    order.into()
+}
+
 pub(crate) fn wire(app: &App) {
+    app.global::<crate::ui::Decisions>().on_line_order(|rows, asks| line_order(&rows, &asks));
     app.global::<People>().on_matches(|person, query| says(&person, &query));
     app.global::<People>().on_any_found(|people, query| people.iter().any(|person| says(&person, &query)));
     app.global::<People>().on_filter_list(|contacts, routes, groups, count, query| list(&contacts, &routes, &groups, count, &query));
@@ -104,4 +115,16 @@ mod tests {
             assert_eq!(rows[1].address_verified, !address.is_empty());
         }
     }
+}
+
+/// A line replaced in the middle is a change too: the list then takes no press for a moment.
+#[test]
+fn every_line_counts_in_the_order_of_questions() {
+    let row = |token: &str| crate::ui::Waiting { token: token.into(), ..Default::default() };
+    let order = |rows: &[&str], asks: &[&str]| line_order(&model(rows.iter().map(|t| row(t)).collect()),
+        &model(asks.iter().map(|t| crate::ui::ChatRequestRow { token: (*t).into(), ..Default::default() }).collect()));
+    assert_eq!(order(&["a", "b", "c"], &["x", "y"]), order(&["a", "b", "c"], &["x", "y"]));
+    assert_ne!(order(&["a", "b", "c"], &[]), order(&["a", "d", "c"], &[]));
+    assert_ne!(order(&["a"], &["x", "y"]), order(&["a"], &["x", "z"]));
+    assert_ne!(order(&["a"], &[]), order(&[], &["a"]));
 }

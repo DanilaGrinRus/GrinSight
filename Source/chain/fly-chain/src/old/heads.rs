@@ -172,6 +172,21 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
 
+    /// Proofs made and opened by Grin's own library (`paycore/keys`, `quick.rs`).
+    #[test]
+    fn a_proof_is_shortened_to_what_the_wallet_opens() {
+        let bytes = |text: &str| -> Vec<u8> { (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap()).collect() };
+        let mut seen = 0;
+        for line in include_str!("../../../../paycore/keys/tests/quick-proofs.txt").lines() {
+            let parts: Vec<Vec<u8>> = line.split_whitespace().map(bytes).collect();
+            let commit: [u8; 33] = parts[0].as_slice().try_into().unwrap();
+            assert_eq!(shorten(&commit, &parts[1]).unwrap()[..], parts[2][..]);
+            assert!(shorten(&commit, &parts[1][1..]).is_none());
+            seen += 1;
+        }
+        assert_eq!(seen, 24);
+    }
+
     fn sample() -> (Vec<Vec<Head>>, Vec<u8>) {
         let head = |leaf: u16| Head { leaf, proof: [u8::try_from(leaf % 251).unwrap(); HEAD] };
         let pieces = vec![vec![head(0), head(7), head(2_047)], Vec::new(), vec![head(5)]];

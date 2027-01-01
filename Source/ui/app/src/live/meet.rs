@@ -211,6 +211,8 @@ pub(super) fn wire(app: &App) {
     meet.on_board(move || {
         let Some(app) = weak.upgrade() else { return };
         app.global::<Meet>().invoke_dismiss();
+        let board = app.global::<crate::ui::Marketplace>();
+        if !board.get_board_enabled() { return board.invoke_open_service(1); }
         // those of the board stand in the one list of people
         let people = app.global::<crate::ui::People>();
         people.set_tab(0);

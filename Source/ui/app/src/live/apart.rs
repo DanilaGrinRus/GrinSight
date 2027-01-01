@@ -10,7 +10,7 @@
 use super::{chat_view, client, model, name_note, say_chat, spawn, tr, unix_now, with, CallError, Said, QUICK};
 use crate::ui::{App, ChatPeer, ChatWindow, Theme};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString};
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -162,9 +162,18 @@ fn show_decisions(app: &App, window: &ChatWindow) {
 fn connect_notices(app: &App, window: &ChatWindow) {
     let weak = app.as_weak();
     let own = window.as_weak();
+    window.global::<crate::ui::Decisions>().on_line_order(|rows, asks| crate::people_filter::line_order(&rows, &asks));
     window.global::<crate::ui::Decisions>().on_act(move |index, yes| {
         let (Some(app), Some(window)) = (weak.upgrade(), own.upgrade()) else { return };
-        app.invoke_act(index, yes);
+        let line = |rows: slint::ModelRc<crate::ui::Waiting>| usize::try_from(index).ok().and_then(|i| rows.row_data(i));
+        // the list moved on since this window was drawn: the press was for another line
+        if line(app.get_waiting()) != line(window.global::<crate::ui::Decisions>().get_rows()) { return show_decisions(&app, &window); }
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() && !app.get_busy() {
+            app.invoke_act(index, yes);
+        } else {
+            // something is open there, and it is not thrown away
+            bring_forward(&app);
+        }
         show_decisions(&app, &window);
     });
     show_decisions(app, window);

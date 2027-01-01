@@ -4047,6 +4047,7 @@ msgstr "Für {} in der Warteschlange"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "Das Speichern ändert die Relay-Verbindung aller Nostr-Chats. Aktiviere auch Zahlungen ohne Tor, um wartende Zahlungen direkt zuzustellen."
 
+#. runtime
 msgid "Send again"
 msgstr "Erneut senden"
 
@@ -4971,6 +4972,7 @@ msgstr "Tor ist ausgeschaltet: Zahlungen an eine Adresse gehen von Hand, Transak
 msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
 msgstr "Tor kann keine Verbindung herstellen. Drücken Sie „Verbindung prüfen“: Die Wallet versucht die anderen Wege zu Tor."
 
+#. runtime
 msgid "Messages wait for Tor. They start again as soon as Tor connects."
 msgstr "Nachrichten warten auf Tor. Sie laufen von selbst weiter, sobald Tor verbunden ist."
 
@@ -11212,6 +11214,7 @@ msgstr "Auszahlung im Wallet geschlossen. Sendet die Börse sie noch, treffen di
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "Sie haben bereits einen Kontakt mit einem gleich aussehenden Namen. Dieser wurde als „{}“ gespeichert. Prüfen Sie den Namen, bevor Sie zahlen."
 
+#. runtime
 msgid "Received"
 msgstr "Erhalten"
 
@@ -11708,6 +11711,7 @@ msgstr "hat auf Ihre Kontaktkarte geantwortet"
 msgid "wants to be in your contacts"
 msgstr "möchte in Ihre Kontakte"
 
+#. runtime
 msgid "Accepted"
 msgstr "Angenommen"
 
@@ -11717,6 +11721,7 @@ msgstr "Kontaktkarte, Schlüssel oder Adresse"
 msgid "Copy of the book"
 msgstr "Kopie des Buchs"
 
+#. runtime
 msgid "Declined"
 msgstr "Abgelehnt"
 
@@ -13093,12 +13098,15 @@ msgstr "Oder den erhaltenen Link einfügen"
 msgid "Find new people on the board"
 msgstr "Neue Leute am Brett finden"
 
+#. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
 msgstr "Das ist eine Wallet-Adresse, keine Person. Zum Bezahlen drücken Sie auf dem Hauptbildschirm „Senden“."
 
+#. runtime
 msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
 msgstr "Das ist kein Link zu einer Person. Bitten Sie um den Link aus „Person hinzufügen“ in deren Wallet."
 
+#. runtime
 msgid "sent you {} GRIN"
 msgstr "hat Ihnen {} GRIN gesendet"
 
@@ -13108,29 +13116,8 @@ msgstr "Wirklich ablehnen?"
 msgid "wants to write to you"
 msgstr "möchte Ihnen schreiben"
 
-msgid "Later: keep it under the bell"
-msgstr "Später: unter die Glocke legen"
-
-msgid "{} more"
-msgstr "{} weitere"
-
-msgid "People who want to be found"
-msgstr "Leute, die gefunden werden möchten"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "Niemand prüft, wer hinter einem Namen steht. Erst reden, dann zahlen."
-
 msgid "Choose a person on the left to write or pay."
 msgstr "Wählen Sie links eine Person, um zu schreiben oder zu zahlen."
-
-msgid "Let people find you"
-msgstr "Damit man Sie findet"
-
-msgid "Copy, import, blocked"
-msgstr "Kopie, Import, Blockierte"
-
-msgid "Groups, copy, blocked"
-msgstr "Gruppen, Kopie, Blockierte"
 
 msgid "Save a copy of the wallet"
 msgstr "Kopie der Wallet speichern"
@@ -13177,60 +13164,78 @@ msgstr "Person suchen"
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
 msgstr "„Hinzufügen“ schickt der Person Ihren Kontakt, vertraulich. Niemand prüft, wer hinter einem Namen steht: erst reden, dann zahlen."
 
+#. runtime
 msgid "found you by name and wants to add you"
 msgstr "hat Sie über den Namen gefunden und möchte Sie hinzufügen"
 
+#. runtime
 msgid "is in your list, but your contact may not have reached them"
 msgstr "ist in Ihrer Liste, aber Ihr Kontakt ist vielleicht nicht angekommen"
 
+#. runtime
 msgid "The board did not take it. Try again in a minute."
 msgstr "Das Brett hat es nicht angenommen. Versuchen Sie es in einer Minute erneut."
 
+#. runtime
 msgid "Choose a name people will know you by."
 msgstr "Wählen Sie einen Namen, unter dem man Sie erkennt."
 
+#. runtime
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Das Brett ist noch nicht verbunden. Versuchen Sie es in einer Minute erneut."
 
+#. runtime
 msgid "The person was not added. Try again in a minute."
 msgstr "Die Person wurde nicht hinzugefügt. Versuchen Sie es in einer Minute erneut."
 
 msgid "To the newest"
 msgstr "Zu den neuesten"
 
+#. runtime
 msgid "Being sent"
 msgstr "Wird gesendet"
 
+#. runtime
 msgid "Waiting for a reply"
 msgstr "Warten auf Antwort"
 
+#. runtime
 msgid "No reply came"
 msgstr "Keine Antwort erhalten"
 
+#. runtime
 msgid "Waiting for the sender"
 msgstr "Warten auf den Absender"
 
+#. runtime
 msgid "Needs your decision"
 msgstr "Ihre Entscheidung nötig"
 
+#. runtime
 msgid "On its way"
 msgstr "Unterwegs"
 
+#. runtime
 msgid "Sent"
 msgstr "Gesendet"
 
+#. runtime
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
+#. runtime
 msgid "Confirming"
 msgstr "Wird bestätigt"
 
+#. runtime
 msgid "Confirming: {} of {}"
 msgstr "Wird bestätigt: {} von {}"
 
+#. runtime
 msgid "Confirming · the wallet is catching up with the chain"
 msgstr "Wird bestätigt · die Wallet holt die Chain auf"
 
+#. runtime
 msgid "{} GRIN is being sent to you"
 msgstr "{} GRIN werden an Sie gesendet"
 

@@ -4047,6 +4047,7 @@ msgstr "{}에게 전송 대기 중"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "저장하면 모든 Nostr 대화의 릴레이 연결이 변경됩니다. 대기 중인 Nostr 결제를 직접 보내려면 Tor 없는 결제도 허용하세요."
 
+#. runtime
 msgid "Send again"
 msgstr "다시 보내기"
 
@@ -4971,6 +4972,7 @@ msgstr "Tor가 꺼져 있습니다. 주소로 보내는 결제는 수동이 되�
 msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
 msgstr "Tor에 연결할 수 없습니다. ‘연결 확인’을 누르면 지갑이 Tor로 가는 다른 경로를 시도합니다."
 
+#. runtime
 msgid "Messages wait for Tor. They start again as soon as Tor connects."
 msgstr "메시지가 Tor를 기다리고 있습니다. Tor가 연결되면 저절로 다시 시작됩니다."
 
@@ -11212,6 +11214,7 @@ msgstr "지갑에서 출금을 닫았습니다. 거래소가 나중에 보내면
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "이름이 똑같아 보이는 연락처가 이미 있습니다. 이 연락처는 “{}”(으)로 저장되었습니다. 결제하기 전에 이름을 확인하세요."
 
+#. runtime
 msgid "Received"
 msgstr "받음"
 
@@ -11708,6 +11711,7 @@ msgstr "내 연락처 카드에 답했습니다"
 msgid "wants to be in your contacts"
 msgstr "연락처에 추가되기를 원합니다"
 
+#. runtime
 msgid "Accepted"
 msgstr "수락함"
 
@@ -11717,6 +11721,7 @@ msgstr "연락처 카드, 키 또는 주소"
 msgid "Copy of the book"
 msgstr "주소록 사본"
 
+#. runtime
 msgid "Declined"
 msgstr "거절함"
 
@@ -13093,12 +13098,15 @@ msgstr "또는 받은 링크를 붙여 넣으세요"
 msgid "Find new people on the board"
 msgstr "게시판에서 새로운 사람 찾기"
 
+#. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
 msgstr "이것은 사람이 아니라 지갑 주소입니다. 결제하려면 메인 화면에서 ‘보내기’를 누르세요."
 
+#. runtime
 msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
 msgstr "사람 링크가 아닙니다. 상대 지갑의 ‘사람 추가’에 있는 링크를 요청하세요."
 
+#. runtime
 msgid "sent you {} GRIN"
 msgstr "님이 {} GRIN을 보냈습니다"
 
@@ -13108,29 +13116,8 @@ msgstr "거절할까요?"
 msgid "wants to write to you"
 msgstr "님이 메시지를 보내고 싶어 합니다"
 
-msgid "Later: keep it under the bell"
-msgstr "나중에: 종 아이콘으로 보내기"
-
-msgid "{} more"
-msgstr "{}개 더"
-
-msgid "People who want to be found"
-msgstr "찾아 주길 바라는 사람들"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 먼저 이야기하고 나중에 결제하세요."
-
 msgid "Choose a person on the left to write or pay."
 msgstr "왼쪽에서 사람을 선택해 메시지를 보내거나 결제하세요."
-
-msgid "Let people find you"
-msgstr "사람들이 찾을 수 있게"
-
-msgid "Copy, import, blocked"
-msgstr "사본, 가져오기, 차단됨"
-
-msgid "Groups, copy, blocked"
-msgstr "그룹, 사본, 차단됨"
 
 msgid "Save a copy of the wallet"
 msgstr "지갑 사본 저장"
@@ -13177,60 +13164,78 @@ msgstr "사람 찾기"
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
 msgstr "“추가”를 누르면 당신의 연락처가 상대에게만 전달됩니다. 이름 뒤에 누가 있는지는 아무도 확인하지 않습니다. 먼저 대화하고 나중에 지불하세요."
 
+#. runtime
 msgid "found you by name and wants to add you"
 msgstr "이름으로 당신을 찾아 추가하려고 합니다"
 
+#. runtime
 msgid "is in your list, but your contact may not have reached them"
 msgstr "목록에 있지만 당신의 연락처가 전달되지 않았을 수 있습니다"
 
+#. runtime
 msgid "The board did not take it. Try again in a minute."
 msgstr "게시판이 받지 않았습니다. 1분 뒤에 다시 시도하세요."
 
+#. runtime
 msgid "Choose a name people will know you by."
 msgstr "사람들이 알아볼 이름을 입력하세요."
 
+#. runtime
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "게시판이 아직 연결되지 않았습니다. 1분 뒤에 다시 시도하세요."
 
+#. runtime
 msgid "The person was not added. Try again in a minute."
 msgstr "추가되지 않았습니다. 1분 뒤에 다시 시도하세요."
 
 msgid "To the newest"
 msgstr "최신으로"
 
+#. runtime
 msgid "Being sent"
 msgstr "보내는 중"
 
+#. runtime
 msgid "Waiting for a reply"
 msgstr "답장 대기 중"
 
+#. runtime
 msgid "No reply came"
 msgstr "답장이 없었습니다"
 
+#. runtime
 msgid "Waiting for the sender"
 msgstr "보낸 사람 대기 중"
 
+#. runtime
 msgid "Needs your decision"
 msgstr "결정이 필요합니다"
 
+#. runtime
 msgid "On its way"
 msgstr "전송 중"
 
+#. runtime
 msgid "Sent"
 msgstr "보냄"
 
+#. runtime
 msgid "Cancelled"
 msgstr "취소됨"
 
+#. runtime
 msgid "Confirming"
 msgstr "확인 중"
 
+#. runtime
 msgid "Confirming: {} of {}"
 msgstr "확인 중: {} / {}"
 
+#. runtime
 msgid "Confirming · the wallet is catching up with the chain"
 msgstr "확인 중 · 지갑이 체인을 따라잡는 중"
 
+#. runtime
 msgid "{} GRIN is being sent to you"
 msgstr "{} GRIN을 받는 중"
 

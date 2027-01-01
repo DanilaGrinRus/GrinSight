@@ -613,7 +613,7 @@ fn a_question_stands_where_it_belongs_with_its_answers() -> Result<(), Box<dyn s
         let_it_settle();
         let place = || Ok::<_, TestFailure>(button(&app, "Send")?.absolute_position());
         let still = place()?;
-        assert!(seen("Decline").is_none(), "{width}");
+        assert!(seen("Decline: Anna").is_none(), "{width}");
         app.set_waiting(crate::model(vec![ask("Anna", "sent you 5 GRIN", false), ask("Boris", "wants to add you", true)]));
         crate::keys_tests::paint(&window);
         assert_eq!((place()?.x, place()?.y), (still.x, still.y), "{width}: a question does not move the main buttons");
@@ -621,10 +621,10 @@ fn a_question_stands_where_it_belongs_with_its_answers() -> Result<(), Box<dyn s
         assert!(line.absolute_position().y > still.y, "{width}: under the buttons");
         assert!(seen("wants to add you").is_none(), "{width}: a person is no payment");
         let_it_settle();
-        seen("Accept").ok_or("no yes")?.invoke_accessible_default_action();
+        seen("Accept: Anna").ok_or("no yes")?.invoke_accessible_default_action();
         assert_eq!(done.take(), [(0, true)], "{width}: one press");
         // a refusal is asked about, and goes only after that
-        seen("Decline").ok_or("no way to refuse")?.invoke_accessible_default_action();
+        seen("Decline: Anna").ok_or("no way to refuse")?.invoke_accessible_default_action();
         crate::keys_tests::paint(&window);
         assert!(done.borrow().is_empty() && seen("Decline?").is_some(), "{width}");
         // the question never passes to the line that takes the place

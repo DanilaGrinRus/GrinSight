@@ -997,7 +997,7 @@ public struct Wallet: Sendable {
             retryable = value["retryable_publication"].isTrue
             notifies = value["notifications"].isTrue
             unseen = value["unseen"].uint ?? 0
-            tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
+            tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" && $0 != "grinsightlink" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
             created = value["created_at"].uint ?? 0
             icon = value["icon"].filled ?? "other"
             price = value["price"].filled.flatMap { try? Rules.amount(typed: $0) }.flatMap { UInt64($0.nano) }

@@ -86,6 +86,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
+    /// Keep a letter that may come twice, by two ways (ADR-097). `copy` is the
+    /// number of the letter it repeats, as the sender wrote it, so it is looked
+    /// up and kept only within the conversation with that sender: a number of
+    /// somebody else's letter hides nothing.
+    pub fn letter_received(&mut self, from: [u8; 32], id: [u8; 32], copy: Option<[u8; 32]>, text: &str, at: u64) -> Result<bool, CoreError> {
+        let repeat = |number: &[u8; 32]| crate::sha(&[b"GrinSight letter copy v1".as_slice(), &from, number].concat());
+        let (kept, twin) = match &copy { Some(number) => (repeat(number), *number), None => (id, repeat(&id)) };
+        let known = self.st.conversations.0.get(&state::hex(&from))
+            .is_some_and(|rows| rows.iter().any(|m| m.id.as_slice() == twin));
+        if known { return Ok(false); }
+        self.message_received(from, kept, text, at)
+    }
+
     /// Keep a message of an earlier conversation, brought back from the
     /// owner's contact book. `Ok(false)`: a message with this id is kept
     /// already. It is never sent and never counted as received now.

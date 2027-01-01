@@ -296,7 +296,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !polling_retry {
             self.core.delivery_note(op, note)?;
         }
-        let mut item = json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)});
+        let mut item = json!({"op": hex(op), "delivery": self.delivery_told(op).0});
         if settling && outcome == Published::Unknown {
             if let Some(fields) = item.as_object_mut() {
                 fields.insert("network_attempt".into(), Value::Bool(true));
@@ -609,7 +609,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let conversation = if fly_paycore_wallet::is_group(body) { msg.from } else { self.conversation_of(&msg.from) };
             if self.blocked_chat.contains(&conversation) { return dropped("blocked chat"); }
             // Both copies of a letter have one number, so it is kept and shown once.
-            return match self.core.message_received(conversation, copy.unwrap_or(msg.id), body, self.ports.local.unix()) {
+            return match self.core.letter_received(conversation, msg.id, copy, body, self.ports.local.unix()) {
                 Ok(false) if self.other_way(&msg.from).is_some() => dropped("came the other way"),
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),

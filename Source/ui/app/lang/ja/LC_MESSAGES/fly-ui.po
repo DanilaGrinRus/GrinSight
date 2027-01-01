@@ -4047,6 +4047,7 @@ msgstr "{} への配信を待機中"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "保存するとすべての Nostr チャットのリレー接続が変わります。待機中の支払いを直接届けるには、Tor を使わない支払いも有効にしてください。"
 
+#. runtime
 msgid "Send again"
 msgstr "送り直す"
 
@@ -4971,6 +4972,7 @@ msgstr "Tor はオフです。アドレスへの支払いは手動になり、�
 msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
 msgstr "Tor に接続できません。「接続を確認」を押すと、ウォレットが Tor への別の経路を試します。"
 
+#. runtime
 msgid "Messages wait for Tor. They start again as soon as Tor connects."
 msgstr "メッセージは Tor を待っています。Tor がつながると自動的に再開します。"
 
@@ -11212,6 +11214,7 @@ msgstr "ウォレットで出金を閉じました。取引所が後から送金
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "同じように見える名前の連絡先がすでにあります。この連絡先は「{}」として保存されました。支払う前に名前を確認してください。"
 
+#. runtime
 msgid "Received"
 msgstr "受取済み"
 
@@ -11708,6 +11711,7 @@ msgstr "連絡先カードに返信しました"
 msgid "wants to be in your contacts"
 msgstr "連絡先に追加してほしいそうです"
 
+#. runtime
 msgid "Accepted"
 msgstr "承認済み"
 
@@ -11717,6 +11721,7 @@ msgstr "連絡先カード、キー、アドレス"
 msgid "Copy of the book"
 msgstr "連絡先のコピー"
 
+#. runtime
 msgid "Declined"
 msgstr "拒否済み"
 
@@ -13093,12 +13098,15 @@ msgstr "または受け取ったリンクを貼り付ける"
 msgid "Find new people on the board"
 msgstr "掲示板で新しい人を探す"
 
+#. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
 msgstr "これはウォレットアドレスで、人ではありません。支払うにはメイン画面の「送る」を押してください。"
 
+#. runtime
 msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
 msgstr "これは人へのリンクではありません。相手のウォレットの「人を追加」のリンクを送ってもらってください。"
 
+#. runtime
 msgid "sent you {} GRIN"
 msgstr "から {} GRIN が届きました"
 
@@ -13108,29 +13116,8 @@ msgstr "拒否しますか？"
 msgid "wants to write to you"
 msgstr "があなたにメッセージを送りたがっています"
 
-msgid "Later: keep it under the bell"
-msgstr "あとで：ベルに移す"
-
-msgid "{} more"
-msgstr "ほか {} 件"
-
-msgid "People who want to be found"
-msgstr "見つけてほしい人たち"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "名前の背後に誰がいるかは誰も確認していません。まず話し、支払いはそのあとで。"
-
 msgid "Choose a person on the left to write or pay."
 msgstr "左の一覧から人を選ぶと、メッセージや支払いができます。"
-
-msgid "Let people find you"
-msgstr "見つけてもらえるように"
-
-msgid "Copy, import, blocked"
-msgstr "コピー、インポート、ブロック"
-
-msgid "Groups, copy, blocked"
-msgstr "グループ、コピー、ブロック"
 
 msgid "Save a copy of the wallet"
 msgstr "ウォレットのコピーを保存"
@@ -13177,60 +13164,78 @@ msgstr "人を探す"
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
 msgstr "「追加」であなたの連絡先が相手だけに送られます。名前の本人確認は誰もしていません。まず話してから支払ってください。"
 
+#. runtime
 msgid "found you by name and wants to add you"
 msgstr "名前であなたを見つけ、追加を希望しています"
 
+#. runtime
 msgid "is in your list, but your contact may not have reached them"
 msgstr "リストにいますが、あなたの連絡先が届いていない可能性があります"
 
+#. runtime
 msgid "The board did not take it. Try again in a minute."
 msgstr "掲示板が受け付けませんでした。1分後にもう一度お試しください。"
 
+#. runtime
 msgid "Choose a name people will know you by."
 msgstr "相手に分かる名前を入力してください。"
 
+#. runtime
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "掲示板はまだ接続されていません。1分後にもう一度お試しください。"
 
+#. runtime
 msgid "The person was not added. Try again in a minute."
 msgstr "追加できませんでした。1分後にもう一度お試しください。"
 
 msgid "To the newest"
 msgstr "最新へ"
 
+#. runtime
 msgid "Being sent"
 msgstr "送信中"
 
+#. runtime
 msgid "Waiting for a reply"
 msgstr "返信待ち"
 
+#. runtime
 msgid "No reply came"
 msgstr "返信がありませんでした"
 
+#. runtime
 msgid "Waiting for the sender"
 msgstr "送金者を待っています"
 
+#. runtime
 msgid "Needs your decision"
 msgstr "あなたの判断が必要です"
 
+#. runtime
 msgid "On its way"
 msgstr "送金中"
 
+#. runtime
 msgid "Sent"
 msgstr "送金済み"
 
+#. runtime
 msgid "Cancelled"
 msgstr "取り消し済み"
 
+#. runtime
 msgid "Confirming"
 msgstr "承認中"
 
+#. runtime
 msgid "Confirming: {} of {}"
 msgstr "承認中: {} / {}"
 
+#. runtime
 msgid "Confirming · the wallet is catching up with the chain"
 msgstr "承認中 · ウォレットがチェーンに追いついています"
 
+#. runtime
 msgid "{} GRIN is being sent to you"
 msgstr "{} GRIN があなたに送金されています"
 

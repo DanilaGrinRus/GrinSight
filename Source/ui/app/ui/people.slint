@@ -364,6 +364,7 @@ export component PeoplePage inherits Rectangle {
                         accessible-role: button; accessible-label: root.chat-name;
                         accessible-action-default => { root.show-person(root.current); }
                         TouchArea { mouse-cursor: pointer; clicked => { root.show-person(root.current); } }
+                        RowKeys { pressed => { root.show-person(root.current); } }
                         Text { x: 0px; width: parent.width; height: parent.height; text: root.chat-name; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; vertical-alignment: center; }
                     }
                     chat-pay := Btn { text: root.width < 420px ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); kind: tonal; size: S; leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.current); } }

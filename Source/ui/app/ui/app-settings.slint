@@ -807,6 +807,13 @@ export component SettingsSheet inherits Sheet {
                             : @tr("Bring the key from another wallet");
                         clicked => { root.open(26); }
                     }
+                    RowLine {}
+                    one-file-copy := LinkRow {
+                        sign: Icons.file-text;
+                        title: @tr("Backup…");
+                        detail: @tr("The recovery words bring back the coins and the payment address. What they do not bring back can be saved to a file.");
+                        clicked => { root.open(27); }
+                    }
                 }
                 if root.more-copies: RowGroup {
                     LinkRow {

@@ -169,6 +169,8 @@ pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
 /// O65: what is said of the address a payment names, against the address
 /// saved for the contact it came from: another address is said aloud -
 /// and louder when the saved one was compared by the check code.
+pub(super) fn another_address(saved: Option<&str>, declared: &str) -> bool { saved.is_some_and(|saved| saved != declared) }
+
 pub(super) fn address_note(saved: Option<&str>, checked: bool, declared: &str) -> &'static str {
     match saved {
         Some(saved) if saved != declared && checked => tr("Careful: the payment names another address than the one you checked with this contact", "Осторожно: в платеже другой адрес, не тот, что вы сверяли с этим контактом"),
@@ -249,20 +251,24 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                 flow.tor_slate_id = Some(slate_id);
             }
             let sender = text(&read, "sender_address").as_deref().and_then(hex32);
-            with(|f| {
+            let warned = with(|f| {
+                let saved = flow.id.as_deref().and_then(|id| f.incoming.iter().find(|i| i.id == id)).and_then(|i| f.contacts.iter().find(|c| c.key == i.from)).and_then(|c| c.address.clone());
+                let warned = view_address(sender, f.testnet).is_some_and(|declared| another_address(saved.as_deref(), &declared));
                 let (from, note, groups) = incoming_sender(f, flow.id.as_deref(), sender);
                 app.set_in_amount(amount(value).into());
                 app.set_in_from(from.into());
                 app.set_in_from_note(note.into());
                 app.set_in_from_groups(model(groups));
                 f.receive = Some(flow);
+                warned
             });
             app.set_sheet_busy(false);
             app.set_sheet_error(SharedString::new());
             app.set_sheet(5);
-            // the amount and the sender stood beside the button that was pressed
+            // the amount and the sender stood beside the button that was pressed;
+            // another address than the saved one did not, and it is read first
             let at_once = with(|f| f.accept_at_once.take().is_some_and(|id| f.receive.as_ref().and_then(|r| r.id.as_ref()) == Some(&id)));
-            if at_once { app.invoke_incoming_accept(); }
+            if at_once && !warned { app.invoke_incoming_accept(); }
         },
     );
 }

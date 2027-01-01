@@ -6998,29 +6998,8 @@ msgstr "Точно отклонить?"
 msgid "wants to write to you"
 msgstr "хочет написать вам"
 
-msgid "Later: keep it under the bell"
-msgstr "Позже: убрать в колокольчик"
-
-msgid "{} more"
-msgstr "Ещё {}"
-
-msgid "People who want to be found"
-msgstr "Люди, которые хотят, чтобы их нашли"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "Кто стоит за именем, никто не проверяет. Сначала поговорите, потом платите."
-
 msgid "Choose a person on the left to write or pay."
 msgstr "Выберите человека слева, чтобы написать или заплатить."
-
-msgid "Let people find you"
-msgstr "Чтобы вас могли найти"
-
-msgid "Copy, import, blocked"
-msgstr "Копия, импорт, заблокированные"
-
-msgid "Groups, copy, blocked"
-msgstr "Группы, копия, заблокированные"
 
 msgid "Save a copy of the wallet"
 msgstr "Сохранить копию кошелька"

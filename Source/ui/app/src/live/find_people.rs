@@ -40,6 +40,8 @@ struct Finding {
     links: BTreeMap<String, (String, bool)>,
     /// What the name is asked for: the listing of a person, or being found.
     naming: Option<String>,
+    /// The person whose question waits for the owner's name.
+    answering: Option<Ask>,
 }
 
 thread_local! {
@@ -71,6 +73,8 @@ pub(super) fn apply(app: &App, status: &Value) {
     let fresh = asks(people);
     if with(|f| std::mem::replace(&mut f.board_asks, fresh.clone()) != fresh) { refresh(app); }
     let answers = FINDING.with_borrow_mut(|f| {
+        // the board is off: nobody of it can be asked
+        if status.is_null() { f.people.clear(); f.wanted.clear(); }
         f.asked = people.get("asked").and_then(Value::as_array).into_iter().flatten().take(200)
             .filter_map(|row| Some((id(row, "id")?, text(row, "state").to_owned()))).collect();
         f.contact = people.get("contact").and_then(|c| Some((id(c, "id")?, text(c, "state").to_owned())));
@@ -250,6 +254,10 @@ pub(super) fn name_given(app: &App, name: &str) {
     settings.invoke_save();
     match FINDING.with_borrow_mut(|f| f.naming.take()).as_deref() {
         Some("") => { meet.set_view(0); find_me(app, true); }
+        Some("-") => {
+            meet.set_open(false);
+            if let Some(ask) = FINDING.with_borrow_mut(|f| f.answering.take()) { answer(app, ask, true); }
+        }
         Some(listing) => { meet.set_open(false); add(app, listing); }
         None => meet.set_view(0),
     }
@@ -278,7 +286,10 @@ pub(super) fn answer(app: &App, ask: Ask, yes: bool) {
     }
     if let Some(link) = ask.link {
         // the name goes on the owner's signed card, so it is chosen first
-        if !named(app, "-") { return; }
+        if !named(app, "-") {
+            FINDING.with_borrow_mut(|f| f.answering = Some(Ask { link: Some(link), ..ask }));
+            return;
+        }
         let done = json!({"id":ask.listing, "thread":ask.thread, "message_id":ask.message});
         call(app, "host.contact_v2.add", json!({"link":link, "confirm_add":true, "introduce":true, "name":crate::card_name(app).as_str()}), move |app, reply| {
             if reply.as_ref().is_ok_and(|reply| reply.get("added").and_then(Value::as_bool) == Some(true)) {
@@ -334,5 +345,33 @@ mod tests {
         assert_eq!(read.len(), 1);
         assert_eq!(read.first().map(|ask| (ask.name.as_str(), ask.again, ask.link.is_none())), Some(("Boris", false, true)));
         assert!(asks(&Value::Null).is_empty(), "a host of an earlier version says nothing");
+    }
+
+    /// The owner is asked for a name first, and the answer then goes on by itself.
+    #[test]
+    fn an_answer_waits_for_the_name_and_the_people_leave_with_the_board() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::find_people::tests::an_answer_waits_for_the_name_and_the_people_leave_with_the_board");
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        app.set_page(1);
+        super::super::meet::wire(&app);
+        let meet = app.global::<Meet>();
+        app.global::<crate::ui::Settings>().set_card_name("#1234567".into());
+        let ask = Ask { listing: "a".repeat(64), thread: "b".repeat(64), message: "c".repeat(64), name: "Boris".into(), again: false, link: Some("link".into()) };
+        answer(&app, ask.clone(), true);
+        assert!(meet.get_open() && meet.get_view() == 1);
+        assert_eq!(FINDING.with_borrow(|f| f.answering.clone()), Some(ask));
+        name_given(&app, "Anna");
+        assert!(!meet.get_open());
+        assert!(FINDING.with_borrow(|f| f.answering.is_none() && f.naming.is_none()));
+        let people = app.global::<People>();
+        set_people(&app, vec![Listing { id: "d".repeat(64).into(), title: "Vera".into(), ..Default::default() }]);
+        assert_eq!(people.get_found().iter().count(), 1);
+        apply(&app, &Value::Null);
+        assert_eq!(people.get_found().iter().count(), 0);
+        // nobody to look among while the board is off: it is offered
+        meet.invoke_board();
+        assert!(app.global::<Marketplace>().get_modules_open() && !people.get_open());
+        Ok(())
     }
 }

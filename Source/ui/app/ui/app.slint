@@ -835,7 +835,10 @@ export component App inherits Window {
         || (root.page != 1 && root.page != 4)
         || root.sheet == 3 || root.sheet == 5 || root.sheet == 10 || root.sheet == 11 || ConnectionCheck.reviewing;
     private property <int> people-asked: Marketplace.people-ask;
-    changed people-asked => { Marketplace.modules-open = false; root.page = 1; People.tab = 0; People.open = true; }
+    changed people-asked => {
+        // nobody can be found while the board is off: it is offered instead
+        if !Marketplace.board-enabled { root.page = 1; Marketplace.open-service(1); return; }
+        Marketplace.modules-open = false; root.page = 1; People.tab = 0; People.open = true; }
     private property <bool> mute-notices: Settings.notices-muted;
     changed mute-notices => { NoticeFeed.mute-changed(); }
     changed alerts-paused => { NoticeFeed.pause(root.alerts-paused); }
@@ -2023,7 +2026,7 @@ export component App inherits Window {
         if root.page == 1 && Commands.guide: CommandsGuide {
             close => { Commands.guide = false; }
         }
-        if root.page == 1 && root.sheet == 27: MySheet {
+        if (root.page == 1 || root.page == 4) && root.sheet == 27: MySheet {
             wallet-name: root.wallet-name;
             address-full: root.address-full;
             phrase: root.phrase;

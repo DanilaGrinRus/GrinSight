@@ -119,11 +119,11 @@ component FoundRow inherits Rectangle {
                     font-size: 13px; overflow: elide;
                 }
             }
-            // seldom needed: it comes with the pointer
-            if !Device.phone: VerticalLayout {
+            // seldom needed, so it is pale; it is always seen, as a finger has no pointer
+            VerticalLayout {
                 alignment: center;
                 found-hide := IconBtn {
-                    opacity: over.has-hover || self.hover || self.highlighted ? 1 : 0;
+                    opacity: over.has-hover || self.hover || self.highlighted ? 1 : 0.45;
                     border-color: transparent;
                     sign: Icons.eye-off; says: @tr("Hide this author's listings and contact cards") + ": " + root.who.name;
                     clicked => { People.hide(root.who.id); }
@@ -172,6 +172,9 @@ export component BookList inherits VerticalLayout {
     private property <PeopleFilter> shown: People.filter-list(root.contacts, ContactRoutes.rows, Groups.list, ContactRoutes.size(root.contacts.length), root.query);
     private property <int> count: ContactRoutes.size(root.contacts.length) + Groups.list.length;
     spacing: 10px;
+    // what the relays answer comes later than the first look
+    changed board-on => { if root.board-on { People.look(); } }
+    Timer { interval: 6s; running: root.board-on; triggered => { People.look(); } }
     book-search := Rectangle {
         height: 44px; vertical-stretch: 0;
         border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.frame; background: Theme.bg;

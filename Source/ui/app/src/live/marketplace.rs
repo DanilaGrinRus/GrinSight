@@ -598,6 +598,7 @@ fn load_feed(app: &App) {
                     publish(m.get_feed(), feed, |rows| m.set_feed(rows));
                     super::deals::show_searches(&m);
                     super::address_book::refresh(app);
+                    if app.global::<crate::ui::People>().get_open() { book_people(app, false); }
                 }
                 load_contact_updates(app);
             }

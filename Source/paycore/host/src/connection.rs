@@ -287,6 +287,11 @@ impl Route {
         }
     }
 
+    /// The owner asked for everything over Tor, also while Tor is set aside for now.
+    pub(crate) fn all_over_tor(&self) -> bool {
+        self.tor_return.map_or(self.route_profile, |saved| saved.profile) == RouteProfile::AllTor
+    }
+
     fn legacy_glaux_pause(&self) -> bool {
         match self.tor_return.map_or(self.route_profile, |saved| saved.profile) {
             RouteProfile::AllTor => true,

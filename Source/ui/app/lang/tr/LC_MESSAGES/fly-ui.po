@@ -4047,6 +4047,7 @@ msgstr "Sırada, alıcı: {}"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "Bunu kaydetmek tüm Nostr sohbetlerinin röle bağlantısını değiştirir. Bekleyen Nostr ödemelerini doğrudan iletmek için Tor’suz ödemeleri de açın."
 
+#. runtime
 msgid "Send again"
 msgstr "Yeniden gönder"
 
@@ -4971,6 +4972,7 @@ msgstr "Tor kapalı: adrese ödemeler elle iletilir, işlemler düğümlere doğ
 msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
 msgstr "Tor bağlanamıyor. “Bağlantıyı kontrol et”e basın: cüzdan Tor'a giden diğer yolları deneyecek."
 
+#. runtime
 msgid "Messages wait for Tor. They start again as soon as Tor connects."
 msgstr "Mesajlar Tor'u bekliyor. Tor bağlanır bağlanmaz kendiliğinden yeniden çalışır."
 
@@ -11212,6 +11214,7 @@ msgstr "Çekme işlemi cüzdanda kapatıldı. Borsa yine de gönderirse coinler 
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "Aynı görünen bir ada sahip bir kişiniz zaten var. Bu kişi “{}” adıyla kaydedildi. Ödemeden önce adı kontrol edin."
 
+#. runtime
 msgid "Received"
 msgstr "Alınan"
 
@@ -11708,6 +11711,7 @@ msgstr "kartvizitinize yanıt verdi"
 msgid "wants to be in your contacts"
 msgstr "kişilerinize eklenmek istiyor"
 
+#. runtime
 msgid "Accepted"
 msgstr "Kabul edildi"
 
@@ -11717,6 +11721,7 @@ msgstr "Kartvizit, anahtar veya adres"
 msgid "Copy of the book"
 msgstr "Defterin kopyası"
 
+#. runtime
 msgid "Declined"
 msgstr "Reddedildi"
 
@@ -13093,12 +13098,15 @@ msgstr "Ya da size gönderilen bağlantıyı yapıştırın"
 msgid "Find new people on the board"
 msgstr "Panoda yeni kişiler bul"
 
+#. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
 msgstr "Bu bir cüzdan adresi, kişi değil. Ödemek için ana ekranda “Gönder”e basın."
 
+#. runtime
 msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
 msgstr "Bu bir kişi bağlantısı değil. Cüzdanındaki “Kişi ekle” bağlantısını isteyin."
 
+#. runtime
 msgid "sent you {} GRIN"
 msgstr "size {} GRIN gönderdi"
 
@@ -13108,29 +13116,8 @@ msgstr "Reddedilsin mi?"
 msgid "wants to write to you"
 msgstr "size yazmak istiyor"
 
-msgid "Later: keep it under the bell"
-msgstr "Sonra: zile taşı"
-
-msgid "{} more"
-msgstr "{} tane daha"
-
-msgid "People who want to be found"
-msgstr "Bulunmak isteyen kişiler"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "Bir adın arkasında kimin olduğunu kimse denetlemez. Önce konuşun, sonra ödeyin."
-
 msgid "Choose a person on the left to write or pay."
 msgstr "Yazmak veya ödemek için soldan bir kişi seçin."
-
-msgid "Let people find you"
-msgstr "İnsanlar sizi bulabilsin"
-
-msgid "Copy, import, blocked"
-msgstr "Kopya, içe aktarma, engellenenler"
-
-msgid "Groups, copy, blocked"
-msgstr "Gruplar, kopya, engellenenler"
 
 msgid "Save a copy of the wallet"
 msgstr "Cüzdanın kopyasını kaydet"
@@ -13177,60 +13164,78 @@ msgstr "Kişi bul"
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
 msgstr "“Ekle” kişiye iletişim bilginizi özel olarak gönderir. Bir adın arkasında kimin olduğunu kimse denetlemez: önce konuşun, sonra ödeyin."
 
+#. runtime
 msgid "found you by name and wants to add you"
 msgstr "sizi adınızla buldu ve eklemek istiyor"
 
+#. runtime
 msgid "is in your list, but your contact may not have reached them"
 msgstr "listenizde, ancak sizin bilginiz ona ulaşmamış olabilir"
 
+#. runtime
 msgid "The board did not take it. Try again in a minute."
 msgstr "Pano kabul etmedi. Bir dakika sonra yeniden deneyin."
 
+#. runtime
 msgid "Choose a name people will know you by."
 msgstr "Sizi tanıyacakları bir ad seçin."
 
+#. runtime
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "Pano henüz bağlı değil. Bir dakika sonra yeniden deneyin."
 
+#. runtime
 msgid "The person was not added. Try again in a minute."
 msgstr "Kişi eklenmedi. Bir dakika sonra yeniden deneyin."
 
 msgid "To the newest"
 msgstr "En yenilere"
 
+#. runtime
 msgid "Being sent"
 msgstr "Gönderiliyor"
 
+#. runtime
 msgid "Waiting for a reply"
 msgstr "Yanıt bekleniyor"
 
+#. runtime
 msgid "No reply came"
 msgstr "Yanıt gelmedi"
 
+#. runtime
 msgid "Waiting for the sender"
 msgstr "Gönderen bekleniyor"
 
+#. runtime
 msgid "Needs your decision"
 msgstr "Kararınız gerekiyor"
 
+#. runtime
 msgid "On its way"
 msgstr "Yolda"
 
+#. runtime
 msgid "Sent"
 msgstr "Gönderildi"
 
+#. runtime
 msgid "Cancelled"
 msgstr "İptal edildi"
 
+#. runtime
 msgid "Confirming"
 msgstr "Onaylanıyor"
 
+#. runtime
 msgid "Confirming: {} of {}"
 msgstr "Onaylanıyor: {} / {}"
 
+#. runtime
 msgid "Confirming · the wallet is catching up with the chain"
 msgstr "Onaylanıyor · cüzdan zincire yetişiyor"
 
+#. runtime
 msgid "{} GRIN is being sent to you"
 msgstr "Size {} GRIN gönderiliyor"
 

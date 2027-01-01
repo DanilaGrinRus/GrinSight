@@ -75,9 +75,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.reserves.values().chain(self.letter_reserves.values()).chain(self.answer_reserves.values().map(|a| &a.way)).any(|r| r.envelope.as_ref().is_some_and(|e| e.event_id == *id) && !r.over)
     }
 
-    /// Until when the relays keep the request, once one of them took it.
-    pub(crate) fn reserve_until(&self, op: &[u8; 16]) -> Option<u64> {
-        self.reserves.get(op).filter(|r| r.accepted).and_then(|r| r.envelope.as_ref()).map(|e| e.expires_at)
+    /// Where a request is and until when it may still arrive, both ways counted
+    /// in. While the relays hold it or may still take it, it is not over: an
+    /// owner told otherwise would pay again, and the first one would go through.
+    pub(crate) fn delivery_told(&self, op: &[u8; 16]) -> (Option<&'static str>, Option<u64>) {
+        let first = self.core.delivery_status(op);
+        let told = (first.map(delivery_name), self.core.delivery_deadline(op));
+        if first == Some(DeliveryStatus::RelayAccepted) || self.core.send_status(op) != Some(SendStatus::Prepared) { return told; }
+        let Some(way) = self.reserves.get(op).filter(|way| !way.over) else { return told };
+        let until = way.envelope.as_ref().map(|e| e.expires_at);
+        if way.accepted { return (Some("relay_accepted"), until); }
+        if way.envelope.is_none() && self.mailboxes.nostr.is_none() { return told; }
+        (Some(if first == Some(DeliveryStatus::Expired) { "waiting_relay" } else { told.0.unwrap_or("queued") }), until)
     }
 
     pub(super) fn reserve_pump(&mut self, at: Instant) -> Result<(), Fail> {
@@ -88,7 +97,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let Some(to) = self.core.delivery_contact(&op) else { continue };
             // the relays are the reserve of GlauxMail, never the other way round
             if !self.mailboxes.glaux_keys.contains(&to) { continue; }
-            let Some(other) = self.other_way(&to) else { continue };
+            // not one person any more: what was on its way there is taken back
+            let Some(other) = self.other_way(&to) else { self.drop_reserve(&op); continue };
             let entry = self.reserves.entry(op).or_insert_with(|| Reserve::new(at));
             if entry.rests(at) { continue; }
             if entry.envelope.is_none() {

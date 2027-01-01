@@ -182,6 +182,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
+    crate::people_filter::wire(&app);
     app.set_page(1);
     app.set_balance("7.50".into());
     app.show()?;

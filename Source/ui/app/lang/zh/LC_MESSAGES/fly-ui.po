@@ -4047,6 +4047,7 @@ msgstr "等待发送给 {}"
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "保存后，所有 Nostr 对话都会更改中继连接。要直接发送待处理付款，还需启用不经 Tor 的付款。"
 
+#. runtime
 msgid "Send again"
 msgstr "重新发送"
 
@@ -4971,6 +4972,7 @@ msgstr "Tor 已关闭：向地址付款需手动进行，交易直接发往节�
 msgid "Tor cannot connect. Press “Check the connection”: the wallet will try the other ways to reach Tor."
 msgstr "Tor 无法连接。请按“检查连接”：钱包会尝试其他通往 Tor 的途径。"
 
+#. runtime
 msgid "Messages wait for Tor. They start again as soon as Tor connects."
 msgstr "消息正在等待 Tor。Tor 连接后会自动恢复。"
 
@@ -11212,6 +11214,7 @@ msgstr "提现已在钱包中关闭。如果交易所仍然发送，币将照常
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "您已有一个名称看起来相同的联系人。此联系人已保存为“{}”。付款前请核对名称。"
 
+#. runtime
 msgid "Received"
 msgstr "已收到"
 
@@ -11708,6 +11711,7 @@ msgstr "回复了你的名片"
 msgid "wants to be in your contacts"
 msgstr "想加入你的联系人"
 
+#. runtime
 msgid "Accepted"
 msgstr "已接受"
 
@@ -11717,6 +11721,7 @@ msgstr "名片、密钥或地址"
 msgid "Copy of the book"
 msgstr "通讯录副本"
 
+#. runtime
 msgid "Declined"
 msgstr "已拒绝"
 
@@ -13093,12 +13098,15 @@ msgstr "或粘贴对方发来的链接"
 msgid "Find new people on the board"
 msgstr "在公告板上找新朋友"
 
+#. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
 msgstr "这是钱包地址，不是联系人。要付款，请在主屏幕按“发送”。"
 
+#. runtime
 msgid "This is not a link to a person. Ask for the link from “Add a person” in their wallet."
 msgstr "这不是联系人链接。请对方从其钱包的“添加联系人”中发送链接。"
 
+#. runtime
 msgid "sent you {} GRIN"
 msgstr "给您发来 {} GRIN"
 
@@ -13108,29 +13116,8 @@ msgstr "确定拒绝？"
 msgid "wants to write to you"
 msgstr "想给您发消息"
 
-msgid "Later: keep it under the bell"
-msgstr "稍后：收进铃铛"
-
-msgid "{} more"
-msgstr "还有 {} 项"
-
-msgid "People who want to be found"
-msgstr "希望被找到的人"
-
-msgid "Nobody checks who stands behind a name. Talk first, pay later."
-msgstr "没有人核实名字背后是谁。先交谈，再付款。"
-
 msgid "Choose a person on the left to write or pay."
 msgstr "在左侧选择联系人即可写信或付款。"
-
-msgid "Let people find you"
-msgstr "让别人能找到您"
-
-msgid "Copy, import, blocked"
-msgstr "副本、导入、已屏蔽"
-
-msgid "Groups, copy, blocked"
-msgstr "群组、副本、已屏蔽"
 
 msgid "Save a copy of the wallet"
 msgstr "保存钱包副本"
@@ -13177,60 +13164,78 @@ msgstr "查找联系人"
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
 msgstr "“添加”会把您的联系方式私下发给对方。没有人核实名字背后是谁：先交谈，再付款。"
 
+#. runtime
 msgid "found you by name and wants to add you"
 msgstr "按名字找到了您，想添加您"
 
+#. runtime
 msgid "is in your list, but your contact may not have reached them"
 msgstr "已在您的列表中，但您的联系方式可能没有送达"
 
+#. runtime
 msgid "The board did not take it. Try again in a minute."
 msgstr "公告板没有接受。请一分钟后重试。"
 
+#. runtime
 msgid "Choose a name people will know you by."
 msgstr "请填写别人能认出您的名字。"
 
+#. runtime
 msgid "The board is not connected yet. Try again in a minute."
 msgstr "公告板尚未连接。请一分钟后重试。"
 
+#. runtime
 msgid "The person was not added. Try again in a minute."
 msgstr "未能添加对方。请一分钟后重试。"
 
 msgid "To the newest"
 msgstr "回到最新"
 
+#. runtime
 msgid "Being sent"
 msgstr "正在发送"
 
+#. runtime
 msgid "Waiting for a reply"
 msgstr "等待回复"
 
+#. runtime
 msgid "No reply came"
 msgstr "未收到回复"
 
+#. runtime
 msgid "Waiting for the sender"
 msgstr "等待付款方"
 
+#. runtime
 msgid "Needs your decision"
 msgstr "需要您决定"
 
+#. runtime
 msgid "On its way"
 msgstr "在途中"
 
+#. runtime
 msgid "Sent"
 msgstr "已发送"
 
+#. runtime
 msgid "Cancelled"
 msgstr "已取消"
 
+#. runtime
 msgid "Confirming"
 msgstr "正在确认"
 
+#. runtime
 msgid "Confirming: {} of {}"
 msgstr "正在确认：{} / {}"
 
+#. runtime
 msgid "Confirming · the wallet is catching up with the chain"
 msgstr "正在确认 · 钱包正在追赶链"
 
+#. runtime
 msgid "{} GRIN is being sent to you"
 msgstr "正在向您转账 {} GRIN"
 

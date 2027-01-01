@@ -144,6 +144,39 @@ fn a_payment_cancelled_while_the_relays_are_down_never_leaves_by_them() -> TestR
     Ok(())
 }
 
+/// The first way ran out, and the relays have the request or may still take it:
+/// the owner is not told that it is over, or they would pay again.
+#[test]
+fn a_request_still_on_its_second_way_is_not_called_over() -> TestResult {
+    let mut pair = Pair::new(true)?;
+    pair.direct.borrow_mut().mode = Mode::Late;
+    pair.world.relay.borrow_mut().mode = Mode::Down;
+    let op = pair.pay()?.get("op").checked()?.clone();
+    let told = |pair: &mut Pair| -> TestResult<(Value, Value)> {
+        let all = pair.world.a.rpc("paycore.history", json!({}))?.checked()?;
+        let row = all.get("sends").and_then(Value::as_array).checked()?.iter().find(|row| row.get("op") == Some(&op)).checked()?.clone();
+        Ok((row.get("delivery").checked()?.clone(), row.get("delivery_expires_at").checked()?.clone()))
+    };
+    pair.pump()?;
+    pair.wait();
+    pair.pump()?;
+    assert_eq!(told(&mut pair)?.0, "waiting_relay", "the relays do not answer yet");
+    pair.world.relay.borrow_mut().mode = Mode::Up;
+    for _ in 0..3 { pair.wait(); pair.pump()?; }
+    let (state, until) = told(&mut pair)?;
+    assert_eq!((state, until.is_u64()), (json!("relay_accepted"), true));
+    // both ways are over
+    let mut pair = Pair::new(true)?;
+    pair.direct.borrow_mut().mode = Mode::Late;
+    pair.world.relay.borrow_mut().mode = Mode::Late;
+    let op = pair.pay()?.get("op").checked()?.clone();
+    for _ in 0..3 { pair.pump()?; pair.wait(); }
+    let all = pair.world.a.rpc("paycore.history", json!({}))?.checked()?;
+    let row = all.get("sends").and_then(Value::as_array).checked()?.iter().find(|row| row.get("op") == Some(&op)).checked()?.clone();
+    assert_eq!(row.get("delivery"), Some(&json!("expired")));
+    Ok(())
+}
+
 /// Both letters arrive, in either order: one answer, one signature, one output.
 #[test]
 fn a_request_that_came_both_ways_is_answered_and_signed_once() -> TestResult {

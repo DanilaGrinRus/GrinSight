@@ -1,7 +1,7 @@
 import { Theme, Money } from "theme.slint";
 import { Btn, Icon, Icons } from "parts.slint";
 import { Waiting } from "app-types.slint";
-import { ChatRequests } from "request-state.slint";
+import { ChatRequests, ChatRequestRow } from "request-state.slint";
 
 // What waits for the owner's answer. A payment that asks is a payment: it is
 // the first line of the feed and stands in the conversation with its sender.
@@ -18,25 +18,26 @@ export global Decisions {
     // the line answered last, and what the wallet said to it
     in-out property <string> pressed;
     in-out property <string> note;
+    pure callback line-order([Waiting], [ChatRequestRow]) -> string;
     // it changes when a line comes, goes or takes the place of another
-    out property <string> order: root.rows.length + "|" + ChatRequests.incoming.length
-        + (root.rows.length > 0 ? "|" + root.key(root.rows[0]) + "|" + root.key(root.rows[root.rows.length - 1]) : "")
-        + (ChatRequests.incoming.length > 0 ? "|" + ChatRequests.incoming[0].token : "");
+    out property <string> order: root.line-order(root.rows, ChatRequests.incoming);
     public pure function key(w: Waiting) -> string { return w.token != "" ? w.token : w.who + "|" + w.what; }
 }
 
 component DecisionAnswers inherits HorizontalLayout {
     in property <string> action;
     in property <string> second;
+    // said after the word of the button: several lines have the same words
+    in property <string> about;
     in property <bool> sure;
     callback yes();
     callback no();
     callback ask();
     callback back();
     spacing: 8px; alignment: start;
-    if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; text: root.action; clicked => { root.yes(); } }
-    if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; clicked => { root.ask(); } }
-    if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; clicked => { root.no(); } }
+    if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; text: root.action; accessible-label: self.text + ": " + root.about; clicked => { root.yes(); } }
+    if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; accessible-label: self.text + ": " + root.about; clicked => { root.ask(); } }
+    if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; accessible-label: self.text + ": " + root.about; clicked => { root.no(); } }
     if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
 }
 
@@ -70,7 +71,7 @@ component DecisionRow inherits Rectangle {
             }
             if root.note != "": decision-note := Text { text: root.note; color: Theme.text; font-size: 13px; wrap: word-wrap; accessible-role: text; accessible-label: self.text; }
             if root.tight: HorizontalLayout { padding-top: 8px; DecisionAnswers {
-                action: root.action; second: root.second; sure: root.sure;
+                action: root.action; second: root.second; about: root.who; sure: root.sure;
                 yes => { root.yes(); }
                 no => { Decisions.asked = ""; root.no(); }
                 ask => { Decisions.asked = root.key; }
@@ -78,7 +79,7 @@ component DecisionRow inherits Rectangle {
             } }
         }
         if !root.tight: VerticalLayout { alignment: center; DecisionAnswers {
-                action: root.action; second: root.second; sure: root.sure;
+                action: root.action; second: root.second; about: root.who; sure: root.sure;
                 yes => { root.yes(); }
                 no => { Decisions.asked = ""; root.no(); }
                 ask => { Decisions.asked = root.key; }
@@ -120,8 +121,9 @@ export component DecisionList inherits VerticalLayout {
                 tight: root.tight; fresh: root.fresh;
                 key: r.token; who: r.name; what: @tr("wants to write to you") + (r.message != "" ? ": " + r.message : "");
                 action: @tr("Accept"); second: @tr("Decline"); person: true;
-                yes => { ChatRequests.act("accept", r.token); }
-                no => { ChatRequests.act("decline", r.token); }
+                note: Decisions.pressed == self.key ? Decisions.note : "";
+                yes => { Decisions.pressed = self.key; ChatRequests.act("accept", r.token); }
+                no => { Decisions.pressed = self.key; ChatRequests.act("decline", r.token); }
         }
     }
 }

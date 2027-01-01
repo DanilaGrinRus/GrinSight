@@ -762,8 +762,10 @@ impl GlauxControl for Glaux {
             "i2p": i2p,
             "enabled": self.mailbox.is_some(),
             "configured_enabled": self.settings.enabled,
-            // Nobody has switched it on or off yet. A file that cannot be read is a choice too.
-            "chosen": self.settings.enabled || fs::symlink_metadata(self.dir.join(CONFIG)).map_or_else(|e| e.kind() != std::io::ErrorKind::NotFound, |_| true),
+            // False: nobody has switched it on or off yet. A file that cannot be read is a
+            // choice too, and so is "everything over Tor": I2P would show the address.
+            "chosen": self.settings.enabled || self.connection.as_ref().and_then(|c| c.route()).is_some_and(|route| route.all_over_tor())
+                || fs::symlink_metadata(self.dir.join(CONFIG)).map_or_else(|e| e.kind() != std::io::ErrorKind::NotFound, |_| true),
             "auto": self.settings.auto,
             "reach": reach,
             "carrier_nat": found.is_some_and(|found| found.carrier_nat),
@@ -1517,6 +1519,12 @@ mod invitation_tests {
         assert_eq!(a.status()["chosen"], false);
         let tor = NetworkRoute::tor(Way::Tor, String::new(), 2, None).checked()?;
         gate.replace_route(tor.clone());
+        assert_eq!(a.status()["chosen"], false);
+        // everything over Tor is a choice: the wallet does not start I2P by itself
+        gate.replace_route(tor.select_profile(RouteProfile::AllTor, 3, 10).checked()?);
+        assert_eq!(a.status()["chosen"], true);
+        gate.replace_route(tor.clone());
+        assert_eq!(a.status()["chosen"], false);
         a.configure_route(true, "", "", Some(true), Some("i2p"))?;
         assert!(a.may_connect());
         assert!(!a.settings.beside_tor);

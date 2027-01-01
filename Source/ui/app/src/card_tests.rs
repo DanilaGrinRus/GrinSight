@@ -1736,13 +1736,13 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     // it is a line of the feed, with the answers on it; the bell tells only what has happened
     let line = element(&app, "DecisionRow::decision-what")?;
     assert!(line.absolute_position().y > element(&app, "Dashboard::flow-send")?.absolute_position().y);
-    button(&app, "Decline payment")?.invoke_accessible_default_action();
+    button(&app, "Decline payment: Chris")?.invoke_accessible_default_action();
     screen.paint(width);
     assert_eq!(pending_action.get(), None, "a refusal is asked about first");
-    button(&app, "Decline payment")?.invoke_accessible_default_action();
+    button(&app, "Decline payment: Chris")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, false)));
     screen.paint(width);
-    button(&app, "Accept payment")?.invoke_accessible_default_action();
+    button(&app, "Accept payment: Chris")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, true)));
     let events = app.global::<crate::ui::Activity>();
     app.global::<crate::ui::NoticeFeed>().set_lines(crate::model(vec![crate::ui::NoticeLine { sign: 6, who: "Chris".into(), text: "Declined · 2 GRIN".into(), when: "now".into(), ..Default::default() }]));
@@ -3989,6 +3989,7 @@ fn a_new_contact_begins_with_three_ways_and_the_fields_come_when_asked() -> Resu
         screen.paint(width);
         app.set_sheet(6);
         screen.paint(width);
+        market.set_board_enabled(true);
         button(&app, "Find on the board")?.invoke_accessible_default_action();
         assert_eq!((app.get_sheet(), app.get_page()), (0, 1));
         screen.paint(width);

@@ -142,4 +142,41 @@ pub(crate) mod tests {
         assert_eq!(opened, 96);
         Ok(())
     }
+
+    /// Proofs the library opens, with their 64 bytes: the maker of the file is
+    /// in another workspace, and its own function is held to this list there
+    /// (`fly-chain`, `old/heads.rs`). A wrong number would hide a coin.
+    #[test]
+    fn the_maker_of_the_file_has_proofs_to_answer_to() -> Checked {
+        let keys = ExtKeychain::from_seed(&[7; 32], true)?;
+        let secp = keys.secp();
+        let kind = SwitchCommitmentType::Regular;
+        let mut list = String::new();
+        let mut signs = std::collections::BTreeSet::new();
+        for n in 0..24u32 {
+            let amount = u64::from(n) * 60_000_000_007 + 1;
+            let id = ExtKeychain::derive_key_id(3, 0, 0, n, 0);
+            let commit = keys.commit(amount, &id, kind)?;
+            let builder = ProofBuilder::new(&keys);
+            let proof = proof::create(&keys, &builder, amount, &id, kind, commit, None)?;
+            let short = quick(&commit, &proof);
+            let nonce = builder.rewind_nonce(secp, &commit)?;
+            assert_eq!(open(secp, &nonce, &short).map(|(value, _)| value), Some(amount));
+            assert_eq!(secp.rewind_bullet_proof(commit, nonce, None, proof)?.value, amount);
+            signs.insert((commit.0[0] & 1, proof.proof[64] & 15));
+            for bytes in [&commit.0[..], &proof.proof[..proof.plen], &short[..]] {
+                for byte in bytes { list.push_str(&format!("{byte:02x}")); }
+                list.push(' ');
+            }
+            list.push('\n');
+        }
+        assert!(signs.len() > 12, "too few cases of the signs: {}", signs.len());
+        let kept = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/quick-proofs.txt");
+        if std::fs::read_to_string(&kept).unwrap_or_default().replace('\r', "") != list {
+            let fresh = std::env::temp_dir().join("quick-proofs.txt");
+            std::fs::write(&fresh, &list)?;
+            return Err(format!("{} differs, see {}", kept.display(), fresh.display()).into());
+        }
+        Ok(())
+    }
 }

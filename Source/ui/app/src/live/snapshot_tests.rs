@@ -168,6 +168,7 @@ fn the_check_code_and_the_address_of_a_payment() {
     assert_eq!(address_note(Some("grin1a"), false, "grin1a"), "Address declared in the payment");
     assert_eq!(address_note(Some("grin1a"), true, "grin1a"), "The address of the payment is the one you checked with this contact");
     assert_eq!(address_note(Some("grin1a"), false, "grin1b"), "The payment names another address than the one saved for this contact");
+    assert!(super::sheets::another_address(Some("grin1a"), "grin1b") && !super::sheets::another_address(Some("grin1a"), "grin1a") && !super::sheets::another_address(None, "grin1b"));
     assert!(address_note(Some("grin1a"), true, "grin1b").starts_with("Careful: the payment names another address"));
 }
 
