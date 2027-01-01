@@ -630,6 +630,9 @@ struct Flow {
     /// The payment that went over Tor from the text window that is still
     /// open: its outcome is shown there, not only in the lists.
     tor_wait: Option<String>,
+    /// A payment is on its way through Tor, or one that came waits for the
+    /// owner's word. A new way to Tor would cut both off.
+    tor_under_way: bool,
     // Only the affected payment may show a refusal or disable its retry button.
     tor_retries: std::collections::BTreeMap<String, sheets::TorRetry>,
     /// K200: the incoming payments whose sender's text the wallet keeps.
