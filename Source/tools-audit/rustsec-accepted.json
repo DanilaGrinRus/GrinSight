@@ -131,5 +131,12 @@
   "version": "0.8.0",
   "source": "registry+https://github.com/rust-lang/crates.io-index",
   "reason": "Only dependent is faster-hex 0.10.1, which imports heapless without the alloc feature; alloc is on, so none of its code is used."
+ },
+ {
+  "id": "RUSTSEC-2026-0752",
+  "package": "zbus",
+  "version": "5.19.2",
+  "source": "registry+https://github.com/rust-lang/crates.io-index",
+  "reason": "Linux only, and only for a service that registers, removes or looks up objects while it answers a call. accesskit_unix does this from its own task, never in a method of an interface, and the window has no tray icon, so ksni is not run. At worst the screen reader of the same user loses the window. Update to 5.19.3 with the next change of libraries."
  }
 ]
