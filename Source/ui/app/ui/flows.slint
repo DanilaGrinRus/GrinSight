@@ -1,4 +1,5 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
+import { HiveBackdrop } from "hive.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn, CopyItself } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
@@ -1003,6 +1004,7 @@ export component CreatePage inherits Rectangle {
         root.make(root.pw1, root.pw2, root.allow-short-password);
     }
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     Flickable {
         // scrolls on a small screen and when the keyboard is up
         width: parent.width;
@@ -1192,6 +1194,7 @@ export component RestorePage inherits Rectangle {
     // on the phone the words are not in the cells: new cells would erase them
     changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     restore-scroll := ScrollView {
         // Keep the wheel active in the margins as well as over the fields.
         width: parent.width;

@@ -469,7 +469,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     assert!(control(&app, "Send").is_ok());
     tap(&app, by_id(&app, "FlowRail::rail-people")?);
     assert!(!people.get_open());
-    tap(&app, by_id(&app, "FlowRail::rail-settings")?);
+    tap(&app, by_id(&app, "WalletActions::settings-action")?);
     assert_eq!(app.get_sheet(), 16);
     dismiss(&app, 0)?;
     for (id, initial) in [("rail-board", 1), ("rail-exchange", 2)] {

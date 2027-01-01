@@ -128,7 +128,12 @@ fly-ui-part-exchangesheet = { incremental = false, debug = 0 }
 fly-ui-part-face = { incremental = false, debug = 0 }
 fly-ui-part-fundingsteps = { incremental = false, debug = 0 }
 fly-ui-part-glauxsheet = { incremental = false, debug = 0 }
+fly-ui-part-ground = { incremental = false, debug = 0 }
 fly-ui-part-gszkrpanel = { incremental = false, debug = 0 }
+fly-ui-part-hivebackdrop = { incremental = false, debug = 0 }
+fly-ui-part-hivebody = { incremental = false, debug = 0 }
+fly-ui-part-hivecell = { incremental = false, debug = 0 }
+fly-ui-part-hiveghost = { incremental = false, debug = 0 }
 fly-ui-part-keysheet = { incremental = false, debug = 0 }
 fly-ui-part-lettermark = { incremental = false, debug = 0 }
 fly-ui-part-linkcard = { incremental = false, debug = 0 }
@@ -141,7 +146,6 @@ fly-ui-part-outputscansheet = { incremental = false, debug = 0 }
 fly-ui-part-pathline = { incremental = false, debug = 0 }
 fly-ui-part-peoplepage = { incremental = false, debug = 0 }
 fly-ui-part-profiletransfersheet = { incremental = false, debug = 0 }
-fly-ui-part-releasemenu = { incremental = false, debug = 0 }
 fly-ui-part-rendererchoice = { incremental = false, debug = 0 }
 fly-ui-part-requisitescard = { incremental = false, debug = 0 }
 fly-ui-part-routeconfirmation = { incremental = false, debug = 0 }
@@ -196,7 +200,12 @@ fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-face = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fundingsteps = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-glauxsheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-ground = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-gszkrpanel = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivebackdrop = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivebody = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivecell = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hiveghost = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-keysheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-lettermark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-linkcard = { opt-level = "z", codegen-units = 1 }
@@ -209,7 +218,6 @@ fly-ui-part-outputscansheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-pathline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-profiletransfersheet = { opt-level = "z", codegen-units = 1 }
-fly-ui-part-releasemenu = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-rendererchoice = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-requisitescard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-routeconfirmation = { opt-level = "z", codegen-units = 1 }

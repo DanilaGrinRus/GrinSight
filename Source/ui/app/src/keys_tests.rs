@@ -204,7 +204,7 @@ fn what_was_copied_opens_by_one_press_and_the_made_text_is_copied() -> Result<()
         let settle = || { slint::platform::update_timers_and_animations(); draw(&window); };
         settle();
         let paste = || -> Result<(), Box<dyn std::error::Error>> {
-            let button = ElementHandle::find_by_element_id(&app, "CommandRow::command-paste").next().ok_or("no Paste")?;
+            let button = ElementHandle::find_by_element_id(&app, if width < 760 { "CommandRow::command-paste" } else { "CommandLine::line-paste" }).next().ok_or("no Paste")?;
             assert!(button.absolute_position().x + button.size().width <= width as f32, "{width}");
             button.invoke_accessible_default_action();
             Ok(())

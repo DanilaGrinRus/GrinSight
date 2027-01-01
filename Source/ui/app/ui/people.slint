@@ -3,6 +3,7 @@ import { Marketplace } from "marketplace.slint";
 import { People, BookList, BookHead } from "book-list.slint";
 import { Device, Theme, Glaux, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys } from "parts.slint";
+import { HiveBackdrop, HiveCell, HiveSigns } from "hive.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
@@ -233,6 +234,7 @@ export component PeoplePage inherits Rectangle {
     background: root.beside ? transparent : Theme.backdrop;
     clip: true;
     if root.beside: Rectangle { background: Theme.bg; opacity: 0.55; }
+    if !root.beside: HiveBackdrop { width: 100%; height: 100%; }
     private property <bool> compact: root.width < 760px;
     private property <int> tab: People.tab;
     private property <string> query;
@@ -463,21 +465,24 @@ export component PeoplePage inherits Rectangle {
                             trust-meaning := Muted { text: Trust.meaning(root.level, root.contacts[root.selected].name); wrap: word-wrap; }
                             if ContactRoutes.rows[root.selected].automatic && root.auto-on: Muted { text: @tr("Payments from them are accepted without a question."); wrap: word-wrap; }
                         }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            write-contact := Btn {
-                                text: @tr("Write"); leading-icon: root.width >= 980px ? Icons.send : ""; kind: primary;
-                                enabled: root.write-ready && !root.busy; inset: 4px; elide-label: true;
+                        // what is done with a person, in the middle of the card
+                        Rectangle {
+                            private property <length> across: min(108px, (self.width - 50px) / 3);
+                            private property <length> first: (self.width - 3 * self.across - 14px) / 2;
+                            height: self.across * 1.1547 + 8px;
+                            write-contact := HiveCell {
+                                x: parent.first; y: 3px; across: parent.across; main: true; text: @tr("Write"); sign: Icons.send;
+                                enabled: root.write-ready && !root.busy;
                                 clicked => { root.write(root.target); }
                             }
-                            payment-methods := Btn {
-                                text: @tr("Send"); leading-icon: root.width >= 980px ? Icons.outgoing-payment : "";
-                                enabled: !root.busy; inset: 4px; elide-label: true;
+                            payment-methods := HiveCell {
+                                x: parent.first + parent.across + 7px; y: 3px; across: parent.across; text: @tr("Send"); sign: HiveSigns.send;
+                                enabled: !root.busy;
                                 clicked => { root.pay(root.selected); }
                             }
-                            request-contact := Btn {
-                                text: @tr("Request"); leading-icon: root.width >= 980px ? Icons.incoming-payment : "";
-                                enabled: root.write-ready && !root.busy && !Settings.by-hand; inset: 4px; elide-label: true;
+                            request-contact := HiveCell {
+                                x: parent.first + 2 * (parent.across + 7px); y: 3px; across: parent.across; second: true; text: @tr("Request"); sign: HiveSigns.request;
+                                enabled: root.write-ready && !root.busy && !Settings.by-hand;
                                 clicked => { InvoiceFor.choose(root.target); if InvoiceFor.contact-key == ContactRoutes.rows[root.target].key { root.open(4); } }
                             }
                         }

@@ -61,35 +61,6 @@ global ButtonColors {
     out property <color> danger-border: Theme.danger-line;
 }
 
-// What the main action of a page is painted on: a cell of the honeycomb, as on
-// the sign of the wallet. One to a page; everything else is rounded like the
-// cards. A ready picture, for the reason the icons are (Glyphs).
-component Cell inherits Rectangle {
-    in property <color> paint;
-    // the frame of the keyboard; a picture is not coloured by a transparent colour but stays white
-    in property <color> edge;
-    in property <length> line: 1px;
-    // the part that is painted over while the button is held
-    in property <float> progress;
-    private property <length> tip: min(14px, root.height * 0.2887);
-    if !Glyphs.ready: Rectangle { background: root.paint; border-color: root.edge; border-width: root.line; border-radius: root.tip; }
-    if Glyphs.ready && root.paint != transparent: Image {
-        width: 100%; height: 100%; image-fit: fill; colorize: root.paint;
-        source: Glyphs.cell(root.width / 1phx, root.height / 1phx, root.tip / 1phx, 0);
-    }
-    if Glyphs.ready && root.progress > 0: Rectangle {
-        x: 0px; y: 0px; width: root.width * root.progress; height: root.height; clip: true;
-        Image {
-            x: 0px; y: 0px; width: root.width; height: root.height; image-fit: fill; colorize: Theme.accent.darker(0.18);
-            source: Glyphs.cell(root.width / 1phx, root.height / 1phx, root.tip / 1phx, 0);
-        }
-    }
-    if Glyphs.ready && root.edge != transparent: Image {
-        width: 100%; height: 100%; image-fit: fill; colorize: root.edge;
-        source: Glyphs.cell(root.width / 1phx, root.height / 1phx, root.tip / 1phx, root.line / 1phx);
-    }
-}
-
 // Slint expands an inherited component in each specialised control. Keep
 // the shared painting and label measurements in a child of Btn instead.
 component BtnFace inherits Rectangle {
@@ -106,11 +77,7 @@ component BtnFace inherits Rectangle {
     in property <length> font-size;
     in property <color> foreground;
     in property <length> inset;
-    in property <length> rim;
     in property <bool> depressed;
-    in property <bool> cell;
-    in property <color> paint;
-    in property <color> edge;
     in property <bool> holding;
     in property <float> progress;
     out property <length> caption-height: caption.preferred-height;
@@ -121,8 +88,7 @@ component BtnFace inherits Rectangle {
     private property <length> arrow-room: root.link-arrow ? 18px : 0px;
     private property <length> travel: root.depressed ? 1px : 0px;
 
-    if root.cell: Cell { width: 100%; height: 100%; paint: root.paint; edge: root.edge; line: root.rim; progress: root.holding ? root.progress : 0; }
-    if root.holding && !root.cell: Rectangle {
+    if root.holding: Rectangle {
         width: parent.width * root.progress;
         height: parent.height;
         background: Theme.accent.darker(0.18);
@@ -176,9 +142,9 @@ component BtnFace inherits Rectangle {
 
 export component Btn inherits Rectangle {
     in property <int> font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
-    // the main action of a page is a cell of the honeycomb, and only that; a small
-    // button inside a card is not the main action
-    in property <bool> cell: root.kind == BtnKind.primary && root.size != BtnSize.S;
+    // A quiet button has the thin edge of the honeycomb of the main page (hive.slint);
+    // the main one is filled. The controls that paint themselves have none.
+    in property <bool> framed: (root.kind == BtnKind.outline || root.kind == BtnKind.tonal) && !root.bare;
     // a sign without words has neither a fill nor a frame until it is pointed at
     private property <bool> bare: root.text == "" && root.leading-icon != "" && root.kind != BtnKind.primary && root.kind != BtnKind.danger;
     in property <string> text;
@@ -209,7 +175,7 @@ export component Btn inherits Rectangle {
     private property <bool> compact: root.size == BtnSize.S && !Device.phone;
     private property <bool> large: root.size == BtnSize.L;
     private property <bool> interactive: root.enabled && !root.busy;
-    in property <length> inset: (root.compact ? 10px : 12px) + (root.cell ? 5px : 0px);
+    in property <length> inset: root.compact ? 10px : 12px;
     private property <duration> held-since;
     private property <bool> holding;
     private property <float> progress: root.holding && root.interactive
@@ -226,16 +192,20 @@ export component Btn inherits Rectangle {
     vertical-stretch: 0;
     preferred-width: face.natural-width;
     min-width: Device.phone || root.elide-label ? 0px : root.preferred-width;
-    border-radius: Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
+    // soft, like the page: the main button and the quiet ones; the main one shines
+    private property <bool> soft: root.framed || root.kind == BtnKind.primary || root.kind == BtnKind.danger;
+    border-radius: root.soft ? (root.large ? 20px : root.compact ? 14px : 17px) : Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
+    drop-shadow-blur: root.kind == BtnKind.primary && root.interactive ? 14px : 0px;
+    drop-shadow-color: root.kind == BtnKind.primary && root.interactive ? Theme.accent-fill.with-alpha(0.38) : transparent;
     private property <length> rim: focus.has-focus && root.interactive ? 2px : 1px;
-    border-width: root.cell ? 0px : root.rim;
+    border-width: root.rim;
     clip: true;
     accessible-role: button;
     // the dots alone tell a listener nothing
     accessible-label: root.busy && root.busy-text != "…" ? root.busy-text : root.text;
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
-    background: root.cell ? transparent : root.paint;
+    background: root.paint;
     private property <color> paint: !root.enabled && !root.busy ? Theme.disabled-bg : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
             ? (Theme.accent-fill.darker(0.12))
             : touch.has-hover && !root.holding ? (Theme.accent-fill.brighter(0.08)) : Theme.accent-fill)
@@ -249,7 +219,7 @@ export component Btn inherits Rectangle {
     border-color: focus.has-focus && root.interactive ? (root.filled ? root.foreground : Theme.accent)
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
-        : transparent;
+        : root.framed ? Theme.hive-edge : transparent;
 
     face := BtnFace {
         x: 0px;
@@ -268,12 +238,7 @@ export component Btn inherits Rectangle {
         font-weight: root.font-weight;
         font-size: root.large ? 16px : root.compact ? 13px : 15px;
         foreground: root.foreground;
-        // clear of the slanted sides, more so where the words take two lines
-        inset: root.cell ? max(root.inset, root.wrap-label ? 12px : 6px) : root.inset;
-        rim: root.rim;
-        cell: root.cell;
-        paint: root.paint;
-        edge: root.border-color;
+        inset: root.inset;
         depressed: root.interactive && touch.pressed && !root.holding;
         holding: root.holding;
         progress: root.progress;
@@ -340,7 +305,7 @@ export component CountBadge inherits Rectangle {
 }
 
 export component Segment inherits Btn {
-    cell: false;
+    framed: false;
     in property <bool> selected;
     size: S;
     inset: 6px;
@@ -383,7 +348,7 @@ export component FilterChips inherits Flickable {
 }
 
 export component ToggleChip inherits Btn {
-    cell: false;
+    framed: false;
     in property <bool> selected;
     in property <bool> warning;
     size: S;

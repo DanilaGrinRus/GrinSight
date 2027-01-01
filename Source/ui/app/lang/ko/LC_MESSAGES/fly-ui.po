@@ -13254,3 +13254,18 @@ msgstr "나중에도 할 수 있습니다: 사람들, 추가, “이름으로 �
 
 msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
 msgstr "인터넷 제공업체는 I2P 사용을 알 수 있지만 연락처에는 내 IP가 보이지 않습니다. 휴대폰에서는 배터리를 더 씁니다."
+
+msgid "Scan"
+msgstr "스캔"
+
+msgid "History"
+msgstr "내역"
+
+msgid "Link"
+msgstr "링크"
+
+msgid "My card"
+msgstr "내 카드"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "링크는 어떤 메신저에서든 7일, QR 코드는 10분 동안 유효합니다."

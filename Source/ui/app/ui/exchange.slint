@@ -1486,7 +1486,7 @@ component ExchangeCalculator inherits Card {
                 : @tr("Order: sell {} GRIN at {} {}", root.sweep.order-qty, root.sweep.order-price, root.quote.asset);
             wrap-label: true;
             // the order beside it is the main thing of the page
-            kind: primary; cell: false;
+            kind: primary;
             enabled: root.counted && root.sweep.order-price != "" && Marketplace.ask-waiting == "";
             clicked => { root.ordered(root.sweep.order-price, root.sweep.order-qty); }
         }

@@ -146,7 +146,7 @@ export component WalletActions inherits HorizontalLayout {
     if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
-    if root.show-settings && root.compact && !Device.phone: CompactAction { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
+    if root.show-settings && root.compact && !Device.phone: settings-action := CompactAction { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; says: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }

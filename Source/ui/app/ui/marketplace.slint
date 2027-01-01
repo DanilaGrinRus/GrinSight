@@ -1538,7 +1538,7 @@ component BoardMine inherits VerticalLayout {
 component PublishBtn inherits Btn {
     in property <bool> short;
     text: root.short ? @tr("Create") : @tr("New listing"); accessible-label: @tr("New listing");
-    leading-icon: Icons.plus; kind: BtnKind.primary; size: S; cell: true;
+    leading-icon: Icons.plus; kind: BtnKind.primary; size: S;
     enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
     clicked => {
         Marketplace.publish-state = ""; Marketplace.publication-token = "";

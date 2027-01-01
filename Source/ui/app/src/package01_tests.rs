@@ -387,7 +387,12 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
 
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "I have the words")?;
-    assert_eq!(options.size().height, restore.size().height);
+    // the two ways to begin are equal cells side by side, over the options
+    let create = button(&app, "Create a wallet")?;
+    assert_eq!((create.size(), create.absolute_position().y), (restore.size(), restore.absolute_position().y));
+    assert!(create.absolute_position().x >= 0. && create.absolute_position().x + create.size().width <= restore.absolute_position().x);
+    assert!(restore.absolute_position().x + restore.size().width <= 360.);
+    assert!(options.size().height >= 44. && options.absolute_position().y >= restore.absolute_position().y + restore.size().height);
     for label in ["Theme: Aurora", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);

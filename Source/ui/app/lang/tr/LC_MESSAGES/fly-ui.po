@@ -13254,3 +13254,18 @@ msgstr "Bunu sonra da yapabilirsiniz: Kişiler, Ekle, “Beni adımla bulabilirl
 
 msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
 msgstr "İnternet sağlayıcınız I2P kullandığınızı görebilir; kişileriniz IP adresinizi göremez. Telefonda pil tüketimi artar."
+
+msgid "Scan"
+msgstr "Tara"
+
+msgid "History"
+msgstr "Geçmiş"
+
+msgid "Link"
+msgstr "Bağlantı"
+
+msgid "My card"
+msgstr "Kartım"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "Bağlantı her mesajlaşma uygulamasında 7 gün, QR kodu 10 dakika geçerlidir."

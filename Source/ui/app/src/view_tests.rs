@@ -1305,20 +1305,29 @@ fn commands_are_words_and_the_search_opens_by_a_press() -> Result<(), Box<dyn st
         window.set_size(slint::PhysicalSize::new(width, 900));
         app.global::<Settings>().set_detailed(detailed);
         crate::keys_tests::draw(&window);
-        assert!(line(width) < 1., "{width}");
-        for name in ["CommandRow::command-paste", "CommandRow::command-find"] {
-            let at = by_id(name).ok_or(name)?;
+        // a computer has the line in sight with the paste in it, a phone opens it by "Find"
+        let wide = width >= 760;
+        assert_eq!(line(width) >= 40., wide, "{width}");
+        let names: &[&str] = if wide { &["CommandLine::line-paste", "Dashboard::flow-send", "Dashboard::flow-receive"] }
+            else { &["CommandRow::command-paste", "CommandRow::command-find"] };
+        for name in names {
+            let at = by_id(name).ok_or(*name)?;
             assert!(at.absolute_position().x >= 0. && at.absolute_position().x + at.size().width <= width as f32, "{name} {width}");
         }
-        by_id("CommandRow::command-paste").ok_or("paste")?.invoke_accessible_default_action();
+        by_id(names[0]).ok_or("paste")?.invoke_accessible_default_action();
         pasted += 1;
         assert_eq!(taken.get(), pasted, "{width}");
-        by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(commands.get_open() && line(width) >= 40., "{width}");
-        by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(!commands.get_open() && line(width) < 1., "{width}");
+        if wide {
+            let field = by_id("Dashboard::flow-command").ok_or("line")?;
+            assert!(field.size().width <= 421. && field.size().width >= 200., "{width}: {}", field.size().width);
+        } else {
+            by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(commands.get_open() && line(width) >= 40., "{width}");
+            by_id("CommandRow::command-find").ok_or("find")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(!commands.get_open() && line(width) < 1., "{width}");
+        }
         if width >= 760 {
             by_id("FlowRail::rail-more").ok_or("more")?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
@@ -1371,6 +1380,15 @@ fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std:
         let head = by_id("BookHead::book-add").ok_or("no people")?;
         assert!(feed.absolute_position().x + feed.size().width <= head.absolute_position().x, "{width}: beside, not over the feed");
         assert!(feed.size().width >= 200., "{width}: the feed keeps its room");
+        // the line and the cells that are there end before the people, also in long words
+        for lang in ["de", "fr", "ru", "en"] {
+            crate::set_language(&app, lang);
+            crate::keys_tests::paint(&window);
+            for id in ["Dashboard::flow-command", "Dashboard::flow-receive", "Dashboard::flow-scan", "Dashboard::flow-history"] {
+                let Some(at) = by_id(id) else { continue };
+                assert!(at.absolute_position().x + at.size().width <= head.absolute_position().x, "{width} {lang}: {id} goes under the people");
+            }
+        }
         let send = by_id("Dashboard::flow-send").ok_or("the money is gone")?;
         assert!(send.absolute_position().x + send.size().width < head.absolute_position().x, "{width}");
         by_id("BookList::contact-entry").ok_or("no Anna")?.invoke_accessible_default_action();

@@ -154,7 +154,7 @@ export component BookHead inherits HorizontalLayout {
         vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
     }
     VerticalLayout { alignment: center; book-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.more(); } } }
-    VerticalLayout { alignment: center; book-add := Btn { size: S; kind: primary; cell: true; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a person"); clicked => { root.add(); } } }
+    VerticalLayout { alignment: center; book-add := Btn { size: S; kind: primary; leading-icon: Icons.plus; text: @tr("Add"); accessible-label: @tr("Add a person"); clicked => { root.add(); } } }
 }
 
 export component BookList inherits VerticalLayout {

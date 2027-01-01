@@ -34,6 +34,7 @@ import { RowSigns } from "setting-rows.slint";
 import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
 import { ChatRequests } from "request-state.slint";
 import { Meet } from "meet.slint";
+import { HiveCell, HiveGhost, HiveBackdrop, HiveSigns } from "hive.slint";
 import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
@@ -472,6 +473,11 @@ export component Dashboard inherits Rectangle {
     changed side-folded => { Settings.side-turned(root.side-folded); }
     private property <length> side-width: root.side-folded ? 0px : root.people-width;
     private property <length> right-gutter: root.side-folded ? max(root.gutter, 34px) : root.gutter;
+    function turn-people() {
+        if !Settings.detailed { root.turn-side(); }
+        else if People.open { People.open = false; root.close-chat(); }
+        else { People.tab = 0; People.open = true; }
+    }
     function turn-side() {
         Settings.side-open = root.side-folded;
         if Settings.side-open { People.tab = 0; People.open = true; }
@@ -487,13 +493,17 @@ export component Dashboard inherits Rectangle {
     changed board-filter => { if !root.board-filter && root.flow-kind == 4 { root.flow-kind = 0; } }
 
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     if !root.narrow: feed-pane := Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
         private property <length> feed-space: root.width - flow-rail.width - root.side-width - root.gutter - root.right-gutter - 1px;
         private property <length> money-space: self.feed-space;
-        private property <length> action-width: max(0px, (self.feed-space - 10px) / 2);
+        // six cells in two rows; one row in a low window, sooner where the feed has to be read; two cells on a narrow page
+        private property <bool> hive-full: self.feed-space >= 340px;
+        private property <bool> hive-two: self.hive-full && root.height >= (Settings.detailed ? 1040px : 700px);
+        private property <length> across: self.hive-full ? min(108px, (self.feed-space - 18px) / 3.5) : max(0px, min(108px, (self.feed-space - 7px) / 2));
         Rectangle {
             x: flow-rail.width;
             y: 0px;
@@ -511,15 +521,10 @@ export component Dashboard inherits Rectangle {
             has-exchange: Marketplace.exchange-available || Marketplace.exchange-enabled;
             people-shown: People.open;
             wallet => { root.flow-kind = 0; }
-            people => {
-                if !Settings.detailed { root.turn-side(); }
-                else if People.open { People.open = false; root.close-chat(); }
-                else { People.tab = 0; People.open = true; }
-            }
+            people => { root.turn-people(); }
             unread: root.unread-contacts + Groups.unread;
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
-            settings => { root.open(16); }
             more => { root.more = true; }
         }
         VerticalLayout {
@@ -566,7 +571,7 @@ export component Dashboard inherits Rectangle {
                                 min-width: 72px;
                                 private property <bool> timed: root.one-good && !Gauge.timing && Gauge.clock != "";
                                 // the time of the check is never cut off
-                                preferred-width: max(root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px,
+                                preferred-width: max(root.width < 980px ? clamp(status-line.preferred-width, 94px, 180px) : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px,
                                     self.timed ? status-line.preferred-width : 0px);
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
@@ -627,7 +632,7 @@ export component Dashboard inherits Rectangle {
                         WalletActions {
                             version: root.app-version;
                             version-in-header: true;
-                            show-settings: false; compact: true;
+                            show-help: true; show-settings: true; compact: true;
                             settings => { root.open(16); }
                             lock => { root.leave(); }
                         }
@@ -786,12 +791,19 @@ export component Dashboard inherits Rectangle {
                             col: 0;
                             colspan: 2;
                             alignment: end;
-                            HorizontalLayout {
-                                spacing: 10px;
-                                alignment: start;
-                                // The two main actions, larger
-                                flow-send := Btn { kind: primary; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
-                                flow-receive := Btn { kind: outline; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Receive"); leading-icon: Icons.qr; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            // What is done most, as a honeycomb (hive.slint)
+                            Rectangle {
+                                private property <length> step: feed-pane.across + 7px;
+                                private property <length> drop: feed-pane.across * 0.866 + 7px;
+                                height: feed-pane.across * 1.1547 + 2px + (feed-pane.hive-two ? self.drop : 0px);
+                                if feed-pane.feed-space >= feed-pane.across * 4.1 + 20px: HiveGhost { x: parent.step * 3; y: 0px; across: feed-pane.across; }
+                                if feed-pane.hive-two && feed-pane.feed-space >= feed-pane.across * 4.6 + 20px: HiveGhost { x: parent.step * 3.5; y: parent.drop; across: feed-pane.across; }
+                                flow-send := HiveCell { x: 0px; y: 0px; across: feed-pane.across; main: true; text: @tr("Send"); sign: HiveSigns.send; clicked => { root.open(1); } }
+                                flow-receive := HiveCell { x: parent.step; y: 0px; across: feed-pane.across; text: @tr("Receive"); sign: HiveSigns.receive; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                                if feed-pane.hive-full: flow-scan := HiveCell { x: parent.step * 2; y: 0px; across: feed-pane.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
+                                if feed-pane.hive-two: flow-request := HiveCell { x: parent.step * 0.5; y: parent.drop; across: feed-pane.across; text: @tr("Request"); sign: HiveSigns.request; clicked => { Commands.pick("invoice"); } }
+                                if feed-pane.hive-two: flow-people := HiveCell { x: parent.step * 1.5; y: parent.drop; across: feed-pane.across; second: true; text: @tr("People"); sign: HiveSigns.people; clicked => { root.turn-people(); } }
+                                if feed-pane.hive-two: flow-history := HiveCell { x: parent.step * 2.5; y: parent.drop; across: feed-pane.across; text: @tr("History"); sign: HiveSigns.history; clicked => { root.open(21); } }
                             }
                         }
                     }
@@ -816,10 +828,16 @@ export component Dashboard inherits Rectangle {
                             if root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    // one quiet line: what the feed shows on the left, two commands on the right
+                    // the line of commands, half as wide as it was
                     HorizontalLayout {
+                        spacing: 10px;
+                        flow-command := CommandLine { compact: true; pastes: true; horizontal-stretch: 100; max-width: 420px; }
+                        Rectangle { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; }
+                    }
+                    // what the feed shows
+                    if Settings.detailed || !feed-pane.hive-two: HorizontalLayout {
                         spacing: 4px;
-                        if !Settings.detailed: flow-journal := Btn { size: S; kind: text; inset: 0px; text: @tr("All payments"); clicked => { root.open(21); } }
+                        if !Settings.detailed && !feed-pane.hive-two: flow-journal := Btn { size: S; kind: text; inset: 0px; text: @tr("All payments"); clicked => { root.open(21); } }
                         if Settings.detailed: feed-choice := Btn {
                             size: S; kind: text; link-arrow: false; inset: 0px;
                             text: @tr("Feed") + " · " + (root.flow-kind == 1 ? @tr("Outgoing") : root.flow-kind == 2 ? @tr("Incoming")
@@ -829,7 +847,6 @@ export component Dashboard inherits Rectangle {
                             clicked => { root.feed-choosing = !root.feed-choosing; }
                         }
                         Rectangle { horizontal-stretch: 1; }
-                        CommandRow { paste => { flow-command.paste(); } }
                     }
                     if Settings.detailed && root.feed-choosing: HorizontalLayout {
                         spacing: 6px; alignment: start;
@@ -838,11 +855,6 @@ export component Dashboard inherits Rectangle {
                         feed-contacts := FilterPill { part: 3; selection <=> root.flow-kind; says: @tr("With contacts"); }
                         if root.board-filter: feed-board := FilterPill { part: 4; selection <=> root.flow-kind; says: @tr("Board"); }
                         feed-journal := Btn { size: S; kind: text; text: @tr("All payments"); clicked => { root.feed-choosing = false; root.open(21); } }
-                    }
-                    // the line itself comes with "Find" and goes with an empty search
-                    flow-command := CommandLine {
-                        compact: root.width < 980px; horizontal-stretch: 1;
-                        visible: Commands.open || Commands.text != ""; height: self.visible ? self.preferred-height : 0px;
                     }
                     flow-feed := ScrollView {
                         private property <int> filter: root.flow-kind;
@@ -1131,7 +1143,8 @@ export component Dashboard inherits Rectangle {
         }
         if !Settings.detailed: side-handle := SideHandle {
             x: root.side-folded ? parent.width - self.width - 3px : parent.width - root.side-width - self.width - 4px;
-            y: flow-header.height + (parent.height - flow-header.height - self.height) / 2;
+            // beside an open part the page is narrow: clear of the honeycomb
+            y: flow-header.height + (root.side-folded ? (parent.height - flow-header.height - self.height) / 2 : 8px);
             folded: root.side-folded;
             count: root.unread-contacts + Groups.unread;
             clicked => { root.turn-side(); }
@@ -1393,15 +1406,28 @@ export component Dashboard inherits Rectangle {
         title: @tr("More"); card-width: 440px;
         close => { root.more = false; }
         VerticalLayout {
-            if !Settings.detailed && (Marketplace.board-available || Marketplace.board-enabled): more-board := PhoneRow { sign: FlowSigns.board; title: @tr("Board"); mark: Marketplace.unseen > 0 ? "" + Marketplace.unseen : ""; clicked => { root.more = false; Marketplace.open-service(1); } }
-            if !Settings.detailed && (Marketplace.exchange-available || Marketplace.exchange-enabled): more-exchange := PhoneRow { sign: FlowSigns.exchange; title: @tr("Markets"); note: "GRIN / BTC · GRIN / USDT"; clicked => { root.more = false; Marketplace.open-service(2); } }
-            if CopyItself.available: PhoneRow { sign: Icons.key; title: @tr("Save a copy of the wallet"); clicked => { root.more = false; root.open(28); } }
-            if !Settings.detailed: more-settings := PhoneRow { sign: Icons.settings; title: @tr("Settings"); clicked => { root.more = false; root.open(16); } }
-            if Settings.detailed: more-card := PhoneRow { sign: Icons.contact-card; title: @tr("My contact card"); clicked => { root.more = false; root.phone-details = !root.phone-details; } }
-            more-center := PhoneRow { sign: Icons.relay; title: @tr("Network center"); clicked => { root.more = false; root.link-open = true; } }
-            more-problems := PhoneRow { sign: Icons.caution; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.more = false; root.open(19); } }
-            more-privacy := PhoneRow { sign: Icons.eye-off; title: @tr("Hide personal data"); clicked => { root.more = false; root.privacy(); } }
-            more-help := PhoneRow { last: Settings.detailed; sign: Icons.help-sign; title: @tr("Help"); clicked => { root.more = false; WalletGuideData.open = true; } }
+            spacing: 8px;
+            // the places are cells; what is rare stays a line under them
+            Rectangle {
+                private property <bool> board: !Settings.detailed && (Marketplace.board-available || Marketplace.board-enabled);
+                private property <bool> exchange: !Settings.detailed && (Marketplace.exchange-available || Marketplace.exchange-enabled);
+                private property <int> before: (self.board ? 1 : 0) + (self.exchange ? 1 : 0) + (Settings.detailed ? 1 : 0);
+                private property <length> across: min(104px, (self.width - 26px) / 3.5);
+                private property <length> step: self.across + 7px;
+                private property <length> first: (self.width - self.step * (self.before < 2 ? 4 : 3.5)) / 2;
+                private property <length> drop: self.across * 0.866 + 7px;
+                // two cells stand over the gaps of the three below them
+                private property <length> top: self.first + (self.before < 2 ? self.step : 0px);
+                height: self.across * 1.1547 + self.drop + 14px;
+                if self.board: more-board := HiveCell { x: parent.top; y: 6px; across: parent.across; second: true; text: @tr("Board"); sign: FlowSigns.board; count: Marketplace.unseen; clicked => { root.more = false; Marketplace.open-service(1); } }
+                if self.exchange: more-exchange := HiveCell { x: parent.top + (parent.board ? parent.step : 0px); y: 6px; across: parent.across; second: true; text: @tr("Markets"); sign: FlowSigns.exchange; clicked => { root.more = false; Marketplace.open-service(2); } }
+                if Settings.detailed: more-card := HiveCell { x: parent.top; y: 6px; across: parent.across; second: true; text: @tr("My card"); says: @tr("My contact card"); sign: Icons.contact-card; clicked => { root.more = false; root.phone-details = !root.phone-details; } }
+                more-center := HiveCell { x: parent.top + parent.before * parent.step; y: 6px; across: parent.across; text: @tr("Connection"); says: @tr("Network center"); sign: Icons.relay; clicked => { root.more = false; root.link-open = true; } }
+                more-problems := HiveCell { x: parent.first + parent.step * 0.5; y: 6px + parent.drop; across: parent.across; text: @tr("Problems"); sign: Icons.caution; count: root.active-problems; clicked => { root.more = false; root.open(19); } }
+                more-privacy := HiveCell { x: parent.first + parent.step * 1.5; y: 6px + parent.drop; across: parent.across; text: @tr("Hide"); says: @tr("Hide personal data"); sign: Icons.eye-off; clicked => { root.more = false; root.privacy(); } }
+                more-help := HiveCell { x: parent.first + parent.step * 2.5; y: 6px + parent.drop; across: parent.across; text: @tr("Help"); sign: Icons.help-sign; clicked => { root.more = false; WalletGuideData.open = true; } }
+            }
+            if CopyItself.available: PhoneRow { sign: Icons.key; title: @tr("Save a copy of the wallet"); last: Settings.detailed; clicked => { root.more = false; root.open(28); } }
             if !Settings.detailed: more-all := PhoneRow { sign: Icons.sliders; title: @tr("Show everything"); note: @tr("Connection, filters, coins and the other details"); last: true; clicked => { root.more = false; Settings.detailed = true; Settings.save(); } }
         }
     }

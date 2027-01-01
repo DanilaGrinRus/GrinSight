@@ -7144,3 +7144,18 @@ msgstr "Это можно сделать и позже: «Люди», «Доба
 
 msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
 msgstr "Провайдер видит, что вы пользуетесь I2P, а контакты ваш IP не видят. На телефоне больше расход батареи."
+
+msgid "Scan"
+msgstr "Сканировать"
+
+msgid "History"
+msgstr "История"
+
+msgid "Link"
+msgstr "Ссылка"
+
+msgid "My card"
+msgstr "Визитка"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "Ссылка работает 7 дней в любом мессенджере, QR-код 10 минут."

@@ -241,7 +241,7 @@ export component GroupsSheet inherits Sheet {
             Field { horizontal-stretch: 1; label: ""; hint: @tr("Message"); text <=> Groups.draft; accepted => { if !Groups.busy { Groups.send(Groups.draft); } } }
             VerticalLayout {
                 alignment: end;
-                Btn { kind: BtnKind.primary; cell: false; busy: Groups.busy; leading-icon: Icons.send; text: @tr("Send"); enabled: Groups.draft != ""; clicked => { Groups.send(Groups.draft); } }
+                Btn { kind: BtnKind.primary; busy: Groups.busy; leading-icon: Icons.send; text: @tr("Send"); enabled: Groups.draft != ""; clicked => { Groups.send(Groups.draft); } }
             }
         }
     }

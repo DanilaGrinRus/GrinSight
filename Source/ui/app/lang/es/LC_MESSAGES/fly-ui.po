@@ -13254,3 +13254,18 @@ msgstr "También puedes hacerlo después: Personas, Añadir, «Me pueden encontr
 
 msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
 msgstr "Su proveedor de internet puede ver que usa I2P; sus contactos no ven su IP. Un teléfono gasta más batería."
+
+msgid "Scan"
+msgstr "Escanear"
+
+msgid "History"
+msgstr "Historial"
+
+msgid "Link"
+msgstr "Enlace"
+
+msgid "My card"
+msgstr "Mi tarjeta"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "El enlace sirve 7 días en cualquier mensajero; el código QR, 10 minutos."

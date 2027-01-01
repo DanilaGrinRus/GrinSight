@@ -1,4 +1,5 @@
 import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
+import { HiveBackdrop } from "hive.slint";
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { NoticeStack, NoticeFeed } from "notice-popups.slint";
@@ -527,7 +528,7 @@ export component ChatBox inherits VerticalLayout {
             horizontal-stretch: 0;
             Btn {
                 // beside the page of the wallet, whose main action is another
-                kind: primary; cell: false;
+                kind: primary;
                 size: L;
                 busy: root.busy;
                 text: @tr("Send");
@@ -649,6 +650,7 @@ export component ChatPage inherits Rectangle {
     property <bool> picker-open;
     changed side-contacts => { if root.side-contacts { root.picker-open = false; } }
     Ground { }
+    HiveBackdrop { width: 100%; height: 100%; }
     VerticalLayout {
         // placed by hand: the page takes its size from what holds it (the
         // main window or a window of its own), not from the messages

@@ -13254,3 +13254,18 @@ msgstr "後からでもできます：「人々」→「追加」→「名前で
 
 msgid "Your internet provider can see that you use I2P; your contacts cannot see your IP. A phone uses more battery."
 msgstr "プロバイダーにはI2Pの利用が見えますが、連絡先にあなたのIPは見えません。スマートフォンでは電池の消費が増えます。"
+
+msgid "Scan"
+msgstr "スキャン"
+
+msgid "History"
+msgstr "履歴"
+
+msgid "Link"
+msgstr "リンク"
+
+msgid "My card"
+msgstr "自分のカード"
+
+msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
+msgstr "リンクはどのメッセンジャーでも7日間、QRコードは10分間有効です。"

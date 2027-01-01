@@ -1,4 +1,5 @@
 import { Btn, BtnSize, BtnKind, Muted, Icon, Icons, IconBtn } from "parts.slint";
+import { HiveCell, HiveSigns } from "hive.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Field, QrView, Sheet } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
@@ -152,14 +153,18 @@ export component MeetSheet inherits Sheet {
     if Meet.view == 0: VerticalLayout {
         spacing: 8px;
         Muted { text: @tr("It is enough if one of you opens the other's link: you both appear in each other's list."); wrap: word-wrap; }
-        way-link := Way {
-            sign: Icons.send; label: @tr("Send my link"); note: @tr("Send it in any messenger. It works for 7 days.");
-            clicked => { Meet.give("link", ""); }
+        Rectangle {
+            height: 132px;
+            way-link := HiveCell {
+                x: parent.width / 2 - self.width - 3px; y: 3px; across: 108px; main: true; text: @tr("Link"); says: @tr("Send my link"); sign: HiveSigns.link;
+                enabled: !Meet.busy; clicked => { Meet.give("link", ""); }
+            }
+            way-meeting := HiveCell {
+                x: parent.width / 2 + 4px; y: 3px; across: 108px; second: true; text: @tr("QR code"); says: @tr("Show a QR code in person"); sign: HiveSigns.scan;
+                enabled: !Meet.busy; clicked => { Meet.give("meeting", ""); }
+            }
         }
-        way-meeting := Way {
-            sign: Icons.qr; label: @tr("Show a QR code in person"); note: @tr("It works for 10 minutes.");
-            clicked => { Meet.give("meeting", ""); }
-        }
+        Muted { text: @tr("The link works for 7 days in any messenger, the QR code for 10 minutes."); font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
         HorizontalLayout {
             spacing: 8px;
             theirs-field := Field {

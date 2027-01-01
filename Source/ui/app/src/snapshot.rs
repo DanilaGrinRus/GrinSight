@@ -3239,6 +3239,8 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1920, 1290) });
         let settle = || for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
         app.set_waiting(model(Vec::new()));
+        // as the wallet opens for the first time: without the right part, 890 by 960
+        if !phone { window.set_size(PhysicalSize::new(1335, 1440)); }
         settle();
         draw(&window, &dir.join(format!("{look}-home.bmp")))?;
         app.set_waiting(decision(tr("Decline", "Отклонить")));
@@ -3246,6 +3248,12 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Decisions>().set_people(1);
         settle();
         draw(&window, &dir.join(format!("{look}-home-asks.bmp")))?;
+        for (name, tint) in [("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)] {
+            app.global::<Theme>().set_tint(tint);
+            draw(&window, &dir.join(format!("{look}-home-{name}.bmp")))?;
+        }
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        if !phone { window.set_size(PhysicalSize::new(1920, 1290)); }
         app.global::<ui::People>().set_open(true);
         settle();
         draw(&window, &dir.join(format!("{look}-people.bmp")))?;
@@ -3301,6 +3309,13 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
                 settle();
                 draw(&window, &dir.join(format!("{look}-chat-{width}.bmp")))?;
             }
+            // the card of the person behind the name of the conversation
+            if let Some(name) = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::chat-person").next() {
+                name.invoke_accessible_default_action();
+                settle();
+                draw(&window, &dir.join(format!("{look}-person.bmp")))?;
+                app.global::<ui::People>().set_tab(0);
+            }
             window.set_size(PhysicalSize::new(1920, 1290));
             app.global::<ui::People>().set_open(false);
             app.set_chat_index(-1);
@@ -3355,7 +3370,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.set_verified_good(true);
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("detailed-home.bmp"))?;
-    i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "CommandRow::command-find").next().ok_or("find")?.invoke_accessible_default_action();
+    app.global::<ui::Commands>().set_open(true);
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("detailed-find.bmp"))?;
     app.global::<ui::Commands>().set_open(false);

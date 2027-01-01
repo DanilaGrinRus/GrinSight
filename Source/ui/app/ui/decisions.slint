@@ -34,7 +34,7 @@ component DecisionAnswers inherits HorizontalLayout {
     callback ask();
     callback back();
     spacing: 8px; alignment: start;
-    if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; cell: false; text: root.action; clicked => { root.yes(); } }
+    if !root.sure && root.action != "": decision-yes := Btn { size: S; kind: primary; text: root.action; clicked => { root.yes(); } }
     if !root.sure && root.second != "": decision-no := Btn { size: S; text: root.second; clicked => { root.ask(); } }
     if root.sure: decision-sure := Btn { size: S; kind: danger; text: root.second; clicked => { root.no(); } }
     if root.sure: Btn { size: S; text: @tr("Back"); clicked => { root.back(); } }
@@ -102,8 +102,10 @@ export component DecisionList inherits VerticalLayout {
     changed order => { root.fresh = true; Decisions.asked = ""; }
     // what has just come takes no press: a finger on its way to one answer must not land on another
     Timer { interval: 700ms; running: root.fresh; triggered => { root.fresh = false; } }
-    for w[i] in Decisions.rows: VerticalLayout {
+    for w[i] in Decisions.rows: HorizontalLayout {
+        // on a wide page the answers stay beside the words
         if root.fits(w): DecisionRow {
+                horizontal-stretch: 100; max-width: root.tight ? 100000px : 560px;
                 tight: root.tight; fresh: root.fresh;
                 key: Decisions.key(w); who: w.who; what: Money.display(w.what); action: w.action; second: w.second; person: w.person;
                 note: root.part != 0 && Decisions.pressed == self.key ? Decisions.note : "";
@@ -111,6 +113,7 @@ export component DecisionList inherits VerticalLayout {
                 // the wallet asks for a second press of its own: it has been given in the line
                 no => { Decisions.pressed = self.key; Decisions.act(i, false); Decisions.act(i, false); }
         }
+        if root.fits(w) && !root.tight: Rectangle { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; }
     }
     for r in ChatRequests.incoming: VerticalLayout {
         if root.part == 1: DecisionRow {

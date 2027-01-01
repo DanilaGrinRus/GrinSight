@@ -17,5 +17,4 @@ fly-ui-part-bookhead-root-1-2 = { path = "../part-bookhead-root-1-2" }
 fly-ui-part-bookrow = { path = "../part-bookrow" }
 fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
 fly-ui-part-ordernotes = { path = "../part-ordernotes" }
-fly-ui-part-releasemenu = { path = "../part-releasemenu" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

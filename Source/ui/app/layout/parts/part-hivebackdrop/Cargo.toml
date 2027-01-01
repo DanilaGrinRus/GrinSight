@@ -1,5 +1,5 @@
 [package]
-name = "fly-ui-part-releasemenu"
+name = "fly-ui-part-hivebackdrop"
 version = "0.1.0"
 edition = "2021"
 publish = false
@@ -13,4 +13,4 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-sheetheader = { path = "../part-sheetheader" }
+fly-ui-part-hiveghost = { path = "../part-hiveghost" }
