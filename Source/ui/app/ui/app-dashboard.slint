@@ -789,7 +789,7 @@ export component Dashboard inherits Rectangle {
                                 if feed-pane.hive-two && feed-pane.feed-space >= feed-pane.across * 4.6 + 20px: HiveGhost { x: parent.step * 3.5; y: parent.drop; across: feed-pane.across; }
                                 flow-send := HiveCell { x: 0px; y: 0px; across: feed-pane.across; main: true; text: @tr("Send"); sign: HiveSigns.send; clicked => { root.open(1); } }
                                 flow-receive := HiveCell { x: parent.step; y: 0px; across: feed-pane.across; text: @tr("Receive"); sign: HiveSigns.receive; clicked => { InvoiceFor.name = ""; root.open(4); } }
-                                if feed-pane.hive-full: flow-scan := HiveCell { x: parent.step * 2; y: 0px; across: feed-pane.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
+                                if feed-pane.hive-full && Commands.can-picture: flow-scan := HiveCell { x: parent.step * 2; y: 0px; across: feed-pane.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
                                 if feed-pane.hive-two: flow-request := HiveCell { x: parent.step * 0.5; y: parent.drop; across: feed-pane.across; text: @tr("Request"); sign: HiveSigns.request; clicked => { Commands.pick("invoice"); } }
                                 if feed-pane.hive-two: flow-people := HiveCell { x: parent.step * 1.5; y: parent.drop; across: feed-pane.across; second: true; text: @tr("People"); sign: HiveSigns.people; clicked => { root.turn-people(); } }
                                 if feed-pane.hive-two: flow-history := HiveCell { x: parent.step * 2.5; y: parent.drop; across: feed-pane.across; text: @tr("History"); sign: HiveSigns.history; clicked => { root.open(21); } }
@@ -1242,11 +1242,13 @@ export component Dashboard inherits Rectangle {
                             private property <bool> fresh: Settings.first-steps-due && root.ops.length == 0;
                             private property <length> across: max(0px, min(112px, (self.width - 14px) / 3));
                             private property <length> step: self.across + 7px;
-                            private property <length> first: (self.width - self.across - 2 * self.step) / 2;
+                            // no cell for what this device cannot do
+                            private property <int> many: Commands.can-picture ? 3 : 2;
+                            private property <length> first: (self.width - self.many * self.step + 7px) / 2;
                             height: self.across * 1.1547 + 2px;
                             pay-send := HiveCell { x: parent.first + (parent.fresh ? parent.step : 0px); y: 0px; across: parent.across; main: !parent.fresh; text: @tr("Send"); sign: HiveSigns.send; clicked => { root.open(1); } }
                             pay-receive := HiveCell { x: parent.first + (parent.fresh ? 0px : parent.step); y: 0px; across: parent.across; main: parent.fresh; text: @tr("Receive"); sign: HiveSigns.receive; clicked => { InvoiceFor.name = ""; root.open(4); } }
-                            pay-scan := HiveCell { x: parent.first + parent.step * 2; y: 0px; across: parent.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
+                            if Commands.can-picture: pay-scan := HiveCell { x: parent.first + parent.step * 2; y: 0px; across: parent.across; second: true; text: @tr("Scan"); sign: HiveSigns.scan; clicked => { if !Commands.picture-busy { Commands.open = true; Commands.picture(); } } }
                         }
                         // A finished check is said once, by the word above the card.
                         // The row stands under the buttons: neither its end nor its return moves them

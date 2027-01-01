@@ -1840,6 +1840,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
         for (width, height, scale, sheet, name) in // the computer in the size of the first window (side_window.rs)
             [(890_u32, 960_u32, 2_u32, 0, "flow"), (890, 960, 2, 1, "main"), (412, 912, 2, 0, "phone"), (360, 780, 2, 0, "narrow"), (360, 780, 2, 0, "more")] {
             app.global::<Device>().set_phone(width < 760);
+            app.global::<ui::Commands>().set_can_picture(width >= 760); // as on Android
             window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
             window.set_size(PhysicalSize::new(width.saturating_mul(scale), height.saturating_mul(scale)));
             app.set_page(1);
@@ -1877,6 +1878,7 @@ fn review_post() -> Result<(), Box<dyn std::error::Error>> {
     let tints = [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("honey", ui::Tint::Honey), ("day", ui::Tint::Day)];
     for (phone, (name, tint)) in [true, false].into_iter().flat_map(|phone| tints.map(|tint| (phone, tint))) {
         app.global::<Device>().set_phone(phone);
+        app.global::<ui::Commands>().set_can_picture(!phone); // as on Android
         window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
         window.set_size(if phone { PhysicalSize::new(824, 1824) } else { PhysicalSize::new(1920, 1290) });
         fill_sample(&app);

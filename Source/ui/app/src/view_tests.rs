@@ -1411,6 +1411,7 @@ fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std:
         app.set_chat_key("".into());
     });
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).find(|e| e.size().width > 1. && e.size().height > 1.);
+    app.global::<Commands>().set_can_picture(true);
     let people = app.global::<crate::ui::People>();
     for width in [780u32, 1000, 1280, 1920] {
         window.set_size(slint::PhysicalSize::new(width, 900));
@@ -1445,6 +1446,88 @@ fn people_and_a_conversation_stand_beside_the_money() -> Result<(), Box<dyn std:
         by_id("FlowRail::rail-people").ok_or("the rail")?.invoke_accessible_default_action();
         for _ in 0..3 { crate::keys_tests::paint(&window); }
         assert!(!people.get_open() && !app.global::<Settings>().get_side_open(), "{width}: folded away");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// The third cell asks for a picture with a code. Where no picture can be
+/// chosen (Android) there is no such cell, and the other two stand in the middle.
+#[test]
+fn no_cell_stands_for_what_the_device_cannot_do() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::no_cell_stands_for_what_the_device_cannot_do");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).find(|e| e.size().width > 1. && e.size().height > 1.);
+    let asked = Rc::new(Cell::new(0));
+    let seen = asked.clone();
+    app.global::<Commands>().on_picture(move || seen.set(seen.get() + 1));
+    for first in [true, false] {
+        app.global::<Settings>().set_first_steps_due(first);
+        for width in [320u32, 390, 480] {
+            window.set_size(slint::PhysicalSize::new(width, 860));
+            for can in [false, true] {
+                app.global::<Commands>().set_can_picture(can);
+                for _ in 0..2 { crate::keys_tests::draw(&window); }
+                let mut cells = vec![by_id("Dashboard::pay-send").ok_or("send")?, by_id("Dashboard::pay-receive").ok_or("receive")?];
+                let scan = by_id("Dashboard::pay-scan");
+                assert_eq!(scan.is_some(), can, "{width}");
+                if let Some(scan) = scan {
+                    let before = asked.get();
+                    scan.invoke_accessible_default_action();
+                    assert_eq!(asked.get(), before + 1, "{width}: the cell does what it says");
+                    app.global::<Commands>().set_open(false);
+                    crate::keys_tests::draw(&window);
+                    cells.push(by_id("Dashboard::pay-scan").ok_or("scan")?);
+                }
+                let left = cells.iter().map(|c| c.absolute_position().x).fold(f32::MAX, f32::min);
+                let right = cells.iter().map(|c| c.absolute_position().x + c.size().width).fold(0., f32::max);
+                assert!((left + right - width as f32).abs() <= 2., "{width} {can}: not in the middle, {left}..{right}");
+                assert!(left >= 0. && right <= width as f32, "{width} {can}");
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// A sign and its word stand in the middle of a cell together, in every language.
+#[test]
+fn the_sign_and_its_word_stand_in_the_middle_of_a_cell() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_sign_and_its_word_stand_in_the_middle_of_a_cell");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.global::<Commands>().set_can_picture(true);
+    app.show()?;
+    let all = |id: &str| ElementHandle::find_by_element_id(&app, id).filter(|e| e.size().width > 1. && e.size().height > 1.).collect::<Vec<_>>();
+    for lang in ["en", "ru", "de", "fr", "es", "tr", "ja", "zh"] {
+        crate::set_language(&app, lang);
+        for (width, phone) in [(360u32, true), (412, true), (890, false), (1440, false)] {
+            app.global::<crate::ui::Device>().set_phone(phone);
+            window.set_size(slint::PhysicalSize::new(width, 960));
+            for _ in 0..2 { crate::keys_tests::draw(&window); }
+            let (signs, words, faces) = (all("HiveCell::mark"), all("HiveCell::word"), all("HiveCell::body"));
+            assert!(signs.len() >= 3 && signs.len() == words.len() && signs.len() == faces.len(), "{lang} {width}: {} cells", signs.len());
+            for ((sign, word), face) in signs.iter().zip(&words).zip(&faces) {
+                let tall = face.size().width * 1.1547;
+                let (top, left) = (face.absolute_position().y, face.absolute_position().x);
+                let across = sign.absolute_position().x + sign.size().width / 2. - left - face.size().width / 2.;
+                assert!(across.abs() <= 1., "{lang} {width}: the sign is {across} aside");
+                // a tenth of the sign's box is empty on each side
+                let above = sign.absolute_position().y + sign.size().height * 0.1 - top;
+                let below = top + tall - word.absolute_position().y - word.size().height;
+                assert!(below > 0. && word.absolute_position().y >= sign.absolute_position().y + sign.size().height * 0.9, "{lang} {width}");
+                if word.size().height < tall * 0.3 {
+                    assert!((above - below).abs() <= tall * 0.07, "{lang} {width}: {above} above, {below} below of {tall}");
+                }
+            }
+        }
     }
     app.hide()?;
     Ok(())

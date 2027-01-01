@@ -18,7 +18,7 @@ const COLUMNS: usize = 60;
 struct Watched { clock: Instant, since: u64, tracks: [Track; 4] }
 
 impl Watched {
-    fn new() -> Self { Self { clock: Instant::now(), since: crate::live::unix_now(), tracks: Default::default() } }
+    fn new() -> Self { Self { clock: crate::clock::now(), since: crate::live::unix_now(), tracks: Default::default() } }
 }
 
 thread_local! {
@@ -122,7 +122,7 @@ pub(crate) fn observe(app: &App, facts: &Facts) {
     };
     let tor = if !facts.answered { State::Unknown } else if facts.tor_off { State::Off } else { tor_process(&facts.onion) };
     WATCHED.with_borrow_mut(|w| {
-        let now = w.clock.elapsed().as_secs();
+        let now = crate::clock::now().saturating_duration_since(w.clock).as_secs();
         for (track, state) in w.tracks.iter_mut().zip([nodes, seen(tor), seen(mail), seen(relays)]) { track.look(now, state); }
     });
     let said = center::verdict(&known);
@@ -247,7 +247,7 @@ fn lasted(seconds: u64) -> String {
 fn show_quality(app: &App) {
     let center = app.global::<Center>();
     WATCHED.with_borrow(|w| {
-        let now = w.clock.elapsed().as_secs();
+        let now = crate::clock::now().saturating_duration_since(w.clock).as_secs();
         let period = match center.get_period() { 0 => 900, 1 => 3600, _ => now.max(1) };
         let clock = w.since.saturating_add(now);
         center.set_quality_from(time(clock.saturating_sub(period)).into());
@@ -285,7 +285,7 @@ fn report(app: &App) -> String {
     } else { out.push_str("changes of branch: no data\n"); }
     let _ = writeln!(out, "\nServices\nGlauxMail: {}\nNostr: {}\npublishing: {}", state(center.get_mail()), state(center.get_relays()), state(center.get_publish()));
     WATCHED.with_borrow(|w| {
-        let now = w.clock.elapsed().as_secs();
+        let now = crate::clock::now().saturating_duration_since(w.clock).as_secs();
         let _ = writeln!(out, "\nQuality over {}", lasted(now));
         for (name, track) in SERVICES.iter().zip(&w.tracks) {
             let told = track.told(now, now.max(1));
