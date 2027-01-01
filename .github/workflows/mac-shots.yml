@@ -55,7 +55,7 @@ jobs:
             now=$(ls "$RUNNER_TEMP/shots" | wc -l)
             if [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; last=$now; fi
             # it stands still: where, is worth more than waiting
-            if [ "$same" = 90 ]; then sample $pid 3 2>/dev/null | head -120; break; fi
+            if [ "$same" = 90 ]; then sample $pid 3 > /tmp/still.txt 2>/dev/null; sed -n '/Call graph/,/Total number/p' /tmp/still.txt | grep -v '???' | sed -E 's/^( *[+!:|])+ *//' | head -400; break; fi
             sleep 1
           done
           kill $pid 2>/dev/null || true; sleep 2; kill -9 $pid 2>/dev/null || true

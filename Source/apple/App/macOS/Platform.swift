@@ -10,8 +10,10 @@ typealias SideBySide = HSplitView
 enum Platform {
     private static var copied: Int?
 
-    /// The sign of the program, as the system shows it.
-    static var mark: Image { Image(nsImage: NSApp.applicationIconImage) }
+    /// The sign of the program, from its own file. The system's picture of it is
+    /// asked from another process, and the first page stood still until the answer.
+    static let mark: Image = Bundle.main.url(forResource: "GrinSight", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) }.map { Image(nsImage: $0) } ?? Image(systemName: "hexagon")
 
     static var version: String {
         let info = Bundle.main.infoDictionary
