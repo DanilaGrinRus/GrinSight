@@ -12967,7 +12967,7 @@ msgid "wants to write to you"
 msgstr "님이 메시지를 보내고 싶어 합니다"
 
 msgid "Choose a person on the left to write or pay."
-msgstr "왼쪽에서 사람을 선택해 메시지를 보내거나 결제하세요."
+msgstr "목록에서 사람을 선택해 메시지를 보내거나 결제하세요."
 
 msgid "Save a copy of the wallet"
 msgstr "지갑 사본 저장"
@@ -13083,7 +13083,7 @@ msgstr "확인 중: {} / {}"
 
 #. runtime
 msgid "Confirming · the wallet is catching up with the chain"
-msgstr "확인 중 · 지갑이 체인을 따라잡는 중"
+msgstr "확인 중 · 지갑이 체인을 동기화하는 중"
 
 #. runtime
 msgid "{} GRIN is being sent to you"

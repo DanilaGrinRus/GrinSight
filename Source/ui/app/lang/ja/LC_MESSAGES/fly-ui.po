@@ -12967,7 +12967,7 @@ msgid "wants to write to you"
 msgstr "があなたにメッセージを送りたがっています"
 
 msgid "Choose a person on the left to write or pay."
-msgstr "左の一覧から人を選ぶと、メッセージや支払いができます。"
+msgstr "一覧から人を選ぶと、メッセージや支払いができます。"
 
 msgid "Save a copy of the wallet"
 msgstr "ウォレットのコピーを保存"
@@ -13016,7 +13016,7 @@ msgstr "「追加」であなたの連絡先が相手だけに送られます。
 
 #. runtime
 msgid "found you by name and wants to add you"
-msgstr "名前であなたを見つけ、追加を希望しています"
+msgstr "名前であなたを見つけ、追加を求めています"
 
 #. runtime
 msgid "is in your list, but your contact may not have reached them"
