@@ -214,7 +214,7 @@ struct RelaysView: View {
     private func field(_ name: String, _ help: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name)
-            TextField(text: text, prompt: Text(verbatim: "wss://"), axis: .vertical) { Text(name) }.labelsHidden().lineLimit(1...5).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(text: text, prompt: Text(verbatim: "wss://"), axis: .vertical) { Text(name) }.labelsHidden().lineLimit(1...5).textFieldStyle(.themed).autocorrectionDisabled()
             Hint(help)
         }
     }
@@ -274,7 +274,7 @@ struct NodesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Hint(L("Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."))
-            TextField(text: $text, prompt: Text(verbatim: "https://node.example.org:3413"), axis: .vertical) { Text(L("Own nodes")) }.labelsHidden().lineLimit(2...4).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(text: $text, prompt: Text(verbatim: "https://node.example.org:3413"), axis: .vertical) { Text(L("Own nodes")) }.labelsHidden().lineLimit(2...4).textFieldStyle(.themed).autocorrectionDisabled()
             Button(L("Save")) {
                 do {
                     text = try session.place.save(nodes: text, profile: session.profile)

@@ -111,8 +111,8 @@ struct DealPanel: View {
                 Text(L("I am paid")).tag(false)
             }
             .pickerStyle(.segmented).labelsHidden()
-            TextField(L("Sum, GRIN"), text: $sum).textFieldStyle(.roundedBorder)
-            TextField(L("What you agreed on (optional)"), text: $terms).textFieldStyle(.roundedBorder)
+            TextField(L("Sum, GRIN"), text: $sum).textFieldStyle(.themed)
+            TextField(L("What you agreed on (optional)"), text: $terms).textFieldStyle(.themed)
             HStack {
                 WorkButton(L("Save the deal")) { await make() }.disabled(sum.isEmpty)
                 Button(L("Cancel")) { making = false }

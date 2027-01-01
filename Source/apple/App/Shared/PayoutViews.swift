@@ -77,7 +77,7 @@ private struct ReceivedPayouts: View {
                 Text(L("Accept payouts by themselves")).font(.headline)
                 Text(L("A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."))
                 if session.taking?.till == true { Hint(L("Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off.")) }
-                TextField(L("Smallest payout, GRIN"), text: $least).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                TextField(L("Smallest payout, GRIN"), text: $least).textFieldStyle(.themed).frame(maxWidth: 260)
                 PasswordField(L("Wallet password"), text: $password)
                 WorkButton(L("Turn on")) { await turnOn() }.disabled(least.isEmpty || password.isEmpty || session.taking == nil)
             }
@@ -290,7 +290,7 @@ private struct IncomePage: View {
             TextField(L("Electricity price per kWh"), text: $kwh)
             TextField(L("Price of 1 GRIN in the same money"), text: $price)
         }
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(.themed)
         .frame(maxWidth: 320)
         .onAppear { fill() }
         .onDisappear { keep() }

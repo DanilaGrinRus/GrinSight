@@ -137,9 +137,9 @@ struct TillView: View {
             }
             .pickerStyle(.segmented)
         }
-        TextField(rates.market.map { L("Price, {}", $0.asset) } ?? L("Sum, GRIN"), text: $typed).textFieldStyle(.roundedBorder).font(.title2)
+        TextField(rates.market.map { L("Price, {}", $0.asset) } ?? L("Sum, GRIN"), text: $typed).textFieldStyle(.themed).font(.title2)
         if rates.market != nil && !typed.isEmpty { Hint(price.map { $0.text + " GRIN · " + worth } ?? L("There is no fresh rate for this sum.")) }
-        TextField(L("What for (the buyer sees it)"), text: $comment).textFieldStyle(.roundedBorder)
+        TextField(L("What for (the buyer sees it)"), text: $comment).textFieldStyle(.themed)
         WorkButton(L("Show to the buyer")) { await make() }.disabled(typed.isEmpty || session.address == nil)
         Divider()
         byItself

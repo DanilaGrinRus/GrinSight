@@ -258,7 +258,7 @@ private struct SharePoints: View {
             }
             if let news = state.news { Hint(Say.point(news, ["waiting_headers", "below_start"].contains(news) ? state.waitsHeight : state.height)) }
         } else {
-            TextField(L("Take new points from an address you choose"), text: $from, prompt: Text(verbatim: "IP:port")).textFieldStyle(.roundedBorder)
+            TextField(L("Take new points from an address you choose"), text: $from, prompt: Text(verbatim: "IP:port")).textFieldStyle(.themed)
             Hint(state.tor ? L("An address on the internet. The source is asked over Tor and does not see your IP address. The wallet checks every point itself.")
                 : L("This device, your home network or the internet. The source sees your IP address. The wallet checks every point itself."))
             WorkButton(L("Ask this source"), prominent: false) {
@@ -272,7 +272,7 @@ private struct SharePoints: View {
 
     private var address: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L("This device’s IP address and port from 1024 to 65535"), text: $listen).textFieldStyle(.roundedBorder)
+            TextField(L("This device’s IP address and port from 1024 to 65535"), text: $listen).textFieldStyle(.themed)
             Hint(L("This opens a listening port to share verified public checkpoints. Other devices can see your IP address."))
             HStack {
                 WorkButton(L("Enable sharing")) {

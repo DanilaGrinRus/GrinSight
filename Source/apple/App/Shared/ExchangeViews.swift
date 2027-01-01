@@ -623,8 +623,8 @@ private struct TradePart: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             if status.signedIn { Line(L("Available at the exchange"), buy ? (status.freeQuote ?? "—") + " " + status.asset : (status.freeGrin ?? "—") + " GRIN") }
-            TextField(L("Limit price") + ", " + status.asset, text: $price).textFieldStyle(.roundedBorder)
-            TextField(L("Quantity") + ", GRIN", text: $qty).textFieldStyle(.roundedBorder)
+            TextField(L("Limit price") + ", " + status.asset, text: $price).textFieldStyle(.themed)
+            TextField(L("Quantity") + ", GRIN", text: $qty).textFieldStyle(.themed)
             HStack {
                 ForEach(["25", "50", "100"], id: \.self) { percent in
                     Button(percent + " %") {
@@ -718,11 +718,11 @@ private struct Calculator: View {
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
-            if own { TextField(L("Price per 1 GRIN") + ", " + status.asset, text: $price, prompt: Text(verbatim: last)).textFieldStyle(.roundedBorder) }
+            if own { TextField(L("Price per 1 GRIN") + ", " + status.asset, text: $price, prompt: Text(verbatim: last)).textFieldStyle(.themed) }
             HStack {
-                TextField(L("Amount in GRIN"), text: side(isMoney: false, other: found.counted ? found.qty : "")).textFieldStyle(.roundedBorder)
+                TextField(L("Amount in GRIN"), text: side(isMoney: false, other: found.counted ? found.qty : "")).textFieldStyle(.themed)
                 Text(verbatim: "⇄").foregroundStyle(Paint.muted).accessibilityHidden(true)
-                TextField((buy ? L("Cost") : L("Proceeds")) + ", " + status.asset, text: side(isMoney: true, other: found.counted ? found.total : "")).textFieldStyle(.roundedBorder)
+                TextField((buy ? L("Cost") : L("Proceeds")) + ", " + status.asset, text: side(isMoney: true, other: found.counted ? found.total : "")).textFieldStyle(.themed)
             }
             if found.state == "stale" { Hint(L("There is no fresh order book. Refresh the exchange data.")) }
             if found.state == "thin" {
@@ -845,7 +845,7 @@ private struct FundsPart: View {
                 }
                 Text(L("Add funds")).font(.headline)
                 HStack {
-                    TextField(L("Amount in GRIN"), text: $typed).textFieldStyle(.roundedBorder)
+                    TextField(L("Amount in GRIN"), text: $typed).textFieldStyle(.themed)
                     Button(L("Deposit all")) {
                         // the network fee is taken out of it; the review shows both
                         whole = session.home.balance?.spendableText ?? ""
@@ -865,7 +865,7 @@ private struct FundsPart: View {
                 Divider()
                 Text(L("Withdraw funds")).font(.headline)
                 HStack {
-                    TextField(L("Amount in GRIN"), text: $out).textFieldStyle(.roundedBorder)
+                    TextField(L("Amount in GRIN"), text: $out).textFieldStyle(.themed)
                     ForEach(["25", "50", "100"], id: \.self) { percent in
                         Button(percent + " %") {
                             let part = Rules.fundingPart(available: status.freeGrin ?? "", percent: percent)
@@ -949,8 +949,8 @@ private struct TorWithdrawalPart: View {
                 Text(L("To another address")).tag(true)
             }
             .pickerStyle(.segmented).labelsHidden()
-            if away { TextField(L("Address of the other wallet"), text: $address, prompt: Text(verbatim: "grin1…")).textFieldStyle(.roundedBorder).autocorrectionDisabled() }
-            TextField(L("Amount in GRIN"), text: $amount).textFieldStyle(.roundedBorder)
+            if away { TextField(L("Address of the other wallet"), text: $address, prompt: Text(verbatim: "grin1…")).textFieldStyle(.themed).autocorrectionDisabled() }
+            TextField(L("Amount in GRIN"), text: $amount).textFieldStyle(.themed)
             Hint(away ? L("The other wallet must be online when the exchange sends.")
                 : L("Do not close or lock this wallet until the money comes: the exchange may send a large sum only after hours."))
             WorkButton(L("Check the terms")) {
@@ -1098,7 +1098,7 @@ private struct AccountPart: View {
             } else {
                 Text(L("Sign in to OrkoSwap")).font(.headline)
                 Hint(L("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."))
-                TextField(L("Exchange username"), text: $name).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField(L("Exchange username"), text: $name).textFieldStyle(.themed).autocorrectionDisabled()
                 PasswordField(L("Exchange password"), text: $password)
                 PasswordField(L("2FA code"), text: $code)
                 Toggle(L("Remember exchange login"), isOn: $remember)

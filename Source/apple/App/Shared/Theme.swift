@@ -28,6 +28,8 @@ struct Palette: Sendable {
     /// The main button: its fill and its words.
     let fill, onFill: Color
     let ok, warn, failure: Color
+    /// The cells: their edges and the panes of the page.
+    let hiveEdge, hiveSecond, hivePane: Color
     /// The middle of the page behind the cards.
     let backdrop: [Gradient.Stop]
     let swatch: [Gradient.Stop]
@@ -39,7 +41,7 @@ struct Palette: Sendable {
     private static func stops(_ colors: [(UInt32, CGFloat)]) -> [Gradient.Stop] { colors.map { Gradient.Stop(color: hex($0.0), location: $0.1) } }
 
     private init(bg: UInt32, card: UInt32, line: UInt32, strong: UInt32, text: UInt32, muted: UInt32, accent: UInt32, ink: UInt32, low: UInt32, high: UInt32, disabled: UInt32,
-                 light: Bool = false, button: UInt32? = nil, backdrop: [(UInt32, CGFloat)]? = nil, swatch: [(UInt32, CGFloat)]? = nil) {
+                 light: Bool = false, button: UInt32? = nil, hive: (UInt32, UInt32, UInt32), backdrop: [(UInt32, CGFloat)]? = nil, swatch: [(UInt32, CGFloat)]? = nil) {
         isLight = light
         self.bg = Self.hex(bg)
         self.card = Self.hex(card)
@@ -57,20 +59,23 @@ struct Palette: Sendable {
         ok = Self.hex(light ? 0x0A6E44 : 0x3DDC97)
         warn = Self.hex(light ? 0xA84400 : 0xFF8A3D)
         failure = Self.hex(light ? 0xB3262F : 0xFF9A9E)
+        hiveEdge = Self.hex(hive.0)
+        hiveSecond = Self.hex(hive.1)
+        hivePane = Self.hex(hive.2)
         self.backdrop = Self.stops(backdrop ?? [(low, 0), (bg, 0.4), (bg, 0.65), (high, 1)])
         self.swatch = Self.stops(swatch ?? [(low, 0), (card, 0.35), (accent, 1)])
     }
 
     static let aurora = Palette(bg: 0x0E1723, card: 0x192536, line: 0x3A4B61, strong: 0x748BA6, text: 0xF4F7FF, muted: 0xBECDE0, accent: 0xFFC61A, ink: 0x1A1300,
-                                low: 0x10433F, high: 0x473368, disabled: 0x6C798B,
+                                low: 0x10433F, high: 0x473368, disabled: 0x6C798B, hive: (0x8D7A45, 0x3FA57C, 0xB9D3EA),
                                 backdrop: [(0x10433F, 0), (0x11353A, 0.18), (0x101E2E, 0.43), (0x151A2C, 0.61), (0x2D2549, 0.83), (0x473368, 1)],
                                 swatch: [(0x26CFAA, 0), (0x4C9CBB, 0.42), (0x9772F1, 0.78), (0xC4A3FF, 1)])
     static let forest = Palette(bg: 0x0A1F15, card: 0x113021, line: 0x28543B, strong: 0x57996F, text: 0xF3F7EE, muted: 0xA8C6B1, accent: 0xA9D68C, ink: 0x0B2110,
-                                low: 0x0F3D2B, high: 0x194525, disabled: 0x678A74, button: 0x7CC576)
+                                low: 0x0F3D2B, high: 0x194525, disabled: 0x678A74, button: 0x7CC576, hive: (0x57996F, 0xA9D68C, 0xBFE3C8))
     static let day = Palette(bg: 0xF5ECC2, card: 0xFFFAF0, line: 0xDCCF9F, strong: 0x8A7F5A, text: 0x0B2F40, muted: 0x4D6069, accent: 0x064F6E, ink: 0xFFFAF0,
-                             low: 0xEFE3AD, high: 0xFBDCA8, disabled: 0x717C7E, light: true)
+                             low: 0xEFE3AD, high: 0xFBDCA8, disabled: 0x717C7E, light: true, hive: (0xB9A468, 0x4D8F80, 0xA08A4C))
     static let honey = Palette(bg: 0x0E0F10, card: 0x1B1C1E, line: 0x303236, strong: 0x4D5055, text: 0xF5F6F7, muted: 0xADB0B5, accent: 0xFFBF32, ink: 0x211500,
-                               low: 0x1D180E, high: 0x2A2212, disabled: 0x4D4E51)
+                               low: 0x1D180E, high: 0x2A2212, disabled: 0x4D4E51, hive: (0x86703A, 0x7D8187, 0xE2D3AE))
 
     static func of(_ tint: Tint) -> Palette {
         switch tint {
@@ -175,7 +180,7 @@ struct Backdrop: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        LinearGradient(stops: palette.backdrop, startPoint: .bottomLeading, endPoint: .topTrailing).ignoresSafeArea()
+        LinearGradient(stops: palette.backdrop, startPoint: .bottomLeading, endPoint: .topTrailing).overlay(HivePanes()).clipped().ignoresSafeArea()
     }
 }
 
@@ -225,4 +230,18 @@ struct ThemePicker: View {
             }
         }
     }
+}
+
+/// A field to type in, in the colours of the theme.
+struct ThemedField: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.textFieldStyle(.plain)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(Paint.card, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Paint.line))
+    }
+}
+
+extension TextFieldStyle where Self == ThemedField {
+    static var themed: ThemedField { ThemedField() }
 }

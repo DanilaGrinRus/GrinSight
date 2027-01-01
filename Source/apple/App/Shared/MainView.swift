@@ -45,10 +45,17 @@ struct MainView: View {
     var body: some View {
         @Bindable var session = session
         NavigationSplitView {
-            List(session.pages, selection: $session.page) { page in
-                Label(page.title, systemImage: page.symbol)
-                    .badge(page == .people ? session.unreadTotal + session.groups.unread : page == .board ? Int(clamping: session.boardUnseen) : 0)
-                    .tag(page)
+            List(selection: $session.page) {
+                // what is used every day, the market, and what is set once
+                ForEach([[Page.home, .payments, .people], [.board, .exchange, .till, .payouts], [.connection, .copies, .settings]], id: \.self) { part in
+                    Section {
+                        ForEach(part.filter { session.pages.contains($0) }) { page in
+                            Label(page.title, systemImage: page.symbol)
+                                .badge(page == .people ? session.unreadTotal + session.groups.unread : page == .board ? Int(clamping: session.boardUnseen) : 0)
+                                .tag(page)
+                        }
+                    }
+                }
             }
             .scrollContentBackground(.hidden)
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -91,13 +98,20 @@ struct MainView: View {
                 Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.accessibilityLabel(L("Wallet"))
             } else { Text(model.currentTitle).font(.callout.bold()).lineLimit(1) }
             if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(Paint.warn) }
-            HStack {
-                Button { session.sheet = .notices } label: { Label(session.notices.unread > 0 ? String(session.notices.unread) : L("Notices"), systemImage: "bell") }
-                    .accessibilityLabel(L("Notification history") + " · " + String(session.notices.unread))
-                Button { session.sheet = .help } label: { Label(L("Help"), systemImage: "questionmark.circle") }
+            HStack(spacing: 12) {
+                Button(L("Lock the wallet")) { Task { await model.lock() } }.lineLimit(1)
+                Spacer(minLength: 0)
+                Button { session.sheet = .notices } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: session.notices.unread > 0 ? "bell.badge" : "bell")
+                        if session.notices.unread > 0 { Text(verbatim: String(session.notices.unread)).font(.caption) }
+                    }
+                }
+                .buttonStyle(.borderless).help(L("Notification history"))
+                .accessibilityLabel(L("Notification history") + " · " + String(session.notices.unread))
+                Button { session.sheet = .help } label: { Image(systemName: "questionmark.circle") }
+                    .buttonStyle(.borderless).help(L("Help")).accessibilityLabel(L("Help"))
             }
-            .buttonStyle(.borderless)
-            Button(L("Lock the wallet")) { Task { await model.lock() } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -218,22 +232,13 @@ struct HomeView: View {
                 UpdateLine()
                 if session.connection?.isPending == true || (session.connection?.isDirect == false && session.tor.speaks) { SetupCard() }
                 if session.viewIsNew { viewNews }
-                if session.showsFirstSteps { firstSteps }
-                Button { session.sheet = .commands } label: {
-                    Label(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), systemImage: "magnifyingglass").frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(Paint.muted).carded()
                 balance
-                HStack {
-                    Button { session.sheet = .send(Session.SendStart()) } label: { Label(L("Send"), systemImage: "arrow.up.right") }
-                        .buttonStyle(.main)
-                    Button { session.sheet = .receive } label: { Label(L("Receive"), systemImage: "arrow.down.left") }
-                    Button { Task { await session.openCopied() } } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
-                }
-                .controlSize(.large)
+                cells
+                finder
+                if !session.needsEmpty { waiting }
                 TroubleLine()
                 PointRows()
-                if session.needsEmpty { Hint(L("Nothing waits for you.")) } else { waiting }
+                if session.showsFirstSteps, !undone.isEmpty { firstSteps }
                 latest
             }
             .padding(24)
@@ -242,36 +247,69 @@ struct HomeView: View {
         }
     }
 
+    /// What a person does most. A new wallet has nothing to send: receiving comes first.
+    private var cells: some View {
+        let fresh = session.history.payments.isEmpty && session.home.balance?.spendable == "0"
+        let send = HiveCell(text: L("Send"), sign: .send, main: !fresh) { session.sheet = .send(Session.SendStart()) }
+        let receive = HiveCell(text: L("Receive"), sign: .receive, main: fresh) { session.sheet = .receive }
+        return HiveRows {
+            if fresh { receive; send } else { send; receive }
+            HiveCell(text: L("Paste"), sign: .paste, second: true) { Task { await session.openCopied() } }
+        } lower: {
+            HiveCell(text: L("Request"), sign: .request) { session.sheet = .ask(nil, "") }
+            HiveCell(text: L("People"), sign: .people, second: true, count: session.unreadTotal + session.groups.unread) { session.page = .people }
+            HiveCell(text: L("History"), sign: .history) { session.page = .payments }
+        }
+    }
+
+    private var finder: some View {
+        Button { session.sheet = .commands } label: {
+            Label(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), systemImage: "magnifyingglass").lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(Paint.muted).carded().frame(maxWidth: 480)
+    }
+
+    private struct Step: Identifiable {
+        let id: String
+        let button: String
+        let act: @MainActor () -> Void
+    }
+
+    /// Only what is left to do: what is done takes no room.
+    private var undone: [Step] {
+        var steps: [Step] = []
+        if session.wordsDue { steps.append(Step(id: L("Write down the recovery words"), button: L("Write down")) { session.sheet = .receive }) }
+        if session.npub == nil { steps.append(Step(id: L("Create a message key"), button: L("Create")) { session.setting(.key) }) }
+        if session.contacts.isEmpty { steps.append(Step(id: L("Add a contact"), button: L("Add")) { session.show(.people) }) }
+        return steps
+    }
+
     private var firstSteps: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(L("First steps")).fontWeight(.semibold)
                     Spacer()
-                    Button(L("Hide")) { session.save("first-steps", "hidden") }
+                    Button(L("Hide")) { session.save("first-steps", "hidden") }.buttonStyle(.borderless)
                 }
-                step(L("Write down the recovery words"), done: !session.wordsDue, L("Write down")) { session.sheet = .receive }
-                step(L("Create a message key"), done: session.npub != nil, L("Create")) { session.setting(.key) }
-                step(L("Add a contact"), done: !session.contacts.isEmpty, L("Add")) { session.show(.people) }
-                step(L("Receive your first payment"), done: !session.history.payments.isEmpty, L("Receive")) { session.sheet = .receive }
+                ForEach(undone) { step in
+                    HStack {
+                        Image(systemName: "circle").foregroundStyle(Paint.muted).accessibilityHidden(true)
+                        Text(step.id)
+                        Spacer()
+                        Button(step.button, action: step.act)
+                    }
+                }
                 // Said once, here: nobody was asked about it when the wallet was made
                 if let connection = session.connection, !connection.isPending, !connection.isDirect, !connection.syncOverTor {
                     HStack {
                         Hint(L("Blocks load directly: Grin nodes see your IP."))
                         Spacer()
-                        Button(L("Change")) { session.page = .connection }
+                        Button(L("Change")) { session.page = .connection }.buttonStyle(.borderless)
                     }
                 }
             }
-        }
-    }
-
-    private func step(_ title: String, done: Bool, _ button: String = "", _ act: @escaping @MainActor () -> Void = {}) -> some View {
-        HStack {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(Paint.muted).accessibilityLabel(done ? L("done") : L("not done yet"))
-            Text(title).foregroundStyle(done ? Paint.muted : Paint.text)
-            Spacer()
-            if !done { Button(button, action: act) }
         }
     }
 
@@ -568,7 +606,8 @@ struct PaymentsView: View {
                 WorkButton(L("Save the payments to a file"), prominent: false) { await save() }.disabled(shown.isEmpty || session.historyStale)
                 ErrorLine(text: error)
             }
-            List(shown) { PaymentRow(payment: $0) }
+            List(shown) { PaymentRow(payment: $0).listRowBackground(Color.clear) }
+                .scrollContentBackground(.hidden).carded()
                 .overlay { if shown.isEmpty { Text(L("No payments yet")).foregroundStyle(Paint.muted) } }
         }
         .padding(16)

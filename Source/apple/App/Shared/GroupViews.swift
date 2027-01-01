@@ -135,13 +135,14 @@ struct GroupsView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 520)
+        .background(Backdrop())
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 10) {
             Hint(L("Conversations of several of your contacts at once. Only text: no payments in a group."))
             Button(L("New group")) { making = true }.disabled(session.npub == nil)
-            if session.npub == nil { Hint(L("Create a message key first")) }
+            if session.npub == nil { NeedsKey() }
             if book.groups.isEmpty { Hint(L("No groups yet")) }
             List(book.groups) { group in
                 Button { chosen = group.id } label: {
@@ -156,8 +157,9 @@ struct GroupsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).listRowBackground(Color.clear)
             }
+            .scrollContentBackground(.hidden)
         }
         .padding(16)
     }
@@ -220,7 +222,7 @@ private struct GroupChatView: View {
                 WorkButton(L("Retry missing copies only"), prominent: false) { if await book.write(session, retry, to: group), draft.trimmingCharacters(in: .whitespacesAndNewlines) == retry { draft = "" } }
             }
             HStack(alignment: .bottom) {
-                TextField(L("Message"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
+                TextField(L("Message"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.themed)
                 WorkButton(L("Send")) { await send() }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || book.busy)
             }
         }
@@ -312,8 +314,8 @@ private struct GroupForm: View {
                     Toggle(session.name(of: key), isOn: Binding(get: { picked.contains(key) }, set: { on in if on { picked.insert(key) } else { picked.remove(key) } }))
                 }
                 if shown.isEmpty { Hint(L("No contacts yet.")) }
-                TextField(L("Name of the group (optional)"), text: $name).textFieldStyle(.roundedBorder)
-                if group == nil { TextField(L("First message"), text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder) }
+                TextField(L("Name of the group (optional)"), text: $name).textFieldStyle(.themed)
+                if group == nil { TextField(L("First message"), text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.themed) }
                 ErrorLine(text: book.error)
                 HStack {
                     if let group {

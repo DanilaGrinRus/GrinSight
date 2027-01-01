@@ -109,6 +109,7 @@ struct BoardView: View {
             .badge(Int(clamping: row.unseen))
             .tag(row.id)
         }
+        .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty { Text(board.phase != "ready" ? L("The board is starting…") : board.read == nil ? L("Loading…")
             : board.read == false ? L("The relays did not answer: the wallet tries again later.") : L("No listings to show.")).foregroundStyle(Paint.muted) } }
         .frame(minWidth: 240)
@@ -138,8 +139,8 @@ struct BoardView: View {
 
     @ViewBuilder private var finding: some View {
         HStack {
-            TextField(L("Find"), text: $search.words).textFieldStyle(.roundedBorder)
-            TextField(L("Place"), text: $search.place).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
+            TextField(L("Find"), text: $search.words).textFieldStyle(.themed)
+            TextField(L("Place"), text: $search.place).textFieldStyle(.themed).frame(maxWidth: 180)
             Picker(L("Category"), selection: $search.category) {
                 Text(L("All")).tag("")
                 ForEach(kinds, id: \.self) { Text(Say.kind($0)).tag($0) }
@@ -489,7 +490,7 @@ struct ListingView: View {
     }
 
     @ViewBuilder private func reply(_ dialog: Wallet.Dialog) -> some View {
-        TextField(L("Reply"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
+        TextField(L("Reply"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.themed)
         HStack {
             WorkButton(L("Send")) { await send(dialog) }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !mayPublish)
             Button(L("Share my contact")) {
@@ -507,7 +508,7 @@ struct ListingView: View {
         if let mail { invitation(mail, dialog).panelled() }
         if sharing {
             HStack {
-                TextField(L("Name on the card"), text: $cardName).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                TextField(L("Name on the card"), text: $cardName).textFieldStyle(.themed).frame(maxWidth: 240)
                 WorkButton(L("Send my card"), prominent: false) {
                     await act {
                         try await session.wallet.sendCard(name: cardName.trimmingCharacters(in: .whitespaces), listing: listing, dialog: dialog, agreed: agreement)
@@ -650,16 +651,16 @@ struct DraftView: View {
     var body: some View {
         Panel(title: L("New listing")) {
             Picker(L("Category"), selection: $draft.category) { ForEach(kinds, id: \.self) { Text(Say.kind($0)).tag($0) } }
-            TextField(L("Listing title"), text: $draft.title).textFieldStyle(.roundedBorder)
-            TextField(L("Description"), text: $draft.text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
-            TextField(L("Price, GRIN (optional)"), text: $draft.price).textFieldStyle(.roundedBorder)
-            TextField(L("Place (optional)"), text: $draft.place).textFieldStyle(.roundedBorder)
+            TextField(L("Listing title"), text: $draft.title).textFieldStyle(.themed)
+            TextField(L("Description"), text: $draft.text, axis: .vertical).lineLimit(3...8).textFieldStyle(.themed)
+            TextField(L("Price, GRIN (optional)"), text: $draft.price).textFieldStyle(.themed)
+            TextField(L("Place (optional)"), text: $draft.place).textFieldStyle(.themed)
             Picker(L("Listing icon"), selection: $draft.icon) {
                 Text(L("Other")).tag("")
                 ForEach(Rules.listingIcons().filter { $0 != "other" }, id: \.self) { Text(Say.icon($0)).tag($0) }
             }
             if !draft.icon.isEmpty { ListingIcon(name: draft.icon) }
-            TextField(L("Your own hashtags"), text: $draft.tags).textFieldStyle(.roundedBorder)
+            TextField(L("Your own hashtags"), text: $draft.tags).textFieldStyle(.themed)
             Hint(L("Everyone can read a listing. Do not write your words, passwords or your home address in it."))
             Hint(L("What you have typed is kept on this computer until you publish it."))
             if board.route == "direct" { Toggle(L("Send directly: relays see the address of this computer"), isOn: $agreed) }

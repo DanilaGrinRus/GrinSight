@@ -384,7 +384,7 @@ struct BridgesView: View {
             }
             if way.takesLines {
                 TextField(L("Bridge lines, one a line"), text: $lines, axis: .vertical)
-                    .lineLimit(3...8).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
+                    .lineLimit(3...8).textFieldStyle(.themed).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
                 Hint(L("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."))
             }
             ForEach(Measure.bridges(TorCheck.Choice(way: way, lines: lines))) { bridge($0) }

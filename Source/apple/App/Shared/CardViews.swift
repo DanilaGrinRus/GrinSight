@@ -136,7 +136,7 @@ struct CardReview: View {
                     Toggle(L("Send my card back"), isOn: $share)
                     Toggle(L("We scanned each other’s QR codes"), isOn: $met)
                     if share && !card.invited {
-                        TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                        TextField(L("Invitation code (if required)"), text: $code).textFieldStyle(.themed).autocorrectionDisabled()
                     }
                 }
                 .padding(.top, 8)
@@ -235,7 +235,7 @@ struct CardField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L("Paste contact card"), text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Paste contact card"), text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.themed).autocorrectionDisabled()
             ErrorLine(text: error)
             Button(L("Look")) {
                 do {
@@ -278,7 +278,7 @@ struct PlainCardView: View {
 
     var body: some View {
         Panel(title: L("New contact")) {
-            if let saved { Text(L("Already in contacts: {}", saved.name.text)) } else { TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder) }
+            if let saved { Text(L("Already in contacts: {}", saved.name.text)) } else { TextField(L("Name"), text: $name).textFieldStyle(.themed) }
             CopyLine(L("Message key"), card.npub)
             if let address = card.address { AddressView(address: address) }
             if let saved, let address = card.address, saved.address != address {
@@ -308,8 +308,8 @@ struct PlainCardView: View {
         DisclosureGroup(L("Request a chat"), isExpanded: $asking) {
             VStack(alignment: .leading, spacing: 8) {
                 if card.invite == nil { Hint(L("This card has no invitation. The recipient must allow requests from anyone.")) }
-                TextField(L("Name on the card"), text: $sender).textFieldStyle(.roundedBorder)
-                TextField(L("Message (up to 200 characters)"), text: $message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
+                TextField(L("Name on the card"), text: $sender).textFieldStyle(.themed)
+                TextField(L("Message (up to 200 characters)"), text: $message, axis: .vertical).lineLimit(1...4).textFieldStyle(.themed)
                 // no address is given away before the words are written down
                 if !session.wordsDue { Hint(L("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance.")) }
                 HStack {
@@ -413,7 +413,7 @@ struct MyCardView: View {
             WorkButton(L("Try again")) { await read() }
         default:
             if card.state == "changed" { Hint(L("Details changed. Update your card.")) }
-            TextField(L("Name"), text: $form.name).textFieldStyle(.roundedBorder)
+            TextField(L("Name"), text: $form.name).textFieldStyle(.themed)
             if relays.isEmpty { Hint(L("Choose Nostr relays in the connection settings first.")) }
             ForEach(relays, id: \.self) { relay in
                 Toggle(relay, isOn: Binding(get: { form.relays.contains(relay) }, set: { on in
@@ -671,11 +671,11 @@ struct MoveView: View {
     @ViewBuilder private var fields: some View {
         switch step {
         case .mine: Hint(L("Start in the new wallet. Take its ID to the old wallet."))
-        case .old: TextField(L("New wallet ID"), text: $first).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
-        case .new: TextField(L("Signed offer"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
+        case .old: TextField(L("New wallet ID"), text: $first).textFieldStyle(.themed).autocorrectionDisabled().disabled(move != nil)
+        case .new: TextField(L("Signed offer"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.themed).autocorrectionDisabled().disabled(move != nil)
         case .contact:
-            TextField(L("New signed card"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
-            TextField(L("Both signatures"), text: $second, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).autocorrectionDisabled().disabled(move != nil)
+            TextField(L("New signed card"), text: $first, axis: .vertical).lineLimit(2...5).textFieldStyle(.themed).autocorrectionDisabled().disabled(move != nil)
+            TextField(L("Both signatures"), text: $second, axis: .vertical).lineLimit(2...5).textFieldStyle(.themed).autocorrectionDisabled().disabled(move != nil)
         }
     }
 

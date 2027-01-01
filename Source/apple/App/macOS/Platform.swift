@@ -10,6 +10,9 @@ typealias SideBySide = HSplitView
 enum Platform {
     private static var copied: Int?
 
+    /// The sign of the program, as the system shows it.
+    static var mark: Image { Image(nsImage: NSApp.applicationIconImage) }
+
     static var version: String {
         let info = Bundle.main.infoDictionary
         return info?["GrinSightRelease"] as? String ?? info?["CFBundleShortVersionString"] as? String ?? "—"

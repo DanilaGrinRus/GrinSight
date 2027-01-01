@@ -44,11 +44,14 @@ struct RootView: View {
 /// The frame of the pages before a wallet is open.
 struct Front<Content: View>: View {
     let title: String
+    /// The first page carries the sign of the wallet.
+    var marked = false
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if marked { Platform.mark.resizable().scaledToFit().frame(width: 96, height: 96).accessibilityHidden(true) }
                 Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 content
             }
@@ -65,7 +68,7 @@ struct LoginView: View {
     @State private var newGuard = false
 
     var body: some View {
-        Front(title: "GrinSight") {
+        Front(title: "GrinSight", marked: true) {
             UpdateLine()
             walletPicker
             if !model.loginNote.isEmpty { Hint(model.loginNote) }
@@ -82,10 +85,11 @@ struct LoginView: View {
                 if model.guardRefused { guardQuestion }
             } else {
                 ErrorLine(text: model.loginError)
-                HStack {
-                    Button(L("Create a wallet")) { model.startCreate() }.buttonStyle(.main)
-                    Button(L("I have the words")) { model.startRestore() }
+                HStack(spacing: HiveCell.gap) {
+                    HiveCell(text: L("Create"), sign: .create, main: true) { model.startCreate() }.help(L("Create a wallet"))
+                    HiveCell(text: L("Restore"), sign: .words, second: true) { model.startRestore() }.help(L("I have the words"))
                 }
+                .padding(.vertical, 6)
                 .disabled(model.busy)
                 DisclosureGroup(L("More")) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -334,7 +338,7 @@ struct RestoreView: View {
             Hint(L("Type 12, 18 or 24 words separated by spaces. Capital letters and extra spaces do not matter."))
             TextField(L("Your recovery words"), text: $words, axis: .vertical)
                 .lineLimit(3...6)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.themed)
                 .autocorrectionDisabled()
                 .privateScreen()
             let hints = WordList.complete(words)

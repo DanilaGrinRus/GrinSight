@@ -122,7 +122,7 @@ struct CommandView: View {
     var body: some View {
         Panel(title: L("Find or do")) {
             TextField(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), text: $text)
-                .textFieldStyle(.roundedBorder).font(.title3).focused($focused).autocorrectionDisabled()
+                .textFieldStyle(.themed).font(.title3).focused($focused).autocorrectionDisabled()
                 .onSubmit { if let first = hits.first { pick(first.id) } }
             ForEach(hits) { hit in
                 Button { pick(hit.id) } label: {

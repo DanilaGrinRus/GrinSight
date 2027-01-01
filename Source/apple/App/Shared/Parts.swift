@@ -254,7 +254,7 @@ struct PasswordField: View {
 
     var body: some View {
         SecureField(title, text: $text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themed)
             .autocorrectionDisabled()
             .onSubmit(onSubmit)
     }

@@ -232,9 +232,9 @@ private struct MailReception: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(L("Set the address by hand"), isOn: $byHand)
             if byHand {
-                TextField(L("Listen address (numeric IP:port)"), text: $listen, prompt: Text(verbatim: "0.0.0.0:3418")).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                TextField(L("Invitation address (required for a wildcard listen address)"), text: $advertise, prompt: Text(verbatim: "203.0.113.5:3418")).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                TextField(L("Your STUN servers, host:port, comma-separated (empty: public ones)"), text: $stun, prompt: Text(verbatim: "stun.example.org:3478")).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField(L("Listen address (numeric IP:port)"), text: $listen, prompt: Text(verbatim: "0.0.0.0:3418")).textFieldStyle(.themed).autocorrectionDisabled()
+                TextField(L("Invitation address (required for a wildcard listen address)"), text: $advertise, prompt: Text(verbatim: "203.0.113.5:3418")).textFieldStyle(.themed).autocorrectionDisabled()
+                TextField(L("Your STUN servers, host:port, comma-separated (empty: public ones)"), text: $stun, prompt: Text(verbatim: "stun.example.org:3478")).textFieldStyle(.themed).autocorrectionDisabled()
                 if stun != mail.stun {
                     WorkButton(L("Save STUN servers"), prominent: false) {
                         do {
@@ -348,8 +348,8 @@ private struct MailContact: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Hint(L("Paste the invitation, check both the address and the code, then save the contact."))
-            TextField(L("Contact name"), text: $name).textFieldStyle(.roundedBorder)
-            TextField(L("Contact invitation"), text: $text, axis: .vertical).lineLimit(3...6).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Contact name"), text: $name).textFieldStyle(.themed)
+            TextField(L("Contact invitation"), text: $text, axis: .vertical).lineLimit(3...6).textFieldStyle(.themed).autocorrectionDisabled()
             WorkButton(L("Check invitation"), prominent: review == nil) {
                 do {
                     review = try await session.wallet.review(invitation: text, of: contact)

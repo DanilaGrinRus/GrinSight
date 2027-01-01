@@ -65,7 +65,7 @@ private struct LimitedCard: View {
         DisclosureGroup(L("Request limit")) {
             VStack(alignment: .leading, spacing: 8) {
                 if link.isEmpty {
-                    TextField(L("Number of requests"), text: $typed).textFieldStyle(.roundedBorder).frame(maxWidth: 160).disabled(unlimited)
+                    TextField(L("Number of requests"), text: $typed).textFieldStyle(.themed).frame(maxWidth: 160).disabled(unlimited)
                     if !unlimited && count == nil { Hint(L("Enter a whole number from 1 to 2147483647.")) }
                     Toggle(L("Unlimited"), isOn: $unlimited)
                     Toggle(L("Include my Grin address"), isOn: $withAddress)
@@ -109,7 +109,7 @@ struct RequestsView: View {
         let requests = session.requests
         Panel(title: L("Chat requests")) {
             if !requests.ready || session.requestsStale {
-                Hint(session.npub == nil ? L("Create a message key first") : L("Checking…"))
+                if session.npub == nil { NeedsKey() } else { Hint(L("Checking…")) }
             } else {
                 mode(requests)
                 if requests.mode == "card" { LimitedCard() }

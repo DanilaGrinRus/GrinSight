@@ -5,7 +5,6 @@ struct PeopleView: View {
     @Environment(Session.self) private var session
     @State private var search = ""
     @State private var adding = false
-    @State private var error = ""
 
     private static func way(of contact: Contact) -> String {
         let name = contact.isGlaux ? "GlauxMail" : "Nostr"
@@ -35,12 +34,12 @@ struct PeopleView: View {
                     }
                     .tag(contact.key)
                 }
+                .scrollContentBackground(.hidden)
                 .searchable(text: $search, prompt: Text(L("Find")))
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     if session.npub == nil {
-                        Hint(L("Create a message key to write to people and to be paid by contacts."))
-                        WorkButton(L("Create a message key"), prominent: false) { await createKey() }
+                        NeedsKey()
                     } else if let npub = session.npub {
                         HStack {
                             Text(L("Your message key")).font(.callout)
@@ -48,12 +47,13 @@ struct PeopleView: View {
                             CopyButton(text: npub)
                         }
                     }
-                    ErrorLine(text: error)
                     HStack {
-                        Button(L("Add a contact")) { adding = true }
-                        Button(L("Share your contact")) { session.sheet = .meet }.disabled(session.npub == nil)
-                        Button(L("Groups") + (session.groups.unread > 0 ? " · " + String(session.groups.unread) : "")) { session.sheet = .groups }
+                        Button(L("Add a contact")) { adding = true }.lineLimit(1).fixedSize()
+                        Spacer(minLength: 0)
                         Menu(L("More")) {
+                            Button(L("Share your contact")) { session.sheet = .meet }.disabled(session.npub == nil)
+                            Button(L("Groups") + (session.groups.unread > 0 ? " · " + String(session.groups.unread) : "")) { session.sheet = .groups }
+                            Divider()
                             Button(L("A card for everyone")) { session.sheet = .myCard }.disabled(session.npub == nil)
                             Button(L("Chat requests")) { session.sheet = .requests }.disabled(session.npub == nil)
                             Button(L("Saved cards")) { session.sheet = .people }
@@ -61,6 +61,9 @@ struct PeopleView: View {
                             Button { session.sheet = .mail(nil) } label: { Text(verbatim: "GlauxMail") }
                         }
                         .fixedSize()
+                    }
+                    if session.groups.unread > 0 {
+                        Button(L("Groups") + " · " + String(session.groups.unread)) { session.sheet = .groups }
                     }
                     if !session.requests.incoming.isEmpty {
                         Button(L("Chat requests") + " · " + String(session.requests.incoming.count)) { session.sheet = .requests }
@@ -78,13 +81,26 @@ struct PeopleView: View {
         }
         .sheet(isPresented: $adding) { ContactView(contact: nil) }
     }
+}
 
-    private func createKey() async {
-        do {
-            try await session.wallet.createMessageKey()
-            error = ""
-        } catch { self.error = Say.error(error) }
-        session.refresh()
+/// Without a message key nobody can write or pay as a contact: it is made right
+/// here, wherever it is missing.
+struct NeedsKey: View {
+    @Environment(Session.self) private var session
+    @State private var error = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Hint(L("Create a message key to write to people and to be paid by contacts."))
+            WorkButton(L("Create a message key"), prominent: false) {
+                do {
+                    try await session.wallet.createMessageKey()
+                    error = ""
+                } catch { self.error = Say.error(error) }
+                session.refresh()
+            }
+            ErrorLine(text: error)
+        }
     }
 }
 
@@ -126,7 +142,7 @@ struct ConversationView: View {
             VStack(alignment: .leading, spacing: 6) {
                 ErrorLine(text: error)
                 HStack(alignment: .bottom) {
-                    TextField(L("Message"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
+                    TextField(L("Message"), text: $draft, axis: .vertical).lineLimit(1...5).textFieldStyle(.themed)
                         .onSubmit { Task { await send() } }
                     WorkButton(L("Send")) { await send() }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !contact.active)
                 }
@@ -275,18 +291,18 @@ struct ContactView: View {
 
     var body: some View {
         Panel(title: contact == nil ? L("New contact") : L("Contact")) {
-            TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder)
+            TextField(L("Name"), text: $name).textFieldStyle(.themed)
             if contact == nil {
                 CardField { dismiss() }
                 Divider()
-                TextField(L("Message key"), text: $npub).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField(L("Message key"), text: $npub).textFieldStyle(.themed).autocorrectionDisabled()
             } else if let npub = contact?.npub {
                 HStack {
                     Text(npub).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     CopyButton(text: npub)
                 }
             }
-            TextField(L("Wallet address (optional)"), text: $address).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField(L("Wallet address (optional)"), text: $address).textFieldStyle(.themed).autocorrectionDisabled()
             ErrorLine(text: error)
             WorkButton(L("Save")) { await save() }
             if let contact {

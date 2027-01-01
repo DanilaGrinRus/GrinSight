@@ -60,7 +60,8 @@ final class Shots {
 
     private func walk() async {
         guard await reached(.locked, within: 90) else { return say("the wallet did not start") }
-        NSApp.activate()
+        NSRunningApplication.current.activate(options: .activateAllWindows)
+        NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
         await size(1040, 720)
         await shot("01-first")
         model.startRestore()
@@ -101,6 +102,19 @@ final class Shots {
             await pause(1)
             await shot("settings-" + name)
             session.settingsWindow = nil
+            await pause(1)
+        }
+        // with a message key the pages of people have more to show
+        try? await session.wallet.createMessageKey()
+        session.refresh()
+        await pause(8)
+        session.page = .people
+        await shot("people-key")
+        for (name, sheet) in [("requests", Session.Sheet.requests), ("groups", .groups), ("my-card", .myCard)] {
+            session.sheet = sheet
+            await pause(1)
+            await shot("key-" + name)
+            session.sheet = nil
             await pause(1)
         }
         session.page = .home

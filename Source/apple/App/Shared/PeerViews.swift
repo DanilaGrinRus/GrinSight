@@ -46,7 +46,7 @@ struct PeersView: View {
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 8) {
                     Hint(L("Grin P2P nodes only. Up to 8 addresses for this session. Applying replaces the list."))
-                    TextField(text: $targets, prompt: Text(verbatim: "….onion:3414"), axis: .vertical) { Text(verbatim: ".onion") }.labelsHidden().lineLimit(2...8).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                    TextField(text: $targets, prompt: Text(verbatim: "….onion:3414"), axis: .vertical) { Text(verbatim: ".onion") }.labelsHidden().lineLimit(2...8).textFieldStyle(.themed).autocorrectionDisabled()
                     HStack {
                         WorkButton(L("Apply"), prominent: false) { await read(.onions(targets), reveal: true) }.disabled(targets.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         WorkButton(L("Clear"), prominent: false) {

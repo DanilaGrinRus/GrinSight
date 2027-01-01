@@ -61,7 +61,7 @@ struct NameQuestion: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("How should people see you?")).font(.headline)
             Hint(L("The people you share your contact with will see this name."))
-            TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder)
+            TextField(L("Name"), text: $name).textFieldStyle(.themed)
             Hint(L("You can change it at any time."))
         }
     }

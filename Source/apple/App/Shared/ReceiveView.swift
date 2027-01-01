@@ -72,7 +72,7 @@ struct ReceiveView: View {
     private var ask: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField(L("Amount, GRIN"), text: $typedAmount)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.themed)
                 .onChange(of: typedAmount) { _, typed in
                     let limited = Rules.limited(typed: typed)
                     if limited != typed { typedAmount = limited }

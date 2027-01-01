@@ -87,7 +87,7 @@ struct SendView: View {
             recipient.disabled(replacing != nil || sending)
             // the sum of a deal is paid as it was agreed on
             TextField(L("Amount, GRIN"), text: $typedAmount)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.themed)
                 .disabled(start.deal != nil)
                 .onChange(of: typedAmount) { _, typed in
                     let limited = Rules.limited(typed: typed)
@@ -154,7 +154,7 @@ struct SendView: View {
         DisclosureGroup(L("How to send to Gate (MEMO)")) {
             VStack(alignment: .leading, spacing: 8) {
                 Hint(L("Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."))
-                TextField(L("Your MEMO on Gate"), text: $memo).textFieldStyle(.roundedBorder)
+                TextField(L("Your MEMO on Gate"), text: $memo).textFieldStyle(.themed)
                     .onChange(of: memo) {
                         let sum = Rules.amount(typedAmount, memo: memo)
                         if !sum.isEmpty { typedAmount = sum }
@@ -216,7 +216,7 @@ struct SendView: View {
 
     private var addressField: some View {
         TextField(way == .byHand ? L("Recipient's address (optional)") : L("Recipient's address"), text: $typedAddress)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themed)
             .autocorrectionDisabled()
             .font(.system(.body, design: .monospaced))
     }
@@ -578,7 +578,7 @@ struct PassOnView: View {
             if text.answer != .none {
                 Divider()
                 TextField(answerTitle, text: $answer, axis: .vertical)
-                    .lineLimit(3...6).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
+                    .lineLimit(3...6).textFieldStyle(.themed).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
                 ErrorLine(text: error)
                 WorkButton(L("Next")) { await take() }
             }
@@ -850,7 +850,7 @@ struct ReadView: View {
         Panel(title: L("Paste a text")) {
             Hint(L("A Slatepack, a payment request, an invoice or an address. The wallet reads it and shows the payment before you confirm anything."))
             TextField(L("paste the BEGINSLATEPACK… ENDSLATEPACK. text here"), text: $text, axis: .vertical)
-                .lineLimit(6...14).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
+                .lineLimit(6...14).textFieldStyle(.themed).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
             HStack {
                 WorkButton(L("Next")) {
                     session.note = ""
