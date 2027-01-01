@@ -2112,8 +2112,6 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
         button(&app, "Add relay")?;
         button(&app, "Back")?.invoke_accessible_default_action();
         screen.paint(width);
-        button(&app, "All checks")?.invoke_accessible_default_action();
-        screen.paint(width);
         check_stages()?;
         app.hide()?;
     }
@@ -2209,9 +2207,10 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         // the main screen has no connection card, and no bridges button of its own
         assert!(element(&app, "Dashboard::network-overview").is_err());
         assert!(button(&app, "Tor bridges").is_err());
-        crate::package01_tests::open_center(&app);
+        crate::package01_tests::open_center_at(&app, crate::ui::CenterPage::Profile);
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
+        let pages = app.global::<crate::ui::Center>();
         crate::set_language(&app, "ru");
         crate::event_log::wire(&app);
         let facts = crate::sync::Facts::default();
@@ -2286,19 +2285,17 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         }
         app.global::<crate::ui::Settings>().set_detailed(true);
         screen.paint(width);
-        let settings = element(&app, if width == 360 { "CenterHeader::compact-setup" } else { "CenterHeader::wide-setup" })?;
+        let settings = button(&app, "Close")?;
         let header_y = settings.absolute_position().y;
         assert!(header_y >= 0. && header_y < 180.);
-        let footer = button(&app, "All checks")?;
-        assert!(footer.absolute_position().y + footer.size().height <= if width == 1280 { 620. } else { 850. } + 1.);
         if width == 1280 {
             let map = element(&app, "Dashboard::center-map")?;
-            assert!(map.absolute_position().y + map.size().height <= footer.absolute_position().y);
+            assert!(map.absolute_position().y + map.size().height <= 620.);
         }
         button(&app, "Hide addresses")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Show addresses")?;
-        footer.invoke_accessible_default_action();
+        pages.invoke_go(crate::ui::CenterPage::Checks);
         screen.paint(width);
         assert!(element(&app, "Dashboard::center-map").is_err());
         button(&app, "Back")?.invoke_accessible_default_action();
@@ -2391,8 +2388,9 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             }).collect()));
         button(&app, "Show addresses")?.invoke_accessible_default_action();
         screen.paint(width);
-        for (tab, label) in ["Map", "Tor bridges", "Nostr relays", "Nodes", "Logs"].iter().enumerate() {
-            button(&app, label)?.invoke_accessible_default_action();
+        use crate::ui::CenterPage;
+        for (tab, page) in [CenterPage::Profile, CenterPage::Tor, CenterPage::Nostr, CenterPage::Nodes, CenterPage::Journal].into_iter().enumerate() {
+            pages.invoke_go(page);
             screen.paint(width);
             assert_eq!(settings.absolute_position().y, header_y);
             if tab == 1 {
@@ -2488,7 +2486,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                 screen.paint(width);
             }
         }
-        button(&app, "Back")?.invoke_accessible_default_action();
+        pages.invoke_go(CenterPage::Nodes);
         screen.paint(width);
         button(&app, "Show addresses")?;
         assert!(button(&app, ".onion  1/2").is_err(), "returning to Nodes hides peer addresses again");
@@ -2503,9 +2501,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             screen.paint(width);
             // The header has one way to the network center; Tor is switched there
             let tor_menu = |app: &App| -> Result<(), Box<dyn std::error::Error>> {
-                crate::package01_tests::open_center(app);
-                screen.paint(width);
-                button(app, "Tor bridges")?.invoke_accessible_default_action();
+                crate::package01_tests::open_center_at(app, CenterPage::Tor);
                 screen.paint(width);
                 ElementHandle::find_by_accessible_label(app, "Tor").find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox))
                     .ok_or("no Tor switch")?.invoke_accessible_default_action();

@@ -13121,3 +13121,327 @@ msgstr "自分のカード"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "リンクはどのメッセンジャーでも7日間、QRコードは10分間有効です。"
+
+msgid "Do not pay again"
+msgstr "もう一度支払わないでください"
+
+msgid "No connection to Grin nodes"
+msgstr "Grinノードに接続していません"
+
+msgid "Blocks left to check: {}"
+msgstr "確認が残っているブロック: {}"
+
+msgid "Checking the chain"
+msgstr "チェーンを確認しています"
+
+msgid "Payments cannot be sent now"
+msgstr "今は支払いを送信できません"
+
+msgid "Payments by hand only"
+msgstr "手動での支払いのみ"
+
+msgid "Your address cannot be reached"
+msgstr "あなたのアドレスに届きません"
+
+msgid "Contacts cannot be reached"
+msgstr "連絡先に届きません"
+
+msgid "The connection is fine"
+msgstr "接続は正常です"
+
+msgid "You can pay"
+msgstr "支払えます"
+
+msgid "Checking what works"
+msgstr "動作を確認しています"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "支払いを含むブロックがチェーンから外れました。支払いを開いて状態を確認してください。"
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "表示中の高さは最後の確認時のものです。ウォレットはノードを探し続けています。"
+
+msgid "The wallet does this by itself."
+msgstr "ウォレットが自動で行います。"
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "署名済みの支払いは、許可した経路で公開できるまで待ちます。"
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Slatepackのテキストを相手と直接やり取りしてください。"
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "Slatepackのテキストでなら受け取れます。"
+
+msgid "Payments to an address do not depend on this."
+msgstr "アドレスへの支払いには影響しません。"
+
+msgid "You can send and receive GRIN."
+msgstr "GRINを送受信できます。"
+
+msgid "To receive at your address, first write down your words."
+msgstr "アドレスで受け取るには、先に単語を書き留めてください。"
+
+msgid "Receiving at your address is off."
+msgstr "アドレスでの受け取りはオフです。"
+
+msgid "Your address is not reachable yet."
+msgstr "アドレスにはまだ届きません。"
+
+msgid "Nothing needs to be done."
+msgstr "何もする必要はありません。"
+
+msgid "Open problems"
+msgstr "問題を開く"
+
+msgid "Show nodes"
+msgstr "ノードを表示"
+
+msgid "Show progress"
+msgstr "進み具合を表示"
+
+msgid "Fix Tor"
+msgstr "Torを直す"
+
+msgid "Show other ways"
+msgstr "ほかの方法を表示"
+
+msgid "No data"
+msgstr "データなし"
+
+msgid "Messages to people"
+msgstr "連絡先"
+
+msgid "Nodes: {}"
+msgstr "ノード: {}"
+
+msgid "Blockchain"
+msgstr "ブロックチェーン"
+
+msgid "Height {}"
+msgstr "高さ {}"
+
+msgid "Checked"
+msgstr "確認済み"
+
+msgid "Out of date"
+msgstr "古い情報"
+
+msgid "Connections"
+msgstr "接続"
+
+msgid "Median response of the nodes"
+msgstr "ノード応答の中央値"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "連絡先、アドレス、Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "このセッションでウォレットが見た内容"
+
+msgid "Speed, work and replacement"
+msgstr "速度、役割、交換"
+
+msgid "Checked height and what the nodes name"
+msgstr "確認済みの高さとノードの申告"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "チェーンの証明、受信と共有"
+
+msgid "Headers checked by the wallet"
+msgstr "ウォレットが確認したヘッダー"
+
+msgid "Your history is checked up to"
+msgstr "履歴の確認済み位置"
+
+msgid "Heights the nodes name"
+msgstr "ノードが申告する高さ"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "これはノードの申告です。ウォレットは自分でチェーンを確認し、多数決はしません。"
+
+msgid "Nodes that name no height: {}"
+msgstr "高さを申告しないノード: {}"
+
+msgid "Services work independently of each other."
+msgstr "各サービスは互いに独立して動きます。"
+
+msgid "Connection profile"
+msgstr "接続プロファイル"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Tor経由と直接接続の区別"
+
+msgid "Without Tor"
+msgstr "Torなし"
+
+msgid "Payments to an address"
+msgstr "アドレスへの支払い"
+
+msgid "The main way to contacts"
+msgstr "連絡先への主な経路"
+
+msgid "The spare way to contacts"
+msgstr "連絡先への予備の経路"
+
+msgid "What works now"
+msgstr "今使えるもの"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "連絡先、アドレス、Slatepack、公開"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "経路が使えても、相手に届いた証明にはなりません。"
+
+msgid "Payments arrive through Tor"
+msgstr "支払いはTor経由で届きます"
+
+msgid "Publishing a payment"
+msgstr "支払いの公開"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "署名済みの支払いをGrinネットワークへ送ります"
+
+msgid "Slatepack by hand"
+msgstr "手動のSlatepack"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "テキストをコピーして任意のメッセンジャーで送信"
+
+msgid "Always"
+msgstr "いつでも"
+
+msgid "Other services"
+msgstr "その他のサービス"
+
+msgid "Overview"
+msgstr "概要"
+
+msgid "Journal"
+msgstr "履歴"
+
+msgid "Last events"
+msgstr "最近の出来事"
+
+msgid "Open the journal"
+msgstr "履歴を開く"
+
+msgid "Changes of branch"
+msgstr "ブランチの切り替え"
+
+msgid "Reorganisations seen in this session"
+msgstr "このセッションで見た再編成"
+
+msgid "Time between blocks"
+msgstr "ブロック間の時間"
+
+msgid "Usual {}, longest {}"
+msgstr "通常{}、最長{}"
+
+msgid "Time of the last block"
+msgstr "最新ブロックの時刻"
+
+msgid "As its miner wrote it"
+msgstr "マイナーが記録した時刻"
+
+msgid "Average difficulty of a block"
+msgstr "ブロックの平均難易度"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "同じブロックでの値です。ネットワークの速度は推定しません。"
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "同時に2つのブロックが見つかると、チェーンはより重いブランチで続きます。これを再編成と呼びます。"
+
+msgid "Not available in this version"
+msgstr "このバージョンでは利用できません"
+
+msgid "Seen in this session"
+msgstr "このセッションで確認"
+
+msgid "Since {}. What was before is not known."
+msgstr "{}以降。それ以前は不明です。"
+
+msgid "Most blocks replaced at once"
+msgstr "一度に置き換わった最大ブロック数"
+
+msgid "Your payments"
+msgstr "あなたの支払い"
+
+msgid "Look at them"
+msgstr "確認してください"
+
+msgid "All in the chain"
+msgstr "すべてチェーン内"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "ウォレットが支払いを見守ります。自然にチェーンへ戻ることがあります。"
+
+msgid "Shared block {}"
+msgstr "共通ブロック {}"
+
+msgid "taken off: {}"
+msgstr "外れた数: {}"
+
+msgid "put on: {}"
+msgstr "加わった数: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "直近{}件の詳細を保持しています。"
+
+msgid "15 minutes"
+msgstr "15分"
+
+msgid "1 hour"
+msgstr "1時間"
+
+msgid "Quality of the connection"
+msgstr "接続の状況"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "ウォレットを開いてからの記録です。このためにネットワークへ問い合わせません。"
+
+msgid "No breaks"
+msgstr "切断なし"
+
+msgid "Breaks: {}"
+msgstr "切断: {}"
+
+msgid "No answer yet"
+msgstr "まだ応答なし"
+
+msgid "Last answer {} ago"
+msgstr "最後の応答: {}前"
+
+msgid "without connection {}"
+msgstr "接続なし {}"
+
+msgid "the beginning is not kept"
+msgstr "最初の部分は保存されていません"
+
+msgid "Works"
+msgstr "動作中"
+
+msgid "Does not work"
+msgstr "動作していません"
+
+msgid "Was being checked"
+msgstr "確認中"
+
+msgid "Not watched"
+msgstr "未観測"
+
+msgid "Report without personal data"
+msgstr "個人情報を含まないレポート"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "アドレス、名前、金額、メッセージは含みません。自動で送信されることはありません。"
+
+msgid "Breaks and how long they lasted"
+msgstr "切断とその長さ"
+
+msgid "Look at it, copy or save it"
+msgstr "表示、コピー、保存"
+
+msgid "Your words"
+msgstr "あなたの単語"

@@ -21,6 +21,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_glaux_paused(true);
     app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
+    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1280, 850));
     let paint = || crate::keys_tests::paint(&window);
@@ -56,9 +57,10 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     paint();
     app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
+    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
     paint();
     button("Show addresses")?;
-    button("Nostr relays")?.invoke_accessible_default_action();
+    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Nostr);
     app.set_nostr_on(false);
     paint();
     assert_eq!(button("Check relays")?.accessible_enabled(), Some(false));
@@ -1626,11 +1628,11 @@ fn the_window_looks_for_another_way_on_time() -> Result<(), Box<dyn std::error::
     let anew = || STATE.with(|state| state.borrow_mut().watch = Watch { looked: Some(crate::clock::now()), ..Watch::default() });
     anew();
     check.set_center_open(true);
-    check.set_center_tab(1);
+    app.global::<crate::ui::Center>().set_page(crate::ui::CenterPage::Tor);
     pass(600);
     assert_eq!(searches(), 0);
     anew();
-    check.set_center_tab(0);
+    app.global::<crate::ui::Center>().set_page(crate::ui::CenterPage::Overview);
     pass(60);
     assert_eq!(searches(), 0);
     pass(1);
@@ -1769,11 +1771,11 @@ fn a_payment_neither_stops_the_search_nor_is_cut_off_by_it() -> TestResult {
     }
     // the pages where bridges are set up by hand hold it, as before
     check.set_center_open(true);
-    check.set_center_tab(1);
+    app.global::<crate::ui::Center>().set_page(crate::ui::CenterPage::Tor);
     watch_route(&app, start);
     assert!(!searching());
     check.set_center_open(false);
-    check.set_center_tab(0);
+    app.global::<crate::ui::Center>().set_page(crate::ui::CenterPage::Overview);
 
     let find = || STATE.with(|state| {
         let mut state = state.borrow_mut();

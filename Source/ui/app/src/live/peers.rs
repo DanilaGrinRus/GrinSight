@@ -177,6 +177,7 @@ fn refresh(app: &App, action: Action) {
                 tools.set_survey("".into());
                 tools.set_recovery("".into());
                 tools.set_summary("".into());
+                crate::center::nodes(app, &[]);
                 app.set_peer_rows(model(vec![]));
                 app.set_peer_status(
                     tr(
@@ -230,6 +231,8 @@ fn refresh(app: &App, action: Action) {
                 .as_array()
                 .map(Vec::as_slice)
                 .unwrap_or_default();
+            crate::center::watch(app, field(&data, "watch"));
+            crate::center::nodes(app, rows);
             app.set_peer_rows(model(sorted(rows, app.get_peer_sort_key())));
             let requested = count("requested");
             let pending = count("pending");

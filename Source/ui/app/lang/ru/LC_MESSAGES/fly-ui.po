@@ -6985,3 +6985,333 @@ msgstr "Визитка"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "Ссылка работает 7 дней в любом мессенджере, QR-код 10 минут."
+
+msgid "Do not pay again"
+msgstr "Не платите повторно"
+
+msgid "No connection to Grin nodes"
+msgstr "Нет связи с узлами Grin"
+
+msgid "Blocks left to check: {}"
+msgstr "Осталось проверить блоков: {}"
+
+msgid "Checking the chain"
+msgstr "Проверяем цепь"
+
+msgid "Payments cannot be sent now"
+msgstr "Сейчас нельзя отправить платёж"
+
+msgid "Payments by hand only"
+msgstr "Платежи только вручную"
+
+msgid "Your address cannot be reached"
+msgstr "Ваш адрес недоступен"
+
+msgid "Contacts cannot be reached"
+msgstr "Контакты недоступны"
+
+msgid "The connection is fine"
+msgstr "Связь в порядке"
+
+msgid "You can pay"
+msgstr "Можно платить"
+
+msgid "Checking what works"
+msgstr "Проверяем, что работает"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "Блок с платежом вышел из цепи. Откройте платёж и проверьте его состояние."
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "Высота показана по последней проверке. Кошелёк продолжает искать узлы."
+
+msgid "The wallet does this by itself."
+msgstr "Кошелёк делает это сам."
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "Платёж подождёт, пока его можно будет отправить разрешённым вами путём."
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Обменяйтесь текстом Slatepack с собеседником сами."
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "Вам по-прежнему могут заплатить через текст Slatepack."
+
+msgid "Payments to an address do not depend on this."
+msgstr "Платежи на адрес от этого не зависят."
+
+msgid "You can send and receive GRIN."
+msgstr "Можно платить и получать GRIN."
+
+msgid "To receive at your address, first write down your words."
+msgstr "Чтобы получать на адрес, сначала запишите слова."
+
+msgid "Receiving at your address is off."
+msgstr "Приём на адрес выключен."
+
+msgid "Your address is not reachable yet."
+msgstr "Ваш адрес пока недоступен."
+
+msgid "Nothing needs to be done."
+msgstr "Ничего делать не нужно."
+
+msgid "Open problems"
+msgstr "Открыть неполадки"
+
+msgid "Show nodes"
+msgstr "Показать узлы"
+
+msgid "Show progress"
+msgstr "Показать ход проверки"
+
+msgid "Fix Tor"
+msgstr "Исправить Tor"
+
+msgid "Show other ways"
+msgstr "Показать другие способы"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "Messages to people"
+msgstr "Контакты"
+
+msgid "Nodes: {}"
+msgstr "Узлов: {}"
+
+msgid "Blockchain"
+msgstr "Блокчейн"
+
+msgid "Height {}"
+msgstr "Высота {}"
+
+msgid "Checked"
+msgstr "Проверен"
+
+msgid "Out of date"
+msgstr "Устарел"
+
+msgid "Connections"
+msgstr "Соединения"
+
+msgid "Median response of the nodes"
+msgstr "Медиана отклика узлов"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "Контакты, ваш адрес и Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "Что кошелёк видел за этот сеанс"
+
+msgid "Speed, work and replacement"
+msgstr "Скорость, работа и замена"
+
+msgid "Checked height and what the nodes name"
+msgstr "Проверенная высота и что называют узлы"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "Доказательство цепи, приём и раздача"
+
+msgid "Headers checked by the wallet"
+msgstr "Заголовки, проверенные кошельком"
+
+msgid "Your history is checked up to"
+msgstr "Ваша история проверена до блока"
+
+msgid "Heights the nodes name"
+msgstr "Какие высоты называют узлы"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "Это слова узлов. Кошелёк проверяет цепь сам и голоса не считает."
+
+msgid "Nodes that name no height: {}"
+msgstr "Узлов без указания высоты: {}"
+
+msgid "Services work independently of each other."
+msgstr "Службы работают независимо друг от друга."
+
+msgid "Connection profile"
+msgstr "Профиль связи"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Что идёт через Tor, а что напрямую"
+
+msgid "Without Tor"
+msgstr "Без Tor"
+
+msgid "Tor and bridges"
+msgstr "Tor и мосты"
+
+msgid "Payments to an address"
+msgstr "Платежи на адрес"
+
+msgid "The main way to contacts"
+msgstr "Основной путь к контактам"
+
+msgid "The spare way to contacts"
+msgstr "Запасной путь к контактам"
+
+msgid "What works now"
+msgstr "Что работает сейчас"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "Контакты, адрес, Slatepack и отправка в сеть"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "Готовый путь ещё не значит, что собеседник получил сообщение."
+
+msgid "Payments arrive through Tor"
+msgstr "Платежи приходят через Tor"
+
+msgid "Publishing a payment"
+msgstr "Отправка платежа в сеть"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "Готовый платёж уходит в сеть Grin"
+
+msgid "Slatepack by hand"
+msgstr "Slatepack вручную"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "Скопируйте текст и отправьте в любом мессенджере"
+
+msgid "Always"
+msgstr "Всегда"
+
+msgid "Other services"
+msgstr "Другие сервисы"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Journal"
+msgstr "Журнал"
+
+msgid "Last events"
+msgstr "Последние события"
+
+msgid "Open the journal"
+msgstr "Открыть журнал"
+
+msgid "Changes of branch"
+msgstr "Смены ветви"
+
+msgid "Reorganisations seen in this session"
+msgstr "Реорганизации за этот сеанс"
+
+msgid "Time between blocks"
+msgstr "Время между блоками"
+
+msgid "Usual {}, longest {}"
+msgstr "Обычно {}, дольше всего {}"
+
+msgid "Time of the last block"
+msgstr "Время последнего блока"
+
+msgid "As its miner wrote it"
+msgstr "Так его записал майнер"
+
+msgid "Average difficulty of a block"
+msgstr "Средняя сложность блока"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "По тем же блокам. Скорость сети не оценивается."
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "Иногда два блока находят одновременно, и цепь продолжается по более тяжёлой ветви. Это называют реорганизацией."
+
+msgid "Not available in this version"
+msgstr "Недоступно в этой версии"
+
+msgid "Seen in this session"
+msgstr "Замечено за этот сеанс"
+
+msgid "Since {}. What was before is not known."
+msgstr "С {}. Что было раньше, неизвестно."
+
+msgid "Most blocks replaced at once"
+msgstr "Больше всего заменено за раз"
+
+msgid "Your payments"
+msgstr "Ваши платежи"
+
+msgid "Look at them"
+msgstr "Посмотрите"
+
+msgid "All in the chain"
+msgstr "Все в цепи"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "Кошелёк следит за платежом: он может вернуться в цепь сам."
+
+msgid "Shared block {}"
+msgstr "Общий блок {}"
+
+msgid "taken off: {}"
+msgstr "снято: {}"
+
+msgid "put on: {}"
+msgstr "принято: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "Подробности хранятся о последних сменах: {}."
+
+msgid "{} ms"
+msgstr "{} мс"
+
+msgid "15 minutes"
+msgstr "15 минут"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "Quality of the connection"
+msgstr "Качество связи"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "С открытия кошелька. Сеть ради этого не опрашивается."
+
+msgid "No breaks"
+msgstr "Без разрывов"
+
+msgid "Breaks: {}"
+msgstr "Разрывов: {}"
+
+msgid "No answer yet"
+msgstr "Ответа ещё не было"
+
+msgid "Last answer {} ago"
+msgstr "Последний ответ {} назад"
+
+msgid "without connection {}"
+msgstr "без связи {}"
+
+msgid "the beginning is not kept"
+msgstr "начало не сохранилось"
+
+msgid "Works"
+msgstr "Работает"
+
+msgid "Does not work"
+msgstr "Не работает"
+
+msgid "Was being checked"
+msgstr "Проверялось"
+
+msgid "Not watched"
+msgstr "Не наблюдалось"
+
+msgid "Report without personal data"
+msgstr "Отчёт без личных данных"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "Без адресов, имён, сумм и сообщений. Сам никуда не отправляется."
+
+msgid "Breaks and how long they lasted"
+msgstr "Разрывы и сколько они длились"
+
+msgid "Look at it, copy or save it"
+msgstr "Посмотреть, скопировать или сохранить"
+
+msgid "Your words"
+msgstr "Ваши слова"

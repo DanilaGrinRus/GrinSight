@@ -212,6 +212,23 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     Ok(())
 }
 
+// A section of the network center, by its name
+fn section(app: &App, name: &str) -> UiResult {
+    let tab = ElementHandle::find_by_accessible_label(app, name).find(|e| e.accessible_role() == Some(AccessibleRole::Tab))
+        .ok_or_else(|| TestFailure::new(format!("no section {name}")))?;
+    tap(app, tab);
+    Ok(())
+}
+
+// A line of the network center; its label also says the state
+fn row(app: &App, name: &str) -> UiResult {
+    let line = i_slint_backend_testing::ElementQuery::from_root(app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
+        .find(|e| e.accessible_label().is_some_and(|said| said == name || said.starts_with(&format!("{name}: "))))
+        .ok_or_else(|| TestFailure::new(format!("no line {name}")))?;
+    tap(app, line);
+    Ok(())
+}
+
 #[test]
 fn network_submenus_by_pointer() -> UiResult {
     crate::package01_tests::own_process!("pointer_tests::network_submenus_by_pointer");
@@ -234,13 +251,16 @@ fn network_submenus_by_pointer() -> UiResult {
             crate::package01_tests::open_center(&app);
         }
         assert!(center.get_center_open());
-        click(&app, "Tor bridges")?;
+        section(&app, "Routes")?;
+        row(&app, "Tor and bridges")?;
         control(&app, "WebTunnel")?;
-        click(&app, "Nostr relays")?;
+        click(&app, "Back")?;
+        row(&app, "Nostr relays")?;
         click(&app, "Add relay")?;
         click(&app, "Cancel")?;
         control(&app, "Add relay")?;
-        click(&app, "Nodes")?;
+        section(&app, "Grin network")?;
+        row(&app, "Nodes")?;
         click(&app, "Thresholds")?;
         let rate = app.get_peer_min_rate();
         let delay = app.get_peer_max_delay();
@@ -251,13 +271,15 @@ fn network_submenus_by_pointer() -> UiResult {
         tap(&app, plus);
         assert_eq!(app.get_peer_min_rate(), rate + 8);
         assert_eq!(app.get_peer_max_delay(), delay);
-        click(&app, "Logs")?;
+        section(&app, "Journal")?;
         control(&app, "Export .txt")?;
-        click(&app, "GSZKR")?;
+        section(&app, "Grin network")?;
+        row(&app, "GSZKR checkpoints")?;
         assert!(control(&app, "Export .txt").is_err());
         click(&app, "Back")?;
-        control(&app, "Export .txt")?;
-        click(&app, "Map")?;
+        row(&app, "Nodes")?;
+        section(&app, "Routes")?;
+        row(&app, "Connection profile")?;
         by_id(&app, "Dashboard::center-map")?;
         click(&app, "Close")?;
         assert!(!center.get_center_open());

@@ -925,6 +925,7 @@ fn end_session(app: Option<&App>) {
         let connection = app.global::<crate::ui::ConnectionCheck>();
         connection.set_masked(false);
         connection.set_center_open(false);
+        crate::center::forget(app);
         connection.set_tor_menu(false);
         connection.set_back_to_center(false);
         app.global::<crate::ui::Onboarding>().set_ways_open(false);

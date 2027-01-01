@@ -258,69 +258,91 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::the_simple_center_says_the_state_and_leads_to_everything");
-    use crate::ui::{ConnectionCheck, Lamps, Marketplace};
+    use crate::ui::{ConnectionCheck, Marketplace};
     let window = crate::keys_tests::window()?;
-    for width in [360u32, 1280] {
+    use crate::ui::{Center, CenterPage};
+    for width in [360u32, 760, 1280] {
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.set_live(true);
         app.set_page(1);
         app.show()?;
         window.set_size(slint::PhysicalSize::new(width, 800));
-        let lamps = app.global::<Lamps>();
-        lamps.set_chain_running(true);
-        lamps.set_tor_tone(1);
-        lamps.set_nostr_tone(1);
-        app.global::<ConnectionCheck>().set_center_open(true);
-        crate::keys_tests::draw(&window);
+        let center = app.global::<Center>();
+        let check = app.global::<ConnectionCheck>();
         let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
-        let press = |id: &str| -> Result<(), Box<dyn std::error::Error>> {
-            by_id(id).ok_or_else(|| format!("{width}: no {id}"))?.invoke_accessible_default_action();
+        let mut facts = crate::sync::Facts { answered: true, status_answered: true, wallet_height: Some(4_196_852), selected_height: Some(4_196_870), ..Default::default() };
+        crate::center::observe(&app, &facts);
+        check.set_center_open(true);
+        crate::keys_tests::draw(&window);
+        let said = || by_id("CenterOverview::center-word").and_then(|e| e.accessible_label()).unwrap_or_default();
+        assert_eq!(said(), "Blocks left to check: 18", "{width}");
+        // the three branches and the lines lead where they say, and Back comes to the same place
+        for (kind, name, page) in [("Branch", "Grin: ", CenterPage::Nodes), ("Branch", "Tor: ", CenterPage::Tor), ("Branch", "Messages to people: ", CenterPage::Delivery),
+            ("CenterRow", "Blockchain: ", CenterPage::Chain), ("CenterRow", "Delivery: ", CenterPage::Delivery)] {
+            let part = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name(kind).find_all().into_iter()
+                .find(|e| e.accessible_label().is_some_and(|label| label.starts_with(name))).ok_or_else(|| format!("{width}: no {name}"))?;
+            part.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
-            Ok(())
-        };
-        assert!(by_id("Dashboard::center-word").is_some() && by_id("Dashboard::center-map").is_none(), "{width}");
-        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: nothing is broken");
-        let brief = by_id("Dashboard::connection-brief").ok_or("no window over the wallet")?;
-        let everything = by_id("Dashboard::center-everything").ok_or("no way to the details")?;
-        assert!(brief.size().width >= width as f32 && by_id("Dashboard::connection-window").is_none(), "{width}: not a page");
-        let edge = everything.absolute_position().x + everything.size().width;
-        assert!(width < 600 || edge <= width as f32 / 2. + 230., "{width}: in the middle");
+            assert_eq!(center.get_page(), page, "{width} {name}");
+            crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(center.get_page() == CenterPage::Overview && check.get_center_open(), "{width} {name}");
+        }
+        // one level at a time, and the last one closes it
+        center.invoke_go(CenterPage::Grin);
+        center.invoke_go(CenterPage::Nodes);
+        center.invoke_go(CenterPage::Tor);
+        for page in [CenterPage::Nodes, CenterPage::Grin] { assert!(center.invoke_back()); assert_eq!(center.get_page(), page); }
+        assert!(!center.invoke_back());
+        center.invoke_reset();
+        // the height of a node is no height of the wallet
+        crate::center::nodes(&app, &[serde_json::json!({"address": "#1", "delay": 90, "height": 4_196_999}), serde_json::json!({"address": "#2", "delay": 400})]);
+        assert_eq!((center.get_median().as_str(), center.get_silent()), ("245", 1));
+        assert_eq!(said(), "Blocks left to check: 18", "{width}");
+        // a payment whose block left the chain comes before everything else
+        facts.coin_returned = true;
+        crate::center::observe(&app, &facts);
+        crate::keys_tests::draw(&window);
+        assert_eq!(said(), "Do not pay again", "{width}");
         for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
             crate::set_language(&app, lang);
             crate::keys_tests::draw(&window);
-            for id in ["Dashboard::center-setup", "Dashboard::center-everything"] {
-                let part = by_id(id).ok_or_else(|| format!("{lang} {width}: no {id}"))?;
-                let (at, size) = (part.absolute_position(), part.size());
-                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800., "{lang} {width}: {id} is cut");
+            for index in 0..4 {
+                let tabs = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name("CenterTab").find_all();
+                let tab = tabs.get(index).ok_or_else(|| format!("{lang} {width}: {} sections", tabs.len()))?;
+                let (at, size) = (tab.absolute_position(), tab.size());
+                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800. && size.width >= 44. && size.height >= 44., "{lang} {width}: section {index}");
             }
         }
-        // working without Tor is the owner's choice and needs no repair
-        app.set_tor_on(false);
-        lamps.set_tor_tone(2);
+        // closing starts anew; a service that asks for a permission opens the place where it is given
+        center.invoke_go(CenterPage::Chain);
+        check.set_center_open(false);
         crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: Tor is off by choice");
-        app.set_tor_on(true);
-        crate::keys_tests::draw(&window);
-        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-            crate::set_language(&app, "ru");
-            crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("center-{width}.bmp")))?;
-            crate::set_language(&app, "en");
-            crate::keys_tests::draw(&window);
-        }
-        press("Dashboard::center-repair")?;
-        assert!(by_id("Dashboard::center-word").is_none(), "{width}: the bridges are open");
-        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        press("Dashboard::center-everything")?;
-        assert!(by_id("Dashboard::center-map").is_some(), "{width}: everything is one press away");
-        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::center-word").is_some() && app.global::<ConnectionCheck>().get_center_open(), "{width}: Back returns to the state");
-        // a service that asks for a permission opens the place where it is given
+        assert!(center.get_page() == CenterPage::Overview);
         app.global::<Marketplace>().set_center_service(2);
+        check.set_center_open(true);
         crate::keys_tests::draw(&window);
         assert!(by_id("Dashboard::center-map").is_some(), "{width}");
+        // the report is the text that is shown, and no word of a service gets into it
+        crate::center::wire(&app);
+        app.global::<crate::ui::Glaux>().set_problem("secret.b32.i2p key=abc".into());
+        facts.coin_returned = false;
+        facts.onion_failed = vec!["grin1secretaddress".into()];
+        facts.chain.problem = "C:\\Users\\owner 192.0.2.7".into();
+        if let Some(peers) = &mut facts.peer_discovery { peers.addresses = vec!["192.0.2.7:3414".into()]; }
+        crate::center::observe(&app, &facts);
+        center.invoke_go(CenterPage::Report);
+        crate::keys_tests::draw(&window);
+        let report = center.get_report();
+        assert!(report.contains("headers checked: 4 196 870") && report.contains("nodes at 4 196 999: 1") && report.contains("changes of branch: no data"), "{report}");
+        for secret in ["secret", "key=", "grin1", "192.0.2.7", "Users", "#1"] { assert!(!report.contains(secret), "{secret}: {report}"); }
+        center.invoke_go(CenterPage::Quality);
+        crate::keys_tests::draw(&window);
+        assert_eq!(slint::Model::row_count(&center.get_quality()), 4);
+        // nothing of a session stays after it
+        crate::center::forget(&app);
+        assert!(center.get_checked_height().is_empty() && center.get_median().is_empty() && center.get_headline() == 10);
         app.hide()?;
     }
     Ok(())

@@ -33,6 +33,7 @@ mod clock;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
+mod center;
 mod event_log;
 mod export;
 #[cfg(any(target_os = "android", test))]
@@ -1230,6 +1231,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_addr_line(address.0.into());
     app.set_addr_good(address.1);
     event_log::observe_network(app, facts);
+    center::observe(app, facts);
     let mut words = sync::chain_words(facts);
     words.extend(sync::address_words(facts));
     app.set_sync_words(model(words.into_iter().map(SharedString::from).collect()));

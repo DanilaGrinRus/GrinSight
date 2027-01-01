@@ -20,7 +20,7 @@ export component RouteProfiles inherits VerticalLayout {
     private property <int> profile: ConnectionCheck.route-profile;
     private property <bool> active: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
     private property <bool> busy: ConnectionCheck.busy || !root.active;
-    private property <bool> wide: root.width >= 1040px;
+    private property <bool> wide: root.width >= 1020px;
     function choose(id: int) {
         if !root.busy && id != root.profile { ConnectionCheck.choose-profile(id); }
     }

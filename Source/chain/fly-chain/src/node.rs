@@ -51,6 +51,7 @@ mod cursor_history;
 mod rolling;
 mod peers;
 mod peer_panel;
+mod switches;
 mod peer_survey;
 mod handle;
 mod archive;
@@ -664,6 +665,8 @@ struct Node {
     house_kept: u64,
     recovery: Option<(SocketAddr, u64)>,
     switched_from: Option<(SocketAddr, u64)>,
+    /// The pace of the last blocks, for the tip it was read at.
+    pace: Option<([u8; 32], serde_json::Value)>,
     switch_retry: Option<(SocketAddr, Instant, Duration)>,
     chain: HeaderChain,
     point: crate::PointKind,
@@ -1186,6 +1189,7 @@ fn run_generation(
         house_kept: crate::adapter::heard_clock(),
         recovery: None,
         switched_from: None,
+        pace: None,
         switch_retry: None,
         chain,
         point: settings.point,

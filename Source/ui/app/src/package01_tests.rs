@@ -56,6 +56,12 @@ pub(crate) fn open_center(app: &App) {
     app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
 }
 
+/// Opens the network center at one of its pages.
+pub(crate) fn open_center_at(app: &App, page: crate::ui::CenterPage) {
+    open_center(app);
+    app.global::<crate::ui::Center>().invoke_go(page);
+}
+
 /// A decision that came or went moved the page: for a moment it takes no press.
 pub(crate) fn let_it_settle() {
     for _ in 0..9 {

@@ -532,6 +532,7 @@ impl Node {
             "blocks" => self.block_request().eligible(l),
             _ => Request::Segments.eligible(l),
         }).count();
+        let watch = self.chain_watch();
         let swap = &mut self.peer_swap;
         if apply_limits || replace {
             swap.limits = limits;
@@ -544,7 +545,7 @@ impl Node {
         }
         let (recovery, reason) = swap.recovery.unwrap_or(("none", "none"));
         Ok(
-            json!({"work":work,"eligible":eligible,"recovery":recovery,"reason":reason,"rows":rows,"peer_discovery":discovery,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
+            json!({"work":work,"eligible":eligible,"recovery":recovery,"reason":reason,"rows":rows,"peer_discovery":discovery,"watch":watch,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
             "onions":configured,"onion_live":connected,"onion_rejected":rejected,"requested":swap.requested,"done":swap.retired.len(),
             "pending":swap.waiting.len().saturating_add(usize::from(swap.pending.is_some()))})
             .to_string(),

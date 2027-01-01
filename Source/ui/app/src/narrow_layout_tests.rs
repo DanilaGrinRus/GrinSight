@@ -59,14 +59,6 @@ impl Look<'_> {
         Ok(())
     }
 
-    /// Presses the tab of the Network center by its place: the labels are translated.
-    fn center_tab(&self, index: usize) -> TestResult<()> {
-        self.settle(320);
-        let tabs = ElementQuery::from_root(self.app).match_descendants().match_type_name("HeaderAction").find_all();
-        tabs.get(index).ok_or_else(|| TestFailure::new(format_args!("no tab {index} among {}", tabs.len())))?
-            .invoke_accessible_default_action();
-        Ok(())
-    }
 }
 
 #[test]
@@ -134,17 +126,20 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
         market.invoke_pick(1);
         market.set_modules_open(false);
 
-        settings.set_detailed(false);
-        center.set_center_open(true);
-        look.at("center brief", "FourStates")?;
-        center.set_center_open(false);
-        look.settle(320);
-        settings.set_detailed(true);
-        center.set_center_open(true);
-        for (tab, part) in ["BearMap", "BearBridges", "BearRelays", "BearPeers", "BearLog", "GszkrPanel"].into_iter().enumerate() {
-            look.center_tab(tab)?;
-            look.at(&format!("center {part}"), part)?;
+        {
+            use crate::ui::CenterPage as At;
+            settings.set_detailed(false);
+            center.set_center_open(true);
+            for (page, part) in [(At::Overview, "CenterOverview"), (At::Checks, "LinkCard"), (At::Grin, "CenterGrin"), (At::Nodes, "BearPeers"),
+                (At::Chain, "CenterChain"), (At::Points, "GszkrPanel"), (At::Routes, "CenterRoutes"), (At::Profile, "BearMap"), (At::Tor, "BearBridges"),
+                (At::Nostr, "BearRelays"), (At::Delivery, "CenterDelivery"), (At::Journal, "BearLog"), (At::Quality, "CenterQuality"), (At::Report, "CenterReport"), (At::Forks, "CenterForks")] {
+                app.global::<crate::ui::Center>().invoke_go(page);
+                look.at(&format!("center {part}"), part)?;
+            }
+            center.set_center_open(false);
+            look.settle(320);
         }
+        center.set_center_open(true);
         center.set_center_open(false);
         look.settle(320);
 

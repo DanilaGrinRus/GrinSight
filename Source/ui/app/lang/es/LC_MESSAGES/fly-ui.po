@@ -13121,3 +13121,327 @@ msgstr "Mi tarjeta"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "El enlace sirve 7 días en cualquier mensajero; el código QR, 10 minutos."
+
+msgid "Do not pay again"
+msgstr "No pague otra vez"
+
+msgid "No connection to Grin nodes"
+msgstr "Sin conexión con los nodos de Grin"
+
+msgid "Blocks left to check: {}"
+msgstr "Bloques por comprobar: {}"
+
+msgid "Checking the chain"
+msgstr "Comprobando la cadena"
+
+msgid "Payments cannot be sent now"
+msgstr "Ahora no se pueden enviar pagos"
+
+msgid "Payments by hand only"
+msgstr "Solo pagos a mano"
+
+msgid "Your address cannot be reached"
+msgstr "Su dirección no está accesible"
+
+msgid "Contacts cannot be reached"
+msgstr "No se puede llegar a los contactos"
+
+msgid "The connection is fine"
+msgstr "La conexión está bien"
+
+msgid "You can pay"
+msgstr "Puede pagar"
+
+msgid "Checking what works"
+msgstr "Comprobando qué funciona"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "El bloque con un pago salió de la cadena. Abra el pago y compruebe su estado."
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "La altura es de la última comprobación. La cartera sigue buscando nodos."
+
+msgid "The wallet does this by itself."
+msgstr "La cartera lo hace sola."
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "Un pago firmado espera hasta poder publicarse por la vía que usted permitió."
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Intercambie usted mismo el texto Slatepack con la otra persona."
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "Aún pueden pagarle con un texto Slatepack."
+
+msgid "Payments to an address do not depend on this."
+msgstr "Los pagos a una dirección no dependen de esto."
+
+msgid "You can send and receive GRIN."
+msgstr "Puede enviar y recibir GRIN."
+
+msgid "To receive at your address, first write down your words."
+msgstr "Para recibir en su dirección, primero anote sus palabras."
+
+msgid "Receiving at your address is off."
+msgstr "La recepción en su dirección está desactivada."
+
+msgid "Your address is not reachable yet."
+msgstr "Su dirección aún no está accesible."
+
+msgid "Nothing needs to be done."
+msgstr "No hay que hacer nada."
+
+msgid "Open problems"
+msgstr "Abrir los problemas"
+
+msgid "Show nodes"
+msgstr "Mostrar nodos"
+
+msgid "Show progress"
+msgstr "Mostrar el progreso"
+
+msgid "Fix Tor"
+msgstr "Arreglar Tor"
+
+msgid "Show other ways"
+msgstr "Mostrar otras vías"
+
+msgid "No data"
+msgstr "Sin datos"
+
+msgid "Messages to people"
+msgstr "Contactos"
+
+msgid "Nodes: {}"
+msgstr "Nodos: {}"
+
+msgid "Blockchain"
+msgstr "Cadena de bloques"
+
+msgid "Height {}"
+msgstr "Altura {}"
+
+msgid "Checked"
+msgstr "Comprobada"
+
+msgid "Out of date"
+msgstr "Desactualizada"
+
+msgid "Connections"
+msgstr "Conexiones"
+
+msgid "Median response of the nodes"
+msgstr "Respuesta mediana de los nodos"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "Contactos, su dirección y Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "Lo que la cartera vio en esta sesión"
+
+msgid "Speed, work and replacement"
+msgstr "Velocidad, tarea y reemplazo"
+
+msgid "Checked height and what the nodes name"
+msgstr "Altura comprobada y lo que dicen los nodos"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "Prueba de la cadena, recepción y difusión"
+
+msgid "Headers checked by the wallet"
+msgstr "Cabeceras comprobadas por la cartera"
+
+msgid "Your history is checked up to"
+msgstr "Su historial está comprobado hasta"
+
+msgid "Heights the nodes name"
+msgstr "Alturas que dicen los nodos"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "Solo lo dicen los nodos. La cartera comprueba la cadena por sí misma y no cuenta votos."
+
+msgid "Nodes that name no height: {}"
+msgstr "Nodos que no dicen altura: {}"
+
+msgid "Services work independently of each other."
+msgstr "Los servicios funcionan de forma independiente."
+
+msgid "Connection profile"
+msgstr "Perfil de conexión"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Qué va por Tor y qué va directo"
+
+msgid "Without Tor"
+msgstr "Sin Tor"
+
+msgid "Payments to an address"
+msgstr "Pagos a una dirección"
+
+msgid "The main way to contacts"
+msgstr "La vía principal a los contactos"
+
+msgid "The spare way to contacts"
+msgstr "La vía de reserva a los contactos"
+
+msgid "What works now"
+msgstr "Qué funciona ahora"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "Contactos, dirección, Slatepack y publicación"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "Que una vía esté lista no prueba que la otra persona tenga el mensaje."
+
+msgid "Payments arrive through Tor"
+msgstr "Los pagos llegan por Tor"
+
+msgid "Publishing a payment"
+msgstr "Publicar un pago"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "Un pago firmado va a la red Grin"
+
+msgid "Slatepack by hand"
+msgstr "Slatepack a mano"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "Copie el texto y envíelo por cualquier mensajería"
+
+msgid "Always"
+msgstr "Siempre"
+
+msgid "Other services"
+msgstr "Otros servicios"
+
+msgid "Overview"
+msgstr "Resumen"
+
+msgid "Journal"
+msgstr "Registro"
+
+msgid "Last events"
+msgstr "Últimos eventos"
+
+msgid "Open the journal"
+msgstr "Abrir el registro"
+
+msgid "Changes of branch"
+msgstr "Cambios de rama"
+
+msgid "Reorganisations seen in this session"
+msgstr "Reorganizaciones vistas en esta sesión"
+
+msgid "Time between blocks"
+msgstr "Tiempo entre bloques"
+
+msgid "Usual {}, longest {}"
+msgstr "Habitual {}, el más largo {}"
+
+msgid "Time of the last block"
+msgstr "Hora del último bloque"
+
+msgid "As its miner wrote it"
+msgstr "Según la anotó su minero"
+
+msgid "Average difficulty of a block"
+msgstr "Dificultad media de un bloque"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "Sobre los mismos bloques. No se estima la velocidad de la red."
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "A veces se hallan dos bloques a la vez y la cadena sigue por la rama más pesada. Eso se llama reorganización."
+
+msgid "Not available in this version"
+msgstr "No disponible en esta versión"
+
+msgid "Seen in this session"
+msgstr "Vistos en esta sesión"
+
+msgid "Since {}. What was before is not known."
+msgstr "Desde {}. No se sabe qué hubo antes."
+
+msgid "Most blocks replaced at once"
+msgstr "Máximo de bloques reemplazados a la vez"
+
+msgid "Your payments"
+msgstr "Sus pagos"
+
+msgid "Look at them"
+msgstr "Revíselos"
+
+msgid "All in the chain"
+msgstr "Todos en la cadena"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "La cartera sigue el pago: puede volver a la cadena por sí solo."
+
+msgid "Shared block {}"
+msgstr "Bloque común {}"
+
+msgid "taken off: {}"
+msgstr "quitados: {}"
+
+msgid "put on: {}"
+msgstr "añadidos: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "Se guardan los detalles de los últimos {} cambios."
+
+msgid "15 minutes"
+msgstr "15 minutos"
+
+msgid "1 hour"
+msgstr "1 hora"
+
+msgid "Quality of the connection"
+msgstr "Calidad de la conexión"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "Desde que se abrió la cartera. No se consulta la red para esto."
+
+msgid "No breaks"
+msgstr "Sin cortes"
+
+msgid "Breaks: {}"
+msgstr "Cortes: {}"
+
+msgid "No answer yet"
+msgstr "Aún sin respuesta"
+
+msgid "Last answer {} ago"
+msgstr "Última respuesta hace {}"
+
+msgid "without connection {}"
+msgstr "sin conexión {}"
+
+msgid "the beginning is not kept"
+msgstr "no se conserva el principio"
+
+msgid "Works"
+msgstr "Funciona"
+
+msgid "Does not work"
+msgstr "No funciona"
+
+msgid "Was being checked"
+msgstr "Se estaba comprobando"
+
+msgid "Not watched"
+msgstr "Sin observar"
+
+msgid "Report without personal data"
+msgstr "Informe sin datos personales"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "Sin direcciones, nombres, importes ni mensajes. No se envía solo a ninguna parte."
+
+msgid "Breaks and how long they lasted"
+msgstr "Cortes y cuánto duraron"
+
+msgid "Look at it, copy or save it"
+msgstr "Verlo, copiarlo o guardarlo"
+
+msgid "Your words"
+msgstr "Sus palabras"

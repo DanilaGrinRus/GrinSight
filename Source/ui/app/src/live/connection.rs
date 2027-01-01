@@ -2916,7 +2916,7 @@ fn watch_route(app: &App, now: Instant) {
     // Whoever opens the network center over a dead Tor wants it back. Only its
     // other pages, where bridges and relays are set up by hand, hold the search.
     let check = app.global::<ConnectionCheck>();
-    let watched = check.get_center_open() && check.get_center_tab() == 0;
+    let watched = check.get_center_open() && !app.global::<crate::ui::Center>().get_by_hand();
     let away = (!check.get_center_open() || watched) && !check.get_tor_menu();
     let paying = matches!(app.get_page(), 1 | 4) && payment_sheet(app.get_sheet());
     STATE.with(|state| state.borrow_mut().watch.wanted(watched || paying, now));

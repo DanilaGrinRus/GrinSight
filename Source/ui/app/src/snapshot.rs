@@ -3105,6 +3105,104 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The network center on a phone and on a computer, in the states it has to tell.
+#[test]
+#[ignore = "pictures for a look"]
+fn review_center() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Center, CenterPage as At, ConnectionCheck, Glaux, Lamps, Marketplace};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::glyphs::wire(&app.global());
+    crate::event_log::wire(&app);
+    app.show()?;
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.set_live(true);
+    set_language(&app, "ru");
+    fill_sample(&app);
+    app.set_page(1);
+    app.set_network("Testnet".into());
+    let (center, check, lamps, mail, market) = (app.global::<Center>(), app.global::<ConnectionCheck>(), app.global::<Lamps>(), app.global::<Glaux>(), app.global::<Marketplace>());
+    check.set_available(true);
+    check.set_uses_tor(true);
+    check.set_route_profile(2);
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), ..Default::default() };
+    let good = sync::Facts { answered: true, status_answered: true, chain: part("ready"), transport: part("ready"), onion: part("listening"),
+        wallet_height: Some(4_196_870), selected_height: Some(4_196_870),
+        peer_discovery: Some(sync::PeerDiscovery { connected: 8, known: 60, pending: 0, resolving: false, tor: false, last_failure: None, clock_wrong: false, addresses: Vec::new() }),
+        ..Default::default() };
+    let rows: Vec<serde_json::Value> = (1..=8u64).map(|i| serde_json::json!({"address": format!("#{i}"), "delay": 90 + i * 18, "height": 4_196_870 - u64::from(i == 8) * 31 + u64::from(i < 3),
+        "down": i * 21_000, "up": 3_000, "age": i * 700, "role": if i > 6 { "bulk" } else { "sync" }, "state": if i == 8 { "rate" } else { "active" }, "window": 60, "received": i * 900_000, "sent": 90_000})).collect();
+    let spans: Vec<i64> = (0..120i64).map(|i| 12 + (i * 7919) % 97 + if i % 17 == 0 { 120 } else { 0 }).collect();
+    let watch = serde_json::json!({"switches": {"since": 1_798_800_000u64, "total": 2, "deepest": 6, "last": [
+        {"number": 2, "seen": 1_798_804_000u64, "shared": 4_196_840u64, "removed": 6, "added": 7}, {"number": 1, "seen": 1_798_801_000u64, "shared": 4_196_790u64, "removed": 1, "added": 2}]},
+        "pace": {"from": 4_196_750u64, "to": 4_196_870u64, "time": 1_798_804_300u64, "spans": spans, "difficulty": 1_234_567u64}});
+    for (look, phone, width, height, scale) in [("phone", true, 390u16, 844u16, 2.0f32), ("small", true, 320, 568, 2.0), ("wide", false, 1280, 844, 1.5), ("middle", false, 760, 640, 1.5)] {
+        app.global::<Device>().set_phone(phone);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        window.set_size(PhysicalSize::new((f32::from(width) * scale) as u32, (f32::from(height) * scale) as u32));
+        let shot = |name: &str| -> Result<(), String> {
+            for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+            draw(&window, &dir.join(format!("{look}-{name}.bmp")))
+        };
+        let tell = |facts: &sync::Facts, tor: i32, post: i32| {
+            lamps.set_chain_running(true);
+            lamps.set_tor_known(true);
+            lamps.set_tor_tone(tor);
+            lamps.set_tor(if tor == 1 { "Готов" } else { "Нет связи" }.into());
+            lamps.set_nostr_tone(post);
+            mail.set_available(true);
+            mail.set_known(true);
+            mail.set_enabled(true);
+            mail.set_route("i2p".into());
+            mail.set_i2p("a.b32.i2p".into());
+            mail.set_i2p_state(if post == 1 { "ready" } else { "error" }.into());
+            app.set_addr_tone(tor);
+            app.set_verified_calm(facts.wallet_height == facts.selected_height);
+            lamps.set_chain_verified(facts.wallet_height == facts.selected_height);
+            crate::event_log::observe_network(&app, facts);
+            crate::center::observe(&app, facts);
+        };
+        tell(&good, 1, 1);
+        crate::center::watch(&app, &watch);
+        crate::center::nodes(&app, &rows);
+        app.set_peer_rows(crate::model(fly_ui_rules::peers::sorted(&rows, 0).into_iter().map(|p| crate::ui::PeerRow {
+            address: p.address.into(), down: p.down.into(), up: p.up.into(), delay: p.delay.map(|ms| format!("{ms} ms")).unwrap_or_default().into(), role: p.role.into(), state: p.state.into(),
+            can_replace: true, total_down: "738.3".into(), total_up: "23.4".into(), height_label: "4196870".into(), ..Default::default()
+        }).collect()));
+        check.set_center_open(true);
+        for (page, name) in [(At::Overview, "01-overview"), (At::Grin, "02-grin"), (At::Nodes, "03-nodes"), (At::Chain, "04-chain"), (At::Forks, "05-forks"), (At::Routes, "06-routes"),
+            (At::Delivery, "07-delivery"), (At::Profile, "08-profile"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"), (At::Journal, "11-journal"), (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report")] {
+            center.invoke_go(page);
+            shot(name)?;
+        }
+        center.invoke_reset();
+        tell(&sync::Facts { wallet_height: Some(4_196_852), ..good.clone() }, 1, 1);
+        shot("21-behind")?;
+        tell(&sync::Facts { onion: part("failed"), ..good.clone() }, 2, 1);
+        shot("22-no-tor")?;
+        tell(&good, 1, 2);
+        shot("23-no-contacts")?;
+        tell(&sync::Facts { coin_returned: true, ..good.clone() }, 1, 1);
+        shot("24-returned")?;
+        tell(&sync::Facts { peer_discovery: good.peer_discovery.clone().map(|p| sync::PeerDiscovery { connected: 0, last_failure: Some(sync::PeerFailure::Timeout), ..p }), ..good.clone() }, 1, 1);
+        shot("25-no-nodes")?;
+        tell(&good, 1, 1);
+        for (tint, name) in [(ui::Tint::Forest, "31-forest"), (ui::Tint::Day, "32-day"), (ui::Tint::Honey, "33-honey")] {
+            app.global::<Theme>().set_tint(tint);
+            shot(name)?;
+        }
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        check.set_center_open(false);
+        shot("40-wallet")?;
+    }
+    Ok(())
+}
+
 /// The start page as a person without a wallet sees it.
 #[test]
 #[ignore = "pictures for a look"]

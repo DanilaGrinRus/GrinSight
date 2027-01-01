@@ -13121,3 +13121,327 @@ msgstr "Kartım"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "Bağlantı her mesajlaşma uygulamasında 7 gün, QR kodu 10 dakika geçerlidir."
+
+msgid "Do not pay again"
+msgstr "Yeniden ödeme yapmayın"
+
+msgid "No connection to Grin nodes"
+msgstr "Grin düğümlerine bağlantı yok"
+
+msgid "Blocks left to check: {}"
+msgstr "Denetlenecek blok: {}"
+
+msgid "Checking the chain"
+msgstr "Zincir denetleniyor"
+
+msgid "Payments cannot be sent now"
+msgstr "Şu anda ödeme gönderilemiyor"
+
+msgid "Payments by hand only"
+msgstr "Yalnızca elle ödeme"
+
+msgid "Your address cannot be reached"
+msgstr "Adresinize ulaşılamıyor"
+
+msgid "Contacts cannot be reached"
+msgstr "Kişilere ulaşılamıyor"
+
+msgid "The connection is fine"
+msgstr "Bağlantı iyi"
+
+msgid "You can pay"
+msgstr "Ödeme yapabilirsiniz"
+
+msgid "Checking what works"
+msgstr "Neyin çalıştığı denetleniyor"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "Bir ödemenin bloğu zincirden çıktı. Ödemeyi açıp durumunu denetleyin."
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "Gösterilen yükseklik son denetimden. Cüzdan düğüm aramayı sürdürüyor."
+
+msgid "The wallet does this by itself."
+msgstr "Cüzdan bunu kendisi yapar."
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "İmzalı ödeme, izin verdiğiniz yoldan yayımlanana kadar bekler."
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "Slatepack metnini karşı tarafla kendiniz paylaşın."
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "Size hâlâ Slatepack metniyle ödeme yapılabilir."
+
+msgid "Payments to an address do not depend on this."
+msgstr "Adrese yapılan ödemeler buna bağlı değil."
+
+msgid "You can send and receive GRIN."
+msgstr "GRIN gönderip alabilirsiniz."
+
+msgid "To receive at your address, first write down your words."
+msgstr "Adresinize almak için önce sözcüklerinizi yazın."
+
+msgid "Receiving at your address is off."
+msgstr "Adresinize alma kapalı."
+
+msgid "Your address is not reachable yet."
+msgstr "Adresinize henüz ulaşılamıyor."
+
+msgid "Nothing needs to be done."
+msgstr "Yapılacak bir şey yok."
+
+msgid "Open problems"
+msgstr "Sorunları aç"
+
+msgid "Show nodes"
+msgstr "Düğümleri göster"
+
+msgid "Show progress"
+msgstr "İlerlemeyi göster"
+
+msgid "Fix Tor"
+msgstr "Tor'u düzelt"
+
+msgid "Show other ways"
+msgstr "Diğer yolları göster"
+
+msgid "No data"
+msgstr "Veri yok"
+
+msgid "Messages to people"
+msgstr "Kişiler"
+
+msgid "Nodes: {}"
+msgstr "Düğüm: {}"
+
+msgid "Blockchain"
+msgstr "Blok zinciri"
+
+msgid "Height {}"
+msgstr "Yükseklik {}"
+
+msgid "Checked"
+msgstr "Denetlendi"
+
+msgid "Out of date"
+msgstr "Güncel değil"
+
+msgid "Connections"
+msgstr "Bağlantılar"
+
+msgid "Median response of the nodes"
+msgstr "Düğümlerin ortanca yanıtı"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "Kişiler, adresiniz ve Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "Cüzdanın bu oturumda gördükleri"
+
+msgid "Speed, work and replacement"
+msgstr "Hız, görev ve değiştirme"
+
+msgid "Checked height and what the nodes name"
+msgstr "Denetlenen yükseklik ve düğümlerin bildirdiği"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "Zincir kanıtı, alma ve paylaşma"
+
+msgid "Headers checked by the wallet"
+msgstr "Cüzdanın denetlediği başlıklar"
+
+msgid "Your history is checked up to"
+msgstr "Geçmişinizin denetlendiği blok"
+
+msgid "Heights the nodes name"
+msgstr "Düğümlerin bildirdiği yükseklikler"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "Bunu yalnızca düğümler söyler. Cüzdan zinciri kendisi denetler, oy saymaz."
+
+msgid "Nodes that name no height: {}"
+msgstr "Yükseklik bildirmeyen düğüm: {}"
+
+msgid "Services work independently of each other."
+msgstr "Hizmetler birbirinden bağımsız çalışır."
+
+msgid "Connection profile"
+msgstr "Bağlantı profili"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Neyin Tor'dan, neyin doğrudan gittiği"
+
+msgid "Without Tor"
+msgstr "Tor olmadan"
+
+msgid "Payments to an address"
+msgstr "Adrese ödemeler"
+
+msgid "The main way to contacts"
+msgstr "Kişilere giden ana yol"
+
+msgid "The spare way to contacts"
+msgstr "Kişilere giden yedek yol"
+
+msgid "What works now"
+msgstr "Şu anda çalışanlar"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "Kişiler, adres, Slatepack ve yayımlama"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "Yolun hazır olması, karşı tarafın iletiyi aldığını kanıtlamaz."
+
+msgid "Payments arrive through Tor"
+msgstr "Ödemeler Tor üzerinden gelir"
+
+msgid "Publishing a payment"
+msgstr "Ödemeyi yayımlama"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "İmzalı ödeme Grin ağına gider"
+
+msgid "Slatepack by hand"
+msgstr "Elle Slatepack"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "Metni kopyalayıp herhangi bir mesajlaşma uygulamasıyla gönderin"
+
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Other services"
+msgstr "Diğer hizmetler"
+
+msgid "Overview"
+msgstr "Genel bakış"
+
+msgid "Journal"
+msgstr "Günlük"
+
+msgid "Last events"
+msgstr "Son olaylar"
+
+msgid "Open the journal"
+msgstr "Günlüğü aç"
+
+msgid "Changes of branch"
+msgstr "Dal değişimleri"
+
+msgid "Reorganisations seen in this session"
+msgstr "Bu oturumda görülen yeniden düzenlenmeler"
+
+msgid "Time between blocks"
+msgstr "Bloklar arası süre"
+
+msgid "Usual {}, longest {}"
+msgstr "Olağan {}, en uzun {}"
+
+msgid "Time of the last block"
+msgstr "Son bloğun zamanı"
+
+msgid "As its miner wrote it"
+msgstr "Madencisinin yazdığı gibi"
+
+msgid "Average difficulty of a block"
+msgstr "Bir bloğun ortalama zorluğu"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "Aynı bloklar üzerinden. Ağın hızı tahmin edilmez."
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "Bazen iki blok aynı anda bulunur ve zincir daha ağır daldan sürer. Buna yeniden düzenlenme denir."
+
+msgid "Not available in this version"
+msgstr "Bu sürümde yok"
+
+msgid "Seen in this session"
+msgstr "Bu oturumda görülen"
+
+msgid "Since {}. What was before is not known."
+msgstr "{} tarihinden beri. Öncesi bilinmiyor."
+
+msgid "Most blocks replaced at once"
+msgstr "Bir kerede en çok değişen blok"
+
+msgid "Your payments"
+msgstr "Ödemeleriniz"
+
+msgid "Look at them"
+msgstr "Bakın"
+
+msgid "All in the chain"
+msgstr "Hepsi zincirde"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "Cüzdan ödemeyi izliyor: kendiliğinden zincire dönebilir."
+
+msgid "Shared block {}"
+msgstr "Ortak blok {}"
+
+msgid "taken off: {}"
+msgstr "çıkarılan: {}"
+
+msgid "put on: {}"
+msgstr "eklenen: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "Son {} değişimin ayrıntıları saklanır."
+
+msgid "15 minutes"
+msgstr "15 dakika"
+
+msgid "1 hour"
+msgstr "1 saat"
+
+msgid "Quality of the connection"
+msgstr "Bağlantı kalitesi"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "Cüzdan açıldığından beri. Bunun için ağa sorulmaz."
+
+msgid "No breaks"
+msgstr "Kesinti yok"
+
+msgid "Breaks: {}"
+msgstr "Kesinti: {}"
+
+msgid "No answer yet"
+msgstr "Henüz yanıt yok"
+
+msgid "Last answer {} ago"
+msgstr "Son yanıt {} önce"
+
+msgid "without connection {}"
+msgstr "bağlantısız {}"
+
+msgid "the beginning is not kept"
+msgstr "başlangıcı saklanmadı"
+
+msgid "Works"
+msgstr "Çalışıyor"
+
+msgid "Does not work"
+msgstr "Çalışmıyor"
+
+msgid "Was being checked"
+msgstr "Denetleniyordu"
+
+msgid "Not watched"
+msgstr "İzlenmedi"
+
+msgid "Report without personal data"
+msgstr "Kişisel veri içermeyen rapor"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "Adres, ad, tutar veya ileti içermez. Kendiliğinden hiçbir yere gönderilmez."
+
+msgid "Breaks and how long they lasted"
+msgstr "Kesintiler ve süreleri"
+
+msgid "Look at it, copy or save it"
+msgstr "Bakın, kopyalayın veya kaydedin"
+
+msgid "Your words"
+msgstr "Sözcükleriniz"

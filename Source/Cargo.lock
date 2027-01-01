@@ -4076,6 +4076,168 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-branch"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-cellword"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerbear"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centercells"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerchain"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerdelivery"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerforks"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-forkpicture",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centergrin"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerjournallinks"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centeroverview"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-branch",
+ "fly-ui-part-centerbear",
+ "fly-ui-part-centercells",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecell",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerquality"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-cellword",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerreport"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerroutes"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertitle",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centerrow"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centertab"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-centertitle"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-chatbox"
 version = "0.1.0"
 dependencies = [
@@ -4203,9 +4365,23 @@ dependencies = [
  "fly-ui-part-bearpeers",
  "fly-ui-part-bearrelays",
  "fly-ui-part-bookrow",
+ "fly-ui-part-cellword",
+ "fly-ui-part-centerchain",
+ "fly-ui-part-centerdelivery",
+ "fly-ui-part-centerforks",
+ "fly-ui-part-centergrin",
+ "fly-ui-part-centerjournallinks",
+ "fly-ui-part-centeroverview",
+ "fly-ui-part-centerquality",
+ "fly-ui-part-centerreport",
+ "fly-ui-part-centerroutes",
+ "fly-ui-part-centerrow",
+ "fly-ui-part-centertab",
+ "fly-ui-part-centertitle",
  "fly-ui-part-chatbox",
  "fly-ui-part-commandrow",
  "fly-ui-part-decisionlist",
+ "fly-ui-part-fact",
  "fly-ui-part-ground",
  "fly-ui-part-gszkrpanel",
  "fly-ui-part-hivebackdrop",
@@ -4288,6 +4464,22 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fact"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-forkpicture"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 

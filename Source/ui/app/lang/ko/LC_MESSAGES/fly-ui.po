@@ -13121,3 +13121,327 @@ msgstr "내 카드"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "링크는 어떤 메신저에서든 7일, QR 코드는 10분 동안 유효합니다."
+
+msgid "Do not pay again"
+msgstr "다시 결제하지 마세요"
+
+msgid "No connection to Grin nodes"
+msgstr "Grin 노드에 연결되지 않음"
+
+msgid "Blocks left to check: {}"
+msgstr "확인할 남은 블록: {}"
+
+msgid "Checking the chain"
+msgstr "체인 확인 중"
+
+msgid "Payments cannot be sent now"
+msgstr "지금은 결제를 보낼 수 없음"
+
+msgid "Payments by hand only"
+msgstr "수동 결제만 가능"
+
+msgid "Your address cannot be reached"
+msgstr "내 주소에 연결할 수 없음"
+
+msgid "Contacts cannot be reached"
+msgstr "연락처에 연결할 수 없음"
+
+msgid "The connection is fine"
+msgstr "연결 상태 좋음"
+
+msgid "You can pay"
+msgstr "결제할 수 있음"
+
+msgid "Checking what works"
+msgstr "작동 여부 확인 중"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "결제가 든 블록이 체인에서 빠졌습니다. 결제를 열어 상태를 확인하세요."
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "표시된 높이는 마지막 확인 때의 값입니다. 지갑이 계속 노드를 찾고 있습니다."
+
+msgid "The wallet does this by itself."
+msgstr "지갑이 알아서 합니다."
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "서명한 결제는 허용한 경로로 게시될 때까지 기다립니다."
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "상대방과 Slatepack 텍스트를 직접 주고받으세요."
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "Slatepack 텍스트로는 계속 받을 수 있습니다."
+
+msgid "Payments to an address do not depend on this."
+msgstr "주소로 보내는 결제는 이와 무관합니다."
+
+msgid "You can send and receive GRIN."
+msgstr "GRIN을 보내고 받을 수 있습니다."
+
+msgid "To receive at your address, first write down your words."
+msgstr "주소로 받으려면 먼저 단어를 적어 두세요."
+
+msgid "Receiving at your address is off."
+msgstr "주소로 받기가 꺼져 있습니다."
+
+msgid "Your address is not reachable yet."
+msgstr "아직 내 주소에 연결할 수 없습니다."
+
+msgid "Nothing needs to be done."
+msgstr "할 일이 없습니다."
+
+msgid "Open problems"
+msgstr "문제 열기"
+
+msgid "Show nodes"
+msgstr "노드 보기"
+
+msgid "Show progress"
+msgstr "진행 상황 보기"
+
+msgid "Fix Tor"
+msgstr "Tor 고치기"
+
+msgid "Show other ways"
+msgstr "다른 방법 보기"
+
+msgid "No data"
+msgstr "데이터 없음"
+
+msgid "Messages to people"
+msgstr "연락처"
+
+msgid "Nodes: {}"
+msgstr "노드: {}"
+
+msgid "Blockchain"
+msgstr "블록체인"
+
+msgid "Height {}"
+msgstr "높이 {}"
+
+msgid "Checked"
+msgstr "확인됨"
+
+msgid "Out of date"
+msgstr "오래됨"
+
+msgid "Connections"
+msgstr "연결"
+
+msgid "Median response of the nodes"
+msgstr "노드 응답 중앙값"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "연락처, 내 주소, Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "이번 세션에서 지갑이 본 내용"
+
+msgid "Speed, work and replacement"
+msgstr "속도, 역할, 교체"
+
+msgid "Checked height and what the nodes name"
+msgstr "확인한 높이와 노드가 알린 높이"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "체인 증명, 받기와 공유"
+
+msgid "Headers checked by the wallet"
+msgstr "지갑이 확인한 헤더"
+
+msgid "Your history is checked up to"
+msgstr "내 기록을 확인한 높이"
+
+msgid "Heights the nodes name"
+msgstr "노드가 알린 높이"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "노드의 말일 뿐입니다. 지갑은 체인을 직접 확인하며 표를 세지 않습니다."
+
+msgid "Nodes that name no height: {}"
+msgstr "높이를 알리지 않은 노드: {}"
+
+msgid "Services work independently of each other."
+msgstr "서비스는 서로 독립적으로 작동합니다."
+
+msgid "Connection profile"
+msgstr "연결 프로필"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "Tor로 가는 것과 직접 가는 것"
+
+msgid "Without Tor"
+msgstr "Tor 없이"
+
+msgid "Payments to an address"
+msgstr "주소로 결제"
+
+msgid "The main way to contacts"
+msgstr "연락처로 가는 기본 경로"
+
+msgid "The spare way to contacts"
+msgstr "연락처로 가는 예비 경로"
+
+msgid "What works now"
+msgstr "지금 작동하는 것"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "연락처, 주소, Slatepack, 게시"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "경로가 준비되었다고 상대방이 메시지를 받았다는 뜻은 아닙니다."
+
+msgid "Payments arrive through Tor"
+msgstr "결제는 Tor로 도착합니다"
+
+msgid "Publishing a payment"
+msgstr "결제 게시"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "서명한 결제가 Grin 네트워크로 갑니다"
+
+msgid "Slatepack by hand"
+msgstr "수동 Slatepack"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "텍스트를 복사해 아무 메신저로나 보내세요"
+
+msgid "Always"
+msgstr "항상"
+
+msgid "Other services"
+msgstr "기타 서비스"
+
+msgid "Overview"
+msgstr "개요"
+
+msgid "Journal"
+msgstr "기록"
+
+msgid "Last events"
+msgstr "최근 이벤트"
+
+msgid "Open the journal"
+msgstr "기록 열기"
+
+msgid "Changes of branch"
+msgstr "분기 전환"
+
+msgid "Reorganisations seen in this session"
+msgstr "이번 세션에서 본 재구성"
+
+msgid "Time between blocks"
+msgstr "블록 간 시간"
+
+msgid "Usual {}, longest {}"
+msgstr "보통 {}, 최장 {}"
+
+msgid "Time of the last block"
+msgstr "마지막 블록 시각"
+
+msgid "As its miner wrote it"
+msgstr "채굴자가 기록한 시각"
+
+msgid "Average difficulty of a block"
+msgstr "블록당 난이도"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "같은 블록 기준입니다. 네트워크 속도는 추정하지 않습니다."
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "두 블록이 동시에 발견되면 체인은 더 무거운 분기로 이어집니다. 이를 재구성이라고 합니다."
+
+msgid "Not available in this version"
+msgstr "이 버전에서는 사용할 수 없음"
+
+msgid "Seen in this session"
+msgstr "이번 세션에서 확인"
+
+msgid "Since {}. What was before is not known."
+msgstr "{}부터. 그 전은 알 수 없습니다."
+
+msgid "Most blocks replaced at once"
+msgstr "한 번에 교체된 최대 블록 수"
+
+msgid "Your payments"
+msgstr "내 결제"
+
+msgid "Look at them"
+msgstr "확인하세요"
+
+msgid "All in the chain"
+msgstr "모두 체인에 있음"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "지갑이 결제를 지켜봅니다. 저절로 체인에 돌아올 수 있습니다."
+
+msgid "Shared block {}"
+msgstr "공통 블록 {}"
+
+msgid "taken off: {}"
+msgstr "제거: {}"
+
+msgid "put on: {}"
+msgstr "추가: {}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "최근 {}건의 세부 정보를 보관합니다."
+
+msgid "15 minutes"
+msgstr "15분"
+
+msgid "1 hour"
+msgstr "1시간"
+
+msgid "Quality of the connection"
+msgstr "연결 품질"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "지갑을 연 이후의 기록입니다. 이를 위해 네트워크에 묻지 않습니다."
+
+msgid "No breaks"
+msgstr "끊김 없음"
+
+msgid "Breaks: {}"
+msgstr "끊김: {}"
+
+msgid "No answer yet"
+msgstr "아직 응답 없음"
+
+msgid "Last answer {} ago"
+msgstr "마지막 응답 {} 전"
+
+msgid "without connection {}"
+msgstr "연결 없음 {}"
+
+msgid "the beginning is not kept"
+msgstr "시작 부분은 보관되지 않음"
+
+msgid "Works"
+msgstr "작동함"
+
+msgid "Does not work"
+msgstr "작동 안 함"
+
+msgid "Was being checked"
+msgstr "확인 중이었음"
+
+msgid "Not watched"
+msgstr "관찰 안 됨"
+
+msgid "Report without personal data"
+msgstr "개인 정보 없는 보고서"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "주소, 이름, 금액, 메시지가 없습니다. 저절로 전송되지 않습니다."
+
+msgid "Breaks and how long they lasted"
+msgstr "끊김과 지속 시간"
+
+msgid "Look at it, copy or save it"
+msgstr "보기, 복사 또는 저장"
+
+msgid "Your words"
+msgstr "내 단어"

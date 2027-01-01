@@ -738,7 +738,7 @@ mod tests {
             let change = changes.clone();
             ui.on_configure(move |mode, _| change.set(Some(mode)));
             frames(3);
-            press(&app, "GSZKR")?;
+            app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Points);
             frames(3);
             assert_eq!(changes.get(), None, "opening a tab only reads the worker");
             assert_eq!(ui.get_can_share(), !phone);

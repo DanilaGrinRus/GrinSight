@@ -401,7 +401,7 @@ export component BearMap inherits Rectangle {
                 }
                 if root.editing != i || !row.changeable: VerticalLayout { alignment: center;
                     Rectangle {
-                        width: root.small ? 68px : 102px; height: root.small ? 44px : 34px; border-radius: 8px;
+                        width: root.small ? (row.changeable ? 96px : 68px) : 102px; height: root.small ? 44px : 34px; border-radius: 8px;
                         background: row.ink-color.with-alpha(route-hit.has-hover ? 0.18 : 0.08);
                         border-color: row.ink-color.with-alpha(0.3); border-width: 1px;
                         HorizontalLayout {

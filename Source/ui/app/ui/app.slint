@@ -62,6 +62,8 @@ export { Meet, WordsFirst, Newcomer, ChatRequests, ChatRequestRow, Groups, Group
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
+export { Center, CenterPage, HeightGroup, ForkRow, QualityRow } from "center-state.slint";
+import { Center, CenterPage } from "center-state.slint";
 export { Wallets, WalletSlot, Words, OpCancel, CopyIn, CopyItself }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
@@ -971,7 +973,7 @@ export component App inherits Window {
         if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.tor-menu { ConnectionCheck.tor-menu = false; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
-            ConnectionCheck.center-open = false;
+            if !Center.back() { ConnectionCheck.center-open = false; }
             return true;
         }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }

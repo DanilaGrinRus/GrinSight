@@ -13121,3 +13121,327 @@ msgstr "我的名片"
 
 msgid "The link works for 7 days in any messenger, the QR code for 10 minutes."
 msgstr "链接可在任何聊天软件中使用，7 天内有效；二维码 10 分钟内有效。"
+
+msgid "Do not pay again"
+msgstr "请勿重复付款"
+
+msgid "No connection to Grin nodes"
+msgstr "未连接到 Grin 节点"
+
+msgid "Blocks left to check: {}"
+msgstr "待检查区块：{}"
+
+msgid "Checking the chain"
+msgstr "正在检查区块链"
+
+msgid "Payments cannot be sent now"
+msgstr "目前无法发送付款"
+
+msgid "Payments by hand only"
+msgstr "仅能手动付款"
+
+msgid "Your address cannot be reached"
+msgstr "无法访问您的地址"
+
+msgid "Contacts cannot be reached"
+msgstr "无法联系到联系人"
+
+msgid "The connection is fine"
+msgstr "连接正常"
+
+msgid "You can pay"
+msgstr "可以付款"
+
+msgid "Checking what works"
+msgstr "正在检查可用功能"
+
+msgid "The block with a payment left the chain. Open the payment and check its state."
+msgstr "包含付款的区块已离开主链。请打开该付款并检查其状态。"
+
+msgid "The height shown is from the last check. The wallet keeps looking for nodes."
+msgstr "显示的高度来自上次检查。钱包仍在寻找节点。"
+
+msgid "The wallet does this by itself."
+msgstr "钱包会自动完成。"
+
+msgid "A signed payment waits until it can be published the way you allowed."
+msgstr "已签名的付款会等待，直到能按您允许的方式发布。"
+
+msgid "Exchange the Slatepack text with the other person yourself."
+msgstr "请自行与对方交换 Slatepack 文本。"
+
+msgid "You can still be paid with a Slatepack text."
+msgstr "仍可通过 Slatepack 文本收款。"
+
+msgid "Payments to an address do not depend on this."
+msgstr "向地址付款不受此影响。"
+
+msgid "You can send and receive GRIN."
+msgstr "可以收发 GRIN。"
+
+msgid "To receive at your address, first write down your words."
+msgstr "要用地址收款，请先抄写助记词。"
+
+msgid "Receiving at your address is off."
+msgstr "地址收款已关闭。"
+
+msgid "Your address is not reachable yet."
+msgstr "您的地址暂时无法访问。"
+
+msgid "Nothing needs to be done."
+msgstr "无需任何操作。"
+
+msgid "Open problems"
+msgstr "打开问题"
+
+msgid "Show nodes"
+msgstr "查看节点"
+
+msgid "Show progress"
+msgstr "查看进度"
+
+msgid "Fix Tor"
+msgstr "修复 Tor"
+
+msgid "Show other ways"
+msgstr "查看其他方式"
+
+msgid "No data"
+msgstr "无数据"
+
+msgid "Messages to people"
+msgstr "联系人"
+
+msgid "Nodes: {}"
+msgstr "节点：{}"
+
+msgid "Blockchain"
+msgstr "区块链"
+
+msgid "Height {}"
+msgstr "高度 {}"
+
+msgid "Checked"
+msgstr "已检查"
+
+msgid "Out of date"
+msgstr "已过时"
+
+msgid "Connections"
+msgstr "连接"
+
+msgid "Median response of the nodes"
+msgstr "节点响应中位数"
+
+msgid "Contacts, your address and Slatepack"
+msgstr "联系人、您的地址和 Slatepack"
+
+msgid "What the wallet has seen in this session"
+msgstr "钱包在本次会话中看到的内容"
+
+msgid "Speed, work and replacement"
+msgstr "速度、任务和更换"
+
+msgid "Checked height and what the nodes name"
+msgstr "已检查高度和节点报告的高度"
+
+msgid "Proof of the chain, receiving and sharing"
+msgstr "区块链证明、接收和分享"
+
+msgid "Headers checked by the wallet"
+msgstr "钱包已检查的区块头"
+
+msgid "Your history is checked up to"
+msgstr "您的历史已检查至"
+
+msgid "Heights the nodes name"
+msgstr "节点报告的高度"
+
+msgid "A node only says this. The wallet checks the chain itself and does not count votes."
+msgstr "这只是节点的说法。钱包自行检查区块链，不按票数判断。"
+
+msgid "Nodes that name no height: {}"
+msgstr "未报告高度的节点：{}"
+
+msgid "Services work independently of each other."
+msgstr "各服务彼此独立运行。"
+
+msgid "Connection profile"
+msgstr "连接配置"
+
+msgid "What goes through Tor and what goes directly"
+msgstr "哪些走 Tor，哪些直连"
+
+msgid "Without Tor"
+msgstr "不使用 Tor"
+
+msgid "Payments to an address"
+msgstr "向地址付款"
+
+msgid "The main way to contacts"
+msgstr "联系人的主要通道"
+
+msgid "The spare way to contacts"
+msgstr "联系人的备用通道"
+
+msgid "What works now"
+msgstr "当前可用功能"
+
+msgid "Contacts, address, Slatepack and publishing"
+msgstr "联系人、地址、Slatepack 和发布"
+
+msgid "A way that is ready here does not prove that the other person has the message."
+msgstr "通道就绪并不证明对方已收到消息。"
+
+msgid "Payments arrive through Tor"
+msgstr "付款通过 Tor 到达"
+
+msgid "Publishing a payment"
+msgstr "发布付款"
+
+msgid "A signed payment goes to the Grin network"
+msgstr "已签名的付款进入 Grin 网络"
+
+msgid "Slatepack by hand"
+msgstr "手动 Slatepack"
+
+msgid "Copy the text and send it in any messenger"
+msgstr "复制文本并用任意聊天软件发送"
+
+msgid "Always"
+msgstr "始终可用"
+
+msgid "Other services"
+msgstr "其他服务"
+
+msgid "Overview"
+msgstr "概览"
+
+msgid "Journal"
+msgstr "日志"
+
+msgid "Last events"
+msgstr "最近事件"
+
+msgid "Open the journal"
+msgstr "打开日志"
+
+msgid "Changes of branch"
+msgstr "分支切换"
+
+msgid "Reorganisations seen in this session"
+msgstr "本次会话中看到的重组"
+
+msgid "Time between blocks"
+msgstr "出块间隔"
+
+msgid "Usual {}, longest {}"
+msgstr "通常 {}，最长 {}"
+
+msgid "Time of the last block"
+msgstr "最新区块时间"
+
+msgid "As its miner wrote it"
+msgstr "由矿工写入"
+
+msgid "Average difficulty of a block"
+msgstr "区块平均难度"
+
+msgid "Over the same blocks. The speed of the network is not estimated."
+msgstr "基于相同区块。不估算全网算力。"
+
+msgid "Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation."
+msgstr "有时会同时找到两个区块，主链沿更重的分支继续。这称为重组。"
+
+msgid "Not available in this version"
+msgstr "此版本不提供"
+
+msgid "Seen in this session"
+msgstr "本次会话中看到"
+
+msgid "Since {}. What was before is not known."
+msgstr "自 {} 起。之前的情况未知。"
+
+msgid "Most blocks replaced at once"
+msgstr "单次最多替换区块数"
+
+msgid "Your payments"
+msgstr "您的付款"
+
+msgid "Look at them"
+msgstr "请查看"
+
+msgid "All in the chain"
+msgstr "均在链上"
+
+msgid "The wallet follows the payment: it may return to the chain by itself."
+msgstr "钱包会留意该付款：它可能自行回到链上。"
+
+msgid "Shared block {}"
+msgstr "共同区块 {}"
+
+msgid "taken off: {}"
+msgstr "移除：{}"
+
+msgid "put on: {}"
+msgstr "新增：{}"
+
+msgid "Details are kept for the last {} changes."
+msgstr "保留最近 {} 次切换的详情。"
+
+msgid "15 minutes"
+msgstr "15 分钟"
+
+msgid "1 hour"
+msgstr "1 小时"
+
+msgid "Quality of the connection"
+msgstr "连接情况"
+
+msgid "Since the wallet was opened. Nothing is asked of the network for it."
+msgstr "自打开钱包起。不会为此查询网络。"
+
+msgid "No breaks"
+msgstr "无中断"
+
+msgid "Breaks: {}"
+msgstr "中断：{}"
+
+msgid "No answer yet"
+msgstr "尚无响应"
+
+msgid "Last answer {} ago"
+msgstr "上次响应：{} 前"
+
+msgid "without connection {}"
+msgstr "断开 {}"
+
+msgid "the beginning is not kept"
+msgstr "开头部分未保留"
+
+msgid "Works"
+msgstr "正常"
+
+msgid "Does not work"
+msgstr "不可用"
+
+msgid "Was being checked"
+msgstr "检查中"
+
+msgid "Not watched"
+msgstr "未观察"
+
+msgid "Report without personal data"
+msgstr "不含个人数据的报告"
+
+msgid "No addresses, names, amounts or messages. It is sent nowhere by itself."
+msgstr "不含地址、姓名、金额或消息。不会自动发送。"
+
+msgid "Breaks and how long they lasted"
+msgstr "中断及其时长"
+
+msgid "Look at it, copy or save it"
+msgstr "查看、复制或保存"
+
+msgid "Your words"
+msgstr "您的助记词"
