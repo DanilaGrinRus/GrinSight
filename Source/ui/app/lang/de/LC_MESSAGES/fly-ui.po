@@ -506,9 +506,6 @@ msgstr "Die Wallet löschen"
 msgid "Delete the wallet for good"
 msgstr "Die Wallet endgültig löschen"
 
-msgid "Delete with the conversation"
-msgstr "Mit der Konversation löschen"
-
 msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
 msgstr "Die Zustellung ist in den Einstellungen auf „Manuell“ eingestellt: Kontakte und Tor werden hier nicht angeboten."
 
@@ -548,9 +545,6 @@ msgstr "Alles ist verborgen"
 
 msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
 msgstr "Im ersten Ordner befindet sich alles, was diese Wallet auf diesem Computer aufbewahrt. Die Wiederherstellungswörter sind nicht als Text vorhanden: Ohne das Passwort sind die Dateien nutzlos. Im zweiten Ordner ist eine kleine Datei vorhanden, die verhindert, dass eine Wallet auf eine alte Kopie zurückgesetzt wird."
-
-msgid "Find a contact"
-msgstr "Einen Kontakt finden"
 
 msgid "Find by name"
 msgstr "Nach Name suchen"
@@ -869,9 +863,6 @@ msgstr "Keine Brückenzeilen: Fügen Sie mindestens eine ein"
 #. runtime
 msgid "No connection to the chain"
 msgstr "Keine Verbindung zur Kette"
-
-msgid "No contacts yet"
-msgstr "Noch keine Kontakte"
 
 msgid "No contacts yet."
 msgstr "Noch keine Kontakte."
@@ -2710,9 +2701,6 @@ msgstr "wie Sie ihn nennen"
 msgid "working"
 msgstr "läuft"
 
-msgid "you have paid them: a payment is in a block"
-msgstr "Sie haben an diesen Kontakt gezahlt · Zahlung in einem Block"
-
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
 msgstr "{} GRIN von grin18z5…9h2ykv – annehmen?"
@@ -3001,9 +2989,6 @@ msgstr "Öffnen Sie den gespeicherten Kontakt und wählen Sie „Bearbeiten“, 
 #. runtime
 msgid "Edit this contact to replace its old GlauxMail invitation."
 msgstr "Bearbeiten Sie diesen Kontakt, um seine alte GlauxMail-Einladung zu ersetzen."
-
-msgid "Update invitation"
-msgstr "Einladung aktualisieren"
 
 msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
 msgstr "Die Zustellfrist für eine gespeicherte Zahlungsantwort ist abgelaufen. Prüfen Sie die Zahlung unter „Alle Zahlungen“."
@@ -3430,9 +3415,6 @@ msgstr "QR-Code des Nachrichtenschlüssels ausblenden"
 #. runtime
 msgid "Nostr relays"
 msgstr "Nostr-Relays"
-
-msgid "Open conversation with {}"
-msgstr "Chat mit {} öffnen"
 
 #. runtime
 msgid "Payments"
@@ -5911,9 +5893,6 @@ msgstr "Bestätigen…"
 msgid "Later"
 msgstr "Später"
 
-msgid "The automatic check passed. Do you confirm it?"
-msgstr "Die automatische Prüfung war erfolgreich. Bestätigen Sie sie?"
-
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Stellen Sie sicher, dass {} diesen Link selbst gesendet hat. Vergleichen Sie dann die sechs Wörter – das ergibt „Identität bestätigt“."
 
@@ -6149,9 +6128,6 @@ msgstr "Meinen Kontakt veröffentlichen"
 
 msgid "My contact in the address book"
 msgstr "Mein Kontakt im Adressbuch"
-
-msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
-msgstr "Menschen, die gefunden werden möchten. Schlüssel und Adressen werden hier nicht gezeigt: „Verbinden“ öffnet ein privates Gespräch, in dem jeder selbst entscheidet, ob er seine Kontaktkarte sendet. Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
 
 msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
 msgstr "Andere sehen nur den Namen und die Worte unten. Ihr Nachrichtenschlüssel und Ihre Wallet-Adresse werden nicht veröffentlicht: Ihre Kontaktkarte senden Sie selbst, in einer privaten Antwort, an wen Sie möchten."
@@ -6770,9 +6746,6 @@ msgstr "Sie haben um {} GRIN gebeten"
 msgid "Asks you for {} GRIN"
 msgstr "Bittet Sie um {} GRIN"
 
-msgid "Notifications"
-msgstr "Benachrichtigungen"
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Die Rechnung, wie Sie sie ausgestellt haben. Geben Sie sie dem Zahler und fügen Sie seine Antwort unten ein; oder stornieren Sie sie in den Zahlungen, solange sie nicht bezahlt ist."
@@ -6867,9 +6840,6 @@ msgstr "die Netzprüfung fehlt"
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
-
-msgid "Wallets"
-msgstr "Wallets"
 
 #. runtime
 msgid "received · in block {}"
@@ -7438,9 +7408,6 @@ msgstr "Schreiben Sie die erste Nachricht"
 msgid "The message is too long for a group: shorten it"
 msgstr "Die Nachricht ist für eine Gruppe zu lang: kürzen Sie sie"
 
-msgid "My contacts"
-msgstr "Meine Kontakte"
-
 msgid "Find people"
 msgstr "Personen finden"
 
@@ -7450,26 +7417,14 @@ msgstr "Noch niemand auf der Pinnwand."
 msgid "The board is starting…"
 msgstr "Die Pinnwand startet…"
 
-msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
-msgstr "Wer gefunden werden möchte, veröffentlicht seinen Kontakt auf der Pinnwand. Schalten Sie die Pinnwand ein, um sie zu sehen."
-
-msgid "No one checks who is behind a name: compare the check words before you pay."
-msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
-
 msgid "Create my contact"
 msgstr "Meinen Kontakt anlegen"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "Wird veröffentlicht: erst der Arbeitsnachweis, dann die Relays. Über Tor dauert das bis zu einer Minute."
 
-msgid "you"
-msgstr "Sie"
-
 msgid "My"
 msgstr "Meins"
-
-msgid "My address, key and backup"
-msgstr "Meine Adresse, mein Schlüssel und Sicherung"
 
 msgid "Backup"
 msgstr "Sicherung"
@@ -7785,9 +7740,6 @@ msgstr "Nicht veröffentlicht"
 msgid "Nothing yet in this session."
 msgstr "In dieser Sitzung noch nichts."
 
-msgid "Compare new contacts"
-msgstr "Neue Kontakte prüfen"
-
 #. runtime
 msgid "Contact added: {}"
 msgstr "Kontakt hinzugefügt: {}"
@@ -7833,9 +7785,6 @@ msgstr "Frage an…"
 
 msgid "Already in your contacts."
 msgstr "Bereits in Ihren Kontakten."
-
-msgid "Ours"
-msgstr "Unsere"
 
 msgid "Check the name"
 msgstr "Namen prüfen"
@@ -8433,9 +8382,6 @@ msgstr "Fügt euch gegenseitig als Kontakte hinzu, damit Nachrichten in beiden R
 
 msgid "No new members to add."
 msgstr "Keine neuen Mitglieder zum Hinzufügen."
-
-msgid "Activity settings"
-msgstr "Aktivitätseinstellungen"
 
 msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
 msgstr "Beide Optionen senden deinen Namen und Nostr-Schlüssel. Sende deine Grin-Adresse mit, um nach der Annahme die Phrase zu vergleichen."
@@ -9582,9 +9528,6 @@ msgstr " · {} weitere"
 msgid "Dismiss notification"
 msgstr "Benachrichtigung schließen"
 
-msgid "Show events"
-msgstr "Ereignisse anzeigen"
-
 msgid "Compare six words"
 msgstr "Sechs Wörter abgleichen"
 
@@ -9879,38 +9822,14 @@ msgstr "Über I2P"
 msgid "Add contact"
 msgstr "Kontakt hinzufügen"
 
-msgid "Ask relays again"
-msgstr "Relays erneut abfragen"
-
-msgid "Blocked"
-msgstr "Blockiert"
-
-msgid "Conversations"
-msgstr "Chats"
-
-msgid "Export book"
-msgstr "Adressbuch exportieren"
-
 msgid "GlauxMail only"
 msgstr "Nur GlauxMail"
-
-msgid "Hidden"
-msgstr "Ausgeblendet"
 
 msgid "IP may be visible"
 msgstr "IP eventuell sichtbar"
 
-msgid "Import book"
-msgstr "Adressbuch importieren"
-
 msgid "Nostr only"
 msgstr "Nur Nostr"
-
-msgid "Requests"
-msgstr "Anfragen"
-
-msgid "Who can contact me first"
-msgstr "Wer mich zuerst anschreiben darf"
 
 msgid "Details missing"
 msgstr "Daten fehlen"
@@ -9968,44 +9887,17 @@ msgstr "Blockierte Kontakte"
 msgid "Choose Tor for a single payment when sending."
 msgstr "Tor für eine einzelne Zahlung beim Senden wählen."
 
-msgid "Confirmation required"
-msgstr "Bestätigung erforderlich"
-
-msgid "Delete all contacts"
-msgstr "Alle Kontakte löschen"
-
-msgid "File or text"
-msgstr "Datei oder Text"
-
 msgid "Filters"
 msgstr "Filter"
-
-msgid "Keys and addresses"
-msgstr "Schlüssel und Adressen"
 
 msgid "Messages only. Payments are unaffected."
 msgstr "Nur Nachrichten. Zahlungen bleiben möglich."
 
-msgid "Name, key or address"
-msgstr "Name, Schlüssel oder Adresse"
-
-msgid "Refresh names"
-msgstr "Namen aktualisieren"
-
 msgid "Request"
 msgstr "Anfordern"
 
-msgid "Restore missing contacts"
-msgstr "Fehlende Kontakte wiederherstellen"
-
-msgid "With or without a password"
-msgstr "Mit oder ohne Passwort"
-
 msgid "Write"
 msgstr "Schreiben"
-
-msgid "alice@service"
-msgstr "alice@dienst"
 
 msgid "Contact verified"
 msgstr "Abgeglichen"
@@ -10013,26 +9905,8 @@ msgstr "Abgeglichen"
 msgid "Contact not verified"
 msgstr "Nicht abgeglichen"
 
-msgid "Verified contacts"
-msgstr "Abgeglichen"
-
-msgid "Who to show"
-msgstr "Wen anzeigen"
-
-msgid "Except hidden"
-msgstr "Ohne ausgeblendete Kontakte"
-
 msgid "Six words match"
 msgstr "Sechs Wörter stimmen überein"
-
-msgid "Group conversations"
-msgstr "Gruppenchats"
-
-msgid "Hidden from the main list"
-msgstr "In der Hauptliste ausgeblendet"
-
-msgid "{} of {}"
-msgstr "{} von {}"
 
 msgid "Manual text"
 msgstr "Text manuell übergeben"
@@ -11715,12 +11589,6 @@ msgstr "möchte in Ihre Kontakte"
 msgid "Accepted"
 msgstr "Angenommen"
 
-msgid "Contact card, key or address"
-msgstr "Kontaktkarte, Schlüssel oder Adresse"
-
-msgid "Copy of the book"
-msgstr "Kopie des Buchs"
-
 #. runtime
 msgid "Declined"
 msgstr "Abgelehnt"
@@ -11728,17 +11596,8 @@ msgstr "Abgelehnt"
 msgid "Events"
 msgstr "Ereignisse"
 
-msgid "Hidden and blocked"
-msgstr "Ausgeblendet und blockiert"
-
 msgid "Nothing waits for you."
 msgstr "Nichts wartet auf Sie."
-
-msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "Die Liste bleibt, bis die Wallet geschlossen wird. Angenommene Zahlungen bleiben unter „Alle Zahlungen“."
-
-msgid "Your decisions"
-msgstr "Ihre Entscheidungen"
 
 #. runtime
 msgid "chat request"
@@ -11751,9 +11610,6 @@ msgstr "Kontaktkarte"
 #. runtime
 msgid "Over Tor"
 msgstr "Über Tor"
-
-msgid "Decisions"
-msgstr "Entscheidungen"
 
 msgid "More options"
 msgstr "Weitere Optionen"
@@ -12274,9 +12130,6 @@ msgstr "{}, als Zweites gekommen"
 msgid "{} left"
 msgstr "Noch {}"
 
-msgid "By a link, in person or by six words"
-msgstr "Per Link, persönlich oder über sechs Wörter"
-
 msgid "A link for another person"
 msgstr "Link für eine andere Person"
 
@@ -12403,9 +12256,6 @@ msgstr "Kontakt hinzugefügt. Sobald diese Person online ist, können Sie einand
 #. runtime
 msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "Die Karte konnte nicht ausgestellt werden. Prüfen Sie die bestätigte Zeit und die gewählten Kanäle. Versuchen Sie einen kürzeren Namen oder weniger Relays."
-
-msgid "A link, a QR code or a card for everyone"
-msgstr "Link, QR-Code oder Karte für alle"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "Über diesen Link kamen viele Personen: Er wurde veröffentlicht. Erstellen Sie einen neuen Link für Ihre Person."

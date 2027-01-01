@@ -506,9 +506,6 @@ msgstr "Cüzdanı sil"
 msgid "Delete the wallet for good"
 msgstr "Cüzdanı kalıcı olarak sil"
 
-msgid "Delete with the conversation"
-msgstr "Sohbetle birlikte sil"
-
 msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
 msgstr "Ayarlar’da teslim “Elle” olarak ayarlı: kişiler ve Tor burada sunulmuyor."
 
@@ -548,9 +545,6 @@ msgstr "Hepsi gizli"
 
 msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
 msgstr "Bu cüzdanın bu bilgisayarda sakladığı her şey ilk klasördedir. Kurtarma kelimeleri orada metin olarak bulunmaz: parola olmadan dosyalar işe yaramaz. İkinci klasörde, cüzdanın eski bir kopyaya döndürülmesine karşı koruyan küçük bir dosya vardır."
-
-msgid "Find a contact"
-msgstr "Kişi bul"
 
 msgid "Find by name"
 msgstr "Ada göre bul"
@@ -869,9 +863,6 @@ msgstr "Köprü satırı yok: en az bir tane yapıştırın"
 #. runtime
 msgid "No connection to the chain"
 msgstr "Zincirle bağlantı yok"
-
-msgid "No contacts yet"
-msgstr "Henüz kişi yok"
 
 msgid "No contacts yet."
 msgstr "Henüz kişi yok."
@@ -2710,9 +2701,6 @@ msgstr "ona ne dediğiniz"
 msgid "working"
 msgstr "çalışıyor"
 
-msgid "you have paid them: a payment is in a block"
-msgstr "ona ödeme yaptınız: bir ödeme blokta"
-
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
 msgstr "{} GRIN, gönderen grin18z5…9h2ykv — kabul edilsin mi?"
@@ -3001,9 +2989,6 @@ msgstr "Daveti güncellemek için kayıtlı kişiyi açıp Düzenle’yi seçin.
 #. runtime
 msgid "Edit this contact to replace its old GlauxMail invitation."
 msgstr "Eski GlauxMail davetini değiştirmek için bu kişiyi düzenleyin."
-
-msgid "Update invitation"
-msgstr "Daveti güncelle"
 
 msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
 msgstr "Kayıtlı bir ödeme yanıtının teslim süresi doldu. Ödemeyi “Tüm ödemeler” bölümünde kontrol edin."
@@ -3430,9 +3415,6 @@ msgstr "Mesaj anahtarının QR kodunu gizle"
 #. runtime
 msgid "Nostr relays"
 msgstr "Nostr röleleri"
-
-msgid "Open conversation with {}"
-msgstr "{} ile sohbeti aç"
 
 #. runtime
 msgid "Payments"
@@ -5911,9 +5893,6 @@ msgstr "Onayla…"
 msgid "Later"
 msgstr "Sonra"
 
-msgid "The automatic check passed. Do you confirm it?"
-msgstr "Otomatik denetim başarılı. Onaylıyor musunuz?"
-
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Bu bağlantıyı gönderenin gerçekten {} olduğundan emin olun. Sonra altı kelimeyi karşılaştırın — böylece “kimlik doğrulandı” işareti çıkar."
 
@@ -6149,9 +6128,6 @@ msgstr "Kişi kaydımı yayımla"
 
 msgid "My contact in the address book"
 msgstr "Adres defterindeki kişi kaydım"
-
-msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
-msgstr "Bulunmak isteyen kişiler. Burada kimsenin anahtarı veya adresi gösterilmez: “Bağlantı kur” özel bir sohbet açar; kartvizit gönderip göndermeyeceğine orada herkes kendi karar verir. Bir adın arkasında kimin olduğunu kimse denetlemez: ödeme yapmadan önce doğrulama kelimelerini karşılaştırın."
 
 msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
 msgstr "Diğerleri yalnızca adı ve aşağıdaki kelimeleri görür. Mesaj anahtarınız ve cüzdan adresiniz yayımlanmaz: kartvizitinizi özel bir yanıtta, seçtiğiniz kişiye kendiniz gönderirsiniz."
@@ -6770,9 +6746,6 @@ msgstr "{} GRIN istediniz"
 msgid "Asks you for {} GRIN"
 msgstr "Sizden {} GRIN istiyor"
 
-msgid "Notifications"
-msgstr "Bildirimler"
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Oluşturduğunuz fatura olduğu gibi. Size ödeme yapacak kişiye iletin ve yanıtını aşağıya yapıştırın; ya da henüz ödenmemişken ödemeler bölümünden iptal edin."
@@ -6867,9 +6840,6 @@ msgstr "ağ denetleyicisi eksik"
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
-
-msgid "Wallets"
-msgstr "Cüzdanlar"
 
 #. runtime
 msgid "received · in block {}"
@@ -7438,9 +7408,6 @@ msgstr "İlk mesajı yazın"
 msgid "The message is too long for a group: shorten it"
 msgstr "Mesaj grup için çok uzun: kısaltın"
 
-msgid "My contacts"
-msgstr "Kişilerim"
-
 msgid "Find people"
 msgstr "Kişi bul"
 
@@ -7450,26 +7417,14 @@ msgstr "Panoda henüz kimse yok."
 msgid "The board is starting…"
 msgstr "Pano başlatılıyor…"
 
-msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
-msgstr "Bulunmak isteyenler kişi kayıtlarını panoda yayımlar. Onları görmek için panoyu açın."
-
-msgid "No one checks who is behind a name: compare the check words before you pay."
-msgstr "Bir adın arkasında kimin olduğunu kimse denetlemez: ödemeden önce doğrulama kelimelerini karşılaştırın."
-
 msgid "Create my contact"
 msgstr "Kişi kaydımı oluştur"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "Yayımlanıyor: önce iş kanıtı, sonra röleler. Tor üzerinden bir dakika kadar sürebilir."
 
-msgid "you"
-msgstr "siz"
-
 msgid "My"
 msgstr "Benim"
-
-msgid "My address, key and backup"
-msgstr "Adresim, anahtarım ve yedeğim"
 
 msgid "Backup"
 msgstr "Yedek"
@@ -7785,9 +7740,6 @@ msgstr "Yayımlanmadı"
 msgid "Nothing yet in this session."
 msgstr "Bu oturumda henüz bir şey yok."
 
-msgid "Compare new contacts"
-msgstr "Yeni kişileri doğrula"
-
 #. runtime
 msgid "Contact added: {}"
 msgstr "Kişi eklendi: {}"
@@ -7833,9 +7785,6 @@ msgstr "Soruluyor…"
 
 msgid "Already in your contacts."
 msgstr "Zaten kişilerinizde."
-
-msgid "Ours"
-msgstr "Bizimkiler"
 
 msgid "Check the name"
 msgstr "Adı denetle"
@@ -8433,9 +8382,6 @@ msgstr "Mesajların iki yönde de ulaşması için birbirinizi ekleyin. Önce a�
 
 msgid "No new members to add."
 msgstr "Eklenecek yeni üye yok."
-
-msgid "Activity settings"
-msgstr "Etkinlik ayarları"
 
 msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
 msgstr "İki seçenekte de adınız ve Nostr anahtarınız gönderilir. Kabulden sonra doğrulama ifadesini karşılaştırabilmek için Grin adresinizi de ekleyin."
@@ -9582,9 +9528,6 @@ msgstr " · {} tane daha"
 msgid "Dismiss notification"
 msgstr "Bildirimi kapat"
 
-msgid "Show events"
-msgstr "Olayları göster"
-
 msgid "Compare six words"
 msgstr "Altı kelimeyi karşılaştır"
 
@@ -9879,38 +9822,14 @@ msgstr "I2P üzerinden"
 msgid "Add contact"
 msgstr "Kişi ekle"
 
-msgid "Ask relays again"
-msgstr "Rölelere yeniden sor"
-
-msgid "Blocked"
-msgstr "Engellenenler"
-
-msgid "Conversations"
-msgstr "Sohbetler"
-
-msgid "Export book"
-msgstr "Defteri dışa aktar"
-
 msgid "GlauxMail only"
 msgstr "Yalnızca GlauxMail"
-
-msgid "Hidden"
-msgstr "Gizlenenler"
 
 msgid "IP may be visible"
 msgstr "IP görünebilir"
 
-msgid "Import book"
-msgstr "Defteri içe aktar"
-
 msgid "Nostr only"
 msgstr "Yalnızca Nostr"
-
-msgid "Requests"
-msgstr "İstekler"
-
-msgid "Who can contact me first"
-msgstr "Bana ilk kim yazabilir"
 
 msgid "Details missing"
 msgstr "Bilgiler eksik"
@@ -9968,44 +9887,17 @@ msgstr "Engellenen kişiler"
 msgid "Choose Tor for a single payment when sending."
 msgstr "Tek bir ödemede Tor kullanmak için gönderirken Tor’u seçin."
 
-msgid "Confirmation required"
-msgstr "Onay gerekir"
-
-msgid "Delete all contacts"
-msgstr "Tüm kişileri sil"
-
-msgid "File or text"
-msgstr "Dosya veya metin"
-
 msgid "Filters"
 msgstr "Filtreler"
-
-msgid "Keys and addresses"
-msgstr "Anahtarlar ve adresler"
 
 msgid "Messages only. Payments are unaffected."
 msgstr "Yalnızca mesajlar. Ödemeler etkilenmez."
 
-msgid "Name, key or address"
-msgstr "Ad, anahtar veya adres"
-
-msgid "Refresh names"
-msgstr "Adları yenile"
-
 msgid "Request"
 msgstr "İste"
 
-msgid "Restore missing contacts"
-msgstr "Eksik kişileri geri yükle"
-
-msgid "With or without a password"
-msgstr "Parolalı veya parolasız"
-
 msgid "Write"
 msgstr "Yaz"
-
-msgid "alice@service"
-msgstr "ayse@servis"
 
 msgid "Contact verified"
 msgstr "Kişi doğrulandı"
@@ -10013,26 +9905,8 @@ msgstr "Kişi doğrulandı"
 msgid "Contact not verified"
 msgstr "Kişi doğrulanmadı"
 
-msgid "Verified contacts"
-msgstr "Doğrulanan kişiler"
-
-msgid "Who to show"
-msgstr "Kimler gösterilsin"
-
-msgid "Except hidden"
-msgstr "Gizlenenler hariç"
-
 msgid "Six words match"
 msgstr "Altı kelime aynı"
-
-msgid "Group conversations"
-msgstr "Grup sohbetleri"
-
-msgid "Hidden from the main list"
-msgstr "Ana listede gizli"
-
-msgid "{} of {}"
-msgstr "{} / {}"
 
 msgid "Manual text"
 msgstr "Metni elle ilet"
@@ -11715,12 +11589,6 @@ msgstr "kişilerinize eklenmek istiyor"
 msgid "Accepted"
 msgstr "Kabul edildi"
 
-msgid "Contact card, key or address"
-msgstr "Kartvizit, anahtar veya adres"
-
-msgid "Copy of the book"
-msgstr "Defterin kopyası"
-
 #. runtime
 msgid "Declined"
 msgstr "Reddedildi"
@@ -11728,17 +11596,8 @@ msgstr "Reddedildi"
 msgid "Events"
 msgstr "Olaylar"
 
-msgid "Hidden and blocked"
-msgstr "Gizlenenler ve engellenenler"
-
 msgid "Nothing waits for you."
 msgstr "Sizi bekleyen bir şey yok."
-
-msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "Liste, cüzdan kapanana kadar tutulur. Kabul edilen ödemeler “Tüm ödemeler” bölümünde kalır."
-
-msgid "Your decisions"
-msgstr "Kararlarınız"
 
 #. runtime
 msgid "chat request"
@@ -11751,9 +11610,6 @@ msgstr "kartvizit"
 #. runtime
 msgid "Over Tor"
 msgstr "Tor üzerinden"
-
-msgid "Decisions"
-msgstr "Kararlar"
 
 msgid "More options"
 msgstr "Diğer seçenekler"
@@ -12274,9 +12130,6 @@ msgstr "{}, ikinci geldi"
 msgid "{} left"
 msgstr "{} kaldı"
 
-msgid "By a link, in person or by six words"
-msgstr "Bağlantıyla, yüz yüze veya altı kelimeyle"
-
 msgid "A link for another person"
 msgstr "Başka biri için bağlantı"
 
@@ -12403,9 +12256,6 @@ msgstr "Kişi eklendi. Bu kişi çevrimiçi olur olmaz birbirinize ödeme yapabi
 #. runtime
 msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "Kartvizit oluşturulamadı. Doğrulanmış saati ve seçilen kanalları kontrol edin. Daha kısa bir ad veya daha az röle deneyin."
-
-msgid "A link, a QR code or a card for everyone"
-msgstr "Bağlantı, QR kodu veya herkes için kartvizit"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "Bu bağlantıyla birçok kişi geldi: yayımlanmış. Kişiniz için yeni bir bağlantı oluşturun."

@@ -76,7 +76,7 @@ def entries(lang):
 
 # Keep an exact quoted reference anywhere in Source, including host code,
 # tests and scripts. The catalogues and their own checker are not references.
-SOURCE_TYPES = {".rs", ".slint", ".java", ".c", ".h", ".cs", ".py", ".ps1", ".sh",
+SOURCE_TYPES = {".rs", ".swift", ".slint", ".java", ".c", ".h", ".cs", ".py", ".ps1", ".sh",
                 ".awk", ".iss", ".json", ".toml", ".xml", ".md", ".txt"}
 LITERAL = re.compile(r'\b[bc]?r(?P<hashes>#{0,255})"(?P<raw>.*?)"(?P=hashes)'
                      r'|"(?P<quoted>(?:[^"\\\n]|\\.)*)"', re.S)
@@ -113,7 +113,8 @@ def unused_messages():
     for root, dirs, files in os.walk(APP.parents[1], onerror=fail_scan):
         folder = Path(root)
         dirs[:] = [name for name in dirs if name not in {".git", "target", "vendor-crates", "vendor-sets"}
-                   and folder / name != APP / "lang"]
+                   # the generated window code may keep what the sources have dropped
+                   and folder / name not in {APP / "lang", APP / "layout" / "parts"}]
         for name in files:
             path = folder / name
             if path.suffix in SOURCE_TYPES:

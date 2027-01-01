@@ -506,9 +506,6 @@ msgstr "删除钱包"
 msgid "Delete the wallet for good"
 msgstr "永久删除钱包"
 
-msgid "Delete with the conversation"
-msgstr "与对话一起删除"
-
 msgid "Delivery is set to “By hand” in Settings: contacts and Tor are not offered here."
 msgstr "设置中已将付款交付方式设为“手动”，这里无法选择联系人或 Tor。"
 
@@ -548,9 +545,6 @@ msgstr "全部已隐藏"
 
 msgid "Everything this wallet keeps on this computer is in the first folder. The recovery words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
 msgstr "钱包在此电脑上保存的所有数据都位于第一个文件夹。助记词不会以明文保存在那里，没有密码就无法使用这些文件。第二个文件夹存有一个小文件，用来防止钱包回退到旧副本。"
-
-msgid "Find a contact"
-msgstr "查找联系人"
 
 msgid "Find by name"
 msgstr "按名称查找"
@@ -869,9 +863,6 @@ msgstr "没有网桥行：请至少粘贴一行"
 #. runtime
 msgid "No connection to the chain"
 msgstr "未连接到链"
-
-msgid "No contacts yet"
-msgstr "还没有联系人"
 
 msgid "No contacts yet."
 msgstr "还没有联系人。"
@@ -2710,9 +2701,6 @@ msgstr "您给对方起的名字"
 msgid "working"
 msgstr "运行中"
 
-msgid "you have paid them: a payment is in a block"
-msgstr "您曾向对方付款 · 付款已纳入区块"
-
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
 msgstr "来自 grin18z5…9h2ykv 的 {} GRIN，接受吗？"
@@ -3001,9 +2989,6 @@ msgstr "打开已保存的联系人并选择“编辑”以更新其邀请。"
 #. runtime
 msgid "Edit this contact to replace its old GlauxMail invitation."
 msgstr "编辑此联系人以替换其旧版 GlauxMail 邀请。"
-
-msgid "Update invitation"
-msgstr "更新邀请"
 
 msgid "The delivery window for a saved payment reply expired. Check the payment in All payments."
 msgstr "已保存的付款回复已超过送达期限。请在“所有付款”中查看这笔付款。"
@@ -3430,9 +3415,6 @@ msgstr "隐藏消息密钥二维码"
 #. runtime
 msgid "Nostr relays"
 msgstr "Nostr 中继"
-
-msgid "Open conversation with {}"
-msgstr "打开与 {} 的对话"
 
 #. runtime
 msgid "Payments"
@@ -5911,9 +5893,6 @@ msgstr "确认…"
 msgid "Later"
 msgstr "稍后"
 
-msgid "The automatic check passed. Do you confirm it?"
-msgstr "自动核对已通过。是否确认？"
-
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "请确认 {} 本人发送了此链接。然后核对六个词——即可得到“身份已确认”。"
 
@@ -6149,9 +6128,6 @@ msgstr "发布我的联系方式"
 
 msgid "My contact in the address book"
 msgstr "通讯录中的我的联系方式"
-
-msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
-msgstr "这些人选择让别人找到自己。这里不显示任何人的密钥或地址：“联系”会打开私密对话，是否发送联系人卡片由各自决定。没有人核实名字背后是谁：付款前请核对校验词。"
 
 msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
 msgstr "别人只会看到名字和下面的文字。您的消息密钥和钱包地址不会公开：联系人卡片由您自己在私密回复中发给您选择的人。"
@@ -6770,9 +6746,6 @@ msgstr "你请求了 {} GRIN"
 msgid "Asks you for {} GRIN"
 msgstr "向你请求 {} GRIN"
 
-msgid "Notifications"
-msgstr "通知"
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "这是你开出的账单原文。把它交给付款人，并在下方粘贴对方的回复；在支付之前也可以在交易记录中取消。"
@@ -6867,9 +6840,6 @@ msgstr "缺少网络检查组件"
 #. runtime
 msgid "Pavel"
 msgstr "帕维尔"
-
-msgid "Wallets"
-msgstr "钱包"
 
 #. runtime
 msgid "received · in block {}"
@@ -7438,9 +7408,6 @@ msgstr "请写第一条消息"
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
 
-msgid "My contacts"
-msgstr "我的联系人"
-
 msgid "Find people"
 msgstr "查找他人"
 
@@ -7450,26 +7417,14 @@ msgstr "看板上还没有人。"
 msgid "The board is starting…"
 msgstr "看板正在启动…"
 
-msgid "People who want to be found publish their contact on the board. Turn the board on to see them."
-msgstr "想被找到的人会在看板上发布联系方式。开启看板即可看到他们。"
-
-msgid "No one checks who is behind a name: compare the check words before you pay."
-msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
-
 msgid "Create my contact"
 msgstr "创建我的联系人"
 
 msgid "Publishing: proof of work, then the relays. Over Tor it takes up to a minute."
 msgstr "正在发布：先计算工作量证明，再发送到中继。通过 Tor 最多需要一分钟。"
 
-msgid "you"
-msgstr "你"
-
 msgid "My"
 msgstr "我的"
-
-msgid "My address, key and backup"
-msgstr "我的地址、密钥和备份"
 
 msgid "Backup"
 msgstr "备份"
@@ -7785,9 +7740,6 @@ msgstr "未发布"
 msgid "Nothing yet in this session."
 msgstr "本次会话中还没有内容。"
 
-msgid "Compare new contacts"
-msgstr "核对新联系人"
-
 #. runtime
 msgid "Contact added: {}"
 msgstr "已添加联系人：{}"
@@ -7833,9 +7785,6 @@ msgstr "正在询问…"
 
 msgid "Already in your contacts."
 msgstr "已在您的联系人中。"
-
-msgid "Ours"
-msgstr "我们的"
 
 msgid "Check the name"
 msgstr "检查名字"
@@ -8433,9 +8382,6 @@ msgstr "要互相接收消息，请互相添加为联系人。请先与对方核
 
 msgid "No new members to add."
 msgstr "没有可添加的新成员。"
-
-msgid "Activity settings"
-msgstr "动态设置"
 
 msgid "Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."
 msgstr "两种方式都会发送你的姓名和 Nostr 公钥。附上你的 Grin 地址，以便对方接受后核对短语。"
@@ -9582,9 +9528,6 @@ msgstr " · 另有 {} 条"
 msgid "Dismiss notification"
 msgstr "关闭通知"
 
-msgid "Show events"
-msgstr "查看事件"
-
 msgid "Compare six words"
 msgstr "核对六个词"
 
@@ -9879,38 +9822,14 @@ msgstr "通过 I2P"
 msgid "Add contact"
 msgstr "添加联系人"
 
-msgid "Ask relays again"
-msgstr "重新查询中继"
-
-msgid "Blocked"
-msgstr "已屏蔽"
-
-msgid "Conversations"
-msgstr "会话"
-
-msgid "Export book"
-msgstr "导出通讯录"
-
 msgid "GlauxMail only"
 msgstr "仅 GlauxMail"
-
-msgid "Hidden"
-msgstr "已隐藏"
 
 msgid "IP may be visible"
 msgstr "IP 可能可见"
 
-msgid "Import book"
-msgstr "导入通讯录"
-
 msgid "Nostr only"
 msgstr "仅 Nostr"
-
-msgid "Requests"
-msgstr "请求"
-
-msgid "Who can contact me first"
-msgstr "谁可以主动联系我"
 
 msgid "Details missing"
 msgstr "缺少信息"
@@ -9968,44 +9887,17 @@ msgstr "已屏蔽的联系人"
 msgid "Choose Tor for a single payment when sending."
 msgstr "发送时可为单笔付款选择 Tor。"
 
-msgid "Confirmation required"
-msgstr "需确认"
-
-msgid "Delete all contacts"
-msgstr "删除所有联系人"
-
-msgid "File or text"
-msgstr "文件或文本"
-
 msgid "Filters"
 msgstr "筛选"
-
-msgid "Keys and addresses"
-msgstr "密钥和地址"
 
 msgid "Messages only. Payments are unaffected."
 msgstr "仅屏蔽消息，不影响付款。"
 
-msgid "Name, key or address"
-msgstr "姓名、密钥或地址"
-
-msgid "Refresh names"
-msgstr "刷新名称"
-
 msgid "Request"
 msgstr "请求"
 
-msgid "Restore missing contacts"
-msgstr "恢复缺失的联系人"
-
-msgid "With or without a password"
-msgstr "可选密码"
-
 msgid "Write"
 msgstr "发消息"
-
-msgid "alice@service"
-msgstr "alice@service"
 
 msgid "Contact verified"
 msgstr "已核对"
@@ -10013,26 +9905,8 @@ msgstr "已核对"
 msgid "Contact not verified"
 msgstr "未核对"
 
-msgid "Verified contacts"
-msgstr "已核对"
-
-msgid "Who to show"
-msgstr "显示哪些人"
-
-msgid "Except hidden"
-msgstr "隐藏的除外"
-
 msgid "Six words match"
 msgstr "六个词一致"
-
-msgid "Group conversations"
-msgstr "群聊"
-
-msgid "Hidden from the main list"
-msgstr "不显示在主列表中"
-
-msgid "{} of {}"
-msgstr "{} / {}"
 
 msgid "Manual text"
 msgstr "手动传递文本"
@@ -11715,12 +11589,6 @@ msgstr "想加入你的联系人"
 msgid "Accepted"
 msgstr "已接受"
 
-msgid "Contact card, key or address"
-msgstr "名片、密钥或地址"
-
-msgid "Copy of the book"
-msgstr "通讯录副本"
-
 #. runtime
 msgid "Declined"
 msgstr "已拒绝"
@@ -11728,17 +11596,8 @@ msgstr "已拒绝"
 msgid "Events"
 msgstr "事件"
 
-msgid "Hidden and blocked"
-msgstr "已隐藏和已屏蔽"
-
 msgid "Nothing waits for you."
 msgstr "没有待您处理的事项。"
-
-msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "列表保留到钱包关闭为止。已接受的付款保留在“所有付款”中。"
-
-msgid "Your decisions"
-msgstr "你的决定"
 
 #. runtime
 msgid "chat request"
@@ -11751,9 +11610,6 @@ msgstr "名片"
 #. runtime
 msgid "Over Tor"
 msgstr "通过 Tor"
-
-msgid "Decisions"
-msgstr "决定"
 
 msgid "More options"
 msgstr "更多选项"
@@ -12274,9 +12130,6 @@ msgstr "{}，第二位"
 msgid "{} left"
 msgstr "剩余 {}"
 
-msgid "By a link, in person or by six words"
-msgstr "通过链接、当面或六个词"
-
 msgid "A link for another person"
 msgstr "给另一个人的链接"
 
@@ -12403,9 +12256,6 @@ msgstr "联系人已添加。对方上线后，你们就可以互相付款。您
 #. runtime
 msgid "Could not issue the card. Check the verified time and selected channels. Try a shorter name or fewer relays."
 msgstr "无法签发名片。请检查已验证的时间和所选通道。尝试更短的名称或更少的中继。"
-
-msgid "A link, a QR code or a card for everyone"
-msgstr "链接、二维码或公开名片"
 
 msgid "Many people came by this link: it was published. Make a new link for your person."
 msgstr "许多人通过此链接到来，说明它已被公开。请为您要找的人创建新链接。"
@@ -13096,7 +12946,7 @@ msgid "Or paste the link they sent you"
 msgstr "或粘贴对方发来的链接"
 
 msgid "Find new people on the board"
-msgstr "在公告板上找新朋友"
+msgstr "在公告板上找新联系人"
 
 #. runtime
 msgid "This is a wallet address, not a person. To pay it, press Send on the main screen."
@@ -13117,7 +12967,7 @@ msgid "wants to write to you"
 msgstr "想给您发消息"
 
 msgid "Choose a person on the left to write or pay."
-msgstr "在左侧选择联系人即可写信或付款。"
+msgstr "在列表中选择联系人即可写信或付款。"
 
 msgid "Save a copy of the wallet"
 msgstr "保存钱包副本"
@@ -13162,7 +13012,7 @@ msgid "Find a person"
 msgstr "查找联系人"
 
 msgid "“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later."
-msgstr "“添加”会把您的联系方式私下发给对方。没有人核实名字背后是谁：先交谈，再付款。"
+msgstr "“添加”会把您的联系方式私下发给对方。没有人核实名字背后是谁：先联系，再付款。"
 
 #. runtime
 msgid "found you by name and wants to add you"
