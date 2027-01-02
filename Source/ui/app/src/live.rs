@@ -559,6 +559,8 @@ struct Flow {
     levels: HashMap<String, i32>,
     /// The contacts whose payments are answered without the owner.
     automatic: HashSet<String>,
+    /// Contacts whose address only a link has named so far.
+    claimed: HashSet<String>,
     /// When the code on the screen ends.
     meet_until: Option<std::time::SystemTime>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.

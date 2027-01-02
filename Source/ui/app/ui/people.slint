@@ -517,6 +517,9 @@ export component PeoplePage inherits Rectangle {
                                     IconBtn { sign: Icons.copy; says: @tr("Copy address"); clicked => { address.select-all(); address.copy(); } }
                                 }
                             }
+                            if ContactRoutes.address(root.selected) != "" && ContactRoutes.rows[root.selected].claimed: Muted {
+                                text: @tr("The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."); wrap: word-wrap;
+                            }
                             address := TextInput {
                                 visible: root.full-address; height: root.full-address ? self.preferred-height : 0px;
                                 text: ContactRoutes.address(root.selected); read-only: true; wrap: char-wrap; color: Theme.text;

@@ -115,9 +115,9 @@ fn two_wallets_that_never_meet_online_add_each_other_by_a_one_time_link() -> Tes
     let (mut boris, _) = town.settle("Boris")?;
     let before = town.letters();
     add(&mut boris, &link, "Boris")?;
-    // until Anna answers, the address in the link is only her word
+    // the address is there at once; until Anna answers it is only the word of the link
     let waiting = person(&mut boris, "Anna")?.checked()?;
-    assert!(waiting["address"].is_null() && waiting.get("proof").is_none());
+    assert!(!waiting["address"].is_null() && waiting["address_claimed"] == true && waiting.get("proof").is_none());
     wait_for("the request at the relay", || Ok(town.letters() > before))?;
     assert_eq!(boris.end()?.0, 0);
 

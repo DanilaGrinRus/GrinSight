@@ -13453,3 +13453,6 @@ msgstr "Tor üzerinden sorulur ve IP adresinizi görmezler. Cüzdan her noktayı
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "Her Grin düğümü gibi IP adresinizi görürler. Cüzdan her noktayı kendisi denetler."
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "Adres bağlantıyla geldi ve henüz bir yanıtla doğrulanmadı. Bu adrese ödemeden önce kişiye sorun."

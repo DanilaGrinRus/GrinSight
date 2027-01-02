@@ -13453,3 +13453,6 @@ msgstr "Ils sont interrogés par Tor et ne voient pas votre adresse IP. Le porte
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "Ils voient votre adresse IP, comme tout nœud Grin. Le portefeuille vérifie lui-même chaque point."
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "L’adresse est arrivée avec le lien et aucune réponse ne la confirme encore. Demandez à la personne avant d’y payer."

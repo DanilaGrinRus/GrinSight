@@ -189,6 +189,15 @@ fn accept_with(
         .flatten()
         .find(|contact| contact.get("key").and_then(Value::as_str) == Some(key.as_str()))
     {
+        let is = |name: &str| existing.get(name).and_then(Value::as_bool) == Some(true);
+        if existing.get("address").is_none_or(Value::is_null) && is("chat_only") && !is("checked")
+            && existing.get("proof").is_none_or(Value::is_null)
+        {
+            // added without one, and nobody is proven yet: the card fills it in
+            let name = existing.get("name").cloned().unwrap_or_else(|| name.clone().into());
+            wallet("paycore.contacts.set", json!({"key":key,"name":name,"address":address}))?;
+            return Ok(json!({"accepted":true,"key":key,"added":false}));
+        }
         if existing.get("address").and_then(Value::as_str) != Some(address.as_str()) {
             return Err(bad_params(
                 "edit the existing contact to change its address",

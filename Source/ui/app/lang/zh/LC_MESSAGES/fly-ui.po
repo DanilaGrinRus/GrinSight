@@ -13453,3 +13453,6 @@ msgstr "通过 Tor 询问，它们看不到您的 IP 地址。每个点都由钱
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "与任何 Grin 节点一样，它们能看到您的 IP 地址。每个点都由钱包自行验证。"
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "该地址随链接而来，尚未得到对方回复的确认。向它付款前，请先询问本人。"

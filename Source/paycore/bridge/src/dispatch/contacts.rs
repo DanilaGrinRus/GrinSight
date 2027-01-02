@@ -103,6 +103,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if self.core.contact_from_request(&c.key) {
                     if let Some(fields) = record.as_object_mut() {
                         fields.insert("chat_only".into(), Value::Bool(true));
+                        // ADR-071: only the link says that this address belongs to
+                        // this key. The wallet does not pay to it by itself.
+                        if c.address.is_some() && !checked && self.contact_proof(c).is_none() {
+                            fields.insert("address_claimed".into(), Value::Bool(true));
+                        }
                     }
                 }
                 Ok(record)

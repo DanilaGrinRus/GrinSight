@@ -7330,3 +7330,6 @@ msgstr "Запрос идёт через Tor, ваш IP-адрес они не �
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "Они видят ваш IP-адрес, как любой узел Grin. Каждую точку кошелёк проверяет сам."
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "Адрес пришёл со ссылкой, ответом он ещё не подтверждён. Спросите человека, прежде чем платить на него."

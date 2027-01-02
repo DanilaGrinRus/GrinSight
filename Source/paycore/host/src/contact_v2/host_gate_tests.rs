@@ -401,7 +401,13 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
     let row = rows.first().ok_or("row")?;
     assert_eq!(row.get("chat_only"), Some(&json!(true)), "nothing from it is accepted by itself");
     assert_eq!(row.get("checked"), Some(&json!(false)));
-    assert!(row.get("address").is_none_or(Value::is_null), "the address waits for the signed reply");
+    let signed = json!(hex::encode(card(7)?.channels().grin.ok_or("address")?));
+    assert_eq!(row.get("address"), Some(&signed), "the address is there at once");
+    assert_eq!(row.get("address_claimed"), Some(&json!(true)), "and is only the word of the link");
+    // as a forged link would leave it: the key of the person and the address of another
+    let wrong = hex::encode(ed25519_dalek::SigningKey::from_bytes(&[41; 32]).verifying_key().to_bytes());
+    call("paycore.contacts.set", json!({"key":row.get("key"),"name":row.get("name"),"address":wrong}))?;
+    assert_ne!(contacts()?.first().and_then(|row| row.get("address")), Some(&signed));
     // again: no second contact
     assert_eq!(add(json!({"link":link,"confirm_add":true}))?.get("new"), Some(&json!(false)));
     assert_eq!(contacts()?.len(), 1);
@@ -410,7 +416,7 @@ fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_
         .get("merge_token").and_then(Value::as_str).ok_or("token")?.to_owned();
     let done = call("host.contact_v2.accept_qr",
         json!({"link":link,"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}))?;
-    assert_eq!(done.get("connected"), Some(&json!(true)));
+    assert_eq!((done.get("connected"), done.get("address_behind")), (Some(&json!(true)), Some(&json!(false))), "the signed address took its place");
     let rows = contacts()?;
     assert_eq!(rows.len(), 1);
     let row = rows.first().ok_or("row")?;

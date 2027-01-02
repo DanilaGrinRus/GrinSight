@@ -8,6 +8,8 @@ export struct ContactEndpoint {
     pay-stats: string, tor-stats: string, chat-stats: string,
     pay-cooling: bool, tor-cooling: bool, chat-cooling: bool,
     mismatch: bool, mode: int, available: bool, i2p: bool, route: string, reason: string,
+    // the address is only the word of a link: nothing goes to it by itself
+    claimed: bool,
     key: string, glaux: bool, nostr: bool, chat-down: bool, peer: int, address: string, unread: int,
     // the key of another entry of the same person, which may be joined with this one
     joins: string,
@@ -73,7 +75,8 @@ export global ContactRoutes {
         let n = self.endpoint(i, false);
         let g = self.endpoint(i, true);
         let has-n = nostr && n >= 0;
-        let has-t = tor && self.address(i) != "";
+        // an address that only a link has named is the owner's own choice
+        let has-t = tor && self.address(i) != "" && !self.rows[i].claimed;
         let has-g = glaux && g >= 0;
         if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
         if has-n && !self.rows[n].pay-cooling { return "Nostr"; }

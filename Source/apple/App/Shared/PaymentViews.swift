@@ -203,6 +203,7 @@ struct SendView: View {
         Hint((overTor ? L("The recipient's wallet must be open now.")
             : contact.isGlaux ? L("The payment goes straight from wallet to wallet.")
             : L("The payment waits for the recipient for up to 7 days.")) + (seen.isEmpty ? "" : " " + seen))
+        if overTor, contact.addressClaimed { Hint(L("The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it.")) }
         if !seen.isEmpty, contact.address != nil, !withoutTor, session.receiving.address == .ready {
             Button(L("Send this one over Tor")) { overTor = true }.controlSize(.small).disabled(sending)
         }

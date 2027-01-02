@@ -70,9 +70,34 @@ fn create(bridge: &mut crate::session::HostBridge, card: &Card, address: Option<
     Ok(true)
 }
 
-/// Add the person of a link. A link does not prove that its Nostr key and its
-/// Grin address belong together, so the address waits for the signed reply:
-/// the chat could be with the real person and the money go to somebody else.
+/// The saved contact of this key that nobody has proven yet: added by a link, a
+/// card or a request, with no signed reply and no comparison since.
+fn unproven(bridge: &mut crate::session::HostBridge, key: &Key) -> Result<bool> {
+    let list = ask(bridge, "paycore.contacts.list")?;
+    let key = hex::encode(key);
+    Ok(list.get("contacts").and_then(Value::as_array).into_iter().flatten()
+        .find(|row| row.get("key").and_then(Value::as_str) == Some(key.as_str()))
+        .is_some_and(|row| {
+            let is = |name: &str| row.get(name).and_then(Value::as_bool) == Some(true);
+            is("chat_only") && !is("checked") && row.get("proof").is_none_or(Value::is_null)
+        }))
+}
+
+fn set_address(bridge: &mut crate::session::HostBridge, card: &Card, row: &fly_paycore_wallet::Contact, address: Key) -> Result<()> {
+    // from now on it can be paid by its name: no other contact may read the same
+    let name = name_for(bridge, card, &row.key, &row.name);
+    call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":name,"address":hex::encode(address)}))?;
+    Ok(())
+}
+
+fn saved(bridge: &crate::session::HostBridge, card: &Card) -> Option<fly_paycore_wallet::Contact> {
+    bridge.core().contacts().into_iter().find(|row| row.key == card.channels().nostr)
+}
+
+/// Add the person of a link with everything the link names. It does not prove
+/// that its Nostr key and its Grin address belong together: the chat could be
+/// with the real person and the money go to somebody else. So the address is
+/// told as claimed until the signed reply, and is not paid by itself.
 pub(super) fn add(host: &Host, wallet: &OpenWallet, line: &str) -> std::result::Result<Value, HostFail> {
     let p: Add = request(line).map_err(bad_params)?;
     if !p.confirm_add {
@@ -98,7 +123,17 @@ pub(super) fn add(host: &Host, wallet: &OpenWallet, line: &str) -> std::result::
             None => opened(wallet).map_err(bad_params)?,
         }
     }
-    let added = super::super::slot::Slot::execute(wallet, move |bridge| create(bridge, &card, None)).map_err(bad_params)?;
+    let added = super::super::slot::Slot::execute(wallet, move |bridge| {
+        let added = create(bridge, &card, card.channels().grin)?;
+        if !added {
+            // an earlier version left the address out; a contact that is proven, or that
+            // the owner typed in, takes nothing from a mere link
+            if let (Some(row), Some(address)) = (saved(bridge, &card), card.channels().grin) {
+                if row.address.is_none() && unproven(bridge, &row.key)? { set_address(bridge, &card, &row, address)?; }
+            }
+        }
+        Ok(added)
+    }).map_err(bad_params)?;
     let queued = introduce
         && mail::introduce(host, wallet, &p.link, &own_link, p.code, p.password.as_ref()).is_ok();
     Ok(json!({"added":true,"new":added,"queued":queued}))
@@ -117,30 +152,33 @@ pub(super) fn reserve(draft: &mut Draft, card: &Card, bridge: &crate::session::H
         && draft.book().reserve_nostr(card.id(), card.serial()).is_ok()
 }
 
-/// The working contact of an accepted card.
-pub(super) fn link(bridge: &mut crate::session::HostBridge, card: &Card) -> Result<()> {
+/// The working contact of an accepted card. `true` where an address that only a
+/// link had named gave way to the one the person has signed.
+pub(super) fn link(bridge: &mut crate::session::HostBridge, card: &Card) -> Result<bool> {
     let c = card.channels();
     if create(bridge, card, c.grin)? {
-        return Ok(());
+        return Ok(false);
     }
-    let known = bridge.core().contacts().into_iter().find(|row| row.key == c.nostr);
-    // The address of a saved contact is changed by its owner alone.
-    if let (Some(row), Some(address)) = (known, c.grin) {
-        if row.address.is_none() {
-            // from now on it can be paid by its name: no other contact may read the same
-            let name = name_for(bridge, card, &row.key, &row.name);
-            call(bridge, "paycore.contacts.set", json!({"key":hex::encode(row.key),"name":name,"address":hex::encode(address)}))?;
+    // The address of a proven contact is changed by its owner alone.
+    if let (Some(row), Some(address)) = (saved(bridge, card), c.grin) {
+        let other = row.address.is_some_and(|had| had != address);
+        if row.address.is_none() || other && unproven(bridge, &row.key)? {
+            set_address(bridge, card, &row, address)?;
+            return Ok(other);
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// After the transaction: the durable reference came first, so a failure here
 /// opens no channel and accepting the card again repeats this step.
 pub(super) fn finish(wallet: &OpenWallet, mut answer: Value, card: Option<Card>) -> Result<Value> {
-    let connected = card.is_some_and(|card| {
-        super::super::slot::Slot::execute(wallet, move |bridge| link(bridge, &card)).is_ok()
-    });
-    answer.as_object_mut().ok_or("contact answer")?.insert("connected".into(), json!(connected));
+    let linked = card.map(|card| super::super::slot::Slot::execute(wallet, move |bridge| link(bridge, &card)));
+    let fields = answer.as_object_mut().ok_or("contact answer")?;
+    fields.insert("connected".into(), json!(matches!(linked, Some(Ok(_)))));
+    if matches!(linked, Some(Ok(true))) {
+        // the saved address is the signed one now: nothing is left to warn about
+        fields.insert("address_behind".into(), json!(false));
+    }
     Ok(answer)
 }

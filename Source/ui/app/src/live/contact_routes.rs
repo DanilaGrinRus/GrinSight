@@ -172,6 +172,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
                 let of = |key: &str| f.levels.get(key).copied().unwrap_or(0);
                 peer.map_or(4, |p| of(&p.key)).min(of(&c.key))
             },
+            claimed: if c.address.is_some() { f.claimed.contains(&c.key) } else { peer.is_some_and(|p| f.claimed.contains(&p.key)) },
             automatic: f.automatic.contains(&c.key) && peer.is_none_or(|p| f.automatic.contains(&p.key)),
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
@@ -639,6 +640,11 @@ mod tests {
             assert_eq!(choose(false, true, false), "Tor");
             assert_eq!(routes.invoke_preferred(entry), 0);
         }
+        // nothing goes by itself to an address that only a link has named
+        routes.set_rows(crate::model(vec![ContactEndpoint { peer: -1, nostr: true, available: true, pay_cooling: true,
+            address: crate::SAMPLE_ADDRESS.into(), claimed: true, ..ContactEndpoint::default() }]));
+        assert_eq!(routes.invoke_payment_choice(0, true, true, false), "Nostr");
+        assert_eq!(routes.invoke_payment_choice(0, false, true, false), "");
         Ok(())
     }
 

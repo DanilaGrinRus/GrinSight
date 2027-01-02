@@ -490,7 +490,7 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
             "key": key, "name": shown(foreign_line(name, NAME_CHARS)), "raw_name": name,
             "npub": contact.get("npub").and_then(Value::as_str).map(|npub| foreign_line(npub, 80).text),
             "address": address.map(|key| address_view(&address_of_key(&key, testnet))), "address_key": address.map(|key| hex(&key)),
-            "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "automatic": flag(contact, "automatic"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"),
+            "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "automatic": flag(contact, "automatic"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"), "address_claimed": flag(contact, "address_claimed"),
             // Legacy records predate v2 permissions. A v2 endpoint needs an
             // explicit positive decision from the current profile.
             "active": match contact.get("channel_active") {

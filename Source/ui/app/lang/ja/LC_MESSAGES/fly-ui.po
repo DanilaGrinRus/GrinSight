@@ -13453,3 +13453,6 @@ msgstr "Tor 経由で問い合わせるため、IP アドレスは見えませ�
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "Grin のどのノードとも同じく、IP アドレスが見えます。すべてのポイントをウォレット自身が検証します。"
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "このアドレスはリンクに書かれていたもので、まだ返事で確認されていません。支払う前に本人に確認してください。"

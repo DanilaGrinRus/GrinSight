@@ -13453,3 +13453,6 @@ msgstr "Tor를 통해 요청하므로 IP 주소가 보이지 않습니다. 모�
 
 msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
 msgstr "모든 Grin 노드와 마찬가지로 IP 주소가 보입니다. 모든 포인트는 지갑이 직접 검증합니다."
+
+msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
+msgstr "이 주소는 링크에 들어 있던 것으로 아직 답장으로 확인되지 않았습니다. 결제하기 전에 본인에게 확인하세요."

@@ -273,6 +273,8 @@ public struct Contact: Sendable, Equatable, Identifiable {
     public let automatic: Bool
     /// The person moved and left this address: it is not paid.
     public let leftAddress: Bool
+    /// Only a link has named the address so far.
+    public let addressClaimed: Bool
     /// This channel may be used.
     public let active: Bool
     public var id: String { key }
@@ -291,6 +293,7 @@ public struct Contact: Sendable, Equatable, Identifiable {
         level = value["level"].uint ?? 0
         automatic = value["automatic"].isTrue
         leftAddress = value["left_address"].isTrue
+        addressClaimed = value["address_claimed"].isTrue
         active = value["active"].isTrue
     }
 

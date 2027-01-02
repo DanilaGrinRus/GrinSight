@@ -537,6 +537,9 @@ export component SendSheet inherits Sheet {
             text: root.way-line + (root.ip-line != "" ? " " + root.ip-line : "");
             wrap: word-wrap;
         }
+        if root.over-tor && root.contact-chosen && root.to < ContactRoutes.rows.length && ContactRoutes.rows[root.to].claimed: Muted {
+            text: Theme.caution + @tr("The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."); color: Theme.warn; wrap: word-wrap;
+        }
         if root.tor-once: HorizontalLayout {
             alignment: start;
             tor-this-time := Btn {

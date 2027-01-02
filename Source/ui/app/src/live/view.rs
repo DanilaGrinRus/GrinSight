@@ -58,6 +58,8 @@ pub(super) struct View {
     pub(super) reach: HashMap<String, channel_health::Reach>,
     pub(super) levels: HashMap<String, i32>,
     pub(super) automatic: HashSet<String>,
+    /// Contacts whose address only a link has named so far.
+    pub(super) claimed: HashSet<String>,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
@@ -540,6 +542,7 @@ pub(super) fn gather_from(
             let level = trust(contact);
             if level != 0 && !key.is_empty() { view.levels.insert(key.clone(), level); }
             if contact.get("automatic").and_then(Value::as_bool) == Some(true) && !key.is_empty() { view.automatic.insert(key.clone()); }
+            if contact.get("address_claimed").and_then(Value::as_bool) == Some(true) { view.claimed.insert(key.clone()); }
             if contact.get("left_address").and_then(Value::as_bool) == Some(true) {
                 view.moved.insert(key.clone());
             }
