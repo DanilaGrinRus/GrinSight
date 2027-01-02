@@ -25,7 +25,14 @@ use std::time::Instant;
 
 /// At this distance, keep looking for additional bulk peers.
 pub const WINDOW: u64 = 16;
+/// Most requests for blocks at one time.
 const MAX_WINDOW: u64 = 128;
+/// How far ahead of the state checked blocks may wait for their turn. While the
+/// state itself still comes, all of the blocks after it can be fetched and checked:
+/// there are up to some 3600 of them. The memory they take has a limit of its own.
+const AHEAD: u64 = 4096;
+/// Ready blocks are applied for this long before the program looks at its nodes again.
+const APPLY_FOR: std::time::Duration = std::time::Duration::from_millis(150);
 
 pub(crate) fn window(peers: usize) -> u64 {
     u64::try_from(peers.saturating_mul(PER_PEER)).unwrap_or(MAX_WINDOW).min(MAX_WINDOW)
@@ -67,11 +74,11 @@ pub struct Follow {
 }
 
 /// The heights to have asked for when the state is at `at` and the header
-/// chain at `tip`: the peer-sized window, less those that wait for their turn.
+/// chain at `tip`: the first that are still missing, as many as the peers may be asked for.
 fn ask_ahead(at: u64, tip: u64, capacity: u64, waiting: impl Fn(u64) -> bool) -> Vec<u64> {
     let first = at.saturating_add(1);
-    let end = first.saturating_add(capacity).min(tip.saturating_add(1));
-    (first..end).filter(|height| !waiting(*height)).collect()
+    let end = first.saturating_add(AHEAD).min(tip.saturating_add(1));
+    (first..end).filter(|height| !waiting(*height)).take(usize::try_from(capacity).unwrap_or(usize::MAX)).collect()
 }
 
 /// Keep the window bounded even when a slow peer is being probed.
@@ -365,7 +372,13 @@ impl Follow {
             return Got::Taken;
         }
         self.read_retry_at = None;
+        let began = Instant::now();
         loop {
+            // thousands may be ready at once: the nodes are not left unheard for so long
+            if began.elapsed() >= APPLY_FOR {
+                self.queue.again();
+                break;
+            }
             let at = self.blocks.live().header().height;
             let body = match self.queue.next(at, |height| chain.header_at(height)) {
                 Ok(Some(body)) => body,
@@ -719,7 +732,11 @@ mod tests {
         assert_eq!(ask_ahead(1000, 1000, WINDOW, none), Vec::<u64>::new());
         assert_eq!(ask_ahead(1005, 1000, WINDOW, none), Vec::<u64>::new(), "the header chain is shorter for a moment");
         let waiting = |height: u64| height == 102 || height == 103;
-        assert_eq!(ask_ahead(100, 1000, WINDOW, waiting), (101..101 + WINDOW).filter(|h| *h != 102 && *h != 103).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(100, 1000, WINDOW, waiting), (101..103 + WINDOW).filter(|h| *h != 102 && *h != 103).collect::<Vec<u64>>());
+        // what waits takes no place from what is asked for, as far as the limit
+        assert_eq!(ask_ahead(100, 9000, 4, |height| height <= 3000), vec![3001, 3002, 3003, 3004]);
+        assert_eq!(ask_ahead(100, 9000, 4, |height| height < 100 + AHEAD), vec![100 + AHEAD]);
+        assert!(ask_ahead(100, 9000, 4, |height| height <= 100 + AHEAD).is_empty());
     }
 
     /// The block whose turn it is goes to a second peer when the first has

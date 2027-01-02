@@ -21,7 +21,7 @@ use std::time::Instant;
 /// against this limit. Leave room for the missing head of a full window.
 const BUDGET: usize = 64 << 20;
 const MAX_BODY: usize = 8 << 20;
-// At MAX_WINDOW this retains at most 1 MiB, already charged to BUDGET.
+// All of them together are charged to BUDGET.
 const INLINE_LIMIT: usize = 8 * 1024;
 
 fn fits(used: usize, added: usize, next: bool) -> bool {
@@ -201,6 +201,8 @@ pub(crate) struct BodyQueue {
     workers: Option<Workers>,
     wake: Option<Wake>,
     slots: BTreeMap<u64, Slot>,
+    /// The tip for which everything that waits was last found on the chain.
+    settled_on: Option<[u8; 32]>,
     bytes: usize,
     pub(crate) storage_trouble: bool,
     write_stalled: bool,
@@ -218,6 +220,7 @@ impl BodyQueue {
             workers: None,
             wake: None,
             slots: BTreeMap::new(),
+            settled_on: None,
             bytes: 0,
             storage_trouble: false,
             write_stalled: false,
@@ -322,12 +325,17 @@ impl BodyQueue {
     pub(crate) fn discard_except(&mut self, chain: &HeaderChain, at: u64) {
         // Outstanding jobs retain their reservation until their worker finishes.
         // Compare the entire header again before a body is ever applied.
-        let stale: Vec<_> = self
-            .slots
-            .iter()
-            .filter(|(h, s)| s.staged.is_some() && (**h <= at || chain.hash_at(**h) != Some(fly_chain_headers::hash_bytes(&s.header))))
-            .map(|(h, _)| *h)
-            .collect();
+        // Thousands may wait: they are compared once for a tip, not at every look.
+        let tip = chain.hash_at(chain.tip().height);
+        let moved = tip.is_none() || self.settled_on != tip;
+        let stale: Vec<_> = if moved {
+            self.slots.iter()
+                .filter(|(h, s)| s.staged.is_some() && (**h <= at || chain.hash_at(**h) != Some(fly_chain_headers::hash_bytes(&s.header))))
+                .map(|(h, _)| *h).collect()
+        } else {
+            self.slots.range(..=at).filter(|(_, s)| s.staged.is_some()).map(|(h, _)| *h).collect()
+        };
+        self.settled_on = tip;
         for height in stale {
             self.remove(height);
         }
@@ -430,7 +438,7 @@ impl BodyQueue {
             return Got::Invalid(from);
         };
         let size = bytes.len();
-        if (!self.slots.contains_key(&height) && u64::try_from(self.slots.len()).unwrap_or(u64::MAX) >= super::MAX_WINDOW)
+        if (!self.slots.contains_key(&height) && u64::try_from(self.slots.len()).unwrap_or(u64::MAX) >= super::AHEAD)
             || !fits(self.bytes, size, height == at.saturating_add(1))
         {
             return Got::Unasked;
@@ -499,6 +507,11 @@ impl BodyQueue {
                 Some((from, height, why))
             }
         }
+    }
+
+    /// More is ready than was taken: the owner is woken at once.
+    pub(super) fn again(&self) {
+        if let Some(wake) = &self.wake { wake.notify(); }
     }
 
     pub(crate) fn poll(&mut self, chain: &HeaderChain) -> Vec<(SocketAddr, u64, Rejected)> {
@@ -741,7 +754,8 @@ mod tests {
         assert_eq!(queue.bytes, 0);
         let deadline = recovered + SEGMENT_TIMEOUT;
         assert!(queue.expire_on(deadline, &chain).is_empty());
-        assert_eq!(queue.outstanding(peer), 3);
+        // the three from before, and the next one: the block that waits took no place from it
+        assert_eq!(queue.outstanding(peer), 4);
         assert_eq!(queue.expire_on(deadline + Duration::from_millis(1), &chain), vec![peer]);
         Ok(())
     }
