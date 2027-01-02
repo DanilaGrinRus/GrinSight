@@ -14,7 +14,8 @@ import { DecisionList } from "decisions.slint";
 // want to be found.
 
 // somebody on the board who wants to be found; state: "" not asked, "waiting", "asked", "unsent", "added"
-export struct PersonFound { id: string, name: string, words: string, state: string }
+// note: said before "Add" when the name is known or several people have it
+export struct PersonFound { id: string, name: string, words: string, state: string, note: string }
 export struct PeopleFilter { any: bool, contacts: [bool], groups: [bool] }
 export global People {
     pure callback filter-list([Contact], [ContactEndpoint], [GroupRow], int, string) -> PeopleFilter;
@@ -101,13 +102,15 @@ component FoundRow inherits Rectangle {
     in property <PersonFound> who;
     in property <bool> show: true;
     visible: root.show;
-    height: root.show ? 62px : 0px;
+    private property <length> said: root.who.note != "" ? found-note.height : 0px;
+    height: root.show ? 62px + root.said : 0px;
     if root.show: Rectangle {
-        height: 56px; y: 0px;
+        height: 56px + root.said; y: 0px;
         border-radius: Theme.corner(12px);
         background: Theme.card;
         over := TouchArea { }
         HorizontalLayout {
+            y: 0px; height: 56px;
             padding-left: 9px; padding-right: 9px; spacing: 12px;
             VerticalLayout { alignment: center; Face { sign: Icons.person; } }
             VerticalLayout {
@@ -116,7 +119,7 @@ component FoundRow inherits Rectangle {
                 if root.who.words != "" || root.who.state != "": Muted {
                     text: root.who.state == "asked" ? @tr("Asked: waiting for their answer") : root.who.state == "waiting" ? @tr("Will be asked as soon as the board connects")
                         : root.who.state == "unsent" ? @tr("Your question may not have gone") : root.who.words;
-                    font-size: 13px; overflow: elide;
+                    font-size: 13px; wrap: no-wrap; overflow: elide;
                 }
             }
             // seldom needed, so it is pale; it is always seen, as a finger has no pointer
@@ -139,6 +142,11 @@ component FoundRow inherits Rectangle {
                 if root.who.state == "added": Muted { text: @tr("In your list"); font-size: 13px; }
             }
         }
+    }
+    found-note := Text {
+        visible: root.show && root.who.note != "";
+        x: 12px; y: 54px; width: root.width - 24px; height: self.preferred-height + 8px;
+        text: root.who.note; color: Theme.warn; font-size: 13px; wrap: word-wrap;
     }
 }
 

@@ -7306,3 +7306,18 @@ msgstr "Когда вы выходите из кошелька, ключ от в
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "Если окном не пользоваться, оно снова спросит пароль."
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "«{}» уже есть в ваших контактах. Это может быть другой человек: спросите своего, прежде чем платить."
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "Под этим именем несколько человек. Попросите у своего ссылку: она ведёт только к нему."
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "хочет добавить вас. Контакт с таким именем у вас уже есть, и это может быть другой человек: сначала спросите своего"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "Имя «{}» есть ещё у кого-то. Ваше с пометкой {}: назовите её своему человеку или пришлите ссылку."

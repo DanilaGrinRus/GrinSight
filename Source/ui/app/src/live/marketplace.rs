@@ -1696,7 +1696,7 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
 
 /// Whoever publishes a contact under a name goes by it: the made-up number the
 /// wallet gave the card at first gives way to it. A name chosen earlier stays.
-fn take_the_name(app: &App, title: &str) {
+pub(super) fn take_the_name(app: &App, title: &str) {
     let settings = app.global::<crate::ui::Settings>();
     let Some(name) = crate::card_name_kept(title) else { return };
     if crate::is_random_card_name(settings.get_card_name().as_str()) {

@@ -13429,3 +13429,18 @@ msgstr "Wenn Sie die Wallet verlassen, wird der Schlüssel zu Ihren GRIN aus dem
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "Wird das Fenster nicht benutzt, fragt es erneut nach dem Passwort."
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "„{}“ ist schon in Ihren Kontakten. Das kann jemand anders sein: Fragen Sie Ihre Person, bevor Sie zahlen."
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "Diesen Namen tragen mehrere Personen. Bitten Sie Ihre um einen Link: Er führt nur zu ihr."
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "möchte Sie hinzufügen. Sie haben schon einen Kontakt mit diesem Namen, und das kann jemand anders sein: Fragen Sie zuerst Ihre Person"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "Den Namen „{}“ trägt noch jemand. Ihrer ist {}: Nennen Sie das Ihrer Person oder schicken Sie einen Link."

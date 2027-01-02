@@ -13429,3 +13429,18 @@ msgstr "Al salir de la cartera, la clave de sus GRIN se borra de la memoria. Los
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "Si la ventana no se usa, vuelve a pedir la contraseña."
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "«{}» ya está en sus contactos. Puede ser otra persona: pregunte a la suya antes de pagar."
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "Varias personas usan este nombre. Pida un enlace a la suya: solo lleva a ella."
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "quiere añadirle. Ya tiene un contacto con ese nombre y puede ser otra persona: pregunte primero a la suya"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "Alguien más usa el nombre «{}». El suyo es {}: dígaselo a su persona o envíele un enlace."

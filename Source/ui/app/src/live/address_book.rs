@@ -48,7 +48,9 @@ pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
 }
 
 fn tell(app: &App) {
-    super::find_people::set_people(app, found_people(app).into_iter().filter(|row| !row.own).collect());
+    let people = found_people(app);
+    app.global::<crate::ui::Meet>().set_own_mark(own_mark(&people).into());
+    super::find_people::set_people(app, people.into_iter().filter(|row| !row.own).collect());
     refresh(app);
 }
 
@@ -59,18 +61,31 @@ pub(super) fn hide_author(app: &App, author: &str) {
 
 pub(super) fn is_open() -> bool { visible_book().is_some() }
 
-/// Anybody may take any name. Where two people have the same one, the
-/// beginning of each one's key stands before the words.
+/// The beginning of a key, as it stands at a name that two people have.
+fn mark(author: &str) -> String { format!("#{}", author.chars().take(8).collect::<String>()) }
+
+/// The owner's own mark, when somebody else on the board goes by a name that
+/// reads the same: without it the owner could not say which of them is right.
+fn own_mark(people: &[crate::ui::Listing]) -> String {
+    let read = |row: &crate::ui::Listing| fly_paycore_board_pipe::name_as_read(&row.title);
+    people.iter().find(|row| row.own).filter(|own| {
+        let name = read(own);
+        people.iter().any(|row| !row.own && row.author != own.author && read(row) == name)
+    }).map(|own| mark(&own.author)).unwrap_or_default()
+}
+
+/// Anybody may take any name. Where two people have one that reads the same,
+/// the beginning of each one's key stands before the words.
 fn tell_namesakes_apart(people: &mut [crate::ui::Listing]) {
-    let name = |row: &crate::ui::Listing| row.title.trim().to_lowercase();
+    let name = |row: &crate::ui::Listing| fly_paycore_board_pipe::name_as_read(&row.title);
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
     for row in people.iter() {
         let count = seen.entry(name(row)).or_default();
         *count = count.saturating_add(1);
     }
     for row in people.iter_mut().filter(|row| seen.get(&name(row)).is_some_and(|count| *count > 1)) {
-        let mark: String = row.author.chars().take(8).collect();
-        row.description = if row.description.is_empty() { format!("#{mark}") } else { format!("#{mark} · {}", row.description) }.into();
+        let mark = mark(&row.author);
+        row.description = if row.description.is_empty() { mark } else { format!("{mark} · {}", row.description) }.into();
     }
 }
 
@@ -83,6 +98,12 @@ fn only_namesakes_show_the_beginning_of_the_key() {
     tell_namesakes_apart(&mut people);
     let words: Vec<_> = people.iter().map(|row| row.description.as_str()).collect();
     assert_eq!(words, ["#aaaaaaaa · hello", "#bbbbbbbb", "hi"]);
+
+    // the owner hears the own mark only while somebody else has the name, in whatever letters
+    let own = crate::ui::Listing { own: true, ..row("DanilaBear", "dddddddd44", "") };
+    assert_eq!(own_mark(&[own.clone(), row("Bob", "cccccccc33", "")]), "");
+    assert_eq!(own_mark(&[own.clone(), row("DanilaBear", "dddddddd44", "")]), "", "the same person is no namesake");
+    assert_eq!(own_mark(&[own, row("D\u{0430}nil\u{0430}Bear", "eeeeeeee55", "")]), "#dddddddd");
 }
 
 /// The people of the board: those read for the list, then those of the

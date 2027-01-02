@@ -13429,3 +13429,18 @@ msgstr "离开钱包时，您的 GRIN 密钥会从内存中清除。消息照常
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "窗口未使用时，会再次要求输入密码。"
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "“{}”已在您的联系人中。这可能是另一个人：付款前请先向本人确认。"
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "有多人使用这个名字。请让对方发来链接：链接只通向他本人。"
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "想添加您。您已有同名联系人，而这可能是另一个人：请先向本人确认"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "还有人使用“{}”这个名字。您的标记是 {}：请告诉对方，或发送链接。"

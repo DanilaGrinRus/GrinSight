@@ -33,7 +33,8 @@ struct Finding {
     /// The owner's word to be found, or not, that is not carried out yet.
     wish: Option<bool>,
     tried_at: u64,
-    contact: Option<(String, String)>,
+    /// The owner's own contact on the board: its listing, how far it is, and the name that stands there.
+    contact: Option<(String, String, String)>,
     /// Cards back that were taken, or could not be: not tried twice.
     taken: BTreeSet<String>,
     /// The links given to found people, by listing: which one, and whether it was used.
@@ -67,6 +68,31 @@ fn chosen_name(app: &App) -> Option<String> {
     crate::card_name_kept(name.as_str()).filter(|name| !crate::is_random_card_name(name)).map(str::to_owned)
 }
 
+/// The saved contact whose name reads like this one. It may be the same person
+/// or a stranger who took the name: the key on the board is not the one of letters.
+pub(super) fn contact_named_alike(contacts: &[ContactRec], name: &str) -> Option<String> {
+    let wanted = fly_paycore_board_pipe::name_as_read(name);
+    if wanted.is_empty() { return None; }
+    contacts.iter().find(|c| fly_paycore_board_pipe::name_as_read(&c.raw_name) == wanted).map(|c| c.shown.clone())
+}
+
+/// What is said under a found person before "Add": a name the owner knows, or
+/// one that several people have. The latter once, under the first of them.
+fn caution(people: &[Listing], at: usize, state: &str, contacts: &[ContactRec]) -> String {
+    let Some(row) = people.get(at).filter(|_| state != "added") else { return String::new() };
+    if let Some(known) = contact_named_alike(contacts, &row.title) {
+        return fill(tr("“{}” is in your contacts already. This may be another person: ask yours before you pay.",
+            "«{}» уже есть в ваших контактах. Это может быть другой человек: спросите своего, прежде чем платить."), &[&known]);
+    }
+    let read = |row: &Listing| fly_paycore_board_pipe::name_as_read(&row.title);
+    let name = read(row);
+    let mut same = people.iter().enumerate().filter(|(_, other)| read(other) == name).map(|(i, _)| i);
+    if same.next() == Some(at) && same.next().is_some() {
+        return tr("Several people go by this name. Ask yours for a link: it leads only to them.", "Под этим именем несколько человек. Попросите у своего ссылку: она ведёт только к нему.").into();
+    }
+    String::new()
+}
+
 /// What the host says of people, with every status of the board.
 pub(super) fn apply(app: &App, status: &Value) {
     let people = status.get("people").unwrap_or(&Value::Null);
@@ -77,7 +103,7 @@ pub(super) fn apply(app: &App, status: &Value) {
         if status.is_null() { f.people.clear(); f.wanted.clear(); }
         f.asked = people.get("asked").and_then(Value::as_array).into_iter().flatten().take(200)
             .filter_map(|row| Some((id(row, "id")?, text(row, "state").to_owned()))).collect();
-        f.contact = people.get("contact").and_then(|c| Some((id(c, "id")?, text(c, "state").to_owned())));
+        f.contact = people.get("contact").and_then(|c| Some((id(c, "id")?, text(c, "state").to_owned(), text(c, "name").to_owned())));
         people.get("answers").and_then(Value::as_array).into_iter().flatten().take(16)
             .filter_map(|row| Some((id(row, "id")?, id(row, "thread")?, id(row, "message")?)))
             .find(|(_, _, message)| f.taken.insert(message.clone()))
@@ -87,6 +113,10 @@ pub(super) fn apply(app: &App, status: &Value) {
         call(app, "host.board.accept_card", json!({"id":listing, "thread":thread, "message_id":message}), |app, reply| {
             if let Ok(reply) = reply { added(app, &reply); }
         });
+    }
+    // Wallet restored or moved: the window made up a number, but people know the owner by this name.
+    if let Some(name) = FINDING.with_borrow(|f| f.contact.as_ref().filter(|(_, state, _)| state != "leaving").map(|(_, _, name)| name.clone())) {
+        marketplace::take_the_name(app, &name);
     }
     carry_out(app);
     show(app);
@@ -122,7 +152,7 @@ fn carry_out(app: &App) {
     enum Next { Ask(String), Publish, Retry(String), Withdraw(String) }
     let next = FINDING.with_borrow_mut(|f| {
         if !f.wanted.is_empty() { return Some(Next::Ask(f.wanted.remove(0))); }
-        let state = f.contact.as_ref().map(|(id, state)| (id.clone(), state.clone()));
+        let state = f.contact.as_ref().map(|(id, state, _)| (id.clone(), state.clone()));
         if match (f.wish, &state) {
             (Some(true), Some((_, state))) => state == "on",
             (Some(false), None) => true,
@@ -210,25 +240,31 @@ pub(super) fn set_people(app: &App, people: Vec<Listing>) {
 }
 
 fn show(app: &App) {
-    let (rows, findable) = FINDING.with_borrow(|f| {
-        let rows: Vec<PersonFound> = f.people.iter().map(|row| PersonFound {
+    let contacts = with(|f| f.contacts.clone());
+    let (rows, findable, name) = FINDING.with_borrow(|f| {
+        let rows: Vec<PersonFound> = f.people.iter().enumerate().map(|(at, row)| {
+            let state: SharedString = if f.links.get(row.id.as_str()).is_some_and(|(_, used)| *used) { "added".into() } else if f.wanted.iter().any(|id| *id == row.id.as_str()) { "waiting".into() }
+                else { f.asked.get(row.id.as_str()).map_or_else(Default::default, |state| state.as_str().into()) };
+            PersonFound {
+            note: caution(&f.people, at, &state, &contacts).into(),
             id: row.id.clone(), name: row.title.clone(),
             words: Some(&row.description).filter(|words| **words != row.title && !words.is_empty()).unwrap_or(&row.place).clone(),
-            state: if f.links.get(row.id.as_str()).is_some_and(|(_, used)| *used) { "added".into() } else if f.wanted.iter().any(|id| *id == row.id.as_str()) { "waiting".into() }
-                else { f.asked.get(row.id.as_str()).map_or_else(Default::default, |state| state.as_str().into()) },
-        }).collect();
-        let state = f.contact.as_ref().map_or("", |(_, state)| state.as_str());
+            state,
+        } }).collect();
+        let state = f.contact.as_ref().map_or("", |(_, state, _)| state.as_str());
         let findable = match (f.wish, state) {
             (Some(true), _) => "working",
             (Some(false), _) | (None, "leaving") => "leaving",
             (None, "") => "",
             (None, _) => "on",
         };
-        (rows, findable)
+        (rows, findable, f.contact.as_ref().map(|(_, _, name)| foreign_line(name, 40).text).unwrap_or_default())
     });
     let people = app.global::<People>();
     if !people.get_found().iter().eq(rows.iter().cloned()) { people.set_found(crate::model(rows)); }
-    app.global::<Meet>().set_findable(findable.into());
+    let meet = app.global::<Meet>();
+    meet.set_findable(findable.into());
+    meet.set_found_as(name.into());
 }
 
 /// The name is needed once, before anybody sees it.
@@ -318,7 +354,7 @@ fn not_gone(app: &App, reply: Result<Value, CallError>) {
 pub(super) fn is_asked(event: &Value) -> bool {
     text(event, "kind") == "contact_card" && FINDING.with_borrow(|f| {
         let listing = text(event, "listing");
-        f.asked.contains_key(listing) || f.contact.as_ref().is_some_and(|(id, _)| id == listing)
+        f.asked.contains_key(listing) || f.contact.as_ref().is_some_and(|(id, _, _)| id == listing)
     })
 }
 
@@ -326,6 +362,8 @@ pub(super) fn wire(app: &App) {
     let people = app.global::<People>();
     let weak = app.as_weak();
     people.on_add(move |listing| { if let Some(app) = weak.upgrade() { add(&app, &listing); } });
+    let weak = app.as_weak();
+    app.global::<Meet>().on_look(move || { if let Some(app) = weak.upgrade() { marketplace::book_people(&app, false); } });
     let weak = app.as_weak();
     app.global::<Meet>().on_find_me(move |on| { if let Some(app) = weak.upgrade() { find_me(&app, on); } });
 }
@@ -345,6 +383,42 @@ mod tests {
         assert_eq!(read.len(), 1);
         assert_eq!(read.first().map(|ask| (ask.name.as_str(), ask.again, ask.link.is_none())), Some(("Boris", false, true)));
         assert!(asks(&Value::Null).is_empty(), "a host of an earlier version says nothing");
+    }
+
+    /// What is said of finding the owner is the name that stands on the board,
+    /// not the one of this window, and a made-up number gives way to it.
+    #[test]
+    fn the_owner_is_found_by_the_name_on_the_board() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::find_people::tests::the_owner_is_found_by_the_name_on_the_board");
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let (meet, settings) = (app.global::<Meet>(), app.global::<crate::ui::Settings>());
+        let status = |state: &str| json!({"people":{"contact":{"id":"a".repeat(64), "name":"DanilaBear", "state":state}}});
+        settings.set_card_name("#1276305".into());
+        apply(&app, &status("leaving"));
+        assert_eq!(settings.get_card_name(), "#1276305", "a name that is being taken off is not taken up");
+        apply(&app, &status("on"));
+        assert_eq!((meet.get_findable().as_str(), meet.get_found_as().as_str(), settings.get_card_name().as_str()), ("on", "DanilaBear", "DanilaBear"));
+        settings.set_card_name("Danila".into());
+        apply(&app, &status("on"));
+        assert_eq!((meet.get_found_as().as_str(), settings.get_card_name().as_str()), ("DanilaBear", "Danila"), "a chosen name stays");
+        apply(&app, &json!({"people":{"contact":null}}));
+        assert_eq!((meet.get_findable().as_str(), meet.get_found_as().as_str()), ("", ""));
+        Ok(())
+    }
+
+    #[test]
+    fn a_name_that_is_known_or_shared_is_said_before_adding() {
+        let row = |title: &str| Listing { title: title.into(), ..Default::default() };
+        let people = [row("Vera"), row("Boris"), row("V\u{0435}ra"), row("Anna")];
+        let contacts = [ContactRec { key: "a".repeat(64), npub: String::new(), shown: "ANNA".into(), raw_name: "ANNA".into(), glaux: false, channel_active: true,
+            needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false, phrase: contact_phrase::Phrase::Idle }];
+        let said = |at, state| caution(&people, at, state, &contacts);
+        assert!(!said(0, "").is_empty() && said(2, "").is_empty(), "two of one name: once");
+        assert!(said(1, "").is_empty());
+        assert!(said(3, "").contains("ANNA"));
+        assert!(said(3, "added").is_empty());
+        assert!(contact_named_alike(&contacts, "").is_none());
     }
 
     /// The owner is asked for a name first, and the answer then goes on by itself.

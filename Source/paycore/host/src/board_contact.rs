@@ -1,73 +1,14 @@
 //! A board conversation may pass a contact card only as an explicit message.
-use crate::board::{contact_names, hash_bytes, never_drawn, module_error, tag_room, taken_by_another, through_bridge};
+use crate::board::{contact_names, hash_bytes, module_error, tag_room, taken_by_another, through_bridge};
 use crate::profile::Network;
 use crate::session::HostBridge;
 use crate::{bad_params, HostFail};
 use bech32::{FromBase32, ToBase32, Variant};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+use fly_paycore_board_pipe::{name_as_read, NAME_SHOWN};
 
 const PREFIX: &str = "grinsight:contact?";
-/// The window shows this much of any contact name; what follows can be cut off.
-const NAME_SHOWN: usize = 31;
-
-/// A letter or digit as the Latin one it is easily taken for. Both cases of a
-/// letter fold together, so the pairs follow whichever case looks alike.
-fn look_alike(c: char) -> char {
-    match c {
-        '\u{0430}' | '\u{03b1}' => 'a',
-        '\u{0432}' | '\u{03b2}' => 'b',
-        '\u{0441}' => 'c',
-        '\u{0501}' => 'd',
-        '\u{0435}' | '\u{0451}' | '\u{03b5}' => 'e',
-        '\u{043d}' | '\u{04bb}' | '\u{03b7}' => 'h',
-        '1' | 'l' | '\u{0456}' | '\u{04cf}' | '\u{03b9}' => 'i',
-        '\u{0458}' => 'j',
-        '\u{043a}' | '\u{03ba}' => 'k',
-        '\u{043c}' | '\u{03bc}' => 'm',
-        '\u{03bd}' => 'n',
-        '0' | '\u{043e}' | '\u{03bf}' => 'o',
-        '\u{0440}' | '\u{03c1}' => 'p',
-        '\u{0455}' => 's',
-        '\u{0442}' | '\u{03c4}' => 't',
-        '\u{0445}' | '\u{03c7}' => 'x',
-        '\u{0443}' | '\u{03c5}' => 'y',
-        '\u{03b6}' => 'z',
-        c => c,
-    }
-}
-
-/// What the window never draws, from its own list: a name that differs from
-/// another only by such a character is the same name on the screen.
-const UNDRAWN: &[(u32, u32)] = include!("../../../ui/safe-display/src/invisible_table.rs");
-
-fn drawn(c: char) -> bool {
-    let code = u32::from(c);
-    !never_drawn(c) && !UNDRAWN.iter().any(|&(first, last)| (first..=last).contains(&code))
-}
-
-/// A name as a person reads it in the list: only the part shown, without
-/// case, spaces, accents, simple punctuation and the difference of look-alike
-/// letters. For comparing only, never for display.
-pub(super) fn name_as_read(name: &str) -> String {
-    // the blank braille cell is drawn as a space; accents are no difference to rely on
-    let plain: String = name
-        .chars()
-        .filter(|&c| drawn(c) && !is_combining_mark(c))
-        .map(|c| if c == '\u{2800}' { ' ' } else { c })
-        .collect();
-    let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-    let shown: String = line.chars().take(NAME_SHOWN).collect();
-    let shown: String = shown.nfkd().filter(|&c| drawn(c) && !is_combining_mark(c)).collect::<String>().to_lowercase();
-    let read: String = shown
-        .chars()
-        .filter(|&c| !c.is_whitespace() && !c.is_ascii_punctuation() && c != '\u{b7}')
-        .map(look_alike)
-        .collect();
-    if read.is_empty() { shown } else { read }
-}
-
 /// The name to save for a contact that named itself, on every way in. `own`
 /// are the keys of the same person, whose name may repeat. A failure keeps the
 /// given name: the owner has approved the contact already.

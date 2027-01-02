@@ -1225,7 +1225,7 @@ fn a_person_is_found_by_name_and_added_with_one_press() -> Result<(), Box<dyn st
     market.set_board_available(true);
     market.set_board_enabled(true);
     let people = app.global::<crate::ui::People>();
-    let person = |id: &str, name: &str, state: &str| crate::ui::PersonFound { id: id.into(), name: name.into(), words: "hello".into(), state: state.into() };
+    let person = |id: &str, name: &str, state: &str| crate::ui::PersonFound { id: id.into(), name: name.into(), words: "hello".into(), note: "".into(), state: state.into() };
     people.set_found(crate::model(vec![person("1", "Boris", ""), person("2", "Vera", "asked")]));
     let pressed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = pressed.clone();

@@ -60,7 +60,10 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             Wait::Ask(ask) => Waiting {
                 who: ask.name.as_str().into(),
                 what: if ask.again { tr("is in your list, but your contact may not have reached them", "уже в вашем списке, но ваш контакт мог не дойти") }
-                    else { tr("found you by name and wants to add you", "хочет добавить вас в контакты") }.into(),
+                    else if find_people::contact_named_alike(&f.contacts, &ask.name).is_some() {
+                        tr("wants to add you. You already have a contact with such a name, and this may be another person: ask yours first",
+                            "хочет добавить вас. Контакт с таким именем у вас уже есть, и это может быть другой человек: сначала спросите своего")
+                    } else { tr("found you by name and wants to add you", "хочет добавить вас в контакты") }.into(),
                 action: if ask.again { tr("Send again", "Отправить ещё раз") } else { tr("Accept", "Принять") }.into(),
                 second: tr("Decline", "Отклонить").into(), ..Default::default() },
             Wait::Doubt { names, .. } => Waiting {

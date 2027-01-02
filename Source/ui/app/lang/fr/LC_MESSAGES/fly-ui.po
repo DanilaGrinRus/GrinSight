@@ -13429,3 +13429,18 @@ msgstr "Quand vous quittez le portefeuille, la clé de vos GRIN est effacée de 
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "Si la fenêtre n'est pas utilisée, elle redemande le mot de passe."
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "« {} » est déjà dans vos contacts. C’est peut-être quelqu’un d’autre : demandez à la personne que vous connaissez avant de payer."
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "Plusieurs personnes portent ce nom. Demandez un lien à la vôtre : il ne mène qu’à elle."
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "veut vous ajouter. Vous avez déjà un contact de ce nom, et c’est peut-être quelqu’un d’autre : demandez d’abord à la personne que vous connaissez"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "Quelqu’un d’autre porte aussi le nom « {} ». Le vôtre est {} : dites-le à votre contact ou envoyez-lui un lien."

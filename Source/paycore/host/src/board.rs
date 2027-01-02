@@ -523,8 +523,8 @@ pub(super) fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<St
 
 /// Whether another contact already goes by a name that reads the same.
 pub(super) fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
-    let wanted = crate::board_contact::name_as_read(name);
-    names.iter().any(|(other, (taken, _))| other != key && crate::board_contact::name_as_read(taken) == wanted)
+    let wanted = fly_paycore_board_pipe::name_as_read(name);
+    names.iter().any(|(other, (taken, _))| other != key && fly_paycore_board_pipe::name_as_read(taken) == wanted)
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -610,21 +610,7 @@ fn route_name(config: &Option<Config>) -> &'static str {
     }
 }
 
-/// Characters that are never drawn: they change direction, hide, join, tag
-/// or break text, so what is seen is not what is there. The one list for
-/// every text filter of the host; not weaker than `fly-safe-display`.
-pub(crate) fn never_drawn(c: char) -> bool {
-    matches!(c,
-        '\u{00ad}' | '\u{034f}' | '\u{061c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-        | '\u{180b}'..='\u{180f}'
-        | '\u{200b}'..='\u{200f}'
-        | '\u{2028}'..='\u{202e}'
-        | '\u{2060}'..='\u{206f}'
-        | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
-        | '\u{fff9}'..='\u{fffb}'
-        | '\u{1d173}'..='\u{1d17a}'
-        | '\u{e0000}'..='\u{e007f}')
-}
+pub(crate) use fly_paycore_board_pipe::never_drawn;
 
 pub(super) fn tag_room(text: &str) -> String {
     text.chars()

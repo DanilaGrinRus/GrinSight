@@ -13429,3 +13429,18 @@ msgstr "Cüzdandan çıktığınızda GRIN anahtarınız bellekten silinir. Mesa
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "Pencere kullanılmazsa parolayı yeniden sorar."
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "“{}” zaten kişilerinizde var. Bu başka biri olabilir: ödemeden önce tanıdığınız kişiye sorun."
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "Bu adı birkaç kişi kullanıyor. Tanıdığınız kişiden bağlantı isteyin: bağlantı yalnızca ona götürür."
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "sizi eklemek istiyor. Bu adla bir kişiniz zaten var ve bu başka biri olabilir: önce tanıdığınız kişiye sorun"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "“{}” adını başka biri de kullanıyor. Sizinki {}: bunu tanıdığınıza söyleyin veya ona bağlantı gönderin."

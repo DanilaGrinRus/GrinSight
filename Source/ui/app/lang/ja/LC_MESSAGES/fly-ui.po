@@ -13429,3 +13429,18 @@ msgstr "ウォレットを離れると、GRIN の鍵はメモリから消去さ�
 
 msgid "When the window is not used, it asks for the password again."
 msgstr "ウィンドウを使わないと、もう一度パスワードを求めます。"
+
+#. runtime
+msgid "“{}” is in your contacts already. This may be another person: ask yours before you pay."
+msgstr "「{}」はすでに連絡先にあります。別の人かもしれません。支払う前に本人に確認してください。"
+
+#. runtime
+msgid "Several people go by this name. Ask yours for a link: it leads only to them."
+msgstr "この名前の人が複数います。本人にリンクを送ってもらってください。リンクは本人にだけつながります。"
+
+#. runtime
+msgid "wants to add you. You already have a contact with such a name, and this may be another person: ask yours first"
+msgstr "があなたを追加しようとしています。同じ名前の連絡先がすでにあり、別の人かもしれません。先に本人に確認してください"
+
+msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
+msgstr "「{}」という名前の人がほかにもいます。あなたの目印は {} です。相手に伝えるか、リンクを送ってください。"

@@ -71,6 +71,11 @@ export global Meet {
     callback other();
     // being found by name on the board: "" no, "on", "working", "leaving"
     in-out property <string> findable;
+    // the name that stands on the board, which may not be the one of this window
+    in-out property <string> found-as;
+    // the beginning of the own key while somebody else goes by the same name
+    in-out property <string> own-mark;
+    callback look();
     callback find-me(bool);
     callback whose(string);
     callback seen(string);
@@ -83,6 +88,7 @@ export global Meet {
         if !root.open && !ChatRequests.open {
             root.error = ""; root.link = ""; root.copied = false; root.closed = false;
             root.view = 0; root.open = true;
+            root.look();
         }
     }
     public function dismiss() { if !root.busy { root.open = false; root.forget(); } }
@@ -182,7 +188,8 @@ export component MeetSheet inherits Sheet {
             background: Theme.veil(0.045); border-width: 1px; border-color: Theme.frame; border-radius: Theme.corner(12px); clip: true;
             way-findable := SwitchRow {
                 sign: Icons.find; title: @tr("People can find me by name");
-                detail: Meet.findable == "on" ? @tr("They type “{}”, press “Add”, and you accept. Everybody can see this name.", Settings.card-name)
+                detail: Meet.findable == "on" && Meet.own-mark != "" ? @tr("Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link.", Meet.found-as, Meet.own-mark)
+                    : Meet.findable == "on" ? @tr("They type “{}”, press “Add”, and you accept. Everybody can see this name.", Meet.found-as)
                     : Meet.findable == "working" ? @tr("Putting your name on the board…") : Meet.findable == "leaving" ? @tr("Taking your name off the board…")
                     : @tr("Then no link is needed: they type your name and press “Add”, and you accept.");
                 on: Meet.findable == "on" || Meet.findable == "working";

@@ -3314,8 +3314,8 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<ui::Settings>().set_side_open(false);
     app.set_identity_made(true);
     app.global::<ui::People>().set_found(model(vec![
-        ui::PersonFound { id: "1".into(), name: "Nevermind".into(), words: "grin grin".into(), state: "".into() },
-        ui::PersonFound { id: "2".into(), name: "Вера".into(), words: "Меняю книги на грины".into(), state: "asked".into() },
+        ui::PersonFound { id: "1".into(), name: "Nevermind".into(), words: "#1a2b3c4d · grin grin".into(), state: "".into(), note: tr("Several people go by this name. Ask yours for a link: it leads only to them.", "Под этим именем несколько человек. Попросите у своего ссылку: она ведёт только к нему.").into() },
+        ui::PersonFound { id: "2".into(), name: "Вера".into(), words: "Меняю книги на грины".into(), state: "asked".into(), note: "".into() },
     ]));
     crate::people_filter::wire(&app);
     app.global::<ui::Marketplace>().set_board_enabled(true);
@@ -3334,6 +3334,19 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::People>().set_open(side);
         for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
         draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    // somebody else took the owner's name
+    let meet = app.global::<ui::Meet>();
+    app.global::<ui::Marketplace>().set_board_enabled(true);
+    meet.set_findable("on".into());
+    meet.set_found_as("DanilaBear".into());
+    for (own, name) in [("", "meet-found"), ("#1a2b3c4d", "meet-namesake")] {
+        meet.set_own_mark(own.into());
+        meet.set_view(0);
+        meet.set_open(true);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+        meet.set_open(false);
     }
     app.global::<ui::Settings>().set_rail_open(false);
     app.global::<ui::People>().set_open(false);

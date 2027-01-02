@@ -16,8 +16,10 @@ use serde::{Deserialize, Serialize};
 use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
+mod names;
 mod places;
 mod photos;
+pub use names::{name_as_read, never_drawn, NAME_SHOWN};
 pub use photos::{valid_photo_host, valid_photos, Photo, MAX_PHOTOS};
 
 // The wire value is a name, never a URL or arbitrary image data.
