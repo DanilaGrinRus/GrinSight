@@ -274,7 +274,7 @@ struct CreateView: View {
     var body: some View {
         Front(title: L("Choose a password")) {
             Hint(L("It opens the wallet on this computer."))
-            NewPassword(first: $first, second: $second, allowShort: $allowShort)
+            Card { VStack(alignment: .leading, spacing: 14) { NewPassword(first: $first, second: $second, allowShort: $allowShort) } }
             DisclosureGroup(L("More")) {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker(L("Your recovery words"), selection: $count) {
@@ -287,10 +287,7 @@ struct CreateView: View {
                 .padding(.top, 8)
             }
             ErrorLine(text: error)
-            HStack {
-                WorkButton(L("Done")) { await create() }
-                Button(L("Back")) { model.back() }.disabled(model.busy)
-            }
+            FormCells(text: L("Done"), busyText: L("Creating…"), sign: .done, busy: model.busy) { await create() } back: { model.back() }
         }
     }
 
@@ -365,10 +362,7 @@ struct RestoreView: View {
                 }
             }
             ErrorLine(text: error)
-            HStack {
-                WorkButton(L("Restore a wallet from words")) { await restore() }
-                Button(L("Back")) { model.back() }.disabled(model.busy)
-            }
+            FormCells(text: L("Restore"), busyText: L("Restoring…"), sign: .words, busy: model.busy) { await restore() } back: { model.back() }
         }
     }
 

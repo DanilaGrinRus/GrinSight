@@ -217,6 +217,7 @@ struct SheetView: View {
         case .otherCoins: if session.wordsDue { WordsFirstView() } else { OtherCoinsView() }
         case .points: PointsView()
         case .notices: NoticesView()
+        case .coins: CoinsView()
         case .help: HelpView()
         case .commands: CommandView()
         case .ask(let contact, let amount): WithMoney { ReceiveOrWords(payer: contact, amount: amount) }
@@ -241,7 +242,7 @@ struct HomeView: View {
                 if !session.needsEmpty { waiting }
                 TroubleLine()
                 PointRows()
-                if session.showsFirstSteps, !undone.isEmpty { firstSteps }
+                if session.showsFirstSteps { firstSteps }
                 latest
             }
             .padding(24)
@@ -274,36 +275,56 @@ struct HomeView: View {
     }
 
     private struct Step: Identifiable {
-        let id: String
+        let id: Int
+        let label: String
         let button: String
+        let done: Bool
         let act: @MainActor () -> Void
     }
 
-    /// Only what is left to do: what is done takes no room.
-    private var undone: [Step] {
-        var steps: [Step] = []
-        if session.wordsDue { steps.append(Step(id: L("Write down the recovery words"), button: L("Write down")) { session.sheet = .receive }) }
-        if session.npub == nil { steps.append(Step(id: L("Create a message key"), button: L("Create")) { session.setting(.key) }) }
-        if session.contacts.isEmpty { steps.append(Step(id: L("Add a contact"), button: L("Add")) { session.show(.people) }) }
-        return steps
+    private var steps: [Step] {
+        [
+            Step(id: 1, label: L("Write down the recovery words"), button: L("Write down"), done: !session.wordsDue) { session.sheet = .receive },
+            Step(id: 2, label: L("Create a message key"), button: L("Create"), done: session.npub != nil) { session.setting(.key) },
+            Step(id: 3, label: L("Add a contact"), button: L("Add"), done: !session.contacts.isEmpty) { session.show(.people) },
+            Step(id: 4, label: L("Receive your first payment"), button: L("Receive"), done: !session.history.payments.isEmpty) { session.sheet = .receive },
+        ]
+    }
+
+    /// The whole line of a step is pressed; what is done is ticked and stays quiet.
+    @ViewBuilder private func line(_ step: Step, next: Bool) -> some View {
+        let row = HStack(spacing: 12) {
+            HiveStep(number: step.id, done: step.done, next: next)
+            Text(step.label).fontWeight(next ? .semibold : .regular).foregroundStyle(step.done ? Paint.muted : Paint.text)
+            Spacer()
+            if !step.done {
+                Text(step.button).font(.callout.weight(.semibold)).foregroundStyle(next ? Paint.accent : Paint.muted)
+                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(next ? Paint.accent : Paint.muted)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        if step.done { row } else {
+            Button(action: step.act) { row }.buttonStyle(.plain).accessibilityLabel(step.button + ": " + step.label)
+        }
     }
 
     private var firstSteps: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(L("First steps")).fontWeight(.semibold)
+                HStack(spacing: 12) {
+                    Text(L("First steps")).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 2) {
+                        ForEach(steps) { step in
+                            if step.done { HexShape().fill(Paint.ok).frame(width: 12, height: 14) } else { HexShape().stroke(Paint.line).frame(width: 12, height: 14) }
+                        }
+                    }
+                    .accessibilityHidden(true)
                     Spacer()
                     Button(L("Hide")) { session.save("first-steps", "hidden") }.buttonStyle(.borderless)
                 }
-                ForEach(undone) { step in
-                    HStack {
-                        Image(systemName: "circle").foregroundStyle(Paint.muted).accessibilityHidden(true)
-                        Text(step.id)
-                        Spacer()
-                        Button(step.button, action: step.act)
-                    }
-                }
+                let next = steps.first { !$0.done }?.id
+                ForEach(steps) { step in line(step, next: step.id == next) }
                 // Said once, here: nobody was asked about it when the wallet was made
                 if let connection = session.connection, !connection.isPending, !connection.isDirect, !connection.syncOverTor {
                     HStack {
@@ -396,7 +417,7 @@ struct HomeView: View {
             HStack(spacing: 16) {
                 TorMark()
                 // always here: the line of the check has nothing to open once it is done
-                Button { session.setting(.coins) } label: {
+                Button { session.sheet = .coins } label: {
                     HStack(spacing: 4) { Text(L("My coins")); Image(systemName: "chevron.right").imageScale(.small) }
                 }
                 .buttonStyle(.borderless)

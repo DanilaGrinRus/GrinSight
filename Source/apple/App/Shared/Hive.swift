@@ -15,6 +15,8 @@ enum HiveSign: String {
     case chain = "M 8.5 2.5 L 14 5.7 V 12 L 8.5 15.2 L 3 12 V 5.7 Z M 15.5 8.8 L 21 12 V 18.3 L 15.5 21.5 L 10 18.3 V 12 Z"
     case shield = "M 12 3 L 19 6 V 12 Q 19 18 12 21 Q 5 18 5 12 V 6 Z M 9 12 L 11 14 L 15 10"
     case create = "M 12 5 V 19 M 5 12 H 19"
+    case done = "M 4.5 12.5 L 9.8 17.8 L 19.5 7"
+    case back = "M 19.5 12 H 4.8 M 11 5.6 L 4.6 12 L 11 18.4"
     case words = "M 4 5 H 20 V 19 H 4 Z M 7.5 9 H 10.5 M 13.5 9 H 16.5 M 7.5 12 H 10.5 M 13.5 12 H 16.5 M 7.5 15 H 10.5 M 13.5 15 H 16.5"
     case paste = "M 8.5 4.2 H 6.1 Q 4.4 4.2 4.4 5.9 V 15.3 Q 4.4 17 5.87 17.85 L 10.53 20.55 Q 12 21.4 13.47 20.55 L 18.13 17.85 Q 19.6 17 19.6 15.3 V 5.9 Q 19.6 4.2 17.9 4.2 H 15.5 M 8.6 2.6 H 15.4 V 6 H 8.6 Z M 12 9 V 14.6 M 9.4 12.2 L 12 14.8 L 14.6 12.2"
 }
@@ -104,6 +106,58 @@ struct HiveCell: View {
             }
         }
         .accessibilityLabel(count > 0 ? text + " · " + String(count) : text)
+    }
+}
+
+/// What a whole page is for, as its main cell, and the way back beside it.
+struct FormCells: View {
+    let text: String
+    let busyText: String
+    let sign: HiveSign
+    let busy: Bool
+    let go: @MainActor () async -> Void
+    let back: @MainActor () -> Void
+    @State private var working = false
+
+    var body: some View {
+        HStack(spacing: HiveCell.gap) {
+            HiveCell(text: working || busy ? busyText : text, sign: sign, main: true) {
+                guard !working else { return }
+                working = true
+                Task {
+                    await go()
+                    working = false
+                }
+            }
+            .disabled(working || busy)
+            HiveCell(text: L("Back"), sign: .back) { back() }.disabled(busy)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// A step in a small cell: its number, or a tick when it is done.
+struct HiveStep: View {
+    let number: Int
+    let done: Bool
+    let next: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let edge = done ? palette.ok : next ? palette.fill : palette.hiveEdge
+        Group {
+            if done {
+                SignShape(sign: .done).stroke(palette.ok, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).frame(width: 15, height: 15)
+            } else {
+                Text(verbatim: String(number)).font(.callout.weight(.semibold)).foregroundStyle(palette.text)
+            }
+        }
+        .frame(width: 34, height: 34 * 1.1547)
+        .background {
+            HexShape().fill(palette.card.opacity(palette.isLight ? 1 : 0.72)).overlay(HexShape().stroke(edge, lineWidth: 1.25))
+                .shadow(color: edge.opacity(0.3), radius: 4)
+        }
+        .accessibilityHidden(true)
     }
 }
 

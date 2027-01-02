@@ -37,6 +37,8 @@ final class Session {
         case people
         case move
         case otherCoins
+        /// The wallet's own outputs, over the page they were opened from.
+        case coins
         case points
         case notices
         case help
@@ -74,6 +76,7 @@ final class Session {
             case .otherCoins: return "other-coins"
             case .points: return "points"
             case .notices: return "notices"
+            case .coins: return "own-coins"
             case .help: return "help"
             case .commands: return "commands"
             case .ask: return "ask"

@@ -125,6 +125,11 @@ final class Shots {
         await pause(8)
         session.page = .people
         await shot("people-key")
+        // a new wallet before anything was done in it
+        session.sheet = nil
+        session.page = .home
+        await pause(1)
+        await shot("05-first-steps")
         for (name, sheet) in [("requests", Session.Sheet.requests), ("groups", .groups), ("my-card", .myCard)] {
             session.sheet = sheet
             await pause(1)
