@@ -294,7 +294,7 @@ struct SendView: View {
         typedAddress = start.address
         contactKey = start.contact
         // kept away from GlauxMail, the payment goes to the other entry of the same person
-        if let contact = session.contact(contactKey), !session.pays(contact), let other = session.contact(contact.linkedKey), other.active { contactKey = other.key }
+        if let contact = session.contact(contactKey), let payee = contact.payee(in: session.contacts, mailPays: session.mailPays) { contactKey = payee.key }
         confirmsItself = session.confirmsItself
         replacing = start.replacing
         if handOnly {

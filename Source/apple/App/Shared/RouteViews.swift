@@ -451,7 +451,10 @@ struct RelaysView: View {
 extension Session {
     /// Whether a payment that starts here, or a request for one, may go to this
     /// contact. An answer to one that came does not ask.
-    func pays(_ contact: Contact) -> Bool { !contact.isGlaux || settings["mail-payments"] != "off" }
+    func pays(_ contact: Contact) -> Bool { !contact.isGlaux || mailPays }
+
+    /// The owner lets payments go through GlauxMail.
+    var mailPays: Bool { settings["mail-payments"] != "off" }
 
     /// The choice is on disk first: the wallet process follows it. Gives the
     /// words of a refusal.

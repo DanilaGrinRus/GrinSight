@@ -91,16 +91,17 @@ struct ReceiveView: View {
         error = ""
         do {
             let amount = try Rules.amount(typed: typedAmount)
-            if let contact = session.contact(payer), contact.active, !session.pays(contact), contact.address == nil { throw RuleError("mail_payments_off") }
-            if let contact = session.contact(payer), contact.active, session.pays(contact) {
+            switch session.contact(payer)?.asked(in: session.contacts, mailPays: session.mailPays) {
+            case .refused(let reason): throw RuleError(reason)
+            case .chat(let contact):
                 // the request is a card in the conversation; it is paid from there
                 try await session.wallet.ask(contact, for: amount)
                 session.turn(from: window, to: nil)
                 session.note = L("The request is sent. It is in the conversation with this contact.")
-            } else if let contact = session.contact(payer), let address = contact.address {
+            case .address(let address):
                 let request = try await session.wallet.issueRequest(amount, payer: address)
                 session.turn(from: window, to: .passOn(Session.PassOn(title: L("Payment request"), note: L("Send this request to the payer. Paste their payment text in Receive."), text: request, isKept: false)))
-            } else {
+            case nil:
                 let invoice = try await session.wallet.issueInvoice(amount)
                 session.turn(from: window, to: .passOn(Session.PassOn(title: L("Invoice for {} GRIN", amount.text),
                                                        note: L("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block."),

@@ -308,6 +308,48 @@ public struct Contact: Sendable, Equatable, Identifiable {
         let owners = contacts.filter { $0.address?.full == address.full }
         return !owners.isEmpty && owners.allSatisfy(\.leftAddress)
     }
+
+    /// The entry of this person a new payment, or a request for one, goes to.
+    /// Kept away from GlauxMail it is the linked one on Nostr; `nil`: there is
+    /// no channel for it. What answers a payment that came does not ask here.
+    public func payee(in contacts: [Contact], mailPays: Bool) -> Contact? {
+        if !isGlaux || mailPays { return active ? self : nil }
+        return linkedKey.flatMap { key in contacts.first { $0.key == key && !$0.isGlaux && $0.active } }
+    }
+
+    /// How a request for GRIN reaches this person.
+    public enum Asked: Sendable, Equatable {
+        /// A card in the conversation.
+        case chat(Contact)
+        /// A text for this address, which the owner passes on.
+        case address(Rules.Address)
+        /// `left_address`, `mail_payments_off`, `no_contact`.
+        case refused(String)
+    }
+
+    public func asked(in contacts: [Contact], mailPays: Bool) -> Asked {
+        if let payee = payee(in: contacts, mailPays: mailPays) { return .chat(payee) }
+        // the old words of somebody who moved may be in other hands
+        if leftAddress { return .refused("left_address") }
+        if let address { return .address(address) }
+        return .refused(isGlaux && !mailPays ? "mail_payments_off" : "no_contact")
+    }
+
+    /// An entry of the other kind that reads like the same person: the address or
+    /// the name is the same and nothing contradicts it. Neither is a proof: the
+    /// owner is asked, and more than one is no question for a single press.
+    public func alike(in contacts: [Contact]) -> Contact? {
+        func reads(_ contact: Contact) -> String {
+            contact.rawName.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        }
+        guard active, !leftAddress, linkedKey == nil else { return nil }
+        let others = contacts.filter { other in
+            guard other.isGlaux != isGlaux, other.active, !other.leftAddress, other.linkedKey == nil else { return false }
+            if let one = addressKey, let two = other.addressKey { return one == two }
+            return !reads(self).isEmpty && reads(self) == reads(other)
+        }
+        return others.count == 1 ? others[0] : nil
+    }
 }
 
 /// The connection the owner chose for this wallet, as the wallet says it.

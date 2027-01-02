@@ -132,6 +132,7 @@ struct ConversationView: View {
                 Button(L("Contact")) { editing = true }
             }
             .padding(12)
+            if let other = contact.alike(in: session.contacts) { join(other) }
             Divider()
             ScrollViewReader { reader in
                 ScrollView {
@@ -153,6 +154,22 @@ struct ConversationView: View {
         .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         .task { await follow() }
         .sheet(isPresented: $editing) { ContactView(contact: contact) }
+    }
+
+    /// Two entries that look like one person: only the owner can tell.
+    private func join(_ other: Contact) -> some View {
+        HStack {
+            Hint(L("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", other.name.text))
+            Spacer()
+            WorkButton(L("Join them"), prominent: false) {
+                do {
+                    try await session.wallet.link(contact.isGlaux ? other : contact, contact.isGlaux ? contact : other, true)
+                    error = ""
+                } catch { self.error = Say.error(error) }
+                session.refresh()
+            }
+        }
+        .padding(.horizontal, 12).padding(.bottom, 10)
     }
 
     private func bubble(_ message: Wallet.Message) -> some View {

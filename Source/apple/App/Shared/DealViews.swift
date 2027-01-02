@@ -158,8 +158,8 @@ struct DealPanel: View {
         guard let contact = session.contact(dialog.person), contact.active else {
             return error = L("To ask for the payment, exchange contact cards first: send yours and accept theirs.")
         }
-        guard session.pays(contact) else { return error = L("Payments are switched off in GlauxMail.") }
-        if await change({ try await session.wallet.ask(contact, for: deal.amount) }) { note = L("The request is sent. It is in the conversation with this contact.") }
+        guard let payer = contact.payee(in: session.contacts, mailPays: session.mailPays) else { return error = L("Payments are switched off in GlauxMail.") }
+        if await change({ try await session.wallet.ask(payer, for: deal.amount) }) { note = L("The request is sent. It is in the conversation with this contact.") }
     }
 
     private func proposal(_ deal: Deal) -> String {

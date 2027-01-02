@@ -62,6 +62,53 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(host.asked, [])
     }
 
+    private func person(_ key: String, _ more: [String: JSONValue] = [:]) throws -> Contact {
+        var fields: [String: JSONValue] = ["key": .string(key), "raw_name": "Ada", "name": ["text": "Ada"], "active": true]
+        fields.merge(more) { $1 }
+        return try XCTUnwrap(Contact(.object(fields)))
+    }
+
+    func testAPaymentKeptFromGlauxMailGoesToTheLinkedEntry() throws {
+        let mail = try person("g", ["glaux": true, "linked_key": "n"])
+        let nostr = try person("n", ["linked_key": "g"])
+        let both = [mail, nostr]
+        XCTAssertEqual(mail.payee(in: both, mailPays: true)?.key, "g")
+        XCTAssertEqual(mail.payee(in: both, mailPays: false)?.key, "n")
+        XCTAssertEqual(nostr.payee(in: both, mailPays: false)?.key, "n")
+        XCTAssertNil(mail.payee(in: [mail, try person("n", ["active": false])], mailPays: false))
+        XCTAssertNil(try person("g", ["glaux": true]).payee(in: both, mailPays: false))
+    }
+
+    func testARequestTakesTheSpareWayAndNeverALeftAddress() throws {
+        let address: JSONValue = ["full": "tgrin1example", "key": "1"]
+        let nostr = try person("n", ["linked_key": "g"])
+        let linked = try person("g", ["glaux": true, "linked_key": "n", "address": address])
+        // the linked channel comes before a text passed on by hand
+        XCTAssertEqual(linked.asked(in: [linked, nostr], mailPays: false), .chat(nostr))
+        XCTAssertEqual(linked.asked(in: [linked, nostr], mailPays: true), .chat(linked))
+        let alone = try person("g", ["glaux": true, "address": address])
+        XCTAssertEqual(alone.asked(in: [alone], mailPays: false), .address(try XCTUnwrap(alone.address)))
+        let moved = try person("g", ["glaux": true, "address": address, "left_address": true])
+        XCTAssertEqual(moved.asked(in: [moved], mailPays: false), .refused("left_address"))
+        let bare = try person("g", ["glaux": true])
+        XCTAssertEqual(bare.asked(in: [bare], mailPays: false), .refused("mail_payments_off"))
+        let silent = try person("n", ["active": false, "address": address, "left_address": true])
+        XCTAssertEqual(silent.asked(in: [silent], mailPays: true), .refused("left_address"))
+    }
+
+    func testTwoEntriesThatReadAlikeAreAskedAbout() throws {
+        let nostr = try person("n")
+        let mail = try person("g", ["glaux": true, "raw_name": "ADA "])
+        XCTAssertEqual(nostr.alike(in: [nostr, mail])?.key, "g")
+        XCTAssertEqual(mail.alike(in: [nostr, mail])?.key, "n")
+        // the same address is enough, and another one contradicts the name
+        XCTAssertNotNil(try person("n", ["address_key": "1"]).alike(in: [try person("g", ["glaux": true, "raw_name": "Eve", "address_key": "1"])]))
+        XCTAssertNil(try person("n", ["address_key": "1"]).alike(in: [try person("g", ["glaux": true, "address_key": "2"])]))
+        XCTAssertNil(nostr.alike(in: [mail, try person("h", ["glaux": true])]), "two of them are no question for one press")
+        XCTAssertNil(nostr.alike(in: [try person("g", ["glaux": true, "linked_key": "x"])]))
+        XCTAssertNil(nostr.alike(in: [try person("m")]), "the same kind")
+    }
+
     func testAMeasurementNamesNoSecret() {
         let line = "obfs4 192.0.2.7:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=secret iat-mode=0"
         XCTAssertEqual(Measure.bridges(TorCheck.Choice(way: .own, lines: line)).map(\.label), ["obfs4 · 192.0.2.7:443"])
