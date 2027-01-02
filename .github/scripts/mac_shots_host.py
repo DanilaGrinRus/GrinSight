@@ -51,6 +51,9 @@ def messages(key):
     return {"messages": [{"id": str(i), "dir": way, "at": now - ago, "text": text, "state": "received" if way == "in" else "relay_accepted"} for i, (way, ago, text) in enumerate(talk)]}
 
 
+money = {"locked": False}
+
+
 def answers():
     for line in child.stdout:
         try:
@@ -60,8 +63,12 @@ def answers():
             new = messages(params.get("key")) if method == "paycore.messages.list" else SAMPLE.get(method)
             if method == "paycore.chain.checkpoint_control" and ((params or {}).get("request") or {}).get("action") == "peers":
                 new = nodes()
+            # the released process under this one does not know these calls yet (ADR-098)
+            if method in ("host.money.lock", "host.money.unlock"):
+                money["locked"] = method.endswith(".lock")
+                new = dict(money)
             if method == "host.status" and isinstance(said.get("result"), dict):
-                new = {**said["result"], "words_due": False}
+                new = {**said["result"], "words_due": False, "money_locked": money["locked"]}
             if new is not None:
                 said.pop("error", None)
                 line = (json.dumps({**said, "result": new}) + "\n").encode()
