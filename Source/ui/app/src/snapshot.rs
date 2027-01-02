@@ -3327,6 +3327,25 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         ui::Waiting { who: "Борис".into(), what: tr("sent you {} GRIN", "переводит вам {} GRIN").replace("{}", "1 000").into(), action: tr("Accept", "Принять").into(), second: second.into(), ..Default::default() },
         ui::Waiting { who: "Аня".into(), what: tr("found you by name and wants to add you", "хочет добавить вас в контакты").into(), action: tr("Look", "Посмотреть").into(), second: "".into(), person: true, ..Default::default() },
     ]);
+    // the cells on the left and the part on the right, each by itself
+    app.global::<Device>().set_phone(false);
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
+    window.set_size(PhysicalSize::new(1920, 1290));
+    if i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "Dashboard::flow-requisites").next().is_some() { crate::package01_tests::turn_card(&app); }
+    for (rail, side, name) in [(false, false, "sides-folded"), (true, false, "sides-cells"), (false, true, "sides-people"), (true, true, "sides-both")] {
+        app.global::<ui::Settings>().set_rail_open(rail);
+        app.global::<ui::People>().set_open(side);
+        for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+        draw(&window, &dir.join(format!("{name}.bmp")))?;
+    }
+    app.global::<ui::Settings>().set_rail_open(false);
+    app.global::<ui::People>().set_open(false);
+    app.global::<Theme>().set_tint(ui::Tint::Day);
+    check.set_center_open(true);
+    for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
+    draw(&window, &dir.join("center-day.bmp"))?;
+    check.set_center_open(false);
+    app.global::<Theme>().set_tint(ui::Tint::Aurora);
     for (phone, look) in [(false, "simple"), (true, "phone-simple")] {
         app.global::<Device>().set_phone(phone);
         window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
