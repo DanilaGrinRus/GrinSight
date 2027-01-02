@@ -135,3 +135,69 @@ fn the_locked_process_holds_no_key() -> TestResult {
     }
     Ok(())
 }
+
+/// Two processes and a payment between them. The one who is paid has the money
+/// locked: a letter arrives, the payment waits, also through a restart of the
+/// process, and is answered once after the password. The one who pays locks as
+/// soon as it has signed: the payment goes out all the same.
+#[test]
+fn a_contact_payment_waits_for_the_password_and_is_taken_once() -> TestResult {
+    let t = Temp::new("locked-payment")?;
+    let relay = t.relay()?;
+    let mut chain = Chain::new(&t.0)?;
+    chain.old(0, 1, vec![])?;
+    let peer = chain.peer()?;
+    let host = |name: &str| Proc::with_chain(HOST_TEST, &t.0, name, Some(&relay), &peer);
+    let unlock = json!({"password":PASSWORD});
+    let (mut a, mut b) = (host("a")?, host("b")?);
+    let phrase = create(&mut a, PASSWORD, &[])?;
+    create(&mut b, PASSWORD, &[])?;
+    for h in [&mut a, &mut b] { h.ok("host.unlock", unlock.clone())?; }
+    wait_for("both chains", || Ok(a.tip()? == 100 && b.tip()? == 100))?;
+    chain.mine(11, BlockFacts { outputs: vec![coin(&phrase, 8 * GRIN, 0)?], ..BlockFacts::default() })?;
+    chain.empty(12)?;
+    wait_for("funds", || Ok(a.spendable()? == (8 * GRIN).to_string() && b.tip()? == 102))?;
+    let mut card = |h: &mut Proc| -> TestResult<(Value, Value)> {
+        Ok((h.ok("paycore.identity.create", json!({}))?["public"].clone(), h.ok("paycore.address", json!({}))?["address"].clone()))
+    };
+    let (of_a, of_b) = (card(&mut a)?, card(&mut b)?);
+    a.ok("paycore.contacts.set", json!({"key":of_b.0,"name":"b","address":of_b.1}))?;
+    b.ok("paycore.contacts.set", json!({"key":of_a.0,"name":"a","address":of_a.1}))?;
+    b.ok("paycore.receive.set_auto", json!({"on":true}))?;
+    wait_for("the mail", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
+
+    b.ok("host.money.lock", json!({}))?;
+    let sent = a.ok("paycore.send.prepare", json!({"amount":GRIN.to_string(),"deliver_to":of_b.0,"proof_to":of_b.1,"auto_finalize":true}))?;
+    let op = json!({"op":sent["op"]});
+    a.ok("paycore.messages.send", json!({"key":of_b.0,"text":"hello"}))?;
+    let heard = |h: &Proc, kind: &str| -> TestResult<usize> {
+        Ok(h.events.lock().checked()?.iter().filter(|e| e.pointer("/params/event/kind").and_then(Value::as_str) == Some(kind)).count())
+    };
+    wait_for("the letter and the waiting payment", || Ok(heard(&b, "message")? == 1 && heard(&b, "waits_for_password")? == 1))?;
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!((heard(&b, "waits_for_password")?, heard(&b, "payment_answered")?), (1, 0));
+    assert_eq!(a.ok("paycore.send.status", op.clone())?["state"], "prepared");
+
+    // the process ends with the payment waiting, and the money is locked again at once
+    assert_eq!(b.end()?.0, 0);
+    let mut b = host("b")?;
+    b.ok("host.unlock", unlock.clone())?;
+    wait_for("the payment is answered", || Ok(heard(&b, "payment_answered")? == 1))?;
+    b.ok("host.money.lock", json!({}))?;
+
+    wait_for("signed", || Ok(a.ok("paycore.send.status", op.clone())?["state"] == "finalized"))?;
+    a.ok("host.money.lock", json!({}))?;
+    wait_for("handed over", || Ok(!chain.posted()?.is_empty()))?;
+    let posted = chain.posted()?;
+    chain.mine(13, block_of(posted.first().checked()?)?)?;
+    chain.empty(14)?;
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(b.spendable()?, "0", "blocks are not read without the key");
+    for h in [&mut a, &mut b] { h.ok("host.money.unlock", unlock.clone())?; }
+    wait_for("the payment is there", || Ok(b.spendable()? == GRIN.to_string()))?;
+    wait_for("and confirmed", || Ok(a.ok("paycore.send.status", op.clone())?["state"] == "confirmed"))?;
+    assert_eq!(heard(&b, "payment_answered")?, 1);
+    assert!(chain.posted()?.iter().all(|tx| Some(tx) == posted.first()), "one payment, the same bytes");
+    for h in [a, b] { assert_eq!(h.end()?.0, 0); }
+    Ok(())
+}
