@@ -15,6 +15,10 @@ enum Platform {
     static let mark: Image = Bundle.main.url(forResource: "GrinSight", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }.map { Image(nsImage: $0) } ?? Image(systemName: "hexagon")
 
+    /// The bear of the network center.
+    static let hood: Image = Bundle.main.url(forResource: "bear-hood", withExtension: "png")
+        .flatMap { NSImage(contentsOf: $0) }.map { Image(nsImage: $0) } ?? Image(systemName: "network")
+
     static var version: String {
         let info = Bundle.main.infoDictionary
         return info?["GrinSightRelease"] as? String ?? info?["CFBundleShortVersionString"] as? String ?? "—"

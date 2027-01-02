@@ -19,7 +19,8 @@ RULES = (
     (r"\b(?:UserDefaults|NSUbiquitousKeyValueStore)\b|@(?:AppStorage|SceneStorage)\b", "settings live with the wallet, not with the system", ()),
     (r"\b(?:Double|Float|CGFloat|Decimal|NumberFormatter)\b", "money is a text of digits that only Rust turns into a sum",
      ("GrinSightKit/Sources/JSONValue.swift", "GrinSightKit/Sources/Models.swift", "GrinSightKit/Sources/Helpers.swift",
-      "App/Shared/Theme.swift", "App/Shared/Hive.swift")),  # the last two: the colours and the cells
+      "GrinSightKit/Sources/Land.swift", "App/Shared/CenterDrawings.swift",  # drawings without money
+      "App/Shared/Theme.swift", "App/Shared/Hive.swift")),  # the colours and the cells
     (r"\btry!|\bas!|\bfatalError\s*\(|\bpreconditionFailure\s*\(|\bunsafeBitCast\b", "an unexpected answer is said, not a crash", ()),
     (r"\b(?:Text|Button|Label|Toggle|Picker|TextField|SecureField|Section|ProgressView|DisclosureGroup|LabeledContent|navigationTitle|accessibilityLabel|Hint)\(\s*\"",
      "words go through L()", ()),

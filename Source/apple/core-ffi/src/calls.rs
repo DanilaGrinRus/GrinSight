@@ -225,6 +225,7 @@ fn dispatch(name: &str, args: &Value) -> Answer {
                 Some(("point", rest)) => crate::point::answer(rest, args),
                 Some(("sale", rest)) => crate::sale::answer(rest, args),
                 Some(("mail", rest)) => crate::mail::answer(rest, args),
+                Some(("center", rest)) => crate::center::answer(rest, args, testnet(args).unwrap_or(false)),
                 Some(("peers", rest)) => crate::peers::answer(rest, args),
                 Some(("trouble", rest)) => crate::trouble::answer(rest, args),
                 Some(("network", rest)) => crate::network::answer(rest, args),

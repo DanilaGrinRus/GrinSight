@@ -8,6 +8,12 @@ enum HiveSign: String {
     case request = "M 4.4 4.3 Q 4.4 2.6 6.1 2.6 L 17.9 2.6 Q 19.6 2.6 19.6 4.3 L 19.6 15.3 Q 19.6 17 18.13 17.85 L 13.47 20.55 Q 12 21.4 10.53 20.55 L 5.87 17.85 Q 4.4 17 4.4 15.3 Z M 8.6 7.6 H 15.4 M 8.6 12 H 15.4"
     case people = "M 7.95 3.35 Q 8.9 2.8 9.85 3.35 L 11.76 4.45 Q 12.71 5 12.71 6.1 L 12.71 8.3 Q 12.71 9.4 11.76 9.95 L 9.85 11.05 Q 8.9 11.6 7.95 11.05 L 6.04 9.95 Q 5.09 9.4 5.09 8.3 L 5.09 6.1 Q 5.09 5 6.04 4.45 Z M 2.6 20.8 L 2.6 18.4 Q 2.6 16.9 3.96 16.27 L 7.54 14.63 Q 8.9 14 10.26 14.63 L 13.84 16.27 Q 15.2 16.9 15.2 18.4 L 15.2 20.8 M 15.4 3.2 L 17.94 4.65 Q 18.9 5.2 18.9 6.3 L 18.9 8.1 Q 18.9 9.2 17.94 9.75 L 15.4 11.2 M 18 14.9 L 20.06 15.93 Q 21.4 16.6 21.4 18.1 L 21.4 20.8"
     case history = "M 10.53 3.15 Q 12 2.3 13.47 3.15 L 18.93 6.3 Q 20.4 7.15 20.4 8.85 L 20.4 15.15 Q 20.4 16.85 18.93 17.7 L 13.47 20.85 Q 12 21.7 10.53 20.85 L 5.07 17.7 Q 3.6 16.85 3.6 15.15 L 3.6 8.85 Q 3.6 7.15 5.07 6.3 Z M 12 7 V 12.4 L 15.6 14.5"
+    case retry = "M 20 12 Q 20 4 12 4 Q 6.5 4 4.6 9 M 4 4 V 9 H 9 M 4 12 Q 4 20 12 20 Q 17.5 20 19.4 15 M 20 20 V 15 H 15"
+    case pulse = "M 2 12 H 7 L 10 4 L 14 20 L 17 12 H 22"
+    case caution = "M 12 3 L 22 21 H 2 Z M 12 9 V 14 M 12 17 V 17.2"
+    case nodes = "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 7 M 6 17 H 7"
+    case chain = "M 8.5 2.5 L 14 5.7 V 12 L 8.5 15.2 L 3 12 V 5.7 Z M 15.5 8.8 L 21 12 V 18.3 L 15.5 21.5 L 10 18.3 V 12 Z"
+    case shield = "M 12 3 L 19 6 V 12 Q 19 18 12 21 Q 5 18 5 12 V 6 Z M 9 12 L 11 14 L 15 10"
     case create = "M 12 5 V 19 M 5 12 H 19"
     case words = "M 4 5 H 20 V 19 H 4 Z M 7.5 9 H 10.5 M 13.5 9 H 16.5 M 7.5 12 H 10.5 M 13.5 12 H 16.5 M 7.5 15 H 10.5 M 13.5 15 H 16.5"
     case paste = "M 8.5 4.2 H 6.1 Q 4.4 4.2 4.4 5.9 V 15.3 Q 4.4 17 5.87 17.85 L 10.53 20.55 Q 12 21.4 13.47 20.55 L 18.13 17.85 Q 19.6 17 19.6 15.3 V 5.9 Q 19.6 4.2 17.9 4.2 H 15.5 M 8.6 2.6 H 15.4 V 6 H 8.6 Z M 12 9 V 14.6 M 9.4 12.2 L 12 14.8 L 14.6 12.2"
@@ -77,11 +83,14 @@ struct HiveCell: View {
     var second = false
     var count = 0
     let act: @MainActor () -> Void
+    @Environment(\.palette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: act) {
             VStack(spacing: 7) {
                 SignShape(sign: sign).stroke(style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round)).frame(width: 44, height: 44).accessibilityHidden(true)
+                    .foregroundStyle(!isEnabled ? palette.disabled : main ? palette.onFill : palette.accent)
                 Text(text).font(.callout.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
                     .padding(.horizontal, 10)
             }

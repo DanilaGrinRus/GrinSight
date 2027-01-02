@@ -35,6 +35,15 @@ SAMPLE = {
 }
 
 
+def nodes():
+    rows = [{"address": f"#{i}", "height": TIP if i < 7 else TIP - 1, "delay": 60 + 17 * i, "down": 40_000 * i, "up": 9_000, "age": 600 * i, "role": "sync", "state": "active"} for i in range(1, 9)]
+    now = int(time.time())
+    return {"tor": False, "rows": rows, "requested": 0, "pending": 0, "done": 0, "onions": 0, "onion_live": 0, "onion_rejected": 0,
+            "countries": {"nodes": {"DE": 3, "US": 2, "FI": 1, "JP": 1}, "onion": 1, "local": 0, "unknown": 0, "dated": "2026-12-02"},
+            "watch": {"switches": {"total": 1, "deepest": 1, "since": now - 7200, "last": [{"number": 1, "seen": now - 2600, "shared": TIP - 44, "removed": 1, "added": 2}]},
+                      "pace": {"spans": [(37 * i * i + 11) % 170 + 5 for i in range(60)], "from": TIP - 60, "to": TIP, "time": now - 40, "difficulty": 2_310_455}}}
+
+
 def messages(key):
     now = int(time.time())
     talk = {KEY["Anna"]: [("in", 9000, "Hi! Did the coins arrive?"), ("out", 8800, "Yes, thank you. I am sending the rest now."), ("in", 400, "Great. Dinner on Friday?"), ("in", 300, "I can pay for the tickets in GRIN.")],
@@ -49,6 +58,8 @@ def answers():
             with lock:
                 method, params = asked.pop(json.dumps(said.get("id")), (None, None)) if "id" in said else (None, None)
             new = messages(params.get("key")) if method == "paycore.messages.list" else SAMPLE.get(method)
+            if method == "paycore.chain.checkpoint_control" and ((params or {}).get("request") or {}).get("action") == "peers":
+                new = nodes()
             if method == "host.status" and isinstance(said.get("result"), dict):
                 new = {**said["result"], "words_due": False}
             if new is not None:

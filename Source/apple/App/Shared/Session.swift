@@ -177,6 +177,9 @@ final class Session {
 
     var sheet: Sheet?
     var page: Page? = .home
+    /// Where the network center stands, and what it says.
+    var centerPage = CenterPage.overview
+    private(set) var center = Center.unknown
     /// One line over the page: what just happened, or why something did not.
     var note = ""
 
@@ -215,12 +218,13 @@ final class Session {
 
     // ----- reading
 
-    private static var clock: UInt64 { UInt64(max(ProcessInfo.processInfo.systemUptime, 0) * 1000) }
+    static var clock: UInt64 { UInt64(max(ProcessInfo.processInfo.systemUptime, 0) * 1000) }
 
     /// The first look. The wallet answers between its rounds with the chain,
     /// so a slow first round can outlast one reading.
     func open() async -> Bool {
         Troubles.reset()
+        Center.reset()
         for _ in 0..<10 {
             if ended { return false }
             await read(first: true)
@@ -352,6 +356,8 @@ final class Session {
         await linkMade()
         await allowServices()
         judge(look, contacts: people != nil)
+        if !ended, let now = Center.read(look, history: historyStale ? nil : history, messagesOff: settings["nostr"] == "off", wordsDue: wordsDue, clock: Self.clock, now: Date()),
+           now != center { center = now }
         // from the second look on: the first one has not asked for everything
         if !ended && !first { notices.look(self) }
     }
@@ -427,6 +433,11 @@ final class Session {
             let detail = Say.detail(entry, seen.all)
             Troubles.note(source: L("Connection and sync"), Say.trouble(entry.kind).title + (detail.isEmpty ? "" : ": " + detail), now: Date())
         }
+    }
+
+    /// The payment whose block left the chain; the list, when it cannot be opened.
+    func openLost() {
+        if let id = center.lost.first(where: { id in history.payments.contains { $0.id == id } }) { sheet = .payment(id) } else { show(.payments) }
     }
 
     /// An error that was shown on a page.
@@ -520,6 +531,7 @@ final class Session {
         notices.forget()
         troubles = .none
         Troubles.reset()
+        Center.reset()
         contacts = []
         approvals = []
         requests = .none

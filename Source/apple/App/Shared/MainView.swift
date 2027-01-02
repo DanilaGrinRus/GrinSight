@@ -16,7 +16,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .payouts: return L("Miner payouts")
         case .exchange: return L("Exchange")
         case .copies: return L("Copies")
-        case .connection: return L("Connection")
+        case .connection: return L("Network center")
         case .settings: return L("Settings")
         }
     }
@@ -87,7 +87,7 @@ struct MainView: View {
         case .payouts: PayoutsView()
         case .exchange: ExchangeView()
         case .copies: CopiesView()
-        case .connection: ConnectionView()
+        case .connection: CenterView()
         case .settings: SettingsView()
         }
     }

@@ -130,6 +130,7 @@ for s in 16 32 64 128 256 512; do
   d=$((s * 2)); sips -z $d $d "$ROOT/dist-files/grinsight-icon-source.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$RESOURCES/GrinSight.icns"
+cp "$ROOT/ui/app/images/bear-hood.png" "$RESOURCES/bear-hood.png"
 rm -rf "$ICONSET"
 
 cat > "$APP/Contents/Info.plist" <<PLIST

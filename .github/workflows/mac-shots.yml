@@ -45,6 +45,7 @@ jobs:
           window=$(find Source/target-macos/swift-debug -type f -name GrinSight -perm -u+x -path '*debug*' | head -1)
           cp "$window" "$M/grinsight"
           cp -R Source/target-macos/words/out/ /tmp/GrinSight.app/Contents/Resources/
+          cp Source/ui/app/images/bear-hood.png /tmp/GrinSight.app/Contents/Resources/
           mv "$M/bin/grinsight-host" "$M/bin/grinsight-host-real"
           install -m 755 .github/scripts/mac_shots_host.py "$M/bin/grinsight-host"
           mkdir -p "$RUNNER_TEMP/shots"

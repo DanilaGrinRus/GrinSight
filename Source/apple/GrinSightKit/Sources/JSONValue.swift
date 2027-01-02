@@ -54,6 +54,16 @@ public enum JSONValue: Sendable, Equatable {
         }
     }
 
+    /// A number that is no money: a size or a place on a drawing.
+    public var real: Double? {
+        switch self {
+        case .number(let value): return value.isFinite ? value : nil
+        case .integer(let value): return Double(value)
+        case .unsigned(let value): return Double(value)
+        default: return nil
+        }
+    }
+
     /// A share between 0 and 1, for a bar on the screen.
     public var share: Double? {
         switch self {

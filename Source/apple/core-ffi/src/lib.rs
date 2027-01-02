@@ -59,6 +59,7 @@ mod group;
 mod helper;
 mod mail;
 mod network;
+mod center;
 mod peers;
 mod place;
 mod point;

@@ -85,6 +85,16 @@ final class Shots {
             await pause(1)
             await shot("page-" + page.rawValue)
         }
+        session.page = .connection
+        for page in CenterPage.allCases {
+            session.centerPage = page
+            await pause(1)
+            await shot("center-" + page.rawValue)
+        }
+        session.centerPage = .overview
+        model.save(tint: .day)
+        await shot("center-day")
+        model.save(tint: .aurora)
         session.page = .people
         session.chosenContact = session.contacts.first?.key
         await shot("people-talk")
