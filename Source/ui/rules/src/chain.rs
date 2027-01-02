@@ -390,6 +390,24 @@ pub fn money_shown(said: Option<Parts>, before: Option<Parts>, at_tip: bool) -> 
     }
 }
 
+/// Whether what was found is still of an old state of the chain. A search from the
+/// beginning reads a state of two or three days ago first: a coin spent since then
+/// is there, and is not the owner's money any more. Until the blocks after it are
+/// read nothing of it is called a balance; what was known before the search stays.
+pub fn found_in_the_past(seeking: bool, at_tip: bool) -> bool {
+    seeking && !at_tip
+}
+
+/// A search from the beginning lasts from its first answer until all of it is
+/// read and the chain is checked to its tip.
+pub fn still_seeking(before: bool, said: Option<Parts>, at_tip: bool) -> bool {
+    match said {
+        Some(parts) if parts.incomplete => true,
+        Some(_) if at_tip => false,
+        _ => before,
+    }
+}
+
 /// A zero is said only of a checked chain. Once it was, the block that comes
 /// next does not take the zero off the screen.
 pub fn visible_amount(available: u64, at_tip: bool, steady: bool, searching: bool) -> bool {
@@ -505,6 +523,12 @@ mod tests {
         assert!(Mark::NewBlock.calm() && !Mark::Searching(None).calm() && !Mark::Checking.calm());
         assert!(!visible_amount(0, false, false, false) && !visible_amount(0, true, true, true));
         assert!(visible_amount(0, true, false, false) && visible_amount(0, false, true, false) && visible_amount(7, false, false, true));
+        // found in the old state and not yet followed to the tip: not money
+        assert!(found_in_the_past(true, false) && !found_in_the_past(true, true) && !found_in_the_past(false, false));
+        // the search ends with a whole answer at the tip and with nothing less
+        let (whole, part) = (Some(Parts::default()), Some(Parts { incomplete: true, ..Parts::default() }));
+        assert!(still_seeking(false, part, true) && still_seeking(true, whole, false) && still_seeking(true, None, true));
+        assert!(!still_seeking(true, whole, true) && !still_seeking(false, whole, false) && !still_seeking(false, None, false));
         assert_eq!(gauge(10, 12, 11), (0, 11, 1.0));
     }
 }

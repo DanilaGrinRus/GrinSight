@@ -661,6 +661,8 @@ struct Flow {
     block_seen: Option<u64>,
     /// The money last shown in this opening.
     known_balance: Option<fly_ui_rules::chain::Parts>,
+    /// A search for money from the beginning was seen in this opening.
+    seeking: bool,
     last_chain_refresh: Option<Instant>,
     /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,
@@ -875,6 +877,10 @@ fn begin_lock(app: Option<&App>) -> Option<(u32, OpenMode)> {
     end_session(app);
     switch
 }
+
+/// What a lock or another wallet does to everything that is remembered.
+#[cfg(test)]
+pub(crate) fn forget_session_for_test(app: &App) { end_session(Some(app)); }
 
 fn end_session(app: Option<&App>) {
     if let Some(app) = app {

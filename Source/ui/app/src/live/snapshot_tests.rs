@@ -1051,10 +1051,21 @@ fn a_payment_to_itself_is_one_line() -> Result<(), Box<dyn std::error::Error>> {
 fn a_balance_under_search_says_it_is_not_final() -> Result<(), Box<dyn std::error::Error>> {
     crate::keys_tests::window()?;
     let app = App::new()?;
-    apply(&app, View { balance: Some((6_217_000_000, 0, 0, true)), ..View::default() });
+    let at = |state: &str, wallet: u64, balance| {
+        let mut v = View { signing_wait: SigningWait::Ready, balance: Some(balance), ..View::default() };
+        v.sync = crate::sync::Facts {
+            answered: true, status_answered: true, state: Some(state.into()), wallet_height: Some(wallet), selected_height: Some(20), confirmed_time: Some(1),
+            chain: crate::sync::Part { configured: true, phase: "ready".into(), ..Default::default() }, ..Default::default()
+        };
+        v
+    };
+    // what an old block held is no sum yet: it may have been spent since
+    apply(&app, at("behind", 10, (6_217_000_000, 0, 0, true)));
+    assert_eq!(app.get_balance(), "0.00");
+    apply(&app, at("at_tip", 20, (6_217_000_000, 0, 0, true)));
     assert_eq!(app.get_balance(), "6.217");
     assert!(app.get_balance_note().contains("the search for your money is still running"), "{}", app.get_balance_note());
-    apply(&app, View { balance: Some((6_218_000_000, 0, 0, false)), ..View::default() });
+    apply(&app, at("at_tip", 20, (6_218_000_000, 0, 0, false)));
     assert_eq!(app.get_balance(), "6.218");
     assert!(!app.get_balance_note().contains("search"), "{}", app.get_balance_note());
     Ok(())

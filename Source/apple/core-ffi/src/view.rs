@@ -50,6 +50,8 @@ struct Memory {
     checked: Option<Value>,
     start: Option<u64>,
     synced: bool,
+    /// A search for money from the beginning was seen in this opening.
+    seeking: bool,
 }
 
 impl Memory {
@@ -65,6 +67,7 @@ impl Memory {
             checked: value.get("checked").filter(|v| v.is_object()).cloned(),
             start: number(value, "start"),
             synced: flag(value, "synced"),
+            seeking: flag(value, "seeking"),
         }
     }
 
@@ -72,7 +75,7 @@ impl Memory {
         json!({
             "tip": self.watch.tip.map(millis), "sure": self.watch.sure.map(millis), "height": self.watch.height,
             "behind": self.behind.map(|b| json!({ "at": millis(b.at), "wallet": b.wallet, "selected": b.selected, "time": b.time })),
-            "checked_at": self.checked_at.map(millis), "checked": self.checked, "start": self.start, "synced": self.synced,
+            "checked_at": self.checked_at.map(millis), "checked": self.checked, "start": self.start, "synced": self.synced, "seeking": self.seeking,
         })
     }
 }
@@ -129,9 +132,12 @@ pub(crate) fn home(args: &Value) -> Answer {
     let searching = fresh.is_some_and(|b| b.incomplete)
         || part("search").and_then(|s| s.get("state")).and_then(Value::as_str) == Some("reading");
     // the same rule as in the other window: a shown amount leaves only for another or for a checked zero
-    let balance = chain::money_shown(fresh, memory.checked.as_ref().and_then(read_parts), current);
+    memory.seeking = chain::still_seeking(memory.seeking, fresh, current);
+    let past = chain::found_in_the_past(memory.seeking, current);
+    let before = memory.checked.as_ref().and_then(read_parts);
+    let balance = if past { before.or(fresh) } else { chain::money_shown(fresh, before, current) };
     if current && !searching && fresh.is_some() { memory.checked_at = Some(now); }
-    let shown = balance.filter(|b| b.any() || chain::visible_amount(0, current, steady || memory.synced, searching));
+    let shown = balance.filter(|_| !past || before.is_some()).filter(|b| b.any() || chain::visible_amount(0, current, steady || memory.synced, searching));
     if let Some(shown) = shown { memory.checked = Some(write_parts(shown)); }
     let money = balance.map(|b| {
         let total = b.total();
@@ -556,6 +562,28 @@ mod tests {
         // no answer at all
         let none = ask("view.home", json!({"now":1})).unwrap_or(Value::Null);
         assert_eq!((none["mark"]["code"].as_str(), none["wait"].as_str(), &none["balance"]), (Some("no_data"), Some("connection"), &Value::Null));
+    }
+
+    /// As the other window has it: a coin of a state of days ago is not a balance.
+    #[test]
+    fn coins_of_an_old_state_are_not_called_a_balance() {
+        let seen = |now: u64, state: &str, wallet: u64, sum: &str, incomplete: bool, memory: &Value| {
+            let cursor = json!([wallet, vec![7u8; 32]]);
+            let home = ask("view.home", json!({
+                "now": now, "memory": memory, "status": {"network":"test", "chain":{"configured":true, "phase":"ready"}},
+                "chain": {"state":state, "tip_height":wallet, "selected_height":3000, "confirmed_time":1, "signing_wait":null, "verified_cursor":cursor, "k_conf":10,
+                    "balance":{"spendable":sum, "reserved":"0", "immature":"0", "kept":"0", "incomplete":incomplete}},
+                "checkpoint": {"verified_cursor":cursor}, "search": {"state":"none"},
+            })).unwrap_or(Value::Null);
+            (home["balance"]["visible"].as_bool(), home["memory"].clone())
+        };
+        let (found, memory) = seen(1_000, "behind", 10, "6666000000000", true, &Value::Null);
+        let (over, memory) = seen(2_000, "behind", 1500, "6666000000000", false, &memory);
+        let (tip, memory) = seen(3_000, "at_tip", 3000, "1000000000", false, &memory);
+        let (next, memory) = seen(4_000, "behind", 2999, "1000000000", false, &memory);
+        let (anew, _) = seen(5_000, "behind", 10, "6666000000000", true, &memory);
+        assert_eq!([found, over, tip, next, anew], [Some(false), Some(false), Some(true), Some(true), Some(true)]);
+        assert_eq!(seen(1_000, "behind", 2900, "2000000000", false, &Value::Null).0, Some(true), "a wallet that only reopens");
     }
 
     #[test]

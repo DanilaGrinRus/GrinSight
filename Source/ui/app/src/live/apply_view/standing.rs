@@ -20,8 +20,14 @@ pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool)
     // The amount never leaves the screen of an open wallet. A block being checked,
     // a round without an answer or a search begun anew keep the one last known.
     let said = view.balance.map(|(spendable, reserved, immature, incomplete)| Parts { spendable, reserved, immature, kept: view.kept, incomplete });
-    let balance = fly_ui_rules::chain::money_shown(said, with(|f| f.known_balance), current_balance);
+    let before = with(|f| f.known_balance);
     let checked_once = with(|f| f.synced_after.is_some());
+    let seeking = with(|f| {
+        f.seeking = fly_ui_rules::chain::still_seeking(f.seeking, said, current_balance);
+        f.seeking
+    });
+    let past = !connection::explicitly_offline() && fly_ui_rules::chain::found_in_the_past(seeking, current_balance);
+    let balance = if past { before } else { fly_ui_rules::chain::money_shown(said, before, current_balance) };
     let visible_balance = balance.filter(|parts| parts.any()
         || visible_amount(0, current_balance, steady || checked_once, searching));
     if current_balance && !searching && view.balance.is_some() {

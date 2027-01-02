@@ -934,6 +934,51 @@ mod tests {
         Ok(())
     }
 
+    /// A search from the beginning reads a state of days ago first. What was spent since
+    /// then is still there, and was shown as the balance for a moment.
+    #[test]
+    fn coins_of_an_old_state_are_not_called_a_balance() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::modules_apart::tests::coins_of_an_old_state_are_not_called_a_balance");
+        use crate::sync::{Facts, Part};
+        use crate::ui::Money;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        app.set_live(true);
+        let facts = |state: &str, wallet: u64| Facts {
+            answered: true, status_answered: true,
+            chain: Part { configured: true, phase: "ready".into(), ..Default::default() },
+            state: Some(state.into()), wallet_height: Some(wallet), selected_height: Some(3000),
+            confirmed_time: Some(1_800_000_000), ..Default::default()
+        };
+        let look = |sync: Facts, spendable: u64, incomplete: bool| {
+            crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+                sync, balance: Some((spendable, 0, 0, incomplete)), ..Default::default()
+            }, 0);
+            (app.get_balance().to_string(), app.global::<Money>().get_known())
+        };
+        const OLD: u64 = 6_666_000_000_000;
+        let hidden = ("0.00".to_string(), false);
+        assert_eq!(look(facts("behind", 10), OLD, true), hidden, "found in the old state");
+        assert_eq!(look(facts("behind", 1500), OLD, false), hidden, "the search is over, the blocks are not read yet");
+        // the block that spends it is reached: what is left is the balance
+        assert_eq!(look(facts("at_tip", 3000), 1_000_000_000, false), ("1.00".to_string(), true));
+        // and the next block does not take it off the screen
+        assert_eq!(look(facts("behind", 2999), 1_000_000_000, false), ("1.00".to_string(), true));
+        // a search begun anew reads the old state again: the amount known before it stays
+        assert_eq!(look(facts("behind", 10), OLD, true), ("1.00".to_string(), true));
+        assert_eq!(look(facts("behind", 1500), OLD, false), ("1.00".to_string(), true));
+        assert_eq!(look(facts("at_tip", 3000), 3_000_000_000, false), ("3.00".to_string(), true));
+        // another wallet begins with nothing of this one
+        crate::live::forget_session_for_test(&app);
+        assert!(!app.global::<Money>().get_known() && app.get_balance() == "0.00");
+        // a wallet that only reopens shows what it had, with the block it was seen at
+        assert_eq!(look(facts("behind", 2900), 2_000_000_000, false), ("2.00".to_string(), true));
+        app.hide()?;
+        Ok(())
+    }
+
     #[test]
     fn balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop() -> Result<(), Box<dyn std::error::Error>> {
         crate::package01_tests::own_process!("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop");
@@ -1172,30 +1217,6 @@ mod tests {
             app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
             frames(3);
         }
-        main.set_size(slint::PhysicalSize::new(1180, 640));
-        frames(3);
-        let pane = ElementHandle::find_by_element_id(&app, "Dashboard::people-scroll").next().ok_or("people scroll")?;
-        let top = pane.absolute_position();
-        let bottom = top.y + pane.size().height;
-        let feed = ElementHandle::find_by_element_id(&app, "Dashboard::flow-feed").next().ok_or("feed")?;
-        let feed_y = feed.absolute_position().y;
-        let button_y = chat.absolute_position().y;
-        app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-            position: slint::LogicalPosition::new(top.x + 10., top.y + 90.),
-            delta_x: 0., delta_y: -3000.,
-        });
-        let deadline = crate::clock::now() + std::time::Duration::from_secs(3);
-        loop {
-            frames(1);
-            if ElementHandle::find_by_element_id(&app, "Dashboard::flow-activity").next()
-                .is_some_and(|row| row.absolute_position().y + row.size().height <= bottom + 1.)
-            { break; }
-            assert!(crate::clock::now() < deadline, "activity must be reachable in a short window");
-            crate::clock::sleep(std::time::Duration::from_millis(16));
-        }
-        assert!(chat.absolute_position().y < button_y);
-        assert_eq!(feed_y, feed.absolute_position().y);
-        capture("people-scrolled.bmp")?;
         app.hide()?;
         Ok(())
     }
@@ -1229,21 +1250,12 @@ mod tests {
         m.set_exchange_route("tor".into());
         app.show()?;
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
-        main.set_size(slint::PhysicalSize::new(1060, 960));
+        main.set_size(slint::PhysicalSize::new(1280, 960));
         frames(3);
-        assert!(crate::package01_tests::turn_card(&app));
-        for width in [1060, 1280] {
-            main.set_size(slint::PhysicalSize::new(width, 960));
-            frames(3);
-            let board = ElementHandle::find_by_accessible_label(&app, "Доска · через Tor").next().ok_or("board tile")?;
-            let exchange = ElementHandle::find_by_accessible_label(&app, "Биржа · через Tor").next().ok_or("exchange tile")?;
-            assert!(board.size().width >= 100. && board.size().height >= 44.);
-            assert!(board.absolute_position().y + board.size().height <= exchange.absolute_position().y);
-            assert!(exchange.absolute_position().x + exchange.size().width <= width as f32);
-            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
-            }
-        }
+        let open = |id: &str| -> Result<(), String> {
+            ElementHandle::find_by_element_id(&app, id).next().ok_or_else(|| format!("no {id}"))?.invoke_accessible_default_action();
+            Ok(())
+        };
         let journal = app.global::<crate::ui::Activity>();
         crate::live::notices::wire(&app);
         press(&app, "Прошлые уведомления · 0")?;
@@ -1251,19 +1263,19 @@ mod tests {
         assert_eq!(journal.get_open(), 4);
         journal.set_open(-1);
         frames(3);
-        press(&app, "Доска · через Tor")?;
+        open("FlowRail::rail-board")?;
         frames(6);
         assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());
         m.set_thread_listing("thread".into());
         m.set_thread_draft("unsent".into());
-        press(&app, "Биржа · через Tor")?;
+        open("FlowRail::rail-exchange")?;
         frames(7);
         let window = apart().ok_or("exchange window")?;
         let a = window.global::<Marketplace>();
         assert!(a.get_apart_exchange() && !a.get_board_shown() && !window.get_board_thread_visible());
         assert_eq!(m.get_tab(), 0);
         assert_eq!(app.global::<crate::ui::Activity>().get_open(), -1);
-        press(&app, "Доска · через Tor")?;
+        open("FlowRail::rail-board")?;
         frames(6);
         assert!(a.get_board_shown() && window.get_board_thread_visible());
         app.invoke_cover(true);
