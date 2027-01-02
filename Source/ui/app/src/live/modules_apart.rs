@@ -1128,7 +1128,7 @@ mod tests {
         frames(2);
         let says = |part: &str| ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|e| e.accessible_label()).any(|label| label.contains(part));
         assert!(says("0.5") && says("0.25"));
-        let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-requisites").next().ok_or("the card on the right")?;
+        ElementHandle::find_by_element_id(&app, "Dashboard::flow-requisites").next().ok_or("the card on the right")?;
         capture("notices.bmp")?;
         press(&app, "Прошлые уведомления · 0")?;
         frames(2);

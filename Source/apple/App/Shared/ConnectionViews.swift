@@ -243,7 +243,7 @@ struct TorMark: View {
         }
     }
 
-    private var ink: Color {
+    private var ink: Paint {
         switch tone {
         case .off, .coming: return Paint.muted
         case .works: return Paint.ok

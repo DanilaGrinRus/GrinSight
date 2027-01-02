@@ -189,12 +189,12 @@ fn name(line: &OpLine) -> String {
 /// sent or changed here: a payment that lost its block is only pointed at.
 /// `tip` is the height this very history was checked up to.
 pub(crate) fn payments(app: &App, lines: &[OpLine], tip: Option<u64>) {
-    let (any, returned) = PAYMENTS.with_borrow_mut(|all| {
+    let returned = PAYMENTS.with_borrow_mut(|all| {
         let payments = all.entry(wallet(app)).or_default();
         payments.look(crate::live::unix_now(), tip, lines.iter().map(|line| (name(line), standing(line))));
         // paying again is a danger only where the owner has paid
         let lost: Vec<&str> = payments.lost().collect();
-        (!lost.is_empty(), lines.iter().any(|line| !line.incoming && lost.contains(&name(line).as_str())))
+        lines.iter().any(|line| !line.incoming && lost.contains(&name(line).as_str()))
     });
     let center = app.global::<Center>();
     center.set_payments_read(true);
