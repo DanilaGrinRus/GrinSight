@@ -249,6 +249,7 @@ struct ConversationView: View {
         let typed = draft
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, contact.active, !sending else { return }
+        if contact.isGlaux, session.settings["mail-messages"] == "off" { return error = L("Messages are switched off in GlauxMail") }
         sending = true
         defer { sending = false }
         error = ""

@@ -354,6 +354,7 @@ const UI_FIELDS: &[&str] = &[
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
     "copy-checked", "copy-remind", "tor-looking", "rail", "side", "rate", "window", "torsearch", "idle-lock", "money-locks", "bridge_download", "system-notices",
+    "mail-payments", "mail-messages",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -578,6 +579,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
     #[cfg(not(target_os = "android"))]
     if let Some(size) = side_window::kept_word(settings.get_window_size().as_str()) { values.insert("window", size); }
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
+    values.insert("mail-messages", if settings.get_mail_messages() { "on" } else { "off" }.into());
+    values.insert("mail-payments", if settings.get_mail_payments() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
@@ -956,6 +959,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
+                "mail-payments=off" => app.global::<Settings>().set_mail_payments(false),
+                "mail-messages=off" => app.global::<Settings>().set_mail_messages(false),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "anim=off" => app.global::<Settings>().set_animations(false),
                 "torsearch=off" => app.global::<Settings>().set_tor_search(false),

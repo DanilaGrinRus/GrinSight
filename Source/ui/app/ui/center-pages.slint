@@ -1,7 +1,7 @@
 import { Theme, Lamps, Glaux, Settings, Files, Tint, Device } from "theme.slint";
 import { Btn, Icon, Icons, Muted } from "parts.slint";
 import { Center, CenterPage } from "center-state.slint";
-import { HiveCell } from "hive.slint";
+import { HiveCell, HiveFact } from "hive.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { Marketplace } from "marketplace.slint";
 import { ServiceList } from "center-link.slint";
@@ -91,8 +91,8 @@ component Choice inherits Rectangle {
     min-height: max(Device.phone ? 44px : 34px, label.preferred-height + 12px); min-width: 0px;
     preferred-width: label.preferred-width + 28px;
     border-radius: Theme.corner(10px); border-width: 1px;
-    border-color: root.picked || keys.has-focus ? Theme.accent : Theme.frame;
-    background: root.picked ? Theme.accent.with-alpha(0.2) : hit.has-hover && root.enabled ? Theme.soft : Theme.card;
+    border-color: keys.has-focus ? Theme.text : root.picked ? Theme.accent-fill : Theme.frame;
+    background: root.picked ? Theme.accent-fill.with-alpha(0.22) : hit.has-hover && root.enabled ? Theme.soft : Theme.card;
     accessible-role: button; accessible-label: root.text; accessible-enabled: root.enabled;
     accessible-checkable: true; accessible-checked: root.picked;
     accessible-action-default => { if root.enabled { root.clicked(); } }
@@ -220,31 +220,17 @@ export component CenterOverview inherits VerticalLayout {
     } }
 }
 
-// A number worth knowing and where it is told in full
-component Tile inherits Rectangle {
-    in property <string> value;
-    in property <string> about;
-    in property <bool> alert;
-    callback clicked();
-    min-height: 68px; horizontal-stretch: 1; min-width: 0px; preferred-width: 1px;
-    border-radius: Theme.corner(12px); border-width: 1px; border-color: keys.has-focus ? Theme.accent : Theme.frame;
-    background: hit.has-hover ? Theme.soft : Theme.card;
-    accessible-role: button; accessible-label: root.about + ": " + root.value;
-    accessible-action-default => { root.clicked(); }
-    keys := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    VerticalLayout {
-        padding: 10px; padding-left: 14px; alignment: center; spacing: 2px;
-        Text { text: root.value; color: root.alert ? Theme.warn : Theme.text; font-size: 18px; font-weight: 700; overflow: elide; }
-        Muted { text: root.about; font-size: 13px; wrap: word-wrap; }
-    }
-}
-
-export component CenterTiles inherits GridLayout {
-    private property <int> cols: root.width >= 560px ? 3 : 2;
-    spacing: 8px;
-    for i in 6: Tile {
-        row: floor(i / root.cols); col: mod(i, root.cols);
+// The numbers of the network, a comb of two rows; each opens what it is about
+export component CenterTiles inherits Rectangle {
+    private property <length> across: min(132px, floor((root.width - 6 * root.gap) / 3.5 / 1px) * 1px);
+    private property <length> gap: 6px;
+    private property <length> down: root.across * 1.1547 * 0.75 + root.gap;
+    min-width: 0px;
+    height: root.down + root.across * 1.1547 + 8px;
+    for i in 6: HiveFact {
+        across: root.across; main: i == 0;
+        x: (root.width - root.across * 3.5 - root.gap * 3) / 2 + mod(i, 3) * (root.across + root.gap) + (i > 2 ? (root.across + root.gap) / 2 : 0px);
+        y: i > 2 ? root.down : 0px;
         value: i == 0 ? (Center.checked-height == "" ? "—" : Center.checked-height)
             : i == 1 ? (Center.nodes == "" ? "—" : Center.nodes) + (Center.median == "" ? "" : " · " + @tr("{} ms", Center.median))
             : i == 2 ? (Center.pace-usual == "" ? "—" : Center.pace-usual)

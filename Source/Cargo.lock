@@ -3966,6 +3966,8 @@ name = "fly-ui-part-bearbridges"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivemark",
  "fly-ui-part-pathline",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
@@ -3992,6 +3994,10 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-ground",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivecomb",
+ "fly-ui-part-hivemark",
+ "fly-ui-part-peerrate",
  "fly-ui-part-sheetheader",
  "fly-ui-part-textbox",
  "fly-ui-part-walletnamebutton",
@@ -4008,6 +4014,7 @@ dependencies = [
  "fly-ui-part-hivebody",
  "fly-ui-part-hivecell",
  "fly-ui-part-hiveghost",
+ "fly-ui-part-hivemark",
  "fly-ui-part-sheetheader",
  "fly-ui-part-snowscene",
  "slint",
@@ -4200,8 +4207,8 @@ name = "fly-ui-part-centertiles"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-sheetheader",
- "fly-ui-part-tile",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivefact",
  "slint",
 ]
 
@@ -4363,6 +4370,7 @@ dependencies = [
  "fly-ui-part-hivebody",
  "fly-ui-part-hivecell",
  "fly-ui-part-hiveghost",
+ "fly-ui-part-hivemark",
  "fly-ui-part-operationglyph",
  "fly-ui-part-peoplepage",
  "fly-ui-part-preset",
@@ -4532,10 +4540,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-hivecomb"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivefact"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-hiveghost"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-hivemark"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4676,6 +4711,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-peerrate"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-hivecomb",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-peoplepage"
 version = "0.1.0"
 dependencies = [
@@ -4801,8 +4846,9 @@ name = "fly-ui-part-servicelist"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivemark",
  "fly-ui-part-servicerow",
- "fly-ui-part-sheetheader",
  "slint",
 ]
 
@@ -4811,9 +4857,11 @@ name = "fly-ui-part-servicerow"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
- "fly-ui-part-meetsheet",
+ "fly-ui-part-hivebody",
+ "fly-ui-part-hivemark",
  "fly-ui-part-sheetheader",
  "fly-ui-part-strip",
+ "fly-ui-part-ways",
  "slint",
 ]
 
@@ -4855,15 +4903,6 @@ dependencies = [
 
 [[package]]
 name = "fly-ui-part-textbox"
-version = "0.1.0"
-dependencies = [
- "fly-ui-base",
- "fly-ui-part-sheetheader",
- "slint",
-]
-
-[[package]]
-name = "fly-ui-part-tile"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
@@ -4916,6 +4955,15 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-ways"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-meetsheet",
  "slint",
 ]
 

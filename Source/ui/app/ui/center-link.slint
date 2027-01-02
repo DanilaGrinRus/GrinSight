@@ -2,7 +2,8 @@
 // done lately, and the way it goes, which is changed right here. The same lines
 // are in the network center and in the small card of the main page.
 import { Theme, Lamps, Glaux, Device } from "theme.slint";
-import { Icon, Icons, Muted } from "parts.slint";
+import { Icons, Muted } from "parts.slint";
+import { HiveMark, HiveComb } from "hive.slint";
 import { ConnectionCheck } from "connection-state.slint";
 import { Marketplace } from "marketplace.slint";
 import { ModuleHealth } from "bear-center.slint";
@@ -19,34 +20,51 @@ component Way inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     private property <string> text: root.kind == 1 ? "Tor" : root.kind == 2 ? @tr("Direct") : root.kind == 3 ? "I2P" : root.kind == 4 ? "I2P + IP" : @tr("Off");
-    private property <color> ink: root.kind == 1 ? Theme.route-tor-soft : root.kind == 2 || root.kind == 4 ? Theme.route-direct-soft : Theme.text;
     function press() { if root.enabled && !root.chosen { root.clicked(); } }
     height: Device.phone ? 44px : 30px;
-    min-width: max(44px, label.preferred-width + 16px);
-    border-radius: Theme.corner(8px); border-width: 1px;
-    border-color: keys.has-focus ? Theme.accent : root.chosen ? root.ink.with-alpha(0.5) : Theme.muted.with-alpha(0.35);
-    background: root.chosen ? root.ink.with-alpha(0.16) : hit.has-hover && root.enabled ? Theme.soft : transparent;
+    min-width: max(44px, label.preferred-width + 18px);
+    border-radius: Theme.corner(8px); border-width: keys.has-focus || root.chosen ? 1px : 0px;
+    border-color: keys.has-focus ? Theme.text : Theme.accent-fill;
+    background: root.chosen ? Theme.accent-fill : hit.has-hover && root.enabled ? Theme.soft : transparent;
     accessible-role: button; accessible-label: root.of + " · " + root.text;
     accessible-enabled: root.enabled; accessible-checkable: true; accessible-checked: root.chosen;
     accessible-action-default => { root.press(); }
     keys := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.press(); return accept; } return reject; } }
     hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.press(); } }
     label := Text {
-        text: root.text; color: root.chosen ? root.ink : root.enabled ? Theme.muted : Theme.disabled-fg;
+        text: root.text; color: root.chosen ? Theme.on-fill : root.enabled ? Theme.muted : Theme.disabled-fg;
         font-size: 13px; font-weight: root.chosen ? 700 : 500; horizontal-alignment: center; vertical-alignment: center;
     }
 }
 
-// How a service did over the chosen period, as one thin line
-export component Strip inherits Rectangle {
+// The ways of a service, joined: one of them is chosen
+component Ways inherits Rectangle {
+    in property <[WayRow]> ways;
+    in property <int> way;
+    in property <string> of;
+    callback choose(int);
+    width: line.preferred-width; height: line.preferred-height;
+    border-radius: Theme.corner(8px); border-width: 1px; border-color: Theme.frame; background: Theme.card;
+    line := HorizontalLayout {
+        for w in root.ways: Way { kind: w.kind; of: root.of; chosen: w.kind == root.way; enabled: w.enabled; clicked => { root.choose(w.kind); } }
+    }
+}
+
+// How a service did over the chosen period: a cell for each part of it, in the
+// worst state of that part, so that a short break is seen too
+export component Strip inherits HiveComb {
     in property <[int]> cells;
     in property <string> says;
-    height: 8px; border-radius: 4px; clip: true; background: Theme.line;
-    accessible-role: AccessibleRole.image; accessible-label: root.says;
-    for state[i] in root.cells: Rectangle {
-        x: root.width * i / root.cells.length; width: root.width / root.cells.length + 1phx;
-        background: state == 3 ? Theme.state-ok : state == 4 ? Theme.warn : state == 2 ? Theme.accent.with-alpha(0.55) : state == 1 ? Theme.muted.with-alpha(0.45) : transparent;
+    pure function worst(i: int) -> int {
+        let a = root.cells[i * 4]; let b = root.cells[i * 4 + 1]; let c = root.cells[i * 4 + 2]; let d = root.cells[i * 4 + 3];
+        return a == 4 || b == 4 || c == 4 || d == 4 ? 4 : a == 2 || b == 2 || c == 2 || d == 2 ? 2 : max(max(a, b), max(c, d));
     }
+    pure function paint(state: int) -> color {
+        return state == 3 ? Theme.state-ok : state == 4 ? Theme.warn : state == 2 ? Theme.accent.with-alpha(0.55) : state == 1 ? Theme.muted.with-alpha(0.35) : transparent;
+    }
+    inks: [paint(worst(0)), paint(worst(1)), paint(worst(2)), paint(worst(3)), paint(worst(4)), paint(worst(5)), paint(worst(6)), paint(worst(7)),
+        paint(worst(8)), paint(worst(9)), paint(worst(10)), paint(worst(11)), paint(worst(12)), paint(worst(13)), paint(worst(14))];
+    accessible-role: AccessibleRole.image; accessible-label: root.says;
 }
 
 export component ServiceRow inherits Rectangle {
@@ -78,10 +96,10 @@ export component ServiceRow inherits Rectangle {
         hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     }
     body := VerticalLayout {
-        width: root.width; padding-top: root.brief ? 6px : 11px; padding-bottom: root.brief ? 6px : 11px; spacing: 8px;
+        width: root.width; padding-top: root.brief ? 5px : 8px; padding-bottom: root.brief ? 5px : 8px; spacing: 6px;
         HorizontalLayout {
-            spacing: 12px; padding-left: 4px;
-            VerticalLayout { alignment: center; Icon { size: 20px; sign: root.sign; tint: Theme.muted; } }
+            spacing: 12px; padding-left: 2px;
+            VerticalLayout { alignment: center; HiveMark { across: root.brief ? 32px : 42px; sign: root.sign; edge: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.warn : Theme.line-strong; ink: root.way == 0 ? Theme.muted : Theme.accent; } }
             VerticalLayout {
                 alignment: center; spacing: 2px; min-width: 0px; horizontal-stretch: 1; preferred-width: 1px;
                 Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
@@ -90,24 +108,30 @@ export component ServiceRow inherits Rectangle {
             }
             if root.wide: VerticalLayout {
                 alignment: center; spacing: 5px; min-width: 0px; horizontal-stretch: 1; preferred-width: 1px;
-                if root.watched: Strip { cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks; }
+                if root.watched: HorizontalLayout { alignment: start; Strip { cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks; } }
                 Text { text: root.says + (root.breaks != "" ? " · " + root.breaks : ""); color: root.ink; font-size: 13px; overflow: elide; }
             }
             if root.wide: Rectangle { width: ways-wide.width; }
         }
-        if !root.wide && root.watched: Strip { cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks; }
         if !root.wide: HorizontalLayout {
-            spacing: 6px; alignment: start;
-            for w in root.ways: Way { kind: w.kind; of: root.title; chosen: w.kind == root.way; enabled: w.enabled; clicked => { root.choose(w.kind); } }
+            spacing: 10px;
+            Ways { ways: root.ways; way: root.way; of: root.title; choose(kind) => { root.choose(kind); } }
+            if root.watched: narrow := Rectangle {
+                horizontal-stretch: 1; min-width: 0px;
+                Strip {
+                    x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                    across: max(5px, min(14px, floor(narrow.width / 15 / 1px) * 1px - 2px));
+                    cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks;
+                }
+            }
+            if !root.watched: Rectangle { horizontal-stretch: 1; }
         }
     }
-    ways-wide := HorizontalLayout {
-        visible: root.wide; x: root.width - self.width; y: (root.height - self.height) / 2; width: root.wide ? max(self.preferred-width, 190px) : 0px; height: 30px;
-        if root.wide: HorizontalLayout {
-            // as wide in every row, so that the lines of quality stand in one column
-            spacing: 5px; alignment: start;
-            for w in root.ways: Way { kind: w.kind; of: root.title; chosen: w.kind == root.way; enabled: w.enabled; clicked => { root.choose(w.kind); } }
-        }
+    ways-wide := Rectangle {
+        visible: root.wide; x: root.width - self.width; y: (root.height - self.height) / 2; height: 32px;
+        // as wide in every row, so that the cells of quality stand in one column
+        width: root.wide ? 192px : 0px;
+        if root.wide: Ways { x: 0px; y: 0px; ways: root.ways; way: root.way; of: root.title; choose(kind) => { root.choose(kind); } }
     }
     if !root.last: Rectangle { y: root.height - 1px; height: 1px; background: Theme.line; }
 }

@@ -2,6 +2,17 @@
 use super::*;
 use crate::ui::{PeerRow, PeerTools};
 
+/// Cells of five for a speed in KiB/s: each one more is twice as fast.
+pub(crate) fn level(rate: &str) -> i32 {
+    let rate = rate.parse::<f64>().unwrap_or(0.);
+    [0., 16., 32., 64., 128.].into_iter().zip(1..).filter(|(least, _)| rate > *least).map(|(_, cells)| cells).max().unwrap_or(0)
+}
+
+#[test]
+fn a_speed_is_told_by_cells_in_any_language() {
+    assert_eq!(["—", "0.0", "2.9", "16.1", "41.0", "100", "164.1"].map(level), [0, 0, 1, 2, 3, 4, 5]);
+}
+
 fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
     use fly_ui_rules::peers;
     // Columns 0..5 use their natural direction. A repeated click reverses
@@ -20,6 +31,8 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
             if peer.onion { "Tor · .onion" } else if peer.tor { "Tor · IP" } else { "IP" },
             if peer.pibd { " · PIBD" } else { "" }, peer.received, peer.sent, peer.window
         ).into(),
+        down_level: level(&peer.down),
+        up_level: level(&peer.up),
         down: peer.down.into(),
         up: peer.up.into(),
         delay: dash(peer.delay.map(|ms| fill(tr("{} ms", "{} мс"), &[&ms.to_string()]))).into(),

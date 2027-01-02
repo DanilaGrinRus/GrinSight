@@ -117,7 +117,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     let mut fresh_unread: Option<Vec<(String, String, i32, String)>> = None;
     publish(app.get_glaux_contacts(), f.contacts.iter().map(|c| c.glaux).collect(), |rows| app.set_glaux_contacts(rows));
     let mail = app.global::<crate::ui::Glaux>();
-    publish(mail.get_blocked(), f.contacts.iter().map(|c| c.glaux && !glaux::can_chat(app, c)).collect(), |rows| mail.set_blocked(rows));
+    publish(mail.get_blocked(), f.contacts.iter().map(|c| c.glaux && !glaux::reaches(app, c)).collect(), |rows| mail.set_blocked(rows));
     publish(app.get_needs_signed_invite(), f.contacts.iter().map(|c| c.needs_signed_invite).collect(), |rows| app.set_needs_signed_invite(rows));
     publish(app.get_contact_names(), f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect(), |rows| app.set_contact_names(rows));
     // Send offers first the contacts the owner paid last

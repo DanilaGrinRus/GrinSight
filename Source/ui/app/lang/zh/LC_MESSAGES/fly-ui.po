@@ -8106,6 +8106,9 @@ msgstr "节点"
 msgid "Replace slow peers"
 msgstr "替换慢节点"
 
+msgid "Manage the nodes"
+msgstr "管理节点"
+
 msgid "Response"
 msgstr "响应"
 
@@ -8154,9 +8157,6 @@ msgstr "连接到合适的替代节点后，才会断开慢速节点。"
 #. runtime
 msgid "Peers replaced ·"
 msgstr "已替换节点 ·"
-
-msgid "Map"
-msgstr "连接图"
 
 msgid "Routes"
 msgstr "路由"
@@ -13056,12 +13056,6 @@ msgstr "修复 Tor"
 msgid "No data"
 msgstr "无数据"
 
-msgid "Messages to people"
-msgstr "联系人"
-
-msgid "Nodes: {}"
-msgstr "节点：{}"
-
 msgid "Blockchain"
 msgstr "区块链"
 
@@ -13074,26 +13068,8 @@ msgstr "已检查"
 msgid "Out of date"
 msgstr "已过时"
 
-msgid "Connections"
-msgstr "连接"
-
-msgid "Median response of the nodes"
-msgstr "节点响应中位数"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "联系人、您的地址和 Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "钱包在本次会话中看到的内容"
-
 msgid "Speed, work and replacement"
 msgstr "速度、任务和更换"
-
-msgid "Checked height and what the nodes name"
-msgstr "已检查高度和节点报告的高度"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "区块链证明、接收和分享"
 
 msgid "Headers checked by the wallet"
 msgstr "钱包已检查的区块头"
@@ -13110,32 +13086,14 @@ msgstr "这只是节点的说法。钱包自行检查区块链，不按票数判
 msgid "Nodes that name no height: {}"
 msgstr "未报告高度的节点：{}"
 
-msgid "Services work independently of each other."
-msgstr "各服务彼此独立运行。"
-
-msgid "Connection profile"
-msgstr "连接配置"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "哪些走 Tor，哪些直连"
-
 msgid "Without Tor"
 msgstr "不使用 Tor"
-
-msgid "Payments to an address"
-msgstr "向地址付款"
 
 msgid "The main way to contacts"
 msgstr "联系人的主要通道"
 
 msgid "The spare way to contacts"
 msgstr "联系人的备用通道"
-
-msgid "What works now"
-msgstr "当前可用功能"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "联系人、地址、Slatepack 和发布"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "通道就绪并不证明对方已收到消息。"
@@ -13158,20 +13116,11 @@ msgstr "复制文本并用任意聊天软件发送"
 msgid "Always"
 msgstr "始终可用"
 
-msgid "Overview"
-msgstr "概览"
-
-msgid "Journal"
-msgstr "日志"
-
 msgid "Last events"
 msgstr "最近事件"
 
 msgid "Changes of branch"
 msgstr "分支切换"
-
-msgid "Reorganisations seen in this session"
-msgstr "本次会话中看到的重组"
 
 msgid "Time between blocks"
 msgstr "出块间隔"
@@ -13286,12 +13235,6 @@ msgstr "您的助记词"
 
 msgid "Open the payment"
 msgstr "打开付款"
-
-msgid "Geography"
-msgstr "地理分布"
-
-msgid "Found on this device, no address is sent"
-msgstr "在本设备上查找，不发送地址"
 
 msgid "No changes found"
 msgstr "未发现变化"
@@ -13468,3 +13411,16 @@ msgstr "付到您地址的款项始终通过 Tor。GlauxMail 通过 I2P，同样
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "如果 Tor 被封锁，请按“检查”：钱包会自行寻找路径。"
+
+msgid "What goes through GlauxMail"
+msgstr "通过 GlauxMail 发送的内容"
+
+msgid "Payments to contacts"
+msgstr "向联系人付款"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "关闭的内容会改走 Nostr（如果联系人有）。别人通过 GlauxMail 发给您的内容仍会收到。"
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "GlauxMail 消息已关闭"

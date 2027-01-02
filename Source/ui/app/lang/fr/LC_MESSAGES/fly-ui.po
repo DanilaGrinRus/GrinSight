@@ -8106,6 +8106,9 @@ msgstr "Pair"
 msgid "Replace slow peers"
 msgstr "Remplacer les lents"
 
+msgid "Manage the nodes"
+msgstr "Gérer les nœuds"
+
 msgid "Response"
 msgstr "Délai"
 
@@ -8154,9 +8157,6 @@ msgstr "Un pair lent est déconnecté seulement après connexion à un autre pai
 #. runtime
 msgid "Peers replaced ·"
 msgstr "Pairs remplacés ·"
-
-msgid "Map"
-msgstr "Schéma"
 
 msgid "Routes"
 msgstr "Routes"
@@ -13056,12 +13056,6 @@ msgstr "Réparer Tor"
 msgid "No data"
 msgstr "Aucune donnée"
 
-msgid "Messages to people"
-msgstr "Contacts"
-
-msgid "Nodes: {}"
-msgstr "Nœuds : {}"
-
 msgid "Blockchain"
 msgstr "Blockchain"
 
@@ -13074,26 +13068,8 @@ msgstr "Vérifiée"
 msgid "Out of date"
 msgstr "Pas à jour"
 
-msgid "Connections"
-msgstr "Connexions"
-
-msgid "Median response of the nodes"
-msgstr "Réponse médiane des nœuds"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "Contacts, votre adresse et Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "Ce que le portefeuille a vu pendant cette session"
-
 msgid "Speed, work and replacement"
 msgstr "Vitesse, rôle et remplacement"
-
-msgid "Checked height and what the nodes name"
-msgstr "Hauteur vérifiée et ce qu'annoncent les nœuds"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "Preuve de la chaîne, réception et partage"
 
 msgid "Headers checked by the wallet"
 msgstr "En-têtes vérifiés par le portefeuille"
@@ -13110,32 +13086,14 @@ msgstr "Ce ne sont que les dires des nœuds. Le portefeuille vérifie lui-même 
 msgid "Nodes that name no height: {}"
 msgstr "Nœuds sans hauteur annoncée : {}"
 
-msgid "Services work independently of each other."
-msgstr "Les services fonctionnent indépendamment les uns des autres."
-
-msgid "Connection profile"
-msgstr "Profil de connexion"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Ce qui passe par Tor et ce qui est direct"
-
 msgid "Without Tor"
 msgstr "Sans Tor"
-
-msgid "Payments to an address"
-msgstr "Paiements à une adresse"
 
 msgid "The main way to contacts"
 msgstr "La voie principale vers les contacts"
 
 msgid "The spare way to contacts"
 msgstr "La voie de secours vers les contacts"
-
-msgid "What works now"
-msgstr "Ce qui fonctionne maintenant"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "Contacts, adresse, Slatepack et publication"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "Une voie prête ne prouve pas que l'autre personne a reçu le message."
@@ -13158,20 +13116,11 @@ msgstr "Copiez le texte et envoyez-le par n'importe quelle messagerie"
 msgid "Always"
 msgstr "Toujours"
 
-msgid "Overview"
-msgstr "Aperçu"
-
-msgid "Journal"
-msgstr "Journal"
-
 msgid "Last events"
 msgstr "Derniers événements"
 
 msgid "Changes of branch"
 msgstr "Changements de branche"
-
-msgid "Reorganisations seen in this session"
-msgstr "Réorganisations vues pendant cette session"
 
 msgid "Time between blocks"
 msgstr "Temps entre les blocs"
@@ -13286,12 +13235,6 @@ msgstr "Vos mots"
 
 msgid "Open the payment"
 msgstr "Ouvrir le paiement"
-
-msgid "Geography"
-msgstr "Géographie"
-
-msgid "Found on this device, no address is sent"
-msgstr "Recherché sur cet appareil, aucune adresse n'est envoyée"
 
 msgid "No changes found"
 msgstr "Aucun changement trouvé"
@@ -13468,3 +13411,16 @@ msgstr "Les paiements à votre adresse passent toujours par Tor. GlauxMail passe
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Si Tor est bloqué, appuyez sur « Vérifier » : le portefeuille cherche lui-même un chemin."
+
+msgid "What goes through GlauxMail"
+msgstr "Ce qui passe par GlauxMail"
+
+msgid "Payments to contacts"
+msgstr "Paiements aux contacts"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "Ce qui est désactivé passe par Nostr, si le contact l’a. Ce que les autres vous envoient par GlauxMail arrive toujours."
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "Les messages par GlauxMail sont désactivés"

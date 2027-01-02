@@ -23,7 +23,7 @@ pub(super) fn for_contact(app: &App, key: &str) -> bool {
         } else {
             c.shown.clone()
         };
-        Some((label, contact_routes::address_for(f, c).unwrap_or_default().to_owned(), super::glaux::can_chat(app, c)))
+        Some((label, contact_routes::address_for(f, c).unwrap_or_default().to_owned(), super::glaux::can_pay(app, c)))
     });
     let Some((label, address, chat)) = target else {
         clear_selection(app);
@@ -318,7 +318,7 @@ use fly_ui_rules::asks::Ask;
 
 /// Whether a contact can be asked in the conversation.
 pub(super) fn by_chat(app: &App, key: &str) -> bool {
-    with(|f| f.contacts.iter().find(|c| c.key == key).cloned()).is_some_and(|c| super::glaux::can_chat(app, &c))
+    with(|f| f.contacts.iter().find(|c| c.key == key).cloned()).is_some_and(|c| super::glaux::can_pay(app, &c))
 }
 
 pub(super) fn send_line(app: &App, key: String, text: String, done: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {

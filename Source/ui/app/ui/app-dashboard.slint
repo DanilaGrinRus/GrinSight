@@ -1135,7 +1135,6 @@ export component Dashboard inherits Rectangle {
             BearPeers {
                 open-service(index) => { Center.go(index == 1 ? CenterPage.tor : CenterPage.nostr); }
                 rows: root.peer-rows; hidden-addresses: root.peers-masked;
-                toggle-mask => { root.peers-masked = !root.peers-masked; }
                 min-rate <=> root.peer-min-rate; max-delay <=> root.peer-max-delay;
                 sort-key <=> root.peer-sort-key; busy: root.peer-busy; status: root.peer-status;
                 refresh(replace, reveal) => { root.peer-refresh(replace, reveal); }
@@ -1155,7 +1154,6 @@ export component Dashboard inherits Rectangle {
             requested <=> root.requested-method;
             change-power => { ConnectionCheck.tor-menu = true; }
             reveal => { root.masked = false; }
-            map => { Center.go(CenterPage.overview); }
         }
         if Center.page == CenterPage.nostr: BearRelays {
             masked: root.masked; on: root.nostr-on;

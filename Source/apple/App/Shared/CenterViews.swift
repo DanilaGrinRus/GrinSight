@@ -308,14 +308,16 @@ private struct CenterNetwork: View {
     var body: some View {
         let center = session.center
         let moves = session.troubles.moves
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-            tile(center.checked.map(spaced), L("Checked block")) { session.centerPage = .chain }
-            tile(center.nodes.map { String($0) + (watch?.median.map { " · " + L("{} ms", String($0)) } ?? "") }, L("Nodes and their response")) { session.sheet = .peers }
-            tile(watch?.pace.map { Say.lasted($0.usual) }, L("Time between blocks")) { session.centerPage = .chain }
-            tile(watch?.forks.map { String($0.total) }, L("Changes of branch"), alert: center.touched == .lost) { session.centerPage = .forks }
-            tile("GSZKR", L("Checkpoints of the chain")) { session.sheet = .points }
-            tile(watch?.places.map { String($0.rows.count) }, L("Countries of the nodes")) { session.centerPage = .geography }
+        HiveRows(across: HiveFact.across) {
+            HiveFact(value: center.checked.map(spaced), about: L("Checked block"), main: true) { session.centerPage = .chain }
+            HiveFact(value: center.nodes.map { String($0) + (watch?.median.map { " · " + L("{} ms", String($0)) } ?? "") }, about: L("Nodes and their response")) { session.sheet = .peers }
+            HiveFact(value: watch?.pace.map { Say.lasted($0.usual) }, about: L("Time between blocks")) { session.centerPage = .chain }
+        } lower: {
+            HiveFact(value: watch?.forks.map { String($0.total) }, about: L("Changes of branch"), alert: center.touched == .lost) { session.centerPage = .forks }
+            HiveFact(value: "GSZKR", about: L("Checkpoints of the chain")) { session.sheet = .points }
+            HiveFact(value: watch?.places.map { String($0.rows.count) }, about: L("Countries of the nodes")) { session.centerPage = .geography }
         }
+        .frame(maxWidth: .infinity)
         Rows {
             CenterRow(symbol: "server.rack", title: L("Nodes"), note: L("Speed, work and replacement"), value: center.nodes.map { String($0) } ?? L("No data"), ink: center.grin == .failed ? .warn : .text) {
                 session.sheet = .peers
@@ -347,22 +349,6 @@ private struct CenterNetwork: View {
             ErrorLine(text: error)
         }
         .panelled()
-    }
-
-    /// A number worth knowing, and where it is told in full.
-    private func tile(_ value: String?, _ about: String, alert: Bool = false, _ act: @escaping @MainActor () -> Void) -> some View {
-        Button(action: act) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(value ?? "—").font(.title3.bold()).foregroundStyle(alert ? Paint.warn : Paint.text).lineLimit(1).minimumScaleFactor(0.7)
-                Text(about).font(.callout).foregroundStyle(Paint.muted).lineLimit(2, reservesSpace: false)
-            }
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .carded()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(about + ": " + (value ?? L("No data")))
     }
 }
 

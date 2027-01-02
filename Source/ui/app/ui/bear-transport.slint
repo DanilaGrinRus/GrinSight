@@ -2,6 +2,7 @@ import { Divider, Btn, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "p
 import { Switch, SwitchRow } from "setting-rows.slint";
 import { Theme, Settings, Lamps } from "theme.slint";
 import { Sheet, TextBox, Field, WalletCheckBox } from "flows.slint";
+import { HiveMark } from "hive.slint";
 import { ConnectionCheck } from "connection.slint";
 
 export struct BearRelay {
@@ -54,28 +55,28 @@ component Methods inherits Rectangle {
         padding: 2px;
         for method[i] in [4, 1, 2, 5, 0, 3]: row-item := Rectangle {
             private property <bool> chosen: root.selected == method;
-            private property <color> violet: Theme.route-tor;
             private property <string> title: method == 4 ? "WebTunnel" : method == 1 ? "obfs4" : method == 2 ? "Snowflake" : method == 5 ? "meek" : method == 0 ? @tr("No bridge") : @tr("My bridges");
-            height: max(48px, labels.preferred-height + 10px);
-            background: chosen ? violet.with-alpha(0.12) : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
+            height: max(54px, labels.preferred-height + 10px);
+            background: chosen ? Theme.accent-fill.with-alpha(0.14) : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
             border-radius: 10px;
             accessible-role: button;
             accessible-label: title;
             accessible-action-default => { root.choose(method); }
             if i > 0: Rectangle { y: 0px; height: 1px; background: Theme.line; }
-            Icon {
-                x: 13px; y: (parent.height - self.height) / 2; size: 19px;
+            HiveMark {
+                x: 9px; y: (parent.height - self.height) / 2; across: 36px;
+                edge: parent.chosen ? Theme.accent-fill : Theme.line-strong;
                 sign: method == 1 ? Icons.shield : method == 3 ? Icons.bridge : method == 0 ? "M 4 12 H 20 M 13 5 L 20 12 L 13 19" :
                     method == 2 ? "M 12 2 V 22 M 3 7 L 21 17 M 3 17 L 21 7 M 9 4 L 12 7 L 15 4 M 9 20 L 12 17 L 15 20" :
                     "M 22 12 A 10 10 0 1 1 2 12 A 10 10 0 1 1 22 12 M 2 12 H 22 M 12 2 Q 3 12 12 22 Q 21 12 12 2";
-                tint: parent.chosen ? parent.violet : Theme.muted;
+                ink: parent.chosen ? Theme.accent : Theme.muted;
             }
             labels := VerticalLayout {
-                x: 44px; width: max(0px, parent.width - 78px); alignment: center; spacing: 3px;
-                Text { text: row-item.title; font-size: 15px; font-weight: 600; color: row-item.chosen ? row-item.violet : Theme.text; wrap: word-wrap; }
+                x: 56px; width: max(0px, parent.width - 90px); alignment: center; spacing: 3px;
+                Text { text: row-item.title; font-size: 15px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
                 Muted { font-size: 12px; wrap: word-wrap; text: method == 4 ? @tr("Saved and new bridges") : method == 1 ? @tr("Built-in bridges") : method == 2 ? @tr("Automatic selection") : method == 5 ? @tr("Very slow, the last resort") : method == 0 ? @tr("Connect directly to Tor") : @tr("Add or edit bridges"); }
             }
-            if row-item.chosen: Icon { size: 18px; x: parent.width - 29px; y: (parent.height - self.height)/2; sign: Icons.tick; tint: row-item.violet; }
+            if row-item.chosen: Icon { size: 18px; x: parent.width - 29px; y: (parent.height - self.height)/2; sign: Icons.tick; tint: Theme.accent; }
             focus := FocusScope { key-pressed(event) => {
                 if event.text == Key.Return || event.text == " " { root.choose(method); return accept; }
                 return reject;
@@ -174,7 +175,6 @@ export component BearBridges inherits VerticalLayout {
     in-out property <int> requested: -1;
     callback change-power();
     callback reveal();
-    callback map();
     private property <bool> wide: root.width >= 820px;
     private property <bool> more;
     private property <string> draft: BearTransport.own;
@@ -351,7 +351,6 @@ export component BearBridges inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         if root.wide: Muted { text: @tr("These settings apply to services using Tor."); horizontal-stretch: 1; vertical-alignment: center; }
-        Btn { size: S; kind: text; text: @tr("Map"); clicked => { root.map(); } }
         check-method := Btn { wrap-label: true; leading-icon: Icons.retry;
             kind: primary; text: ConnectionCheck.managed ? @tr("Check Tor") : @tr("Save");
             enabled: BearTransport.testing < 0 && !ConnectionCheck.busy && (root.mode != 4 || root.lines.length > 0 || !ConnectionCheck.webtunnel-busy) && (root.mode == 0 || BearTransport.helper);
@@ -454,7 +453,7 @@ export component BearRelays inherits VerticalLayout {
     if root.choice && ConnectionCheck.managed: VerticalLayout {
         spacing: 6px;
         if !ConnectionCheck.uses-tor: Btn {
-            text: @tr("Tor profile") + "  ·  " + @tr("Map"); size: S; clicked => { root.route(); }
+            text: @tr("Connection"); size: S; clicked => { root.route(); }
         }
         if ConnectionCheck.uses-tor: HorizontalLayout {
             spacing: 8px;
@@ -497,33 +496,34 @@ export component BearRelays inherits VerticalLayout {
                 if i > 0: Divider {}
                 GridLayout {
                     padding-top: 10px; padding-bottom: 10px; spacing: 8px;
-                    if root.wide: VerticalLayout {
+                    VerticalLayout {
                         row: 0; col: 0; alignment: center;
-                        Rectangle { width: 36px; height: 36px; border-radius: 10px; background: Theme.route-direct-well;
-                            Icon { sign: Icons.relay; size: 20px; tint: Theme.route-direct; }
+                        HiveMark {
+                            across: 38px; sign: Icons.relay; ink: relay.enabled ? Theme.accent : Theme.muted;
+                            edge: !relay.enabled || root.dirty || !root.on || relay.state == 0 || relay.state == 2 ? Theme.line-strong : relay.state < 0 ? Theme.warn : Theme.state-ok;
                         }
                     }
                     VerticalLayout {
-                        row: 0; col: root.wide ? 1 : 0; colspan: root.wide ? 1 : 3;
-                        alignment: center; spacing: 4px; horizontal-stretch: 1;
+                        row: 0; col: 1;
+                        alignment: center; spacing: 4px; min-width: 0px; horizontal-stretch: 1;
                         Text { text: root.masked ? "wss://••••   #" + (i + 1) : relay.url; font-size: 14px;
                             font-weight: 600; min-width: 0px; wrap: char-wrap; color: relay.enabled ? Theme.text : Theme.muted; }
                         Muted { font-size: 12px; text: !relay.enabled ? @tr("Off") : (relay.pay > 0 ? @tr("Payments via relay") + " · " + relay.pay : "") +
                             (relay.pay > 0 && relay.chat > 0 ? "    " : "") + (relay.chat > 0 ? @tr("Chats") + " · " + relay.chat : ""); wrap: word-wrap; }
                     }
-                    Text { horizontal-stretch: 0; min-width: root.wide ? 146px : 0px; row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; colspan: root.wide ? 1 : 3;
-                        vertical-alignment: center; font-size: 13px; wrap: word-wrap;
+                    Text { horizontal-stretch: 0; min-width: root.wide ? 146px : 0px; max-width: root.wide ? 10000px : root.width * 0.3; row: 0; col: 2;
+                        vertical-alignment: center; horizontal-alignment: root.wide ? left : right; font-size: 13px; wrap: word-wrap;
                         text: !relay.enabled ? @tr("Off") : root.dirty || !root.on || relay.state == 0 ? @tr("Not checked")
                             : relay.state == 2 ? @tr("Answered earlier") : relay.state < 0 ? Theme.caution + @tr("No reply")
                             : "✓ " + (relay.ms > 0 ? relay.ms + " " + @tr("ms") : @tr("Answered"));
                         color: !relay.enabled || root.dirty || !root.on || relay.state == 0 || relay.state == 2 ? Theme.muted : relay.state < 0 ? Theme.warn : Theme.state-ok; }
                     HorizontalLayout {
-                        horizontal-stretch: 0; row: root.wide ? 0 : 2; col: root.wide ? 3 : 0; colspan: root.wide ? 1 : 3; spacing: 6px;
-                        RoleBtn { text: @tr("Payments via relay"); picked: relay.pay > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 1); } }
-                        RoleBtn { text: @tr("Chats"); picked: relay.chat > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 2); } }
+                        horizontal-stretch: 0; row: root.wide ? 0 : 1; col: root.wide ? 3 : 0; colspan: root.wide ? 1 : 3; spacing: 6px;
+                        RoleBtn { min-width: root.wide ? 104px : 0px; text: @tr("Payments via relay"); picked: relay.pay > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 1); } }
+                        RoleBtn { min-width: root.wide ? 104px : 0px; text: @tr("Chats"); picked: relay.chat > 0; enabled: relay.enabled && !root.busy; clicked => { root.change(i, 2); } }
                     }
                     HorizontalLayout {
-                        horizontal-stretch: 0; row: root.wide ? 0 : 3; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 3; spacing: 6px; alignment: end;
+                        horizontal-stretch: 0; row: root.wide ? 0 : 2; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 3; spacing: 6px; alignment: end;
                         IconBtn { says: @tr("Make first"); sign: ServiceSigns.star;
                             ink: relay.enabled && (relay.pay == 1 || relay.chat == 1) ? Theme.accent : Theme.muted;
                             enabled: relay.enabled && !root.busy && (relay.pay > 1 || relay.chat > 1); clicked => { root.change(i, 4); } }
@@ -551,7 +551,6 @@ export component BearRelays inherits VerticalLayout {
         spacing: 8px;
         if root.on && ConnectionCheck.managed && root.direct: Muted { row: 0; col: 0; colspan: root.wide ? 1 : 2; color: Theme.warn; text: Theme.caution + @tr("Direct connections show your IP to the relay."); wrap: word-wrap; vertical-alignment: center; }
         if root.wide: Rectangle { row: 0; col: 1; horizontal-stretch: 1; }
-        Btn { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; kind: text; size: S; text: @tr("Map"); clicked => { root.route(); } }
         Btn { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; text: @tr("Check relays"); leading-icon: Icons.retry; kind: root.dirty ? outline : primary;
             wrap-label: true; elide-label: true; enabled: root.on && !root.dirty && !root.busy; busy: BearTransport.measuring; clicked => { BearTransport.measure(); } }
         if root.dirty: Btn { row: root.wide ? 0 : 2; col: root.wide ? 4 : 0; colspan: root.wide ? 1 : 2; text: @tr("Save"); kind: primary; enabled: root.baseline != "" && !root.busy;

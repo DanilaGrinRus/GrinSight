@@ -269,6 +269,7 @@ fn network_submenus_by_pointer() -> UiResult {
         click(&app, "Cancel")?;
         control(&app, "Add relay")?;
         section(&app, "Network and journal")?;
+        if width < 1000 { scroll_and_click(&app, "Manage the nodes")?; }
         scroll_and_click(&app, "Thresholds")?;
         let rate = app.get_peer_min_rate();
         let delay = app.get_peer_max_delay();

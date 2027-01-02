@@ -25,6 +25,77 @@ struct QualityStrip: View {
     }
 }
 
+/// The same as a row of fifteen small cells, each in the worst state of its
+/// part, so that a short break is seen too.
+struct QualityComb: View {
+    let cells: [Center.Quality.Cell]
+
+    private var parts: [Center.Quality.Cell] {
+        let size = max(1, cells.count / 15)
+        return stride(from: 0, to: cells.count, by: size).map { start in
+            let part = cells[start..<min(start + size, cells.count)]
+            return [.down, .checking, .up, .off].first { part.contains($0) } ?? .unseen
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, cell in
+                if cell == .unseen { HexShape().stroke(Paint.line).frame(width: 13, height: 15) } else { cell.ink.frame(width: 13, height: 15).clipShape(HexShape()) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A small cell with a sign; its edge tells the state.
+struct HiveMark: View {
+    let symbol: String
+    let state: Center.State
+    var across: CGFloat = 42
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: across * 0.4)).foregroundStyle(state == .off ? Paint.muted : Paint.accent)
+            .frame(width: across, height: across * 1.1547)
+            .background { HexShape().fill(palette.card.opacity(palette.isLight ? 1 : 0.72)).overlay(HexShape().stroke(state.ink, lineWidth: 1.25)) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A number in a cell of the comb and what it is about.
+struct HiveFact: View {
+    let value: String?
+    let about: String
+    var main = false
+    var alert = false
+    let act: @MainActor () -> Void
+    @Environment(\.palette) private var palette
+    @State private var hovered = false
+
+    static let across: CGFloat = 128
+
+    var body: some View {
+        Button(action: act) {
+            VStack(spacing: 3) {
+                Text(value ?? "—").font(.title3.bold()).foregroundStyle(alert ? Paint.warn : Paint.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(about).font(.callout).foregroundStyle(Paint.muted).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 10)
+            .frame(width: Self.across, height: Self.across * 1.1547)
+            .background {
+                let edge = alert ? palette.warn : main ? palette.fill : palette.hiveEdge
+                HexShape().fill(palette.card.opacity(palette.isLight ? 1 : 0.72)).overlay(HexShape().stroke(edge, lineWidth: 1.25))
+                    .shadow(color: edge.opacity(hovered ? 0.55 : 0.3), radius: 6)
+            }
+            .contentShape(HexShape())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel(about + ": " + (value ?? L("No data")))
+    }
+}
+
 extension Center.Quality.Cell {
     @MainActor @ViewBuilder var ink: some View {
         switch self {

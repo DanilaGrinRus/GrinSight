@@ -344,6 +344,16 @@ export component GlauxSheet inherits Sheet {
             text: @tr("Stop listener"); enabled: !Glaux.busy && !ConnectionCheck.busy;
             clicked => { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
         }
+        // what the owner sends through it; either may go the spare way instead
+        if Glaux.known && Glaux.configured-enabled: VerticalLayout {
+            spacing: 4px;
+            Text { text: @tr("What goes through GlauxMail"); color: Theme.text; font-size: 15px; font-weight: 600; }
+            mail-payments := Choice { text: @tr("Payments to contacts"); chosen: Settings.mail-payments; clicked => { Settings.mail-payments = !Settings.mail-payments; Settings.save(); } }
+            mail-messages := Choice { text: @tr("Messages"); chosen: Settings.mail-messages; clicked => { Settings.mail-messages = !Settings.mail-messages; Settings.save(); } }
+            if !Settings.mail-payments || !Settings.mail-messages: Muted {
+                text: @tr("What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."); wrap: word-wrap;
+            }
+        }
         if Glaux.known && !root.paused: HorizontalLayout {
             alignment: start;
             Btn {

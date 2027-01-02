@@ -3121,6 +3121,12 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
     market.set_board_route("direct".into());
     market.set_feed_state("ready".into());
     market.set_exchange_available(true);
+    check.set_managed(true);
+    let transport = app.global::<crate::ui::BearTransport>();
+    transport.set_helper(true);
+    transport.on_bridge_list(|mode, _| crate::model(if mode == 1 { (1..=4).map(|n| format!("obfs4 192.0.2.{n}:443").into()).collect() } else { Vec::new() }));
+    transport.set_relays(crate::model([("wss://relay.damus.io", 1, 1, true, 1, 84), ("wss://nos.lol", 2, 2, true, 1, 126), ("wss://relay.primal.net", 3, 0, true, -1, 0), ("wss://relay.snort.social", 0, 3, false, 0, 0)]
+        .into_iter().map(|(url, pay, chat, enabled, state, ms)| crate::ui::BearRelay { url: url.into(), pay, chat, enabled, state, ms }).collect()));
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), ..Default::default() };
     let good = sync::Facts { answered: true, status_answered: true, chain: part("ready"), transport: part("ready"), onion: part("listening"),
         wallet_height: Some(4_196_870), selected_height: Some(4_196_870),
@@ -3165,7 +3171,7 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
         crate::center::nodes(&app, &rows);
         crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "FI": 1, "JP": 1, "BR": 1}, "onion": 1, "local": 0, "unknown": 0}));
         app.set_peer_rows(crate::model(fly_ui_rules::peers::sorted(&rows, 0).into_iter().map(|p| crate::ui::PeerRow {
-            address: p.address.into(), down: p.down.into(), up: p.up.into(), delay: p.delay.map(|ms| format!("{ms} ms")).unwrap_or_default().into(), role: p.role.into(), state: p.state.into(),
+            address: p.address.into(), down_level: crate::live::peers::level(&p.down), up_level: crate::live::peers::level(&p.up), down: p.down.into(), up: p.up.into(), delay: p.delay.map(|ms| format!("{ms} мс")).unwrap_or_default().into(), role: p.role.into(), state: p.state.into(),
             can_replace: true, total_down: "738.3".into(), total_up: "23.4".into(), height_label: "4196870".into(), ..Default::default()
         }).collect()));
         check.set_center_open(true);
@@ -3174,6 +3180,14 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
             center.invoke_go(page);
             shot(name)?;
         }
+        // a way with bridges, and the relays as they are after a check
+        center.invoke_go(At::Tor);
+        transport.set_mode(1);
+        shot("17-obfs4")?;
+        transport.set_mode(0);
+        center.invoke_go(At::Nostr);
+        if let Some(eye) = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, "Показать адреса").next() { eye.invoke_accessible_default_action(); }
+        shot("18-relays")?;
         center.invoke_reset();
         tell(&sync::Facts { wallet_height: Some(4_196_852), ..good.clone() }, 1, 1);
         shot("21-behind")?;

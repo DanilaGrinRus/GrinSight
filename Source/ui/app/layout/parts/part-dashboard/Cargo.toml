@@ -40,6 +40,7 @@ fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
 fly-ui-part-hivebody = { path = "../part-hivebody" }
 fly-ui-part-hivecell = { path = "../part-hivecell" }
 fly-ui-part-hiveghost = { path = "../part-hiveghost" }
+fly-ui-part-hivemark = { path = "../part-hivemark" }
 fly-ui-part-operationglyph = { path = "../part-operationglyph" }
 fly-ui-part-peoplepage = { path = "../part-peoplepage" }
 fly-ui-part-preset = { path = "../part-preset" }

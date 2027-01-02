@@ -168,6 +168,8 @@ scenario!(s02_a_slow_node_stays_until_another_is_ready, |stage| {
     stage.open(At::Grin);
     stage.did(&[]);
     assert!(ElementQuery::from_root(&stage.app).match_descendants().match_type_name("PeerTap").find_all().iter().any(|e| e.accessible_label().is_some_and(|l| l.contains("Low download speed"))));
+    // on a phone the tools wait behind one button
+    if stage.width < 680 { stage.press("Manage the nodes")?; }
     stage.press("Replace slow peers")?;
     stage.did(&["replace true reveal false"]);
     stage.app.set_peer_status("Looking for replacements · 1".into());

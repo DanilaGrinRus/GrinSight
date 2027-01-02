@@ -148,6 +148,7 @@ private struct MailReception: View {
                     }
                     if mail.enabled || mail.configured { WorkButton(L("Stop listener"), prominent: false) { await set(false) } }
                 }
+                if mail.enabled || mail.configured { carried }
             }
             if mail.damaged {
                 Hint(L("Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."))
@@ -164,6 +165,22 @@ private struct MailReception: View {
             stun = mail.stun
         }
         .onChange(of: route) { agreed = false }
+    }
+
+    /// What the owner sends through it; either may go the spare way instead.
+    private var carried: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("What goes through GlauxMail")).font(.headline)
+            Toggle(L("Payments to contacts"), isOn: carries("mail-payments"))
+            Toggle(L("Messages"), isOn: carries("mail-messages"))
+            if session.settings["mail-payments"] == "off" || session.settings["mail-messages"] == "off" {
+                Hint(L("What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."))
+            }
+        }
+    }
+
+    private func carries(_ key: String) -> Binding<Bool> {
+        Binding(get: { session.settings[key] != "off" }, set: { session.save(key, $0 ? "on" : "off") })
     }
 
     /// The chosen route keeps it from connecting; only the owner lets it.

@@ -103,7 +103,8 @@ pub(super) fn clear(app: &App) {
 pub(super) fn can_deliver(app: &App, c: &ContactRec) -> bool {
     if !c.channel_active { return false; }
     if c.glaux {
-        can_chat(app, c) && !app.global::<Settings>().get_by_hand()
+        // an answer goes back the way the payment came
+        reaches(app, c) && !app.global::<Settings>().get_by_hand()
     } else {
         app.get_contact_delivery()
     }
@@ -114,7 +115,19 @@ fn paused(app: &App) -> bool {
     check.get_pending() || check.get_glaux_paused()
 }
 
+/// Whether what is written to this contact may go this way. The owner may have
+/// kept GlauxMail for payments alone; what comes in is received all the same.
 pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
+    reaches(app, c) && (!c.glaux || app.global::<Settings>().get_mail_messages())
+}
+
+/// The same of a payment that starts here, and of a request for one.
+pub(super) fn can_pay(app: &App, c: &ContactRec) -> bool {
+    reaches(app, c) && (!c.glaux || app.global::<Settings>().get_mail_payments())
+}
+
+/// The channel works, whatever the owner lets through it.
+pub(super) fn reaches(app: &App, c: &ContactRec) -> bool {
     if !c.channel_active { return false; }
     if c.glaux {
         let g = app.global::<Glaux>();
@@ -967,6 +980,14 @@ mod tests {
         app.set_nostr_on(false);
         assert!(!can_chat(&app, &nostr));
         assert!(can_chat(&app, &glaux));
+        // what the owner keeps off this way goes another one; an answer and what comes in do not
+        let settings = app.global::<Settings>();
+        for (payments, messages) in [(false, true), (true, false), (false, false), (true, true)] {
+            settings.set_mail_payments(payments);
+            settings.set_mail_messages(messages);
+            assert_eq!((can_pay(&app, &glaux), can_chat(&app, &glaux)), (payments, messages));
+            assert!(reaches(&app, &glaux) && can_deliver(&app, &glaux));
+        }
         assert!(!can_deliver(&app, &nostr));
         assert!(can_deliver(&app, &glaux));
         app.set_nostr_on(true);

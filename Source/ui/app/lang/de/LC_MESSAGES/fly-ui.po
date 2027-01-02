@@ -8106,6 +8106,9 @@ msgstr "Knoten"
 msgid "Replace slow peers"
 msgstr "Langsame ersetzen"
 
+msgid "Manage the nodes"
+msgstr "Knoten verwalten"
+
 msgid "Response"
 msgstr "Antwortzeit"
 
@@ -8154,9 +8157,6 @@ msgstr "Einen langsamen Knoten trennen wir erst, wenn ein passender Ersatz verbu
 #. runtime
 msgid "Peers replaced ·"
 msgstr "Knoten ersetzt ·"
-
-msgid "Map"
-msgstr "Übersicht"
 
 msgid "Routes"
 msgstr "Routen"
@@ -13056,12 +13056,6 @@ msgstr "Tor reparieren"
 msgid "No data"
 msgstr "Keine Daten"
 
-msgid "Messages to people"
-msgstr "Kontakte"
-
-msgid "Nodes: {}"
-msgstr "Knoten: {}"
-
 msgid "Blockchain"
 msgstr "Blockchain"
 
@@ -13074,26 +13068,8 @@ msgstr "Geprüft"
 msgid "Out of date"
 msgstr "Veraltet"
 
-msgid "Connections"
-msgstr "Verbindungen"
-
-msgid "Median response of the nodes"
-msgstr "Mittlere Antwortzeit der Knoten"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "Kontakte, Ihre Adresse und Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "Was die Wallet in dieser Sitzung gesehen hat"
-
 msgid "Speed, work and replacement"
 msgstr "Tempo, Aufgabe und Austausch"
-
-msgid "Checked height and what the nodes name"
-msgstr "Geprüfte Höhe und Angaben der Knoten"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "Beweis der Chain, Empfang und Weitergabe"
 
 msgid "Headers checked by the wallet"
 msgstr "Von der Wallet geprüfte Header"
@@ -13110,32 +13086,14 @@ msgstr "Das sagen nur die Knoten. Die Wallet prüft die Chain selbst und zählt 
 msgid "Nodes that name no height: {}"
 msgstr "Knoten ohne Höhenangabe: {}"
 
-msgid "Services work independently of each other."
-msgstr "Die Dienste arbeiten unabhängig voneinander."
-
-msgid "Connection profile"
-msgstr "Verbindungsprofil"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Was über Tor läuft und was direkt"
-
 msgid "Without Tor"
 msgstr "Ohne Tor"
-
-msgid "Payments to an address"
-msgstr "Zahlungen an eine Adresse"
 
 msgid "The main way to contacts"
 msgstr "Der Hauptweg zu Kontakten"
 
 msgid "The spare way to contacts"
 msgstr "Der Ersatzweg zu Kontakten"
-
-msgid "What works now"
-msgstr "Was jetzt funktioniert"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "Kontakte, Adresse, Slatepack und Veröffentlichung"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "Ein bereiter Weg beweist nicht, dass die andere Person die Nachricht hat."
@@ -13158,20 +13116,11 @@ msgstr "Text kopieren und in einem beliebigen Messenger senden"
 msgid "Always"
 msgstr "Immer"
 
-msgid "Overview"
-msgstr "Übersicht"
-
-msgid "Journal"
-msgstr "Protokoll"
-
 msgid "Last events"
 msgstr "Letzte Ereignisse"
 
 msgid "Changes of branch"
 msgstr "Zweigwechsel"
-
-msgid "Reorganisations seen in this session"
-msgstr "Reorganisationen in dieser Sitzung"
 
 msgid "Time between blocks"
 msgstr "Zeit zwischen Blöcken"
@@ -13286,12 +13235,6 @@ msgstr "Ihre Wörter"
 
 msgid "Open the payment"
 msgstr "Zahlung öffnen"
-
-msgid "Geography"
-msgstr "Geografie"
-
-msgid "Found on this device, no address is sent"
-msgstr "Auf diesem Gerät ermittelt, keine Adresse wird gesendet"
 
 msgid "No changes found"
 msgstr "Keine Änderungen gefunden"
@@ -13468,3 +13411,16 @@ msgstr "Zahlungen an Ihre Adresse laufen immer über Tor. GlauxMail läuft über
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Ist Tor gesperrt, drücken Sie „Prüfen“: Die Wallet sucht selbst einen Weg."
+
+msgid "What goes through GlauxMail"
+msgstr "Was über GlauxMail läuft"
+
+msgid "Payments to contacts"
+msgstr "Zahlungen an Kontakte"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "Was ausgeschaltet ist, geht über Nostr, sofern der Kontakt es hat. Was andere Ihnen über GlauxMail senden, kommt weiterhin an."
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "Nachrichten über GlauxMail sind ausgeschaltet"

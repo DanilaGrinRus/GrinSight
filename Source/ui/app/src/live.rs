@@ -67,7 +67,7 @@ mod channel_health;
 #[cfg(target_os = "android")]
 mod payment_notice;
 pub(crate) mod checkpoint;
-mod peers;
+pub(crate) mod peers;
 mod gszkr;
 mod previous_chain;
 mod storage_access;

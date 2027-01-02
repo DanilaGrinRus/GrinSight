@@ -1,4 +1,5 @@
-import { Divider, Btn, Muted, Icons, Icon } from "parts.slint";
+import { Divider, Btn, IconBtn, Muted, Icons, Icon } from "parts.slint";
+import { HiveMark, HiveComb } from "hive.slint";
 import { Theme, Lamps, Device } from "theme.slint";
 import { TextBox } from "flows.slint";
 
@@ -20,6 +21,8 @@ export struct PeerRow {
     address: string, volume: string, down: string, up: string, delay: string,
     total-down: string, total-up: string, can-replace: bool,
     height-label: string, age: string, role: string, state: string,
+    // of five: each one more is twice as fast
+    down-level: int, up-level: int,
 }
 
 component PeerThreshold inherits HorizontalLayout {
@@ -64,6 +67,17 @@ component PeerHeading inherits PeerTap {
     }
 }
 
+// A speed as a comb of five: each cell more is twice as fast
+component PeerRate inherits VerticalLayout {
+    in property <string> rate;
+    in property <color> ink;
+    in property <bool> bare;
+    in property <int> level;
+    alignment: center; spacing: 3px;
+    HorizontalLayout { alignment: start; HiveComb { across: 11px; inks: [root.level > 0 ? root.ink : transparent, root.level > 1 ? root.ink : transparent, root.level > 2 ? root.ink : transparent, root.level > 3 ? root.ink : transparent, root.level > 4 ? root.ink : transparent]; } }
+    if !root.bare: Muted { text: root.rate + " " + @tr("KiB/s"); font-size: 12px; wrap: no-wrap; overflow: elide; }
+}
+
 component PeerValue inherits Text {
     color: Theme.text; font-weight: 600; font-size: 14px;
     vertical-alignment: center; min-width: 0px; overflow: elide;
@@ -87,12 +101,13 @@ export component BearPeers inherits VerticalLayout {
     in-out property <int> max-delay;
     in-out property <int> sort-key;
     callback refresh(bool, bool);
-    callback toggle-mask();
     private property <bool> editing;
     private property <string> targets;
     private property <bool> show-editor: PeerTools.route == "Tor" && !root.hidden-addresses && root.editing;
     changed show-editor => { if !root.show-editor { root.targets = ""; root.editing = false; } }
     property <bool> configuring;
+    // on a narrow page the tools wait behind one button
+    property <bool> tools;
     spacing: 8px;
 
     private property <bool> wide: root.width >= 800px;
@@ -117,22 +132,22 @@ export component BearPeers inherits VerticalLayout {
             spacing: 10px;
             Text { text: @tr("Grin peers"); color: Theme.text; font-size: 19px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
             Muted { text: root.rows.length; color: Theme.text; vertical-alignment: center; }
-            if root.wide: VerticalLayout { alignment: center; Btn { size: S; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses"); clicked => { root.toggle-mask(); } } }
             if PeerTools.route != "": Text {
                 text: PeerTools.route == "Tor" ? "Tor" : @tr("Direct");
                 color: PeerTools.route == "Tor" ? Theme.route-tor-soft : Theme.route-direct-soft;
                 vertical-alignment: center; font-size: 13px;
             }
             Rectangle { horizontal-stretch: 1; }
+            if !root.wide: VerticalLayout { alignment: center; peer-tools := IconBtn { sign: Icons.more; says: @tr("Manage the nodes"); framed: root.tools; clicked => { root.tools = !root.tools; if !root.tools { root.configuring = false; } } } }
         }
-        Btn {
+        if root.wide || root.tools: Btn {
             row: root.wide ? 0 : 1; col: root.wide ? 1 : 0; size: S;
             text: @tr("Thresholds"); leading-icon: root.width < 380px ? "" : Icons.settings;
             inset: root.width < 380px ? 6px : 10px;
             wrap-label: true; kind: root.configuring ? tonal : outline;
             clicked => { root.configuring = !root.configuring; }
         }
-        Btn {
+        if root.wide || root.tools: Btn {
             row: root.wide ? 0 : 1; col: root.wide ? 2 : 1;
             text: @tr("Replace slow peers"); leading-icon: Icons.retry;
             wrap-label: true; size: S; enabled: root.can-replace;
@@ -145,10 +160,8 @@ export component BearPeers inherits VerticalLayout {
     if PeerTools.work != "": Muted { text: PeerTools.work; color: Theme.text; font-weight: 600; font-size: 14px; }
     if PeerTools.survey != "": Muted { text: PeerTools.survey; }
     if PeerTools.recovery != "": Muted { text: PeerTools.recovery; }
-    if !root.wide || PeerTools.route == "Tor": HorizontalLayout {
+    if PeerTools.route == "Tor": HorizontalLayout {
         spacing: 6px;
-        if !root.wide: Btn { size: S; wrap-label: true; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses");
-            clicked => { root.toggle-mask(); } }
         if PeerTools.route == "Tor" && root.hidden-addresses: Muted {
             text: PeerTools.summary; vertical-alignment: center;
         }
@@ -178,7 +191,7 @@ export component BearPeers inherits VerticalLayout {
         Muted { text: @tr("The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."); }
         Muted { text: @tr("The wallet looks for replacements automatically and keeps each peer until a suitable one connects."); }
     }
-    if !root.wide || root.configuring || root.column >= 4: HorizontalLayout {
+    if root.wide ? root.configuring || root.column >= 4 : root.tools: HorizontalLayout {
         spacing: 6px;
         Btn { size: S; wrap-label: true;
             text: @tr("Sort") + " · " + root.labels[root.column];
@@ -216,33 +229,37 @@ export component BearPeers inherits VerticalLayout {
                         item.state == "rate" ? @tr("Low download speed") : item.state == "delay" ? @tr("Slow response") :
                         item.state == "active" ? @tr("Downloading") : @tr("Standing by");
                     private property <bool> slow: item.state == "delay" || item.state == "rate";
+                    private property <color> ink: line.slow ? Theme.warn : item.state == "active" ? Theme.state-ok : Theme.hive-edge;
                     private property <string> rates: "↓ " + item.down + "    ↑ " + item.up + " " + @tr("KiB/s") + "   ·   " + item.delay;
                     label: self.name + "  " + self.rates + "  " + self.state;
                     tapped => { root.selected = line.expanded ? "" : item.address; }
                     VerticalLayout {
-                        padding-left: 16px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px; spacing: 6px;
+                        padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px; spacing: 6px;
                         HorizontalLayout {
                             spacing: 6px;
                             HorizontalLayout {
                                 horizontal-stretch: 1; spacing: 10px; min-width: 0px;
-                                if root.width >= 940px: VerticalLayout { alignment: center;
-                                    Icon { size: 20px; tint: Theme.muted; sign: "M 3 4 H 21 V 10 H 3 Z M 3 14 H 21 V 20 H 3 Z M 6 7 H 8 M 6 17 H 8"; }
-                                }
+                                VerticalLayout { alignment: center; HiveMark { across: 34px; text: i + 1; edge: line.ink; } }
                                 VerticalLayout {
-                                    spacing: 4px; min-width: 0px; horizontal-stretch: 1;
-                                    PeerValue { text: line.name; }
-                                    Muted { text: item.role == "bulk" ? @tr("Data only") : item.role == "headers" ? @tr("Headers") : item.role == "sync" ? @tr("Sync") : @tr("Chain tip"); }
+                                    alignment: center; spacing: 4px; min-width: 0px; horizontal-stretch: 1;
+                                    // the number is in the cell already
+                                    if !root.hidden-addresses: PeerValue { text: line.name; }
+                                    Muted { color: root.hidden-addresses ? Theme.text : Theme.muted; text: item.role == "bulk" ? @tr("Data only") : item.role == "headers" ? @tr("Headers") : item.role == "sync" ? @tr("Sync") : @tr("Chain tip"); }
                                 }
                             }
-                            if root.wide: PeerValue { width: root.rate-width; text: item.down + " " + @tr("KiB/s"); }
-                            if root.wide: PeerValue { width: root.rate-width; text: item.up + " " + @tr("KiB/s"); }
+                            if root.wide: PeerRate { width: root.rate-width; rate: item.down; level: item.down-level; ink: line.ink; }
+                            if root.wide: PeerRate { width: root.rate-width; rate: item.up; level: item.up-level; ink: Theme.route-direct-soft; }
                             if root.wide: PeerValue { width: root.delay-width; text: item.delay; }
                             Muted { width: root.wide ? root.state-width : root.width * 0.36; text: (line.slow ? Theme.caution : "●  ") + line.state; vertical-alignment: center; color: line.slow ? Theme.warn : Theme.muted; }
                             VerticalLayout { alignment: center;
                                 Icon { size: 16px; tint: Theme.muted; sign: line.expanded ? "M 6 9 L 12 15 L 18 9" : Icons.chevron; }
                             }
                         }
-                        if !root.wide: Muted { text: line.rates; color: Theme.text; }
+                        if !root.wide: HorizontalLayout {
+                            spacing: 10px;
+                            PeerRate { bare: true; rate: item.down; level: item.down-level; ink: line.ink; }
+                            Muted { text: line.rates; color: Theme.text; font-size: 13px; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; vertical-alignment: center; horizontal-alignment: right; }
+                        }
                         if line.expanded && !root.hidden-addresses: Muted { text: item.address; wrap: char-wrap; }
                         if line.expanded: Muted { text: @tr("Height") + " " + item.height-label + "   ·   " + @tr("Uptime") + " " + item.age + "   ·   " + item.volume; }
                     }

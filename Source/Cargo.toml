@@ -148,7 +148,10 @@ fly-ui-part-gszkrpanel = { incremental = false, debug = 0 }
 fly-ui-part-hivebackdrop = { incremental = false, debug = 0 }
 fly-ui-part-hivebody = { incremental = false, debug = 0 }
 fly-ui-part-hivecell = { incremental = false, debug = 0 }
+fly-ui-part-hivecomb = { incremental = false, debug = 0 }
+fly-ui-part-hivefact = { incremental = false, debug = 0 }
 fly-ui-part-hiveghost = { incremental = false, debug = 0 }
+fly-ui-part-hivemark = { incremental = false, debug = 0 }
 fly-ui-part-hivepane = { incremental = false, debug = 0 }
 fly-ui-part-keysheet = { incremental = false, debug = 0 }
 fly-ui-part-lettermark = { incremental = false, debug = 0 }
@@ -161,6 +164,7 @@ fly-ui-part-operationglyph = { incremental = false, debug = 0 }
 fly-ui-part-ordernotes = { incremental = false, debug = 0 }
 fly-ui-part-outputscansheet = { incremental = false, debug = 0 }
 fly-ui-part-pathline = { incremental = false, debug = 0 }
+fly-ui-part-peerrate = { incremental = false, debug = 0 }
 fly-ui-part-peoplepage = { incremental = false, debug = 0 }
 fly-ui-part-periodtab = { incremental = false, debug = 0 }
 fly-ui-part-preset = { incremental = false, debug = 0 }
@@ -179,12 +183,12 @@ fly-ui-part-sheetheader = { incremental = false, debug = 0 }
 fly-ui-part-snowscene = { incremental = false, debug = 0 }
 fly-ui-part-strip = { incremental = false, debug = 0 }
 fly-ui-part-textbox = { incremental = false, debug = 0 }
-fly-ui-part-tile = { incremental = false, debug = 0 }
 fly-ui-part-torcard = { incremental = false, debug = 0 }
 fly-ui-part-tormark = { incremental = false, debug = 0 }
 fly-ui-part-torsheet = { incremental = false, debug = 0 }
 fly-ui-part-walletnamebutton = { incremental = false, debug = 0 }
 fly-ui-part-way-root-1-3 = { incremental = false, debug = 0 }
+fly-ui-part-ways = { incremental = false, debug = 0 }
 fly-ui-part-wayssheet = { incremental = false, debug = 0 }
 fly-ui-part-welcomesheet = { incremental = false, debug = 0 }
 fly-ui-window-addressbookwindow = { incremental = false, debug = 0 }
@@ -248,7 +252,10 @@ fly-ui-part-gszkrpanel = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivebackdrop = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivebody = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivecell = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivecomb = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivefact = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hiveghost = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-hivemark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-hivepane = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-keysheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-lettermark = { opt-level = "z", codegen-units = 1 }
@@ -261,6 +268,7 @@ fly-ui-part-operationglyph = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-ordernotes = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-outputscansheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-pathline = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-peerrate = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-periodtab = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-preset = { opt-level = "z", codegen-units = 1 }
@@ -279,12 +287,12 @@ fly-ui-part-sheetheader = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-snowscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-strip = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }
-fly-ui-part-tile = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torcard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-tormark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-walletnamebutton = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-way-root-1-3 = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-ways = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-wayssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-welcomesheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-window-addressbookwindow = { opt-level = "z", codegen-units = 1 }

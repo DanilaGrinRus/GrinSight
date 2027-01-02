@@ -220,3 +220,57 @@ export component HiveCell inherits Rectangle {
         clicked => { focus.focus(); root.clicked(); }
     }
 }
+
+// A small cell that carries a sign or a number; its edge tells the state
+export component HiveMark inherits Rectangle {
+    in property <length> across: 42px;
+    in property <string> sign;
+    in property <string> text;
+    in property <color> edge: Theme.hive-edge;
+    in property <color> ink: Theme.accent;
+    width: root.across; height: body.height;
+    body := HiveBody { x: 0px; y: 0px; across: root.across; edge: root.edge; }
+    if root.sign != "": Icon { x: (parent.width - self.width) / 2; y: (body.face-height - self.height) / 2; size: round(root.across * 0.46 / 1px) * 1px; sign: root.sign; tint: root.ink; }
+    if root.text != "": Text { width: 100%; height: body.face-height; text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+}
+
+// Small cells in a row, each filled with its own colour; transparent: an empty one
+export component HiveComb inherits Rectangle {
+    in property <[color]> inks;
+    in property <length> across: 14px;
+    private property <length> step: root.across + 2px;
+    width: root.step * root.inks.length; height: root.across * 1.1547;
+    for ink[i] in root.inks: Rectangle {
+        private property <bool> empty: ink == transparent;
+        x: root.step * i; width: root.across; height: root.height;
+        if !Glyphs.ready: Rectangle { border-radius: 4px; background: self.empty ? Theme.line : ink; property <bool> empty: ink == transparent; }
+        if Glyphs.ready: Image {
+            width: 100%; height: 100%; image-fit: fill; colorize: parent.empty ? (Theme.tint == Tint.day ? Theme.line-strong.with-alpha(0.35) : Theme.line) : ink;
+            source: Glyphs.hexagon(root.across / 1phx, root.height / 1phx, parent.empty ? 1px / 1phx : 0, 0);
+        }
+    }
+}
+
+// A number in a cell of the comb and what it is about
+export component HiveFact inherits Rectangle {
+    in property <length> across;
+    in property <string> value;
+    in property <string> about;
+    in property <bool> main;
+    in property <bool> alert;
+    callback clicked();
+    width: root.across; height: body.height;
+    accessible-role: button; accessible-label: root.about + ": " + root.value;
+    accessible-action-default => { root.clicked(); }
+    body := HiveBody {
+        x: 0px; y: 0px; across: root.across; strong: focus.has-focus; lit: touch.has-hover; pressed: touch.pressed;
+        edge: focus.has-focus ? Theme.text : root.alert ? Theme.warn : root.main ? Theme.accent-fill : Theme.hive-edge;
+    }
+    VerticalLayout {
+        x: 7px; y: body.down; width: parent.width - 14px; height: body.face-height; alignment: center; spacing: 2px;
+        Text { text: root.value; color: root.alert ? Theme.warn : Theme.text; font-size: root.across >= 120px ? 19px : root.across >= 96px ? 16px : 13px; font-weight: 700; horizontal-alignment: center; overflow: elide; accessible-role: none; }
+        Text { text: root.about; color: Theme.muted; font-size: root.across >= 120px ? 13px : 11px; horizontal-alignment: center; wrap: word-wrap; accessible-role: none; }
+    }
+    focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } reject } }
+    touch := TouchArea { y: body.face-height / 8; height: body.face-height * 3 / 4; mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
+}

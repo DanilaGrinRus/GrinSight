@@ -2238,9 +2238,6 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         market.set_exchange_enabled(true);
         market.set_exchange_ready(true);
         market.set_exchange_route("direct".into());
-        if width == 1280 {
-            screen.window.set_size(PhysicalSize::new(width.into(), 620));
-        }
         app.global::<crate::ui::Settings>().set_rail_open(true);
         screen.paint(width);
         let settings = button(&app, "Close")?;
@@ -2384,6 +2381,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                 let swaps = Rc::new(Cell::new(0usize));
                 let count = swaps.clone();
                 app.on_peer_refresh(move |replace, _| { if replace { count.set(count.get() + 1); } });
+                if width == 360 { button(&app, "Manage the nodes")?.invoke_accessible_default_action(); screen.paint(width); }
                 let before = button(&app, "Replace slow peers")?;
                 let geometry = (before.absolute_position(), before.size());
                 app.set_peer_busy(true);

@@ -143,13 +143,14 @@ private struct HiveFace: View {
 
 /// Two rows of three, the lower one between the cells of the upper.
 struct HiveRows<Upper: View, Lower: View>: View {
+    var across = HiveCell.across
     @ViewBuilder let upper: Upper
     @ViewBuilder let lower: Lower
 
     var body: some View {
-        VStack(alignment: .leading, spacing: HiveCell.gap - HiveCell.tall / 4) {
+        VStack(alignment: .leading, spacing: HiveCell.gap - across * 1.1547 / 4) {
             HStack(spacing: HiveCell.gap) { upper }
-            HStack(spacing: HiveCell.gap) { lower }.padding(.leading, (HiveCell.across + HiveCell.gap) / 2)
+            HStack(spacing: HiveCell.gap) { lower }.padding(.leading, (across + HiveCell.gap) / 2)
         }
         .padding(.vertical, 6)
     }

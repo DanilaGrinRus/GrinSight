@@ -6,6 +6,7 @@ import SwiftUI
 /// is a good answer: what a direct one shows to others is said once, before it.
 struct ServiceLines: View {
     @Environment(Session.self) private var session
+    @Environment(\.palette) private var palette
     /// The small window of the mark of Tor.
     var brief = false
     var period: UInt64? = 900
@@ -28,8 +29,6 @@ struct ServiceLines: View {
             case .both: return "I2P + IP"
             }
         }
-
-        var ink: Paint { self == .tor ? .accent : self == .direct || self == .both ? .ok : .text }
     }
 
     private enum Change: Equatable {
@@ -110,14 +109,14 @@ struct ServiceLines: View {
         return HStack(spacing: 12) {
             Button(action: row.open) {
                 HStack(spacing: 12) {
-                    Image(systemName: row.symbol).foregroundStyle(Paint.muted).frame(width: 22).accessibilityHidden(true)
+                    HiveMark(symbol: row.symbol, state: row.way == .off ? .off : row.state, across: brief ? 32 : 42)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.name).fontWeight(.semibold)
                         if !brief { Text(row.note).font(.callout).foregroundStyle(Paint.muted).lineLimit(1).truncationMode(.middle) }
                     }
                     .frame(width: brief ? 140 : 190, alignment: .leading)
                     VStack(alignment: .leading, spacing: 5) {
-                        if let told { QualityStrip(cells: told.cells) }
+                        if let told { QualityComb(cells: told.cells) }
                         Text(breaks.isEmpty ? row.says : row.says + " · " + breaks).font(.callout).foregroundStyle(row.state.ink).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,7 +126,10 @@ struct ServiceLines: View {
             .buttonStyle(.plain)
             .accessibilityLabel(row.name + ": " + (breaks.isEmpty ? row.says : row.says + ", " + breaks))
             // as wide in every line, so that the lines of quality stand in one column
-            HStack(spacing: 5) { ForEach(row.ways, id: \.self) { chip($0, row) } }.frame(minWidth: 176, alignment: .leading)
+            HStack(spacing: 0) { ForEach(row.ways, id: \.self) { chip($0, row) } }
+                .background(Paint.card, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Paint.line))
+                .frame(minWidth: 184, alignment: .leading)
         }
         .padding(.vertical, brief ? 6 : 10)
     }
@@ -135,10 +137,9 @@ struct ServiceLines: View {
     private func chip(_ way: Way, _ row: Row) -> some View {
         let chosen = way == row.way
         return Button { if !chosen, let change = row.choose(way) { want(change) } } label: {
-            Text(way.title).font(.callout.weight(chosen ? .bold : .medium)).foregroundStyle(chosen ? way.ink : Paint.muted)
-                .padding(.horizontal, 8).frame(minWidth: 40, minHeight: 28)
-                .background(way.ink.opacity(chosen ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chosen ? way.ink.opacity(0.5) : Paint.line.opacity(1)))
+            Text(way.title).font(.callout.weight(chosen ? .bold : .medium)).foregroundStyle(chosen ? palette.onFill : palette.muted)
+                .padding(.horizontal, 9).frame(minWidth: 44, minHeight: 28)
+                .background(chosen ? palette.fill : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

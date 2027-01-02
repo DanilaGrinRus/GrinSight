@@ -70,7 +70,7 @@ struct SendView: View {
 
     private var handOnly: Bool { session.byHandOnly && replacing == nil }
     private var usesMemo: Bool { way != .contact && !memo.isEmpty }
-    private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress } }
+    private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress && (!$0.isGlaux || session.settings["mail-payments"] != "off") } }
     private var withoutTor: Bool { session.torOff || session.connection?.isDirect == true }
 
     var body: some View {

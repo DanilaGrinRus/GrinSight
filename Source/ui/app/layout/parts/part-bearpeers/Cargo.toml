@@ -14,6 +14,10 @@ test = false
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
 fly-ui-part-ground = { path = "../part-ground" }
+fly-ui-part-hivebody = { path = "../part-hivebody" }
+fly-ui-part-hivecomb = { path = "../part-hivecomb" }
+fly-ui-part-hivemark = { path = "../part-hivemark" }
+fly-ui-part-peerrate = { path = "../part-peerrate" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-textbox = { path = "../part-textbox" }
 fly-ui-part-walletnamebutton = { path = "../part-walletnamebutton" }

@@ -329,6 +329,15 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     assert_eq!(restore_settings(&app, &["lang=ru".into()]), 1);
     assert!(gather() && settings.get_other_coins_enabled() && settings.get_card_name_no_ask());
     assert!(!std::fs::read_to_string(&ui)?.contains("card-name"));
+    // what goes through GlauxMail is kept for the next start
+    for (payments, messages) in [(false, true), (true, false), (true, true)] {
+        settings.set_mail_payments(payments);
+        settings.set_mail_messages(messages);
+        assert!(settings.invoke_save());
+        let kept = read_ui_preferences(&ui)?;
+        let is = |name: &str| kept.get(name).is_none_or(|word| word == "on");
+        assert_eq!((is("mail-payments"), is("mail-messages")), (payments, messages));
+    }
     open(&app, Some(&first), &receipt("main","a"));
     assert!(!settings.get_card_name_no_ask());
     assert_eq!(history_hidden(), 0);

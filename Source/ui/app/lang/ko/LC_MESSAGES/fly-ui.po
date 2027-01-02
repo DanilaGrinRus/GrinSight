@@ -8106,6 +8106,9 @@ msgstr "피어"
 msgid "Replace slow peers"
 msgstr "느린 피어 교체"
 
+msgid "Manage the nodes"
+msgstr "노드 관리"
+
 msgid "Response"
 msgstr "응답 시간"
 
@@ -8154,9 +8157,6 @@ msgstr "적합한 대체 피어에 연결한 후에만 느린 피어의 연결�
 #. runtime
 msgid "Peers replaced ·"
 msgstr "교체된 피어 ·"
-
-msgid "Map"
-msgstr "연결도"
 
 msgid "Routes"
 msgstr "경로"
@@ -13056,12 +13056,6 @@ msgstr "Tor 고치기"
 msgid "No data"
 msgstr "데이터 없음"
 
-msgid "Messages to people"
-msgstr "연락처"
-
-msgid "Nodes: {}"
-msgstr "노드: {}"
-
 msgid "Blockchain"
 msgstr "블록체인"
 
@@ -13074,26 +13068,8 @@ msgstr "확인됨"
 msgid "Out of date"
 msgstr "오래됨"
 
-msgid "Connections"
-msgstr "연결"
-
-msgid "Median response of the nodes"
-msgstr "노드 응답 중앙값"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "연락처, 내 주소, Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "이번 세션에서 지갑이 본 내용"
-
 msgid "Speed, work and replacement"
 msgstr "속도, 역할, 교체"
-
-msgid "Checked height and what the nodes name"
-msgstr "확인한 높이와 노드가 알린 높이"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "체인 증명, 받기와 공유"
 
 msgid "Headers checked by the wallet"
 msgstr "지갑이 확인한 헤더"
@@ -13110,32 +13086,14 @@ msgstr "노드의 말일 뿐입니다. 지갑은 체인을 직접 확인하며 �
 msgid "Nodes that name no height: {}"
 msgstr "높이를 알리지 않은 노드: {}"
 
-msgid "Services work independently of each other."
-msgstr "서비스는 서로 독립적으로 작동합니다."
-
-msgid "Connection profile"
-msgstr "연결 프로필"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Tor로 가는 것과 직접 가는 것"
-
 msgid "Without Tor"
 msgstr "Tor 없이"
-
-msgid "Payments to an address"
-msgstr "주소로 결제"
 
 msgid "The main way to contacts"
 msgstr "연락처로 가는 기본 경로"
 
 msgid "The spare way to contacts"
 msgstr "연락처로 가는 예비 경로"
-
-msgid "What works now"
-msgstr "지금 작동하는 것"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "연락처, 주소, Slatepack, 게시"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "경로가 준비되었다고 상대방이 메시지를 받았다는 뜻은 아닙니다."
@@ -13158,20 +13116,11 @@ msgstr "텍스트를 복사해 아무 메신저로나 보내세요"
 msgid "Always"
 msgstr "항상"
 
-msgid "Overview"
-msgstr "개요"
-
-msgid "Journal"
-msgstr "기록"
-
 msgid "Last events"
 msgstr "최근 이벤트"
 
 msgid "Changes of branch"
 msgstr "분기 전환"
-
-msgid "Reorganisations seen in this session"
-msgstr "이번 세션에서 본 재구성"
 
 msgid "Time between blocks"
 msgstr "블록 간 시간"
@@ -13286,12 +13235,6 @@ msgstr "내 단어"
 
 msgid "Open the payment"
 msgstr "결제 열기"
-
-msgid "Geography"
-msgstr "지역"
-
-msgid "Found on this device, no address is sent"
-msgstr "이 기기에서 찾으며 주소를 보내지 않음"
 
 msgid "No changes found"
 msgstr "변경 없음"
@@ -13468,3 +13411,16 @@ msgstr "내 주소로 오는 결제는 항상 Tor를 거칩니다. GlauxMail은 
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Tor가 차단되었으면 “확인”을 누르세요. 지갑이 스스로 경로를 찾습니다."
+
+msgid "What goes through GlauxMail"
+msgstr "GlauxMail로 보내는 것"
+
+msgid "Payments to contacts"
+msgstr "연락처에 보내는 결제"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "끈 항목은 연락처가 Nostr를 쓰면 Nostr로 갑니다. 다른 사람이 GlauxMail로 보낸 것은 그대로 도착합니다."
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "GlauxMail 메시지가 꺼져 있습니다"

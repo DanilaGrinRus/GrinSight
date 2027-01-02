@@ -8106,6 +8106,9 @@ msgstr "Eş"
 msgid "Replace slow peers"
 msgstr "Yavaş eşleri değiştir"
 
+msgid "Manage the nodes"
+msgstr "Düğümleri yönet"
+
 msgid "Response"
 msgstr "Yanıt süresi"
 
@@ -8154,9 +8157,6 @@ msgstr "Yavaş bir eşin bağlantısını ancak yerine uygun bir eş bağlandı�
 #. runtime
 msgid "Peers replaced ·"
 msgstr "Değiştirilen eşler ·"
-
-msgid "Map"
-msgstr "Harita"
 
 msgid "Routes"
 msgstr "Yollar"
@@ -13056,12 +13056,6 @@ msgstr "Tor'u düzelt"
 msgid "No data"
 msgstr "Veri yok"
 
-msgid "Messages to people"
-msgstr "Kişiler"
-
-msgid "Nodes: {}"
-msgstr "Düğüm: {}"
-
 msgid "Blockchain"
 msgstr "Blok zinciri"
 
@@ -13074,26 +13068,8 @@ msgstr "Denetlendi"
 msgid "Out of date"
 msgstr "Güncel değil"
 
-msgid "Connections"
-msgstr "Bağlantılar"
-
-msgid "Median response of the nodes"
-msgstr "Düğümlerin ortanca yanıtı"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "Kişiler, adresiniz ve Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "Cüzdanın bu oturumda gördükleri"
-
 msgid "Speed, work and replacement"
 msgstr "Hız, görev ve değiştirme"
-
-msgid "Checked height and what the nodes name"
-msgstr "Denetlenen yükseklik ve düğümlerin bildirdiği"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "Zincir kanıtı, alma ve paylaşma"
 
 msgid "Headers checked by the wallet"
 msgstr "Cüzdanın denetlediği başlıklar"
@@ -13110,32 +13086,14 @@ msgstr "Bunu yalnızca düğümler söyler. Cüzdan zinciri kendisi denetler, oy
 msgid "Nodes that name no height: {}"
 msgstr "Yükseklik bildirmeyen düğüm: {}"
 
-msgid "Services work independently of each other."
-msgstr "Hizmetler birbirinden bağımsız çalışır."
-
-msgid "Connection profile"
-msgstr "Bağlantı profili"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Neyin Tor'dan, neyin doğrudan gittiği"
-
 msgid "Without Tor"
 msgstr "Tor olmadan"
-
-msgid "Payments to an address"
-msgstr "Adrese ödemeler"
 
 msgid "The main way to contacts"
 msgstr "Kişilere giden ana yol"
 
 msgid "The spare way to contacts"
 msgstr "Kişilere giden yedek yol"
-
-msgid "What works now"
-msgstr "Şu anda çalışanlar"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "Kişiler, adres, Slatepack ve yayımlama"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "Yolun hazır olması, karşı tarafın iletiyi aldığını kanıtlamaz."
@@ -13158,20 +13116,11 @@ msgstr "Metni kopyalayıp herhangi bir mesajlaşma uygulamasıyla gönderin"
 msgid "Always"
 msgstr "Her zaman"
 
-msgid "Overview"
-msgstr "Genel bakış"
-
-msgid "Journal"
-msgstr "Günlük"
-
 msgid "Last events"
 msgstr "Son olaylar"
 
 msgid "Changes of branch"
 msgstr "Dal değişimleri"
-
-msgid "Reorganisations seen in this session"
-msgstr "Bu oturumda görülen yeniden düzenlenmeler"
 
 msgid "Time between blocks"
 msgstr "Bloklar arası süre"
@@ -13286,12 +13235,6 @@ msgstr "Sözcükleriniz"
 
 msgid "Open the payment"
 msgstr "Ödemeyi aç"
-
-msgid "Geography"
-msgstr "Coğrafya"
-
-msgid "Found on this device, no address is sent"
-msgstr "Bu cihazda bulunur, adres gönderilmez"
 
 msgid "No changes found"
 msgstr "Değişiklik bulunmadı"
@@ -13468,3 +13411,16 @@ msgstr "Adresinize yapılan ödemeler her zaman Tor üzerinden gelir. GlauxMail 
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Tor engelliyse “Denetle”ye basın: cüzdan yolu kendisi bulur."
+
+msgid "What goes through GlauxMail"
+msgstr "GlauxMail üzerinden gidenler"
+
+msgid "Payments to contacts"
+msgstr "Kişilere ödemeler"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "Kapalı olanlar, kişide varsa Nostr üzerinden gider. Başkalarının GlauxMail ile gönderdikleri yine ulaşır."
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "GlauxMail mesajları kapalı"

@@ -4016,6 +4016,9 @@ msgstr "Узел"
 msgid "Replace slow peers"
 msgstr "Искать замену медленным"
 
+msgid "Manage the nodes"
+msgstr "Управление узлами"
+
 msgid "Response"
 msgstr "Отклик"
 
@@ -4045,9 +4048,6 @@ msgstr "Время связи"
 
 msgid "Nodes"
 msgstr "Узлы"
-
-msgid "Map"
-msgstr "Схема"
 
 msgid "Routes"
 msgstr "Маршруты"
@@ -6929,12 +6929,6 @@ msgstr "Исправить Tor"
 msgid "No data"
 msgstr "Нет данных"
 
-msgid "Messages to people"
-msgstr "Контакты"
-
-msgid "Nodes: {}"
-msgstr "Узлов: {}"
-
 msgid "Blockchain"
 msgstr "Блокчейн"
 
@@ -6947,26 +6941,8 @@ msgstr "Проверен"
 msgid "Out of date"
 msgstr "Устарел"
 
-msgid "Connections"
-msgstr "Соединения"
-
-msgid "Median response of the nodes"
-msgstr "Медиана отклика узлов"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "Контакты, ваш адрес и Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "Что кошелёк видел за этот сеанс"
-
 msgid "Speed, work and replacement"
 msgstr "Скорость, работа и замена"
-
-msgid "Checked height and what the nodes name"
-msgstr "Проверенная высота и что называют узлы"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "Доказательство цепи, приём и раздача"
 
 msgid "Headers checked by the wallet"
 msgstr "Заголовки, проверенные кошельком"
@@ -6983,35 +6959,17 @@ msgstr "Это слова узлов. Кошелёк проверяет цепь
 msgid "Nodes that name no height: {}"
 msgstr "Узлов без указания высоты: {}"
 
-msgid "Services work independently of each other."
-msgstr "Службы работают независимо друг от друга."
-
-msgid "Connection profile"
-msgstr "Профиль связи"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Что идёт через Tor, а что напрямую"
-
 msgid "Without Tor"
 msgstr "Без Tor"
 
 msgid "Tor and bridges"
 msgstr "Tor и мосты"
 
-msgid "Payments to an address"
-msgstr "Платежи на адрес"
-
 msgid "The main way to contacts"
 msgstr "Основной путь к контактам"
 
 msgid "The spare way to contacts"
 msgstr "Запасной путь к контактам"
-
-msgid "What works now"
-msgstr "Что работает сейчас"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "Контакты, адрес, Slatepack и отправка в сеть"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "Готовый путь ещё не значит, что собеседник получил сообщение."
@@ -7034,20 +6992,11 @@ msgstr "Скопируйте текст и отправьте в любом ме
 msgid "Always"
 msgstr "Всегда"
 
-msgid "Overview"
-msgstr "Обзор"
-
-msgid "Journal"
-msgstr "Журнал"
-
 msgid "Last events"
 msgstr "Последние события"
 
 msgid "Changes of branch"
 msgstr "Смены ветви"
-
-msgid "Reorganisations seen in this session"
-msgstr "Реорганизации за этот сеанс"
 
 msgid "Time between blocks"
 msgstr "Время между блоками"
@@ -7168,12 +7117,6 @@ msgstr "Открыть платёж"
 
 msgid "Payment"
 msgstr "Платёж"
-
-msgid "Geography"
-msgstr "География"
-
-msgid "Found on this device, no address is sent"
-msgstr "Ищется на устройстве, адреса не отправляются"
 
 msgid "No changes found"
 msgstr "Изменений не найдено"
@@ -7345,3 +7288,12 @@ msgstr "Платежи на ваш адрес всегда идут через T
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Если Tor закрыт, нажмите «Проверить»: кошелёк сам найдёт путь."
+
+msgid "What goes through GlauxMail"
+msgstr "Что идёт через GlauxMail"
+
+msgid "Payments to contacts"
+msgstr "Платежи контактам"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "Выключенное идёт через Nostr, если он есть у контакта. То, что вам присылают через GlauxMail, приходит как раньше."

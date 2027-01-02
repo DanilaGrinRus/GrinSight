@@ -8106,6 +8106,9 @@ msgstr "ピア"
 msgid "Replace slow peers"
 msgstr "遅いピアを交代"
 
+msgid "Manage the nodes"
+msgstr "ノードの管理"
+
 msgid "Response"
 msgstr "応答"
 
@@ -8154,9 +8157,6 @@ msgstr "代わりとなる適切なピアに接続してから、遅いピアを
 #. runtime
 msgid "Peers replaced ·"
 msgstr "交代したピア ·"
-
-msgid "Map"
-msgstr "接続図"
 
 msgid "Routes"
 msgstr "経路"
@@ -13056,12 +13056,6 @@ msgstr "Torを直す"
 msgid "No data"
 msgstr "データなし"
 
-msgid "Messages to people"
-msgstr "連絡先"
-
-msgid "Nodes: {}"
-msgstr "ノード: {}"
-
 msgid "Blockchain"
 msgstr "ブロックチェーン"
 
@@ -13074,26 +13068,8 @@ msgstr "確認済み"
 msgid "Out of date"
 msgstr "古い情報"
 
-msgid "Connections"
-msgstr "接続"
-
-msgid "Median response of the nodes"
-msgstr "ノード応答の中央値"
-
-msgid "Contacts, your address and Slatepack"
-msgstr "連絡先、アドレス、Slatepack"
-
-msgid "What the wallet has seen in this session"
-msgstr "このセッションでウォレットが見た内容"
-
 msgid "Speed, work and replacement"
 msgstr "速度、役割、交換"
-
-msgid "Checked height and what the nodes name"
-msgstr "確認済みの高さとノードの申告"
-
-msgid "Proof of the chain, receiving and sharing"
-msgstr "チェーンの証明、受信と共有"
 
 msgid "Headers checked by the wallet"
 msgstr "ウォレットが確認したヘッダー"
@@ -13110,32 +13086,14 @@ msgstr "これはノードの申告です。ウォレットは自分でチェー
 msgid "Nodes that name no height: {}"
 msgstr "高さを申告しないノード: {}"
 
-msgid "Services work independently of each other."
-msgstr "各サービスは互いに独立して動きます。"
-
-msgid "Connection profile"
-msgstr "接続プロファイル"
-
-msgid "What goes through Tor and what goes directly"
-msgstr "Tor経由と直接接続の区別"
-
 msgid "Without Tor"
 msgstr "Torなし"
-
-msgid "Payments to an address"
-msgstr "アドレスへの支払い"
 
 msgid "The main way to contacts"
 msgstr "連絡先への主な経路"
 
 msgid "The spare way to contacts"
 msgstr "連絡先への予備の経路"
-
-msgid "What works now"
-msgstr "今使えるもの"
-
-msgid "Contacts, address, Slatepack and publishing"
-msgstr "連絡先、アドレス、Slatepack、公開"
 
 msgid "A way that is ready here does not prove that the other person has the message."
 msgstr "経路が使えても、相手に届いた証明にはなりません。"
@@ -13158,20 +13116,11 @@ msgstr "テキストをコピーして任意のメッセンジャーで送信"
 msgid "Always"
 msgstr "いつでも"
 
-msgid "Overview"
-msgstr "概要"
-
-msgid "Journal"
-msgstr "履歴"
-
 msgid "Last events"
 msgstr "最近の出来事"
 
 msgid "Changes of branch"
 msgstr "ブランチの切り替え"
-
-msgid "Reorganisations seen in this session"
-msgstr "このセッションで見た再編成"
 
 msgid "Time between blocks"
 msgstr "ブロック間の時間"
@@ -13286,12 +13235,6 @@ msgstr "あなたの単語"
 
 msgid "Open the payment"
 msgstr "支払いを開く"
-
-msgid "Geography"
-msgstr "国別"
-
-msgid "Found on this device, no address is sent"
-msgstr "この端末で調べ、アドレスは送信しません"
 
 msgid "No changes found"
 msgstr "変更は見つかりません"
@@ -13468,3 +13411,16 @@ msgstr "あなたのアドレスへの支払いは常に Tor を通ります。G
 
 msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
 msgstr "Tor がブロックされている場合は「確認」を押してください。ウォレットが自分で経路を探します。"
+
+msgid "What goes through GlauxMail"
+msgstr "GlauxMail で送るもの"
+
+msgid "Payments to contacts"
+msgstr "連絡先への支払い"
+
+msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
+msgstr "オフにしたものは、連絡先が Nostr を使える場合は Nostr で送られます。GlauxMail で届くものはこれまでどおり受信します。"
+
+#. runtime
+msgid "Messages are switched off in GlauxMail"
+msgstr "GlauxMail でのメッセージはオフです"
