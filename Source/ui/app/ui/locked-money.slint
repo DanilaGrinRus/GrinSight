@@ -1,0 +1,59 @@
+// The money is locked while the letters go on (ADR-098). The wallet says
+// whether it is; the window shows the sum of that moment and asks for the
+// password when something needs the key.
+import { Theme, Device } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Muted, Icons } from "parts.slint";
+import { Field, Sheet } from "flows.slint";
+
+export global LockedMoney {
+    in-out property <bool> locked;
+    // When it was locked, as the clock of this device said
+    in-out property <string> since;
+    // A payment came meanwhile and waits for the password
+    in-out property <bool> waiting;
+    // The question is open
+    in-out property <bool> asked;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    // Why it was not locked just now
+    in-out property <string> refused;
+    // What was pressed before the question; done once the money is unlocked
+    in-out property <bool> then-send;
+    callback lock-now();
+    callback unlock(string);
+    public function ask() { self.error = ""; self.asked = true; }
+    public function leave() { self.asked = false; self.then-send = false; self.error = ""; }
+}
+
+// One line beside the sum: what it is of, and the way out
+export component LockedMark inherits Btn {
+    kind: BtnKind.text;
+    size: BtnSize.S;
+    leading-icon: Icons.lock;
+    link-arrow: false;
+    // in line with the sum above it
+    inset: 0px;
+    text: LockedMoney.waiting ? @tr("A payment waits · unlock") : @tr("Locked at {} · unlock", LockedMoney.since);
+    clicked => { LockedMoney.ask(); }
+}
+
+export component LockedMoneyQuestion inherits Sheet {
+    private property <string> password;
+    title: @tr("The money is locked");
+    card-width: 440px;
+    can-close: !LockedMoney.busy;
+    footer-label: @tr("Unlock the money");
+    footer-enabled: !LockedMoney.busy && root.password != "";
+    footer-busy: LockedMoney.busy;
+    footer-busy-text: @tr("Checking the password…");
+    function go() { if root.password != "" { LockedMoney.unlock(root.password); root.password = ""; } }
+    footer-action => { root.go(); }
+    close => { LockedMoney.leave(); }
+    Text { text: Device.phone ? @tr("Enter the password to pay or receive. When you leave the wallet, the money locks again.")
+            : @tr("Enter the password to pay or receive. Without use the money locks again in 5 minutes."); color: Theme.text; font-size: 15px; wrap: word-wrap; }
+    Field {
+        label: @tr("Wallet password"); password-field: true; enabled: !LockedMoney.busy; text <=> root.password;
+        accepted => { root.go(); }
+    }
+    if LockedMoney.error != "": Muted { text: LockedMoney.error; color: Theme.warn; wrap: word-wrap; accessible-role: text; }
+}

@@ -298,13 +298,19 @@ final class AppModel {
         attempt += 1
         isUnlocking = false
         busy = false
+        let locksMoney = session?.locksMoney == true
+        moneyOwed = false
         close()
         phase = .locked
         guard let wallet else { return }
         busy = true
         do {
             if let unused {
-                if try await wallet.lockUnused() { loginNote = L("The window was not used for {} min and is locked. The wallet goes on working.", String(unused)) }
+                if try await wallet.lockUnused() {
+                    moneyOwed = locksMoney
+                    await lockOwedMoney()
+                    loginNote = L("The window was not used for {} min and is locked. The wallet goes on working.", String(unused))
+                }
             } else {
                 try await wallet.lock()
             }
@@ -312,6 +318,22 @@ final class AppModel {
         } catch {
             await run(current)
         }
+    }
+
+    /// The window is locked and its money should be, but a payment is under way.
+    private(set) var moneyOwed = false
+
+    /// Tried again until it works; the wallet's process takes this call behind
+    /// a locked window as well.
+    func lockOwedMoney() async {
+        guard moneyOwed, let wallet else { return }
+        do {
+            try await wallet.lockMoney()
+            moneyOwed = false
+        } catch HostError.refused(name: "refused", _, _) {
+            // under way still
+        } catch HostError.timeout {
+        } catch { moneyOwed = false }
     }
 
     /// Ends the wallet process and starts it anew; the password is asked again.

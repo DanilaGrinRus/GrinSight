@@ -228,6 +228,7 @@ enum Say {
         case "deal_settled": return L("This deal already has its payment or is closed.")
         case "board_direct_relays": return L("No relays are configured for direct classifieds.")
         case "board_private_reference": return L("Remove your wallet address and messaging key. Share contact details with a private contact card.")
+        case "money_locked": return L("The money is locked: enter the password.")
         case "words_first": return L("Write the words down first: until then the wallet takes no money.")
         case "storage": return L("The wallet could not write its file. Free some disk space and open the wallet again.")
         case "board_no_key": return L("Your message key is not made yet, and the card carries it. Press “Create a message key” in My contact card first.")

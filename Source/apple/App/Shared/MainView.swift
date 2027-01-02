@@ -190,13 +190,14 @@ struct SheetView: View {
 
     var body: some View {
         switch sheet {
-        case .send(let start): SendView(start: start)
+        case .send(let start): WithMoney { SendView(start: start) }
+        case .money: UnlockMoneyView(closes: true)
         case .receive: ReceiveOrWords()
         case .wordsQuestion: WordsQuestionView()
-        case .confirm(let op, let reply): ConfirmView(op: op, reply: reply)
+        case .confirm(let op, let reply): WithMoney { ConfirmView(op: op, reply: reply) }
         case .passOn(let text): PassOnView(text: text)
-        case .incoming(let incoming, let approval): IncomingView(incoming: incoming, approval: approval)
-        case .bill(let bill): BillView(bill: bill)
+        case .incoming(let incoming, let approval): WithMoney { IncomingView(incoming: incoming, approval: approval) }
+        case .bill(let bill): WithMoney { BillView(bill: bill) }
         case .payment(let id): PaymentView(id: id)
         case .release(let need): ReleaseView(need: need)
         case .read(let text, let why): ReadView(text: text, why: why)
@@ -218,7 +219,7 @@ struct SheetView: View {
         case .notices: NoticesView()
         case .help: HelpView()
         case .commands: CommandView()
-        case .ask(let contact, let amount): ReceiveOrWords(payer: contact, amount: amount)
+        case .ask(let contact, let amount): WithMoney { ReceiveOrWords(payer: contact, amount: amount) }
         }
     }
 }
@@ -371,6 +372,13 @@ struct HomeView: View {
                     if let immature = money.immatureText { Line(L("maturing"), immature + " GRIN") }
                     if let kept = money.keptText { Line(L("not to be spent"), kept + " GRIN") }
                 }
+            }
+            if session.moneyLocked {
+                // what the sum is of, and the way out, in one line
+                Button { session.sheet = .money } label: {
+                    Label(session.moneyWaits ? L("A payment waits · unlock") : L("Locked at {} · unlock", session.moneySince), systemImage: "lock.fill")
+                }
+                .buttonStyle(.borderless)
             }
             if let money, !money.visible { Hint(isLooking ? L("Looking for your GRIN") : L("Balance unavailable")) }
             HStack(spacing: 8) {

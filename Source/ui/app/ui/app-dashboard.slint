@@ -1,6 +1,7 @@
 import { TorMark, TorCard, TorPlace } from "tor-mark.slint";
 import { Divider, Card, Btn, Chip, Muted, Ground, Icon, Icons, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People } from "book-list.slint";
+import { LockedMoney, LockedMark } from "locked-money.slint";
 import { PeoplePage } from "people.slint";
 import { BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -521,7 +522,8 @@ export component Dashboard inherits Rectangle {
                             rate-row := HorizontalLayout {
                                 min-height: 24px; spacing: 8px;
                                 alignment: start;
-                                if !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
+                                if LockedMoney.locked: LockedMark { }
+                                if !LockedMoney.locked && !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
                                 if root.incoming != "" && !Money.has-parts: Chip { fg: Theme.muted; fill: Theme.veil(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
                                 // The price of GRIN has two sides, USDT and BTC. A press turns it over:
                                 // it closes to a line, changes the words and opens again.

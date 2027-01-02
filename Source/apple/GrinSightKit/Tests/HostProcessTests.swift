@@ -47,6 +47,26 @@ final class HostProcessTests: XCTestCase {
         XCTAssertNil(none)
         try await wallet.lock()
 
+        // the key to the coins is put away while the wallet stays open (ADR-098)
+        let free = try await wallet.unlock(password: password)
+        XCTAssertFalse(free.moneyLocked)
+        try await wallet.lockMoney()
+        let shut = try await wallet.status()
+        XCTAssertTrue(shut.moneyLocked)
+        XCTAssertEqual(shut.profile, "unlocked")
+        let stranger = await failure { try await wallet.unlockMoney(password: SecretBytes("another password")) }
+        XCTAssertEqual(stranger?.name, "wrong_password")
+        // behind a locked window the call is taken as well, and the window's password does not bring the key back
+        let behind = try await wallet.lockUnused()
+        XCTAssertTrue(behind)
+        try await wallet.lockMoney()
+        let back = try await wallet.unlock(password: password)
+        XCTAssertTrue(back.moneyLocked)
+        try await wallet.unlockMoney(password: password)
+        let again = try await wallet.status()
+        XCTAssertFalse(again.moneyLocked)
+        try await wallet.lock()
+
         // a window nobody used asks for the password again, the wallet stays open behind it (ADR-083)
         _ = try await wallet.unlock(password: password)
         let worksOn = try await wallet.lockUnused()

@@ -86,7 +86,10 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     }
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, crate::clock::now()));
-    let coming = signing::step(app, &view);
+    if let Some(locked) = view.money_locked { locked_money::apply(app, locked); }
+    // A locked wallet reads no blocks, and this is no trouble: the screen stays
+    // as it was when the money was locked (ADR-098).
+    let coming = signing::step(app, &view) || app.global::<crate::ui::LockedMoney>().get_locked();
     // What the screen says between two finished checks stays as it was.
     let steady = with(|f| f.synced_after.is_some()
         && (coming || between_checks(&view.sync, f.checked_at.map(|at| crate::clock::since(at)), view.signing_wait)));

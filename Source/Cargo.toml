@@ -159,6 +159,7 @@ fly-ui-part-hivepane = { incremental = false, debug = 0 }
 fly-ui-part-keysheet = { incremental = false, debug = 0 }
 fly-ui-part-lettermark = { incremental = false, debug = 0 }
 fly-ui-part-linkcard = { incremental = false, debug = 0 }
+fly-ui-part-lockedmoneyquestion = { incremental = false, debug = 0 }
 fly-ui-part-login = { incremental = false, debug = 0 }
 fly-ui-part-meetsheet = { incremental = false, debug = 0 }
 fly-ui-part-minersheet = { incremental = false, debug = 0 }
@@ -257,6 +258,7 @@ fly-ui-part-hivepane = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-keysheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-lettermark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-linkcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-lockedmoneyquestion = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-login = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-meetsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-minersheet = { opt-level = "z", codegen-units = 1 }

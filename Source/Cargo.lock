@@ -4632,6 +4632,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-lockedmoneyquestion"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-login"
 version = "0.1.0"
 dependencies = [
@@ -4966,6 +4975,7 @@ dependencies = [
  "fly-ui-part-hivebackdrop",
  "fly-ui-part-keysheet",
  "fly-ui-part-linkcard",
+ "fly-ui-part-lockedmoneyquestion",
  "fly-ui-part-login",
  "fly-ui-part-meetsheet",
  "fly-ui-part-minersheet",

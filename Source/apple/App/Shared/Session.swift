@@ -11,6 +11,8 @@ final class Session {
     enum Sheet: Identifiable, Equatable {
         case send(SendStart)
         case receive
+        /// The password, to unlock the money and nothing else.
+        case money
         /// Asked once, when a new wallet opens for the first time.
         case wordsQuestion
         /// Look at a payment and confirm it. `reply` is the recipient's text.
@@ -52,6 +54,7 @@ final class Session {
             switch self {
             case .send(let start): return "send:" + start.id.uuidString
             case .receive: return "receive"
+            case .money: return "money"
             case .wordsQuestion: return "words"
             case .confirm(let op, _): return "confirm:" + op
             case .passOn(let text): return "pass:" + text.id.uuidString
@@ -172,6 +175,13 @@ final class Session {
     private(set) var wordsDue = false
     /// A reading begun before they were says "due" once more.
     @ObservationIgnored private var wordsDone = false
+    /// The key to the coins is away (ADR-098), since this time of the day.
+    private(set) var moneyLocked = false
+    private(set) var moneySince = ""
+    /// A payment came meanwhile and waits for the password.
+    private(set) var moneyWaits = false
+    /// Why it was not locked just now.
+    private(set) var moneyRefused = ""
     private(set) var storageShared = false
     private(set) var settings: [String: String] = [:]
 
@@ -211,6 +221,7 @@ final class Session {
         scope = status.scope
         shortPassword = status.shortPassword
         wordsDue = status.wordsDue
+        money(locked: status.moneyLocked)
         storageShared = status.storageShared
         settings = (try? place.settings()) ?? [:]
         if let scope { personal = (try? Place.personal(profile: profile, scope: scope, network: network)) ?? [:] }
@@ -278,6 +289,48 @@ final class Session {
 
     func refresh() { poked = true }
 
+    /// By the owner's choice the money locks when nobody uses the wallet.
+    var locksMoney: Bool { settings["money-locks"] == "on" }
+
+    private func money(locked: Bool) {
+        guard locked != moneyLocked else { return }
+        moneyLocked = locked
+        moneySince = locked ? Date().formatted(date: .omitted, time: .shortened) : ""
+        moneyRefused = ""
+        if !locked {
+            moneyWaits = false
+            SystemNotices.paymentWaits = false
+        }
+    }
+
+    /// `byHand`: the owner pressed it, and hears why it did not work.
+    func lockMoney(byHand: Bool) async {
+        do {
+            try await wallet.lockMoney()
+            money(locked: true)
+        } catch HostError.refused(name: "refused", _, let reason) {
+            guard byHand else { return }
+            switch reason {
+            case "payments are taken by themselves": moneyRefused = L("The till or miner payouts take money by themselves. Switch them off first.")
+            case "a withdrawal is on its way": moneyRefused = L("A withdrawal from the exchange is on its way. The money locks when it has arrived.")
+            default: moneyRefused = L("A payment is under way. The money locks when it is finished.")
+            }
+        } catch {
+            if byHand { moneyRefused = Say.error(error) }
+        }
+        refresh()
+    }
+
+    /// `nil`: it is unlocked. Otherwise why not.
+    func unlockMoney(password: SecretBytes) async -> String? {
+        do {
+            try await wallet.unlockMoney(password: password)
+            money(locked: false)
+            refresh()
+            return nil
+        } catch { return Say.error(error) }
+    }
+
     /// The password this wallet was made with a moment ago, for the one who
     /// writes the words down right away. Wiped when used or with the session.
     @ObservationIgnored private var madeWith: SecretBytes?
@@ -316,6 +369,8 @@ final class Session {
             torOff = status.torOff
             shortPassword = status.shortPassword
             wordsDue = status.wordsDue && !wordsDone
+            money(locked: status.moneyLocked)
+            moneyWaits = moneyLocked && SystemNotices.paymentWaits
             storageShared = status.storageShared
         }
         onion = look.onion

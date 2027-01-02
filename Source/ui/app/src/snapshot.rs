@@ -3564,3 +3564,51 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.hide()?;
     Ok(())
 }
+
+/// The money is locked: the sum of that moment, the question and the setting.
+#[cfg(feature = "layout-audit")]
+#[test]
+#[ignore = "draws pictures for a person to look at"]
+fn review_locked_money() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::glyphs::wire(&app.global());
+    app.show()?;
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.set_live(true);
+    let money = app.global::<ui::LockedMoney>();
+    let settle = || for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); };
+    for (phone, lang, tint, look) in [(false, "ru", ui::Tint::Aurora, "pc-ru"), (false, "de", ui::Tint::Day, "pc-de"), (true, "ru", ui::Tint::Aurora, "phone-ru"), (true, "de", ui::Tint::Forest, "phone-de")] {
+        set_language(&app, lang);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Theme>().set_tint(tint);
+        window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if phone { 2.0 } else { 1.5 } });
+        window.set_size(if phone { PhysicalSize::new(780, 1688) } else { PhysicalSize::new(1560, 1290) });
+        fill_sample(&app);
+        app.set_page(1);
+        app.set_sheet(0);
+        money.set_locked(true);
+        money.set_since("12:40".into());
+        for (name, waiting, asked) in [("locked", false, false), ("waiting", true, false), ("question", false, true)] {
+            money.set_waiting(waiting);
+            money.set_asked(asked);
+            settle();
+            draw(&window, &dir.join(format!("money-{look}-{name}.bmp")))?;
+        }
+        money.set_asked(false);
+        money.set_locked(false);
+        app.global::<ui::Settings>().set_money_locks(true);
+        money.set_refused(crate::language::tr("A payment is under way. The money locks when it is finished.", "Платёж ещё не закончен. Деньги запрутся, когда он завершится.").into());
+        app.set_sheet(16);
+        settle();
+        draw(&window, &dir.join(format!("money-{look}-changed.bmp")))?;
+        // the page of security is a press away on a computer
+        if let Some(row) = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "SettingsSheet::simple-idle-lock").next() { row.invoke_accessible_default_action(); }
+        settle();
+        draw(&window, &dir.join(format!("money-{look}-settings.bmp")))?;
+        app.global::<ui::Settings>().set_money_locks(false);
+    }
+    Ok(())
+}

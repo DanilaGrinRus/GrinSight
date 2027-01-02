@@ -6,6 +6,10 @@ import GrinSightKit
 final class IdleLock {
     private let model: AppModel
     private var idle = IdleTime(now: .now)
+    /// The same for the money alone (ADR-098), whatever the window does.
+    private var money = IdleTime(now: .now)
+    private var moneyTried = ContinuousClock.Instant.now
+    private static let moneyMinutes = 5
     private var pointer = NSEvent.mouseLocation
     private var monitor: Any?
     private var clock: Task<Void, Never>?
@@ -38,17 +42,40 @@ final class IdleLock {
         return minutes
     }
 
-    private func used() -> Bool { idle.used(limit, now: .now) }
+    private func used() -> Bool {
+        let inTime = idle.used(limit, now: .now)
+        if inTime { money.restart(now: .now) }
+        return inTime
+    }
+
+    private func lookAtMoney() async {
+        guard model.phase == .open, let session = model.session, session.locksMoney, !session.moneyLocked else {
+            money.restart(now: .now)
+            if model.moneyOwed, due() { await model.lockOwedMoney() }
+            return
+        }
+        if money.isOver(Self.moneyMinutes, now: .now), due() { await session.lockMoney(byHand: false) }
+    }
+
+    /// One that was refused, for a payment under way, is tried again in a while.
+    private func due() -> Bool {
+        guard ContinuousClock.now - moneyTried >= .seconds(30) else { return false }
+        moneyTried = .now
+        return true
+    }
 
     private func look() async {
+        await lookAtMoney()
+        // the pointer moved over this program, with no button pressed
+        let place = NSEvent.mouseLocation
+        let moved = NSApplication.shared.isActive && place != pointer
+        pointer = place
+        if moved { money.restart(now: .now) }
         guard let limit else { return idle.restart(now: .now) }
         if idle.isOver(limit, now: .now) {
             idle.restart(now: .now)
             return await model.lock(unused: limit)
         }
-        // the pointer moved over this program, with no button pressed
-        let place = NSEvent.mouseLocation
-        if NSApplication.shared.isActive, place != pointer { idle.restart(now: .now) }
-        pointer = place
+        if moved { idle.restart(now: .now) }
     }
 }

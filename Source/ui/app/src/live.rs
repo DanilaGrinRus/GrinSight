@@ -101,6 +101,7 @@ mod chat_requests;
 mod find_people;
 mod meet;
 mod words_first;
+pub(crate) mod locked_money;
 mod notices;
 mod status;
 #[cfg(test)]
@@ -943,6 +944,7 @@ fn end_session(app: Option<&App>) {
         chat_requests::forget(app);
         meet::forget(app);
         words_first::locked(app);
+        locked_money::forget(app);
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
@@ -2311,6 +2313,7 @@ pub(crate) fn wire_test_contact_cards(app: &App) {
     chat_requests::wire(app);
     meet::wire(app);
     words_first::wire(app);
+    locked_money::wire(app);
     card_ui::wire_owner(app);
     card_ui::wire_import(app);
 }
@@ -2426,6 +2429,7 @@ impl Live {
         chat_requests::wire(app);
         meet::wire(app);
         words_first::wire(app);
+        locked_money::wire(app);
         notices::wire(app);
         wire_commands(app);
         own_notes(app);
@@ -2543,6 +2547,7 @@ impl Live {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
                 idle_lock::tick(&app);
+                locked_money::tick(&app);
                 crate::system_notice::tick(&app);
                 // A quiet gap after a burst is a hint to read a fresh snapshot,
                 // never evidence of readiness. Do not disturb an active read.
@@ -2651,11 +2656,20 @@ impl Live {
                 app.set_busy(true);
                 app.global::<crate::ui::Session>().set_locking(true);
                 let suspend = SUSPENDING.with(|flag| flag.get()) && switch.is_none() && !with(|f| f.restart_after_lock);
+                let money_locks = locked_money::chosen(&app);
                 spawn(&app, move || {
                     #[cfg(target_os = "android")]
-                    if suspend { return client.suspend_window(QUICK); }
+                    if suspend {
+                        let left = client.suspend_window(QUICK);
+                        locked_money::after_leaving(&client, money_locks);
+                        return left;
+                    }
                     #[cfg(not(target_os = "android"))]
-                    if suspend { return idle_lock::suspend(&client); }
+                    if suspend {
+                        let left = idle_lock::suspend(&client);
+                        locked_money::after_leaving(&client, money_locks);
+                        return left;
+                    }
                     client.call("host.lock", json!({}), SLOW)
                 }, move |app, receipt| {
                     app.set_busy(false);

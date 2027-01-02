@@ -13384,3 +13384,48 @@ msgstr "Menos botones aquí"
 
 msgid "The way to Tor"
 msgstr "Camino a Tor"
+
+msgid "The money is locked"
+msgstr "El dinero está bloqueado"
+
+msgid "Locked at {} · unlock"
+msgstr "Bloqueado a las {} · desbloquear"
+
+msgid "A payment waits · unlock"
+msgstr "Un pago espera · desbloquear"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "Introduzca la contraseña para pagar o recibir. Tras 5 minutos sin uso, el dinero vuelve a bloquearse."
+
+msgid "Lock the money when not in use"
+msgstr "Bloquear el dinero cuando no se usa"
+
+msgid "Lock the money now"
+msgstr "Bloquear el dinero ahora"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Tras 5 minutos sin uso y al bloquearse la ventana, la clave de sus GRIN se borra de la memoria. Los mensajes siguen llegando y los pagos piden la contraseña."
+
+msgid "The money is locked: enter the password."
+msgstr "El dinero está bloqueado: introduzca la contraseña."
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "La caja o los pagos de minería aceptan dinero por sí solos. Desactívelos primero."
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "Un retiro de la bolsa está en camino. El dinero se bloqueará cuando llegue."
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "Hay un pago en curso. El dinero se bloqueará cuando termine."
+
+msgid "Unlock the money"
+msgstr "Desbloquear"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "Introduzca la contraseña para pagar o recibir. Al salir de la cartera, el dinero vuelve a bloquearse."
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Al salir de la cartera, la clave de sus GRIN se borra de la memoria. Los mensajes siguen llegando y los pagos piden la contraseña."
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "Si la ventana no se usa, vuelve a pedir la contraseña."

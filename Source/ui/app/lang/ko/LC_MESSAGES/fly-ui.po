@@ -13384,3 +13384,48 @@ msgstr "버튼 줄이기"
 
 msgid "The way to Tor"
 msgstr "Tor 연결 경로"
+
+msgid "The money is locked"
+msgstr "자금이 잠겨 있습니다"
+
+msgid "Locked at {} · unlock"
+msgstr "{}에 잠김 · 잠금 해제"
+
+msgid "A payment waits · unlock"
+msgstr "결제 대기 중 · 잠금 해제"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "결제하거나 받으려면 비밀번호를 입력하세요. 5분 동안 사용하지 않으면 자금이 다시 잠깁니다."
+
+msgid "Lock the money when not in use"
+msgstr "사용하지 않을 때 자금 잠금"
+
+msgid "Lock the money now"
+msgstr "지금 자금 잠그기"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "5분 동안 사용하지 않거나 창이 잠기면 GRIN 키가 메모리에서 지워집니다. 메시지는 계속 도착하고, 결제에는 비밀번호가 필요합니다."
+
+msgid "The money is locked: enter the password."
+msgstr "자금이 잠겨 있습니다. 비밀번호를 입력하세요."
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "판매대 또는 채굴 지급이 자동으로 자금을 받습니다. 먼저 끄세요."
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "거래소 출금이 진행 중입니다. 도착하면 자금이 잠깁니다."
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "결제가 진행 중입니다. 완료되면 자금이 잠깁니다."
+
+msgid "Unlock the money"
+msgstr "잠금 해제"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "결제하거나 받으려면 비밀번호를 입력하세요. 지갑을 나가면 자금이 다시 잠깁니다."
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "지갑을 나가면 GRIN 키가 메모리에서 지워집니다. 메시지는 계속 도착하고, 결제에는 비밀번호가 필요합니다."
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "창을 사용하지 않으면 비밀번호를 다시 묻습니다."

@@ -353,7 +353,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
-    "copy-checked", "copy-remind", "tor-looking", "rail", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download", "system-notices",
+    "copy-checked", "copy-remind", "tor-looking", "rail", "side", "rate", "window", "torsearch", "idle-lock", "money-locks", "bridge_download", "system-notices",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -587,6 +587,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if !app.global::<ui::ConnectionCheck>().get_allow_bridge_download() { values.insert("bridge_download", "off".into()); }
     if !settings.get_compare_new() { values.insert("compare-new", "off".into()); }
     if settings.get_notices_muted() { values.insert("notices", "off".into()); }
+    if settings.get_money_locks() { values.insert("money-locks", "on".into()); }
     if !settings.get_system_notices() { values.insert("system-notices", "off".into()); }
     if let Some(chosen) = card_name_kept(settings.get_card_name().as_str()) { values.insert("card-name", chosen.into()); }
     values.insert("card-name-ask", if settings.get_card_name_no_ask() { "off" } else { "on" }.into());
@@ -964,6 +965,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "bridge_download=off" => app.global::<ui::ConnectionCheck>().set_allow_bridge_download(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
+                "money-locks=on" => app.global::<Settings>().set_money_locks(true),
                 "system-notices=off" => app.global::<Settings>().set_system_notices(false),
                 "miner=on" => app.global::<Settings>().set_miner_enabled(true),
                 word if word.starts_with("miner-least=") => {

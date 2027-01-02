@@ -47,6 +47,17 @@ fn overdue(now: (Instant, SystemTime)) -> bool {
     }
 }
 
+thread_local! {
+    /// The last use of an open wallet, counted also where the window never locks.
+    static TOUCHED: std::cell::Cell<Option<(Instant, SystemTime)>> = const { std::cell::Cell::new(None) };
+}
+
+/// How long nobody has used the open wallet.
+pub(super) fn untouched() -> Duration { TOUCHED.get().map_or(Duration::ZERO, |last| unused(last, clocks())) }
+
+/// There is no open wallet: its time begins with it.
+pub(super) fn begin_anew() { TOUCHED.set(Some(clocks())); }
+
 fn clocks() -> (Instant, SystemTime) { (crate::clock::now(), crate::clock::wall()) }
 
 /// Somebody is here. `false`: too late, the window is about to lock, and what
@@ -55,6 +66,7 @@ fn clocks() -> (Instant, SystemTime) { (crate::clock::now(), crate::clock::wall(
 fn used(now: (Instant, SystemTime)) -> bool {
     if overdue(now) { return false; }
     USED.set(Some(now));
+    TOUCHED.set(Some(now));
     true
 }
 

@@ -158,12 +158,15 @@ enum SystemNotices {
     }
 
     private static var told = Date.distantPast
+    /// A payment came while the money is locked and waits for the password.
+    static var paymentWaits = false
     /// What waits for an answer is told of by the wallet again at every round.
     private static var heard: [String] = []
 
     /// The wallet says it by itself, behind a locked window as well.
     static func hear(_ note: HostNote) {
-        guard case .event(let source, let event) = note, source == "events", let kind = event["kind"].string, ["message", "needs_approval", "reply_held"].contains(kind) else { return }
+        guard case .event(let source, let event) = note, source == "events", let kind = event["kind"].string, ["message", "needs_approval", "reply_held", "waits_for_password"].contains(kind) else { return }
+        if kind == "waits_for_password" { paymentWaits = true }
         if let id = event["id"].filled {
             if heard.contains(id) { return }
             heard.append(id)

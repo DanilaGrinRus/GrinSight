@@ -745,6 +745,8 @@ struct OpenWallet {
     other_addresses: Option<other_coins::Addresses>,
     /// Where the key to the coins is laid down for the worker (ADR-098).
     money_keys: session::MoneyKeys,
+    /// What the worker said last: the window asks for the state while it is busy.
+    money_locked: AtomicBool,
     /// Raised while the window is locked: nothing is accepted by itself.
     held: Arc<AtomicBool>,
     /// The words are not written down yet: nothing is received (ADR-079). It
@@ -1006,6 +1008,8 @@ impl Host {
             "profile_storage_shared": session::profile_storage_shared(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)),
             // nothing is received until the owner has written the words down
             "words_due": self.words_due(),
+            // the key to the coins is away (ADR-098)
+            "money_locked": self.runner.as_ref().is_some_and(|wallet| wallet.money_locked.load(Ordering::SeqCst)),
             "copy_stopped": self.runner.as_ref().is_some_and(|wallet| wallet.copy_stopped.load(Ordering::SeqCst)),
             "short_password": self.runner.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
@@ -1745,6 +1749,7 @@ impl Host {
                     own_point: opened.own_point,
                     other_addresses,
                     money_keys,
+                    money_locked: AtomicBool::new(false),
                     held,
                     words_due,
                     copy_stopped,
@@ -1985,7 +1990,11 @@ impl Host {
     fn money_call(&self, id: &Value, method: &str, params: Value) -> Result<String, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
-        wallet.runner.call(&line).map_err(HostFail::from)
+        let answer = wallet.runner.call(&line).map_err(HostFail::from)?;
+        if let Some(locked) = serde_json::from_str::<Value>(&answer).ok().and_then(|a| a.pointer("/result/locked").and_then(Value::as_bool)) {
+            wallet.money_locked.store(locked, Ordering::SeqCst);
+        }
+        Ok(answer)
     }
 
     fn payouts_call(&self, id: &Value, params: Value) -> Result<String, HostFail> {

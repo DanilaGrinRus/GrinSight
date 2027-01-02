@@ -25,6 +25,8 @@ import { ChatRequests, ChatRequestRow } from "request-state.slint";
 import { ChatRequestsSheet } from "chat-requests.slint";
 import { Meet, MeetSheet, Newcomer } from "meet.slint";
 import { WordsFirst, WordsFirstSheet, WordsQuestion } from "words-first.slint";
+import { LockedMoney, LockedMoneyQuestion } from "locked-money.slint";
+export { LockedMoney }
 import { MyContactCard } from "contact-card.slint";
 import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
@@ -926,6 +928,19 @@ export component App inherits Window {
         Settings.save();
     }
 
+    // "Send" was pressed while the money was locked: it opens after the password
+    private property <bool> money-locked: LockedMoney.locked;
+    changed money-locked => {
+        if !root.money-locked && LockedMoney.then-send {
+            LockedMoney.then-send = false;
+            if root.page == 1 && root.sheet == 0 {
+                root.sheet-error = "";
+                root.security-note = "";
+                root.send-to = root.tor-on && root.tor-address && !Settings.by-hand ? -2 : -1;
+                root.sheet = 1;
+            }
+        }
+    }
     // after whatever else a new wallet opens with, and over nothing
     private property <bool> words-question: WordsFirst.question && WordsFirst.due && (root.page == 1 || root.page == 4) && root.sheet == 0
         && !Onboarding.open && !Help.open && !NewWallet.open && !Marketplace.modules-open && !Commands.open
@@ -974,6 +989,7 @@ export component App inherits Window {
         if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Onboarding.open && Onboarding.tour { Onboarding.open = false; Onboarding.tour = false; return true; }
+        if LockedMoney.asked { if !LockedMoney.busy { LockedMoney.leave(); } return true; }
         if Help.open { Help.open = false; return true; }
         if root.words-question { WordsFirst.answer(false); return true; }
         if Activity.open >= 0 { Activity.open = -1; return true; }
@@ -1094,7 +1110,7 @@ export component App inherits Window {
             // Desktop keys: Ctrl+S send, Ctrl+R receive, Esc closes what is open.
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
-                    if Help.open || WalletGuideData.open || Welcome.open || ConnectionCheck.tor-menu || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || Activity.open >= 0
+                    if LockedMoney.asked || Help.open || WalletGuideData.open || Welcome.open || ConnectionCheck.tor-menu || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || Activity.open >= 0
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 || root.dialog-open {
                         return root.back-pressed() ? accept : reject;
                     }
@@ -1274,6 +1290,7 @@ export component App inherits Window {
                 else if n == 6 { Meet.show(); }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
                 else if n == 914 && !Device.phone { root.address-book(); }
+                else if n == 1 && LockedMoney.locked { LockedMoney.then-send = true; LockedMoney.ask(); }
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
             }
             identity-made: root.identity-made;
@@ -2620,6 +2637,7 @@ export component App inherits Window {
                 }
             }
         }
+        if LockedMoney.asked: LockedMoneyQuestion { }
         if Help.open: Rectangle {
             background: Theme.scrim-deep;
             TouchArea { clicked => { Help.open = false; } }

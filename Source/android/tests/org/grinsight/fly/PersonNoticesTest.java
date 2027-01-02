@@ -7,6 +7,8 @@ public final class PersonNoticesTest {
         check(notices.heard("message", "a") == PersonNotices.What.MESSAGE, "a message");
         check(notices.heard("message", "a") == null, "the same message once");
         check(notices.heard("needs_approval", "b") == PersonNotices.What.DECISION, "a payment to accept");
+        check(notices.heard("waits_for_password", "locked") == PersonNotices.What.DECISION, "a payment while the money is locked");
+        check(notices.heard("waits_for_password", "locked") == null, "told of once");
         for (int round = 0; round < 5; round++) check(notices.heard("needs_approval", "b") == null, "told at every round");
         for (int i = 0; i < 1000; i++) notices.heard("message", "n" + i);
         check(notices.heard("message", "a") != null, "what is kept does not grow");

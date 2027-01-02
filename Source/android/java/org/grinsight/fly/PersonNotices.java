@@ -18,7 +18,7 @@ final class PersonNotices {
     synchronized What heard(String kind, String id) {
         What what;
         if ("message".equals(kind)) what = What.MESSAGE;
-        else if ("needs_approval".equals(kind) || "reply_held".equals(kind)) what = What.DECISION;
+        else if ("needs_approval".equals(kind) || "reply_held".equals(kind) || "waits_for_password".equals(kind)) what = What.DECISION;
         else return null;
         return id == null || id.isEmpty() || seen.add(id) ? what : null;
     }

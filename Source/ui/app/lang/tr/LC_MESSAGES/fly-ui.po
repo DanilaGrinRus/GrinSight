@@ -13384,3 +13384,48 @@ msgstr "Burada daha az düğme"
 
 msgid "The way to Tor"
 msgstr "Tor yolu"
+
+msgid "The money is locked"
+msgstr "Para kilitli"
+
+msgid "Locked at {} · unlock"
+msgstr "{} kilitlendi · aç"
+
+msgid "A payment waits · unlock"
+msgstr "Bir ödeme bekliyor · aç"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "Ödemek veya almak için parolayı girin. 5 dakika kullanılmazsa para yeniden kilitlenir."
+
+msgid "Lock the money when not in use"
+msgstr "Kullanılmadığında parayı kilitle"
+
+msgid "Lock the money now"
+msgstr "Parayı şimdi kilitle"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "5 dakika kullanılmadığında ve pencere kilitlendiğinde GRIN anahtarınız bellekten silinir. Mesajlar gelmeye devam eder, ödemeler parola ister."
+
+msgid "The money is locked: enter the password."
+msgstr "Para kilitli: parolayı girin."
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "Kasa veya madenci ödemeleri parayı kendiliğinden alır. Önce onları kapatın."
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "Borsadan çekim yolda. Ulaştığında para kilitlenir."
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "Bir ödeme sürüyor. Bittiğinde para kilitlenir."
+
+msgid "Unlock the money"
+msgstr "Kilidi aç"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "Ödemek veya almak için parolayı girin. Cüzdandan çıkınca para yeniden kilitlenir."
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Cüzdandan çıktığınızda GRIN anahtarınız bellekten silinir. Mesajlar gelmeye devam eder, ödemeler parola ister."
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "Pencere kullanılmazsa parolayı yeniden sorar."

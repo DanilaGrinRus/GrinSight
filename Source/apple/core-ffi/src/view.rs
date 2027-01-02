@@ -120,7 +120,10 @@ pub(crate) fn home(args: &Value) -> Answer {
     }
     chain::steady(&mut memory.behind, &mut said, now);
     let block = chain::new_block(&mut memory.watch, &said, now);
-    let coming = chain::calm_block(block, wait, chain::settling(&memory.watch, &said, now));
+    // With its money locked the wallet reads no blocks, and this is no trouble:
+    // the page stays as it was when the money was locked (ADR-098).
+    let locked = status.and_then(|s| s.get("money_locked")).and_then(Value::as_bool) == Some(true);
+    let coming = locked || chain::calm_block(block, wait, chain::settling(&memory.watch, &said, now));
     let layer = status.and_then(|s| s.get("chain")).unwrap_or(&missing);
     let configured = flag(layer, "configured");
     let ready = configured && layer.get("phase").and_then(Value::as_str) == Some("ready");

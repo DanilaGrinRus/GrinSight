@@ -1,6 +1,7 @@
 import { RowSigns } from "setting-rows.slint";
 import { NoticeBell } from "notice-popups.slint";
 import { Decisions } from "decisions.slint";
+import { LockedMoney, LockedMark } from "locked-money.slint";
 import { ChatRequests } from "request-state.slint";
 // The chain gauge, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
@@ -240,7 +241,8 @@ export component PhoneBalance inherits VerticalLayout {
         Text { text: root.incoming; color: Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
     }
     if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.muted; }
-    if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
+    if LockedMoney.locked: HorizontalLayout { alignment: start; LockedMark { min-height: 44px; } }
+    if !LockedMoney.locked && !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
     // The address, the card and the coins are one quiet step away,
     // not buttons beside the amount
     HorizontalLayout {

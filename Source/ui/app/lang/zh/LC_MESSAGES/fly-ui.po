@@ -13384,3 +13384,48 @@ msgstr "在此显示较少按钮"
 
 msgid "The way to Tor"
 msgstr "通往 Tor 的方式"
+
+msgid "The money is locked"
+msgstr "资金已锁定"
+
+msgid "Locked at {} · unlock"
+msgstr "{} 已锁定 · 解锁"
+
+msgid "A payment waits · unlock"
+msgstr "有付款在等待 · 解锁"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "输入密码即可付款或收款。5 分钟未使用后，资金会再次锁定。"
+
+msgid "Lock the money when not in use"
+msgstr "不使用时锁定资金"
+
+msgid "Lock the money now"
+msgstr "立即锁定资金"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "5 分钟未使用或窗口锁定时，您的 GRIN 密钥会从内存中清除。消息照常接收，付款需要输入密码。"
+
+msgid "The money is locked: enter the password."
+msgstr "资金已锁定：请输入密码。"
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "收银台或矿工付款会自动收款。请先将其关闭。"
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "交易所提现正在途中。到账后资金将锁定。"
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "有一笔付款正在进行。完成后资金将锁定。"
+
+msgid "Unlock the money"
+msgstr "解锁"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "输入密码即可付款或收款。离开钱包后，资金会再次锁定。"
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "离开钱包时，您的 GRIN 密钥会从内存中清除。消息照常接收，付款需要输入密码。"
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "窗口未使用时，会再次要求输入密码。"

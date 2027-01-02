@@ -13384,3 +13384,48 @@ msgstr "Weniger Schaltflächen hier"
 
 msgid "The way to Tor"
 msgstr "Weg zu Tor"
+
+msgid "The money is locked"
+msgstr "Das Geld ist gesperrt"
+
+msgid "Locked at {} · unlock"
+msgstr "Gesperrt um {} · entsperren"
+
+msgid "A payment waits · unlock"
+msgstr "Eine Zahlung wartet · entsperren"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "Geben Sie das Passwort ein, um zu zahlen oder zu empfangen. Ohne Nutzung wird das Geld nach 5 Minuten wieder gesperrt."
+
+msgid "Lock the money when not in use"
+msgstr "Geld bei Nichtbenutzung sperren"
+
+msgid "Lock the money now"
+msgstr "Geld jetzt sperren"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Nach 5 Minuten ohne Nutzung und beim Sperren des Fensters wird der Schlüssel zu Ihren GRIN aus dem Speicher gelöscht. Nachrichten kommen weiter an, Zahlungen fragen nach dem Passwort."
+
+msgid "The money is locked: enter the password."
+msgstr "Das Geld ist gesperrt: Geben Sie das Passwort ein."
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "Die Kasse oder Miner-Auszahlungen nehmen selbstständig Geld an. Schalten Sie sie zuerst aus."
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "Eine Auszahlung von der Börse ist unterwegs. Das Geld wird gesperrt, sobald sie angekommen ist."
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "Eine Zahlung läuft noch. Das Geld wird gesperrt, sobald sie abgeschlossen ist."
+
+msgid "Unlock the money"
+msgstr "Entsperren"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "Geben Sie das Passwort ein, um zu zahlen oder zu empfangen. Wenn Sie die Wallet verlassen, wird das Geld wieder gesperrt."
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Wenn Sie die Wallet verlassen, wird der Schlüssel zu Ihren GRIN aus dem Speicher gelöscht. Nachrichten kommen weiter an, Zahlungen fragen nach dem Passwort."
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "Wird das Fenster nicht benutzt, fragt es erneut nach dem Passwort."

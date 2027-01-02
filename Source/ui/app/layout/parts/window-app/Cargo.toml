@@ -34,6 +34,7 @@ fly-ui-part-ground = { path = "../part-ground" }
 fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
 fly-ui-part-keysheet = { path = "../part-keysheet" }
 fly-ui-part-linkcard = { path = "../part-linkcard" }
+fly-ui-part-lockedmoneyquestion = { path = "../part-lockedmoneyquestion" }
 fly-ui-part-login = { path = "../part-login" }
 fly-ui-part-meetsheet = { path = "../part-meetsheet" }
 fly-ui-part-minersheet = { path = "../part-minersheet" }

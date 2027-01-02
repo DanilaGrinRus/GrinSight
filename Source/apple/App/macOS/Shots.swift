@@ -140,6 +140,15 @@ final class Shots {
         model.save(tint: .aurora)
         model.use(.ru)
         await shot("home-ru")
+        // the key to the coins is put away, and sending asks for the password
+        await session.lockMoney(byHand: true)
+        await pause(5)
+        await shot("money-home")
+        session.sheet = .send(Session.SendStart())
+        await pause(1)
+        await shot("money-question")
+        session.sheet = nil
+        await pause(1)
         await size(760, 520)
         await shot("home-small")
         session.page = .exchange

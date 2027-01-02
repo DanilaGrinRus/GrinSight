@@ -16,6 +16,7 @@ pub(super) fn say(err: &CallError) -> String {
         CallError::Rpc { name, message, .. } => match name.as_str() {
             "wrong_password" => tr("Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged.", "Не удалось открыть профиль. Проверьте кошелёк, раскладку и пробелы в пароле. Возможно, файл профиля повреждён.").into(),
             "wrong_words" => tr("The words do not match this wallet's. Nothing was deleted.", "Слова не совпали со словами этого кошелька. Ничего не удалено.").into(),
+            "money_locked" => { locked_money::refused(); tr("The money is locked: enter the password.", "Деньги заперты: введите пароль.").into() }
             "words_first" => tr("First write down your recovery words: press “Receive”.", "Сначала запишите слова восстановления: нажмите «Получить».").into(),
             "no_profile" => tr("There is no wallet in this folder", "В этом каталоге нет кошелька").into(),
             "collection_anchor" => tr("Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder.", "По кошельку №1 GrinSight находит перенесённую папку. Его нельзя удалить или заменить, иначе папка перестанет открываться.").into(),

@@ -13384,3 +13384,48 @@ msgstr "ボタンを減らす"
 
 msgid "The way to Tor"
 msgstr "Tor への経路"
+
+msgid "The money is locked"
+msgstr "資金はロックされています"
+
+msgid "Locked at {} · unlock"
+msgstr "{} にロック · 解除"
+
+msgid "A payment waits · unlock"
+msgstr "支払いが待っています · 解除"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "支払いや受け取りにはパスワードを入力してください。5 分間使わないと、資金は再びロックされます。"
+
+msgid "Lock the money when not in use"
+msgstr "使わないときは資金をロック"
+
+msgid "Lock the money now"
+msgstr "今すぐ資金をロック"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "5 分間使わないとき、またはウィンドウがロックされたときに、GRIN の鍵はメモリから消去されます。メッセージは届き続け、支払いにはパスワードが必要です。"
+
+msgid "The money is locked: enter the password."
+msgstr "資金はロックされています。パスワードを入力してください。"
+
+msgid "The till or miner payouts take money by themselves. Switch them off first."
+msgstr "レジまたはマイナーへの支払いは自動で受け取ります。先にオフにしてください。"
+
+msgid "A withdrawal from the exchange is on its way. The money locks when it has arrived."
+msgstr "取引所からの出金が処理中です。届いたら資金をロックします。"
+
+msgid "A payment is under way. The money locks when it is finished."
+msgstr "支払いが進行中です。完了したら資金をロックします。"
+
+msgid "Unlock the money"
+msgstr "解除"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "支払いや受け取りにはパスワードを入力してください。ウォレットを離れると、資金は再びロックされます。"
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "ウォレットを離れると、GRIN の鍵はメモリから消去されます。メッセージは届き続け、支払いにはパスワードが必要です。"
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "ウィンドウを使わないと、もう一度パスワードを求めます。"

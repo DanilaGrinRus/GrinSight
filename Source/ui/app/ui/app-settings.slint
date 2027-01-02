@@ -5,6 +5,7 @@ import { Divider, Card, Btn, Chip, Heading, Muted, Icons, Segment, Segmented, To
 
 import { Theme, Tint, Device, Settings, Glaux, Help, Lamps } from "theme.slint";
 import { WalletPaths } from "pages.slint";
+import { LockedMoney } from "locked-money.slint";
 import { Sheet } from "flows.slint";
 import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
@@ -246,7 +247,7 @@ component IdleLockChoice inherits VerticalLayout {
             clicked => { Settings.idle-lock = minutes; Settings.save(); }
         }
     }
-    Muted { text: @tr("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."); wrap: word-wrap; font-size: 12px; }
+    Muted { text: Settings.money-locks ? @tr("When the window is not used, it asks for the password again.") : @tr("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."); wrap: word-wrap; font-size: 12px; }
 }
 
 component RendererChoice inherits VerticalLayout {
@@ -357,7 +358,7 @@ export component SettingsSheet inherits Sheet {
         || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
         || (Glaux.enabled && Glaux.route != "i2p");
     // A setting that the owner has changed stays in sight
-    private property <bool> changed-any: Settings.by-hand || !Settings.auto-finalize-contacts || !Settings.compare-new || Settings.notices-muted
+    private property <bool> changed-any: Settings.by-hand || Settings.money-locks || !Settings.auto-finalize-contacts || !Settings.compare-new || Settings.notices-muted
         || (Settings.screenshots-switch && !Settings.screenshots-allowed) || ConnectionCheck.blocked || Settings.renderer-software
         || ConnectionCheck.ip-acknowledged || root.checkpoint-asks
         || (root.live && (Settings.till-enabled || Settings.miner-enabled || Settings.other-coins-enabled));
@@ -451,6 +452,7 @@ export component SettingsSheet inherits Sheet {
                     if root.live && Settings.till-enabled: LinkRow { title: @tr("Open the point of sale"); clicked => { root.open(29); } }
                     if root.live && Settings.miner-enabled: LinkRow { title: @tr("Open miner payouts"); clicked => { root.open(30); } }
                     if root.live && Settings.other-coins-enabled: LinkRow { title: @tr("Receive other coins"); clicked => { root.open(24); } }
+                    if Settings.money-locks: SwitchRow { title: @tr("Lock the money when not in use"); on: true; toggled(v) => { Settings.money-locks = v; Settings.save(); } }
                     if Settings.by-hand: SwitchRow { title: @tr("Always send by hand"); on: true; toggled(v) => { Settings.by-hand = v; Settings.save(); } }
                     if !Settings.auto-finalize-contacts: SwitchRow { title: @tr("Confirm contacts' replies automatically"); on: false; toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); } }
                     if !Settings.compare-new: SwitchRow { title: @tr("Compare the check code with a new contact"); on: false; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
@@ -563,6 +565,22 @@ export component SettingsSheet inherits Sheet {
                     }
                 }
                 if !Device.phone: IdleLockChoice { }
+                RowGroup {
+                    money-locks := SwitchRow {
+                        sign: Icons.lock;
+                        title: @tr("Lock the money when not in use");
+                        detail: Device.phone ? @tr("When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password.")
+                            : @tr("After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password.");
+                        on: Settings.money-locks;
+                        toggled(v) => { Settings.money-locks = v; LockedMoney.refused = ""; Settings.save(); }
+                    }
+                    if Settings.money-locks && root.live && !LockedMoney.locked: RowLine { }
+                    if Settings.money-locks && root.live && !LockedMoney.locked: LinkRow {
+                        title: @tr("Lock the money now");
+                        detail: LockedMoney.refused;
+                        clicked => { LockedMoney.lock-now(); }
+                    }
+                }
                 if root.files-path != "" || root.guard-path != "": WalletPaths {
                     can-delete: true;
                     files-path: root.files-path;

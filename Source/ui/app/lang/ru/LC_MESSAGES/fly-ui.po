@@ -7273,3 +7273,36 @@ msgstr "Блоки"
 
 msgid "directly"
 msgstr "напрямую"
+
+msgid "The money is locked"
+msgstr "Деньги заперты"
+
+msgid "Locked at {} · unlock"
+msgstr "Заперто в {} · отпереть"
+
+msgid "A payment waits · unlock"
+msgstr "Платёж ждёт · отпереть"
+
+msgid "Enter the password to pay or receive. Without use the money locks again in 5 minutes."
+msgstr "Введите пароль, чтобы заплатить или принять платёж. Через 5 минут без использования деньги запрутся снова."
+
+msgid "Lock the money when not in use"
+msgstr "Запирать деньги, когда кошельком не пользуются"
+
+msgid "Lock the money now"
+msgstr "Запереть деньги сейчас"
+
+msgid "After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Через 5 минут без использования и при запирании окна ключ от ваших GRIN стирается из памяти. Сообщения приходят как обычно, для платежей нужен пароль."
+
+msgid "Unlock the money"
+msgstr "Отпереть"
+
+msgid "Enter the password to pay or receive. When you leave the wallet, the money locks again."
+msgstr "Введите пароль, чтобы заплатить или принять платёж. Когда вы выйдете из кошелька, деньги запрутся снова."
+
+msgid "When you leave the wallet, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."
+msgstr "Когда вы выходите из кошелька, ключ от ваших GRIN стирается из памяти. Сообщения приходят как обычно, для платежей нужен пароль."
+
+msgid "When the window is not used, it asks for the password again."
+msgstr "Если окном не пользоваться, оно снова спросит пароль."

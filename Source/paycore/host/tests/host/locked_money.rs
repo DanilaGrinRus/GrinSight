@@ -36,6 +36,7 @@ fn money_is_locked_and_comes_back_with_the_password_only() -> TestResult {
     assert_eq!(h.tip()?, 102);
     assert_eq!(h.spendable()?, (5 * GRIN).to_string());
     assert_eq!(h.ok("paycore.info", json!({}))?["money_locked"], true);
+    assert_eq!(h.status()?["money_locked"], true);
     assert_eq!(h.ok("paycore.address", json!({}))?, address);
     assert_eq!(h.kind("paycore.send.prepare", json!({"amount":GRIN.to_string()}))?, "money_locked");
     h.ok("paycore.identity.create", json!({}))?;
@@ -49,6 +50,7 @@ fn money_is_locked_and_comes_back_with_the_password_only() -> TestResult {
     assert!(h.call("host.money.unlock", json!({}))?.is_err());
     assert_eq!(h.ok("paycore.info", json!({}))?["money_locked"], true);
     assert_eq!(h.ok("host.money.unlock", json!({"password":PASSWORD}))?["locked"], false);
+    assert_eq!(h.status()?["money_locked"], false);
     wait_for("the missed blocks", || Ok(h.tip()? == 104))?;
     assert_eq!(h.spendable()?, (7 * GRIN).to_string());
     h.ok("paycore.send.prepare", json!({"amount":GRIN.to_string()}))?;

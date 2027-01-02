@@ -23,6 +23,7 @@ impl News {
         let Some(event) = data.pointer("/params/event") else { return };
         let message = match event.get("kind").and_then(Value::as_str) {
             Some("message") => true,
+            Some("waits_for_password") => { crate::live::locked_money::payment_waits(); false }
             Some("needs_approval" | "reply_held") => false,
             _ => return,
         };

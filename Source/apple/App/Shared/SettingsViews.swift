@@ -103,7 +103,14 @@ struct SettingsView: View {
                 Picker(L("Lock automatically"), selection: Binding(get: { session.idleLock }, set: { session.save(idleLock: $0) })) {
                     ForEach(Session.idleChoices, id: \.self) { minutes in Text(Session.idleWord(minutes)).tag(minutes) }
                 }
-                Hint(L("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."))
+                Hint(session.locksMoney ? L("When the window is not used, it asks for the password again.")
+                     : L("When the window is not used, it asks for the password again. The wallet goes on working: payments under way are finished and new ones are received."))
+                Toggle(L("Lock the money when not in use"), isOn: Binding(get: { session.locksMoney }, set: { session.save("money-locks", $0 ? "on" : nil) }))
+                Hint(L("After 5 minutes without use, and when the window locks, the key to your GRIN is wiped from memory. Messages keep coming, payments ask for the password."))
+                if session.locksMoney, !session.moneyLocked {
+                    WorkButton(L("Lock the money now"), prominent: false) { await session.lockMoney(byHand: true) }
+                    if !session.moneyRefused.isEmpty { Hint(session.moneyRefused) }
+                }
                 Button(L("Change the password")) { session.settingsWindow = .password }
                 Button(L("Show the recovery words")) { session.settingsWindow = .words }
                 Button(L("Message key")) { session.settingsWindow = .key }

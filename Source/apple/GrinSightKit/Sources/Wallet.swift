@@ -24,6 +24,8 @@ public struct Wallet: Sendable {
         public let shortPassword: Bool
         /// Nothing is received until the recovery words are written down.
         public let wordsDue: Bool
+        /// The key to the coins is away (ADR-098).
+        public let moneyLocked: Bool
         public let storageShared: Bool
         public let raw: JSONValue
 
@@ -38,6 +40,7 @@ public struct Wallet: Sendable {
             scope = value["ui_scope"].filled
             shortPassword = value["short_password"].isTrue
             wordsDue = value["words_due"].isTrue
+            moneyLocked = value["money_locked"].isTrue
             storageShared = value["profile_storage_shared"].isTrue
             raw = value
         }
@@ -111,6 +114,14 @@ public struct Wallet: Sendable {
         if answer?["profile"].string == "locked" { return true }
         try await lock()
         return false
+    }
+
+    /// Puts the key to the coins away; letters go on. Refused while a payment
+    /// is under way, and while the till or the payouts take money by themselves.
+    public func lockMoney() async throws { _ = try await host.call("host.money.lock") }
+
+    public func unlockMoney(password: SecretBytes) async throws {
+        _ = try await host.call("host.money.unlock", secrets: [Secret("password", password)], wait: .slow)
     }
 
     public func words(password: SecretBytes) async throws -> [String] {
